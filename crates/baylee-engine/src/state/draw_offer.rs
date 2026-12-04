@@ -31,7 +31,7 @@ use super::*;
 use crate::choice::{ChoicePrompt, Pending, YesNoPrompt};
 use crate::object::Status;
 use baylee_cards_dsl::{AbilityDef, Modifier, ReplacementRule};
-use baylee_core::ids::EffectId;
+use baylee_core::ids::{DamageSourceRef, EffectId};
 
 /// The question about the waiting card draw at the front of the queue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -71,6 +71,8 @@ pub enum DrawReplacement {
     /// Choose which multi-card draw replacement applies next (*Alms Collector* /
     /// *Quantum Riddler*, CR 616.1).
     MultiOrder,
+    /// The owner may replace the top commander's move to hand (CR 903.9b).
+    Commander(DamageSourceRef),
 }
 
 /// What the replacements have done so far to the draw at the front of
@@ -426,6 +428,29 @@ impl GameState {
             || !self.chains_sources().is_empty()
             || !self.hullbreacher_sources(player).is_empty()
             || !self.dredge_options(player).is_empty()
+    }
+
+    /// A later card of the same instruction can need an owner's answer too.
+    pub(super) fn commander_in_draw_prefix(&self, player: PlayerId, count: usize) -> bool {
+        let Some(commanders) = self.commanders.get(usize::from(player.get())) else {
+            return false;
+        };
+        !commanders.is_empty()
+            && self
+                .zones
+                .list(ZoneLocation::Library(player))
+                .iter()
+                .rev()
+                .take(count)
+                .any(|&id| commanders.iter().any(|commander| commander.object == id))
+    }
+
+    fn commander_at_draw_top(&self, player: PlayerId) -> Option<DamageSourceRef> {
+        let &card = self.zones.list(ZoneLocation::Library(player)).last()?;
+        if self.commander_owner(card, ZoneLocation::Hand(player)) != Some(player) {
+            return None;
+        }
+        self.source_identity(card)
     }
 
     /// Every Chains of Mephistopheles on the battlefield, phased in: it
@@ -921,6 +946,11 @@ impl GameState {
             });
         }
         let Some(&first) = mandatory.first() else {
+            // CR 616.1g: the draw's replacements settle before the move
+            // that would carry out the surviving draw (CR 121.1, 903.9b).
+            if let Some(commander) = self.commander_at_draw_top(player) {
+                return Some(DrawReplacement::Commander(commander));
+            }
             self.draw_plainly(player, n);
             return None;
         };
@@ -961,17 +991,49 @@ impl GameState {
             || !self.chains_sources().is_empty()
             || !self.hullbreacher_sources(player).is_empty()
             || self.has_potential_draw_rule(player)
+            || self.commander_in_draw_prefix(player, n as usize)
         {
-            let replaced = self.draw_front.replaced;
-            let before = self.per_turn.instruction_drawn.len();
-            self.take_front_draw();
-            self.draw_now(player, 1);
-            if replaced {
-                self.per_turn.instruction_drawn.truncate(before);
-            }
+            self.draw_front_card(player);
         } else {
             self.draws_to_offer.pop_front();
             self.draw_now(player, n as usize);
+        }
+    }
+
+    /// Execute the surviving draw without asking again about the same move.
+    fn draw_front_card(&mut self, player: PlayerId) {
+        let replaced = self.draw_front.replaced;
+        let before = self.per_turn.instruction_drawn.len();
+        self.take_front_draw();
+        self.draw_now(player, 1);
+        if replaced {
+            self.per_turn.instruction_drawn.truncate(before);
+        }
+    }
+
+    fn answer_commander_draw(&mut self, commander: DamageSourceRef, redirect: bool) {
+        let Some(&(front_player, _)) = self.draws_to_offer.front() else {
+            return;
+        };
+        let player = self.draw_front.active_drawer.unwrap_or(front_player);
+        if self.has_left(player) || self.commander_at_draw_top(player) != Some(commander) {
+            return;
+        }
+        if redirect {
+            if self
+                .move_object(
+                    commander.object,
+                    ZoneLocation::Command(player),
+                    ZonePosition::Top,
+                    crate::event::Cause::Effect,
+                )
+                .is_ok()
+            {
+                self.draws_replaced = self.draws_replaced.wrapping_add(1);
+            }
+            self.take_front_draw();
+        } else {
+            self.draw_front_card(player);
         }
     }
 
@@ -1517,6 +1579,10 @@ impl GameState {
         replacement: DrawReplacement,
         skip: bool,
     ) -> Option<(PlayerId, DrawReplacement)> {
+        if let DrawReplacement::Commander(commander) = replacement {
+            self.answer_commander_draw(commander, skip);
+            return self.next_draw_offer();
+        }
         if let DrawReplacement::Deny { payer, life } = replacement {
             if skip && self.can_pay_life(payer, i32::from(life)) {
                 if let Some((card, _, _)) = self.draw_front.denial.take() {
@@ -1919,6 +1985,9 @@ impl GameState {
                 total: None,
             };
         match replacement {
+            DrawReplacement::Commander(commander) => {
+                self.commander_replace_question(player, commander.object, false)
+            }
             DrawReplacement::Deny { payer, life } => Pending::YesNo {
                 player: payer,
                 prompt: YesNoPrompt::PayLife {

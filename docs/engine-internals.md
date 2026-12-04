@@ -1413,10 +1413,9 @@ CR 903.9a's question is the later state-based action, not this replacement.
 The direct public/private resolver tests and Malevolent Rumble's two-commander
 card test pin those boundaries.
 
-Where it does **not** reach yet, all of them paths where the move happens
-inside a choice that has already been answered or outside a resolution
-altogether: the turn-based and effect draws (`GameState::draw_cards`), a
-search or wish that finds a commander in a library, the hand-to-library
+The remaining paths move cards inside a choice that has already been
+answered or outside a resolution altogether. They include a search or wish
+that finds a commander in a library, the hand-to-library
 put-backs (`AwaitingOp::PutBackOnTop`, `BottomFromHand`),
 `CostPart::ReturnSelfToHand`, and `AwaitingOp::ReturnChosen` (the bounce
 land's "return a land you control to its owner's hand"). Each fails safe — no
@@ -1499,9 +1498,13 @@ the cards a Lamp is looking at), hashed, and reset when the card is done
    hand. A Lamp looks at the top `count` and, with two or more, asks
    `ChooseCards { prompt: PutOnBottom, min = max = len - 1 }`; the rest go
    to the bottom in a random order. A Ring asks its `Wish`.
-5. Nothing: the card is drawn (a whole multiple draw at once when no
-   replacement has begun on it and no Chains could treat its cards
-   differently).
+5. When the remaining draw would move the top commander into its owner's
+   hand, the owner can put it into the command zone (CR 121.1, 616.1g,
+   903.9b). The answer names this incarnation and this draw. Choosing the
+   command zone settles that individual draw as a replacement. The owner
+   sees the commander privately as part of the question.
+6. Otherwise the card is drawn. A whole multiple draw can run together when
+   no replacement can treat the remaining cards differently.
 
 Chains and Lamp leave a draw behind, which every replacement not yet applied
 to it may modify (CR 614.5, 616.1f, 616.2): the optional ones are asked
@@ -1516,6 +1519,12 @@ wait keeps its place (`Resolution::draw_watch`, as a loot keeps
 `Resolution::loot`) and runs again once the draw is settled, acting only on
 a card drawn plainly: `GameState::draws_replaced` counts the draws a
 replacement modified (CR 614.11b). Sindbad is the one such instruction.
+
+A mana ability can cause a draw during another announcement through a
+replacement, as Pristine Talisman's life gain does under Lich. The machine
+drains that draw before resuming the payment window. The separate CR 121.8
+rule for keeping cards that actually enter the hand face down and without
+characteristics until the announcement ends still needs support.
 
 Not modelled: a Chains discard is not offered to Library of Leng or
 Nephalia Academy (those replacements are asked only by an effect's discard

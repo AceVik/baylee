@@ -75,6 +75,56 @@ fn no_library_card_reaches_any_view() {
     }
 }
 
+#[test]
+fn a_commander_replacement_offer_shows_only_its_commander_to_the_owner() {
+    use baylee_engine::choice::YesNoPrompt;
+    use baylee_engine::event::Cause;
+    use baylee_engine::zone::ZonePosition;
+
+    let mut preset = mixed_print_preset();
+    preset.seats[0].commanders.push(DeckEntry {
+        card: katara(),
+        print: PrintRef::new(0),
+        rule_print: None,
+        choices: baylee_core::card_metadata::DeckChoices::default(),
+    });
+    let mut engine = Engine::new(&preset, Registry).expect("game starts");
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let state = engine.dev_state_mut(me).unwrap();
+    let card = state.zones.list(ZoneLocation::Command(me))[0];
+    state
+        .move_object(
+            card,
+            ZoneLocation::Library(me),
+            ZonePosition::Top,
+            Cause::Effect,
+        )
+        .unwrap();
+    let pending = Pending::YesNo {
+        player: me,
+        prompt: YesNoPrompt::CommanderReplace {
+            card,
+            to_library: false,
+        },
+        source: None,
+    };
+    let viewer = |seat| player_view(state, seat, 1, Some(&pending), &SeatContext::default(), &[]);
+    let own = viewer(me);
+    assert_eq!(
+        own.looking_at
+            .iter()
+            .map(|object| object.id)
+            .collect::<Vec<_>>(),
+        [card]
+    );
+    assert!(own.library_tops.is_empty());
+    for seat in [them, crate::view::SPECTATOR] {
+        let view = viewer(seat);
+        assert!(view.looking_at.is_empty());
+        assert!(view.object(card).is_none());
+    }
+}
+
 /// A two-seat table dealt seven cards each, with the mulligans open.
 fn a_table_deciding_its_mulligans() -> Engine<Registry> {
     let mut preset = mixed_print_preset();

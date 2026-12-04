@@ -1693,6 +1693,24 @@ impl GameState {
             .map(PlayerId::new)
     }
 
+    /// Ask an owner where their commander will go, before the move occurs.
+    pub(crate) fn commander_replace_question(
+        &self,
+        player: PlayerId,
+        card: ObjectId,
+        to_library: bool,
+    ) -> crate::choice::Pending {
+        use baylee_core::ids::AbilityRef;
+        crate::choice::Pending::YesNo {
+            player,
+            prompt: crate::choice::YesNoPrompt::CommanderReplace { card, to_library },
+            source: self
+                .object(card)
+                .and_then(|o| o.card)
+                .map(|c| AbilityRef::new(c.index, AbilityRef::COMMANDER_REPLACE)),
+        }
+    }
+
     /// Consumes the answer recorded for `id` and says where it really goes.
     ///
     /// A missing entry means nobody was asked — every non-commander move,
@@ -1759,7 +1777,11 @@ impl GameState {
     /// the instructions gave holds (CR 121.2c). Nothing is returned for a
     /// draw that waits.
     pub fn draw_cards(&mut self, player: PlayerId, n: usize) -> Vec<ObjectId> {
-        if n > 0 && (!self.draws_to_offer.is_empty() || self.draw_may_be_replaced(player)) {
+        if n > 0
+            && (!self.draws_to_offer.is_empty()
+                || self.draw_may_be_replaced(player)
+                || self.commander_in_draw_prefix(player, n))
+        {
             self.draws_to_offer
                 .push_back((player, u32::try_from(n).unwrap_or(u32::MAX)));
             return Vec::new();
@@ -1800,20 +1822,18 @@ impl GameState {
                 }
                 break;
             };
+            let destination = ZoneLocation::Hand(player);
             if self
-                .move_object(
-                    top,
-                    ZoneLocation::Hand(player),
-                    ZonePosition::Top,
-                    Cause::Effect,
-                )
+                .move_object(top, destination, ZonePosition::Top, Cause::Effect)
                 .is_ok()
+                && let Some(object) = self.object(top)
+                && object.zone == Zone::Hand
+                && object.zone_owner == Some(player)
             {
+                let version = object.version;
                 drawn.push(top);
-                if let Some(version) = self.object(top).map(|o| o.version) {
-                    self.per_turn.drawn.push((top, version));
-                    self.per_turn.instruction_drawn.push((top, version));
-                }
+                self.per_turn.drawn.push((top, version));
+                self.per_turn.instruction_drawn.push((top, version));
             }
         }
         // Miracle (CR 702.94): the first card drawn this turn may be

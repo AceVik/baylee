@@ -475,20 +475,10 @@ pub(super) fn next_commander_ask(
         return None;
     }
     let (player, card, to_library) = remaining.remove(0);
-    let pending = Pending::YesNo {
-        player,
-        prompt: YesNoPrompt::CommanderReplace { card, to_library },
-        // A card-scoped handle, so "always send Katara home" is an answer a
-        // seat can keep — and its own reserved index, because agreeing to
-        // that for a graveyard is not agreeing to it for a bounce.
-        source: state.object(card).and_then(|o| o.card).map(|c| {
-            baylee_core::ids::AbilityRef::new(
-                c.index,
-                baylee_core::ids::AbilityRef::COMMANDER_REPLACE,
-            )
-        }),
-    };
-    Some((card, pending))
+    Some((
+        card,
+        state.commander_replace_question(player, card, to_library),
+    ))
 }
 
 /// The card types a "for each card type" asks about, in CR 205.2a's order:
