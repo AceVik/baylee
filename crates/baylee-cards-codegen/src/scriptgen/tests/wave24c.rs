@@ -573,10 +573,10 @@ fn choose_color_animate_or_colors_attached_and_subability() {
 #[test]
 fn strict_refusals_for_ambiguous_atoms_and_non_paper_scripts() {
     for bad in [
-        // `YouCtrl$GreatestCardToughness` has no max-toughness `Filter`/`Amount`.
+        // The greatest-toughness reader scans the battlefield.
         "Name:BadGreatest\nManaCost:2 G\nTypes:Sorcery\n\
          A:SP$ Draw | Defined$ You | NumCards$ X\n\
-         SVar:X:Count$Valid Creature.YouCtrl$GreatestCardToughness\n",
+         SVar:X:Count$ValidGraveyard Creature.YouOwn$GreatestCardToughness\n",
         // `AddKeyword$ Flash` on stack static stays refused (not a stack-live keyword).
         "Name:BadWasCastStatic\nManaCost:3 U\nTypes:Creature\nPT:2/2\n\
          S:Mode$ Continuous | Affected$ Instant.wasCast | AffectedZone$ Stack | AddKeyword$ Flash\n",

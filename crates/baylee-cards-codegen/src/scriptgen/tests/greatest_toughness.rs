@@ -66,7 +66,7 @@ fn cyclic_or_cross_zone_greatest_toughness_forms_remain_refused() {
             "Name:Unresolved Measure\nManaCost:2 G\nTypes:Creature\nPT:{pt}\n\
              {line}\nSVar:Q:Count$Valid Creature.YouCtrl$GreatestCardToughness"
         );
-        assert!(transcode(&parse(&text), &cats(), None).is_none());
+        assert!(transcode(&parse(&text), &cats(), None).is_none(), "{line}");
     }
     let text = "Name:Grave Measure\nManaCost:2 G\nTypes:Sorcery\n\
                 A:SP$ GainLife | LifeAmount$ Q\n\

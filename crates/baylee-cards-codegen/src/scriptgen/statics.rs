@@ -2930,6 +2930,9 @@ impl Tx<'_> {
             .or_else(|| Self::wave29_top_static_pt_amount(&body))
             .or_else(|| self.wave29_effects_static_pt_amount(&body))
             .or_else(|| self.wave30_static_pt_amount(&body))?;
+        if inner.contains("Amount::GreatestToughnessAmong(") {
+            return None;
+        }
         Some(if neg {
             format!("Amount::Negated(&{inner})")
         } else {
