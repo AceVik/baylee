@@ -1666,6 +1666,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 && let Some(req) = t.synthetic_target
             {
                 let spec = req.spec;
+                // This bound needs a frozen event count and one ordinary target
+                // group. Per-opponent selection is a separate path and does not
+                // apply the shared bound, so it cannot use this constraint.
+                if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::UpToEventAmount)
+                    && (t.event_amount.is_none()
+                        || matches!(spec, TargetSpec::ObjectOfEachOpponent(_)))
+                {
+                    continue;
+                }
                 // "For each opponent, … up to one target creature that player
                 // controls": one question per opponent, as the printed path
                 // asks it, and the trigger stacks even when nobody had

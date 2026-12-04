@@ -542,7 +542,9 @@ impl TargetReq {
         }
     }
 
-    /// Up to the number of events captured by a reflexive trigger.
+    /// Up to the number of events captured by a reflexive trigger. Use only
+    /// for one ordinary synthetic target group with a captured event amount;
+    /// the per-opponent target selection path cannot apply this bound.
     pub const fn up_to_event_amount(spec: TargetSpec) -> Self {
         Self::up_to(spec, u8::MAX).with_constraint(TargetConstraint::UpToEventAmount)
     }
