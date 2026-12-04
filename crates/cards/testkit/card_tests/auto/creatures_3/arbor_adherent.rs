@@ -26,11 +26,12 @@ fn arbor_adherent_makes_one_color_from_the_greatest_toughness_of_other_own_creat
     assert_eq!(pt(&engine, druid), (2, 9));
 
     activate(&mut engine, p0, adherent, 1);
-    let Pending::ChooseColor { colors, .. } = engine.pending() else {
+    let Pending::ChooseColor { player, options } = engine.pending() else {
         panic!("one color is chosen for the whole amount");
     };
-    assert_eq!(colors.len(), 5);
-    assert!(!colors.contains(&ManaColor::Colorless));
+    assert_eq!(*player, p0);
+    assert_eq!(options.len(), 5);
+    assert!(!options.contains(&ManaColor::Colorless));
     engine
         .apply(p0, PlayerAction::ChooseColor(ManaColor::Blue))
         .unwrap();
