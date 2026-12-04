@@ -41,6 +41,10 @@ pub(super) fn refusals(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<V
     Ok(readings(guard, games)?.1)
 }
 
+/// What [`readings`] gives: each game's seated decks, and why each game may
+/// not be trained on.
+type Readings = (Vec<Vec<Option<String>>>, Vec<String>);
+
 /// Each game's seated decks (one entry per seat of the record's header), and
 /// why each game may not be trained on, if any may not. A seat's deck is the
 /// manifest deck the guard reads it as, else the key its game's row or run
@@ -48,10 +52,7 @@ pub(super) fn refusals(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<V
 ///
 /// # Errors
 /// A record whose header cannot be read.
-pub(super) fn readings(
-    guard: &TrainOnly,
-    games: &[GameRef],
-) -> anyhow::Result<(Vec<Vec<Option<String>>>, Vec<String>)> {
+pub(super) fn readings(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<Readings> {
     let mut named: BTreeMap<PathBuf, BTreeMap<Cards, String>> = BTreeMap::new();
     let mut seated = Vec::with_capacity(games.len());
     let mut refused = Vec::new();

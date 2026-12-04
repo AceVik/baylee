@@ -1119,7 +1119,8 @@ the same rule beside the teacher's identity.
 
 Astra needs more evidence (20 November). A game with a `gpt-6.2-astra` seat
 converts only with an independent provider audit, and a game without one may
-not carry an audit. `astra_admission` (an example of `baylee-seat`) replays
+not carry an audit. `astra_admission` (an example of `baylee-seat`, built with
+`--features astra-admission`) replays
 the attempt exactly, compares it with the public tape and the provider's own
 log, and names per reply whether the executed input is the reply's direct
 choice; `prepare_llm_bc4 --provider-audits <dir>` (one `<attempt>.json` each)

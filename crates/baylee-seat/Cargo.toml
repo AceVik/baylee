@@ -87,8 +87,6 @@ rustix = { workspace = true, features = ["process"] }
 
 [dev-dependencies]
 flate2.workspace = true
-# The independent replay audit compares 128-bit view fields without rounding.
-serde_json = { workspace = true, features = ["arbitrary_precision"] }
 baylee-cards-pool.workspace = true
 # The self-play driver the measurement and the batching test run on: the
 # host's `Session`, fed through the same seat core the socket feeds. Only in
@@ -102,6 +100,15 @@ axum.workspace = true
 # Deterministic virtual time for reconnect-window tests.
 tokio = { workspace = true, features = ["test-util"] }
 
+[features]
+# The Astra admission example (`docs/trained-ai.md`) compares 128-bit view
+# fields without rounding, which needs `serde_json`'s arbitrary precision.
+# Only that example turns it on: as a dev-dependency feature it reached every
+# crate of a `--workspace` test build, where it breaks serde's tagged enums
+# with floats (the lantern scene in baylee-tools, the seat host's profiles in
+# the gateway's hosted tests, convert4's rows).
+astra-admission = ["serde_json/arbitrary_precision"]
+
 [[bin]]
 name = "baylee-seat"
 path = "src/main.rs"
@@ -113,6 +120,12 @@ path = "src/main.rs"
 [[example]]
 name = "fake-agent-cli"
 harness = false
+
+# Replays an Astra attempt exactly (`docs/trained-ai.md`); only with
+# `--features astra-admission`.
+[[example]]
+name = "astra_admission"
+required-features = ["astra-admission"]
 
 # A language model's key in the OS credential store (`keys::OsKeys`): the
 # Keychain, the Credential Manager, the Secret Service (libsecret on Linux;
