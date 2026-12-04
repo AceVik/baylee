@@ -1464,6 +1464,25 @@ fn join_button(
     }
 }
 
+/// How far inside the Queue CTA's frame its inner hairline stands, in
+/// pixels: the channel between the two is where the plaque's light lies
+/// (`ranked_aura.wesl`'s `CHANNEL`).
+pub(super) const CTA_HAIRLINE_INSET: f32 = 3.5;
+/// A corner bracket's place inside the frame, the width of its two strokes,
+/// and its jewel stud's place inside the strokes and its size, in pixels.
+const CTA_BRACKET_INSET: f32 = 5.5;
+const CTA_BRACKET_EDGE: f32 = 1.5;
+const CTA_STUD_INSET: f32 = 1.5;
+const CTA_STUD_SIZE: f32 = 2.5;
+
+/// A corner stud's centre from the corner of the CTA's padding box, along
+/// either axis: where the shader lays a jewel's glow and its wink
+/// (`ranked_aura.wesl`'s `STUD`, which a test holds to this).
+#[cfg(test)]
+pub(super) const fn cta_stud_centre() -> f32 {
+    CTA_BRACKET_INSET + CTA_BRACKET_EDGE + CTA_STUD_INSET + CTA_STUD_SIZE * 0.5
+}
+
 /// Sculpted metallic filigree corner bracket + jewel stud on the Queue CTA.
 fn cta_corner_filigree(
     commands: &mut Commands,
@@ -1473,8 +1492,9 @@ fn cta_corner_filigree(
     top: bool,
     left: bool,
 ) {
-    let inset = px_fixed(5.5);
-    let edge = px_fixed(1.5);
+    let inset = px_fixed(CTA_BRACKET_INSET);
+    let edge = px_fixed(CTA_BRACKET_EDGE);
+    let stud_inset = px_fixed(CTA_STUD_INSET);
     let accent = commands
         .spawn((
             Node {
@@ -1501,12 +1521,12 @@ fn cta_corner_filigree(
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                top: if top { px_fixed(1.5) } else { Val::Auto },
-                bottom: if top { Val::Auto } else { px_fixed(1.5) },
-                left: if left { px_fixed(1.5) } else { Val::Auto },
-                right: if left { Val::Auto } else { px_fixed(1.5) },
-                width: px_fixed(2.5),
-                height: px_fixed(2.5),
+                top: if top { stud_inset } else { Val::Auto },
+                bottom: if top { Val::Auto } else { stud_inset },
+                left: if left { stud_inset } else { Val::Auto },
+                right: if left { Val::Auto } else { stud_inset },
+                width: px_fixed(CTA_STUD_SIZE),
+                height: px_fixed(CTA_STUD_SIZE),
                 border_radius: BorderRadius::all(px_fixed(1.0)),
                 ..default()
             },
@@ -1609,10 +1629,10 @@ fn ornate_join_cta(
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                left: px_fixed(3.5),
-                right: px_fixed(3.5),
-                top: px_fixed(3.5),
-                bottom: px_fixed(3.5),
+                left: px_fixed(CTA_HAIRLINE_INSET),
+                right: px_fixed(CTA_HAIRLINE_INSET),
+                top: px_fixed(CTA_HAIRLINE_INSET),
+                bottom: px_fixed(CTA_HAIRLINE_INSET),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(6.5)),
                 ..default()
