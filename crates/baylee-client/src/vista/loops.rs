@@ -13,8 +13,8 @@
 //!   [`super::VistaClock`] (`Time<Real>` nanoseconds, never frame count), and
 //!   each sample's presentation time is computed directly from the track's
 //!   rational `(ticks, timescale)` without integer-millisecond truncation.
-//!   Whether the window renders at 30, 60 or 120 fps, the world runs at
-//!   `1.0×` and the tavern at `0.5×` wall-clock tempo.
+//!   Whether the window renders at 30, 60 or 120 fps, both the world and the
+//!   tavern run at `1.0×` wall-clock tempo.
 //! - **Lazy, duel-evictable lock-free SPSC lookahead.** One background worker
 //!   per loop decodes `256`-byte row-aligned 4K YUV420 planes directly into an
 //!   8-slot single-producer/single-consumer ring (`133.3` ms lookahead at
@@ -557,11 +557,6 @@ pub(super) fn install(app: &mut App) {
     }
 }
 
-/// A slower tavern uses the same decoded frames and a longer real-time pass.
-const fn scene_clock(tavern: bool, clock_ns: u64) -> u64 {
-    if tavern { clock_ns / 2 } else { clock_ns }
-}
-
 /// Advances `lp`'s generation-keyed playhead from `clock_ns`, anchoring at `0`
 /// on a new `generation` and shifting `origin_clock_ns` across `< KEEP` unseen
 /// gaps so re-entering a still-loaded loop resumes seamlessly without freezing.
@@ -569,7 +564,6 @@ fn advance_playhead(lp: &Loop, visible: bool, was_visible: bool, clock_ns: u64) 
     if !visible {
         return false;
     }
-    let clock_ns = scene_clock(lp.tavern, clock_ns);
     let cur_gen = lp.generation.load(Ordering::Acquire);
     let seen_gen = lp.anchored_gen.load(Ordering::Acquire);
     let origin = if seen_gen != cur_gen {
@@ -985,15 +979,15 @@ fn copy(
 mod tests {
     use super::*;
 
-    /// The shipped files are 3840 × 2160 (16:9 4K), exact 60/1 fps (`350` &
-    /// `510` samples, zero ms truncation), 8-bit limited-range BT.709,
+    /// The shipped files are 3840 × 2160 (16:9 4K), exact 60/1 fps (`480` &
+    /// `480` samples, zero ms truncation), 8-bit limited-range BT.709,
     /// opaque, and repeat cleanly with 256-byte row-aligned plane strides and
     /// real-time ARM64 NEON decoding.
     #[test]
     fn the_shipped_loops_are_what_the_shader_converts() {
         for (name, bytes, expected_samples, expected_ns) in [
-            ("world", WORLD, 350usize, 5_833_333_333u64),
-            ("tavern", TAVERN, 510usize, 8_500_000_000u64),
+            ("world", WORLD, 480usize, 8_000_000_000u64),
+            ("tavern", TAVERN, 480usize, 8_000_000_000u64),
         ] {
             let sequence = Sequence::read(bytes, &Bounds::SHIPPED_LOOP)
                 .unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -1042,8 +1036,8 @@ mod tests {
     /// `(pass, sample_index)` at every shared instant.
     #[test]
     fn playback_tempo_is_identical_across_thirty_sixty_and_one_twenty_fps() {
-        for (name, bytes, tavern, elapsed_frames) in
-            [("world", WORLD, false, 900), ("tavern", TAVERN, true, 450)]
+        for (name, bytes, elapsed_frames) in
+            [("world", WORLD, 900u64), ("tavern", TAVERN, 900u64)]
         {
             let seq = Sequence::read(bytes, &Bounds::SHIPPED_LOOP).expect(name);
             let track = &seq.colour;
@@ -1058,8 +1052,7 @@ mod tests {
                     let target_ns = step * 1_000_000_000 / fps;
                     clock.advance(target_ns - prev_ns, false, false);
                     prev_ns = target_ns;
-                    let playhead = scene_clock(tavern, clock.nanos);
-                    out.push((clock.nanos, track.sample_at_ns(playhead, seq.repeats)));
+                    out.push((clock.nanos, track.sample_at_ns(clock.nanos, seq.repeats)));
                 }
                 out
             };
@@ -1075,7 +1068,7 @@ mod tests {
             for (i, sample_60) in at_60.iter().enumerate() {
                 assert_eq!(*sample_60, at_120[i * 2], "{name} 60 vs 120 at step {i}");
             }
-            // At 15 wall-clock seconds the tavern has advanced half as far.
+            // At 15 wall-clock seconds both scenes advance 900 frames (1.0× tempo).
             let frames = u64::try_from(seq.colour.samples.len()).expect("bounded");
             let expected_15s = (
                 elapsed_frames / frames,

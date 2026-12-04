@@ -229,7 +229,6 @@ fn vista_paint_does_not_write_settled_materials_at_rest() {
         ))
         .insert_resource(Assets::<vista::VistaMaterial>::default())
         .insert_resource(vista::FrontScene::default())
-        .init_resource::<vista::Gaze>()
         .init_resource::<vista::VistaClock>()
         .add_systems(Update, vista::paint);
     let handle = app
