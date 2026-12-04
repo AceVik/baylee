@@ -1,4 +1,5 @@
-use baylee_engine::object::{AbilityList, AbilityLoc, GameObject, ObjectKind, PrintedFace};
+use baylee_core::ids::AbilityRef;
+use baylee_engine::object::{AbilityList, AbilityLoc, GameObject, ObjectKind, PrintedFace, Rider};
 use baylee_view::RulesFace;
 
 /// What a stack object is, for objects that are on the stack.
@@ -12,7 +13,10 @@ pub(crate) fn stack_item(obj: &GameObject) -> Option<baylee_view::StackItem> {
     use baylee_view::StackItem;
     match obj.kind {
         ObjectKind::Spell => Some(StackItem::Spell),
-        ObjectKind::AbilityOnStack => obj.ability.map(|loc| {
+        ObjectKind::AbilityOnStack => obj.ability.map(|mut loc| {
+            if obj.riders.contains(&Rider::MiracleTrigger) {
+                loc.index = AbilityRef::MIRACLE;
+            }
             ability_item(
                 &obj.printed_ability_list(&crate::session::RegistryLookup),
                 loc,

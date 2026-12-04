@@ -591,6 +591,9 @@ fn ability_sentence(item: StackItem) -> Option<&'static str> {
     else {
         return None;
     };
+    if ability.is_some_and(|ability| ability.index == baylee_core::ids::AbilityRef::MIRACLE) {
+        return Some("Miracle. You may cast the revealed card for its miracle cost.");
+    }
     let Some(rules) = rules else {
         return token
             .and_then(|token| baylee_cards::tokens::ability_text(token.token, token.index));

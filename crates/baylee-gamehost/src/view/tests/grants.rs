@@ -1,5 +1,88 @@
 use super::*;
 
+#[test]
+fn a_lorehold_miracle_is_identifiable_on_the_public_stack() {
+    use baylee_core::generated::index::{CONCENTRATE, LOREHOLD_THE_HISTORIAN, STIFLE};
+    use baylee_core::ids::AbilityRef;
+    use baylee_engine::choice::YesNoPrompt;
+    use baylee_engine::event::Cause;
+    use baylee_engine::zone::ZonePosition;
+
+    let owner = PlayerId::new(0);
+    let opponent = PlayerId::new(1);
+    let entry = |card| DeckEntry {
+        card,
+        print: PrintRef::new(0),
+        rule_print: None,
+        choices: baylee_core::card_metadata::DeckChoices::default(),
+    };
+    let mut preset = mixed_print_preset();
+    preset.house_rules.starting_player = Some(owner.get());
+    preset.seats[0].starting_battlefield = vec![entry(LOREHOLD_THE_HISTORIAN)];
+    preset.seats[0].starting_hand = Some(vec![entry(CONCENTRATE), entry(STIFLE)]);
+    let mut engine = Engine::new(&preset, Registry).expect("game starts");
+    settle(&mut engine, None);
+
+    let state = engine.dev_state_mut(owner).unwrap();
+    let hand_card = |card| {
+        state
+            .zones
+            .list(ZoneLocation::Hand(owner))
+            .iter()
+            .copied()
+            .find(|&id| {
+                state
+                    .object(id)
+                    .and_then(|object| object.card)
+                    .is_some_and(|print| print.index == card)
+            })
+            .expect("starting hand card")
+    };
+    let concentrate = hand_card(CONCENTRATE);
+    let stifle = hand_card(STIFLE);
+    state
+        .move_object(
+            stifle,
+            ZoneLocation::Library(owner),
+            ZonePosition::Top,
+            Cause::Effect,
+        )
+        .unwrap();
+    state.players[0].mana_pool.add(ManaColor::Blue, 2);
+    state.players[0].mana_pool.add(ManaColor::Colorless, 2);
+    engine.refresh_offer();
+    engine
+        .apply(owner, PlayerAction::CastSpell { card: concentrate })
+        .unwrap();
+    for _ in 0..6 {
+        let Pending::Priority { player, .. } = *engine.pending() else {
+            break;
+        };
+        engine.apply(player, PlayerAction::PassPriority).unwrap();
+    }
+    assert!(matches!(engine.pending(), Pending::YesNo {
+        prompt: YesNoPrompt::RevealForMiracle { card }, ..
+    } if *card == stifle));
+
+    engine.apply(owner, PlayerAction::YesNo(true)).unwrap();
+    let view = player_view(
+        engine.state(),
+        opponent,
+        1,
+        None,
+        &SeatContext::default(),
+        &[],
+    );
+    let [trigger] = view.stack.as_slice() else {
+        panic!("the granted miracle trigger is public");
+    };
+    assert!(
+        matches!(trigger.stack_item, Some(baylee_view::StackItem::Ability {
+            source, ability: Some(ability), ..
+        }) if source == stifle && ability == AbilityRef::new(STIFLE, AbilityRef::MIRACLE))
+    );
+}
+
 fn lantern_mana(slot: u32) -> baylee_view::GrantedMana {
     use baylee_core::mana::ManaColor;
     baylee_view::GrantedMana {
