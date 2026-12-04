@@ -11,6 +11,7 @@
 
 use crate::central::Bridge;
 use crate::{ErrorBody, HeaderMap, Json, Shared, State, StatusCode, auth, authed, err};
+use axum::extract::rejection::JsonRejection;
 use axum::http::header;
 use axum::response::IntoResponse;
 use baylee_engine::choice::PlayerAction;
@@ -67,6 +68,26 @@ fn validate_request(body: &CompleteRequest) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Logs why a submission was turned away before its win was attested: the
+/// door, the status the player is answered with and the reason; never who
+/// asked (`docs/privacy.md` §"Server logs"). A host without `RUST_LOG` logs
+/// errors only, so these show where the operator asks for warnings.
+fn refused(year: u16, door: u8, status: StatusCode, why: &dyn std::fmt::Display) {
+    tracing::warn!(year, door, status = status.as_u16(), %why, "advent: door not credited");
+}
+
+/// Logs a verified win that was not credited: the gateway or Central failed a
+/// player who solved the door, which the operator must see on any host.
+fn failed(year: u16, door: u8, status: StatusCode, why: &dyn std::fmt::Display) {
+    tracing::error!(
+        year,
+        door,
+        status = status.as_u16(),
+        %why,
+        "advent: a verified win was not credited"
+    );
+}
+
 /// Replays `body.actions` on a bounded blocking slot and, iff Seat 0 wins,
 /// forwards the attested completion to Central via `bridge`.
 async fn verify_and_complete(
@@ -82,19 +103,43 @@ async fn verify_and_complete(
             "advent puzzle completion runs on the official host",
         ));
     }
+    let (year, door) = (body.year, body.door);
     let _permit = VERIFICATIONS.try_acquire().map_err(|_| {
+        refused(
+            year,
+            door,
+            StatusCode::TOO_MANY_REQUESTS,
+            &"all verifier slots busy",
+        );
         err(
             StatusCode::TOO_MANY_REQUESTS,
             "advent verification service busy",
         )
     })?;
-    let door = body.door;
     let actions = body.actions;
+    let count = actions.len();
     let verified = tokio::task::spawn_blocking(move || verify_solution(door, &actions))
         .await
-        .map_err(|_| err(StatusCode::SERVICE_UNAVAILABLE, "advent verifier failed"))?
-        .map_err(|_| err(StatusCode::BAD_REQUEST, "invalid advent submission"))?;
+        .map_err(|_| {
+            failed(
+                year,
+                door,
+                StatusCode::SERVICE_UNAVAILABLE,
+                &"the verifier stopped",
+            );
+            err(StatusCode::SERVICE_UNAVAILABLE, "advent verifier failed")
+        })?
+        .map_err(|why| {
+            refused(year, door, StatusCode::BAD_REQUEST, &why);
+            err(StatusCode::BAD_REQUEST, "invalid advent submission")
+        })?;
     if !verified {
+        tracing::warn!(
+            year,
+            door,
+            actions = count,
+            "advent: the replay of a submitted trace did not win"
+        );
         return Ok(CompleteResponse {
             verified: false,
             door_state: None,
@@ -102,9 +147,11 @@ async fn verify_and_complete(
         });
     }
     let attested = bridge
-        .complete_advent(account_id, body.year, body.door, accept_framing)
+        .complete_advent(account_id, year, door, accept_framing)
         .await
-        .map_err(|status| {
+        .map_err(|refusal| {
+            let status = refusal.status();
+            failed(year, door, status, &refusal);
             let msg = match status {
                 StatusCode::CONFLICT => "advent door is locked, expired, or unavailable",
                 StatusCode::TOO_MANY_REQUESTS => "central advent service busy",
@@ -144,39 +191,69 @@ async fn verify_and_complete(
 pub(crate) async fn complete(
     State(state): State<Shared>,
     headers: HeaderMap,
-    Json(body): Json<CompleteRequest>,
+    body: Result<Json<CompleteRequest>, JsonRejection>,
 ) -> Result<impl IntoResponse, Failure> {
-    let account = authed(&state, &headers).await?;
+    // A body this build cannot read (a client newer than its gateway, say)
+    // answers as before, and the log says which kind of body it was.
+    let Json(body) = body.map_err(|rejection| {
+        let status = rejection.status();
+        refused(0, 0, status, &unreadable(&rejection));
+        err(status, "invalid advent submission")
+    })?;
+    let (year, door) = (body.year, body.door);
+    let turned = |status: StatusCode, message: &'static str| {
+        refused(year, door, status, &message);
+        err(status, message)
+    };
+    let account = authed(&state, &headers).await.inspect_err(|(status, _)| {
+        refused(year, door, *status, &"no session at this gateway");
+    })?;
     if !state.game_limiter.allow(&account) {
-        return Err(err(
+        return Err(turned(
             StatusCode::TOO_MANY_REQUESTS,
             "too many advent attempts",
         ));
     }
-    validate_request(&body)?;
+    validate_request(&body).inspect_err(|(status, Json(refusal))| {
+        refused(year, door, *status, &refusal.error);
+    })?;
     let bridge = state
         .central
         .get()
         .filter(|bridge| bridge.official())
         .ok_or_else(|| {
-            err(
+            turned(
                 StatusCode::FORBIDDEN,
                 "advent puzzle completion runs on the official host",
             )
         })?;
     let bearer = crate::bearer_token(&headers)
-        .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "missing session"))?;
+        .ok_or_else(|| turned(StatusCode::UNAUTHORIZED, "missing session"))?;
     let live = state
         .sessions
         .by_bearer(&auth::token_digest(bearer), crate::sessions::now())
-        .ok_or_else(|| err(StatusCode::FORBIDDEN, "a Central session is required"))?;
+        .ok_or_else(|| turned(StatusCode::FORBIDDEN, "a Central session is required"))?;
     let signed = live
         .signed()
         .filter(|signed| !signed.admin && signed.ranked_match.is_none())
-        .ok_or_else(|| err(StatusCode::FORBIDDEN, "a Central session is required"))?;
+        .ok_or_else(|| turned(StatusCode::FORBIDDEN, "a Central session is required"))?;
     let accept_framing = true;
     let reply = verify_and_complete(bridge, signed.central, body, accept_framing).await?;
     Ok((PRIVATE, Json(reply)))
+}
+
+/// What kind of body the route could not read, in words of our own: the
+/// rejection's text can quote what the sender wrote, which no log line repeats.
+const fn unreadable(rejection: &JsonRejection) -> &'static str {
+    match rejection {
+        JsonRejection::JsonDataError(_) => {
+            "the body is JSON of another shape than this build reads"
+        }
+        JsonRejection::JsonSyntaxError(_) => "the body is not JSON",
+        JsonRejection::MissingJsonContentType(_) => "the body is not declared as JSON",
+        JsonRejection::BytesRejection(_) => "the body could not be read in full",
+        _ => "the body was refused",
+    }
 }
 
 #[cfg(test)]
