@@ -477,7 +477,7 @@ fn note_hidden(mut watch: ResMut<Watch>, mut occluded: MessageReader<WindowOcclu
 fn watched_from_behind() -> bool {
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
     {
-        crate::devctl::passive()
+        crate::harness::passive()
     }
     #[cfg(not(all(feature = "dev-control", not(target_arch = "wasm32"))))]
     {

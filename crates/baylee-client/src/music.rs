@@ -78,18 +78,7 @@ pub struct Heard(pub ScoreRequest);
 #[derive(Resource)]
 pub(crate) struct Audition(pub ScoreRequest);
 
-/// Priority cues the music ducks under: `sound.rs` counts each one it plays.
-#[derive(Resource, Clone, Copy, Debug, Default)]
-pub struct Duck {
-    cues: u32,
-}
-
-impl Duck {
-    /// A priority cue was played.
-    pub fn cue(&mut self) {
-        self.cues = self.cues.wrapping_add(1);
-    }
-}
+pub use crate::sound::Duck;
 
 /// How far the music is ducked, `since` seconds after a priority cue: down
 /// 6 dB in 30 ms, held while the cue speaks, back over 400 ms.
@@ -259,10 +248,10 @@ fn perform(
         heard.0 = request;
     }
     // A priority cue ducks the music from the frame it is heard.
-    if ducking.0 == duck.cues {
+    if ducking.0 == duck.cues() {
         ducking.1 += dt;
     } else {
-        *ducking = (duck.cues, 0.0);
+        *ducking = (duck.cues(), 0.0);
     }
     let duck = ducked(ducking.1);
     let focused = crate::quality::focused(&windows);

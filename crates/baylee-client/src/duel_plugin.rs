@@ -82,7 +82,6 @@ pub(super) fn add_present_systems(app: &mut App) {
             table::sync_scene,
             (table::sync_zones, table::sync_pile_counts).chain(),
             (
-                feltmat::sync_ranked_table_theme,
                 table::sync_table,
                 table::sync_table_deco,
                 table::animate_table_deco,
@@ -480,7 +479,6 @@ impl Plugin for DuelPlugin {
         // Shared with the lobby, which is a separate plugin and may already
         // have installed it.
         prefs::install(app);
-        music::install(app);
         ambience::install(app);
         loading::install(app);
         flip::install(app);

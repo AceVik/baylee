@@ -9,7 +9,7 @@ use std::sync::{
 };
 
 use baylee_client_core::{
-    i18n::{Lang, Phrase, Refusal},
+    i18n::{Lang, Phrase},
     lobby::gateway_info::Probe,
 };
 use bevy::{
@@ -31,7 +31,6 @@ use crate::{Duel, DuelCommand, DuelPhase, InstalledHost, hud::UiFonts};
 
 pub(crate) mod lineup;
 
-const FLIGHT: f64 = baylee_protocol::TABLE_ENTRANCE_MS as f64 / 1000.0;
 const INK: Color = Color::srgb(0.84, 0.79, 0.68);
 const GOLD_PILL: Color = Color::srgb(0.91, 0.74, 0.44);
 /// Uniform aspect-corrected screen inset of the outer gold border hairline in
@@ -48,94 +47,7 @@ pub(super) fn cover_padding(canvas: Vec2) -> (f32, f32) {
     ((frame_px + inner_x).round(), (frame_px + inner_y).round())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Destination {
-    Login,
-    Table,
-    Hidden,
-}
-
-#[derive(Resource)]
-pub(crate) struct Journey {
-    destination: Destination,
-    departure: Option<f64>,
-    ready: u32,
-    total: u32,
-    error: Option<Refusal>,
-    since: Option<f64>,
-    milestone: u8,
-    revision: u64,
-}
-
-impl Default for Journey {
-    fn default() -> Self {
-        Self {
-            destination: Destination::Hidden,
-            departure: None,
-            ready: 0,
-            total: 0,
-            error: None,
-            since: None,
-            milestone: 0,
-            revision: 0,
-        }
-    }
-}
-
-impl Journey {
-    pub(crate) fn active(&self) -> bool {
-        self.destination != Destination::Hidden
-    }
-
-    pub(crate) fn synchronize(&mut self, ready: u32, total: u32, starts_in: Option<f64>, now: f64) {
-        self.ready = ready;
-        self.total = total;
-        self.departure = starts_in.map(|wait| now + wait);
-    }
-
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
-    pub(crate) fn diagnostic(&self, now: f64) -> serde_json::Value {
-        serde_json::json!({
-            "destination": match self.destination { Destination::Login => "login", Destination::Table => "table", Destination::Hidden => "hidden" },
-            "milestone": self.milestone, "ready": self.ready, "total": self.total,
-            "departure": self.departure, "progress": self.progress(now), "error": self.error.as_ref().map(|e| e.text(Lang::En)),
-        })
-    }
-
-    pub(crate) fn changed_scene(&mut self) {
-        self.revision = self.revision.wrapping_add(1);
-    }
-
-    pub(crate) fn fail(&mut self, reason: String) {
-        self.error = Some(Refusal::Verbatim(reason));
-        self.departure = None;
-    }
-
-    pub(crate) fn fail_local(&mut self, reason: Phrase) {
-        self.error = Some(Refusal::Said(reason));
-        self.departure = None;
-    }
-
-    fn progress(&self, now: f64) -> f32 {
-        self.departure
-            .map_or(0.0, |at| ((now - at) / FLIGHT).clamp(0.0, 1.0) as f32)
-    }
-
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
-    pub(crate) fn hold_table_preview(&mut self, active: bool) {
-        if active {
-            self.destination = Destination::Table;
-            self.departure = None;
-            self.error = None;
-            self.milestone = 2;
-            self.ready = 1;
-            self.total = 2;
-        } else {
-            self.destination = Destination::Hidden;
-            self.departure = None;
-        }
-    }
-}
+pub(crate) use crate::journey::{Destination, Journey};
 
 /// Optional dev-control visual preview state for inspecting the pre-table
 /// loading screen across resolutions without a live Central matchmaking server.
@@ -242,8 +154,12 @@ pub(crate) fn start_login(app: &mut App) {
     }
 }
 
+/// Installs the arrival's cover, once; nothing without a renderer.
 pub(crate) fn install(app: &mut App) {
-    if !app.world().contains_resource::<AssetServer>() || app.get_sub_app(RenderApp).is_none() {
+    if app.world().contains_resource::<Journey>()
+        || !app.world().contains_resource::<AssetServer>()
+        || app.get_sub_app(RenderApp).is_none()
+    {
         return;
     }
     embedded_asset!(app, "shaders/loading.wesl");

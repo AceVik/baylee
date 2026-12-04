@@ -66,6 +66,9 @@ pub struct Behind {
     /// The table is a duel of the Tower run the lobby is on
     /// (`lobby::echoes::current`): leaving it pauses the run for a rejoin.
     pub tower_run: bool,
+    /// The lobby's entrance is moving the screen under the pointer
+    /// (`lobby::entrance`): the wheel holds still meanwhile.
+    pub entrance: bool,
 }
 
 /// Where the interface around the table writes [`OuterKeys`], [`ChatNews`]
