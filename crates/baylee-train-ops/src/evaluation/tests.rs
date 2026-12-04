@@ -118,6 +118,150 @@ fn a_supervised_job_is_read_after_its_wrappers() {
     assert_eq!(provenance["max_decisions"], 3500);
     assert_eq!(provenance["generated"], 0);
 }
+/// A completed strict raw job of `eval` as a GPU supervisor records it:
+/// wrappers, the loader, eval4, then `options` before the outputs.
+fn strict_job(eval: &std::path::Path, model: &str, options: &[&str], outputs: &[&str]) -> Value {
+    let mut command = vec![
+        "/usr/bin/flock",
+        "-w",
+        "4600",
+        "/content/gpu.lock",
+        "/usr/bin/taskset",
+        "-c",
+        "0-11",
+        "/usr/bin/env",
+        "BAYLEE_EP=cuda",
+        "/lib/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/lib",
+        "/engine/eval4",
+        "--model",
+        model,
+        "--opponent-model",
+        "/refs/opp",
+        "--opponent-policy",
+        "raw",
+        "--raw-policy",
+        "--strict-raw-policy",
+        "--ranked-duel-format",
+        "commander",
+        "--numbers-only",
+        "--no-baseline",
+        "--decks-manifest",
+        "/decks.json",
+        "--deck-schedule",
+        "fixed",
+        "--first-seed",
+        "7",
+        "--policy-seed",
+        "123",
+    ];
+    command.extend(options);
+    command.extend(["--out", eval.to_str().unwrap()]);
+    command.extend(outputs);
+    json!({"status":"complete","executable_sha256":"flock","command":command,
+        "inputs":{"/engine/eval4":"engine","/decks.json":"decks","/refs/opp/fp16/model.onnx.json":"opponent"}})
+}
+#[test]
+fn the_decision_trace_switch_takes_no_value() {
+    let dir = tempfile::tempdir().unwrap();
+    let eval = dir.path().join("eval.json");
+    let mut value = strict("/refs/cand", &[Some(1.), Some(0.)]);
+    value["decks_manifest"] = json!("/decks.json");
+    atomic_json(&eval, &value).unwrap();
+    let job = dir.path().join("job.json");
+    let records = dir.path().join("records");
+    let records = records.to_str().unwrap();
+    // The switch before a valued option: the value stays that option's.
+    let run = strict_job(
+        &eval,
+        "/refs/cand",
+        &[
+            "--decision-trace",
+            "--max-decisions",
+            "3500",
+            "--record-out",
+            records,
+        ],
+        &[],
+    );
+    atomic_json(&job, &run).unwrap();
+    let (_, provenance, _) = read_verified(&eval, &job).unwrap();
+    assert_eq!(provenance["max_decisions"], 3500);
+    assert_eq!(provenance["engine_sha256"], "engine");
+    assert_eq!(
+        outcome_neutral_options(&job).unwrap(),
+        json!({"--decision-trace":true,"--record-out":records})
+    );
+}
+#[test]
+fn a_traced_run_pairs_with_an_untraced_anchor_of_the_same_deals() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut verified = Vec::new();
+    for (label, outcomes, traced) in [
+        ("candidate", [Some(1.), Some(0.), Some(1.), None], true),
+        ("anchor", [Some(0.), Some(0.), Some(1.), Some(1.)], false),
+    ] {
+        let model = format!("/refs/{label}");
+        let eval = dir.path().join(format!("{label}.json"));
+        let mut value = strict(&model, &outcomes);
+        value["decks_manifest"] = json!("/decks.json");
+        atomic_json(&eval, &value).unwrap();
+        let records = dir.path().join(format!("{label}-records"));
+        // The trace block's switch is the last word, as the replay supervisor wrote it.
+        let outputs = if traced {
+            vec![
+                "--record-out",
+                records.to_str().unwrap(),
+                "--decision-trace",
+            ]
+        } else {
+            vec![]
+        };
+        let job = dir.path().join(format!("{label}-job.json"));
+        atomic_json(
+            &job,
+            &strict_job(&eval, &model, &["--max-decisions", "3500"], &outputs),
+        )
+        .unwrap();
+        let neutral = outcome_neutral_options(&job).unwrap();
+        assert_eq!(
+            neutral.as_object().unwrap().len(),
+            if traced { 2 } else { 0 }
+        );
+        verified.push(read_verified(&eval, &job).unwrap());
+    }
+    let ((c, cp, _), (r, rp, _)) = (&verified[0], &verified[1]);
+    // Trace and records are not part of the compared provenance.
+    assert_eq!(cp, rp);
+    let report = compare(c, r, cp, rp, 100, false).unwrap();
+    assert_eq!(report["outcomes"]["better"], 1);
+    assert_eq!(report["outcomes"]["equal"], 2);
+    assert_eq!(report["outcomes"]["strict_abort_candidate"], 1);
+}
+#[test]
+fn every_eval4_switch_is_read_without_a_value() {
+    let options = include_str!("../../../baylee-train/src/bin/eval4/options.rs");
+    let args = options
+        .split_once("struct Args {")
+        .unwrap()
+        .1
+        .split_once("\n}")
+        .unwrap()
+        .0;
+    let switches: Vec<_> = args
+        .lines()
+        .filter_map(|line| line.trim().strip_suffix(": bool,"))
+        .map(|field| format!("--{}", field.replace('_', "-")))
+        .collect();
+    assert_eq!(switches.len(), super::paired::EVAL4_SWITCHES.len());
+    for switch in &switches {
+        assert!(
+            super::paired::EVAL4_SWITCHES.contains(&switch.as_str()),
+            "{switch} is an eval4 switch: paired_eval4 must read it without a value"
+        );
+    }
+}
 #[test]
 fn worker_order_does_not_change_statistics() {
     let g = golden();
