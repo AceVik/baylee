@@ -677,6 +677,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::PlayableFromExileFor(_)
         | Rider::SpellCopy
         | Rider::AbilityCopy
+        | Rider::MiracleTrigger
         | Rider::Dashed
         | Rider::EventPlayer(_)
         | Rider::EventAmount(_)

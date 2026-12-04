@@ -1941,8 +1941,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     PlanKind::CommanderZone { .. } => {
                         unreachable!("command-zone plans are answered via YesNo")
                     }
-                    PlanKind::Miracle { .. } | PlanKind::Discovered { .. } => {
-                        unreachable!("miracle and discover plans are answered via YesNo")
+                    PlanKind::Discovered { .. } => {
+                        unreachable!("discover plans are answered via YesNo")
                     }
                     PlanKind::SkipTurn { .. }
                     | PlanKind::SkipDraw { .. }
@@ -2493,34 +2493,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // resolution (Island Sanctuary): the answer settles that
                 // card, and the next waiting draw may be asked in turn.
                 if matches!(self.pending_plan, Some(PlanKind::SkipDraw { .. })) {
+                    let defer_miracle = self.defer_miracle_reveal();
                     let Some(PlanKind::SkipDraw { source }) = self.pending_plan.take() else {
                         unreachable!()
                     };
                     if let Some((next_player, next)) =
-                        self.state.draw_offer_answered(source, answer)
+                        self.state
+                            .draw_offer_answered(source, answer, defer_miracle)
                     {
                         self.ask_draw_skip(next_player, next);
-                    }
-                    return Ok(());
-                }
-                // Miracle offer: yes starts the miracle cast wizard.
-                if matches!(self.pending_plan, Some(PlanKind::Miracle { .. })) {
-                    let Some(PlanKind::Miracle { card }) = self.pending_plan.take() else {
-                        unreachable!()
-                    };
-                    // "Yes" is taken like every answer a question offers.
-                    // A cast it cannot follow through is reversed (CR 601.2,
-                    // 734.1) and the card stays in hand: the offer was the
-                    // miracle's one chance (CR 702.94a), so that is a "no".
-                    // It used to be refused, which a driver that proposes
-                    // yes again reads as a question with no answer (the
-                    // arena, Metamorphosis Fanatic), and before that it spent
-                    // the offer and then refused, which no record could
-                    // replay (r001 games 1581, 3288, 3554).
-                    if answer {
-                        // `start_miracle_cast` touches nothing on its way
-                        // to an error, so what is left is the declined offer.
-                        let _ = self.start_miracle_cast(player, card);
                     }
                     return Ok(());
                 }
@@ -2801,11 +2782,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     return Ok(());
                 }
                 if matches!(self.pending_plan, Some(PlanKind::SkipDraw { .. })) {
+                    let defer_miracle = self.defer_miracle_reveal();
                     let Some(PlanKind::SkipDraw { source }) = self.pending_plan.take() else {
                         unreachable!()
                     };
                     if let Some((next_player, next)) =
-                        self.state.draw_choice_answered(source, &objects)
+                        self.state
+                            .draw_choice_answered(source, &objects, defer_miracle)
                     {
                         self.ask_draw_skip(next_player, next);
                     }

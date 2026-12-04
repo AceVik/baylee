@@ -936,11 +936,6 @@ enum PlanKind {
         /// The card being played.
         card: ObjectId,
     },
-    /// Miracle offer for a drawn card (CR 702.94).
-    Miracle {
-        /// The drawn card.
-        card: ObjectId,
-    },
     /// A discovered card offered for a cast without paying its mana cost
     /// (CR 701.57a); no puts it into its owner's hand.
     Discovered {

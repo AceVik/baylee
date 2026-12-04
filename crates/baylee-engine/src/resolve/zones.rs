@@ -2154,6 +2154,7 @@ pub(super) fn counter_ability(state: &mut GameState, res: &mut Resolution, targe
     state
         .journal
         .record(GameEvent::SpellCountered { object: target });
+    state.miracle_trigger_leaves(target);
     state.remember_damage_source(target);
     state.zones.remove(target, ZoneLocation::Stack);
     let _ = state.arena.remove(target);

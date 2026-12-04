@@ -888,6 +888,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
         }
         let mut found = trigger::collect(&self.state, &self.lookup, scan_from);
+        if self.resolution.is_none() {
+            let waiting = std::mem::take(&mut self.state.reflexive);
+            for trigger in waiting {
+                if matches!(
+                    trigger.synthetic_effects,
+                    Some([baylee_cards_dsl::Effect::MiracleTrigger])
+                ) {
+                    found.push(trigger);
+                } else {
+                    self.state.reflexive.push(trigger);
+                }
+            }
+        }
         self.collect_squad_and_offspring_triggers(scan_from, &mut found);
         self.collect_gift_etb_triggers(scan_from, &mut found);
         self.collect_impending_end_step_triggers(scan_from, &mut found);
@@ -1877,6 +1890,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .zones
                     .insert(id, ZoneLocation::Stack, ZonePosition::Top, false);
                 self.bind_top_trigger(&t);
+                if matches!(*synthetic, [baylee_cards_dsl::Effect::MiracleTrigger])
+                    && let Some(version) = t.source_version
+                {
+                    self.state.bind_miracle_trigger(
+                        baylee_core::ids::DamageSourceRef {
+                            object: t.source,
+                            version,
+                        },
+                        id,
+                    );
+                }
                 self.state.capture_linked_references(id, synthetic);
                 self.state.journal.record(GameEvent::AbilityTriggered {
                     object: id,

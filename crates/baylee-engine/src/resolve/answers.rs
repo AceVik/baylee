@@ -585,6 +585,38 @@ pub(super) fn resume_cast_question(
         res.pc += 1;
         return Some(run(state, res));
     }
+    if let Some(AwaitingOp::Miracle { card, version }) = res.awaiting {
+        res.awaiting = None;
+        if answer
+            && state.object(card).is_some_and(|object| {
+                object.zone == crate::zone::Zone::Hand && object.version == version
+            })
+            && let Some(cost) = state
+                .miracle_reveals
+                .iter()
+                .find(|reveal| reveal.card.object == card && reveal.card.version == version)
+                .map(|reveal| reveal.cost)
+        {
+            if let Some(reveal) = state
+                .miracle_reveals
+                .iter_mut()
+                .find(|reveal| reveal.card.object == card && reveal.card.version == version)
+            {
+                reveal.casting = true;
+            }
+            state.delayed.push(crate::state::DelayedTrigger {
+                controller: res.controller,
+                when: crate::state::DelayedWhen::AsResolutionEnds,
+                action: crate::state::DelayedAction::CastWithMiracle {
+                    card,
+                    version,
+                    cost: Box::new(cost),
+                },
+            });
+        }
+        res.pc += 1;
+        return Some(run(state, res));
+    }
     if let Some(AwaitingOp::Madness { card, version }) = res.awaiting {
         res.awaiting = None;
         let still_exiled = state.object(card).is_some_and(|object| {
@@ -850,7 +882,7 @@ pub(super) fn resume_yes_no_inner(
         let Some(AwaitingOp::SkipDraw { source }) = res.awaiting.take() else {
             unreachable!("just matched")
         };
-        if let Some((player, next)) = state.draw_offer_answered(source, answer) {
+        if let Some((player, next)) = state.draw_offer_answered(source, answer, res.mana_ability) {
             res.awaiting = Some(AwaitingOp::SkipDraw { source: next });
             return Flow::Wait(state.draw_offer_question(player, next));
         }
