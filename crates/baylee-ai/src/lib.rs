@@ -1270,6 +1270,7 @@ impl HeuristicAgent {
                 // taking the redirect there would be paying {2} for
                 // nothing.
                 YesNoPrompt::CommanderReplace { to_library, .. } => PlayerAction::YesNo(to_library),
+                YesNoPrompt::CommanderReturnOrder { .. } => PlayerAction::YesNo(false),
             },
             Pending::GameOver(_) => PlayerAction::PassPriority, // unreachable in the driver
         }

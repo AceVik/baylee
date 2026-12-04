@@ -4379,6 +4379,11 @@ CommanderInsteadOfHand = Your commander would go to your hand. Command zone inst
 # Command zone instead of your library? (CR 903.9b)
 CommanderInsteadOfLibrary = Your commander would go into your library. Command zone instead?
 
+# Order competing departure replacements (CR 616.1).
+CommanderReturnOrder = Ask the commander’s owner first? No applies the exile replacement first.
+# Arguments: card
+CommanderReturnOrderNamed = For { $card }, ask the commander’s owner first? No applies the exile replacement first.
+
 # Choose a one-shot regeneration shield instead of the permanent's own regeneration.
 UseRegenerationShield = Use up a regeneration shield? No uses the permanent's own regeneration and keeps the shield.
 

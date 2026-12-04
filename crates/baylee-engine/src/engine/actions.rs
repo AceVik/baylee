@@ -2210,6 +2210,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 Ok(())
             }
             (Pending::YesNo { player: p, .. }, PlayerAction::YesNo(answer)) if *p == player => {
+                if matches!(
+                    self.pending,
+                    Pending::YesNo {
+                        prompt: crate::choice::YesNoPrompt::CommanderReplace { .. }
+                            | crate::choice::YesNoPrompt::CommanderReturnOrder { .. },
+                        ..
+                    }
+                ) && self.answer_alternative_return(answer)
+                {
+                    return Ok(());
+                }
                 if self.attack_sacrifice.is_some() {
                     return self.answer_attack_phyrexian(answer);
                 }
@@ -2946,6 +2957,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .is_some_and(|w| w.stage == cast_wizard::WizardStage::Sacrifice)
                 {
                     let mut wizard = self.cast_wizard.take().expect("wizard active");
+                    self.remember_alternative_return(&mut wizard, &objects);
                     wizard.cost_objects.extend(objects);
                     self.cast_wizard = Some(wizard);
                     self.continue_cast_wizard();

@@ -205,6 +205,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     #[allow(clippy::too_many_lines)] // one arm per plan that names an ability
     pub fn decision_context(&self) -> DecisionContext<'_> {
         if let Some(wizard) = &self.cast_wizard {
+            if wizard.alternative_returns.is_some() && self.pending.asked() != Some(wizard.player) {
+                return DecisionContext::default();
+            }
             return self.wizard_context(wizard);
         }
         if matches!(self.pending, crate::choice::Pending::Priority { .. })

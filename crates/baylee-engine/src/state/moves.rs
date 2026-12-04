@@ -6,6 +6,11 @@ use crate::object::Status;
 
 mod sacrifice;
 
+pub(crate) struct PreparedPermanentReturn {
+    departure: crate::damage_history::BattlefieldDeparture,
+    object: std::sync::Arc<GameObject>,
+}
+
 impl GameState {
     /// Transfer this casting's delve links to the permanent it actually becomes.
     /// A card that left exile and came back in response has a different version.
@@ -270,12 +275,12 @@ impl GameState {
         }
     }
 
-    fn record_last_known(&mut self, id: ObjectId, from_zone: Zone) {
+    fn record_last_known(&mut self, id: ObjectId, from_zone: Zone, frozen: Option<&GameObject>) {
         self.ltb_mana_values.retain(|(other, _)| *other != id);
         self.ltb_controllers.retain(|(other, _)| *other != id);
         self.ltb_powers.retain(|(other, _)| *other != id);
         if from_zone == Zone::Battlefield
-            && let Some(object) = self.object(id)
+            && let Some(object) = frozen.or_else(|| self.object(id))
         {
             let controller = object.controller;
             let characteristics = object.characteristics();
@@ -286,11 +291,11 @@ impl GameState {
             }
             self.ltb_controllers.push((id, controller));
         }
-        if from_zone == Zone::Battlefield {
+        if from_zone == Zone::Battlefield && frozen.is_none() {
             self.remember_ability_source(id);
         }
         if from_zone == Zone::Battlefield
-            && let Some(source) = self.object(id)
+            && let Some(source) = frozen.or_else(|| self.object(id))
         {
             let (version, power) = (source.version, source.characteristics().power.unwrap_or(0));
             let stack_len = self.zones.list(ZoneLocation::Stack).len();
@@ -312,7 +317,7 @@ impl GameState {
             }
         }
         // What the object could *do*.
-        let departing = self.object(id).and_then(|o| {
+        let departing = frozen.or_else(|| self.object(id)).and_then(|o| {
             o.own_abilities
                 .as_ref()
                 .map(|abilities| crate::object::AbilityList {
@@ -336,7 +341,9 @@ impl GameState {
         }
         // What it wore. Undying and persist ask this of a creature that is
         // already in the graveyard, where the answer no longer exists.
-        let departing_counters = self.object(id).map(|o| o.counters.clone());
+        let departing_counters = frozen
+            .or_else(|| self.object(id))
+            .map(|o| o.counters.clone());
         self.ltb_counters.retain(|(other, _)| *other != id);
         if from_zone == Zone::Battlefield
             && let Some(counters) = departing_counters
@@ -348,7 +355,9 @@ impl GameState {
         // What it was.
         self.ltb_characteristics.retain(|(other, _)| *other != id);
         if from_zone == Zone::Battlefield
-            && let Some(was) = self.object(id).map(|o| o.characteristics().clone())
+            && let Some(was) = frozen
+                .or_else(|| self.object(id))
+                .map(|o| o.characteristics().clone())
         {
             self.ltb_characteristics.push((id, was));
         }
@@ -536,7 +545,6 @@ impl GameState {
 
     /// A batch move supplies the battlefield information captured before any
     /// member of the simultaneous event left.
-    #[allow(clippy::too_many_lines)] // one reset per field CR 400.7 clears
     #[doc(hidden)]
     pub fn move_object_with_departure(
         &mut self,
@@ -545,6 +553,50 @@ impl GameState {
         pos: ZonePosition,
         cause: Cause,
         departure: Option<crate::damage_history::BattlefieldDeparture>,
+    ) -> Result<ObjectId, StateError> {
+        self.move_with_departure(id, to, pos, cause, departure, None)
+    }
+
+    /// Capture the lookback and target references before any member leaves.
+    pub(crate) fn prepare_permanent_return(
+        &mut self,
+        id: ObjectId,
+    ) -> Option<PreparedPermanentReturn> {
+        let departure = self.departure_snapshot(id)?;
+        let object = super::entry_history::freeze_object(self.object(id)?);
+        self.remember_damage_source(id);
+        self.remember_ability_source(id);
+        Some(PreparedPermanentReturn { departure, object })
+    }
+
+    /// Commits a permanent's share of a paid simultaneous return. The
+    /// battlefield departure replacement and snapshot were both evaluated
+    /// before the first permanent left.
+    pub(crate) fn pay_permanent_return(
+        &mut self,
+        id: ObjectId,
+        to: ZoneLocation,
+        prepared: PreparedPermanentReturn,
+    ) -> Result<ObjectId, StateError> {
+        self.move_with_departure(
+            id,
+            to,
+            ZonePosition::Top,
+            Cause::Cost,
+            Some(prepared.departure),
+            Some(prepared.object),
+        )
+    }
+
+    #[allow(clippy::too_many_lines)] // one reset per field CR 400.7 clears
+    fn move_with_departure(
+        &mut self,
+        id: ObjectId,
+        to: ZoneLocation,
+        pos: ZonePosition,
+        cause: Cause,
+        departure: Option<crate::damage_history::BattlefieldDeparture>,
+        frozen_payment: Option<std::sync::Arc<GameObject>>,
     ) -> Result<ObjectId, StateError> {
         let (from_zone, from_player) = {
             let obj = self.object(id).ok_or(StateError::NoSuchObject(id))?;
@@ -620,7 +672,11 @@ impl GameState {
         // headed for. The answer was taken before the effect ran; all that
         // is left is to spend it.
         let to = self.flashback_destination(id, from_zone, to);
-        let to = crate::replacement::departure::destination(self, id, to);
+        let to = if frozen_payment.is_none() {
+            crate::replacement::departure::destination(self, id, to)
+        } else {
+            to
+        };
         let requested = to;
         let to = self.take_commander_redirect(id, to);
         let commander_redirected = to != requested;
@@ -660,7 +716,10 @@ impl GameState {
         // card in the graveyard is a land. Asked before the move clears its
         // projection.
         let departing_lki_power = if from_zone == Zone::Battlefield {
-            self.object(id).and_then(|o| o.characteristics().power)
+            frozen_payment
+                .as_deref()
+                .or_else(|| self.object(id))
+                .and_then(|o| o.characteristics().power)
         } else {
             None
         };
@@ -718,8 +777,14 @@ impl GameState {
             }
         }
         let departed = if from_zone == Zone::Battlefield && to.zone() != Zone::Battlefield {
-            self.object(id)
-                .map(|object| super::entry_history::freeze_departure(object, departure.as_ref()))
+            frozen_payment.as_ref().map_or_else(
+                || {
+                    self.object(id).map(|object| {
+                        super::entry_history::freeze_departure(object, departure.as_ref())
+                    })
+                },
+                |object| Some((std::sync::Arc::clone(object), object.controller)),
+            )
         } else if from_zone != to.zone()
             && to.zone() != Zone::Battlefield
             && matches!(
@@ -755,7 +820,7 @@ impl GameState {
         self.zones.remove(id, from_loc);
         self.timestamp += 1;
         let ts = self.timestamp;
-        self.record_last_known(id, from_zone);
+        self.record_last_known(id, from_zone, frozen_payment.as_deref());
         if from_zone == Zone::Battlefield && to.zone() != Zone::Battlefield {
             for p in &mut self.players {
                 if p.ring_bearer == Some(id) {

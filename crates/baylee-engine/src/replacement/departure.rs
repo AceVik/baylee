@@ -1,8 +1,9 @@
 //! An exact permanent can replace every non-exile battlefield departure.
 
+use crate::choice::{Pending, YesNoPrompt};
 use crate::state::GameState;
 use crate::zone::{Zone, ZoneLocation};
-use baylee_core::ids::ObjectId;
+use baylee_core::ids::{AbilityRef, ObjectId, PlayerId};
 
 pub(crate) fn destination(state: &GameState, id: ObjectId, to: ZoneLocation) -> ZoneLocation {
     if matches!(to, ZoneLocation::Battlefield | ZoneLocation::Exile(_)) {
@@ -27,6 +28,24 @@ pub(crate) fn destination(state: &GameState, id: ObjectId, to: ZoneLocation) -> 
         ZoneLocation::Exile(object.owner)
     } else {
         to
+    }
+}
+
+/// CR 903.9b belongs to the physical commander's owner. Its source is
+/// distinct from the state-based action for graveyard and exile departures.
+pub(crate) fn commander_question(
+    state: &GameState,
+    player: PlayerId,
+    card: ObjectId,
+    to_library: bool,
+) -> Pending {
+    Pending::YesNo {
+        player,
+        prompt: YesNoPrompt::CommanderReplace { card, to_library },
+        source: state
+            .object(card)
+            .and_then(|object| object.card)
+            .map(|card| AbilityRef::new(card.index, AbilityRef::COMMANDER_REPLACE)),
     }
 }
 

@@ -1692,6 +1692,14 @@ fn yes_no_words(
         YesNoPrompt::CommanderReplace { card, to_library } => {
             commander_replace_words(table, *card, *to_library)
         }
+        YesNoPrompt::CommanderReturnOrder { permanent } => (
+            format!(
+                "Which replacement should apply first when {} leaves the battlefield?",
+                table.named(*permanent)
+            ),
+            "ask the commander’s owner first".into(),
+            "apply the exile replacement first".into(),
+        ),
         YesNoPrompt::CastWithoutPaying { card } => (
             format!("Cast {} without paying its mana cost?", table.named(*card)),
             "cast it".into(),

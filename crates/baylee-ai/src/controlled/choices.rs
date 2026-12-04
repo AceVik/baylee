@@ -551,6 +551,7 @@ impl HeuristicAgent {
             YesNoPrompt::PayPact { .. }
             | YesNoPrompt::CommanderZone { .. }
             | YesNoPrompt::CommanderReplace { .. }
+            | YesNoPrompt::CommanderReturnOrder { .. }
             | YesNoPrompt::TopOfLibrary { .. }
             | YesNoPrompt::PayLifeOrEnterTapped { .. }
             | YesNoPrompt::PayLife { .. }

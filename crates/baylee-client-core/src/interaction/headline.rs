@@ -1045,6 +1045,10 @@ fn yes_no_line(
         }
         .text(lang)
         .to_string(),
+        YesNoPrompt::CommanderReturnOrder { permanent } => match name(permanent) {
+            Some(card) => Phrase::CommanderReturnOrderNamed.fill(lang, &[&card]),
+            None => Phrase::CommanderReturnOrder.text(lang).to_string(),
+        },
         // The line says *that* it is optional and not what the clause does:
         // the ability's own text belongs on the stack entry beside it, and
         // a second rendering of it here would be a translation of a

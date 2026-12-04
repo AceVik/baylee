@@ -1512,6 +1512,9 @@ DrawOfferedBy = { $player } bietet ein Unentschieden an. Annehmen?
 CommanderToCommandZone = Deinen Commander in die Kommandozone legen?
 CommanderInsteadOfHand = Dein Commander käme auf die Hand. Stattdessen in die Kommandozone?
 CommanderInsteadOfLibrary = Dein Commander käme in die Bibliothek. Stattdessen in die Kommandozone?
+CommanderReturnOrder = Zuerst den Besitzer des Commanders fragen? Nein wendet zuerst den Exil-Ersatz an.
+# Arguments: card
+CommanderReturnOrderNamed = Bei { $card } zuerst den Besitzer des Commanders fragen? Nein wendet zuerst den Exil-Ersatz an.
 UseRegenerationShield = Einen Regenerationsschild verbrauchen? „Nein“ nutzt die eigene Regeneration des Permanents und bewahrt den Schild.
 UseShieldCounter = Eine Schildmarke statt Regeneration einsetzen?
 UseDamageClearingReplacement = Zerstörung ersetzen und stattdessen allen markierten Schaden entfernen? „Nein“ nutzt einen anderen anwendbaren Ersatzeffekt.

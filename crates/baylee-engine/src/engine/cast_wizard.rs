@@ -27,6 +27,7 @@ mod north_star;
 mod options;
 mod permissions;
 mod pricing;
+mod return_costs;
 mod stages;
 mod transformed;
 pub(crate) mod wave10b;
@@ -297,6 +298,11 @@ pub struct CastWizard {
     /// Objects chosen for asking cost parts, one answer per object in cost
     /// order. A `TapN` part consumes N distinct answers.
     pub cost_objects: SmallVec<[ObjectId; 4]>,
+    /// Incarnations chosen for the alternative return before mana abilities.
+    pub(super) alternative_return_picks:
+        Option<Box<SmallVec<[baylee_core::ids::DamageSourceRef; 3]>>>,
+    /// Simultaneous alternative return payment waiting on departure choices.
+    pub(super) alternative_returns: Option<Box<return_costs::AlternativeReturns>>,
     /// Chosen `(permanent, counter_kind)` pairs for `RemoveAnyCounter` / `RemoveAnyCounterX`.
     pub counter_removals: SmallVec<[(ObjectId, baylee_cards_dsl::CounterKind); 4]>,
     /// Permanent chosen for the next counter removal while awaiting counter-kind disambiguation.
@@ -501,6 +507,8 @@ impl CastWizard {
             convoke_taps: SmallVec::new(),
             harmonize_tap: None,
             cost_objects: SmallVec::new(),
+            alternative_return_picks: None,
+            alternative_returns: None,
             counter_removals: SmallVec::new(),
             pending_counter_object: None,
             override_mana_cost: None,
@@ -1640,11 +1648,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     fn unwind_failed_wizard(&mut self, wizard: &CastWizard) {
-        if !self.rewind_cast(wizard)
-            && let Some(assist) = wizard.assist.as_deref()
-            && let (Some(helper), Some(start)) = (assist.assistant, assist.helper_start.as_deref())
-        {
-            self.give_back_window(helper, start);
+        if !self.rewind_cast(wizard) {
+            if wizard.alternative_returns.is_some()
+                && let Some(start) = wizard.window_start.as_deref()
+            {
+                self.give_back_window(wizard.player, start);
+            }
+            if let Some(assist) = wizard.assist.as_deref()
+                && let (Some(helper), Some(start)) =
+                    (assist.assistant, assist.helper_start.as_deref())
+            {
+                self.give_back_window(helper, start);
+            }
         }
         if let Some(obj) = self.state.object_mut(wizard.card)
             && obj.zone != crate::zone::Zone::Stack
@@ -1910,8 +1925,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // Only controlled casts (Word of Command) with nonzero cost force a mana window
         // when the pool can already pay; free casts (`{0}`) and self-controlled effect
         // plays cast directly once pool mana covers the cost.
-        if (cost != ManaCost::ZERO && self.controlled_commanded_card(wizard.card))
-            || !self.wizard_pool_can_pay(&wizard, cost)
+        if wizard.alternative_returns.is_none()
+            && ((cost != ManaCost::ZERO && self.controlled_commanded_card(wizard.card))
+                || !self.wizard_pool_can_pay(&wizard, cost))
         {
             let mut legal = self.compute_legal(wizard.player);
             self.narrow_to_mana(&mut legal);
@@ -1959,7 +1975,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 return Ok(());
             }
         }
-        if let Err(err) = self.finish_cast(&wizard) {
+        if let Err(err) = self.finish_cast(&wizard, None) {
             if wizard.revealed_exile {
                 self.state.conceal_exiled_card(wizard.card);
             }
@@ -1987,7 +2003,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .state
             .object(wizard.card)
             .is_some_and(|card| card.version == version);
-        if !current || self.finish_cast(wizard).is_err() {
+        if !current || self.finish_cast(wizard, Some(opened)).is_err() {
             // Read before anything is put back: the pool as the window
             // closed is what was short, if anything was.
             let reason = if current && !self.wizard_pool_can_pay(wizard, self.wizard_paid(wizard)) {
@@ -2580,14 +2596,26 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// cast was reversed. CR 734.1 cancels "any payments already made", so
     /// the game is kept before the first of them and put back on a refusal,
     /// with the spell-rider abilities the mana put on the stack.
-    fn finish_cast(&mut self, wizard: &CastWizard) -> Result<(), EngineError> {
+    fn finish_cast(
+        &mut self,
+        wizard: &CastWizard,
+        opened: Option<&super::WindowStart>,
+    ) -> Result<(), EngineError> {
         let cost = self.wizard_paid(wizard);
-        if self.wizard_pool_can_pay(wizard, cost) && self.ask_escape_payment(wizard)? {
+        let pool_can_pay = self.wizard_pool_can_pay(wizard, cost);
+        if pool_can_pay && self.ask_escape_payment(wizard)? {
+            return Ok(());
+        }
+        let returns = self.alternative_returns(wizard)?;
+        if pool_can_pay
+            && let Some(batch) = &returns
+            && self.ask_alternative_return(wizard, batch, opened)
+        {
             return Ok(());
         }
         let before = self.state.checkpoint();
         let riders = self.synthetic_fx.clone();
-        let cast = self.pay_and_cast(wizard);
+        let cast = self.pay_and_cast(wizard, returns.as_ref());
         if cast.is_err() {
             self.state.roll_back(before);
             self.synthetic_fx = riders;

@@ -58,6 +58,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.end_game(result);
             return;
         }
+        if self.refresh_alternative_return_after_departure() {
+            return;
+        }
         // A spell's ending is asked again from the board the leaver left: a
         // spell of theirs went with them, and what they controlled may have
         // been what competed. Their leaving was an event of its own, so a

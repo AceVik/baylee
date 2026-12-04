@@ -312,6 +312,12 @@ fn a_timed_out_seat_does_nothing_wherever_the_question_allows_it() {
             None,
         ),
         (
+            yes_no(YesNoPrompt::CommanderReturnOrder {
+                permanent: object(),
+            }),
+            None,
+        ),
+        (
             yes_no(YesNoPrompt::PayPact {
                 cost: baylee_core::mana::ManaCost::ZERO,
             }),
@@ -503,7 +509,7 @@ fn a_timed_out_seat_does_nothing_wherever_the_question_allows_it() {
 }
 
 /// How many kinds [`kind_of`] tells apart.
-const KINDS: usize = 76;
+const KINDS: usize = 77;
 
 /// Which kind of question this is, numbered without gaps. No wildcard
 /// arm: a new `Pending` variant or yes/no prompt does not compile here
@@ -587,6 +593,7 @@ fn kind_of(pending: &Pending) -> usize {
                 YesNoPrompt::Tribute { .. } => 19,
                 YesNoPrompt::AdditionalVote => 20,
                 YesNoPrompt::SearchLibrary => 21,
+                YesNoPrompt::CommanderReturnOrder { .. } => 52,
             }
         }
         Pending::ChoosePile { .. } => 23,
@@ -833,6 +840,7 @@ fn expected_automatable(prompt: YesNoPrompt) -> bool {
         | YesNoPrompt::CastPaying { .. }
         | YesNoPrompt::DrawOffer { .. }
         | YesNoPrompt::CommanderReplace { .. }
+        | YesNoPrompt::CommanderReturnOrder { .. }
         | YesNoPrompt::TopOfLibrary { .. }
         | YesNoPrompt::Discover { .. }
         | YesNoPrompt::SkipTurn { .. }
@@ -951,6 +959,9 @@ fn only_the_questions_whose_answer_cannot_go_stale_are_automatable() {
         YesNoPrompt::CommanderReplace {
             card: object(),
             to_library: false,
+        },
+        YesNoPrompt::CommanderReturnOrder {
+            permanent: object(),
         },
     ] {
         assert_eq!(

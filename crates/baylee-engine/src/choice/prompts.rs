@@ -1088,6 +1088,13 @@ pub enum YesNoPrompt {
     AdditionalVote,
     /// Include the library in the search and shuffle, or search only the graveyard?
     SearchLibrary,
+    /// Apply the command-zone replacement before the competing exile
+    /// replacement (CR 616.1)? The controller decides the order. The owner
+    /// still decides whether to redirect the commander.
+    CommanderReturnOrder {
+        /// The permanent whose departure both effects would replace.
+        permanent: baylee_core::ids::ObjectId,
+    },
 }
 
 impl YesNoPrompt {
@@ -1185,6 +1192,7 @@ impl YesNoPrompt {
             | Self::ApplyAdditionalCountersNext { .. }
             | Self::CommanderZone { .. }
             | Self::CommanderReplace { .. }
+            | Self::CommanderReturnOrder { .. }
             | Self::PayPact { .. }
             | Self::TopOfLibrary { .. }
             | Self::Discover { .. }

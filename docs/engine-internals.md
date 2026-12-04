@@ -1413,12 +1413,37 @@ CR 903.9a's question is the later state-based action, not this replacement.
 The direct public/private resolver tests and Malevolent Rumble's two-commander
 card test pin those boundaries.
 
+A spell whose alternative cost consists of returning permanents collects
+the battlefield objects while announcing the cost. The casting wizard
+checks those same incarnations again after the mana opportunity. For a
+competing battlefield-to-exile replacement, the permanent's controller
+chooses the order under CR 616.1. The commander owner makes the separate
+CR 903.9b decision, including for a physical commander that is part of a
+merged permanent. In multiplayer, the wizard orders the outstanding
+decisions by the active player and turn order.
+
+Those answers live with the cast plan. The payment prepares the group's
+departure snapshots and offers the answers to the move funnel inside its
+ordinary transaction. A redirected card still pays the return cost under
+CR 118.11. If the owner concedes, the wizard checks the remaining board
+before it commits and preserves the concession when the cast is reversed.
+
+The order decision uses `Pending::YesNo` with
+`YesNoPrompt::CommanderReturnOrder { permanent }`. The existing prompts
+and `PlayerAction::YesNo` keep their fields and discriminants. A reader
+from before the appended prompt can still read the existing prompts but
+cannot decode the new choice. Schedule the view and positional protocol
+revisions together on the integration base. The ranked relay declares
+`GAME_PROTOCOL` in Central's `central-http`, pinned in the root workspace
+manifest, and needs to advertise the same protocol revision as Baylee.
+
 Where it does **not** reach yet, all of them paths where the move happens
 inside a choice that has already been answered or outside a resolution
 altogether: the turn-based and effect draws (`GameState::draw_cards`), a
 search or wish that finds a commander in a library, the hand-to-library
 put-backs (`AwaitingOp::PutBackOnTop`, `BottomFromHand`),
-`CostPart::ReturnSelfToHand`, and `AwaitingOp::ReturnChosen` (the bounce
+`CostPart::ReturnSelfToHand`, object returns on activation and resolution
+payments, and `AwaitingOp::ReturnChosen` (the bounce
 land's "return a land you control to its owner's hand"). Each fails safe — no
 entry in `commander_redirect` means the printed move stands and no question is
 asked.

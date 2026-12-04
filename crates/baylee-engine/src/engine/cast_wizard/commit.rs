@@ -5,7 +5,11 @@ use super::*;
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// [`Self::finish_cast`] without the checkpoint.
     #[allow(clippy::too_many_lines)] // payment is a flat checklist; extraction would obscure it
-    pub(super) fn pay_and_cast(&mut self, wizard: &CastWizard) -> Result<(), EngineError> {
+    pub(super) fn pay_and_cast(
+        &mut self,
+        wizard: &CastWizard,
+        returns: Option<&super::return_costs::AlternativeReturns>,
+    ) -> Result<(), EngineError> {
         let face = self.wizard_face(wizard);
         // Freeze externally imposed costs before any payment can change the board.
         let imposed =
@@ -208,7 +212,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         // One ordered answer stream feeds both the selected alternative cost
         // and any mandatory additional costs. No object can pay two parts.
-        let mut cost_objects = wizard.cost_objects.iter();
+        let count_returned = returns.map_or(0, super::return_costs::AlternativeReturns::len);
+        let mut cost_objects = wizard.cost_objects.iter().skip(count_returned);
         let mut counter_removals = wizard.counter_removals.iter();
         let mut evidence_groups = wizard.evidence_exiles.iter();
         let mut sacrificed_lki = None;
@@ -254,9 +259,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             record_exiled_cost(&self.state, &mut spell_cost_exiles, card);
         }
         // Non-mana parts of the chosen alternative or flashback cost.
-        for part in
-            &super::cost_parts::wizard_alternative_parts_expanded(face, wizard.cost_choice())
-        {
+        let remaining_alternative = if let Some(returns) = returns {
+            returns.pay(&mut self.state)?;
+            SmallVec::new()
+        } else {
+            super::cost_parts::wizard_alternative_parts_expanded(face, wizard.cost_choice())
+        };
+        for part in &remaining_alternative {
             if !paid_as_an_alternative_cost(part) {
                 continue;
             }
