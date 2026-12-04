@@ -1244,6 +1244,10 @@ so the deploy that first installs this code still builds a plain engine server.
 `cargo tools pgo engine-server [all|standard|standard-loops|tower]` runs the
 same steps by hand on a checkout (default: all three);
 `LLVM_PROFDATA` names the tool where the toolchain has no `llvm-tools`.
+The trained AI's training binaries, `eval4` and `convert4`, ship nowhere and have
+steps of their own on the same rules: `cargo tools pgo baylee-train --model
+<export>`, on a fixed collection on the CPU (`docs/trained-ai.md` §"A
+profile-guided build").
 
 The static variants are built in separate Cargo invocations, with separate
 instrumentation, counts, profiled output and plain comparison directories.

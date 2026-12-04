@@ -7,59 +7,140 @@ import orjson
 from pathlib import Path
 import numpy as np
 import torch
-from torch.utils.data import DataLoader
 import dataset4 as D
 import model4 as M
-from trajectory_store4 import BST4_HDR, BST4_MAGIC
+from trajectory_store4 import BST4_HDR, BST4_MAGIC, bst4_payload_end
 from train_rl4 import action_logprob_and_kl
 from training4.execution import encode_boards
 
-ACTION_PROBABILITY_CONTRACT = 'injective_categorical_menu_v1'
+#: Single choices whose whole menu maps one to one onto actions, and nothing else.
+CATEGORICAL_CONTRACT = 'injective_categorical_menu_v1'
+#: The categorical contract, and attackers' subsets and blockers' assignments every draw
+#: of which is its own legal answer: the product of the sampler's Bernoulli terms over the
+#: draw's free entries is the answer's probability (`baylee_train_ops::admission`).
+COMBAT_CONTRACT = 'injective_categorical_menu_exact_combat_v2'
+#: The combat contract, and single choices whose one alias is a land's intrinsic mana beside its
+#: own indexed activation: the recorded probability is the drawn menu index's, which the
+#: converter binds to the recorded answer; two indices may share one effect. The trainer
+#: replays it exactly as any categorical menu's, over the menu's entries.
+MANA_CONTRACT = 'injective_categorical_menu_exact_combat_mana_v3'
+#: The contracts that certify attackers' subsets and blockers' assignments.
+COMBAT_CONTRACTS = (COMBAT_CONTRACT, MANA_CONTRACT)
+ACTION_PROBABILITY_CONTRACTS = (CATEGORICAL_CONTRACT, COMBAT_CONTRACT, MANA_CONTRACT)
+#: What research data, archived callers and every default here read.
+ACTION_PROBABILITY_CONTRACT = CATEGORICAL_CONTRACT
+#: `PendingKind4` of the combat questions whose draws the combat contract certifies.
+COMBAT_PENDING_KINDS = {1: 5, 2: 6}   # head: DeclareAttackers, DeclareBlockers
 
-def actor_mask(batch):
-    """Recorded stochastic choices from converter-certified categorical menus."""
+
+def probability_contract(meta):
+    """The action probability contract a PPO dataset was converted under; refuses any other."""
+    contract = meta.get('action_probability_contract')
+    if contract not in ACTION_PROBABILITY_CONTRACTS:
+        raise ValueError('PPO requires reconversion to certify categorical action probabilities')
+    return contract
+
+
+def actor_mask(batch, contract=CATEGORICAL_CONTRACT):
+    """Recorded stochastic choices from converter-certified menus under `contract`: categorical
+    menus of two or more entries, and under the combat contract attackers' subsets and blockers'
+    assignments with a free entry (heads 1 and 2; the converter and Rust admission certify the
+    question, `_combat_choice` the frame)."""
+    if contract == CATEGORICAL_CONTRACT:
+        return (batch['step_valid'] & batch['is_decision'] & (batch['source_kind'] == 0)
+                & batch['has_logprob'] & (batch['temperature'] > 0.35)
+                & (batch['head'] == 0) & (batch['cand_mask'].sum(-1) > 1))
+    if contract not in COMBAT_CONTRACTS:
+        raise ValueError(f'Unknown action probability contract {contract!r}')
+    head = batch['head']
+    single = (head == 0) & (batch['cand_mask'].sum(-1) > 1)
+    subset = (head == 1) & ((batch['cand_free_mask'] > 0) & batch['cand_mask'].bool()).any(-1)
+    pair = (head == 2) & ((batch['pair_free_mask'] > 0) & batch['pair_mask'].bool()).any(-1)
     return (batch['step_valid'] & batch['is_decision'] & (batch['source_kind'] == 0)
-            & batch['has_logprob'] & (batch['temperature'] > 0.35)
-            & (batch['head'] == 0) & (batch['cand_mask'].sum(-1) > 1))
+            & batch['has_logprob'] & (batch['temperature'] > 0.35) & (single | subset | pair))
 
 
-def _raw_choice(step):
+def _combat_choice(head, pending_kind, width, multi_mask, free_mask, pairs=None, entities=0):
+    """A sampled attackers' subset or blockers' assignment under the combat contract, as the
+    trainer will replay it: the question the head answers, the draw's masks as wide as its
+    menu, and (pairs) every pair on represented entities, so no free entry is dropped from
+    the replayed probability. Anything else is refused: Rust admission refuses it first."""
+    if pending_kind != COMBAT_PENDING_KINDS[head]:
+        raise ValueError('Combat draw probability on a question the combat contract does not certify')
+    masks = (np.asarray(multi_mask), np.asarray(free_mask))
+    if any(len(mask) != width or not np.isin(mask, (0, 1)).all() for mask in masks):
+        raise ValueError('Combat draw masks are not as wide as their menu')
+    if not width or not masks[1].any():
+        raise ValueError('Combat draw probability without a free entry')
+    if pairs is not None:
+        pairs = np.asarray(pairs).reshape(-1, 2)
+        if len(pairs) != width or ((pairs < 0) | (pairs >= entities)).any():
+            raise ValueError('Combat draw pair outside the represented entities')
+    return True
+
+
+def _raw_choice(step, contract=CATEGORICAL_CONTRACT):
     p = step.get('provenance', {})
+    head = step['head']
+    combat = contract in COMBAT_CONTRACTS and head in COMBAT_PENDING_KINDS
     if not (step.get('is_decision') and p.get('source') in ('Net', 0)
-            and p.get('has_logprob') and step['head'] == 0):
+            and p.get('has_logprob') and (head == 0 or combat)):
         return False
     temperature = float(p.get('temperature', float('nan')))
     logprob = float(p.get('behavior_logprob', float('nan')))
     if not np.isfinite(temperature) or temperature <= 0.35 or not np.isfinite(logprob) or logprob > 1e-6:
         raise ValueError('Malformed stochastic neural provenance: temperature/logprob')
+    if combat:
+        target, pairs = step['target'], step.get('pairs', [])
+        return _combat_choice(head, step.get('pending_kind'),
+                              len(step['cand_feat']) if head == 1 else len(pairs),
+                              target.get('multi_mask', []), target.get('free_mask', []),
+                              pairs if head == 2 else None, len(step['state']['entity_feat']))
     size = len(step['cand_feat'])
     if not 0 <= step['target']['single_idx'] < size:
         raise ValueError('Categorical target outside menu')
     return size > 1
 
 
-def _bst4_choice(blob: bytes) -> bool:
+def _bst4_choice(blob: bytes, contract=CATEGORICAL_CONTRACT) -> bool:
     header = BST4_HDR.unpack_from(blob, 0)
     (
-        _magic, _ver, _game_id, _seat, _step_cursor, _turn, flags, head, _pending_kind,
+        _magic, _ver, _game_id, _seat, _step_cursor, _turn, flags, head, pending_kind,
         src_kind, _pad0, _k, single_idx, _loss_weight, _scalar_norm, _outcome,
         _aux0, _aux1, _aux2, _aux3, logprob, temperature,
-        _n_ent, _ent_width, _ent_rule_cols, _seat_width, _global_width, _n_edg,
-        n_cand, _cand_width, _cand_rule_cols, _n_pair, _n_mm, _n_fm,
+        n_ent, _ent_width, _ent_rule_cols, _seat_width, _global_width, _n_edg,
+        n_cand, _cand_width, _cand_rule_cols, n_pair, n_mm, n_fm,
     ) = header
     is_decision = bool(flags & 1)
     has_logprob = bool(flags & 4)
-    if not (is_decision and src_kind == 0 and has_logprob and head == 0):
+    combat = contract in COMBAT_CONTRACTS and head in COMBAT_PENDING_KINDS
+    if not (is_decision and src_kind == 0 and has_logprob and (head == 0 or combat)):
         return False
     if not np.isfinite(temperature) or temperature <= 0.35 or not np.isfinite(logprob) or logprob > 1e-6:
         raise ValueError('Malformed stochastic neural provenance: temperature/logprob')
+    if combat:
+        # The payload ends in the pairs, the draw's mask and its free entries.
+        end = bst4_payload_end(header)
+        masks = end - n_mm - n_fm
+        pairs = np.frombuffer(blob, dtype='<i2', count=n_pair * 2, offset=masks - n_pair * 4)
+        return _combat_choice(head, pending_kind, n_cand if head == 1 else n_pair,
+                              np.frombuffer(blob, dtype='<u1', count=n_mm, offset=masks),
+                              np.frombuffer(blob, dtype='<u1', count=n_fm, offset=masks + n_mm),
+                              pairs if head == 2 else None, n_ent)
     if not 0 <= single_idx < n_cand:
         raise ValueError('Categorical target outside menu')
     return n_cand > 1
 
 
-def _learner_histories(dataset):
+def _learner_histories(dataset, contract=CATEGORICAL_CONTRACT, kinds=None):
+    """The trajectories with a certified stochastic choice; with `kinds` (a dict), each
+    certified choice also counts there under its `PendingKind4` code."""
     # Provenance is the final JSON member in converter records, or packed in BST4_HDR.
+    def counted(chosen, pending_kind):
+        if chosen and kinds is not None:
+            code = -1 if pending_kind is None else int(pending_kind)
+            kinds[code] = kinds.get(code, 0) + 1
+        return chosen
     stream = mapping = None
     try:
         if hasattr(dataset.store, 'data_path'):
@@ -76,14 +157,15 @@ def _learner_histories(dataset):
                     if mapping is None:
                         step = dataset.store.read(int(row))
                         if '_bst4' in step:
-                            if _bst4_choice(step['_bst4']):
+                            if counted(_bst4_choice(step['_bst4'], contract),
+                                       BST4_HDR.unpack_from(step['_bst4'], 0)[8]):
                                 found = True
                             continue
                     else:
                         start = int(rec['offset'])
                         blob = zlib.decompress(mapping[start:start+int(rec['length'])])
                         if blob[:4] == BST4_MAGIC:
-                            if _bst4_choice(blob):
+                            if counted(_bst4_choice(blob, contract), BST4_HDR.unpack_from(blob, 0)[8]):
                                 found = True
                             continue
                         pos = blob.rfind(b'"provenance"')
@@ -100,7 +182,7 @@ def _learner_histories(dataset):
                     # Validate every stochastic row, including rows after the
                     # first eligible choice; Dataset4's legacy mask repair must
                     # never invent free PPO decisions.
-                    if _raw_choice(step):
+                    if counted(_raw_choice(step, contract), step.get('pending_kind')):
                         found = True
             if found:
                 selected.append(trajectory)
@@ -109,6 +191,16 @@ def _learner_histories(dataset):
         if mapping is not None:
             mapping.close()
             stream.close()
+
+
+def decisions_by_kind(kinds):
+    """The certified choices per question kind (`PendingKind4` codes counted by
+    `_learner_histories`), by name, most first, each with its share of all of them."""
+    from training4.distill import kind_name
+    total = sum(kinds.values())
+    ordered = sorted(kinds.items(), key=lambda item: (-item[1], item[0]))
+    return {kind_name(code): {'decisions': count, 'share': count / total if total else 0.0}
+            for code, count in ordered}
 
 
 #: Which recorded probability is the PPO denominator: the net's probability
@@ -137,9 +229,15 @@ def behavior_denominator(meta, requested=None):
     return requested
 
 
+def advantage_spread(total, total2, count):
+    """Mean and population spread of `count` advantages from their sum and sum of squares."""
+    mean = total/count
+    return mean, max((max(0,total2/count-mean*mean))**.5,1e-5)
+
+
 @torch.no_grad()
 def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, tolerance=.001,
-                           denominator=None):
+                           denominator=None, critic=None, thinking_steps=None, breakdown=None):
     """Audit all genuine learner choices before exposing normalized advantages.
 
     Original segment IDs remain stable. Sparse disk arrays bound resident cache
@@ -149,6 +247,16 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
     The audit always replays π. ``denominator='behavior_mixture'`` makes the
     recorded ln μ the PPO denominator (``behavior_lp``) and keeps π beside it
     as ``executed_policy_lp``; the default keeps π as before.
+
+    ``critic``, a separately trained network of the same encoder and rules, is then the value
+    baseline of the advantages instead of ``net``'s own value head. It runs beside ``net`` on
+    the same frames with a memory of its own and its policy heads off; ``net`` still certifies
+    every probability. The report puts the own head's advantage spread and value loss beside it.
+
+    ``thinking_steps`` refuses any certified decision recorded at another depth. The rows are
+    encoded by ``dataset.collate_workers`` loader workers where set (``D.collated_batches``).
+    ``breakdown`` (``policy_training4.breakdown.AdvantageBreakdown``) sees every decision of the
+    pass and adds its report as ``advantage_breakdown``; it changes nothing else.
     """
     from trajectory_store4 import reject_shadow_policy_gradient
     reject_shadow_policy_gradient(dataset.meta)
@@ -164,14 +272,17 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
         raise ValueError('PPO requires certified raw-policy provenance version 2; archived data remains BC-only')
     if dataset.meta.get('sampling_version') != M.SAMPLING_VERSION:
         raise ValueError('Incompatible recorded sampling contract')
-    if dataset.meta.get('action_probability_contract') != ACTION_PROBABILITY_CONTRACT:
-        raise ValueError('PPO requires reconversion to certify categorical action probabilities')
-    if any(p.dtype != torch.float32 for p in net.parameters()):
+    contract = probability_contract(dataset.meta)
+    if any(p.dtype != torch.float32 for model in (net, critic) if model is not None for p in model.parameters()):
         raise ValueError('Frozen target preparation requires FP32 parameters')
     original = dataset.trajectories
-    selected = _learner_histories(dataset)
+    kinds = {}
+    selected = _learner_histories(dataset, contract, kinds)
     if not selected:
         raise ValueError('No genuine stochastic learner trajectories')
+    by_kind = decisions_by_kind(kinds)
+    print('[policy-targets] gradient decisions by kind: ' + ' '.join(
+        f"{name}={entry['decisions']} ({entry['share']:.1%})" for name, entry in by_kind.items()), flush=True)
     dataset.trajectories = selected
     temporary = tempfile.TemporaryDirectory(prefix='baylee-policy-targets-')
     cache = {}
@@ -183,17 +294,19 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
         arrays.append(('executed_policy_lp', np.float32, (n,u)))
     for name, dtype, shape in arrays:
         cache[name] = np.memmap(Path(temporary.name)/name, mode='w+', dtype=dtype, shape=shape)
-    loader = DataLoader(dataset, batch_sampler=D.StatefulBatchSampler4(dataset,batch_size,shuffle=False),
-                        collate_fn=D.collate_trajectories)
-    h = None
+    batches = list(D.StatefulBatchSampler4(dataset,batch_size,shuffle=False))
+    h = memory = None
+    own = dict(total=0., squares=0., errors=0., baseline_errors=0.)
     checked = frames = explored = 0
     denominator_column = 'behavior_mixture_logprob' if mixture else 'behavior_logprob'
     max_error = 0.
     minimum_value, maximum_value = float('inf'),float('-inf')
     net.eval()
+    if critic is not None:
+        critic.eval()
     try:
         net.clear_structure()
-        for batch_index, host in enumerate(loader):
+        for batch_index, (_, host) in enumerate(D.collated_batches(dataset, batches)):
             net.clear_structure()
             net.prepare_structure((host['entity_rules'], host['cand_rules']))
             ids = host['segment_index'].tolist()
@@ -206,25 +319,41 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                 if idx >= 0:
                     cache['behavior_h'][idx] = entry[lane]
             boards = encode_boards(net,host,board_chunk,device)
-            mask = actor_mask(host)
+            if critic is not None:
+                critic.clear_structure()
+                critic.prepare_structure((host['entity_rules'], host['cand_rules']))
+                if memory is None:
+                    memory = torch.zeros(b,9,critic.cfg.d_model,device=device)
+                memory = torch.where(host['is_new_traj'].to(device)[:,None,None],torch.zeros_like(memory),memory)
+                judged_boards = encode_boards(critic,host,board_chunk,device)
+            mask = actor_mask(host, contract)
             invalid_k = ((host['thinking_steps'] < 1) | (host['thinking_steps'] > 8)) & mask
             if bool(invalid_k.any()):
                 raise ValueError('Genuine neural decision has invalid recorded thinking depth')
-            values, errors = [], []
+            if thinking_steps is not None and bool((host['thinking_steps'][mask] != thinking_steps).any()):
+                raise ValueError(f'Full PPO actor thinking depth differs from fixed K{thinking_steps}')
+            values, errors, owned, logprobs = [], [], [], []
             for t in range(u):
                 decision = host['is_decision'][:,t].to(device)
                 recorded = host['thinking_steps'][:,t].to(device)
                 source = host['source_kind'][:,t].to(device) == 0
                 k = torch.where(decision,torch.where(source & (recorded > 0),recorded,1),0)
                 heads = tuple(bool((mask[:,t] & (host['head'][:,t] == kind)).any()) for kind in range(4))
-                output = net(*[host[name][:,t].to(device) for name in M.INPUT_NAMES[:-2]],h,k,
-                             policy_heads=heads, encoded_board=None if boards is None else boards[t])
+                inputs = [host[name][:,t].to(device) for name in M.INPUT_NAMES[:-2]]
+                output = net(*inputs,h,k,policy_heads=heads, encoded_board=None if boards is None else boards[t])
                 valid = host['step_valid'][:,t].to(device)
                 h = torch.where(valid[:,None,None],output[0],h)
+                if critic is not None:
+                    owned.append(output[4].float())
+                    judged = critic(*inputs,memory,k,policy_heads=(False,)*4,
+                                    encoded_board=None if judged_boards is None else judged_boards[t])
+                    memory = torch.where(valid[:,None,None],judged[0],memory)
                 lp,_ = action_logprob_and_kl(output[1].float(),output[2].float(),output[3].float(),
                                             output[1].float(),output[2].float(),output[3].float(),host,t)
                 errors.append((lp-host['behavior_logprob'][:,t].to(device)).abs())
-                values.append(output[4].float())
+                if breakdown is not None:
+                    logprobs.append(lp)
+                values.append((output if critic is None else judged)[4].float())
             value = torch.stack(values,1).cpu().numpy()
             error = torch.stack(errors,1).cpu().numpy()
             keep = mask.numpy()
@@ -240,6 +369,14 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
             minimum_value=min(minimum_value,float(value[valid].min()))
             maximum_value=max(maximum_value,float(value[valid].max()))
             truth = host['outcome'].numpy()
+            if breakdown is not None:
+                breakdown.observe(ids, host, keep, torch.stack(logprobs,1).float().cpu().numpy(), truth-value)
+            if critic is not None:
+                mine = truth - torch.stack(owned,1).cpu().numpy()
+                chosen = mine[keep].astype(np.float64)
+                own['total'] += float(chosen.sum()); own['squares'] += float((chosen*chosen).sum())
+                own['errors'] += float(np.square(mine[valid].astype(np.float64)).sum())
+                own['baseline_errors'] += float(np.square((truth-value)[valid].astype(np.float64)).sum())
             for lane,idx in enumerate(ids):
                 if idx >= 0:
                     cache['actor_mask'][idx] = keep[lane]
@@ -254,7 +391,7 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                     cache['advantages'][idx] = np.where(keep[lane],truth[lane]-value[lane],0)
             frames += int(valid.sum())
             if batch_index % 100 == 0:
-                print(f'[policy-targets] batches={batch_index+1}/{len(loader)} frames={frames} choices={checked}',flush=True)
+                print(f'[policy-targets] batches={batch_index+1}/{len(batches)} frames={frames} choices={checked}',flush=True)
         # Dataset4 already validates complete contiguous terminal trajectories;
         # additionally refuse inconsistent per-frame terminal outcome labels.
         total = total2 = 0.
@@ -270,7 +407,7 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                 total+=float(chosen.sum());total2+=float((chosen*chosen).sum());count+=len(chosen)
         if count != checked or not count:
             raise ValueError('No audited genuine policy choices')
-        mean=total/count;std=max((max(0,total2/count-mean*mean))**.5,1e-5)
+        mean,std=advantage_spread(total,total2,count)
         for tr in selected:
             for idx in tr:
                 mask=cache['actor_mask'][idx]
@@ -284,8 +421,14 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                     advantage_mean_before_normalization=mean,advantage_std_before_normalization=std,
                     critic_value_min=minimum_value,critic_value_max=maximum_value,
                     cache_storage='sparse disk-backed arrays indexed by original segment ID',
-                    behavior_denominator=denominator,
-                    **({'explored_decisions': explored} if mixture else {}))
+                    behavior_denominator=denominator, decisions_by_kind=by_kind,
+                    **({'explored_decisions': explored} if mixture else {}),
+                    **({} if breakdown is None else {'advantage_breakdown': breakdown.report(mean, std)}),
+                    **({} if critic is None else dict(
+                        baseline='critic_checkpoint', critic_value_loss=.5*own['baseline_errors']/frames,
+                        own_value_head=dict(zip(('advantage_mean_before_normalization','advantage_std_before_normalization'),
+                                                advantage_spread(own['total'],own['squares'],count)),
+                                            value_loss=.5*own['errors']/frames))))
     except BaseException:
         dataset.trajectories=original
         cache.clear()
@@ -293,3 +436,5 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
         raise
     finally:
         net.clear_structure()
+        if critic is not None:
+            critic.clear_structure()

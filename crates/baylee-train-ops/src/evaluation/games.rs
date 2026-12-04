@@ -145,14 +145,17 @@ pub fn game_counts(summary: &Value) -> Result<Value> {
     let (mut sum, mut scored) = (0.0, 0_usize);
     for game in &games {
         splits += usize::from(game["split"] == true);
+        let capped = game["net_capped"] == true;
+        caps += usize::from(capped);
         let Some(utility) = game["net_utility"].as_f64() else {
             continue;
         };
         sum += utility;
         scored += 1;
-        if game["net_capped"] == true {
-            caps += 1;
-        } else if utility >= 0.99 {
+        if capped {
+            continue;
+        }
+        if utility >= 0.99 {
             wins += 1;
         } else if utility <= 0.01 {
             losses += 1;
@@ -223,6 +226,13 @@ mod tests {
             game_counts(&summary).unwrap(),
             json!({"games": 4, "game_wins": 2, "game_draws": 0, "game_losses": 1,
                 "game_answer_caps": 1, "game_splits": 0, "game_utility_mean": 0.625})
+        );
+        let mut strict = summary;
+        strict["deal_details"][3]["net_utility"] = Value::Null;
+        assert_eq!(
+            game_counts(&strict).unwrap(),
+            json!({"games": 4, "game_wins": 2, "game_draws": 0, "game_losses": 1,
+                "game_answer_caps": 1, "game_splits": 0, "game_utility_mean": 2.0 / 3.0})
         );
     }
 

@@ -2,6 +2,7 @@
 //! Ordinary evaluations and archived roleless runs cannot be certified by a flag.
 use anyhow::{Context as _, ensure};
 use baylee_train::convert4::ProducerEncoder;
+use baylee_train_ops::admission::ProbabilityContract;
 use baylee_train_ops::files;
 use serde_json::{Value, json};
 use std::{
@@ -18,6 +19,8 @@ pub(super) struct RunBinding {
     opponent: Value,
     opponent_role: Value,
     source_files: Vec<(PathBuf, String)>,
+    /// What the collector certified its draws under.
+    contract: ProbabilityContract,
 }
 
 #[derive(Clone, Debug)]
@@ -89,14 +92,13 @@ pub(super) fn answer_mode(run: &Value) -> Option<String> {
     .map(|(name, said, _)| format!("{name} {said}"))
 }
 
-/// The sampler, table and data contract an on-policy source must declare.
-fn on_policy_contract(run: &Value) -> anyhow::Result<()> {
+/// The sampler, table and data contract an on-policy source must declare, and
+/// the action probability contract its collector certified under.
+fn on_policy_contract(run: &Value) -> anyhow::Result<ProbabilityContract> {
     let contract = &run["collection_contract"];
-    ensure!(
-        run["action_probability_contract"]
-            == baylee_train_ops::admission::ACTION_PROBABILITY_CONTRACT,
-        "on-policy source predates categorical action certification; recollect with the matching evaluator"
-    );
+    let certified = ProbabilityContract::of(&run["action_probability_contract"]).context(
+        "on-policy source predates categorical action certification; recollect with the matching evaluator",
+    )?;
     if let Some(mode) = answer_mode(run) {
         anyhow::bail!(
             "an on-policy source was played with {mode}, which is no draw of the plain sampler"
@@ -140,17 +142,23 @@ fn on_policy_contract(run: &Value) -> anyhow::Result<()> {
         run["catalog"].is_null(),
         "an on-policy source on another card catalog cannot be converted"
     );
-    Ok(())
+    Ok(certified)
 }
 
 impl RunBinding {
+    /// The action probability contract its collector certified under.
+    #[must_use]
+    pub const fn contract(&self) -> ProbabilityContract {
+        self.contract
+    }
+
     pub fn load(directory: &Path, run: &Value) -> anyhow::Result<Option<Self>> {
         let contract = &run["collection_contract"];
         ordinary_contract(contract)?;
         if contract["purpose"] != "on_policy_training" {
             return Ok(None);
         }
-        on_policy_contract(run)?;
+        let certified = on_policy_contract(run)?;
         ProducerEncoder::from_run(run).map_err(anyhow::Error::msg)?;
         let model = &contract["learner_model_identity"];
         ensure!(
@@ -223,6 +231,7 @@ impl RunBinding {
             opponent: opponent.clone(),
             opponent_role: contract["opponent_role"].clone(),
             source_files,
+            contract: certified,
         }))
     }
 
@@ -313,6 +322,20 @@ impl GameBinding {
         );
         Ok(())
     }
+    /// The action probability contract its collector certified under.
+    #[must_use]
+    pub const fn contract(&self) -> ProbabilityContract {
+        self.run.contract
+    }
+    /// The seat the learner played, as the run's game row binds it.
+    #[must_use]
+    pub fn learner_seat(&self) -> Option<u8> {
+        self.seats
+            .iter()
+            .find(|seat| seat["role"] == "learner")
+            .and_then(|seat| seat["seat"].as_u64())
+            .and_then(|seat| u8::try_from(seat).ok())
+    }
     /// The game as converted, with ε when its learner explored.
     #[must_use]
     pub fn with_exploration(mut self, epsilon: Option<f64>) -> Self {
@@ -338,12 +361,19 @@ pub(super) fn publish(
     meta: &Value,
     games: &[(u32, &GameBinding)],
 ) -> anyhow::Result<()> {
+    let contract = ProbabilityContract::of(&meta["action_probability_contract"]);
     ensure!(
-        !games.is_empty()
-            && meta["action_probability_contract"]
-                == baylee_train_ops::admission::ACTION_PROBABILITY_CONTRACT,
+        !games.is_empty() && contract.is_some(),
         "empty or uncertified on-policy conversion"
     );
+    // One contract per collection: its datasets and receipts name one.
+    ensure!(
+        games
+            .iter()
+            .all(|(_, game)| Some(game.contract()) == contract),
+        "on-policy games collected under different action probability contracts"
+    );
+    let contract = contract.context("checked above")?;
     let source = &games[0].1.run.source_checkpoint_sha256;
     let mut source_games = BTreeSet::new();
     let mut source_runs = BTreeSet::new();
@@ -371,7 +401,7 @@ pub(super) fn publish(
         &json!({"version":1,"purpose":"on_policy_training",
         "source_checkpoint_sha256":source,"precision":"float32","mode":"raw",
         "policy_provenance_version":2,"sampling_version":2,
-        "action_probability_contract":baylee_train_ops::admission::ACTION_PROBABILITY_CONTRACT,
+        "action_probability_contract":contract.name(),
         "dataset_files":dataset_files,
         "games":games.iter().map(|(id,game)|game.manifest(*id)).collect::<Vec<_>>() }),
     )?;
@@ -493,6 +523,39 @@ mod tests {
         assert!(run.game(&row).is_err());
         fs::write(fixture.root.join("games.jsonl"), b"changed\n").unwrap();
         assert!(RunBinding::load(&fixture.root, &fixture.run).is_err());
+    }
+
+    /// A run binds the contract its collector certified under, either of the
+    /// two; one conversion publishes games of one contract only, the one its
+    /// datasets name.
+    #[test]
+    fn a_run_binds_its_collectors_contract_and_a_conversion_keeps_one() {
+        let fixture = Fixture::new();
+        let categorical = RunBinding::load(&fixture.root, &fixture.run)
+            .unwrap()
+            .unwrap();
+        assert_eq!(categorical.contract(), ProbabilityContract::Categorical);
+        let mut run = fixture.run.clone();
+        run["action_probability_contract"] = json!(ProbabilityContract::Combat.name());
+        let combat = RunBinding::load(&fixture.root, &run).unwrap().unwrap();
+        assert_eq!(combat.contract(), ProbabilityContract::Combat);
+        run["action_probability_contract"] = json!("injective_categorical_menu_v3");
+        assert!(RunBinding::load(&fixture.root, &run).is_err());
+        let one = categorical.game(&fixture.row).unwrap();
+        let other = combat.game(&fixture.row).unwrap();
+        assert_eq!(other.contract(), ProbabilityContract::Combat);
+        let meta = json!({"action_probability_contract": ProbabilityContract::Combat.name()});
+        for games in [vec![(0, &one), (1, &other)], vec![(0, &one)]] {
+            let error = publish(&fixture.root, &meta, &games)
+                .unwrap_err()
+                .to_string();
+            assert!(
+                error.contains("different action probability contracts"),
+                "{error}"
+            );
+        }
+        let unnamed = json!({"action_probability_contract": null});
+        assert!(publish(&fixture.root, &unnamed, &[(0, &other)]).is_err());
     }
 
     #[test]

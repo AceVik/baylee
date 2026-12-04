@@ -51,26 +51,12 @@ pub fn public_refs(obj: &PublicObject, cid: u32, face: u8, token: u16) -> Vec<Ru
                 push(&mut out, 5, key);
             }
         }
-    } else if let Some(StackItem::Ability {
-        ability,
-        rules,
-        token,
-        ..
-    }) = &obj.stack_item
+    } else if let Some(rule) = obj
+        .stack_item
+        .as_ref()
+        .and_then(|item| stack_ability_ref(item, 5))
     {
-        if let (Some(ab), Some(rules)) = (ability, rules) {
-            push(
-                &mut out,
-                5,
-                if ab.is_listed_ability() {
-                    format!("a/{}/{}/{}", rules.card.get(), rules.face, ab.index)
-                } else {
-                    format!("q/{}", ab.index)
-                },
-            );
-        } else if let Some(tok) = token {
-            push(&mut out, 5, format!("ta/{}/{}", tok.token, tok.index));
-        }
+        out.push(rule);
     }
     for grant in &obj.grants {
         if let Some(rules) = grant.rules {
@@ -99,6 +85,34 @@ pub fn public_refs(obj: &PublicObject, cid: u32, face: u8, token: u16) -> Vec<Ru
         }
     }
     out
+}
+
+pub(crate) fn stack_ability_ref(item: &StackItem, role: u8) -> Option<RuleRef> {
+    let StackItem::Ability {
+        ability,
+        rules,
+        token,
+        ..
+    } = item
+    else {
+        return None;
+    };
+    let key = if let (Some(ab), Some(rules)) = (ability, rules) {
+        if ab.is_listed_ability() {
+            format!("a/{}/{}/{}", rules.card.get(), rules.face, ab.index)
+        } else {
+            format!("q/{}", ab.index)
+        }
+    } else {
+        let token = token.as_ref()?;
+        format!("ta/{}/{}", token.token, token.index)
+    };
+    Some(RuleRef {
+        key,
+        role,
+        slot: None,
+        ability: None,
+    })
 }
 
 fn source_key(source: &baylee_view::AbilitySource) -> Option<String> {

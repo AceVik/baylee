@@ -1,4 +1,6 @@
-use super::{GameMixture, Seat};
+use super::{
+    ATTACKERS_PENDING_KIND, BLOCKERS_PENDING_KIND, GameMixture, ProbabilityContract, Seat,
+};
 use crate::exploration::{self, NetBehavior, RuleProposal};
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
@@ -14,6 +16,10 @@ pub(super) struct Row {
     is_decision: bool,
     outcome: f64,
     head: u8,
+    /// `PendingKind4` of the question; read only where a combat frame
+    /// claims a probability.
+    #[serde(default)]
+    pending_kind: Option<u8>,
     cand_feat: Vec<serde::de::IgnoredAny>,
     pairs: Vec<serde::de::IgnoredAny>,
     target: Value,
@@ -68,7 +74,13 @@ pub(super) struct History {
 }
 
 impl History {
-    pub fn observe(&mut self, row: &Row, role: &Seat, mixtures: &Mixtures) -> Result<()> {
+    pub fn observe(
+        &mut self,
+        row: &Row,
+        role: &Seat,
+        mixtures: &Mixtures,
+        contract: ProbabilityContract,
+    ) -> Result<()> {
         ensure!(
             !self.terminal && row.step_cursor == self.frames,
             "missing, duplicated or post-terminal observation"
@@ -132,11 +144,11 @@ impl History {
         row.validate_target()?;
         if p.has_logprob {
             ensure!(
-                row.head == 0
-                    && row.cand_feat.len() > 1
+                row.certified_choice(contract)
                     && p.temperature > 0.35
                     && p.behavior_logprob <= 1e-6,
-                "invalid sampled categorical action probability"
+                "invalid sampled action probability under {}",
+                contract.name()
             );
         } else {
             ensure!(
@@ -196,8 +208,9 @@ impl History {
             mixture.proposer
         );
         // π as the row records it: its own log-probability for certified
-        // categorical choices, a number's point mass, or none on excluded
-        // categorical/subset/pair frames whose μ is none too.
+        // choices (under the combat contract also subsets and pairs), a
+        // number's point mass, or none on excluded categorical/subset/pair
+        // frames whose μ is none too.
         let behavior = match (p.has_logprob, row.head) {
             (true, _) => NetBehavior::Sampled(p.behavior_logprob as f32),
             (false, 3) => NetBehavior::PointMass,
@@ -225,6 +238,33 @@ impl History {
 }
 
 impl Row {
+    /// Whether `contract` lets this decision carry a probability: a single
+    /// choice of two or more; under [`ProbabilityContract::Combat`] also an
+    /// attackers' subset or a blockers' assignment with a free entry, since
+    /// a draw without one has nothing to weigh. The trainer's actor mask
+    /// counts the same rows (`policy_training4.targets.actor_mask`).
+    fn certified_choice(&self, contract: ProbabilityContract) -> bool {
+        let free = || {
+            self.target["free_mask"]
+                .as_array()
+                .is_some_and(|mask| mask.iter().any(|bit| bit.as_u64() == Some(1)))
+        };
+        match self.head {
+            0 => self.cand_feat.len() > 1,
+            1 => {
+                contract.certifies_combat()
+                    && self.pending_kind == Some(ATTACKERS_PENDING_KIND)
+                    && free()
+            }
+            2 => {
+                contract.certifies_combat()
+                    && self.pending_kind == Some(BLOCKERS_PENDING_KIND)
+                    && free()
+            }
+            _ => false,
+        }
+    }
+
     fn validate_target(&self) -> Result<()> {
         let row = self;
         match row.head {

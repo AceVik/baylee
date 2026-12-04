@@ -93,6 +93,169 @@ fn pair_and_subset_frames_stay_in_history_without_action_probability() {
     }
 }
 
+/// A dataset and its collection under `contract`; `edit` sees the rows.
+fn setup_under(
+    contract: ProbabilityContract,
+    edit: impl FnOnce(&mut Vec<Value>, &mut Value),
+) -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let (temp, checkpoint, manifest) = setup(|rows, meta| {
+        meta["action_probability_contract"] = json!(contract.name());
+        edit(rows, meta);
+    });
+    let mut value = files::read_json(&manifest).unwrap();
+    value["action_probability_contract"] = json!(contract.name());
+    files::atomic_json(&manifest, &value).unwrap();
+    (temp, checkpoint, manifest)
+}
+
+/// The learner's first decision as a combat draw with a probability.
+fn combat(rows: &mut [Value], head: u8, kind: u8, free_mask: Value) {
+    let row = &mut rows[0];
+    row["head"] = json!(head);
+    row["pending_kind"] = json!(kind);
+    row["cand_feat"] = json!([[], []]);
+    row["pairs"] = json!([[0, 1], [1, 2]]);
+    row["target"] = json!({"multi_mask":[1,0],"free_mask":free_mask});
+    row["provenance"]["behavior_logprob"] = json!(-1.3);
+}
+
+/// Under the combat contract an attackers' subset and a blockers' pair with
+/// a free entry carry their probability and count as actor decisions, as a
+/// single choice does; the receipt names the contract.
+#[test]
+fn combat_contract_counts_attacker_and_blocker_draws() {
+    for (contract, head, kind) in [ProbabilityContract::Combat, ProbabilityContract::CombatMana]
+        .into_iter()
+        .flat_map(|contract| {
+            [(1, ATTACKERS_PENDING_KIND), (2, BLOCKERS_PENDING_KIND)]
+                .map(|(head, kind)| (contract, head, kind))
+        })
+    {
+        let (temp, checkpoint, manifest) = setup_under(contract, |rows, _| {
+            combat(rows, head, kind, json!([1, 1]));
+        });
+        let report = admit(temp.path(), &checkpoint, &manifest).unwrap();
+        assert_eq!(report["decisions"], 2, "head {head}");
+        assert_eq!(
+            report["collection_contract"]["action_probability_contract"],
+            contract.name()
+        );
+        let receipt = temp.path().join("admission.json");
+        files::atomic_json(&receipt, &report).unwrap();
+        assert_eq!(verify(temp.path(), &checkpoint, &receipt).unwrap(), report);
+    }
+}
+
+/// What the combat contract still refuses: a draw without a free entry, a
+/// subset other than the attackers', a pair other than the blockers', a
+/// probability above zero; and the same draws under the categorical
+/// contract, whose datasets admit exactly as before.
+#[test]
+fn combat_probabilities_outside_the_contract_are_refused() {
+    type Edit = fn(&mut Vec<Value>);
+    let variants: [(&str, Edit); 5] = [
+        ("no free entry", |rows| {
+            combat(rows, 1, ATTACKERS_PENDING_KIND, json!([0, 0]));
+        }),
+        ("a subset of cards", |rows| {
+            combat(rows, 1, 7, json!([1, 1]));
+        }),
+        ("an attackers' kind on the pair head", |rows| {
+            combat(rows, 2, ATTACKERS_PENDING_KIND, json!([1, 1]));
+        }),
+        ("no pending kind", |rows| {
+            combat(rows, 1, ATTACKERS_PENDING_KIND, json!([1, 1]));
+            rows[0].as_object_mut().unwrap().remove("pending_kind");
+        }),
+        ("a positive log-probability", |rows| {
+            combat(rows, 2, BLOCKERS_PENDING_KIND, json!([1, 1]));
+            rows[0]["provenance"]["behavior_logprob"] = json!(0.5);
+        }),
+    ];
+    for contract in [ProbabilityContract::Combat, ProbabilityContract::CombatMana] {
+        for (why, edit) in variants {
+            let (temp, checkpoint, manifest) = setup_under(contract, |rows, _| edit(rows));
+            assert!(admit(temp.path(), &checkpoint, &manifest).is_err(), "{why}");
+        }
+    }
+    for (head, kind) in [(1, ATTACKERS_PENDING_KIND), (2, BLOCKERS_PENDING_KIND)] {
+        let (temp, checkpoint, manifest) =
+            setup_under(ProbabilityContract::Categorical, |rows, _| {
+                combat(rows, head, kind, json!([1, 1]));
+            });
+        assert!(
+            admit(temp.path(), &checkpoint, &manifest).is_err(),
+            "head {head} under {ACTION_PROBABILITY_CONTRACT}"
+        );
+    }
+}
+
+/// A dataset under one contract and its collection under the other is no
+/// admission, either way round.
+#[test]
+fn dataset_and_collection_must_name_the_same_contract() {
+    for (dataset, collection) in [
+        (
+            ProbabilityContract::Categorical,
+            ProbabilityContract::Combat,
+        ),
+        (
+            ProbabilityContract::Combat,
+            ProbabilityContract::Categorical,
+        ),
+        (ProbabilityContract::Combat, ProbabilityContract::CombatMana),
+        (ProbabilityContract::CombatMana, ProbabilityContract::Combat),
+    ] {
+        let (temp, checkpoint, manifest) = setup_under(dataset, |_, _| {});
+        let mut value = files::read_json(&manifest).unwrap();
+        value["action_probability_contract"] = json!(collection.name());
+        files::atomic_json(&manifest, &value).unwrap();
+        assert!(admit(temp.path(), &checkpoint, &manifest).is_err());
+    }
+    let (temp, checkpoint, manifest) = setup(|_, _| {});
+    let mut value = files::read_json(&manifest).unwrap();
+    value["action_probability_contract"] = json!("injective_categorical_menu_v3");
+    files::atomic_json(&manifest, &value).unwrap();
+    assert!(admit(temp.path(), &checkpoint, &manifest).is_err());
+}
+
+/// A categorical collection's receipt is the one this admission always
+/// issued: its contract field and decision count are unchanged, so receipts
+/// issued before the combat contract still verify.
+#[test]
+fn categorical_receipts_are_unchanged() {
+    let (temp, checkpoint, manifest) = setup(|_, _| {});
+    let report = admit(temp.path(), &checkpoint, &manifest).unwrap();
+    assert_eq!(
+        report["collection_contract"],
+        json!({"mode":"raw","actor_role":"learner","precision":"float32","thinking_steps":2,
+            "temperature":0.7,"action_probability_contract":"injective_categorical_menu_v1"})
+    );
+    assert_eq!(report["decisions"], 2);
+    assert_eq!(
+        ProbabilityContract::of(&json!(ACTION_PROBABILITY_CONTRACT)),
+        Some(ProbabilityContract::Categorical)
+    );
+    assert_eq!(
+        ProbabilityContract::of(&json!(COMBAT_PROBABILITY_CONTRACT)),
+        Some(ProbabilityContract::Combat)
+    );
+    assert_eq!(
+        ProbabilityContract::of(&json!(MANA_PROBABILITY_CONTRACT)),
+        Some(ProbabilityContract::CombatMana)
+    );
+    assert_eq!(
+        ProbabilityContract::COLLECTED,
+        ProbabilityContract::CombatMana
+    );
+    assert!(ProbabilityContract::CombatMana.certifies_combat());
+    assert!(
+        !ProbabilityContract::Combat.certifies_mana_aliases()
+            && !ProbabilityContract::Categorical.certifies_mana_aliases()
+    );
+    assert_eq!(ProbabilityContract::of(&Value::Null), None);
+}
+
 #[test]
 fn archived_attempt_without_action_contract_is_refused() {
     let (temp, checkpoint, manifest) = setup(|_, meta| {

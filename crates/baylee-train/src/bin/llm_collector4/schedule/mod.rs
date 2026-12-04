@@ -69,6 +69,10 @@ pub fn parse_deck_inventory(deck: &DeckEntry) -> anyhow::Result<DeckInventory> {
             section = "cards";
             continue;
         }
+        if section == "commanders" && baylee_cards::decks::by_name(line).is_some() {
+            commanders.push(line.to_owned());
+            continue;
+        }
         let Some((count_str, card_name)) = line.split_once(' ') else {
             bail!("Unsupported frozen deck row in {}: {line}", deck.path);
         };
@@ -1930,6 +1934,18 @@ mod tests {
         let inv0 = parse_deck_inventory(&cmd_entry).unwrap();
         assert_eq!(inv0.commanders, vec!["Atraxa, Praetors' Voice"]);
         assert_eq!(inv0.cards, vec!["99 Plains"]);
+        std::fs::write(
+            &cmd_file,
+            "[deck:Atraxa]\n99 Plains\n[commander]\nAtraxa, Praetors' Voice\n",
+        )
+        .unwrap();
+        let house_entry = DeckEntry {
+            sha256: sha256_file(&cmd_file).unwrap(),
+            ..cmd_entry
+        };
+        let house = parse_deck_inventory(&house_entry).unwrap();
+        assert_eq!(house.commanders, inv0.commanders);
+        assert_eq!(house.cards, inv0.cards);
         let inv1 = parse_deck_inventory(&con_entry).unwrap();
         assert_eq!(inv1.cards, vec!["60 Mountain"]);
         assert_eq!(inv1.sideboard, vec!["15 Abrade"]);

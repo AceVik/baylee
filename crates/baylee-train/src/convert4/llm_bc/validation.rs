@@ -1,7 +1,9 @@
 use super::{Input, LlmBc4, alignment, artifact, json_lines, schema::Manifest, sha};
 use anyhow::{Context, ensure};
 use baylee_engine::choice::PlayerAction;
-use baylee_train_ops::corpus::llm_freeze::{chain_followed, requested_fallbacks, teacher};
+use baylee_train_ops::corpus::llm_freeze::{
+    chain_followed, requested_fallbacks, requires_pinned_request, teacher,
+};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -175,9 +177,8 @@ pub(super) fn load(
             .filter(|v| v["kind"] == "declared_mind" && v["seat"] == seat)
             .map(|v| &v["mind"])
             .collect();
-        // Without the bound request only the oldest teachers, agy's, stand:
-        // Codex and every API teacher prove what was asked for, and its
-        // fallbacks with it.
+        // A missing request is supported for original low-effort AGY data;
+        // a Gemini 4 teacher above low effort proves what it asked for.
         ensure!(
             match &input_receipt {
                 Some(input) => chain_followed(
@@ -187,7 +188,8 @@ pub(super) fn load(
                     &evidence.model,
                 ),
                 None =>
-                    !declarations.is_empty()
+                    !requires_pinned_request(&evidence.model)
+                        && !declarations.is_empty()
                         && declarations
                             .iter()
                             .all(|mind| teacher(mind, &evidence.model) && mind["provider"] == "agy"),

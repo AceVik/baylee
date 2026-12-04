@@ -160,6 +160,85 @@ fn curtain() -> Vec<u8> {
 }
 
 #[test]
+fn strict_raw_accepts_only_policy_or_proven_unique_actions() {
+    let choice = Pending::ChooseColor {
+        player: ME,
+        options: vec![ManaColor::Red, ManaColor::Green],
+    };
+    let unique = Pending::ChooseColor {
+        player: ME,
+        options: vec![ManaColor::Red],
+    };
+    let mut answer = LiveAnswer4 {
+        action: PlayerAction::ChooseColor(ManaColor::Red),
+        provenance: StepProvenance4 {
+            source: SourceKind4::Net,
+            ..StepProvenance4::default()
+        },
+        draw: None,
+    };
+    assert!(validate_strict_raw(&choice, &answer, None, &[]).is_ok());
+    answer.provenance.source = SourceKind4::House;
+    assert!(validate_strict_raw(&choice, &answer, None, &[]).is_err());
+    answer.provenance.source = SourceKind4::Forced;
+    assert!(validate_strict_raw(&choice, &answer, None, &[]).is_err());
+    assert!(validate_strict_raw(&unique, &answer, None, &[]).is_ok());
+    let mut combat = Pending::ChooseAttackers {
+        player: ME,
+        attackers: vec![],
+        defenders: vec![],
+        required: vec![],
+        alone: vec![],
+        minimum_required: None,
+        limits: vec![],
+    };
+    answer.action = PlayerAction::DeclareAttackers { attackers: vec![] };
+    assert!(validate_strict_raw(&combat, &answer, None, &[]).is_ok());
+    if let Pending::ChooseAttackers { attackers, .. } = &mut combat {
+        attackers.push(baylee_core::ids::ObjectId::new(1, 0));
+    }
+    assert!(validate_strict_raw(&combat, &answer, None, &[]).is_err());
+    let target = baylee_core::ids::ObjectId::new(2, 0);
+    let mut targeting = Pending::ChooseTargets {
+        player: ME,
+        options: vec![target],
+        player_options: vec![],
+        min: 1,
+        max: 1,
+        reason: baylee_engine::choice::TargetPrompt::Targets,
+    };
+    answer.action = PlayerAction::ChooseObjects {
+        objects: vec![target],
+    };
+    assert!(validate_strict_raw(&targeting, &answer, None, &[]).is_ok());
+    if let Pending::ChooseTargets { min, .. } = &mut targeting {
+        *min = 0;
+    }
+    assert!(validate_strict_raw(&targeting, &answer, None, &[]).is_err());
+    // A take-back answers none of a cast's questions; the seat may play it
+    // while its view names the cast (#542), and only as the policy's own.
+    let spell = baylee_core::ids::ObjectId::new(3, 0);
+    answer.action = PlayerAction::CancelCast;
+    answer.provenance.source = SourceKind4::Net;
+    assert!(validate_strict_raw(&choice, &answer, Some(spell), &[]).is_ok());
+    assert!(validate_strict_raw(&choice, &answer, None, &[]).is_err());
+    answer.provenance.source = SourceKind4::Forced;
+    assert!(validate_strict_raw(&choice, &answer, Some(spell), &[]).is_err());
+}
+
+#[test]
+fn strict_raw_default_brain_fails_closed_without_action() {
+    let (mut seat, _) = adapter();
+    seat.require_strict_raw();
+    seat.hear(&table()).unwrap();
+    seat.hear(&view(1, 20)).unwrap();
+    seat.hear(&curtain()).unwrap();
+    assert!(seat.hear(&question(1)).is_err());
+    assert!(seat.finished());
+    assert_eq!(seat.report().answers, 0);
+}
+
+#[test]
 fn observes_passive_changes_deduplicates_resends_and_never_resets_on_statics() {
     let (mut seat, calls) = adapter();
     assert!(seat.hear(&table()).unwrap().is_empty());

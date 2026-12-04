@@ -7,7 +7,7 @@ import torch
 
 import dataset4 as D
 from policy_training4.admission import select_learner_histories
-from policy_training4.targets import actor_mask
+from policy_training4.targets import actor_mask, probability_contract
 from recurrent_ppo4.checkpoint import load_policy, native_source_digest, native_verify_admission
 from torch_io4 import atomic_json
 from .measurement import frame_identities
@@ -16,6 +16,7 @@ from .measurement import frame_identities
 def inspect_histories(dataset, unroll=64):
     """Load/collate every segment of every selected history, not a sampled prefix."""
     identities = frame_identities(dataset)
+    contract = probability_contract(dataset.meta)
     visited = set()
     result = []
     for history in dataset.trajectories:
@@ -29,7 +30,7 @@ def inspect_histories(dataset, unroll=64):
             if batch['segment_index'].tolist() != list(indices):
                 raise ValueError('Collated preflight segment identities changed')
             valid = batch['step_valid'].bool()
-            actor = actor_mask(batch)
+            actor = actor_mask(batch, contract)
             if (not bool(torch.isfinite(batch['behavior_logprob'][actor]).all())
                     or bool((batch['thinking_steps'][actor] != 2).any())
                     or not bool(torch.allclose(batch['temperature'][actor],

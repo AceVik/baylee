@@ -863,9 +863,32 @@ The `injective_categorical_menu_v1` contract certifies complete categorical
 menus in the collector and their reconstruction during conversion. Duplicate
 or aliased actions, payment rewrites, and unsupported question kinds leave
 the complete decision and memory history intact with zero actor weight.
-Subset, pair, and scalar heads contribute no PPO ratio, advantage normalization
-or sampled behavior KL. An on-policy run without this source contract requires
-fresh collection before admission. Conversion checks it from both sides: an
+Under it, subset, pair, and scalar heads contribute no PPO ratio, advantage
+normalization or sampled behavior KL. An on-policy run without a source contract
+requires fresh collection before admission.
+
+`eval4` now collects under `injective_categorical_menu_exact_combat_v2`
+(`admission::ProbabilityContract::Combat`): the categorical menus as before, and
+besides them attackers' subsets and blockers' assignments every draw of which is
+its own legal answer (`features4::certifies_behavior_probability4`). An
+attackers' menu certifies when every entry is a creature against a defender it
+may attack that re-encodes to itself alone, no creature may attack only alone,
+and the creatures that attack if able are named once and suffice for the
+declaration's count; a blockers' menu when every pair is encoded and legal on
+its own, blocking nothing is legal (no `obeying` requirement) and no attacker's
+stated count can move a draw (`attacker_counts_may_move`: menace and its kin
+stay out). Such a draw's probability is the product over its free entries of
+the sampler's Bernoulli terms, recorded as the samplers sum them
+(`bernoulli_entry_logprob`), and the trainer replays it with
+`policy_math4.action_logprob_and_kl`. The converter keeps it only where the
+sidecar's free entries are the canonical ones for the executed answer
+(`combat_draw_is_canonical`). A collection, its conversion, its dataset and
+its admission receipt name one contract; `convert4` refuses on-policy runs of
+both contracts in one conversion, and admission refuses a dataset whose
+metadata names another contract than its collection. A v1 collection still
+converts, admits and trains exactly as before, so an iteration switches to the
+combat contract by collecting with an `eval4` of this build: nothing else is
+flagged. The research path stays on v1. Conversion checks it from both sides: an
 answer whose menu does not certify loses its probability, and a game with a
 draw (temperature above 0.35) from a menu that certifies and no probability is
 refused, as is a run played with any mode that changes an answer or takes its
@@ -875,6 +898,27 @@ grouped decoding, adaptive thinking, the search student) or for numbers only. Th
 [separate research path](#separate-failure-terminal-research-path) carries the
 same contract: the conversion manifest, its cache and the tensor session name
 it, and a conversion archived without it must be reconverted.
+
+`eval4` now collects under `injective_categorical_menu_exact_combat_mana_v3`
+(`ProbabilityContract::CombatMana`): everything v2 certifies, and besides it
+the single choices whose one alias is a land's CR 305.6 intrinsic mana
+(`ActivateManaAbility`) beside an indexed activation of the same land, or of
+the same group of lands (`features4::supports_single_probability4`). On the
+first PPO collection that alias alone kept 27,721 of 35,220 of the learner's
+single choices out (about 108 priority menus a game), every one a basic land's
+intrinsic mana beside its own printed tap ability. Two indices of such a menu
+have one effect; the contract certifies the probability of the drawn index,
+not of the effect. Each index decodes to its own action, the engine records
+exactly that action, and it re-encodes to that index alone; besides, the
+collector writes the drawn index into the sidecar (`single_idx`) and the
+converter refuses a certified single choice whose recorded answer re-encodes
+to another index. The trainer replays the index's softmax probability as for
+any categorical menu. An alias across different copies of a land, payments,
+casts and the other question kinds stay out as before.
+`convert4 --probability-coverage <file>` counts the learner's single choices
+under every contract and by the first reason each is left out, and the
+trainer's audit (`decisions_by_kind`, `[policy-targets] gradient decisions by
+kind`) gives the certified decisions' share per question kind.
 
 Those decisions still move: they share the trunk, the memory and the candidate
 scorer with the certified menus. Both PPO workers therefore measure them

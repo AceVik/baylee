@@ -15,6 +15,19 @@ pub struct Asks4<'a> {
     /// Such an answer would leave the loss for a reason that may depend on
     /// the answer drawn, which no later check can see.
     pub certified: bool,
+    /// The contract the game's collector certified its draws under; menus
+    /// certify by it (`certifies_behavior_probability4`), and a probability
+    /// on a menu it does not certify is cleared. The default, the categorical
+    /// contract, keeps every subset's and pair's probability out, as every
+    /// conversion did before the combat contract.
+    pub contract: baylee_train_ops::admission::ProbabilityContract,
+    /// Where the replay counts the learner's own stochastic single choices
+    /// by the reason they keep no probability (`convert4
+    /// --probability-coverage`), and the learner's seat. Reads nothing back.
+    pub probability_coverage: Option<(
+        &'a std::sync::Mutex<crate::features4::probability_coverage::ProbabilityCoverage4>,
+        u8,
+    )>,
 }
 
 /// The sampler draws above this temperature and takes the best answer, or the

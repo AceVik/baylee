@@ -70,6 +70,11 @@ def add_learner_options(parser):
     parser.add_argument("--distill-kinds", default="0",
                         help="Comma-separated pending kinds distilled to R (0 = priority, 11 = mulligan)")
     parser.add_argument("--distill-kl-weight", type=float, default=1.0, help="Weight of every KL-to-r1 term")
+    parser.add_argument("--distill-combat", type=float, default=0.0,
+                        help="Weight of the combat terms: at labelled attackers (pending kind 5) and blockers (6) "
+                             "among --distill-kinds where N != R, binary cross-entropy of the subset and pair heads "
+                             "to R's mask on every free entry (bce_r_subset, bce_r_pair) in place of their KL to r1. "
+                             "0 = off: those heads stay at r1 everywhere")
     parser.add_argument("--distill-scalar-tolerance", type=float, default=0.05,
                         help="A scalar agrees with R within this normalized distance")
     parser.add_argument("--distill-subtypes", default="",
@@ -187,6 +192,12 @@ def check_learner_options(args, parser):
                                      or 0 not in args.distill_kinds):
         parser.error("--pregate-chain-start needs --distill-bundle with priority (0) among --distill-kinds "
                      "and a ratio in (0, 1]")
+    if not (math.isfinite(args.distill_combat) and args.distill_combat >= 0):
+        parser.error("--distill-combat must be finite and nonnegative")
+    if args.distill_combat and (not args.distill_bundle or args.distill_teacher != "bundle"
+                                or not {5, 6} & set(args.distill_kinds)):
+        parser.error("--distill-combat needs --distill-bundle with the bundle teacher and attackers (5) or "
+                     "blockers (6) among --distill-kinds")
     if args.distill_coarse and (not args.distill_bundle or args.distill_out_of_scope != "kl"
                                 or 0 not in args.distill_kinds):
         parser.error("--distill-coarse needs --distill-bundle, priority (0) among --distill-kinds and the "
@@ -232,6 +243,7 @@ def check_advantage_options(args, parser):
                                        ("--distill-subtypes", bool(args.distill_subtypes)),
                                        ("--distill-group-weights", bool(args.distill_group_weights)),
                                        ("--distill-out-of-scope ce-n", args.distill_out_of_scope != "kl"),
+                                       ("--distill-combat", bool(args.distill_combat)),
                                        ("--think-supervision", getattr(args, "think_supervision", False)))
                if set_]
     if refused:

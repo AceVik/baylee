@@ -23,10 +23,11 @@ impl PolicyMode4 {
     }
 
     /// `logprob` is the answer's log-probability under the sampler, `None`
-    /// where the answer is no plain draw from it. Only a single choice keeps
-    /// one, and only where its whole menu has a one-to-one action mapping
-    /// (`features4::supports_behavior_probability4`, which the decision
-    /// checks next).
+    /// where the answer is no plain draw from it. A single choice, an
+    /// attackers' subset and a blockers' assignment keep one, and only where
+    /// the collection's contract certifies the whole menu
+    /// (`features4::certifies_behavior_probability4`, which the decision
+    /// checks next); a number never does.
     pub(super) fn provenance(
         self,
         temperature: f32,
@@ -39,7 +40,7 @@ impl PolicyMode4 {
             neural
                 && temperature > 0.35
                 && valid_raw_temperature(temperature)
-                && head == HeadKind4::SingleChoice
+                && head != HeadKind4::ScalarValue
         });
         StepProvenance4 {
             source: if neural {
@@ -349,8 +350,20 @@ impl PolicySampler4<'_> {
                 HeadKind4::SubsetPick => {
                     let n = cands.candidates.len();
                     let raw_logits = &cand_logits[..n];
+                    if raw && self.guard.strict_raw {
+                        target.multi_mask = strict_subset_map(raw_logits, cands)?;
+                        target.free_mask = vec![0; n];
+                        target.pick_sequence = (0..n).map(|index| index as u16).collect();
+                        return Ok((
+                            decode_target(cands, view, pending, &target, self.active_source, true)?,
+                            value,
+                            None,
+                            target,
+                        ));
+                    }
                     let active_source = self.active_source;
-                    let adj_logits = if raw && !parts.subset {
+                    let plain = raw && !parts.subset;
+                    let adj_logits = if plain {
                         raw_logits.to_vec()
                     } else {
                         tactical_subset_logits(
@@ -362,7 +375,7 @@ impl PolicySampler4<'_> {
                             active_source,
                         )
                     };
-                    let (mask, free_mask, seq, _) = sample_subset_constrained(
+                    let (mask, free_mask, seq, lp) = sample_subset_constrained(
                         &adj_logits,
                         cands,
                         pending,
@@ -372,18 +385,34 @@ impl PolicySampler4<'_> {
                     target.multi_mask = mask;
                     target.free_mask = free_mask;
                     target.pick_sequence = seq;
-                    // SubsetPick is excluded under `injective_categorical_menu_v1`.
-                    None
+                    // The subset sampler repairs no draw: on the raw logits its
+                    // sum is the drawn mask's own probability. Whether the
+                    // answer keeps it is the menu's question (the attackers'
+                    // under the combat contract,
+                    // `features4::certifies_behavior_probability4`).
+                    plain.then_some(lp)
                 }
                 HeadKind4::PairPick => {
                     let n = cands.pairs.len();
                     let raw_logits = &pair_logits[..n];
-                    let adj_logits = if raw && !parts.pair {
+                    if raw && self.guard.strict_raw {
+                        target.multi_mask = strict_pair_map(raw_logits, cands, pending)?;
+                        target.free_mask = vec![0; n];
+                        target.pick_sequence = (0..n).map(|index| index as u16).collect();
+                        return Ok((
+                            strict_block_action(cands, pending, &target.multi_mask)?,
+                            value,
+                            None,
+                            target,
+                        ));
+                    }
+                    let plain = raw && !parts.pair;
+                    let adj_logits = if plain {
                         raw_logits.to_vec()
                     } else {
                         tactical_pair_logits(self.rules, cands, raw_logits, view, pending)
                     };
-                    let (mask, free_mask, seq, _) = sample_pairs_constrained(
+                    let (mask, free_mask, seq, lp) = sample_pairs_constrained(
                         &adj_logits,
                         cands,
                         pending,
@@ -393,8 +422,23 @@ impl PolicySampler4<'_> {
                     target.multi_mask = mask;
                     target.free_mask = free_mask;
                     target.pick_sequence = seq;
-                    // PairPick is excluded under `injective_categorical_menu_v1`.
-                    None
+                    if self.temperature == 0.0
+                        && let Some((action, repaired)) =
+                            required_block(cands, view, pending, &target, &adj_logits)?
+                    {
+                        return Ok((action, value, None, repaired));
+                    }
+                    // A draw's probability is its own only where no attacker's
+                    // count can move any draw: elsewhere an answer that stands
+                    // also receives the mass of the draws repaired into it.
+                    // Read from the question, never from this draw.
+                    let exact =
+                        plain && !crate::features4::attacker_counts_may_move(cands, pending);
+                    anyhow::ensure!(
+                        !exact || lp.is_some(),
+                        "a blocker draw was repaired where no attacker's count can move one"
+                    );
+                    lp.filter(|_| exact)
                 }
                 HeadKind4::ScalarValue => {
                     let chosen_int = if raw && !parts.scalar {
@@ -488,6 +532,202 @@ impl PolicySampler4<'_> {
     }
 }
 
+/// Bernoulli MAP subject only to the encoded cardinality bounds.
+/// Other rule constraints are checked by the engine after decoding; an
+/// unrepresentable selection fails rather than being repaired.
+fn strict_subset_map(logits: &[f32], cands: &EncodedCandidates4) -> anyhow::Result<Vec<u8>> {
+    let n = cands.candidates.len();
+    anyhow::ensure!(
+        logits.len() == n && logits.iter().all(|x| x.is_finite()),
+        "invalid subset logits"
+    );
+    let min = cands.min_choices as usize;
+    let max = (cands.max_choices as usize).min(n);
+    anyhow::ensure!(min <= max, "subset cardinality cannot be represented");
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| logits[b].total_cmp(&logits[a]).then_with(|| a.cmp(&b)));
+    let positive = logits.iter().filter(|&&logit| logit > 0.0).count();
+    let take = positive.clamp(min, max);
+    let mut mask = vec![0; n];
+    for &index in order.iter().take(take) {
+        mask[index] = 1;
+    }
+    Ok(mask)
+}
+
+/// Maximize the neural score over fully represented legal blocks.
+fn strict_pair_map(
+    logits: &[f32],
+    cands: &EncodedCandidates4,
+    pending: &Pending,
+) -> anyhow::Result<Vec<u8>> {
+    let Pending::ChooseBlockers {
+        blockers,
+        capacity,
+        bounds,
+        demands,
+        ..
+    } = pending
+    else {
+        anyhow::bail!("strict pair supports only blockers");
+    };
+    let n = cands.pairs.len();
+    anyhow::ensure!(
+        logits.len() == n && cands.pair_objects.len() == n && logits.iter().all(|x| x.is_finite()),
+        "strict pair logits or pair identities are invalid"
+    );
+    let offered: std::collections::BTreeSet<_> = blockers
+        .iter()
+        .flat_map(|b| b.attackers.iter().map(move |&a| (b.blocker, a)))
+        .collect();
+    let encoded: std::collections::BTreeSet<_> = cands.pair_objects.iter().copied().collect();
+    anyhow::ensure!(
+        encoded.len() == n && encoded == offered,
+        "strict pair menu omits or aliases offered blocks"
+    );
+    if bounds.is_empty() && demands.is_empty() {
+        // The score and every remaining constraint separate by blocker. For
+        // each blocker, take the highest positive logits up to its capacity.
+        // This solves the entire menu, independent of the number of pairs.
+        let limits: std::collections::BTreeMap<_, _> = capacity
+            .iter()
+            .map(|limit| (limit.blocker, limit.most.map_or(n, usize::from)))
+            .collect();
+        let mut choices = std::collections::BTreeMap::<_, Vec<usize>>::new();
+        for (index, (&(blocker, _), &value)) in cands.pair_objects.iter().zip(logits).enumerate() {
+            if value > 0.0 {
+                choices.entry(blocker).or_default().push(index);
+            }
+        }
+        let mut mask = vec![0; n];
+        for (blocker, mut indices) in choices {
+            indices.sort_by(|&a, &b| logits[b].total_cmp(&logits[a]).then_with(|| a.cmp(&b)));
+            for index in indices
+                .into_iter()
+                .take(limits.get(&blocker).copied().unwrap_or(1))
+            {
+                mask[index] = 1;
+            }
+        }
+        strict_block_action(cands, pending, &mask)?;
+        return Ok(mask);
+    }
+    anyhow::ensure!(
+        n <= 16,
+        "strict pair menu with coupled restrictions is too large"
+    );
+    let mut best: Option<(f64, Vec<u8>)> = None;
+    for bits in 0..(1_u32 << n) {
+        let mask: Vec<u8> = (0..n).map(|i| u8::from(bits & (1 << i) != 0)).collect();
+        if strict_block_action(cands, pending, &mask).is_err() {
+            continue;
+        }
+        let score: f64 = mask
+            .iter()
+            .zip(logits)
+            .filter_map(|(&selected, &value)| (selected == 1).then_some(f64::from(value)))
+            .sum();
+        if best.as_ref().is_none_or(|(previous, _)| score > *previous) {
+            best = Some((score, mask));
+        }
+    }
+    best.map(|(_, mask)| mask)
+        .ok_or_else(|| anyhow::anyhow!("strict pair has no representable legal assignment"))
+}
+
+fn strict_block_action(
+    cands: &EncodedCandidates4,
+    pending: &Pending,
+    mask: &[u8],
+) -> anyhow::Result<PlayerAction> {
+    let action = PlayerAction::DeclareBlockers {
+        blockers: cands
+            .pair_objects
+            .iter()
+            .copied()
+            .zip(mask)
+            .filter_map(|(pair, &selected)| (selected == 1).then_some(pair))
+            .collect(),
+    };
+    anyhow::ensure!(
+        pending.answer_fault(&action).is_none(),
+        "strict block assignment is not offered"
+    );
+    Ok(action)
+}
+
+/// Keep legal draws and stochastic sampling intact. When a greedy draw misses
+/// a requirement, score the legal declarations of a small represented menu.
+/// For a larger or truncated menu, start at the engine's legal assignment
+/// and retain proposed pairs that the question admits.
+fn required_block(
+    cands: &EncodedCandidates4,
+    view: &PlayerView,
+    pending: &Pending,
+    drawn: &TeacherTarget4,
+    logits: &[f32],
+) -> anyhow::Result<Option<(PlayerAction, TeacherTarget4)>> {
+    let Pending::ChooseBlockers {
+        obeying,
+        demands,
+        capacity,
+        ..
+    } = pending
+    else {
+        return Ok(None);
+    };
+    if demands.is_empty() || obeying.is_empty() {
+        return Ok(None);
+    }
+    let Some(PlayerAction::DeclareBlockers { blockers: drawn }) =
+        decode_action4(cands, view, pending, drawn)
+    else {
+        return Ok(None);
+    };
+    if !matches!(
+        pending.answer_fault(&PlayerAction::DeclareBlockers {
+            blockers: drawn.clone(),
+        }),
+        Some(baylee_engine::choice::AnswerFault::MustBlock)
+    ) {
+        return Ok(None);
+    }
+    if capacity.is_empty()
+        && let Ok(mask) = strict_pair_map(logits, cands, pending)
+    {
+        let target = TeacherTarget4 {
+            multi_mask: mask,
+            free_mask: vec![0; cands.pairs.len()],
+            ..TeacherTarget4::default()
+        };
+        let action = decode_target(cands, view, pending, &target, None, true)?;
+        return Ok(Some((action, target)));
+    }
+    let mut blockers = obeying.clone();
+    for pair in drawn {
+        if blockers.contains(&pair) {
+            continue;
+        }
+        blockers.push(pair);
+        if pending
+            .answer_fault(&PlayerAction::DeclareBlockers {
+                blockers: blockers.clone(),
+            })
+            .is_some()
+        {
+            blockers.pop();
+        }
+    }
+    let action = PlayerAction::DeclareBlockers { blockers };
+    anyhow::ensure!(pending.answer_fault(&action).is_none());
+    // The full engine answer can contain pairs beyond the network's input.
+    // A repaired answer has no sampling probability or free bits.
+    let mut target =
+        crate::features4::encode_teacher_action4(cands, pending, &action).unwrap_or_default();
+    target.free_mask.fill(0);
+    Ok(Some((action, target)))
+}
+
 /// The action `target` names: decoded, an equivalence group resolved, and
 /// under the raw policy checked to re-encode to exactly `target`.
 ///
@@ -530,9 +770,7 @@ pub(super) fn decode_target(
             "raw decoded action differs from sampled target (decoder repair)"
         );
     }
-    if !(matches!(action, PlayerAction::CancelCast) && view.casting.is_some())
-        && let Some(fault) = pending.answer_fault(&action)
-    {
+    if let Some(fault) = super::strict::answer_fault_in_view(pending, view.casting, &action) {
         anyhow::bail!("decoded action failed answer_fault: {fault:?}");
     }
     Ok(action)
@@ -584,20 +822,9 @@ pub(super) fn bernoulli_logprob(
     let mut acc = 0.0_f32;
     for (i, &raw_l) in raw_logits.iter().enumerate() {
         if free_mask.get(i).copied().unwrap_or(0) == 1 {
-            let z = raw_l * scale;
             let picked = mask.get(i).copied().unwrap_or(0) == 1;
-            let step_lp = if picked {
-                if z >= 0.0 {
-                    -((-z).exp().ln_1p())
-                } else {
-                    z - z.exp().ln_1p()
-                }
-            } else if z >= 0.0 {
-                -z - (-z).exp().ln_1p()
-            } else {
-                -z.exp().ln_1p()
-            };
-            acc += step_lp;
+            // The samplers' own term, so a mask they draw reads the same here.
+            acc += crate::features4::bernoulli_entry_logprob(raw_l, scale, picked);
         }
     }
     acc

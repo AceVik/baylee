@@ -141,13 +141,21 @@ inference, with no refusal or fallback. Its tiny model and intentionally capped
 game establish integration only; no gameplay benefit is established. See the
 [dated verification report](history/llm-collector-recovery-2026-10-28.md).
 
-Executed LLM BC records may also come from `codex:gpt-6.1-terra` at low effort.
-These require a pinned `input_receipt` binding the requested models and exact
-declared minds to the technical admission receipt. The converter checks this
+Executed LLM BC records may also come from `codex:gpt-6.1-terra` at low effort
+and from `agy` Gemini 4 at every effort its family offers: Hydrogen and Neon
+low to xhigh, Argon and Carbon low to high (Hydrogen medium was the first); the
+declared effort must be the model id's tier. Terra and every Gemini 4 teacher
+above low effort require a pinned `input_receipt` binding the requested models
+and exact declared minds to the technical admission receipt
+(`llm_freeze::requires_pinned_request`). The converter checks this
 binding independently; changing a provider/model label is insufficient. Legacy
-agy records remain supported. Model answers become BC targets only after
+low-effort agy records remain supported. Model answers become BC targets only after
 technical replay/provenance validation; standing and fallback answers are not
 external-model policy targets, and none of these records are PPO behavior data.
+
+Training deck tools admit fully read Implemented and Generated cards from the
+compiled catalog. Separate deck-family holdouts and replay and action
+provenance checks still apply to teaching games.
 
 A collector pairing (`llm_collector4 collect --pairings-file`) may name
 `house:<level>` for a seat instead of a profile: the house plays it at that
@@ -718,10 +726,16 @@ layer has no answer that decodes exactly); `rule` (`same`, `differs`,
 `absent`), `played`, the coin and its draw index, and the proposer: `net`,
 `rule:<group>` when exactly one group changed the layer's answer, else
 `rules`. A number has no density: π is the point mass at the net's answer and
-the step claims no probability. Under `injective_categorical_menu_v1`
-(`docs/training-runbook.md`) only a single choice whose whole menu has a
-one-to-one action mapping (`features4::supports_behavior_probability4`) has a π
-and a μ, and both are exact. A subset, a blocker pair and any other single
+the step claims no probability. Only a menu the collector's contract
+certifies (`features4::certifies_behavior_probability4`, `docs/training-runbook.md`)
+has a π and a μ, and both are exact: under `injective_categorical_menu_v1` a
+single choice whose whole menu has a one-to-one action mapping, under
+`injective_categorical_menu_exact_combat_v2` also an attackers' subset or a
+blockers' assignment every draw of which is its own answer (and under
+`injective_categorical_menu_exact_combat_mana_v3`, what `eval4` collects under,
+a menu whose one alias is a land's intrinsic mana beside its own indexed
+activation, with the drawn index's π), whose π for the layer's answer is the product of the sampler's terms
+over that answer's canonical free entries. Any other subset or pair and any other single
 choice (a duplicate or aliased action, a payment, a question kind the predicate
 does not name) may reach the executed answer from several draws, and the sum
 over them is not computed: the step records no π (`has_logprob` false, logprob
@@ -867,10 +881,17 @@ outputs and the sampling-version-2 constraints (`raw_neural_sampler2_v1`).
 successful non-forced answers as House demonstrations
 (`tactical_house_demonstrations_v1`), without neural behavior probabilities.
 Raw mode records stochastic neural probabilities only at finite temperature
-above 0.35 and for certified categorical menus (`injective_categorical_menu_v1`,
-the runbook's "Record, replay and admit PPO data"); temperature zero is greedy and
-has no PPO behavior probability. Attackers, blockers, numbers, payments and aliased
-menus record none. A blocker draw that the attackers' stated
+above 0.35 and for the menus the collection's contract certifies (the runbook's
+"Record, replay and admit PPO data"): categorical menus under
+`injective_categorical_menu_v1`, and under `injective_categorical_menu_exact_combat_v2`
+also attackers' subsets and blockers' assignments whose every draw is its own
+answer; under `injective_categorical_menu_exact_combat_mana_v3` (what `eval4`
+collects under now) besides those the priority menus whose one alias is a
+land's intrinsic mana beside its own indexed activation, with the probability
+of the drawn index, which the sidecar names and the converter checks against
+the recorded answer. Temperature zero is greedy and has no PPO behavior probability. Numbers,
+payments, aliased menus, other subsets and pairs, and every block whose attackers'
+counts can move a draw record none. A blocker draw that the attackers' stated
 counts changed (menace: a lone blocker joined or withdrawn,
 `sample_pairs_constrained`) shows why: its free bits describe the
 draw, not the answer, and its exact probability would be a sum over every draw
@@ -1105,8 +1126,9 @@ choice; `prepare_llm_bc4 --provider-audits <dir>` (one `<attempt>.json` each)
 freezes the audit and the provider transcripts beside the collector's
 artifacts. The conversion then weights an Astra label only where the audit
 calls it direct, the menu left a choice, and the encoded target decodes to
-exactly the executed action. Astra may play Astra or Terra (Codex, effort
-low); in a mixed game `--llm-bc-focal-model <model>` publishes the complete
+exactly the executed action. Astra may play Astra at low or medium effort, or
+Terra at low effort. An Astra-medium game binds both seats to medium effort.
+In a mixed game `--llm-bc-focal-model <model>` publishes the complete
 history of that model's one seat and records it in `meta.json`. The first
 four games of this kind gave 107 direct labels in 4,182 frames.
 
@@ -3202,12 +3224,11 @@ selfplay ──records──▶ convert ──columns──▶ train_value / tra
 (Session, house AI)   (replay + encode)     (PyTorch)                      (score tables)   (ort, Rust)
 ```
 
-1. **Which cards.** Only cards that work 100 % are dealt: `Coverage::Implemented`
-   *and* named in the engine's test code (`card_index("…")`, an oracle-id literal
-   or an `index::` constant; `baylee_train::working`). `xtask deck-check`
-   holds a deck to the same rule. The set's SHA-256 stamps every run; a deck with
-   a card outside it plays only with `--working-only`, which puts the deck's own
-   basics in those cards' places.
+1. **Which cards.** Training deals fully read catalog cards with
+   `Coverage::Implemented` or `Coverage::Generated` (`baylee_train::working`).
+   The set's SHA-256 stamps every run. A deck containing a card outside the
+   pool can use `--working-only` to replace it with a basic land from the deck.
+   `xtask deck-check` measures the tested pool for deck certification.
 2. **Games** (`selfplay`): every chair the house's, hosted by a `Session`, so a
    record is what a gateway keeps. Stopped by an answer cap (100k) and a wall
    cap (15 s, checked after every answer past half of it); stopped and panicked
@@ -3360,10 +3381,10 @@ interfaces are what must not move silently.
    margin sits in the budget, so the net can grow by a third later without
    missing the target.
 
-## Which cards it trains on: the verification ladder
+## Card verification levels
 
-The net can only learn a card the engine plays right, so the training pool is a
-level of `cargo run -p xtask -- verify` (`xtask/src/verify.rs`):
+`cargo run -p xtask -- verify` (`xtask/src/verify.rs`) measures evidence
+for card behavior at these levels:
 
 | Level | Evidence |
 |---|---|
@@ -3436,47 +3457,150 @@ one creature. The second is a constraint `ChooseBlockers` does not state yet.
 
 ## A profile-guided build
 
-Only for training and evaluation binaries that run on bigace. PGO took 27 to 32 % off
-the engine's own time there, and the same on two shapes the profile never saw
-(`docs/perf-baseline.md` §"What a build for one CPU gains"). Those numbers leave the
-net's time out. A whole `eval4` run with the net against `sharp` gained about 2 % of
-its wall time and 7 % of its CPU time, because such a run keeps only two cores busy:
-it is not limited by the engine. Expect a run to gain by the share of it the rules
-take, and measure the binary it is for.
+The training binaries, `eval4` and `convert4`, can be built from a profile of a
+collection: `cargo tools pgo baylee-train` (`baylee_pgo::TrainingPlan`). The owner
+approved it for the collections, evaluations and conversions on Colab.
+It takes the steps of `docs/releasing.md` §"Profile-guided builds" and keeps their
+rules. It needs no GPU.
 
-Set `RUSTFLAGS` for the one build and give it its own `CARGO_TARGET_DIR`, as below.
-Never put it in `.cargo/config.toml` or `~/.cargo/config.toml`: gates and anything
-shipped stay generic. The client and the live servers stay as they are, and the
-frozen runtime of a running job is not rebuilt.
+What it gains is the rules' share of a run. PGO took 27 to 32 % off the engine's own
+time on bigace, and as much on two shapes the profile never saw
+(`docs/perf-baseline.md` §"What a build for one CPU gains"). Those numbers leave out
+the net. A whole `eval4` run with the net against `sharp` gained about 2 % of its wall
+time and 7 % of its CPU time, because that run kept only two cores busy and the
+engine was not what limited it. The command prints how long the plain and the
+profiled binaries took for the proof's games on one thread. That is a reading, not a
+benchmark: measure the run the binary is for.
+
+**The selection.** Each binary is built as a training runtime builds it
+(§"Bringing a model onto a new catalog"): `eval4` with
+`-p baylee-train --features onnx-cuda --bin eval4`, and `convert4` with
+`-p baylee-train --bin convert4`, which links no ONNX Runtime. A binary has the same
+selection in all three of its builds: instrumented, profiled and plain. Otherwise
+the crate hashes differ, and with them every mangled name, so the counts match
+nothing. The two `cargo` runs of one kind share a target directory
+(`target/pgo-baylee-train/generate`, `…/profiled`, `…/plain`), so a crate both
+binaries select alike is compiled once, with the same flag either way. All three
+directories are emptied first. That includes the plain one, because the records
+carry the build's stamp (`baylee_build`). A used directory can keep a stamp the tree
+no longer has, since its build script runs again when the commit moves, not when the
+tree is edited.
+
+The flag reaches the workspace's crates alone, through `RUSTC_WORKSPACE_WRAPPER`.
+The ONNX Runtime is a downloaded library and gets none, so what the profile shapes
+is the engine, the house, the encoders and the records.
+
+**The workload** is fixed, under `target/pgo-profiles/baylee-train/workload`:
+
+- Two collections as `league4 plan` writes them: one in self-play and one against
+  `sharp`.
+  - Both: `--collection-purpose on-policy-training`, raw FP32, K2, temperature 0.7,
+    two seats, no baseline game, `BAYLEE_EP=cpu`.
+  - Decks: the constructed decks of the train split of `data/decks/manifest.v4.json`
+    (`--shape constructed --generated 0`).
+  - Each collection has seeds of its own and plays 12 deals on every core.
+- Then one `convert4` over both runs, as the iteration's conversion does: the model's
+  encoder, passive observations, `--val-every 0`.
+
+Each binary's runs write their counts into a directory of their own.
+`league4`'s collections without `--generated 0` also seat the expanded decks of
+every format. Those games, Commander's among them, are not in this profile.
+
+**The model** is the caller's, because the repository holds no test export:
+`--model <export directory>`. The directory must hold every file `eval4` opens:
+
+- `model.onnx.json` and `model.onnx`;
+- `card_structure.json`, the card catalog the export was trained on, which every
+  model of Encoders 7 to 10 binds to this build's;
+- each graph the metadata's `graphs` lists (`model.k0.onnx` to `model.k8.onnx` in an
+  export of `export_onnx4.py`). The list must include depth 0, on which observations
+  run, and depth 2, at which the collections think.
+
+Copying `model.k2.onnx` alone is not enough: `eval4` fingerprints the depth graphs
+present when it starts and refuses one that was not. The metadata must name a
+`source_checkpoint_sha256`, which an on-policy collection requires. Its encoder must
+be one of 7 to 10, which `convert4` converts. All of this is read before anything is
+built, and a refusal names every missing file. For an export of an older catalog, add
+`--catalog-superset` or `--catalog-drift` (§"Card catalog compatibility").
+
+**What stops it.** Every step stops the build when it fails, and nothing falls back
+to a plain binary:
+
+- **No counts.** A binary whose run left no counts.
+- **Counts that did not reach the build.** For each binary, the profiled build's
+  report of functions without counts (`-pgo-warn-missing-function`) is held to the
+  functions that binary's run recorded. At most 25 % may be without counts
+  (`MOST_UNMATCHED_TRAINING_PERCENT`). That is the engine's figure, not measured for
+  these binaries yet. The command prints both numbers.
+- **A proof that fails.** The plain and the profiled `eval4` play the first two
+  deals of each collection on one thread. One thread, because more workers write
+  `games.jsonl` in the order their games end.
+  - Every file under `records/` must be byte-equal: `run.json`, `games.jsonl`, the
+    shards and `run.complete.json`.
+  - `eval.json` must be equal without its `elapsed_secs` and `latency_ms`.
+  - `games.jsonl` must hold every planned game.
+  - Both `convert4` convert the plain records. Every file must be byte-equal, except
+    `meta.json`'s `elapsed_secs` and `collection.json`'s SHA-256 of that `meta.json`.
+
+  When the two differ, the plain binary plays again, and the failure says whether it
+  repeats itself.
+- **A refused game.** An on-policy conversion refuses a capped, refused or fallback
+  game. Such a game in the workload stops the build with `convert4`'s reason.
+
+A build that passed prints each binary's figures, the proof's times and the
+directory of the binaries, `target/pgo-baylee-train/profiled/selfplay`. Beside them
+it writes `pgo-training.json`:
+
+- the source commit, from `SOURCE-COMMIT` where the tree carries one, else from
+  git, else `unknown`;
+- `rustc -vV`;
+- the profile and its SHA-256;
+- each binary's selection and figures;
+- the workload and the model's metadata digest;
+- the proof's times.
+
+A directory without that file holds no proven build.
+
+**On a Colab CPU runtime** (Ubuntu 22.04, rustup, the tree without history and with
+its `SOURCE-COMMIT`). Run the commands as root in the tree:
 
 ```text
-C=$(git rev-parse --short HEAD); P=~/baylee-data/pgo/$C
-RUSTFLAGS="-C profile-generate=$P/raw" CARGO_TARGET_DIR=$P/target-gen \
-    cargo build --locked --profile selfplay -p baylee-train --features onnx --bin eval4
-$P/target-gen/selfplay/eval4 <the arguments of the workload this binary will play>
-llvm-profdata merge -o $P/eval4.profdata $P/raw
-RUSTFLAGS="-C profile-use=$P/eval4.profdata" CARGO_TARGET_DIR=$P/target-use \
-    cargo build --locked --profile selfplay -p baylee-train --features onnx --bin eval4
+apt-get update && apt-get install -y pkg-config libsecret-1-dev
+rustup component add llvm-tools
+cargo tools pgo baylee-train --model /content/models/<export>
 ```
 
-- **Train on what the binary does.** The profile comes from the workload the binary
-  will play, not from another binary's. An instrumented binary is slower, so a few
-  hundred deals of the real run are enough.
-- **`llvm-profdata` matches rustc's LLVM** (`rustc -vV`). The one in the toolchain
-  component `llvm-tools` does; unpacked from
-  `static.rust-lang.org/dist/llvm-tools-<version>-x86_64-unknown-linux-gnu.tar.xz`
+- `libsecret-1-dev` brings GLib with it. `baylee-ai` links the keyring through
+  `baylee-client-core`, in both binaries.
+- `rustup component add llvm-tools` adds the toolchain that `rust-toolchain.toml`
+  names. Run it inside the tree.
+- Without network access, set `LLVM_PROFDATA` to an `llvm-profdata` of rustc's own
+  LLVM (`rustc -vV`). Unpacked from
+  `static.rust-lang.org/dist/llvm-tools-<version>-x86_64-unknown-linux-gnu.tar.xz`,
   it needs no change to the toolchain. A distribution's `llvm-profdata` is usually
   older.
-- **A profile belongs to one source commit.** Build it again when the engine changes.
-  A stale profile is not wrong, it stops paying: code it has no counts for is
-  optimised blind.
-- **Prove it before a binary is used, every time.** Build `engine_perf`
-  (`crates/baylee-perf`) with the same `profile-use` beside a generic one, and
-  require the `--verify` files of its shapes to be byte-equal, hashes
-  included. That holds the engine to the generic build, but it is another binary:
-  play the same few deals with the new `eval4` and the generic one as well, and
-  require every game's outcome and record to be equal, which `eval4` repeats exactly
-  with the same arguments.
+
+The time it takes has not been measured; read the first run. Its parts:
+
+- building `baylee-tools`;
+- six `cargo` runs, two of them instrumented, in three cold `selfplay` target
+  directories. The second run of each kind reuses what both selections share;
+- 24 instrumented games on every core and their conversion;
+- 4 games on one thread for each of the two `eval4`, and two conversions of them.
+
+Expect a few hours on a two-core runtime and about an hour on eight cores.
+
+A runtime takes `eval4`, `convert4`, `pgo-training.json` and the
+`libonnxruntime*.so*` beside them. The binaries read decks and engine sources from
+the tree they were built in (`repo_root()`). Build them in the tree the runtime runs
+from, and never move that tree.
+
+- **A profile belongs to one source commit.** Build it again when the engine or the
+  encoders change. A stale profile is not wrong; it stops paying, because code it has
+  no counts for is optimised blind.
+- **Gates and everyday builds set no flag.** Never put a profile flag in
+  `.cargo/config.toml` or in `RUSTFLAGS`. A running job's frozen runtime is not
+  rebuilt.
 
 ## Rule groups over the tactical layer
 
@@ -3535,6 +3659,8 @@ It is what every number since is measured with, at K=2, and what `seat4` plays b
 --tactics-rules ''` plays the layer with no group). A change to that default is a change of the champion's play and comes with its
 paired measurement.
 It wins 571 and 579 of 1024, +7.2 pp [+5.4, +9.0], and on 1024 new deals 576 against 512, +6.2 pp [+3.9, +8.6]. Numbers are for that one runtime.
+
+For a numbers-only evaluation, `--opponent-tactics-rules LIST` sets the historical tactical neural opponent's rule groups. `--tactics-rules` selects the groups for the seat under test. The collection contract records the opponent's list. The flag conflicts with `--mirror-tactics`, which applies one list to both seats.
 
 ### Reactive play, deck by deck
 
@@ -3773,3 +3899,70 @@ seat4 ranked --model <export dir> --central live --account <id | Name#tag> --tok
 - The scaling measurement and the student's latency on `acenb`.
 - Regenerating data once the house AI's lethal-first fix lands: the policy
   imitates the house, so it learns whatever the house does.
+# Ranked strict raw pilot
+
+`seat4 ranked --strict-raw-policy` opts into a fail-closed raw policy; the
+ordinary ranked pilot retains its measured policy and existing handover.
+The model's card-structure catalog must exactly match the compiled engine.
+Encoder 10 is accepted by the current live wire contract; encoders 8 and 9
+still need additional wire context. This is a contract, not a guarantee that
+an export built against an older catalog will load.
+
+This strict implementation accepts neural scalar, subset and single-choice
+answers. In E10, a selected single-choice group is resolved by rescoring that
+group with each visible member's own battlefield age and entry-this-turn flag,
+using the same recurrent memory and inference depth. Each concrete action must
+be legal and round-trip to the selected group. Equal scores use the last member
+in menu order. Subset
+selection uses Bernoulli MAP and cardinality bounds, then requires the exact
+decoded action to pass the engine's offer check. Attacks currently require one
+defender. If other rules make the sampled subset illegal, the seat stops. Raw
+decoder round-trip and the engine's offered-answer check must also succeed.
+An engine-proven unique pass, mandatory mulligan keep, sole offered color or number,
+mandatory sole target, empty or required singleton card selection, or empty combat declaration
+with no attackers or blockers offered is accepted
+as a forced answer and reported separately. Other forced
+shapes, unsupported pair heads, unresolved groups, runtime fallbacks, decoding
+failures, and observation failures stop the seat without invoking the ranked
+runner's house fallback. The live draw heuristic is bypassed. A real ranked
+table's own disconnect/clock handling decides the resulting concession or
+table closure; this pilot cannot guarantee a completed game. This deliberately
+limited coverage is not a claim that strict raw can play arbitrary decks.
+Strict pair decisions maximize neural scores over fully represented legal
+blocker assignments. With only per-blocker capacities, each blocker is solved
+independently, including large menus and multi-block capacities. With
+attacker-count bounds or block requirements, the exact enumeration accepts
+menus of up to 16 pairs. A larger coupled menu or incomplete representation
+stops the seat. The existing pair sampler's game preferences and blocker
+repair are bypassed.
+
+At an E10 trigger-order question, a complete seat-visible menu supplies the
+trigger identities. Triggers in one engine-proven equivalence class have a
+forced answer. For two to six visible triggers with distinct effects, the
+net scores every permutation and the engine checks the selected order. A
+missing representation or a larger distinct set still stops the strict seat.
+
+For an exact-catalog E10 model, `--strict-member-head DIR` adds a second
+greedy ONNX decision inside a selected single-choice group. The directory
+contains `member-head.json` and `member-wire-head.onnx`. The adapter pins the
+graph and catalog digests and reconstructs battlefield age and entry this
+turn from this seat's answered questions since opening. Each member must be
+visible, individually offered and encode back to the selected group. The
+last maximum in menu order wins ties. The ranked receipt counts member
+decisions and ties separately. The main head's group log probability is
+cleared for the concrete action.
+
+`eval4 --strict-raw-policy` uses the same raw decoder on both sides of a
+ranked duel between two exact-catalog E10 nets. Use it with `--raw-policy`,
+`--ranked-duel-format`, `--opponent-model`, `--no-baseline` and `--numbers-only`.
+It uses greedy selection. An unsupported choice, observation failure, loop
+guard or rejected answer stops that deal before any replacement is played.
+The summary reports `net_strict_aborts` and names the seat and reason on each
+affected row. Aborted and capped rows have no utility and their records are incomplete.
+A `policy_cannot_answer` row keeps the counted `error` and adds its `cause`:
+the refused action and its fault, or the fallback's kind and detail, beside
+the `fallback` diagnostic. Taking back the seat's own cast (`CancelCast`)
+answers no question, so the question's own check refuses it; the engine
+takes it whenever the seat's view names the cast (`PlayerView::casting`,
+filled from `Engine::cancellable_cast`), and the strict seat checks it there
+(#542).

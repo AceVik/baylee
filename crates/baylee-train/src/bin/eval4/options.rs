@@ -256,6 +256,16 @@ struct Args {
     /// of the seat under test's. Only for evaluation.
     #[arg(long, requires = "opponent_model")]
     opponent_policy: Option<String>,
+    /// Apply the same `--tactics-rules` to both nets in a numbers-only evaluation.
+    #[arg(long, requires_all = ["opponent_model", "numbers_only"])]
+    mirror_tactics: bool,
+    /// Set the historical neural opponent's rule groups for a numbers-only evaluation.
+    #[arg(long, requires_all = ["opponent_model", "numbers_only", "no_baseline"], conflicts_with = "mirror_tactics")]
+    opponent_tactics_rules: Option<String>,
+    /// Use the live ranked duel settings for this two-net measurement.
+    #[arg(long, value_parser = ["standard", "highlander", "commander"],
+        requires_all = ["opponent_model", "numbers_only", "no_baseline"])]
+    ranked_duel_format: Option<String>,
     /// `--opponent-model` is an archived v3 net (`--legacy-v3`'s player), for
     /// numbers only: it lives on its own sessions.
     #[arg(long, requires = "opponent_model")]
@@ -277,6 +287,14 @@ struct Args {
     /// Use unmodified neural outputs; stochastic version-2 sampling requires tau > 0.35.
     #[arg(long)]
     raw_policy: bool,
+    /// Use the exact seat decoder on both E10 nets. An unsupported choice ends
+    /// that deal without an MTG result or a substitute action.
+    #[arg(long, requires_all = ["raw_policy", "ranked_duel_format", "numbers_only", "no_baseline"],
+        conflicts_with_all = ["random_policy", "grouped_decode", "think_adaptive", "search",
+            "shadow_teacher", "menu_payable", "tactician_windows", "rollout_net",
+            "distill_labels", "memory_reset", "offline_deadline_seat", "mirror_tactics",
+            "dev_free_temperature", "house_as_seat"])]
+    strict_raw_policy: bool,
     /// The seat under test answers uniformly at random among the answers each
     /// question offers (`random_seat.rs`), seeded by the deal: the floor a
     /// trained policy has to clear. `--model` still names the run; it does not
@@ -733,6 +751,7 @@ struct EvalStats {
     net_draws: u64,
     base_draws: u64,
     net_answer_caps: u64,
+    net_strict_aborts: u64,
     base_answer_caps: u64,
     net_answers: u64,
     house_fallbacks: u64,

@@ -14,9 +14,8 @@ def prepare_targets(net, dataset, device, batch_size, gamma, gae_lambda,
                     logprob_fn, gae_fn, tolerance=2e-3):
     from trajectory_store4 import reject_shadow_policy_gradient
     reject_shadow_policy_gradient(dataset.meta)
-    from policy_training4.targets import ACTION_PROBABILITY_CONTRACT, actor_mask
-    if dataset.meta.get('action_probability_contract') != ACTION_PROBABILITY_CONTRACT:
-        raise ValueError('PPO requires reconversion to certify categorical action probabilities')
+    from policy_training4.targets import actor_mask, probability_contract
+    contract = probability_contract(dataset.meta)
     if dataset.meta.get("sampling_version") != M.SAMPLING_VERSION:
         raise ValueError("Rollout uses an incompatible constrained sampler")
     net.eval()
@@ -37,7 +36,7 @@ def prepare_targets(net, dataset, device, batch_size, gamma, gae_lambda,
     for batch in loader:
         ids = batch["segment_index"].tolist()
         batch = {key: value.to(device) for key, value in batch.items()}
-        admitted = actor_mask(batch)
+        admitted = actor_mask(batch, contract)
         b = batch["step_valid"].shape[0]
         if h is None:
             h = torch.zeros(b, M.RECURRENT_SLOTS, d, device=device)

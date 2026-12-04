@@ -64,7 +64,15 @@ fn valid_behavior(
         SourceKind4::Forced => !provenance.has_logprob && provenance.behavior_logprob == 0.0,
         SourceKind4::Net => {
             let scalar = menu.head == HeadKind4::ScalarValue;
-            let supported = crate::features4::supports_behavior_probability4(menu, view, pending);
+            // Research conversions stay under the categorical contract: a
+            // collector's subset or pair probability (the combat contract's)
+            // is one more claim on a menu this contract does not certify.
+            let supported = crate::features4::certifies_behavior_probability4(
+                baylee_train_ops::admission::ProbabilityContract::Categorical,
+                menu,
+                view,
+                pending,
+            );
             // Historical original sidecars may claim an LP for an unsafe menu.
             // Feature replay discards it before publishing any actor target.
             let claimed_where_allowed = if provenance.has_logprob {

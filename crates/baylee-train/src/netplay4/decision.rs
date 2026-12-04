@@ -34,7 +34,7 @@ impl NetPlayer4 {
     /// answer: notes an announced spell or ability the way
     /// [`Self::act_detailed`] notes its own answer, for the target and
     /// number questions that follow it.
-    pub(super) fn conclude(
+    pub(crate) fn conclude(
         &mut self,
         view: &PlayerView,
         decision: &RootDecision4,
@@ -62,7 +62,7 @@ impl NetPlayer4 {
     /// [`Self::act_detailed`] up to noting its answer ([`Self::conclude`]),
     /// with the policy's ranking of the legal answers when `rank` asks for
     /// it and the answer is the policy's own single choice.
-    pub(super) fn decide(
+    pub(crate) fn decide(
         &mut self,
         view: &PlayerView,
         pending: &Pending,
@@ -134,7 +134,25 @@ impl NetPlayer4 {
             };
         }
 
-        if let Some(answer) = fallback::unsupported_choice_answer(pending, self.temperature) {
+        let strict_trigger_order = self.encoder_version == 10 && self.choice_guard.strict_raw;
+        if strict_trigger_order
+            && let Some(action) = super::trigger_order::forced(pending, &view.trigger_order)
+        {
+            self.coverage.record(p_kind, SourceKind4::Forced);
+            return only(Answer4 {
+                action,
+                value: 0.5,
+                provenance: StepProvenance4 {
+                    source: SourceKind4::Forced,
+                    ..StepProvenance4::default()
+                },
+                target: TeacherTarget4::default(),
+            });
+        }
+        if !(strict_trigger_order
+            && super::trigger_order::supports_neural(pending, &view.trigger_order))
+            && let Some(answer) = fallback::unsupported_choice_answer(pending, self.temperature)
+        {
             self.last_fallback = Some(FallbackDiagnostic4::new(
                 FallbackReason4::UnsupportedChoice,
                 p_kind,
@@ -169,7 +187,14 @@ impl NetPlayer4 {
 
         // 1. Check if forced (<= 1 legal choice)
         let is_forced = match cands.head {
-            HeadKind4::SingleChoice => cands.candidates.len() <= 1,
+            HeadKind4::SingleChoice => {
+                cands.candidates.len() <= 1
+                    && !(strict_trigger_order
+                        && cands
+                            .candidates
+                            .first()
+                            .is_some_and(|candidate| candidate.group_object_ids.len() > 1))
+            }
             HeadKind4::SubsetPick => cands.candidates.is_empty(),
             HeadKind4::PairPick => cands.pairs.is_empty(),
             HeadKind4::ScalarValue => cands.max_choices <= cands.min_choices,
@@ -183,10 +208,7 @@ impl NetPlayer4 {
                 scalar_norm: 0.0,
             };
             let (action, source) = decode_action4(&cands, view, pending, &forced_target)
-                .filter(|a| {
-                    (matches!(a, PlayerAction::CancelCast) && view.casting.is_some())
-                        || pending.answer_fault(a).is_none()
-                })
+                .filter(|a| super::strict::answer_fault_in_view(pending, view.casting, a).is_none())
                 .map_or_else(
                     || {
                         (
@@ -283,6 +305,8 @@ impl NetPlayer4 {
                 );
                 // These optional modes can modify categorical logits or the
                 // executed answer. Exclude the menu regardless of this draw.
+                // The menu itself is certified under the contract this
+                // collector records (`ProbabilityContract::COLLECTED`).
                 if provenance.has_logprob
                     && (by_student
                         || self.search_student.is_some()
@@ -291,7 +315,12 @@ impl NetPlayer4 {
                         || self.adaptive.is_some()
                         || self.tactician.is_some()
                         || self.choice_guard.can_change_categorical_answer()
-                        || !crate::features4::supports_behavior_probability4(&cands, view, pending))
+                        || !crate::features4::certifies_behavior_probability4(
+                            baylee_train_ops::admission::ProbabilityContract::COLLECTED,
+                            &cands,
+                            view,
+                            pending,
+                        ))
                 {
                     provenance.clear_behavior_probability();
                 }

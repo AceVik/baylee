@@ -22,6 +22,21 @@ use tokio_tungstenite::tungstenite::Message;
 
 const ME: PlayerId = PlayerId::new(0);
 
+#[test]
+fn strict_failure_never_requests_house_handover() {
+    assert!(failure(true, "failed".to_owned()).is_err());
+    assert!(matches!(
+        failure(false, "failed".to_owned()),
+        Ok(Piloted::HandOver(_))
+    ));
+}
+
+#[test]
+fn member_head_requires_strict_policy_before_loading() {
+    let result = NetPilot::new(Path::new("missing"), "baylee", false, Some("member".into()));
+    assert!(result.err().unwrap().to_string().contains("strict raw"));
+}
+
 /// A brain that keeps its hand, passes (as a forced answer, with
 /// `forced_passes`), names the first colour offered and fails its
 /// observation number `fail_at` (counting from one).
@@ -479,6 +494,8 @@ fn pilot(label: &str) -> NetPilot {
         sha256: "0".repeat(64),
         profile: profile_for(label).unwrap(),
         catalog: CatalogPolicy4::Drift,
+        strict_raw: false,
+        member_head: None,
         unread: compat::Unread::default(),
         broken: Mutex::new(None),
         engine: Engine::Cpu,

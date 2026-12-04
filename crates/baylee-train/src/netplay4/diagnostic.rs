@@ -140,5 +140,18 @@ mod tests {
         assert_eq!(diagnostic.view_hash, None);
         net.reset_game();
         assert!(net.last_fallback().is_none());
+
+        // A strict seat refuses the fallback (#542): the message runs count
+        // by, the fallback's kind as its cause, and the diagnostic the
+        // evaluator writes beside it still there.
+        let refused = net.act_strict_raw(&view, &band, &[]).unwrap_err();
+        assert_eq!(refused.to_string(), "strict raw policy fell back");
+        assert_eq!(
+            format!("{refused:#}"),
+            "strict raw policy fell back: UnsupportedChoice at ChooseCards"
+        );
+        let diagnostic = net.last_fallback().unwrap();
+        assert_eq!(diagnostic.reason, FallbackReason4::UnsupportedChoice);
+        assert_eq!(diagnostic.pending_kind, PendingKind4::ChooseCards);
     }
 }

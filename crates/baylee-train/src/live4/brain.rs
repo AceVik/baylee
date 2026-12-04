@@ -73,6 +73,36 @@ pub trait Brain4 {
         pending: &Pending,
         teams: &[Option<u8>],
     ) -> anyhow::Result<LiveAnswer4>;
+
+    /// Answer without live heuristics. Brains must opt in explicitly.
+    ///
+    /// # Errors
+    /// Fails if a pure policy answer is unavailable.
+    fn answer_strict_raw(
+        &mut self,
+        _view: &PlayerView,
+        _pending: &Pending,
+        _teams: &[Option<u8>],
+    ) -> anyhow::Result<LiveAnswer4> {
+        anyhow::bail!("brain does not support strict raw answers")
+    }
+    /// Refines a strict group decision with the seat's separately bound head.
+    ///
+    /// # Errors
+    /// Fails when this brain does not implement grouped decisions.
+    fn answer_with_member(
+        &mut self,
+        view: &PlayerView,
+        pending: &Pending,
+        teams: &[Option<u8>],
+        member: Option<&mut super::MemberHead4>,
+    ) -> anyhow::Result<LiveAnswer4> {
+        anyhow::ensure!(
+            member.is_none(),
+            "brain cannot resolve strict grouped choices"
+        );
+        self.answer_strict_raw(view, pending, teams)
+    }
 }
 
 pub(super) fn validate_wire_encoder(encoder: u32) -> anyhow::Result<()> {
@@ -136,6 +166,75 @@ impl Brain4 for NetPlayer4 {
             pending,
             teams,
         ))
+    }
+
+    fn answer_strict_raw(
+        &mut self,
+        view: &PlayerView,
+        pending: &Pending,
+        teams: &[Option<u8>],
+    ) -> anyhow::Result<LiveAnswer4> {
+        self.answer_with_member(view, pending, teams, None)
+    }
+    fn answer_with_member(
+        &mut self,
+        view: &PlayerView,
+        pending: &Pending,
+        teams: &[Option<u8>],
+        member: Option<&mut super::MemberHead4>,
+    ) -> anyhow::Result<LiveAnswer4> {
+        self.validate_live_contract()?;
+        let answer = self.act_strict_raw_with(view, pending, teams, |net, state, candidates, target| {
+            if let Some(head) = member {
+                head.choose(view, pending, candidates, target)
+            } else {
+                net.select_strict_member(state, candidates, view, pending, target)
+            }
+        })?;
+        Ok(LiveAnswer4 {
+            action: answer.action,
+            provenance: answer.provenance,
+            draw: None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod strict_tests {
+    use super::*;
+    use crate::netplay4::strict::validate_raw_representation;
+    use crate::features4::{
+        Candidate4, EncodedCandidates4, HeadKind4, PendingKind4, TeacherTarget4,
+    };
+    use baylee_core::ids::ObjectId;
+
+    #[test]
+    fn strict_representation_accepts_scalar_rejects_heuristic_heads_and_groups() {
+        let pending = Pending::Mulligan {
+            player: PlayerId::new(0),
+            taken: 0,
+            next_is_free: true,
+            can_take: true,
+        };
+        let target = TeacherTarget4::default();
+        let mut candidates = EncodedCandidates4 {
+            head: HeadKind4::ScalarValue,
+            pending_kind: PendingKind4::Mulligan,
+            min_choices: 0,
+            max_choices: 2,
+            candidates: vec![Candidate4::default()],
+            pairs: vec![],
+            pair_objects: vec![],
+        };
+        assert!(validate_raw_representation(&candidates, &pending, &target).is_ok());
+        candidates.head = HeadKind4::SubsetPick;
+        assert!(validate_raw_representation(&candidates, &pending, &target).is_ok());
+        candidates.head = HeadKind4::PairPick;
+        assert!(validate_raw_representation(&candidates, &pending, &target).is_ok());
+        candidates.head = HeadKind4::SingleChoice;
+        assert!(validate_raw_representation(&candidates, &pending, &target).is_ok());
+        candidates.candidates[0].group_object_ids = vec![ObjectId::new(1, 0), ObjectId::new(2, 0)];
+        assert!(validate_raw_representation(&candidates, &pending, &target).is_err());
     }
 }
 

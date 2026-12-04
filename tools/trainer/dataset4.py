@@ -789,3 +789,104 @@ def collate_trajectories(batch: list[dict[str, np.ndarray]]) -> dict[str, torch.
     out["pair_free_mask"] = out["pair_free_mask"][:, :, :p_trim]
 
     return out
+
+
+def _adopt_forked_store(_worker_id: int) -> None:
+    from torch.utils.data import get_worker_info
+    get_worker_info().dataset.store.adopt_forked()
+
+
+#: Batches the native service writes ahead of the one the caller works on.
+NATIVE_BATCHES_AHEAD = 1
+#: The methods whose frames native collation reproduces; a dataset that overrides one encodes its own.
+NATIVE_ENCODER = ("__getitem__", "encode_single_step", "_encode_step", "_encode_bst4", "_with_mixture",
+                  "_with_distillation")
+
+
+def native_collation_refusal(dataset) -> str | None:
+    """Why native collation cannot reproduce `dataset`'s batches, or None where it can."""
+    if not isinstance(dataset, TrajectoryDataset4) or any(
+            getattr(type(dataset), name) is not getattr(TrajectoryDataset4, name) for name in NATIVE_ENCODER):
+        return "a dataset that encodes its own frames"
+    if getattr(dataset, "distillation", False):
+        return "distillation fields"
+    if any(getattr(dataset, name, None) is not None for name in ("coarse", "probes")):
+        return "sidecar annotations"
+    return None
+
+
+def _target_rows(cache, indices) -> dict[str, torch.Tensor]:
+    """The policy-target cache's rows of a batch, zeros in an exhausted lane, as `__getitem__`
+    adds them and `collate_trajectories` stacks them."""
+    ids = np.asarray(indices, dtype=np.int64)
+    live = ids >= 0
+    rows = {}
+    for name, array in cache.items():
+        stacked = np.zeros((len(ids), *array.shape[1:]), dtype=array.dtype)
+        stacked[live] = array[ids[live]]
+        rows[name] = torch.from_numpy(stacked)
+    return rows
+
+
+def _native_collated_batches(dataset, batches, threads):
+    """`collated_batches` by the native service (`trajectory_store4.collation`): the same
+    tensors, bit for bit; the target cache's rows are added here."""
+    from trajectory_store4.collation import CollationService, frame_locations
+    refusal = native_collation_refusal(dataset)
+    if refusal is not None:
+        raise ValueError(f"Native collation cannot read {refusal}; use the Python collation")
+    index = dataset.store.index
+
+    def lanes(indices):
+        if any(segment < -1 for segment in indices):
+            raise ValueError("A batch lane names no segment")
+        return [None if segment == -1 else
+                {"index": int(segment), "new": bool(dataset.segment_is_new_traj[segment]),
+                 "frames": frame_locations(index, dataset.segments[segment])} for segment in indices]
+
+    config = dict(unroll=dataset.unroll_len, mixture=bool(getattr(dataset, "behavior_mixture", False)),
+                  max_entities=dataset.max_entities, max_edges=dataset.max_edges, max_cands=dataset.max_cands,
+                  max_pairs=dataset.max_pairs, recurrent_slots=M.RECURRENT_SLOTS,
+                  entity_width=M.ENTITY_FEAT_WIDTH, cand_width=M.CAND_FEAT_WIDTH, dsl_width=M.CARD_DSL_WIDTH,
+                  unknown_card=M.UNKNOWN_CARD,
+                  segment0=frame_locations(index, dataset.segments[0]) if dataset.segments else [])
+    service = CollationService(dataset.store, dataset.data_dir, config, threads)
+    sent = 0
+    try:
+        for number, indices in enumerate(batches):
+            while sent < len(batches) and sent <= number + NATIVE_BATCHES_AHEAD:
+                service.request(sent, lanes(batches[sent]))
+                sent += 1
+            batch = service.receive()
+            if hasattr(dataset, "ppo_cache"):
+                batch.update(_target_rows(dataset.ppo_cache, indices))
+            yield indices, batch
+    finally:
+        service.close()
+
+
+def collated_batches(dataset, batches):
+    """`(indices, collate_trajectories(...))` for each list of segment indices, in order.
+
+    With `dataset.native_collation` set (threads), the native service decodes, pads and writes
+    each batch, one ahead of the caller (`_native_collated_batches`). Otherwise
+    `dataset.collate_workers` forked DataLoader workers encode and collate them, where the
+    attribute is set; else this process does. The batches are the same every way. Workers
+    read through the store mapping this process verified, and each holds at most one finished
+    batch in shared memory at a time.
+    """
+    batches = [list(indices) for indices in batches]
+    threads = getattr(dataset, "native_collation", 0)
+    if threads and batches:
+        yield from _native_collated_batches(dataset, batches, threads)
+        return
+    workers = min(getattr(dataset, "collate_workers", 0), len(batches))
+    if workers < 1:
+        for indices in batches:
+            yield indices, collate_trajectories([dataset[index] for index in indices])
+        return
+    from torch.utils.data import DataLoader
+    dataset.store.open_for_forked_workers()
+    loader = DataLoader(dataset, batch_sampler=batches, collate_fn=collate_trajectories, num_workers=workers,
+                        multiprocessing_context="fork", prefetch_factor=1, worker_init_fn=_adopt_forked_store)
+    yield from zip(batches, loader)

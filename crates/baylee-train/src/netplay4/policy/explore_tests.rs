@@ -5,6 +5,7 @@ use super::*;
 use crate::netplay4::RuleExplorer4;
 use baylee_core::preset::AIProfile;
 use baylee_engine::choice::{AttackerBound, BlockOption, NumberPrompt};
+use baylee_train_ops::admission::ProbabilityContract;
 use baylee_train_ops::exploration::{
     self, NET, RuleProposal, RunExploration, StepExploration, check_step,
 };
@@ -158,7 +159,15 @@ fn assert_exact(
     );
     let table = proposers();
     let mut answers = Answers::new();
-    let has_mixture = matches!(cands.head, HeadKind4::SingleChoice | HeadKind4::ScalarValue);
+    // A number's point mass, and every menu the collector's contract
+    // certifies, have a μ.
+    let has_mixture = cands.head == HeadKind4::ScalarValue
+        || crate::features4::certifies_behavior_probability4(
+            ProbabilityContract::COLLECTED,
+            cands,
+            view,
+            pending,
+        );
     for (answer, lp, record) in &records {
         assert_eq!(lp.is_some(), stochastic, "a sampled head has its π");
         let behavior_logprob = lp.map_or(0.0, f32::from_bits);
@@ -168,7 +177,7 @@ fn assert_exact(
         assert_eq!(
             mixture.is_some(),
             has_mixture,
-            "mixture presence matches injective_categorical_menu_v1"
+            "mixture presence matches the collector's contract"
         );
         let entry = answers.entry(answer.clone()).or_insert((*lp, mixture, 0));
         assert_eq!(entry.0, *lp, "π(a) is the answer's, however it was chosen");
@@ -231,8 +240,12 @@ fn single_choices_mix_exactly_and_replay() {
     );
 }
 
+/// A discard's subset mixes without a behaviour probability: its decoder may
+/// fill a short draw. An attackers' subset and a blockers' assignment no
+/// count can move keep π and μ under the combat contract, exactly: each
+/// answer is played as often as its μ says, the layer's answer included.
 #[test]
-fn subsets_and_pairs_mix_without_behavior_probability() {
+fn combat_mixes_exactly_and_other_subsets_without_behavior_probability() {
     let view = view();
     let subset = Pending::DiscardChoice {
         player: view.seat,
@@ -249,7 +262,13 @@ fn subsets_and_pairs_mix_without_behavior_probability() {
     let logits: Vec<f32> = (0..attack_menu.candidates.len())
         .map(|i| [0.3, -0.6, 0.1][i % 3])
         .collect();
-    assert_exact(&view, &attack, &attack_menu, &logits, 0.2, false);
+    assert!(crate::features4::supports_combat_probability4(
+        &attack_menu,
+        &view,
+        &attack
+    ));
+    let answers = assert_exact(&view, &attack, &attack_menu, &logits, 0.2, true);
+    assert_eq!(answers.len(), 4, "each bear attacks or not");
 
     let (view, block) = combat(true);
     let block_menu = menu(&view, &block);
@@ -257,7 +276,13 @@ fn subsets_and_pairs_mix_without_behavior_probability() {
     let logits: Vec<f32> = (0..block_menu.pairs.len())
         .map(|i| [0.2, -0.5, 0.6][i % 3])
         .collect();
-    assert_exact(&view, &block, &block_menu, &logits, 0.2, false);
+    assert!(crate::features4::supports_combat_probability4(
+        &block_menu,
+        &view,
+        &block
+    ));
+    let answers = assert_exact(&view, &block, &block_menu, &logits, 0.2, true);
+    assert_eq!(answers.len(), 9, "each bear blocks one attacker or none");
 }
 
 /// Two Grizzly Bears a side: seat 0 declaring its attack, or (`block`)
@@ -546,7 +571,14 @@ fn the_layers_answer_at_a_block_the_counts_can_move_has_no_probability() {
                     &table,
                 )
                 .unwrap();
-                assert_eq!((lp, record.mixture_logprob), (None, None), "{record:?}");
+                if std::ptr::eq(pending, &menace) {
+                    assert_eq!((lp, record.mixture_logprob), (None, None), "{record:?}");
+                } else {
+                    assert!(
+                        lp.is_some() && record.mixture_logprob.is_some(),
+                        "{record:?}"
+                    );
+                }
                 if record.rule_taken() {
                     taken += 1;
                 } else {
@@ -555,10 +587,7 @@ fn the_layers_answer_at_a_block_the_counts_can_move_has_no_probability() {
             }
         }
         assert!(taken > 0, "the layer's answer is executed");
-        assert!(
-            kept > 0,
-            "the net's answers execute without PPO probability"
-        );
+        assert!(kept > 0, "the net's answers execute");
     }
 }
 
@@ -652,4 +681,44 @@ fn a_played_answer_one_group_changed_names_the_group() {
         played.iter().all(|proposer| proposer == "rule:wall"),
         "{played:?}"
     );
+}
+
+/// The collector's own encoding of a board of identical creatures (E7,
+/// grouped) certifies under the combat contract, attacking and blocking, and
+/// every raw draw from it keeps exactly the product of its free terms; the
+/// answers' probabilities sum to one.
+#[test]
+fn grouped_menus_of_identical_creatures_keep_exact_combat_probabilities() {
+    for block in [false, true] {
+        let (view, pending) = combat(block);
+        let state = crate::features7::encode_state7(&view, Some(&pending), None, &[]);
+        let cands = crate::features7::encode_candidates7_grouped(&state, &view, &pending);
+        assert!(
+            crate::features4::supports_combat_probability4(&cands, &view, &pending),
+            "block {block}"
+        );
+        let width = if block {
+            cands.pairs.len()
+        } else {
+            cands.candidates.len()
+        };
+        let logits: Vec<f32> = (0..width).map(|i| [0.4, -0.2, 0.9][i % 3]).collect();
+        let mut answers = BTreeMap::new();
+        for seed in 0..3_000 {
+            let (target, lp, _) = decide(None, seed, &view, &pending, &cands, &logits, 0.2);
+            let lp = lp.expect("a draw from a certified menu keeps its probability");
+            let product = bernoulli_logprob(&logits, &target.multi_mask, &target.free_mask, TAU);
+            assert_eq!(lp.to_bits(), product.to_bits(), "{:?}", target.multi_mask);
+            assert!(crate::features4::combat_draw_is_canonical(
+                &cands,
+                &pending,
+                &target.multi_mask,
+                &target.free_mask
+            ));
+            answers.insert(target.multi_mask, lp);
+        }
+        assert_eq!(answers.len(), if block { 9 } else { 4 }, "block {block}");
+        let total: f64 = answers.values().map(|&lp| f64::from(lp).exp()).sum();
+        assert!((total - 1.0).abs() < 1e-5, "block {block}: Σ π = {total}");
+    }
 }

@@ -34,6 +34,8 @@ pub(super) struct Contract {
     pub opponent_mode: Option<PolicyMode4>,
     /// `--opponent-legacy-v3`: the opponent has no v4 identity.
     pub opponent_legacy_v3: bool,
+    pub mirror_tactics: bool,
+    pub opponent_tactics_rules: Option<String>,
 }
 
 /// Whether a historical opponent on another encoder reads the same views as
@@ -62,6 +64,28 @@ impl Contract {
             Some("tactical") => Some(PolicyMode4::Tactical),
             Some(other) => anyhow::bail!("unknown --opponent-policy {other}"),
         };
+        if args.mirror_tactics {
+            ensure!(
+                args.collection_purpose == Purpose::Evaluation
+                    && !args.raw_policy
+                    && !args.random_policy
+                    && !args.opponent_legacy_v3
+                    && opponent_mode != Some(PolicyMode4::Raw)
+                    && !args.tactics_rules.is_empty(),
+                "--mirror-tactics requires two tactical v4/v5 nets and explicit --tactics-rules"
+            );
+        }
+        if let Some(rules) = &args.opponent_tactics_rules {
+            ensure!(
+                args.collection_purpose == Purpose::Evaluation
+                    && args.opponent_role == OpponentRole::Historical
+                    && !args.opponent_legacy_v3
+                    && (opponent_mode == Some(PolicyMode4::Tactical)
+                        || (opponent_mode.is_none() && !args.raw_policy)),
+                "--opponent-tactics-rules requires a tactical v4/v5 historical opponent"
+            );
+            baylee_train::netplay4::TacticRules4::parse(rules)?;
+        }
         let opponent_identity = opponent_path
             .as_deref()
             .filter(|_| !args.opponent_legacy_v3)
@@ -138,6 +162,8 @@ impl Contract {
             temperature: args.temperature,
             opponent_mode,
             opponent_legacy_v3: args.opponent_legacy_v3,
+            mirror_tactics: args.mirror_tactics,
+            opponent_tactics_rules: args.opponent_tactics_rules.clone(),
         })
     }
 
@@ -146,7 +172,7 @@ impl Contract {
     }
 
     pub fn metadata(&self) -> Value {
-        json!({"version":if self.purpose == Purpose::FailureTerminalResearchV1 {2}else{1},
+        let mut metadata = json!({"version":if self.purpose == Purpose::FailureTerminalResearchV1 {2}else{1},
             "purpose":self.purpose,
             // PPO admission accepts FP32 rollouts only; an FP16 graph says so.
             "precision":self.learner_identity.as_ref().and_then(|i| i.precision.as_deref()).unwrap_or("float32"),
@@ -155,7 +181,14 @@ impl Contract {
             } else {None},
             "learner_model_identity":self.learner_identity,"opponent_model_identity":self.opponent_identity,
             "opponent_role":if self.opponent_identity.is_some(){Some(self.opponent_role)}else{None},
-            "seat_rng_rule":"independent_policy_seed_xor_physical_seat_v1"})
+            "seat_rng_rule":"independent_policy_seed_xor_physical_seat_v1"});
+        if self.mirror_tactics {
+            metadata["mirror_tactics"] = json!(true);
+        }
+        if let Some(rules) = &self.opponent_tactics_rules {
+            metadata["opponent_tactics_rules"] = json!(rules);
+        }
+        metadata
     }
 
     pub fn seats(

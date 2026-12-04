@@ -59,6 +59,9 @@ pub struct TacticalParts {
 /// The instrument's state on one net.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ChoiceGuard4 {
+    /// Use the fail-closed, heuristic-free ranked subset sampler.
+    #[serde(default)]
+    pub strict_raw: bool,
     /// Parts of the tactical layer, as `PolicyMode4::Tactical` plays them, while
     /// the run stays raw for comparison.
     pub tactical: TacticalParts,

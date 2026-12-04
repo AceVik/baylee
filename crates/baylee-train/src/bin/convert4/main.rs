@@ -30,6 +30,7 @@ use baylee_train::features4::{
 use baylee_train::features7::{
     CAND_FEAT_WIDTH7, ENTITY_FEAT_WIDTH7, GLOBAL_FEAT_WIDTH7, SEAT_FEAT_WIDTH7,
 };
+use baylee_train_ops::admission::ProbabilityContract;
 use clap::Parser;
 use flate2::Compression;
 use flate2::read::GzDecoder;
@@ -80,6 +81,14 @@ struct Args {
     /// Include passive observation frames when another seat acts.
     #[arg(long)]
     include_passive_obs: bool,
+    /// On-policy runs: write here, outside the dataset, how many of the
+    /// learner's own stochastic single choices the current collector's
+    /// contract certifies and, for the rest, the first reason it does not
+    /// (payment, casting, question kind, aliased menu), by question kind
+    /// (`features4::probability_coverage`). A measurement: the dataset is
+    /// unchanged.
+    #[arg(long)]
+    probability_coverage: Option<PathBuf>,
     /// Build a separate BC-only dataset from verified shadow/*.jsonl advice.
     #[arg(long)]
     shadow_bc: bool,
@@ -190,6 +199,9 @@ struct GameRef {
     llm_focal_seat: Option<u8>,
     /// The deck keys the game's row gives its seats, if any.
     deck_keys: Vec<Option<String>>,
+    /// Each seat's deck: the manifest deck the guard read it as, else the key its
+    /// row or run gives it, else `None`; empty until the guard has run.
+    seated_decks: Vec<Option<String>>,
 }
 
 fn read_member(path: &Path, offset: u64, len: u64) -> anyhow::Result<Vec<u8>> {
@@ -340,6 +352,7 @@ fn main() -> anyhow::Result<()> {
     let mut llm_seen = BTreeSet::new();
     let mut house_refusals = llm::HouseRefusals::default();
     let mut explored_runs = Vec::new();
+    let mut on_policy_contracts = BTreeSet::new();
     let mut vocab_set: BTreeSet<u32> = baylee_cards::all().map(|card| card.index.get()).collect();
     vocab_set.insert(UNKNOWN_CARD);
 
@@ -378,7 +391,19 @@ fn main() -> anyhow::Result<()> {
             .with_context(|| format!("{}", run_dir.display()))?;
             explored_runs.push(contract.clone());
         }
-        if on_policy.is_some() {
+        if let Some(binding) = &on_policy {
+            // A dataset is of one action probability contract: collections
+            // certified under two are converted apart, never together.
+            on_policy_contracts.insert(binding.contract());
+            anyhow::ensure!(
+                on_policy_contracts.len() == 1,
+                "on-policy collections under different action probability contracts ({}) cannot be converted together",
+                on_policy_contracts
+                    .iter()
+                    .map(|contract| contract.name())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
             anyhow::ensure!(
                 args.first_games.is_none(),
                 "an on-policy collection converts whole: no --first-games"
@@ -532,6 +557,7 @@ fn main() -> anyhow::Result<()> {
                 },
                 team_hands: TeamHands::from_run(&run_json),
                 deck_keys: train_decks::row_keys(&v),
+                seated_decks: Vec::new(),
                 game_id,
                 shard_path: if args.shadow_bc || args.llm_bc {
                     run_dir.join("records").join(shard_name).canonicalize()?
@@ -642,7 +668,10 @@ fn main() -> anyhow::Result<()> {
         &args.train_manifest,
         &baylee_train::working::repo_root(),
     )?;
-    train_decks::check(&train_guard, &games)?;
+    let seated = train_decks::check(&train_guard, &games)?;
+    for (game, decks) in games.iter_mut().zip(seated) {
+        game.seated_decks = decks;
+    }
     let is_on_policy = games.iter().any(|game| game.on_policy.is_some());
     anyhow::ensure!(
         !is_on_policy || games.iter().all(|game| game.on_policy.is_some()),
@@ -653,6 +682,9 @@ fn main() -> anyhow::Result<()> {
     let train_rows = Arc::new(Mutex::new(Vec::<(u32, String, u64)>::new()));
     let val_rows = Arc::new(Mutex::new(Vec::<(u32, String, u64)>::new()));
     let cov_total = Arc::new(Mutex::new(CoverageMatrix4::default()));
+    let probability_coverage = Arc::new(Mutex::new(
+        baylee_train::features4::probability_coverage::ProbabilityCoverage4::default(),
+    ));
     let unencoded_total = Arc::new(AtomicUsize::new(0));
     let rejected = Arc::new(Mutex::new(Vec::<Value>::new()));
     let converted = Arc::new(AtomicUsize::new(0));
@@ -678,11 +710,20 @@ fn main() -> anyhow::Result<()> {
         serde_json::to_vec(&structure)?,
     )?;
 
+    // The one action probability contract every source was collected under,
+    // where all are on-policy collections; none otherwise.
+    let probability_contract = policy_sources
+        .first()
+        .and_then(|run| ProbabilityContract::of(&run["action_probability_contract"]))
+        .filter(|contract| {
+            policy_sources.iter().all(|run| {
+                run["collection_contract"]["purpose"] == "on_policy_training"
+                    && ProbabilityContract::of(&run["action_probability_contract"])
+                        == Some(*contract)
+            })
+        });
     let mut meta = json!({
-        "action_probability_contract": if !policy_sources.is_empty() && policy_sources.iter().all(|r|
-            r["collection_contract"]["purpose"] == "on_policy_training"
-                && r["action_probability_contract"] == baylee_train_ops::admission::ACTION_PROBABILITY_CONTRACT
-        ) { json!(baylee_train_ops::admission::ACTION_PROBABILITY_CONTRACT) } else { Value::Null },
+        "action_probability_contract": probability_contract.map_or(Value::Null, |contract| json!(contract.name())),
         "idle_pass_weighting_revision": baylee_train::convert4::IDLE_PASS_WEIGHTING_REVISION,
         "encoder_version": args.encoder_version,
         "ppo_eligible": policy_sources.iter().all(|r| r["collection_contract"]["purpose"] == "on_policy_training"),
@@ -850,6 +891,10 @@ fn main() -> anyhow::Result<()> {
         let proposers = proposers.clone();
         let structure_sha256 = structure_sha256.clone();
         let cov_total = cov_total.clone();
+        let probability_coverage = args
+            .probability_coverage
+            .is_some()
+            .then(|| probability_coverage.clone());
         let unencoded_total = unencoded_total.clone();
         let rejected = rejected.clone();
         let converted = converted.clone();
@@ -928,11 +973,20 @@ fn main() -> anyhow::Result<()> {
                 } else if live_bc {
                     baylee_train::convert4::stream_game4_with_encoder_and_producer(&bytes,gref.game_id,include_passive,None,None,None,true,encoder_version,None,gref.team_hands,emit)
                 } else {
-                    let asks = baylee_train::convert4::Asks4 { roots: search_roots.as_ref(), certified: gref.on_policy.is_some() };
+                    let asks = baylee_train::convert4::Asks4 { roots: search_roots.as_ref(), certified: gref.on_policy.is_some(),
+                        contract: gref.on_policy.as_ref().map_or_else(ProbabilityContract::default, on_policy::GameBinding::contract),
+                        probability_coverage: probability_coverage.as_deref().zip(gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat)) };
                     baylee_train::convert4::stream_game4_asking(&bytes,gref.game_id,include_passive,gref.sidecar.as_deref(),None,None,false,encoder_version,gref.producer_encoder.as_ref(),gref.team_hands,asks,emit)
                 };
                 let extracted = match result {
-                    Ok(ex) => ex,
+                    Ok(ex) => {
+                        if let Some(tally) = probability_coverage.as_deref()
+                            && gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat).is_some()
+                        {
+                            tally.lock().expect("probability coverage lock").game();
+                        }
+                        ex
+                    }
                     Err(e) => {
                         eprintln!("[convert4] quarantining game {}: {e}", gref.game_id);
                         rejected.lock().expect("rejection lock").push(json!({
@@ -1016,6 +1070,12 @@ fn main() -> anyhow::Result<()> {
     let (train_steps, train_shards) = finish_rows(&train_rows);
     let (val_steps, val_shards) = finish_rows(&val_rows);
     let cov = cov_total.lock().expect("cov lock").clone();
+    if let Some(path) = &args.probability_coverage {
+        let tally = probability_coverage
+            .lock()
+            .expect("probability coverage lock");
+        fs::write(path, serde_json::to_vec_pretty(&tally.report())?)?;
+    }
     let rejected = rejected.lock().expect("rejection lock");
     fs::write(
         args.out.join("rejected-games.json"),

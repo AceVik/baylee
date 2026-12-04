@@ -329,6 +329,19 @@ class RecurrentPPO5(unittest.TestCase):
             self.assertEqual(resumed['full_ppo_contract']['version'],2)
             self.assertEqual(resumed['full_ppo_contract']['behavior_probability_reference'],'recorded_executed_action')
             self.assertEqual(resumed['full_ppo_progress']['attempts'],2)
+            # Whole-episode steps: the step that closes the run is gated, and the final gate reads
+            # that measurement of the same weights instead of repeating it.
+            episode=run(root/'episode',1,extra=('--episode-batch','1','--audit-every','2','--audit-batch-size','2'))
+            progress=episode['full_ppo_progress']
+            # Audit lanes are named only where set; they change no step.
+            self.assertEqual(episode['full_ppo_contract']['audit_lanes'],2)
+            self.assertNotIn('audit_lanes',resumed['full_ppo_contract'])
+            self.assertEqual((progress['attempts'],progress['accepted'],progress['final_gate']),(1,1,'accepted'))
+            self.assertEqual(progress['final_gate_measurement'],'last_episode_gate')
+            self.assertEqual(progress['final_collection_behavior_kl'],progress['updates'][-1]['collection_behavior_kl'])
+            self.assertEqual(progress['final_uncertified_drift'],progress['updates'][-1]['uncertified_drift'])
+            self.assertEqual(episode['full_ppo_contract']['update_unit']['audit_every'],2)
+            self.assertNotIn('step_matmul',episode['full_ppo_contract']['update_unit'])
             from export_onnx4 import load_export_checkpoint,export_v4_onnx,make_dummy_inputs
             import onnxruntime as ort
             exported,policy,_=load_export_checkpoint(root/'resumed/net.pt')

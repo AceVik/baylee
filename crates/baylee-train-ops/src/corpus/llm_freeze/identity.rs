@@ -2,6 +2,54 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+/// The first AGY teacher above low effort; any such teacher proves its identity
+/// with a pinned request ([`requires_pinned_request`]).
+pub const HYDROGEN_MEDIUM: &str = "gemini-4-hydrogen-medium";
+
+/// The Gemini 4 families `agy` plays as teachers, each with the efforts its
+/// model ids go up to (`agy models`, 1.5.18): Hydrogen and Neon to `xhigh`,
+/// Argon and Carbon to `high`.
+const GEMINI4_TEACHERS: [(&str, &[&str]); 4] = [
+    ("gemini-4-hydrogen", &["low", "medium", "high", "xhigh"]),
+    ("gemini-4-neon", &["low", "medium", "high", "xhigh"]),
+    ("gemini-4-argon", &["low", "medium", "high"]),
+    ("gemini-4-carbon", &["low", "medium", "high"]),
+];
+
+/// The Gemini 4 family `model` belongs to, with the effort its id names
+/// (`gemini-4-neon-xhigh`), or none for the bare family id, whose effort the
+/// mind names; `None` for any other model or a tier the family lacks.
+fn gemini4(model: &str) -> Option<(&'static [&'static str], Option<&str>)> {
+    GEMINI4_TEACHERS.iter().find_map(|&(stem, efforts)| {
+        let rest = model.strip_prefix(stem)?;
+        if rest.is_empty() {
+            return Some((efforts, None));
+        }
+        let tier = rest.strip_prefix('-')?;
+        efforts.contains(&tier).then_some((efforts, Some(tier)))
+    })
+}
+
+/// Whether an `agy` mind at `effort` plays Gemini 4 `model` as one of its
+/// family's efforts: the id's own tier, or for the bare family id any of
+/// the family's efforts (agy plays `<family>-<effort>`).
+fn gemini4_teacher(model: &str, effort: Option<&str>) -> bool {
+    gemini4(model).is_some_and(|(efforts, tier)| {
+        effort.is_some_and(|effort| {
+            efforts.contains(&effort) && tier.is_none_or(|tier| tier == effort)
+        })
+    })
+}
+
+/// Whether games of `model` must bind the identity they asked for with a
+/// pinned request (`input_receipt`): an AGY Gemini 4 teacher above low
+/// effort, or its bare family id. Only the original low-effort AGY data
+/// stands without one.
+#[must_use]
+pub fn requires_pinned_request(model: &str) -> bool {
+    gemini4(model).is_some_and(|(_, tier)| tier != Some("low"))
+}
+
 /// Bind an independent provider audit to the ordered, admitted Codex seats.
 /// The original single-model evidence remains valid for Astra self-play.
 ///
@@ -20,16 +68,24 @@ pub fn verify_provider_audit_identity(
             audit["schema_version"] == 1
                 && audit["model"] == format!("codex:{ASTRA}")
                 && audit["effort"] == "low"
-                && *requested_models == json!([ASTRA, ASTRA]),
+                && *requested_models == json!([ASTRA, ASTRA])
+                && input_receipt
+                    .and_then(|receipt| receipt["requested_minds"].as_array())
+                    .is_none_or(|minds| minds.len() == 2
+                        && minds
+                            .iter()
+                            .all(|mind| { mind["effort"] == "low" && teacher(mind, ASTRA) })),
             "Invalid original Astra provider audit identity"
         );
         return Ok(());
     }
+    let astra_medium = *requested_models == json!([ASTRA, ASTRA]);
     ensure!(
         audit["schema_version"] == 2
             && audit["audit_contract"] == "codex_direct_executed_v2"
-            && [json!([ASTRA, TERRA]), json!([TERRA, ASTRA])].contains(requested_models),
-        "Invalid mixed Codex provider audit contract or model pair"
+            && (astra_medium
+                || [json!([ASTRA, TERRA]), json!([TERRA, ASTRA])].contains(requested_models)),
+        "Invalid Codex provider audit contract or model pair"
     );
     let input_receipt = input_receipt.context("Mixed Codex audit needs a pinned input receipt")?;
     let expected = input_receipt["requested_minds"]
@@ -44,6 +100,7 @@ pub fn verify_provider_audit_identity(
         input_receipt["requested_models"] == *requested_models,
         "Mixed Codex audit request and receipt disagree"
     );
+    let effort = if astra_medium { "medium" } else { "low" };
     for (seat, (audited, expected)) in audited.iter().zip(expected).enumerate() {
         let model = requested_models[seat]
             .as_str()
@@ -53,6 +110,7 @@ pub fn verify_provider_audit_identity(
                 && audited["mind"] == *expected
                 && expected["kind"] == "llm_cli"
                 && expected["provider"] == "codex"
+                && expected["effort"] == effort
                 && teacher(expected, model),
             "Mixed Codex provider audit identity mismatch on seat {seat}"
         );
@@ -62,13 +120,17 @@ pub fn verify_provider_audit_identity(
 
 /// Whether `mind`, as a game's request asked for it or its record declares
 /// it, is a teacher whose games may become LLM-BC data for `model`: the
-/// first corpus's CLIs at effort low (Codex for Terra, agy for every other
-/// model), `JetBrains`' Junie, or a model behind an API, Anthropic's or an
-/// OpenAI-compatible one; the last two at whatever effort their profile
-/// set. None declares a house level.
+/// original low-effort CLI profiles, Codex Astra, every AGY Gemini 4 model at
+/// each effort its family offers (Hydrogen and Neon low to xhigh, Argon and
+/// Carbon low to high, the effort the id's tier), `JetBrains` Junie, or an
+/// Anthropic or OpenAI-compatible API mind. None declares a house level.
 #[must_use]
 pub fn teacher(mind: &Value, model: &str) -> bool {
     let cli = || match mind["provider"].as_str() {
+        Some("agy") if gemini4(model).is_some() => gemini4_teacher(model, mind["effort"].as_str()),
+        Some("codex") if model == "gpt-6.2-astra" => {
+            matches!(mind["effort"].as_str(), Some("low" | "medium"))
+        }
         Some(tool @ ("agy" | "codex")) => {
             let expected = if matches!(model, "gpt-6.1-terra" | "gpt-6.2-astra") {
                 "codex"
@@ -109,15 +171,19 @@ pub(super) fn verify(
     let non_agy = records
         .iter()
         .any(|r| r["kind"] == "declared_mind" && r["mind"]["provider"] != "agy");
-    let terra = models.iter().any(|m| m == "gpt-6.1-terra");
+    let requires_receipt = models.iter().any(|m| {
+        m.as_str().is_some_and(|m| {
+            ["gpt-6.1-terra", "gpt-6.2-astra"].contains(&m) || requires_pinned_request(m)
+        })
+    }) || non_agy;
     ensure!(
-        !(terra || non_agy) || bound.is_some(),
-        "Codex Terra and API teachers require the requested identity receipt"
+        !requires_receipt || bound.is_some(),
+        "This teacher requires the requested identity receipt"
     );
     let Some(bound) = bound else {
         return Ok(());
     };
-    if bound.get("requested_minds").is_none() && !non_agy && !terra {
+    if bound.get("requested_minds").is_none() && !requires_receipt {
         return Ok(());
     }
     ensure!(

@@ -52,6 +52,7 @@ mod inference;
 use inference::StepRow;
 mod live_init;
 mod lockstep;
+pub(crate) mod member_choice;
 mod memory;
 #[cfg(test)]
 mod memory_tests;
@@ -70,6 +71,7 @@ pub use script::{Script4, ScriptAnswer4};
 pub mod search;
 mod snapshot;
 pub use snapshot::{ColdMeta4, PlayerSnapshot4};
+pub(crate) mod strict;
 mod structure;
 pub use structure::{CatalogBinding4, CatalogPolicy4, CatalogRead4, DriftedRule4};
 pub mod distill;
@@ -79,6 +81,7 @@ mod tactics;
 mod thinking;
 #[cfg(test)]
 mod thinking_tests;
+pub(crate) mod trigger_order;
 pub use crate::features4::{sample_pairs_constrained, sample_subset_constrained};
 use fallback::fallback_action;
 pub use tactics::guard::{ChoiceGuard4, GuardArm, TacticalParts};
@@ -778,6 +781,11 @@ impl NetPlayer4 {
     #[must_use]
     pub const fn policy_mode(&self) -> PolicyMode4 {
         self.policy_mode
+    }
+
+    /// Select the fail-closed ranked raw decoder and subset sampler.
+    pub fn set_strict_raw(&mut self) {
+        self.choice_guard.strict_raw = true;
     }
 
     /// Updates the sampling temperature `tau` in place.

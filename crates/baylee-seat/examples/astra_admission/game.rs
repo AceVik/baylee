@@ -240,7 +240,10 @@ impl PublicTape {
                     if let Some(Msg::StateDelta(delta)) = envelope.msg {
                         let native = baylee_view::ViewFrame::whole(&delta.view_frame);
                         exact &= self.views.get(&moment.input).is_some_and(|frame| {
-                            native.is_some_and(|native| frame["json"] == json!(native))
+                            native.is_some_and(|native| {
+                                serde_json::to_value(native)
+                                    .is_ok_and(|value| frame["json"] == value)
+                            })
                         });
                         exact &= observed.insert(moment.input);
                     }
@@ -316,18 +319,27 @@ pub(super) fn audit(attempt: &Path, approved_decks: &Path, pins: &Pins<'_>) -> R
         );
     }
     let configured = json_file(receipt.artifact("room_setup_receipt")?)?;
+    let format = receipt.request["decks"][0]["format"]
+        .as_str()
+        .context("Missing TRAIN deck format")?;
+    let (starting_life, free_mulligans) = match format {
+        "Constructed" | "Highlander" => (20, 0),
+        "Commander" => (40, 1),
+        _ => anyhow::bail!("Unsupported TRAIN deck format {format}"),
+    };
     ensure!(
         configured["game_id"] == receipt.game
+            && receipt.request["decks"][1]["format"] == format
             && configured["confirmed_setup"] == bindings["requested_room_setup"]
-            && configured["confirmed_setup"]["starting_life"] == 20
-            && configured["confirmed_setup"]["free_mulligans"] == 0
+            && configured["confirmed_setup"]["starting_life"] == starting_life
+            && configured["confirmed_setup"]["free_mulligans"] == free_mulligans
             && preset
                 .seats
                 .iter()
-                .all(|seat| seat.starting_life == Some(20)
+                .all(|seat| seat.starting_life == Some(starting_life)
                     && seat.starting_hand.is_none()
                     && seat.starting_battlefield.is_empty())
-            && preset.house_rules.free_mulligans == Some(0),
+            && preset.house_rules.free_mulligans == Some(free_mulligans),
         "Game setup differs from the TRAIN stamp"
     );
     let mut seats = [
@@ -349,6 +361,9 @@ pub(super) fn audit(attempt: &Path, approved_decks: &Path, pins: &Pins<'_>) -> R
     for seat in &mut seats {
         seat.capture(&mut session, &tape.latest)?;
     }
+    let medium = receipt.request["models"] == json!([ASTRA, ASTRA])
+        && (0..2).all(|seat| bindings["requested_minds"][seat]["effort"] == "medium");
+    let effort = if medium { "medium" } else { "low" };
     let mut declarations = [0, 0];
     let mut inputs = 0;
     let mut last_n = None;
@@ -362,7 +377,7 @@ pub(super) fn audit(attempt: &Path, approved_decks: &Path, pins: &Pins<'_>) -> R
                         && mind.kind == MindKind::LlmCli
                         && mind.provider == "codex"
                         && receipt.request["models"][s] == mind.model.as_str()
-                        && mind.effort == "low"
+                        && mind.effort == effort
                         && json!(mind) == bindings["requested_minds"][s],
                     "Unexpected active mind on seat {seat}"
                 );
@@ -447,7 +462,7 @@ pub(super) fn audit(attempt: &Path, approved_decks: &Path, pins: &Pins<'_>) -> R
         "native_public_projector_verified":true,
         "initial_engine_hash":initial_hash,"terminal_engine_hash":format!("{:016x}",session.snapshot_hash()),
     });
-    if receipt.request["models"] == json!([ASTRA, ASTRA]) {
+    if receipt.request["models"] == json!([ASTRA, ASTRA]) && !medium {
         report["schema_version"] = json!(1);
         report["audit_contract"] = json!("astra_direct_executed_v1");
         report["model"] = json!(format!("codex:{ASTRA}"));
@@ -504,15 +519,19 @@ fn contexts(
         );
         let dealt = Deck::from_file(receipt.artifact(&format!("derived_deck_seat{seat}"))?)
             .with_context(|| format!("Reading bridge deck for seat {seat}"))?;
-        let expected = approved_counts(expected)?;
+        let expected_main = approved_counts(expected, baylee_core::acceptance::Zone::Main)?;
+        let expected_commanders =
+            approved_counts(expected, baylee_core::acceptance::Zone::Commander)?;
+        let dealt_commanders = bridge_counts(&dealt.list.commanders);
         let engine_deck = &preset.seats[seat];
         ensure!(
-            deck_counts(&dealt.list) == expected
+            deck_counts(&dealt.list) == expected_main
                 && engine_counts(engine_deck.deck.iter().map(|entry| entry.card))
                     == deck_counts(&dealt.list)
-                && dealt.list.commanders.is_empty()
-                && engine_deck.commanders.is_empty(),
-            "The requested, uploaded, and engine main decks differ for seat {seat}"
+                && dealt_commanders == expected_commanders
+                && engine_counts(engine_deck.commanders.iter().map(|entry| entry.card))
+                    == dealt_commanders,
+            "The requested, uploaded, and engine decks differ for seat {seat}"
         );
         contexts.push(Arc::new(GameContext {
             game_id: receipt.game.clone(),
@@ -529,11 +548,24 @@ fn contexts(
         .map_err(|_| anyhow::anyhow!("Invalid deck context count"))
 }
 
-fn approved_counts(path: &Path) -> Result<BTreeMap<CardIndex, u32>> {
+fn approved_counts(
+    path: &Path,
+    zone: baylee_core::acceptance::Zone,
+) -> Result<BTreeMap<CardIndex, u32>> {
     use baylee_core::acceptance::{Zone, parse_decks};
+    let bytes = read(path)?;
+    let text = std::str::from_utf8(&bytes)?;
+    if let Ok(deck) = baylee_cards::decks::house_deck(text) {
+        let cards = match zone {
+            Zone::Main => deck.main,
+            Zone::Sideboard => deck.sideboard,
+            Zone::Commander => deck.commanders,
+        };
+        return Ok(engine_counts(cards.into_iter().map(|card| card.index)));
+    }
     let mut counts = BTreeMap::new();
-    for row in parse_decks(std::str::from_utf8(&read(path)?)?)? {
-        if row.zone == Zone::Main {
+    for row in parse_decks(text)? {
+        if row.zone == zone {
             let card =
                 baylee_cards::decks::by_name(&row.name).context("Uncompiled approved card")?;
             *counts.entry(card).or_default() += row.count;
@@ -551,8 +583,12 @@ fn engine_counts(entries: impl IntoIterator<Item = CardIndex>) -> BTreeMap<CardI
 }
 
 fn deck_counts(deck: &DeckList) -> BTreeMap<CardIndex, u32> {
+    bridge_counts(&deck.main)
+}
+
+fn bridge_counts(deck: &[baylee_seat::mind::DeckCard]) -> BTreeMap<CardIndex, u32> {
     let mut counts = BTreeMap::new();
-    for entry in &deck.main {
+    for entry in deck {
         *counts.entry(entry.card).or_default() += entry.count;
     }
     counts

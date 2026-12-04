@@ -586,8 +586,11 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                             && prov.source == SourceKind4::Net
                             && prov.temperature > super::asks::STOCHASTIC_ABOVE)
                     {
-                        let certifies = crate::features4::supports_behavior_probability4(
-                            &cands, &view, &pending,
+                        let certifies = crate::features4::certifies_behavior_probability4(
+                            asks.contract,
+                            &cands,
+                            &view,
+                            &pending,
                         );
                         if !certifies {
                             prov.clear_behavior_probability();
@@ -596,7 +599,51 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                                 "input {input_n} of seat {seat_u8}: a draw from a menu that \
                                  certifies, without its probability"
                             ));
+                        } else if cands.head == HeadKind4::SingleChoice
+                            && asks.contract.certifies_mana_aliases()
+                            && cur_sidecar.and_then(|entry| entry.single_idx)
+                                != Some(target.single_idx)
+                        {
+                            // Two indices may share an effect under this
+                            // contract: the probability is the drawn index's,
+                            // so the recorded answer must re-encode to the
+                            // index the collector drew.
+                            return Err(format!(
+                                "input {input_n} of seat {seat_u8}: a certified single choice \
+                                 whose recorded answer is not the drawn index {:?} but {}",
+                                cur_sidecar.and_then(|entry| entry.single_idx),
+                                target.single_idx
+                            ));
+                        } else if matches!(cands.head, HeadKind4::SubsetPick | HeadKind4::PairPick)
+                            && !cur_sidecar.is_some_and(|entry| {
+                                entry.free_mask == target.free_mask
+                                    && crate::features4::combat_draw_is_canonical(
+                                        &cands,
+                                        &pending,
+                                        &target.multi_mask,
+                                        &entry.free_mask,
+                                    )
+                            })
+                        {
+                            // The trainer replays the probability over the
+                            // recorded free entries: they must be the sampler's
+                            // own for the executed answer, not ones re-derived
+                            // in another order.
+                            return Err(format!(
+                                "input {input_n} of seat {seat_u8}: a certified combat draw \
+                                 whose recorded free entries are not the sampler's"
+                            ));
                         }
+                    }
+                    if let Some((tally, learner)) = asks.probability_coverage
+                        && seat_u8 == learner
+                        && prov.source == SourceKind4::Net
+                        && prov.temperature > super::asks::STOCHASTIC_ABOVE
+                    {
+                        tally
+                            .lock()
+                            .map_err(|_| "probability coverage lock poisoned".to_owned())?
+                            .record(&cands, &view, &pending);
                     }
                     coverage.record(p_kind, prov.source);
                     let s_idx = seat_u8 as usize;

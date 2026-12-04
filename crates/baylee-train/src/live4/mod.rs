@@ -3,9 +3,11 @@
 mod audit;
 mod brain;
 mod draw;
+mod member;
 pub use audit::LiveDecision4;
 pub use brain::{Brain4, LiveAnswer4};
 pub use draw::DrawDecision4;
+pub use member::{MEMBER_GRAPH_SHA256, MemberHead4};
 
 use crate::features4::{SourceKind4, board_observation_hash, board_observation_sha256};
 use crate::netplay4::NetPlayer4;
@@ -173,6 +175,8 @@ pub struct LiveSeat4<B = NetPlayer4> {
     opening: bool,
     /// [`Self::paced`].
     paced: bool,
+    strict_raw: bool,
+    member_head: Option<MemberHead4>,
     /// [`Self::last_by`].
     last_by: By4,
     /// [`Self::last_asked`].
@@ -181,7 +185,60 @@ pub struct LiveSeat4<B = NetPlayer4> {
     report: LiveReport4,
 }
 
+fn validate_strict_raw(
+    pending: &Pending,
+    answer: &LiveAnswer4,
+    casting: Option<baylee_core::ids::ObjectId>,
+    triggers: &[baylee_view::OrderedTrigger],
+) -> anyhow::Result<()> {
+    ensure!(
+        answer.draw.is_none(),
+        "strict raw rejects the live draw heuristic"
+    );
+    crate::netplay4::strict::validate_strict_answer(
+        pending,
+        &answer.action,
+        answer.provenance.source,
+        casting,
+        triggers,
+    )
+}
+
+impl LiveSeat4<NetPlayer4> {
+    /// Binds the audited member graph before the opening of a strict E10 seat.
+    ///
+    /// # Errors
+    /// Rejects a running seat, incompatible catalog, model, or graph.
+    pub fn enable_strict_member_head(&mut self, directory: &std::path::Path) -> anyhow::Result<()> {
+        ensure!(
+            self.game_id.is_none() && !self.done,
+            "member head must start at the opening"
+        );
+        let binding = self
+            .brain
+            .catalog_binding()
+            .context("missing bound catalog")?;
+        ensure!(
+            self.brain.model_identity().encoder_version == 10
+                && self.brain.policy_mode() == crate::netplay4::PolicyMode4::Raw
+                && binding.policy == crate::netplay4::CatalogPolicy4::Exact
+                && binding.identical,
+            "member head requires an exact raw E10 model"
+        );
+        self.member_head = Some(MemberHead4::load(directory, &binding.catalog_sha256)?);
+        self.require_opening();
+        self.require_strict_raw();
+        Ok(())
+    }
+}
+
 impl<B: Brain4> LiveSeat4<B> {
+    /// Member decisions and maximum-score ties since this seat opened.
+    pub fn member_counts(&self) -> Option<(u64, u64)> {
+        self.member_head
+            .as_ref()
+            .map(|head| (head.choices, head.ties))
+    }
     /// Binds the brain to a known chair and that chair's own deck.
     #[must_use]
     pub fn new(brain: B, deck: DeckList, seat: PlayerId) -> Self {
@@ -203,6 +260,8 @@ impl<B: Brain4> LiveSeat4<B> {
             done: false,
             opening: false,
             paced: false,
+            strict_raw: false,
+            member_head: None,
             last_by: By4::Policy,
             last_asked: None,
             result: None,
@@ -211,6 +270,11 @@ impl<B: Brain4> LiveSeat4<B> {
                 ..LiveReport4::default()
             },
         }
+    }
+
+    /// Fail closed unless the raw net answered or the engine offer proves a unique action.
+    pub fn require_strict_raw(&mut self) {
+        self.strict_raw = true;
     }
 
     /// Consumes one protobuf frame and returns authorized outgoing envelopes.
@@ -343,6 +407,9 @@ impl<B: Brain4> LiveSeat4<B> {
                         "invalid live roster"
                     );
                     self.brain.initialize(self.seat, &self.deck, &teams)?;
+                    if let Some(head) = &mut self.member_head {
+                        head.initialize(self.seat, &self.deck, teams.len());
+                    }
                     let initial = crate::features4::SeatKnowledge4::from_deck_list(
                         self.seat,
                         teams.len(),
@@ -403,6 +470,14 @@ impl<B: Brain4> LiveSeat4<B> {
                     }
                     ensure!(seq != *last, "same question sequence changed its content");
                 }
+                if self.member_head.is_some()
+                    && let Some(waiting) = &self.waiting
+                {
+                    ensure!(
+                        waiting.seq == seq && waiting.raw == raw,
+                        "member history lost a waiting question"
+                    );
+                }
                 self.waiting = Some(Question { seq, raw, pending });
             }
             Heard::Curtain => {
@@ -457,6 +532,10 @@ impl<B: Brain4> LiveSeat4<B> {
                 return Ok(outgoing);
             }
             if view.seq > question.seq {
+                ensure!(
+                    self.member_head.is_none(),
+                    "member question missed its own view"
+                );
                 self.report.duplicate_questions += 1;
                 return Ok(outgoing);
             }
@@ -470,13 +549,39 @@ impl<B: Brain4> LiveSeat4<B> {
                 "the seat's first question was not the game's opening; recurrent memory cannot start mid-game"
             );
             let view = policy_view(view, self.brain.retains_live_context());
-            let answer = self
-                .brain
-                .answer(view.as_ref(), &question.pending, &self.teams)?;
+            let answer = if self.strict_raw {
+                if let Some(head) = &mut self.member_head {
+                    head.observe_question(view.as_ref())?;
+                }
+                self.brain.answer_with_member(
+                    view.as_ref(),
+                    &question.pending,
+                    &self.teams,
+                    self.member_head.as_mut(),
+                )?
+            } else {
+                self.brain
+                    .answer(view.as_ref(), &question.pending, &self.teams)?
+            };
+            // The view the brain answered: a take-back is offered only where
+            // it names the cast (`answer_fault_in_view`).
             ensure!(
-                question.pending.answer_fault(&answer.action).is_none(),
+                crate::netplay4::strict::answer_fault_in_view(
+                    &question.pending,
+                    view.casting,
+                    &answer.action,
+                )
+                .is_none(),
                 "brain returned an invalid offered answer"
             );
+            if self.strict_raw {
+                validate_strict_raw(
+                    &question.pending,
+                    &answer,
+                    view.casting,
+                    &view.trigger_order,
+                )?;
+            }
             ensure!(
                 answer.provenance.source != SourceKind4::External,
                 "external actions cannot be attributed to a live neural brain"

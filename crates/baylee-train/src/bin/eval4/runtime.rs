@@ -28,6 +28,14 @@ trait EvaluationPlayer {
         pending: &Pending,
         teams: &[Option<u8>],
     ) -> anyhow::Result<Option<baylee_train::netplay4::Answer4>>;
+    fn answer_strict_raw(
+        &mut self,
+        _view: &baylee_view::PlayerView,
+        _pending: &Pending,
+        _teams: &[Option<u8>],
+    ) -> anyhow::Result<baylee_train::netplay4::Answer4> {
+        bail!("evaluation player cannot answer strict raw decisions")
+    }
     fn coverage(&self) -> &CoverageMatrix4;
     fn fallback_diagnostic(&self) -> Option<&baylee_train::netplay4::FallbackDiagnostic4> {
         None
@@ -384,6 +392,14 @@ impl EvaluationPlayer for NetPlayer4 {
     ) -> anyhow::Result<Option<baylee_train::netplay4::Answer4>> {
         Ok(Some(self.act_detailed(view, pending, teams)))
     }
+    fn answer_strict_raw(
+        &mut self,
+        view: &baylee_view::PlayerView,
+        pending: &Pending,
+        teams: &[Option<u8>],
+    ) -> anyhow::Result<baylee_train::netplay4::Answer4> {
+        self.act_strict_raw(view, pending, teams)
+    }
     fn coverage(&self) -> &CoverageMatrix4 {
         &self.coverage
     }
@@ -620,7 +636,12 @@ fn load_player(
     } else {
         path.to_path_buf()
     };
-    let meta: Value = serde_json::from_slice(&fs::read(model.with_extension("onnx.json"))?)?;
+    let metadata = model.with_extension("onnx.json");
+    let meta: Value = serde_json::from_slice(
+        &fs::read(&metadata)
+            .with_context(|| format!("reading the model metadata {}", metadata.display()))?,
+    )
+    .with_context(|| format!("parsing the model metadata {}", metadata.display()))?;
     anyhow::ensure!(
         meta["encoder_version"] == 3,
         "--legacy-v3 requires encoder 3"

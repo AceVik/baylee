@@ -116,7 +116,13 @@ impl Seat {
         let mut note = None;
         for envelope in session.snapshot(self.context.seat) {
             match envelope.msg {
-                Some(Msg::StateDelta(delta)) => view = ViewFrame::whole(&delta.view_frame),
+                Some(Msg::StateDelta(delta)) if !delta.view_frame.is_empty() => {
+                    ensure!(view.is_none(), "Multiple active seat views in a snapshot");
+                    view = Some(
+                        ViewFrame::whole(&delta.view_frame)
+                            .context("Active seat snapshot is not a whole view")?,
+                    );
+                }
                 Some(Msg::ChoiceRequest(choice)) => {
                     pending = Some(baylee_core::wire::decode(&choice.pending)?);
                     if !choice.context.is_empty() {

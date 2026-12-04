@@ -1,5 +1,5 @@
 """Opt-in loss contracts, masks, gradients and BxU regrouping invariance."""
-import copy,subprocess,types,unittest
+import copy,os,subprocess,types,unittest
 from types import SimpleNamespace
 import torch
 from training4.device_loss import compute_unroll_device_loss,compute_device_loss
@@ -24,11 +24,27 @@ def fixture(b=2,u=4):
  return prepared,aux,batch,plans
 
 
+# The loss bodies before the v5 dispatch. The commit never reached the
+# published history (squashed into 4429f8dc6b on 29 Nov 2026), so only a clone
+# that still holds it can run the comparison; an archive has no git at all.
+LEGACY_COMMIT='ff0c2474d00b2bb7391e11c8f4665f5d6b41a171'
+HERE=os.path.dirname(os.path.abspath(__file__))
+
+
+def legacy_commit_reachable():
+ try:
+  return subprocess.run(['git','-C',HERE,'cat-file','-e',LEGACY_COMMIT+'^{commit}'],
+   stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=False).returncode==0
+ except OSError:return False
+
+
 class LossTests(unittest.TestCase):
  def setUp(self):torch.set_num_threads(2)
  def test_legacy_bitidentical_loss_statistics_and_gradients(self):
+  if not legacy_commit_reachable():
+   self.skipTest(f'frozen baseline {LEGACY_COMMIT[:10]} is not reachable from this tree (no git history, or a clone without that unpublished commit)')
   # Frozen baseline function bodies, evaluated separately from modified dispatch.
-  source=subprocess.check_output(['git','show','ff0c2474d00b2bb7391e11c8f4665f5d6b41a171:tools/trainer/training4/device_loss.py'],text=True)
+  source=subprocess.check_output(['git','-C',HERE,'show',LEGACY_COMMIT+':tools/trainer/training4/device_loss.py'],text=True)
   module=types.ModuleType('legacy');exec(source,module.__dict__)
   first=fixture();second=copy.deepcopy(first)
   a,sa=module.compute_unroll_device_loss(*first);b,sb=compute_unroll_device_loss(*second,loss_config=C())

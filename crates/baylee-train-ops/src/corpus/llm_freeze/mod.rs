@@ -1,7 +1,10 @@
 //! Freeze the earliest technically admitted games, without semantic teacher filtering.
 mod evidence;
 mod identity;
-pub use identity::{chain_followed, requested_fallbacks, teacher, verify_provider_audit_identity};
+pub use identity::{
+    HYDROGEN_MEDIUM, chain_followed, requested_fallbacks, requires_pinned_request, teacher,
+    verify_provider_audit_identity,
+};
 #[cfg(test)]
 mod tests;
 use crate::files;

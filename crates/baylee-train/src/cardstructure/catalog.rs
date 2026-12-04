@@ -1,4 +1,5 @@
 use super::{Forest, TreeEncode};
+use baylee_cards::tokens;
 use baylee_cards_dsl::{AbilityDef, CardDef};
 
 // Rooms use the literal list on each door. A blank left door must not
@@ -96,11 +97,21 @@ pub fn catalog(cards: &[u32]) -> anyhow::Result<Forest> {
             .ok_or_else(|| anyhow::anyhow!("missing card definition {cid}"))?;
         forest.card(def);
     }
-    for (i, tok) in baylee_cards::tokens::ALL.iter().enumerate() {
-        let root = tok.tree(&mut forest);
-        forest.roots.insert(format!("t/{i}"), root);
-        for (j, ab) in tok.abilities.iter().enumerate() {
-            forest.ability(&format!("ta/{i}/{j}"), ab);
+    let ordinary_tokens = tokens::ALL.iter().copied().enumerate();
+    let reserved_tokens = [
+        (tokens::SPIRIT_X_X_WHITE_ID, &tokens::SPIRIT_X_X_WHITE),
+        (tokens::INCUBATOR_TOKEN_ID, &tokens::INCUBATOR_TOKEN),
+        (tokens::PHYREXIAN_TOKEN_ID, &tokens::PHYREXIAN_TOKEN),
+    ];
+    for (id, token) in ordinary_tokens.chain(
+        reserved_tokens
+            .into_iter()
+            .map(|(id, token)| (usize::from(id), token)),
+    ) {
+        let root = token.tree(&mut forest);
+        forest.roots.insert(format!("t/{id}"), root);
+        for (index, ability) in token.abilities.iter().enumerate() {
+            forest.ability(&format!("ta/{id}/{index}"), ability);
         }
     }
     let plot_special = baylee_engine::choice::PLOT_CARD;

@@ -610,51 +610,202 @@ pub fn supports_behavior_probability4(
     view: &PlayerView,
     pending: &Pending,
 ) -> bool {
+    supports_single_probability4(ProbabilityContract::Categorical, cands, view, pending)
+}
+
+/// Whether a single choice keeps its drawn index's behaviour probability
+/// under `contract`. The test depends only on the state and the offered menu.
+///
+/// Under every contract each entry must be an action the question takes that
+/// re-encodes to that entry alone ([`single_menu_alias_under4`]), outside
+/// payments and casts, at a certified question kind. Under the categorical
+/// and combat contracts no two entries may share an effect either: a land's
+/// intrinsic mana (`ActivateManaAbility`) beside an indexed activation of the
+/// same land leaves the whole menu out. Under
+/// [`ProbabilityContract::CombatMana`] that pair stays in when both entries
+/// stand for the same land, or the same group of lands: each index is its own
+/// recorded answer, so the drawn index's probability is exact though another
+/// index has the same effect.
+#[must_use]
+pub fn supports_single_probability4(
+    contract: ProbabilityContract,
+    cands: &EncodedCandidates4,
+    view: &PlayerView,
+    pending: &Pending,
+) -> bool {
     // The subset decoder can fill, trim or replace a sampled mask; the pair
     // sampler merges the mass of multiple draws when it repairs blocker counts.
     // Payment can rewrite a grouped mana activation's source after decoding.
-    if cands.head != HeadKind4::SingleChoice
-        || cands.candidates.len() < 2
-        || view.owed.is_some()
-        || view.casting.is_some()
-        || !matches!(
-            pending,
-            Pending::Priority { .. }
-                | Pending::Mulligan { .. }
-                | Pending::YesNo { .. }
-                | Pending::ChooseColor { .. }
-                | Pending::ChooseSubtype { .. }
-                | Pending::ChooseCardType { .. }
-                | Pending::ChooseCardName { .. }
-                | Pending::ChoosePlayer { .. }
-                | Pending::ChoosePile { .. }
-        )
-    {
-        return false;
+    cands.head == HeadKind4::SingleChoice
+        && cands.candidates.len() >= 2
+        && single_choice_exclusion_under4(contract, cands, view, pending).is_none()
+}
+
+/// Why a single choice's menu keeps no behaviour probability under the
+/// categorical contract ([`supports_behavior_probability4`]), read in this
+/// order: a payment is owed; a spell is being cast; the question is of a
+/// kind outside the certified ones; or an entry of the menu does not map
+/// one-to-one onto its own action. `None`: the menu certifies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum SingleExclusion4 {
+    /// `view.owed`: a payment step, whose decoder may rewrite a grouped
+    /// mana activation's source.
+    Payment,
+    /// `view.casting`: a question asked while a spell is being cast.
+    Casting,
+    /// A question kind outside the certified ones.
+    Prompt,
+    /// An entry without its own action, or two entries of one action.
+    Alias,
+}
+
+/// The first reason, in [`SingleExclusion4`]'s order, a single choice of two
+/// or more entries keeps no behaviour probability under the categorical
+/// contract; `None` where it keeps it.
+#[must_use]
+pub fn single_choice_exclusion4(
+    cands: &EncodedCandidates4,
+    view: &PlayerView,
+    pending: &Pending,
+) -> Option<SingleExclusion4> {
+    single_choice_exclusion_under4(ProbabilityContract::Categorical, cands, view, pending)
+}
+
+/// The first reason, in [`SingleExclusion4`]'s order, a single choice of two
+/// or more entries keeps no behaviour probability under `contract`; `None`
+/// where it keeps it.
+#[must_use]
+pub fn single_choice_exclusion_under4(
+    contract: ProbabilityContract,
+    cands: &EncodedCandidates4,
+    view: &PlayerView,
+    pending: &Pending,
+) -> Option<SingleExclusion4> {
+    if view.owed.is_some() {
+        Some(SingleExclusion4::Payment)
+    } else if view.casting.is_some() {
+        Some(SingleExclusion4::Casting)
+    } else if !matches!(
+        pending,
+        Pending::Priority { .. }
+            | Pending::Mulligan { .. }
+            | Pending::YesNo { .. }
+            | Pending::ChooseColor { .. }
+            | Pending::ChooseSubtype { .. }
+            | Pending::ChooseCardType { .. }
+            | Pending::ChooseCardName { .. }
+            | Pending::ChoosePlayer { .. }
+            | Pending::ChoosePile { .. }
+    ) {
+        Some(SingleExclusion4::Prompt)
+    } else if single_menu_alias_under4(contract, cands, pending).is_none() {
+        None
+    } else {
+        Some(SingleExclusion4::Alias)
     }
-    cands.candidates.iter().enumerate().all(|(index, candidate)| {
-        let Some(action) = candidate.action.as_ref() else {
-            return false;
-        };
-        // Granted paths can alias an ordinary cast. The mana shortcut can
-        // dispatch the same activation as a specifically indexed mana ability.
-        if matches!(action, PlayerAction::TakeGrantedAction { .. })
-            || pending.answer_fault(action).is_some()
-            || encode_executed_action4(cands, pending, action)
+}
+
+/// Whether every entry of a single choice's menu is an action the question
+/// takes that re-encodes to that entry alone, and no two share an effect
+/// through the mana shortcut: the sampled index is then the executed
+/// action's, and no other index executes it.
+#[must_use]
+pub fn single_menu_round_trips4(cands: &EncodedCandidates4, pending: &Pending) -> bool {
+    single_menu_alias4(cands, pending).is_none()
+}
+
+/// Why an entry of a single choice's menu does not map one to one onto its
+/// own action ([`single_menu_alias_under4`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum MenuAlias4 {
+    /// The entry executes no action.
+    NoAction,
+    /// A granted path, which can alias an ordinary cast.
+    Granted,
+    /// An action the question refuses.
+    Refused,
+    /// An action that re-encodes to another entry, or to none.
+    ReEncodes,
+    /// A mana ability the shortcut can dispatch as an indexed activation of
+    /// the same source.
+    ManaShortcut,
+}
+
+/// The first entry of a single choice's menu that does not map one to one
+/// onto its own action under the categorical contract, and why; `None`
+/// where every entry does.
+#[must_use]
+pub fn single_menu_alias4(
+    cands: &EncodedCandidates4,
+    pending: &Pending,
+) -> Option<(usize, MenuAlias4)> {
+    single_menu_alias_under4(ProbabilityContract::Categorical, cands, pending)
+}
+
+/// The first entry of a single choice's menu that keeps the menu's drawn
+/// index from carrying its probability under `contract`, and why; `None`
+/// where no entry does. Every entry is read: one an earlier entry's alias
+/// leaves unread cannot hide.
+#[must_use]
+pub fn single_menu_alias_under4(
+    contract: ProbabilityContract,
+    cands: &EncodedCandidates4,
+    pending: &Pending,
+) -> Option<(usize, MenuAlias4)> {
+    cands
+        .candidates
+        .iter()
+        .enumerate()
+        .find_map(|(index, candidate)| {
+            let Some(action) = candidate.action.as_ref() else {
+                return Some((index, MenuAlias4::NoAction));
+            };
+            // Granted paths can alias an ordinary cast. The mana shortcut can
+            // dispatch the same activation as a specifically indexed mana ability.
+            let alias = if matches!(action, PlayerAction::TakeGrantedAction { .. }) {
+                Some(MenuAlias4::Granted)
+            } else if pending.answer_fault(action).is_some() {
+                Some(MenuAlias4::Refused)
+            } else if encode_executed_action4(cands, pending, action)
                 .is_none_or(|target| usize::from(target.single_idx) != index)
-        {
-            return false;
-        }
-        if let PlayerAction::ActivateManaAbility { source } = action {
-            return !cands.candidates.iter().any(|other| {
-                matches!(&other.action, Some(PlayerAction::ActivateAbility { source: indexed, .. })
-                    if indexed == source
-                        || candidate.group_object_ids.contains(indexed)
-                        || other.group_object_ids.contains(source))
-            });
-        }
-        true
-    })
+            {
+                Some(MenuAlias4::ReEncodes)
+            } else if let PlayerAction::ActivateManaAbility { source } = action
+                && cands.candidates.iter().any(|other| {
+                    mana_shortcut_collides(contract, candidate, *source, other)
+                })
+            {
+                Some(MenuAlias4::ManaShortcut)
+            } else {
+                None
+            };
+            alias.map(|alias| (index, alias))
+        })
+}
+
+/// Whether `other`, an entry beside `mana` (`ActivateManaAbility { source }`),
+/// is an indexed activation the shortcut may dispatch it as, and `contract`
+/// leaves such a pair out. [`ProbabilityContract::CombatMana`] keeps the pair
+/// where both entries stand for the same land, or the same group of lands:
+/// two indices of one effect, each its own recorded answer. A pair whose
+/// entries stand for different copies stays out under every contract.
+fn mana_shortcut_collides(
+    contract: ProbabilityContract,
+    mana: &Candidate4,
+    source: ObjectId,
+    other: &Candidate4,
+) -> bool {
+    let Some(PlayerAction::ActivateAbility {
+        source: indexed, ..
+    }) = other.action
+    else {
+        return false;
+    };
+    let related = indexed == source
+        || mana.group_object_ids.contains(&indexed)
+        || other.group_object_ids.contains(&source);
+    let same_lands = indexed == source && mana.group_object_ids == other.group_object_ids;
+    related && !(contract.certifies_mana_aliases() && same_lands)
 }
 
 fn choose_best_attack_target(view: &PlayerView, targets: &[Defender]) -> Option<Defender> {
