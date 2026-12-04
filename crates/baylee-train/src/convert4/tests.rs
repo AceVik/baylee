@@ -3,7 +3,71 @@ use crate::housedeck::HouseDeck;
 use crate::selfplay::{Caps, play_with_options, table};
 use baylee_core::preset::AIProfile;
 use baylee_engine::choice::PlayerAction;
+use std::collections::BTreeSet;
 use std::time::Duration;
+
+type HandCards = BTreeSet<(u64, u32)>;
+
+/// Independently replay the producer's hand-sharing setting and record what
+/// each seat could actually see before every engine input.
+fn shared_hand_views(record: &[u8], team_hands: TeamHands) -> Vec<Vec<(u16, HandCards)>> {
+    let mut lines = record
+        .split(|&byte| byte == b'\n')
+        .filter(|line| !line.is_empty())
+        .map(|line| serde_json::from_slice::<Line>(line).unwrap());
+    let Some(Line::Header { preset, .. }) = lines.next() else {
+        panic!("missing record header");
+    };
+    let mut session = Session::new(&preset).unwrap();
+    for seat in 0..preset.seats.len() {
+        session.take_over(PlayerId::new(u8::try_from(seat).unwrap()));
+    }
+    team_hands.apply(&mut session, &preset).unwrap();
+    let mut observations = vec![Vec::new(); preset.seats.len()];
+    for line in lines {
+        let Line::Input { seat, action, .. } = line else {
+            continue;
+        };
+        if !action.is_automation_setting() {
+            for (index, history) in observations.iter_mut().enumerate() {
+                let view =
+                    session.observe_view_with_context(PlayerId::new(u8::try_from(index).unwrap()));
+                if team_hands == TeamHands::Private {
+                    assert!(view.shared_hands.iter().all(|hand| hand.public));
+                }
+                let cards = view
+                    .shared_hands
+                    .iter()
+                    .flat_map(|hand| &hand.cards)
+                    .map(|card| {
+                        (
+                            crate::features4::pack_object_id(card.id),
+                            card.card.index.get(),
+                        )
+                    })
+                    .collect();
+                history.push((u16::try_from(view.turn).unwrap_or(u16::MAX), cards));
+            }
+        }
+        session.act(PlayerId::new(seat), action).unwrap();
+    }
+    observations
+}
+
+fn encoded_shared_hand(frame: &Step4) -> HandCards {
+    frame
+        .state
+        .entity_zone_ids
+        .iter()
+        .enumerate()
+        .filter_map(|(i, zone)| {
+            (*zone == crate::features4::EntityZone4::SharedHand as u8).then_some((
+                frame.state.entity_object_ids[i],
+                frame.state.entity_card_ids[i],
+            ))
+        })
+        .collect()
+}
 
 /// Streams a house self-play record, which shares no hand, at `encoder`.
 fn stream(
@@ -148,8 +212,28 @@ fn a_replay_shows_teammates_hands_only_when_the_producer_did() {
         true,
     );
     assert!(played.outcome.finished());
-    // Frames that hold a card of a teammate's hand, over the whole game.
+    // SharedHand includes public reveals as well as voluntary team sharing.
+    // Check each emitted frame against the corresponding seat's chronological
+    // views, rather than treating every visible card as a teammate disclosure.
     let shown = |team_hands| -> Result<usize, String> {
+        if team_hands == TeamHands::Unknown {
+            return stream_game4_with_encoder_and_producer(
+                &played.record,
+                1,
+                true,
+                None,
+                None,
+                None,
+                false,
+                7,
+                None,
+                team_hands,
+                |_| Ok(()),
+            )
+            .map(|_| 0);
+        }
+        let observations = shared_hand_views(&played.record, team_hands);
+        let mut positions = vec![0; observations.len()];
         let mut shown = 0;
         stream_game4_with_encoder_and_producer(
             &played.record,
@@ -163,19 +247,24 @@ fn a_replay_shows_teammates_hands_only_when_the_producer_did() {
             None,
             team_hands,
             |frame| {
-                shown += usize::from(
-                    frame
-                        .state
-                        .entity_zone_ids
-                        .contains(&(crate::features4::EntityZone4::SharedHand as u8)),
-                );
+                let cards = encoded_shared_hand(&frame);
+                let seat = usize::from(frame.seat);
+                let position = positions[seat];
+                let offset = observations[seat][position..]
+                    .iter()
+                    .position(|(turn, observed)| *turn == frame.turn && *observed == cards)
+                    .expect("encoded hand was not visible in the seat's replayed view");
+                positions[seat] += offset;
+                shown += usize::from(!cards.is_empty());
                 Ok(())
             },
         )?;
         Ok(shown)
     };
-    assert_eq!(shown(TeamHands::Private), Ok(0));
-    assert!(shown(TeamHands::Shared).unwrap() > 0);
+    let public = shown(TeamHands::Private).unwrap();
+    let shared = shown(TeamHands::Shared).unwrap();
+    assert!(public > 0, "the replay must exercise a public hand reveal");
+    assert!(shared > public, "producer sharing must add teammate views");
     let refused = shown(TeamHands::Unknown).unwrap_err();
     assert!(refused.contains(TeamHands::RUN_KEY), "{refused}");
     // The entry points that know no producer refuse a team game too.
