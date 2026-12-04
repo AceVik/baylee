@@ -11,11 +11,14 @@ fn warping_wurm_phasing_in_adds_a_counter_only_to_the_triggering_permanent() {
     let cloudshift = card_index("6879f5ce-7a1b-4606-bad1-885779b0d456");
     for blink in [false, true] {
         let mut engine = Duel::new(SEED, forest())
-            .battlefield(0, &[card, plains()])
-            .hand(0, &[cloudshift])
+            .battlefield(0, &[forest(), forest(), island(), island(), plains()])
+            .hand(0, &[card, cloudshift])
             .start();
         keep_mulligans(&mut engine);
         engine.house_rules.order_triggers = true;
+        reach_main_phase(&mut engine, caster);
+        cast_from_hand(&mut engine, caster, card);
+        pass_until(&mut engine, |e| at_rest(e, caster));
         let wurm = on_battlefield(&engine, caster, card).unwrap();
         let original = engine.state().source_identity(wurm).unwrap();
         let phased_out = |e: &Engine<RegistryLookup>| {
@@ -36,8 +39,9 @@ fn warping_wurm_phasing_in_adds_a_counter_only_to_the_triggering_permanent() {
                 } if *player == caster
             )
         };
-        pass_until(&mut engine, asks_for_upkeep);
-        engine.apply(caster, PlayerAction::YesNo(false)).unwrap();
+        assert!(!phased_out(&engine));
+        reach_their_main_phase(&mut engine, opponent);
+        reach_their_main_phase(&mut engine, caster);
         reach_their_main_phase(&mut engine, opponent);
         assert!(phased_out(&engine));
         assert!(!engine.state().battlefield_seen().any(|id| id == wurm));
