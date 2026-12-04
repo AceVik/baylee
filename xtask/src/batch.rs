@@ -3,14 +3,14 @@
 
 use crate::{
     BTreeMap, BTreeSet, Path, PathBuf, acceptance, card_files, catalog, front_face_slug, fs,
-    pool_additions, scriptgen, scripts, scripts_root, scryfall, stubgen, tokengen, unplayable_ids,
+    ledger, pool_additions, scriptgen, scripts, scripts_root, scryfall, tokengen, unplayable_ids,
 };
 use anyhow::Context as _;
 
 /// Refuses to start a batch on a tree that already has changes in it.
 ///
-/// A batch rewrites hundreds of card files and writes new ones, and the only
-/// cheap way back from one that goes wrong is `git restore` plus `git clean`.
+/// A batch writes new card files and the derived tables. The cheap way back
+/// from one that goes wrong is `git restore` plus `git clean`.
 /// Those are safe things to reach for exactly when nothing else in the tree is
 /// uncommitted, so the guard is what makes the recovery instruction true
 /// rather than hopeful.
@@ -40,13 +40,9 @@ pub(crate) fn refuse_a_dirty_tree(root: &Path) -> anyhow::Result<()> {
 
 /// Runs one `cargo run -p xtask -- …` step and bails on anything but success.
 ///
-/// **Spawned rather than called.** Stages 5 and 6 of `codegen` are built from
-/// the pool *compiled into the running binary*, so a card this run adds gets
-/// its ability-line and name-table rows only from the next one — after a
-/// rebuild. Calling `codegen()` twice in this process would therefore do the
-/// first phase twice and the second never, while looking exactly like the
-/// procedure it replaces. Handing each step to `cargo` is what puts the
-/// rebuild between them.
+/// **Spawned rather than called.** The ability-line and name tables use the
+/// pool compiled into `xtask`. Cargo rebuilds it after the admission pass has
+/// written the new cards and registered them.
 pub(crate) fn batch_step(root: &Path, what: &str, args: &[&str]) -> anyhow::Result<()> {
     println!("\nbatch: {what}");
     let status = std::process::Command::new("cargo")
@@ -54,37 +50,34 @@ pub(crate) fn batch_step(root: &Path, what: &str, args: &[&str]) -> anyhow::Resu
         .args(args)
         .current_dir(root)
         .status()?;
-    anyhow::ensure!(
-        status.success(),
-        "batch stopped at `{what}` — the tree was clean before this, so this puts \
-         it back:\n    git restore . && git clean -f crates/cards/sets"
-    );
-    // Named, not inferred. A step that says nothing on success is a step
-    // nobody can tell apart from one that did not run, and the whole reason
-    // `codegen --check` is in here is that the two-phase gap is invisible
-    // until something asserts it closed.
+    anyhow::ensure!(status.success(), "batch stopped at `{what}` ({status})");
     println!("batch: pass — {what}");
     Ok(())
 }
 
 /// Card files this run changed that it was not asked to change.
 ///
-/// Codegen rewrites every machine-owned card on every run, so a rewrite is
-/// not news — an identical rewrite leaves no diff at all. A card that is
-/// *modified* and is none of the ones being added is therefore a reader or a
-/// printing that moved underneath this batch, and it has no business riding
-/// into a commit about new cards. The commonest cause by far is Scryfall
-/// having changed a printing since the header was written, which is
-/// `xtask refresh-oracle`'s job and nobody else's.
-///
-/// Untracked (`??`) card files are the batch's own output and are expected.
-pub(crate) fn cards_changed_unasked(root: &Path, added: &[String]) -> anyhow::Result<Vec<String>> {
+fn cards_changed_unasked(root: &Path, selection: &[String]) -> anyhow::Result<Vec<String>> {
     let out = std::process::Command::new("git")
-        .args(["status", "--porcelain", "--", "crates/cards/sets"])
+        .args([
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+            "--",
+            "crates/cards/sets",
+        ])
         .current_dir(root)
         .output()?;
     anyhow::ensure!(out.status.success(), "git status failed during the batch");
-    let asked: BTreeSet<String> = added.iter().map(|name| stubgen::slug(name)).collect();
+    let ledger = ledger::IndexLedger::from_rows(&baylee_cards_index::ROWS)?;
+    let asked = selection
+        .iter()
+        .map(|name| {
+            let row = ledger.entry_named(name)?;
+            let path = crate::layout::path_for(name, &row.set, &front_face_slug(name))?;
+            Ok(format!("{}/{path}", crate::layout::SETS_DIR))
+        })
+        .collect::<anyhow::Result<BTreeSet<_>>>()?;
     Ok(drift_from_status(
         &String::from_utf8_lossy(&out.stdout),
         &asked,
@@ -114,37 +107,21 @@ pub(crate) fn drift_from_status(porcelain: &str, asked: &BTreeSet<String>) -> Ve
         }
         let (status, path) = line.split_at(2);
         let path = path.trim();
-        // `??` is this batch's own output. A rename is reported as two paths
-        // and the destination is what a later run rewrites, so read that one.
-        if status.contains('?') {
-            continue;
-        }
         let path = path.rsplit(" -> ").next().unwrap_or(path);
         // Codegen adds a module declaration to a group's `lib.rs` and a row
         // to the pool's tables for every new card, and a new group to both
         // manifests. Those exact files are not cards; deletion, renames and
         // any other path must still be reported rather than broadly ignored.
-        if status.trim() == "M" && is_registry_file(path) {
+        if matches!(status.trim(), "M" | "??") && is_registry_file(path) {
             continue;
         }
-        let slug = Path::new(path)
-            .file_stem()
-            .map_or_default(|s| s.to_string_lossy().to_string());
-        if !asked.contains(&slug) {
+        if !asked.contains(path) || !matches!(status.trim(), "M" | "??") {
             drift.push(path.to_string());
         }
     }
     drift
 }
 
-/// Takes the next `count` cards the reader can write, and runs the batch
-/// procedure over them.
-///
-/// The five steps written out three times in prose (#71) are four here, and
-/// the missing one is not an omission: `codegen` fills the payload cache from
-/// the bulk feed itself, at the top of its own run and from the pool it is
-/// about to read, so a `scryfall-cache` before it downloads the same feed
-/// twice. It stays a command of its own for a cold machine that wants the
 /// The names this batch takes, measured now rather than sliced off a list.
 ///
 /// The reach moves when the *reader* moves, and downwards is the healthy
@@ -203,12 +180,6 @@ pub(crate) fn batch_names(
             )
         }
     );
-    for name in additions.iter().take(10) {
-        println!("  {name}");
-    }
-    if additions.len() > 10 {
-        println!("  … and {} more", additions.len() - 10);
-    }
     anyhow::ensure!(
         !additions.is_empty(),
         "every proposed name is already in the pool"
@@ -216,95 +187,93 @@ pub(crate) fn batch_names(
     Ok(additions)
 }
 
-/// download without the run.
-///
-/// What this does *not* do is run the gate. The gate is a workspace build
-/// that belongs under the session cargo lock and has to see the rebuilt pool;
-/// printing the command and stopping is honest, where running it from inside
-/// a `cargo run` would nest a second workspace build inside this one.
+/// Admit the measured or named cards, then verify the same selection.
 pub(crate) fn batch(
     root: &Path,
     scripts_dir: &Path,
     cache: &Path,
     count: usize,
+    cards: &[String],
     dry_run: bool,
+    check: bool,
 ) -> anyhow::Result<()> {
-    anyhow::ensure!(count > 0, "a batch of no cards is not a batch");
-    if !dry_run {
+    if !dry_run && !check {
         refuse_a_dirty_tree(root)?;
     }
 
     let pool_path = root.join("data/card-pool.txt");
     let pool = fs::read_to_string(&pool_path)?;
-    let additions = batch_names(root, scripts_dir, cache, count, &pool)?;
+    let selection = if cards.is_empty() {
+        anyhow::ensure!(
+            count > 0 && !check,
+            "select cards explicitly or pass a positive count"
+        );
+        batch_names(root, scripts_dir, cache, count, &pool)?
+    } else {
+        explicit_selection(root, cards)?
+    };
+    let decks_text = fs::read_to_string(root.join("data/acceptance-decks.txt"))?;
+    let proposed: Vec<&str> = selection.iter().map(String::as_str).collect();
+    let additions = filter_batch_additions(&pool, &decks_text, &proposed)?;
     if dry_run {
+        for name in &additions {
+            println!("  {name}");
+        }
         println!("\nbatch: --dry-run, nothing written");
         return Ok(());
     }
 
-    let mut body = pool;
-    if !body.ends_with('\n') {
-        body.push('\n');
-    }
-    for name in &additions {
-        body.push_str(name);
-        body.push('\n');
-    }
-    fs::write(&pool_path, body)?;
-    println!(
-        "batch: {} name(s) appended to data/card-pool.txt",
-        additions.len()
-    );
-
-    let scripts = scripts_dir.to_string_lossy().to_string();
-    let cache_arg = cache.to_string_lossy().to_string();
-    let codegen: Vec<&str> = vec!["codegen", "--scripts", &scripts, "--cache", &cache_arg];
-    batch_step(
-        root,
-        "codegen, first phase (the cards themselves)",
-        &codegen,
-    )?;
-    // The second phase is the whole reason this is a command. It is not a
-    // retry: the ability-line and name tables are built from the compiled
-    // pool, so the cards the first run wrote get their rows here, and only
-    // `--check` below can tell whether somebody skipped it.
-    batch_step(
-        root,
-        "codegen, second phase (the two compiled-pool tables)",
-        &codegen,
-    )?;
-    // Asked before `--check`, because the two failures read the same in a
-    // diff and mean opposite things: `--check` catching a stale table is this
-    // batch not having finished, while a card nobody asked for moving is
-    // somebody else's change arriving inside it.
-    let drift = cards_changed_unasked(root, &additions)?;
+    let decks = acceptance::parse_decks(&decks_text)?;
     anyhow::ensure!(
-        drift.is_empty(),
-        "{} card file(s) this batch did not ask for were rewritten by codegen:\n{}\n\n\
-         That is a printing or a reader that moved since they were last written, \
-         and it does not belong in a commit about new cards. Take it on its own:\n\
-         \n    cargo run -p xtask -- refresh-oracle\n\
-         \nand commit that first. Then put this batch back and run it again:\n\
-         \n    git restore . && git clean -f crates/cards/sets",
-        drift.len(),
-        drift
-            .iter()
-            .take(20)
-            .map(|p| format!("  {p}"))
-            .collect::<Vec<_>>()
-            .join("\n")
+        !check || additions.is_empty(),
+        "some selected cards have not been admitted: {}",
+        additions.join(", ")
     );
-    println!(
-        "batch: pass — no card outside this batch was rewritten ({} asked for)",
-        additions.len()
-    );
+    let body = append_additions(&pool, &additions);
+    let names = acceptance::all_names(&decks, &body);
 
-    let mut check = codegen.clone();
-    check.push("--check");
+    println!("batch: {} selected card(s)", selection.len());
+    for name in &selection {
+        println!("  {name}");
+    }
+    if !check {
+        anyhow::ensure!(
+            fs::read_to_string(&pool_path)? == pool,
+            "card pool changed during batch"
+        );
+        crate::codegen::batch_cards(root, false, scripts_dir, cache, &names, &selection)?;
+        if body != pool {
+            anyhow::ensure!(
+                fs::read_to_string(&pool_path)? == pool,
+                "card pool changed during batch"
+            );
+            fs::write(&pool_path, body)?;
+        }
+        batch_step(
+            root,
+            "codegen --tables (after rebuilding the pool)",
+            &["codegen", "--tables"],
+        )?;
+        // Deck status resolves names through the compiled table just written.
+        batch_step(
+            root,
+            "decks-status (after rebuilding the name table)",
+            &["decks-status"],
+        )?;
+        let drift = cards_changed_unasked(root, &selection)?;
+        anyhow::ensure!(
+            drift.is_empty(),
+            "{} card file(s) outside this batch changed:\n{}",
+            drift.len(),
+            drift.join("\n")
+        );
+    }
+
+    crate::codegen::batch_cards(root, true, scripts_dir, cache, &names, &selection)?;
     batch_step(
         root,
-        "codegen --check (the two-phase gap, as a failure)",
-        &check,
+        "codegen --tables --check",
+        &["codegen", "--tables", "--check"],
     )?;
     batch_step(
         root,
@@ -313,15 +282,45 @@ pub(crate) fn batch(
     )?;
 
     println!(
-        "\nbatch: {} card(s) added. What is left is the gate, which this does not run:\n\
-         \n    BAYLEE_SESSION=<session> /Users/viktor/.baylee-locks/with-cargo-lock.sh \\\n\
-         \x20       cargo test --workspace --all-targets\n\
-         \nThe pool-wide engine sweeps are in it, and they are what actually play the\n\
-         new cards. The way back, if it is red:\n\
-         \n    git restore . && git clean -f crates/cards/sets\n",
-        additions.len()
+        "batch: {} card(s) added, {} verified",
+        additions.len(),
+        selection.len()
     );
     Ok(())
+}
+
+fn append_additions(pool: &str, additions: &[String]) -> String {
+    let mut body = pool.to_owned();
+    for name in additions {
+        if !body.is_empty() && !body.ends_with('\n') {
+            body.push('\n');
+        }
+        body.push_str(name);
+        body.push('\n');
+    }
+    body
+}
+
+fn explicit_selection(root: &Path, cards: &[String]) -> anyhow::Result<Vec<String>> {
+    let ledger = ledger::IndexLedger::from_rows(&baylee_cards_index::ROWS)?;
+    let held = held_back_set(root)?;
+    let unplayable = unplayable_ids(root)?;
+    let mut seen = BTreeSet::new();
+    let mut selection = Vec::new();
+    for name in cards {
+        let row = ledger.entry_named(name)?;
+        anyhow::ensure!(
+            !held.contains(&row.oracle_id, &row.name)
+                && !unplayable.contains_key(&row.oracle_id)
+                && !is_alchemy_rebalance(&row.name),
+            "{} is excluded from automatic admissions",
+            row.name
+        );
+        if seen.insert(row.index) {
+            selection.push(row.name.clone());
+        }
+    }
+    Ok(selection)
 }
 
 /// Cards explicitly held back from automated batch selection (`data/held-back.tsv`).
@@ -857,6 +856,43 @@ mod tests {
     use std::collections::BTreeMap;
     use std::fs;
     use std::path::Path;
+
+    #[test]
+    fn batch_check_requires_a_fixed_selection() {
+        use crate::{Cli, Cmd, Parser};
+
+        assert!(Cli::try_parse_from(["xtask", "batch", "--check"]).is_err());
+        assert!(Cli::try_parse_from(["xtask", "batch", "--card", "Fire", "--count", "1"]).is_err());
+        let cli = Cli::try_parse_from([
+            "xtask",
+            "batch",
+            "--card",
+            "Fire // Ice",
+            "--card",
+            "Wear // Tear",
+            "--check",
+        ])
+        .unwrap();
+        assert!(matches!(cli.cmd, Cmd::Batch { check: true, cards, .. }
+            if cards == ["Fire // Ice", "Wear // Tear"]));
+    }
+
+    #[test]
+    fn applying_the_same_pool_selection_twice_preserves_bytes() {
+        use super::{append_additions, pool_additions};
+
+        let selection = ["Fire // Ice", "Lightning Bolt"];
+        let before = "# Keep this exact comment\nLightning Bolt";
+        let first = append_additions(before, &pool_additions(before, &selection));
+        assert_eq!(
+            first,
+            "# Keep this exact comment\nLightning Bolt\nFire // Ice\n"
+        );
+        assert_eq!(
+            append_additions(&first, &pool_additions(&first, &selection)),
+            first
+        );
+    }
 
     #[test]
     fn held_back_parses_both_layouts_and_rejects_malformed_rows() {

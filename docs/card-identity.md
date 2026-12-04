@@ -222,6 +222,9 @@ One writer each, and that is what keeps the numbers still:
   index, Oracle ID, pinned printing and canonical path, plans the entire
   explicit selection before writing, and rechecks every original source.
   `--check` previews the generated diff without transferring ownership.
+  An audited hand-owned `Partial` uses `codegen --complete-partial "<name>"`
+  with the same pinned identity, path and whole-selection checks. See
+  `docs/cards.md` for the acceptance and verification rules.
   An existing machine-owned unfinished stub instead uses
   `codegen --complete-stub "<name>"`: the same pinned identity and path checks
   apply, but accepted canonical tests decide between `Generated` and
