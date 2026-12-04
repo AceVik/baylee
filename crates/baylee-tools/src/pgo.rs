@@ -2,16 +2,19 @@
 //!
 //! The steps are `baylee_pgo`'s. `engine-server` builds the engine server from
 //! a profile of the checkout as it stands and proves it against the plain build,
-//! the steps a deploy runs. `client` builds the client from a profile made here,
-//! on this machine's screen and GPU ([`train`]), and stops without a binary when
-//! a step fails or the profile did not reach what ships. Both print where the
-//! binaries are. For a release, `client --publish` uploads the training profile
+//! the steps a deploy runs. `baylee-train --model <export>` does the same for
+//! the trained AI's training binaries, `eval4` and `convert4`, on a fixed
+//! collection that needs no GPU ([`training`]). `client` builds the client
+//! from a profile made here, on this machine's screen and GPU ([`train`]), and
+//! stops without a binary when a step fails or the profile did not reach what
+//! ships. Both print where the binaries are. For a release, `client --publish` uploads the training profile
 //! and `client ship` builds and checks the binaries on the release runner.
 //!
 //! `LLVM_PROFDATA` names the tool where the toolchain has no `llvm-tools`.
 
 mod compare;
 mod train;
+mod training;
 
 /// The draft release that holds the client's profiles.
 const PROFILES: &str = "client-profiles";
@@ -24,7 +27,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail, ensure};
-use baylee_pgo::{ClientBuild, ClientPlan, EngineArtifact, Failure, Plan};
+use baylee_pgo::{ClientBuild, ClientPlan, EngineArtifact, Failure, Plan, TrainingPlan};
 
 pub fn run(root: &Path, args: &[String]) -> Result<()> {
     let target = root.join("target");
@@ -37,6 +40,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             engine_server(root, &target, &[artifact])
         }
         ["client", ref rest @ ..] => client_command(root, &target, rest),
+        ["baylee-train", ref rest @ ..] => baylee_train(root, &target, rest),
         ["compare", plain, profiled, ref rest @ ..] => {
             let rounds = rest.first().and_then(|rounds| rounds.parse().ok());
             compare::run(
@@ -59,7 +63,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             )
         }
         _ => bail!(
-            "usage: cargo tools pgo engine-server [all|standard|standard-loops|tower] | client [--target <triple>] [--publish | ship <profile>] | train <client> [scene] | compare <plain> <profiled> [rounds]"
+            "usage: cargo tools pgo engine-server [all|standard|standard-loops|tower] | baylee-train --model <export> [--catalog-superset | --catalog-drift] | client [--target <triple>] [--publish | ship <profile>] | train <client> [scene] | compare <plain> <profiled> [rounds]"
         ),
     }
 }
@@ -172,6 +176,45 @@ fn engine_server(root: &Path, target: &Path, artifacts: &[EngineArtifact]) -> Re
         let built = plan.for_artifact(artifact).build()?;
         println!("{}: {}", artifact.name(), built.display());
     }
+    Ok(())
+}
+
+/// Builds `eval4` and `convert4` from a profile of [`training`]'s workload and
+/// proves them against plain builds of their own. Prints each binary's figures,
+/// the proof's times and the directory of the binaries, which holds
+/// [`training::RECORD`] and the ONNX Runtime's libraries beside them.
+fn baylee_train(root: &Path, target: &Path, args: &[&str]) -> Result<()> {
+    let args = training::args(args)?;
+    let workload = training::Workload::new(root, &args)?;
+    let plan = TrainingPlan {
+        cargo: cargo(),
+        profdata: profdata()?,
+        wrapper: std::env::current_exe().context("the running program")?,
+        root: root.to_owned(),
+        work: target.join("pgo-profiles/baylee-train"),
+        targets: target.join("pgo-baylee-train"),
+        profile: "selfplay".to_owned(),
+    };
+    let runs = plan.work.join("workload");
+    let mut proof = None;
+    let built = plan.build(
+        |instrumented| {
+            workload
+                .train(instrumented, &runs.join("train"))
+                .map_err(|why| Failure(format!("the training: {why:#}")))
+        },
+        |plain, profiled| {
+            let proven = workload
+                .prove(plain, profiled, &runs.join("proof"))
+                .map_err(|why| Failure(format!("the proof: {why:#}")))?;
+            proof = Some(proven);
+            Ok(())
+        },
+    )?;
+    let proof = proof.context("the build proved nothing")?;
+    training::report(&built, &proof);
+    training::record(&workload, &built, &proof, &rustc_verbose()?)?;
+    println!("{}", built.binaries.display());
     Ok(())
 }
 

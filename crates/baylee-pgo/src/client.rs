@@ -8,7 +8,8 @@ use std::{
 
 use super::{
     FEWEST_CLIENT_FUNCTIONS, FLAG_SEPARATOR, FLAGS, Failure, MOST_UNMATCHED_CLIENT_PERCENT, PIN,
-    PINNED_CRATE, RENDERER_CRATES, REPORT_UNMATCHED, UNMATCHED, output_of, run,
+    PINNED_CRATE, RENDERER_CRATES, REPORT_UNMATCHED, UNMATCHED, clear_directory, output_of,
+    require_counts_written, run,
 };
 
 /// One profile-guided build of the client, on a machine with a screen.
@@ -308,31 +309,6 @@ impl ClientBuild {
             }
         }
         Ok(())
-    }
-}
-
-/// Stops when the training left no counts: a client killed instead of closed
-/// writes none, and an empty merge would make a build with no profile.
-fn require_counts_written(raw: &Path) -> Result<(), Failure> {
-    let entries = fs::read_dir(raw).map_err(|e| Failure(format!("{}: {e}", raw.display())))?;
-    let written = entries
-        .filter_map(Result::ok)
-        .filter(|entry| entry.metadata().is_ok_and(|file| file.len() > 0))
-        .count();
-    if written == 0 {
-        return Err(Failure(format!(
-            "the training left no counts in {}",
-            raw.display()
-        )));
-    }
-    Ok(())
-}
-
-fn clear_directory(path: &Path) -> Result<(), Failure> {
-    match fs::remove_dir_all(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(Failure(format!("clearing {}: {error}", path.display()))),
     }
 }
 

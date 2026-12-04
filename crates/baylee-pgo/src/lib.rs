@@ -31,6 +31,10 @@
 //! The flags reach the workspace's own crates only, through
 //! `RUSTC_WORKSPACE_WRAPPER` ([`wrap_rustc`]), and never through `RUSTFLAGS`, which
 //! would change every dependency's build as well.
+//!
+//! [`ClientPlan`] takes the same steps for the desktop client, and
+//! [`TrainingPlan`] for the trained AI's training binaries, `eval4` and
+//! `convert4`, whose workload and proof the caller brings.
 
 use std::{
     env,
@@ -90,6 +94,13 @@ const FEWEST_CLIENT_FUNCTIONS: usize = 50_000;
 /// The share of a client's functions the compiler may find no counts for.
 pub const MOST_UNMATCHED_CLIENT_PERCENT: usize = 5;
 
+/// The share of a training binary's functions the compiler may find no counts
+/// for ([`TrainingPlan`]). Not measured yet: the engine's figure, until the
+/// first whole run prints what a working profile leaves. Both binaries run
+/// whole, so every function they link has a record, and a selection that
+/// differs between the builds leaves nearly all of them without.
+pub const MOST_UNMATCHED_TRAINING_PERCENT: usize = MOST_UNMATCHED_PERCENT;
+
 /// Lines of a failed build's output kept in its [`Failure`].
 const ERROR_LINES: usize = 30;
 
@@ -110,6 +121,9 @@ pub use engine::{EngineArtifact, Plan};
 
 mod client;
 pub use client::{ClientBuild, ClientPlan};
+
+mod training;
+pub use training::{Coverage, Instrumented, TrainingBinary, TrainingBuild, TrainingPlan};
 
 /// Runs a build and answers what the compiler said.
 fn output_of(build: &mut Command, what: &str) -> Result<String, Failure> {
@@ -134,6 +148,31 @@ fn run(command: &mut Command, what: &str) -> Result<(), Failure> {
         Ok(status) if status.success() => Ok(()),
         Ok(status) => Err(Failure(format!("{what}: {status}"))),
         Err(e) => Err(Failure(format!("{what}: {e}"))),
+    }
+}
+
+/// Stops when the training left no counts: a program killed instead of ended
+/// writes none, and an empty merge would make a build with no profile.
+fn require_counts_written(raw: &Path) -> Result<(), Failure> {
+    let entries = fs::read_dir(raw).map_err(|e| Failure(format!("{}: {e}", raw.display())))?;
+    let written = entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.metadata().is_ok_and(|file| file.len() > 0))
+        .count();
+    if written == 0 {
+        return Err(Failure(format!(
+            "the training left no counts in {}",
+            raw.display()
+        )));
+    }
+    Ok(())
+}
+
+fn clear_directory(path: &Path) -> Result<(), Failure> {
+    match fs::remove_dir_all(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(Failure(format!("clearing {}: {error}", path.display()))),
     }
 }
 

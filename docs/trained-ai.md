@@ -3457,47 +3457,150 @@ one creature. The second is a constraint `ChooseBlockers` does not state yet.
 
 ## A profile-guided build
 
-Only for training and evaluation binaries that run on bigace. PGO took 27 to 32 % off
-the engine's own time there, and the same on two shapes the profile never saw
-(`docs/perf-baseline.md` §"What a build for one CPU gains"). Those numbers leave the
-net's time out. A whole `eval4` run with the net against `sharp` gained about 2 % of
-its wall time and 7 % of its CPU time, because such a run keeps only two cores busy:
-it is not limited by the engine. Expect a run to gain by the share of it the rules
-take, and measure the binary it is for.
+The training binaries, `eval4` and `convert4`, can be built from a profile of a
+collection: `cargo tools pgo baylee-train` (`baylee_pgo::TrainingPlan`). The owner
+approved it for the collections, evaluations and conversions on Colab.
+It takes the steps of `docs/releasing.md` §"Profile-guided builds" and keeps their
+rules. It needs no GPU.
 
-Set `RUSTFLAGS` for the one build and give it its own `CARGO_TARGET_DIR`, as below.
-Never put it in `.cargo/config.toml` or `~/.cargo/config.toml`: gates and anything
-shipped stay generic. The client and the live servers stay as they are, and the
-frozen runtime of a running job is not rebuilt.
+What it gains is the rules' share of a run. PGO took 27 to 32 % off the engine's own
+time on bigace, and as much on two shapes the profile never saw
+(`docs/perf-baseline.md` §"What a build for one CPU gains"). Those numbers leave out
+the net. A whole `eval4` run with the net against `sharp` gained about 2 % of its wall
+time and 7 % of its CPU time, because that run kept only two cores busy and the
+engine was not what limited it. The command prints how long the plain and the
+profiled binaries took for the proof's games on one thread. That is a reading, not a
+benchmark: measure the run the binary is for.
+
+**The selection.** Each binary is built as a training runtime builds it
+(§"Bringing a model onto a new catalog"): `eval4` with
+`-p baylee-train --features onnx-cuda --bin eval4`, and `convert4` with
+`-p baylee-train --bin convert4`, which links no ONNX Runtime. A binary has the same
+selection in all three of its builds: instrumented, profiled and plain. Otherwise
+the crate hashes differ, and with them every mangled name, so the counts match
+nothing. The two `cargo` runs of one kind share a target directory
+(`target/pgo-baylee-train/generate`, `…/profiled`, `…/plain`), so a crate both
+binaries select alike is compiled once, with the same flag either way. All three
+directories are emptied first. That includes the plain one, because the records
+carry the build's stamp (`baylee_build`). A used directory can keep a stamp the tree
+no longer has, since its build script runs again when the commit moves, not when the
+tree is edited.
+
+The flag reaches the workspace's crates alone, through `RUSTC_WORKSPACE_WRAPPER`.
+The ONNX Runtime is a downloaded library and gets none, so what the profile shapes
+is the engine, the house, the encoders and the records.
+
+**The workload** is fixed, under `target/pgo-profiles/baylee-train/workload`:
+
+- Two collections as `league4 plan` writes them: one in self-play and one against
+  `sharp`.
+  - Both: `--collection-purpose on-policy-training`, raw FP32, K2, temperature 0.7,
+    two seats, no baseline game, `BAYLEE_EP=cpu`.
+  - Decks: the constructed decks of the train split of `data/decks/manifest.v4.json`
+    (`--shape constructed --generated 0`).
+  - Each collection has seeds of its own and plays 12 deals on every core.
+- Then one `convert4` over both runs, as the iteration's conversion does: the model's
+  encoder, passive observations, `--val-every 0`.
+
+Each binary's runs write their counts into a directory of their own.
+`league4`'s collections without `--generated 0` also seat the expanded decks of
+every format. Those games, Commander's among them, are not in this profile.
+
+**The model** is the caller's, because the repository holds no test export:
+`--model <export directory>`. The directory must hold every file `eval4` opens:
+
+- `model.onnx.json` and `model.onnx`;
+- `card_structure.json`, the card catalog the export was trained on, which every
+  model of Encoders 7 to 10 binds to this build's;
+- each graph the metadata's `graphs` lists (`model.k0.onnx` to `model.k8.onnx` in an
+  export of `export_onnx4.py`). The list must include depth 0, on which observations
+  run, and depth 2, at which the collections think.
+
+Copying `model.k2.onnx` alone is not enough: `eval4` fingerprints the depth graphs
+present when it starts and refuses one that was not. The metadata must name a
+`source_checkpoint_sha256`, which an on-policy collection requires. Its encoder must
+be one of 7 to 10, which `convert4` converts. All of this is read before anything is
+built, and a refusal names every missing file. For an export of an older catalog, add
+`--catalog-superset` or `--catalog-drift` (§"Card catalog compatibility").
+
+**What stops it.** Every step stops the build when it fails, and nothing falls back
+to a plain binary:
+
+- **No counts.** A binary whose run left no counts.
+- **Counts that did not reach the build.** For each binary, the profiled build's
+  report of functions without counts (`-pgo-warn-missing-function`) is held to the
+  functions that binary's run recorded. At most 25 % may be without counts
+  (`MOST_UNMATCHED_TRAINING_PERCENT`). That is the engine's figure, not measured for
+  these binaries yet. The command prints both numbers.
+- **A proof that fails.** The plain and the profiled `eval4` play the first two
+  deals of each collection on one thread. One thread, because more workers write
+  `games.jsonl` in the order their games end.
+  - Every file under `records/` must be byte-equal: `run.json`, `games.jsonl`, the
+    shards and `run.complete.json`.
+  - `eval.json` must be equal without its `elapsed_secs` and `latency_ms`.
+  - `games.jsonl` must hold every planned game.
+  - Both `convert4` convert the plain records. Every file must be byte-equal, except
+    `meta.json`'s `elapsed_secs` and `collection.json`'s SHA-256 of that `meta.json`.
+
+  When the two differ, the plain binary plays again, and the failure says whether it
+  repeats itself.
+- **A refused game.** An on-policy conversion refuses a capped, refused or fallback
+  game. Such a game in the workload stops the build with `convert4`'s reason.
+
+A build that passed prints each binary's figures, the proof's times and the
+directory of the binaries, `target/pgo-baylee-train/profiled/selfplay`. Beside them
+it writes `pgo-training.json`:
+
+- the source commit, from `SOURCE-COMMIT` where the tree carries one, else from
+  git, else `unknown`;
+- `rustc -vV`;
+- the profile and its SHA-256;
+- each binary's selection and figures;
+- the workload and the model's metadata digest;
+- the proof's times.
+
+A directory without that file holds no proven build.
+
+**On a Colab CPU runtime** (Ubuntu 22.04, rustup, the tree without history and with
+its `SOURCE-COMMIT`). Run the commands as root in the tree:
 
 ```text
-C=$(git rev-parse --short HEAD); P=~/baylee-data/pgo/$C
-RUSTFLAGS="-C profile-generate=$P/raw" CARGO_TARGET_DIR=$P/target-gen \
-    cargo build --locked --profile selfplay -p baylee-train --features onnx --bin eval4
-$P/target-gen/selfplay/eval4 <the arguments of the workload this binary will play>
-llvm-profdata merge -o $P/eval4.profdata $P/raw
-RUSTFLAGS="-C profile-use=$P/eval4.profdata" CARGO_TARGET_DIR=$P/target-use \
-    cargo build --locked --profile selfplay -p baylee-train --features onnx --bin eval4
+apt-get update && apt-get install -y pkg-config libsecret-1-dev
+rustup component add llvm-tools
+cargo tools pgo baylee-train --model /content/models/<export>
 ```
 
-- **Train on what the binary does.** The profile comes from the workload the binary
-  will play, not from another binary's. An instrumented binary is slower, so a few
-  hundred deals of the real run are enough.
-- **`llvm-profdata` matches rustc's LLVM** (`rustc -vV`). The one in the toolchain
-  component `llvm-tools` does; unpacked from
-  `static.rust-lang.org/dist/llvm-tools-<version>-x86_64-unknown-linux-gnu.tar.xz`
+- `libsecret-1-dev` brings GLib with it. `baylee-ai` links the keyring through
+  `baylee-client-core`, in both binaries.
+- `rustup component add llvm-tools` adds the toolchain that `rust-toolchain.toml`
+  names. Run it inside the tree.
+- Without network access, set `LLVM_PROFDATA` to an `llvm-profdata` of rustc's own
+  LLVM (`rustc -vV`). Unpacked from
+  `static.rust-lang.org/dist/llvm-tools-<version>-x86_64-unknown-linux-gnu.tar.xz`,
   it needs no change to the toolchain. A distribution's `llvm-profdata` is usually
   older.
-- **A profile belongs to one source commit.** Build it again when the engine changes.
-  A stale profile is not wrong, it stops paying: code it has no counts for is
-  optimised blind.
-- **Prove it before a binary is used, every time.** Build `engine_perf`
-  (`crates/baylee-perf`) with the same `profile-use` beside a generic one, and
-  require the `--verify` files of its shapes to be byte-equal, hashes
-  included. That holds the engine to the generic build, but it is another binary:
-  play the same few deals with the new `eval4` and the generic one as well, and
-  require every game's outcome and record to be equal, which `eval4` repeats exactly
-  with the same arguments.
+
+The time it takes has not been measured; read the first run. Its parts:
+
+- building `baylee-tools`;
+- six `cargo` runs, two of them instrumented, in three cold `selfplay` target
+  directories. The second run of each kind reuses what both selections share;
+- 24 instrumented games on every core and their conversion;
+- 4 games on one thread for each of the two `eval4`, and two conversions of them.
+
+Expect a few hours on a two-core runtime and about an hour on eight cores.
+
+A runtime takes `eval4`, `convert4`, `pgo-training.json` and the
+`libonnxruntime*.so*` beside them. The binaries read decks and engine sources from
+the tree they were built in (`repo_root()`). Build them in the tree the runtime runs
+from, and never move that tree.
+
+- **A profile belongs to one source commit.** Build it again when the engine or the
+  encoders change. A stale profile is not wrong; it stops paying, because code it has
+  no counts for is optimised blind.
+- **Gates and everyday builds set no flag.** Never put a profile flag in
+  `.cargo/config.toml` or in `RUSTFLAGS`. A running job's frozen runtime is not
+  rebuilt.
 
 ## Rule groups over the tactical layer
 
