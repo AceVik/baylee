@@ -145,7 +145,20 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-The ranked clock pin of 03.12.2026 moves Central to its `main` at
+The administration pin of 04.12.2026 (0.3.3-beta.o1) moves Central to its
+`main` at `f698b52ba51f0bc42b9a68d3547e2da4af6b41b1`: pull requests 132 to 138
+on top of the ranked clock pin below (the strip's people and AIs online,
+local model servers and Anthropic's Messages API for the assistant, PGO for
+`central-service`, the start page, crawlers, and the administration area
+without reloads). Migrations 000060, 000062 and 000063 come with it (the
+assistant's local servers, its Anthropic kind and wider CHECK ranges);
+`ops/grants.sql` is unchanged. The `central-crypto` Git tree is still
+`777bf43ba1223ed4b783a65557a6cd96e010b037`, byte for byte the reviewed one,
+so the OPAQUE suite, its versions and the reverse graph down to
+`crypto-bigint` are unchanged; only the `central-*` entries of Baylee's lock
+file moved, and Central protocol 3 and the game protocol are unchanged.
+
+The ranked clock pin of 03.12.2026 moved Central to its `main` at
 `8cbd58a1b073a761c180a55a56d015b7f37c605d`: pull requests 122 to 126 and 129
 on top of the Advent completion pin below (Ko-fi tips, the privacy notice of
 02.12.2026, the website strip, the assistant served by Central, five minutes a
