@@ -1247,6 +1247,9 @@ struct Globals { time: f32 };
         use std::time::Duration;
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(16),
+            ))
             .init_resource::<ClickPulseMemory>()
             .add_systems(Update, (feel, click_pulse).chain());
 
@@ -1289,13 +1292,12 @@ struct Globals { time: f32 };
                 stop,
             ))
             .id();
-        app.world_mut()
-            .resource_mut::<Time>()
-            .advance_by(Duration::from_millis(16));
         app.update();
         let carried = app.world().get::<ClickPulse>(rebuilt).unwrap().energy;
+        // The remembered pulse decays once at 11/s across the rebuild frame.
+        let expected = (-11.0_f32 * 0.016).exp();
         assert!(
-            carried > 0.5,
+            (carried - expected).abs() < 0.000_01,
             "rebuilt control must inherit decaying ClickPulse energy, got {carried}"
         );
     }
