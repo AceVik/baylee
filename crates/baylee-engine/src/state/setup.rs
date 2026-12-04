@@ -97,6 +97,7 @@ impl GameState {
             ltb_versions: Vec::new(),
             damage_deaths: Vec::new(),
             pending_miracle: std::collections::VecDeque::new(),
+            miracle_reveals: Vec::new(),
             draws_to_offer: std::collections::VecDeque::new(),
             draw_front: super::FrontDraw::default(),
             draws_replaced: 0,

@@ -47,6 +47,7 @@ impl GameState {
             ltb_versions,
             damage_deaths,
             pending_miracle,
+            miracle_reveals,
             draws_to_offer,
             draw_front,
             draws_replaced,
@@ -228,6 +229,10 @@ impl GameState {
             destruction::hash_death(&mut h, death);
         }
         pending_miracle.hash(&mut h);
+        if !miracle_reveals.is_empty() {
+            h.u16(600);
+            miracle_reveals.hash(&mut h);
+        }
         draws_to_offer.hash(&mut h);
         draw_front.hash(&mut h);
         draws_replaced.hash(&mut h);
@@ -2201,6 +2206,10 @@ fn hash_acquired_rider(h: &mut Hasher, rider: &crate::object::Rider) {
         }
         crate::object::Rider::GrantedActivated => h.u8(62),
         crate::object::Rider::AbilityCopy => h.u8(80),
+        crate::object::Rider::MiracleTrigger => {
+            h.u8(255);
+            h.u16(606);
+        }
         crate::object::Rider::BattleProtector(player) => {
             h.u8(79);
             player.hash(h);
@@ -3173,6 +3182,10 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
             }
             Rider::SpellCopy => h.u8(11),
             Rider::AbilityCopy => h.u8(80),
+            Rider::MiracleTrigger => {
+                h.u8(255);
+                h.u16(606);
+            }
             Rider::ExileInsteadOfGraveyard => h.u8(12),
             Rider::Buyback => h.u8(92),
             Rider::GrantedSource(reference) => {

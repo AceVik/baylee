@@ -1073,6 +1073,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.advance_cast_wizard()
     }
 
+    pub(crate) fn start_miracle_cast_with_cost(
+        &mut self,
+        player: PlayerId,
+        card: ObjectId,
+        cost: ManaCost,
+    ) -> Result<(), EngineError> {
+        let wizard = self
+            .miracle_wizard_with_cost(player, card, Some(cost))
+            .ok_or(EngineError::IllegalAction("not a miracle card"))?;
+        self.cast_wizard = Some(wizard);
+        self.advance_cast_wizard()
+    }
+
     /// Begins the cast madness's trigger offered, using the ordinary casting
     /// wizard for X, targets, additional costs and the mana opportunity. Its
     /// alternative cost is the card's madness cost, not its mana cost.
@@ -1185,9 +1198,31 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// The wizard a miracle cast of `card` starts with, or `None` when the
     /// card prints no miracle or `player` may not cast it now.
     fn miracle_wizard(&self, player: PlayerId, card: ObjectId) -> Option<Box<CastWizard>> {
+        self.miracle_wizard_with_cost(player, card, None)
+    }
+
+    fn miracle_wizard_with_cost(
+        &self,
+        player: PlayerId,
+        card: ObjectId,
+        captured: Option<ManaCost>,
+    ) -> Option<Box<CastWizard>> {
         let object = self.state.object(card)?;
+        if object.zone != crate::zone::Zone::Hand {
+            return None;
+        }
         let def = object.card.and_then(|c| self.lookup.card(c.index))?;
-        let cost = casting::effective_miracle_cost(&self.state, object, &def.faces[0])?;
+        let cost = captured
+            .or_else(|| {
+                self.state
+                    .miracle_reveals
+                    .iter()
+                    .find(|reveal| {
+                        reveal.card.object == card && reveal.card.version == object.version
+                    })
+                    .map(|reveal| reveal.cost)
+            })
+            .or_else(|| casting::effective_miracle_cost(&self.state, object, &def.faces[0]))?;
         // CR 601.3: a player who may not begin to cast a spell (Conduit of
         // Worlds), or who is forbidden from casting outside sorcery timing
         // while the miracle trigger is on the stack (Teferi, Time Raveler's
@@ -1221,6 +1256,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }];
         Some(Box::new(CastWizard {
             option: Some(CastModeKind::Miracle),
+            override_mana_cost: Some(cost),
             // A miracle cost is paid "rather than its mana cost" (CR 702.94a),
             // which makes it an alternative cost, and an alternative cost
             // with an {X} in it announces X like any other (CR 107.3a) —

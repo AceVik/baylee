@@ -1558,6 +1558,7 @@ impl Effect {
             | Effect::PumpTarget { .. }
             | Effect::PumpEventObject { .. }
             | Effect::Madness
+            | Effect::MiracleTrigger
             | Effect::PumpTargetSlot { .. }
             | Effect::TapTargetSlot(_)
             | Effect::UntapTargetSlot(_)

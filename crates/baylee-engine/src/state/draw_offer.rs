@@ -73,6 +73,8 @@ pub enum DrawReplacement {
     MultiOrder,
     /// The owner may replace the top commander's move to hand (CR 903.9b).
     Commander(DamageSourceRef),
+    /// A first-drawn miracle card, already in its exact hand incarnation.
+    MiracleReveal(DamageSourceRef),
 }
 
 /// What the replacements have done so far to the draw at the front of
@@ -778,7 +780,19 @@ impl GameState {
     /// question: `(player, question)`. `None` once the queue is empty.
     #[doc(hidden)]
     pub fn next_draw_offer(&mut self) -> Option<(PlayerId, DrawReplacement)> {
-        while let Some(&(front_player, n)) = self.draws_to_offer.front() {
+        loop {
+            if let Some(&(player, card)) = self.pending_miracle.front() {
+                if self.miracle_cost_in_hand(player, card).is_some()
+                    && let Some(reference) = self.source_identity(card)
+                {
+                    return Some((player, DrawReplacement::MiracleReveal(reference)));
+                }
+                self.pending_miracle.pop_front();
+                continue;
+            }
+            let Some(&(front_player, n)) = self.draws_to_offer.front() else {
+                return None;
+            };
             if n == 0 {
                 self.draws_to_offer.pop_front();
                 self.draw_front = FrontDraw::default();
@@ -808,7 +822,6 @@ impl GameState {
                 return None;
             }
         }
-        None
     }
 
     /// Applicable `ReplacementRule::ReplaceMultiDraw` rules for the front
@@ -992,6 +1005,7 @@ impl GameState {
             || !self.hullbreacher_sources(player).is_empty()
             || self.has_potential_draw_rule(player)
             || self.commander_in_draw_prefix(player, n as usize)
+            || self.next_draw_may_reveal_miracle(player)
         {
             self.draw_front_card(player);
         } else {
@@ -1035,6 +1049,61 @@ impl GameState {
         } else {
             self.draw_front_card(player);
         }
+    }
+
+    fn reveal_miracle(&mut self, player: PlayerId, card: DamageSourceRef) {
+        static EFFECTS: &[baylee_cards_dsl::Effect] = &[baylee_cards_dsl::Effect::MiracleTrigger];
+        let Some(cost) = self.miracle_cost_in_hand(player, card.object) else {
+            return;
+        };
+        let Some(object) = self
+            .object(card.object)
+            .filter(|object| object.version == card.version)
+        else {
+            return;
+        };
+        let timestamp = object.timestamp;
+        let power = object.characteristics().power.unwrap_or(0);
+        self.miracle_reveals.push(super::MiracleReveal {
+            card,
+            cost,
+            original_trigger: None,
+            revealed: true,
+        });
+        self.journal.record(GameEvent::Revealed {
+            player,
+            cards: vec![card.object],
+        });
+        self.reflexive.push(crate::trigger::PendingTrigger {
+            text: crate::text_changes::TextChangeMap::IDENTITY,
+            source: card.object,
+            source_version: Some(card.version),
+            ability_index: baylee_core::ids::AbilityRef::SYNTHETIC,
+            abilities: None,
+            controller: player,
+            timestamp,
+            event_object: Some(card.object),
+            related_objects: None,
+            found_objects: None,
+            grantor: None,
+            event_subject: None,
+            event_ability: None,
+            event_object_identity: Some((card.version, power)),
+            counter_source_version: None,
+            event_mana: None,
+            event_mana_value: None,
+            event_tap_snapshot: None,
+            event_departure: None,
+            event_amount: None,
+            event_player: Some(player),
+            implicit_target: None,
+            synthetic_effects: Some(EFFECTS),
+            once_per_turn: false,
+            synthetic_target: None,
+            chosen_mode: None,
+            synthetic_condition: None,
+            in_chosen_order: false,
+        });
     }
 
     /// Applies `replacement` to `player`'s front draw: the question it asks,
@@ -1579,6 +1648,16 @@ impl GameState {
         replacement: DrawReplacement,
         skip: bool,
     ) -> Option<(PlayerId, DrawReplacement)> {
+        if let DrawReplacement::MiracleReveal(card) = replacement {
+            if let Some((player, pending)) = self.pending_miracle.pop_front()
+                && pending == card.object
+                && skip
+                && self.source_identity(pending) == Some(card)
+            {
+                self.reveal_miracle(player, card);
+            }
+            return self.next_draw_offer();
+        }
         if let DrawReplacement::Commander(commander) = replacement {
             self.answer_commander_draw(commander, skip);
             return self.next_draw_offer();
@@ -1696,7 +1775,8 @@ impl GameState {
         match replacement {
             DrawReplacement::Skip(_)
             | DrawReplacement::Deny { .. }
-            | DrawReplacement::Commander(_) => {}
+            | DrawReplacement::Commander(_)
+            | DrawReplacement::MiracleReveal(_) => {}
             DrawReplacement::Wish(effect) => {
                 self.draw_wish_answered(player, effect, chosen.first().copied());
             }
@@ -1990,6 +2070,11 @@ impl GameState {
             DrawReplacement::Commander(commander) => {
                 self.commander_replace_question(player, commander.object, false)
             }
+            DrawReplacement::MiracleReveal(card) => Pending::YesNo {
+                player,
+                prompt: YesNoPrompt::RevealForMiracle { card: card.object },
+                source: None,
+            },
             DrawReplacement::Deny { payer, life } => Pending::YesNo {
                 player: payer,
                 prompt: YesNoPrompt::PayLife {

@@ -2045,6 +2045,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::CascadeCast { .. }
         | AwaitingOp::CastTarget { .. }
         | AwaitingOp::Madness { .. }
+        | AwaitingOp::Miracle { .. }
         | AwaitingOp::TopOrBottom { .. }
         | AwaitingOp::SelectedCommander { .. }
         | AwaitingOp::GraveyardToTopOrder { .. }

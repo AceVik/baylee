@@ -608,6 +608,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if obj.kind == ObjectKind::AbilityOnStack {
             // An ability ceases to exist rather than going anywhere
             // (CR 608.2n) — the same removal CR 603.4's arm above makes.
+            self.state.miracle_trigger_leaves(top);
             self.state.zones.remove(top, ZoneLocation::Stack);
             self.state.remember_damage_source(top);
             let _ = self.state.arena.remove(top);
@@ -769,6 +770,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.state
             .journal
             .record(GameEvent::StackObjectDidNotResolve { object: top });
+        self.state.miracle_trigger_leaves(top);
         self.state.zones.remove(top, ZoneLocation::Stack);
         self.state.remember_damage_source(top);
         self.synthetic_fx.remove(&top);
@@ -794,6 +796,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .record(GameEvent::StackObjectDidNotResolve { object: top });
             // As when an ability is countered: an ability on the stack
             // ceases to exist rather than going anywhere (CR 608.2n).
+            self.state.miracle_trigger_leaves(top);
             self.state.zones.remove(top, ZoneLocation::Stack);
             self.state.remember_damage_source(top);
             let _ = self.state.arena.remove(top);
@@ -1026,6 +1029,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             .map(|granted| granted.effects)
                     })
                     .expect("synthetic trigger has effects");
+                let synthetic = if matches!(synthetic, [Effect::MiracleTrigger])
+                    && !self.miracle_targets_available(obj.controller, loc.source)
+                {
+                    &[][..]
+                } else {
+                    synthetic
+                };
                 let mut res = Resolution {
                     source: loc.source,
                     on_stack: top,
@@ -1784,6 +1794,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // [`Self::finished_sagas`] — which is what a chapter ability
             // that *never resolves* needs. Countering the last chapter left
             // the Saga on the battlefield for the rest of the game.
+            self.state.miracle_trigger_leaves(res.on_stack);
             self.state.zones.remove(res.on_stack, ZoneLocation::Stack);
             self.state.remember_damage_source(res.on_stack);
             let _ = self.state.arena.remove(res.on_stack);

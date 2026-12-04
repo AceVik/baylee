@@ -6810,6 +6810,8 @@ pub enum Effect {
         /// When `true`, record only the last pass's moved objects in `this_way`.
         per_pass_this_way: bool,
     },
+    /// Resolve the triggered half of a revealed miracle (CR 702.94a).
+    MiracleTrigger,
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

@@ -447,6 +447,16 @@ pub struct Commander {
 }
 
 /// The whole game world: cloneable for AI, hashable for determinism.
+/// A revealed miracle's exact hand incarnation and the cost its trigger
+/// captured. Copies may still resolve after the original trigger leaves.
+#[derive(Clone, Debug, Hash)]
+pub(crate) struct MiracleReveal {
+    pub card: baylee_core::ids::DamageSourceRef,
+    pub cost: baylee_core::mana::ManaCost,
+    pub original_trigger: Option<ObjectId>,
+    pub revealed: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct GameState {
     /// Format-specific rules, including access to cards outside the game.
@@ -499,6 +509,8 @@ pub struct GameState {
     pub(crate) damage_deaths: Vec<crate::damage_history::DamageDeath>,
     /// First-of-turn drawn cards awaiting a miracle offer (CR 702.94).
     pub pending_miracle: std::collections::VecDeque<(PlayerId, ObjectId)>,
+    /// Costs and public visibility bound to revealed hand incarnations.
+    pub(crate) miracle_reveals: Vec<MiracleReveal>,
     /// Draws Island Sanctuary may replace, waiting to be offered the skip
     /// (`ReplacementRule::MaySkipDrawStepDraw`): each entry is a player and
     /// how many cards an instruction told them to draw, in the order the
@@ -1020,6 +1032,7 @@ impl GameState {
             ltb_versions,
             damage_deaths,
             pending_miracle,
+            miracle_reveals,
             draws_to_offer,
             draw_front,
             draws_replaced,
@@ -1143,6 +1156,7 @@ impl GameState {
             ("state.ltb_versions", format!("{ltb_versions:?}")),
             ("state.damage_deaths", format!("{damage_deaths:?}")),
             ("state.pending_miracle", format!("{pending_miracle:?}")),
+            ("state.miracle_reveals", format!("{miracle_reveals:?}")),
             ("state.draws_to_offer", format!("{draws_to_offer:?}")),
             ("state.draw_front", format!("{draw_front:?}")),
             ("state.draws_replaced", format!("{draws_replaced:?}")),
