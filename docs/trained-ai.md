@@ -3508,14 +3508,19 @@ every format. Those games, Commander's among them, are not in this profile.
 
 **The model** is the caller's, because the repository holds no test export:
 `--model <export directory>`. The directory must hold every file `eval4` opens:
-`model.onnx.json`, `model.onnx`, and each graph that the metadata's `graphs` lists
-(`model.k0.onnx` to `model.k8.onnx` in an export of `export_onnx4.py`). The list must
-include depth 0, on which observations run, and depth 2, at which the collections
-think. Copying `model.k2.onnx` alone is not enough: `eval4` fingerprints the depth
-graphs present when it starts and refuses one that was not. The metadata must name a `source_checkpoint_sha256`, which an
-on-policy collection requires. Its encoder must be one of 7 to 10, which `convert4`
-converts. All of this is read before anything is built, and a refusal names every
-missing file. For an export of an older catalog, add
+
+- `model.onnx.json` and `model.onnx`;
+- `card_structure.json`, the card catalog the export was trained on, which every
+  model of Encoders 7 to 10 binds to this build's;
+- each graph the metadata's `graphs` lists (`model.k0.onnx` to `model.k8.onnx` in an
+  export of `export_onnx4.py`). The list must include depth 0, on which observations
+  run, and depth 2, at which the collections think.
+
+Copying `model.k2.onnx` alone is not enough: `eval4` fingerprints the depth graphs
+present when it starts and refuses one that was not. The metadata must name a
+`source_checkpoint_sha256`, which an on-policy collection requires. Its encoder must
+be one of 7 to 10, which `convert4` converts. All of this is read before anything is
+built, and a refusal names every missing file. For an export of an older catalog, add
 `--catalog-superset` or `--catalog-drift` (§"Card catalog compatibility").
 
 **What stops it.** Every step stops the build when it fails, and nothing falls back
