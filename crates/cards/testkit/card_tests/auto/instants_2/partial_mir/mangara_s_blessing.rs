@@ -7,15 +7,14 @@ use baylee_engine::turn::Step;
 fn mangara_s_blessing_gains_life_but_does_not_return_from_exile() {
     let blessing = card_index("5d9431de-7cf0-43d4-9b86-e0ef4a7756f9");
     for replace_discard in [false, true] {
-        let opponent_board = if replace_discard {
-            &[swamp(), LEYLINE_OF_THE_VOID][..]
-        } else {
-            &[swamp()][..]
-        };
+        let mut opponent_board = vec![swamp()];
+        if replace_discard {
+            opponent_board.push(LEYLINE_OF_THE_VOID);
+        }
         let mut engine = lk::game(
             SEED,
             &[swamp()],
-            opponent_board,
+            &opponent_board,
             &[blessing, CREMATE],
             &[THOUGHTSEIZE],
         );

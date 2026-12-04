@@ -8,7 +8,7 @@ fn elephant_grass_taxes_only_creatures_attacking_its_controller() {
     let grass = card_index("53cc4b93-538d-4193-8bbb-5b73d3ce9d79");
     let third_player = PlayerId::new(2);
     let mut engine = Duel::table(SEED, forest(), 3)
-        .battlefield(0, &[forest(), JACE_BELEREN])
+        .battlefield(0, &[forest(), island(), island(), island()])
         .battlefield(
             1,
             &[
@@ -19,11 +19,13 @@ fn elephant_grass_taxes_only_creatures_attacking_its_controller() {
                 SCATHE_ZOMBIES,
             ],
         )
-        .hand(0, &[grass])
+        .hand(0, &[grass, JACE_BELEREN])
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, lk::P0);
     cast_from_hand(&mut engine, lk::P0, grass);
+    lk::settle(&mut engine);
+    cast_with_floating(&mut engine, lk::P0, JACE_BELEREN);
     lk::settle(&mut engine);
     let jace = lk::obj(&engine, lk::P0, JACE_BELEREN);
     let bears = lk::obj(&engine, lk::P1, grizzly_bears());

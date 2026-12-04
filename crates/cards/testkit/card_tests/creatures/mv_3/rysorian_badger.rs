@@ -209,6 +209,12 @@ fn rysorian_badger_may_give_up_its_damage_with_no_creature_card_to_exile() {
     let gy_bolt = in_graveyard(&engine, p1, lightning_bolt()).unwrap();
 
     attack(&mut engine, None);
+    pass_until(&mut engine, |e| {
+        matches!(
+            e.pending(),
+            Pending::ChooseTargets { .. } | Pending::YesNo { .. }
+        )
+    });
     if matches!(engine.pending(), Pending::ChooseTargets { min: 0, .. }) {
         engine
             .apply(
