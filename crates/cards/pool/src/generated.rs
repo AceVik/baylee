@@ -19272,6 +19272,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2006::ogre_savant::CARD,
     ),
     (
+        "2ce20f43-9357-448f-bb40-7315feb08433",
+        &baylee_cards_2025_q4::toph_the_blind_bandit::CARD,
+    ),
+    (
         "2ce2a091-95b6-45e5-9097-77fea411162e",
         &baylee_cards_2025_q4::fire_nation_turret::CARD,
     ),
@@ -65348,6 +65352,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2009::gargoyle_castle::CARD,
     ),
     (
+        "9640225a-8f31-495f-b9de-53ed348ff24b",
+        &baylee_cards_2025_q2::arbor_adherent::CARD,
+    ),
+    (
         "96415c51-2d44-4a96-9caa-9c4fbde59fca",
         &baylee_cards_1999::plague_beetle::CARD,
     ),
@@ -88602,6 +88610,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "cbd4e160-9eb1-42de-aee8-6f1d1398f633",
         &baylee_cards_2018::ornery_goblin::CARD,
+    ),
+    (
+        "cbd76b22-d04e-48e7-bcab-c7f5466d67d8",
+        &baylee_cards_2023_q1::lux_artillery::CARD,
     ),
     (
         "cbdbf18f-0180-4ade-a79e-1e644dd42d6f",
@@ -137056,7 +137068,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2023_q1::lattice_blade_mantis::CARD),
     Some(&baylee_cards_2023_q1::leonin_lightbringer::CARD),
     None,
-    None,
+    Some(&baylee_cards_2023_q1::lux_artillery::CARD),
     None,
     Some(&baylee_cards_2023_q1::malcator_s_watcher::CARD),
     Some(&baylee_cards_2023_q1::malcator_purity_overseer::CARD),
@@ -141720,7 +141732,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q2::ambling_stormshell::CARD),
     Some(&baylee_cards_2025_q2::anafenza_unyielding_lineage::CARD),
     Some(&baylee_cards_2025_q2::arashin_sunshield::CARD),
-    None,
+    Some(&baylee_cards_2025_q2::arbor_adherent::CARD),
     Some(&baylee_cards_2025_q2::armament_dragon::CARD),
     Some(&baylee_cards_2025_q2::attuned_hunter::CARD),
     Some(&baylee_cards_2025_q2::auroral_procession::CARD),
@@ -143336,7 +143348,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     None,
     Some(&baylee_cards_2025_q4::toph_hardheaded_teacher::CARD),
-    None,
+    Some(&baylee_cards_2025_q4::toph_the_blind_bandit::CARD),
     Some(&baylee_cards_2025_q4::toph_the_first_metalbender::CARD),
     Some(&baylee_cards_2025_q4::toucan_puffin::CARD),
     Some(&baylee_cards_2025_q4::treetop_freedom_fighters::CARD),
@@ -146071,7 +146083,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
 ];
 
 /// FNV-1a hash over the registry content.
-pub const POOL_HASH: u64 = 0x4adcf2dbb3d4ac0e;
+pub const POOL_HASH: u64 = 0x8f92e3336b3bd1b1;
 
 pub fn by_oracle_id(oracle_id: &str) -> Option<&'static CardDef> {
     ALL.binary_search_by(|(id, _)| (*id).cmp(oracle_id))

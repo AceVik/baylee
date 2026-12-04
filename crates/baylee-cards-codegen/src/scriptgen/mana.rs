@@ -1560,6 +1560,9 @@ impl Tx<'_> {
                 "Amount::CountOf {{ filter: &{name}, zone: ZoneSel::LibraryYou }}"
             ));
         }
+        if let Some(total) = self.counter_total_amount(def, static_only) {
+            return Some(total);
+        }
         let valid = def.strip_prefix("Count$Valid ")?;
         if let Some(distinct_valid) = valid.strip_suffix("$DifferentCardNames")
             && !distinct_valid.contains('/')

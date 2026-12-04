@@ -11023,6 +11023,9 @@ impl Tx<'_> {
 
     #[allow(clippy::too_many_lines)]
     fn wave6_count_base(&mut self, base_raw: &str) -> Option<String> {
+        if let Some(total) = self.counter_total_amount(base_raw, false) {
+            return Some(total);
+        }
         let block_role = self.block_line.as_ref().map(|(r, _, _)| *r);
         let attack_trigger = matches!(
             self.trigger_mode.as_deref(),

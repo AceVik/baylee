@@ -2858,6 +2858,15 @@ pub enum PtCount {
     /// (up to one each of Cleric, Rogue, Warrior, and Wizard, `0..=4`,
     /// CR 700.8a–c). Appended to preserve replay identities.
     PartySize(crate::PlayerRel),
+    /// Total counters of a named kind, or all kinds, on matching battlefield
+    /// permanents (CR 122.1, 604.3, 613.4a). Filters here must be independent
+    /// of power and toughness. Appended to preserve replay identities.
+    TotalCountersAmong {
+        /// Which permanents contribute counters, including any control scope.
+        filter: &'static crate::Filter,
+        /// The named kind, or all kinds when none is named.
+        kind: Option<crate::CounterKind>,
+    },
 }
 
 impl Modifier {

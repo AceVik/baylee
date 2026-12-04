@@ -4,7 +4,7 @@ use super::{damage_this_turn, live_context, matches_with_context};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use crate::zone::ZoneLocation;
-use baylee_cards_dsl::{Amount, Filter, ZoneSel};
+use baylee_cards_dsl::{Amount, CounterKind, Filter, ZoneSel};
 use baylee_core::ids::{ObjectId, PlayerId};
 
 /// "The tapped creature's power" (station, CR 702.184a): the permanent the
@@ -767,9 +767,31 @@ pub(crate) fn amount_with_event_amount(
             let branch = if holds { then } else { otherwise };
             eval_nested(branch)
         }
-        Amount::GreatestPowerAmong(filter) => greatest_among(state, you, filter, context, true),
-        Amount::GreatestManaValueAmong(filter) => {
-            greatest_among(state, you, filter, context, false)
+        Amount::GreatestPowerAmong(filter) => greatest_among(state, filter, GreatestMetric::Power, |object| {
+            matches_with_context(filter, state, object, you, context)
+        }),
+        Amount::GreatestToughnessAmong(filter) => greatest_among(state, filter, GreatestMetric::Toughness, |object| {
+            matches_with_context(filter, state, object, you, context)
+        }),
+        Amount::GreatestManaValueAmong(filter) => greatest_among(state, filter, GreatestMetric::ManaValue, |object| {
+            matches_with_context(filter, state, object, you, context)
+        }),
+        Amount::TotalCountersAmong {
+            filter,
+            controller,
+            kind,
+            exclude_source,
+        } => {
+            let seats = controller.map(|who| {
+                super::players_for_source(who, state, you, Some(this)).unwrap_or_default()
+            });
+            total_counters_among(state, *kind, |obj| {
+                !(*exclude_source
+                    && obj.id == this
+                    && source_version.is_none_or(|version| version == obj.version))
+                    && seats.as_ref().is_none_or(|seats| seats.contains(&obj.controller))
+                    && matches_with_context(filter, state, obj, you, context)
+            })
         }
         Amount::Devotion { who, colors } => {
             super::players_for_source(*who, state, you, Some(context.source))
@@ -938,20 +960,40 @@ pub(crate) fn amount_with_event_amount(
     }
 }
 
-fn greatest_among(
+pub(crate) fn total_counters_among(
     state: &GameState,
-    you: PlayerId,
-    filter: &Filter,
-    context: RuleContext,
-    read_power: bool,
+    kind: Option<CounterKind>,
+    mut matches: impl FnMut(&crate::object::GameObject) -> bool,
 ) -> u32 {
-    let metric = |obj: &crate::object::GameObject| -> Option<u32> {
+    state
+        .battlefield_seen()
+        .filter_map(|id| state.object(id))
+        .filter(|obj| matches(obj))
+        .map(|obj| obj.counters.count(kind))
+        .fold(0, u32::saturating_add)
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum GreatestMetric {
+    Power,
+    Toughness,
+    ManaValue,
+}
+
+pub(crate) fn greatest_among(
+    state: &GameState,
+    filter: &Filter,
+    metric: GreatestMetric,
+    matches: impl Fn(&crate::object::GameObject) -> bool,
+) -> u32 {
+    let value = |obj: &crate::object::GameObject| -> Option<u32> {
         let chars = obj.characteristics();
-        if read_power {
-            chars.power.map(|p| u32::try_from(p.max(0)).unwrap_or(0))
-        } else {
-            Some(chars.mana_value())
-        }
+        let stat = match metric {
+            GreatestMetric::Power => chars.power,
+            GreatestMetric::Toughness => chars.toughness,
+            GreatestMetric::ManaValue => return Some(chars.mana_value()),
+        };
+        stat.map(|value| u32::try_from(value.max(0)).unwrap_or(0))
     };
     if crate::state::filter_reaches_other_zones(filter) {
         state
@@ -961,17 +1003,17 @@ fn greatest_among(
                 o.zone != crate::zone::Zone::OutsideGame
                     && !(o.zone == crate::zone::Zone::Battlefield
                         && o.status.contains(crate::object::Status::PHASED_OUT))
-                    && matches_with_context(filter, state, o, you, context)
+                    && matches(o)
             })
-            .filter_map(|(_, o)| metric(o))
+            .filter_map(|(_, o)| value(o))
             .max()
             .unwrap_or(0)
     } else {
         state
             .battlefield_seen()
             .filter_map(|id| state.object(id))
-            .filter(|o| matches_with_context(filter, state, o, you, context))
-            .filter_map(metric)
+            .filter(|o| matches(o))
+            .filter_map(value)
             .max()
             .unwrap_or(0)
     }
