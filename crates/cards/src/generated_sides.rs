@@ -758,7 +758,7 @@ pub static DOUBLE_FACED: [CardIndex; 367] = [
 ];
 
 /// Cards whose reference printing is uncommon.
-pub static UNCOMMON: [CardIndex; 8754] = [
+pub static UNCOMMON: [CardIndex; 8755] = [
     CardIndex::new(0),
     CardIndex::new(2),
     CardIndex::new(3),
@@ -8863,6 +8863,7 @@ pub static UNCOMMON: [CardIndex; 8754] = [
     CardIndex::new(31498),
     CardIndex::new(31502),
     CardIndex::new(31504),
+    CardIndex::new(31508),
     CardIndex::new(31512),
     CardIndex::new(31519),
     CardIndex::new(31520),
@@ -9516,7 +9517,7 @@ pub static UNCOMMON: [CardIndex; 8754] = [
 ];
 
 /// Cards whose reference printing is rare.
-pub static RARE: [CardIndex; 7633] = [
+pub static RARE: [CardIndex; 7635] = [
     CardIndex::new(5),
     CardIndex::new(7),
     CardIndex::new(8),
@@ -15127,6 +15128,7 @@ pub static RARE: [CardIndex; 7633] = [
     CardIndex::new(25219),
     CardIndex::new(25220),
     CardIndex::new(25221),
+    CardIndex::new(25228),
     CardIndex::new(25231),
     CardIndex::new(25238),
     CardIndex::new(25240),
@@ -16142,6 +16144,7 @@ pub static RARE: [CardIndex; 7633] = [
     CardIndex::new(29887),
     CardIndex::new(29889),
     CardIndex::new(29890),
+    CardIndex::new(29892),
     CardIndex::new(29896),
     CardIndex::new(29897),
     CardIndex::new(29898),
@@ -169253,6 +169256,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
+        CardIndex::new(25228),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
         CardIndex::new(25230),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
@@ -191275,6 +191285,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
+        CardIndex::new(29892),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
         CardIndex::new(29893),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[Some("abzan")],
@@ -199844,6 +199861,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
     ),
     (
         CardIndex::new(31507),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[Some("earthkingdom")],
+            is_un: false,
+        },
+    ),
+    (
+        CardIndex::new(31508),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[Some("earthkingdom")],
             is_un: false,
