@@ -20,6 +20,9 @@ fn hand_to_hand_locks_instants_and_nonmana_activations_for_both_players_in_comba
     lk::float(&mut engine, active, &[(ManaColor::Red, 3)]);
     cast_with_floating(&mut engine, active, enchantment);
     pass_until(&mut engine, |e| at_rest(e, active));
+    let growth = in_hand(&engine, active, GIANT_GROWTH).unwrap();
+    assert!(matches!(engine.pending(), Pending::Priority { legal, .. }
+        if legal.payable.contains(&growth) && !legal.castable.contains(&growth)));
 
     for seat in [active, opponent] {
         pass_until(&mut engine, |e| at_rest(e, seat));
@@ -30,6 +33,8 @@ fn hand_to_hand_locks_instants_and_nonmana_activations_for_both_players_in_comba
     pass_until(&mut engine, |e| {
         e.state().turn.step == Step::CombatBegin && at_rest(e, active)
     });
+    assert!(matches!(engine.pending(), Pending::Priority { legal, .. }
+        if !legal.payable.contains(&growth) && !legal.castable.contains(&growth)));
     lk::float(&mut engine, active, &[(ManaColor::Green, 2)]);
     assert_combat_offers(&engine, active, true, true);
     activate(&mut engine, active, LLANOWAR_ELVES, 0);
@@ -70,7 +75,7 @@ fn assert_combat_offers(
     let crypt = on_battlefield(engine, seat, TORMOD_S_CRYPT).unwrap();
     let forest = on_battlefield(engine, seat, forest()).unwrap();
     assert_eq!(legal.castable.contains(&growth), !restricted);
-    assert_eq!(legal.payable.contains(&growth), !restricted);
+    assert!(!legal.payable.contains(&growth));
     assert_eq!(
         legal.abilities.iter().any(|(source, _)| *source == wraith),
         !restricted,
