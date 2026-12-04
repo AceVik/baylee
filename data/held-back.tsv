@@ -11,6 +11,23 @@
 09b7ea91-2620-4c45-af3c-60bbeab89966	Eiganjo Dynastorian // Replenish	engine-gap: the Aura attachment choice includes permanents entering in the same Replenish event (CR 303.4f-g)
 6cb8b8c4-0674-4f14-9d89-010969fbb80e	Grave Researcher // Reanimate	engine-gap: when entry is prevented, CaptureAffected remembers no target and Reanimate loses no life instead of the graveyard card's mana value
 
+# Search and zone changes
+79b978b8-44c8-4ca8-bdd5-10490145398d	Mimeofacture	engine-gap: SearchLibraryOf shuffles the searched library before the found card enters the battlefield. Mimeofacture requires the move first. This can change a publicly visible top card before Aura host selection and miss shuffle triggers from the entering permanent.
+9d52641e-b9ad-4781-a374-1d2868eb32a8	Night Dealings	engine-gap: SearchLibrary shuffles after revealing the find but before moving it to hand. Night Dealings requires the move before the shuffle.
+58b0c737-0a84-4f9a-b3b7-300c5de43874	Studious First-Year // Rampant Growth	engine-gap: SearchLibrary shuffles before the found basic land enters tapped. Rampant Growth requires the move before the shuffle.
+
+# Preparing a source that changed zones
+655ee0db-1913-464f-bd06-072c6bf446bd	Dirgur Focusmage // Braingeyser	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
+e5152e8d-9f55-493d-a0fc-753cc72ee299	Emeritus of Abundance // Regrowth	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
+5963eef1-1022-42b1-8a0c-fc9850bfc2a3	Emeritus of Conflict // Lightning Bolt	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
+e6c41473-2398-4888-9f0c-467dce7c39a4	Emeritus of Truce // Swords to Plowshares	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
+d6accaed-ff35-4324-b31b-35e6837bc079	Encouraging Aviator // Jump	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
+f6036065-7196-44d4-8a27-2199f0e1a03c	Harmonized Trio // Brainstorm	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
+ec744a2d-4a33-4807-bce0-d95cd5277b1f	Joined Researchers // Secret Rendezvous	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
+c78783e5-868d-4a8b-a4f8-95a92853cf0a	Naktamun Lorespinner // Wheel of Fortune	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
+44443716-8356-40cd-a879-35264b29108c	Scheming Silvertongue // Sign in Blood	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
+d9068051-b51c-4700-b492-30b148e3a72c	Yavimaya Bloomsage // Channel	engine-gap: BecomePrepared from the old object's ability prepares a new incarnation if the source leaves and returns before resolution (CR 400.7).
+
 # Reader gaps
 79591c18-0065-49bb-a77a-734d4af87a3c	Bloodhall Ooze	reader-gap: optional "may" semantics dropped
 6fa90258-3c9f-4723-880f-31871c0772e0	Disembowel	reader-gap: target preview for X (ceiling 6)

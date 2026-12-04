@@ -1,5 +1,6 @@
 //! Offline fixtures for selective, preflighted reader reclamation.
 
+mod complete_partial;
 mod complete_stub;
 mod promote_generated;
 
@@ -66,6 +67,7 @@ impl Fixture {
         fs::create_dir_all(&cache).unwrap();
         fs::create_dir_all(&scripts).unwrap();
         write(&dir.path().join("data/card-test-holds.tsv"), "");
+        write(&dir.path().join("data/held-back.tsv"), "");
         Self {
             dir,
             cache,

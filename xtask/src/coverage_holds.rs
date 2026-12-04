@@ -8,12 +8,12 @@ pub(crate) use baylee_cards_codegen::coverage_holds::CoverageHolds;
 
 /// Read and validate holds against current source, before codegen writes anything.
 pub(crate) fn load(root: &Path) -> anyhow::Result<CoverageHolds> {
-    load_completing_stubs(root, &BTreeSet::new())
+    load_completing(root, &BTreeSet::new())
 }
 
-/// Include only explicitly selected stubs that must fully render before any write.
+/// Include explicitly selected cards that must fully render before any write.
 /// Their existing holds keep canonical tests unaccepted during that transition.
-pub(crate) fn load_completing_stubs(
+pub(crate) fn load_completing(
     root: &Path,
     completing: &BTreeSet<String>,
 ) -> anyhow::Result<CoverageHolds> {
