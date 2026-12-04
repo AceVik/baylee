@@ -176,6 +176,15 @@ fn first_draw_of_turn_offers_miracle_and_casts_at_miracle_cost() {
                 engine.apply(player, PlayerAction::YesNo(true)).unwrap();
                 break;
             }
+            Pending::YesNo {
+                player,
+                prompt: crate::choice::YesNoPrompt::RevealForMiracle { .. },
+                ..
+            } => {
+                engine
+                    .apply(player, PlayerAction::YesNo(player == p0))
+                    .unwrap();
+            }
             Pending::YesNo { player, .. } => {
                 engine.apply(player, PlayerAction::YesNo(false)).unwrap();
             }
@@ -210,6 +219,15 @@ fn first_draw_of_turn_offers_miracle_and_casts_at_miracle_cost() {
             }
             Pending::ChooseCastMode { player, .. } => {
                 engine.apply(player, PlayerAction::ChooseMode(0)).unwrap();
+            }
+            Pending::YesNo {
+                player,
+                prompt: crate::choice::YesNoPrompt::RevealForMiracle { .. },
+                ..
+            } => {
+                engine
+                    .apply(player, PlayerAction::YesNo(player == p0))
+                    .unwrap();
             }
             Pending::YesNo { player, .. } => {
                 engine.apply(player, PlayerAction::YesNo(false)).unwrap();
@@ -318,6 +336,15 @@ fn declining_miracle_keeps_the_card_in_hand() {
                 );
                 return;
             }
+            Pending::YesNo {
+                player,
+                prompt: crate::choice::YesNoPrompt::RevealForMiracle { .. },
+                ..
+            } => {
+                engine
+                    .apply(player, PlayerAction::YesNo(player == p0))
+                    .unwrap();
+            }
             Pending::YesNo { player, .. } => {
                 engine.apply(player, PlayerAction::YesNo(false)).unwrap();
             }
@@ -384,6 +411,15 @@ fn cast_x_miracle(pay: bool) {
             } if player == p0 => {
                 engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
                 break;
+            }
+            Pending::YesNo {
+                player,
+                prompt: crate::choice::YesNoPrompt::RevealForMiracle { .. },
+                ..
+            } => {
+                engine
+                    .apply(player, PlayerAction::YesNo(player == p0))
+                    .unwrap();
             }
             Pending::YesNo { player, .. } => {
                 engine.apply(player, PlayerAction::YesNo(false)).unwrap();
@@ -504,6 +540,13 @@ fn an_unpayable_miracle_yes_is_a_no() {
             match engine.pending().clone() {
                 Pending::YesNo {
                     player,
+                    prompt: crate::choice::YesNoPrompt::RevealForMiracle { .. },
+                    ..
+                } => {
+                    engine.apply(player, PlayerAction::YesNo(true)).unwrap();
+                }
+                Pending::YesNo {
+                    player,
                     prompt: crate::choice::YesNoPrompt::Miracle { card },
                     ..
                 } => {
@@ -552,6 +595,15 @@ fn draw_miracle(board: Vec<CardIndex>) -> (Engine<RegistryLookup>, ObjectId) {
                 prompt: crate::choice::YesNoPrompt::Miracle { card },
                 ..
             } if player == PlayerId::new(0) => return (engine, card),
+            Pending::YesNo {
+                player,
+                prompt: crate::choice::YesNoPrompt::RevealForMiracle { .. },
+                ..
+            } => {
+                engine
+                    .apply(player, PlayerAction::YesNo(player == PlayerId::new(0)))
+                    .unwrap();
+            }
             Pending::YesNo { player, .. } => {
                 engine.apply(player, PlayerAction::YesNo(false)).unwrap();
             }
@@ -567,6 +619,132 @@ fn draw_miracle(board: Vec<CardIndex>) -> (Engine<RegistryLookup>, ObjectId) {
         }
     }
     panic!("no miracle offer");
+}
+
+/// Stop with the revealed card in hand and its actual triggered ability on
+/// the stack, before either player has passed priority on that ability.
+fn revealed_miracle_trigger() -> (Engine<RegistryLookup>, ObjectId, ObjectId) {
+    let mut engine = Engine::new(&preset(11, vec![], vec![]), RegistryLookup).unwrap();
+    keep_mulligans(&mut engine);
+    let player = PlayerId::new(0);
+    let mut revealed = None;
+    for _ in 0..400 {
+        if let Some(card) = revealed
+            && let Some(trigger) = engine
+                .state()
+                .zones
+                .list(crate::zone::ZoneLocation::Stack)
+                .iter()
+                .copied()
+                .find(|id| {
+                    engine.state().object(*id).is_some_and(|object| {
+                        object
+                            .riders
+                            .contains(&crate::object::Rider::MiracleTrigger)
+                    })
+                })
+        {
+            assert!(engine.state().hand_card_revealed(card));
+            return (engine, card, trigger);
+        }
+        match engine.pending().clone() {
+            Pending::YesNo {
+                player: drawer,
+                prompt: crate::choice::YesNoPrompt::RevealForMiracle { card },
+                ..
+            } => {
+                if drawer == player {
+                    assert!(!engine.state().hand_card_revealed(card));
+                    revealed = Some(card);
+                }
+                engine
+                    .apply(drawer, PlayerAction::YesNo(drawer == player))
+                    .unwrap();
+            }
+            Pending::YesNo { player, .. } => {
+                engine.apply(player, PlayerAction::YesNo(false)).unwrap();
+            }
+            Pending::Priority { player, .. } => {
+                engine.apply(player, PlayerAction::PassPriority).unwrap();
+            }
+            Pending::ChooseAttackers { player, .. } => {
+                engine
+                    .apply(player, PlayerAction::DeclareAttackers { attackers: vec![] })
+                    .unwrap();
+            }
+            Pending::ChooseBlockers { player, .. } => {
+                engine
+                    .apply(player, PlayerAction::DeclareBlockers { blockers: vec![] })
+                    .unwrap();
+            }
+            other => panic!("unexpected before miracle trigger: {other:?}"),
+        }
+    }
+    panic!("miracle trigger never reached the stack");
+}
+
+#[test]
+fn revealed_miracle_remains_public_until_its_trigger_finishes() {
+    let (mut engine, card, _) = revealed_miracle_trigger();
+    for _ in 0..20 {
+        assert!(engine.state().hand_card_revealed(card));
+        match engine.pending().clone() {
+            Pending::YesNo {
+                player,
+                prompt: crate::choice::YesNoPrompt::Miracle { card: offered },
+                ..
+            } => {
+                assert_eq!(offered, card);
+                engine.apply(player, PlayerAction::YesNo(false)).unwrap();
+                assert!(!engine.state().hand_card_revealed(card));
+                assert_eq!(engine.state().object(card).unwrap().zone, Zone::Hand);
+                return;
+            }
+            Pending::Priority { player, .. } => {
+                engine.apply(player, PlayerAction::PassPriority).unwrap();
+            }
+            other => panic!("unexpected while resolving miracle: {other:?}"),
+        }
+    }
+    panic!("the trigger did not offer its optional cast");
+}
+
+#[test]
+fn miracle_trigger_cannot_cast_a_new_hand_incarnation() {
+    let (mut engine, card, _) = revealed_miracle_trigger();
+    let player = PlayerId::new(0);
+    let version = engine.state().object(card).unwrap().version;
+    let state = engine.dev_state_mut(player).unwrap();
+    state
+        .move_object(
+            card,
+            crate::zone::ZoneLocation::Exile(player),
+            ZonePosition::Top,
+            Cause::DevCommand,
+        )
+        .unwrap();
+    state
+        .move_object(
+            card,
+            crate::zone::ZoneLocation::Hand(player),
+            ZonePosition::Top,
+            Cause::DevCommand,
+        )
+        .unwrap();
+    assert_ne!(engine.state().object(card).unwrap().version, version);
+    assert!(!engine.state().hand_card_revealed(card));
+    for _ in 0..20 {
+        if engine.state().zones.stack_is_empty() {
+            return;
+        }
+        match engine.pending().clone() {
+            Pending::Priority { player, .. } => {
+                engine.apply(player, PlayerAction::PassPriority).unwrap();
+            }
+            other => panic!("the old trigger must not offer a cast: {other:?}"),
+        }
+    }
+    panic!("the old miracle trigger did not finish");
 }
 
 #[test]
@@ -846,7 +1024,7 @@ fn an_opening_hand_card_is_not_a_miracle() {
         match engine.pending().clone() {
             Pending::YesNo {
                 player,
-                prompt: crate::choice::YesNoPrompt::Miracle { .. },
+                prompt: crate::choice::YesNoPrompt::RevealForMiracle { .. },
                 ..
             } => {
                 offered_on.push(engine.state().turn.number);
@@ -914,6 +1092,15 @@ fn opponents_teferi_time_raveler_forbids_casting_a_miracle_in_the_draw_step() {
                 ..
             } if player == p0 => {
                 panic!("seat 0 was offered a miracle under opponent's Teferi, Time Raveler");
+            }
+            Pending::YesNo {
+                player,
+                prompt: crate::choice::YesNoPrompt::RevealForMiracle { .. },
+                ..
+            } => {
+                engine
+                    .apply(player, PlayerAction::YesNo(player == p0))
+                    .unwrap();
             }
             Pending::YesNo { player, .. } => {
                 engine.apply(player, PlayerAction::YesNo(false)).unwrap();

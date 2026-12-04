@@ -779,7 +779,7 @@ fn miracle_keeps_hand_hidden_until_revealed_and_only_first_draw_triggers() {
         matches!(
             e.pending(),
             Pending::YesNo {
-                prompt: YesNoPrompt::Miracle { .. },
+                prompt: YesNoPrompt::RevealForMiracle { .. },
                 ..
             }
         )
