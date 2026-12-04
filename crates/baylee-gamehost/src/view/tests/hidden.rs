@@ -118,11 +118,18 @@ fn a_commander_replacement_offer_shows_only_its_commander_to_the_owner() {
         [card]
     );
     assert!(own.library_tops.is_empty());
-    for seat in [them, crate::view::SPECTATOR] {
-        let view = viewer(seat);
-        assert!(view.looking_at.is_empty());
-        assert!(view.object(card).is_none());
-    }
+    let opponent = viewer(them);
+    assert!(opponent.looking_at.is_empty());
+    assert!(opponent.object(card).is_none());
+    let spectator = spectator_view(state, 1, None, SeatSet::new(), SeatSet::new(), &[], &[]);
+    assert!(spectator.library_tops.is_empty());
+    assert!(
+        spectator
+            .command
+            .iter()
+            .flatten()
+            .all(|object| object.id != card)
+    );
 }
 
 /// A two-seat table dealt seven cards each, with the mulligans open.
