@@ -4353,6 +4353,12 @@ PayPact = Pact: pay { $cost }. Make mana now? If you decline or finish without e
 # Cast it for its miracle cost?
 CastForMiracle = Cast it for its miracle cost?
 
+# The first draw can be revealed before the separate choice to cast it.
+RevealForMiracle = Reveal the drawn card for miracle? You choose whether to cast it later.
+
+# Arguments: card
+RevealNamedForMiracle = Reveal { $card } for miracle? You choose whether to cast it later.
+
 # Cast it for its madness cost, or put it into your graveyard?
 CastForMadness = Cast it for its madness cost, or put it into your graveyard?
 

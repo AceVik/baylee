@@ -181,6 +181,27 @@ fn a_tape_from_moments_is_the_tape_its_lines_read_as() {
     assert_eq!(Tape::read(&tape.write()).expect("read back"), tape);
 }
 
+#[test]
+fn playback_reads_view_115_snapshots_and_tapes() {
+    let mut legacy_header = header();
+    legacy_header.view = 115;
+    let mut legacy_moments = moments();
+    let Some(v1::envelope::Msg::GameStatic(message)) = &mut legacy_moments[0].frames[0].msg else {
+        panic!("the first frame carries the statics");
+    };
+    message.view_version = 115;
+
+    let tape = Tape::from_moments(legacy_header, legacy_moments, stop()).expect("view 115");
+
+    assert_eq!(tape.header.view, 115);
+    assert_eq!(tape.frames.len(), 4);
+    assert_eq!(Tape::read(&tape.write()).expect("old tape"), tape);
+    assert_eq!(
+        Tape::read_lines(&tape.write_lines()).expect("old lines"),
+        tape
+    );
+}
+
 /// A question that is not the end is not kept; the end is, with its time.
 #[test]
 fn from_moments_keeps_only_the_end_of_the_questions() {

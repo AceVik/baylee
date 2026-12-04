@@ -1682,6 +1682,14 @@ fn yes_no_words(
         YesNoPrompt::ProliferatePlayer { player } => proliferate_words(*player),
         YesNoPrompt::PayLife { amount, permanent } => pay_life_words(table, *amount, *permanent),
         YesNoPrompt::Miracle { card } => miracle_words(table, *card),
+        YesNoPrompt::RevealForMiracle { card } => (
+            format!(
+                "Reveal {} for miracle? If you reveal it, you can choose whether to cast it later.",
+                table.named(*card)
+            ),
+            "reveal the drawn card".into(),
+            "decline the miracle reveal".into(),
+        ),
         YesNoPrompt::Madness { card } => madness_words(table, *card),
         YesNoPrompt::DrawOffer { proposer } => (
             format!("{} offers a draw. Accept?", Table::player_id(*proposer)),
@@ -1892,10 +1900,7 @@ fn damage_clearing_words(table: &Table<'_>, permanent: ObjectId) -> (String, Str
 
 fn miracle_words(table: &Table<'_>, card: ObjectId) -> (String, String, String) {
     (
-        format!(
-            "Reveal {} and cast it for its miracle cost?",
-            table.named(card)
-        ),
+        format!("Cast {} for its miracle cost?", table.named(card)),
         "cast it for its miracle cost".into(),
         table.for_decider("keep it in your hand"),
     )

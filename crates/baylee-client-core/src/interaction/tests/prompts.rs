@@ -1279,6 +1279,40 @@ fn life_ward_is_a_localized_explicit_payment_and_only_the_payer_may_answer() {
     );
 }
 
+#[test]
+fn miracle_revealing_and_casting_have_separate_questions() {
+    let card = obj(25);
+    let reveal = Prompt::YesNo {
+        question: YesNoPrompt::RevealForMiracle { card },
+        whose: None,
+    };
+    let cast = Prompt::YesNo {
+        question: YesNoPrompt::Miracle { card },
+        whose: None,
+    };
+    let names = |id| (id == card).then(|| "Terminus".to_string());
+
+    for (lang, revealing, casting) in [
+        (
+            Lang::En,
+            "Reveal Terminus for miracle?",
+            "Cast it for its miracle cost?",
+        ),
+        (
+            Lang::De,
+            "Terminus für Mirakulum vorzeigen?",
+            "Für die Mirakulum-Kosten wirken?",
+        ),
+    ] {
+        assert!(
+            reveal
+                .headline_naming(lang, Turn::Mine, None, false, &names)
+                .starts_with(revealing)
+        );
+        assert_eq!(cast.headline(lang, Turn::Mine, None, false), casting);
+    }
+}
+
 /// Cleansing asks land by land whether to pay 1 life for that land (CR
 /// 608.2d), and a seat told only "Pay 1 life?" paid for ten lands it could
 /// not tell apart (Carbon b8, segment 3, attempt 27, q163-q173). The line
