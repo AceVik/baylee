@@ -57,15 +57,28 @@ pub struct ChatNews {
     pub urgent: bool,
 }
 
-/// Where the interface around the table writes [`OuterKeys`] and
-/// [`ChatNews`]; every reader here runs after it.
+/// What stands behind the table.
+#[derive(Resource, Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct Behind {
+    /// A lobby stands behind the table, to draw the settings over it: a
+    /// client seated straight into its game has none.
+    pub lobby: bool,
+    /// The table is a duel of the Tower run the lobby is on
+    /// (`lobby::echoes::current`): leaving it pauses the run for a rejoin.
+    pub tower_run: bool,
+}
+
+/// Where the interface around the table writes [`OuterKeys`], [`ChatNews`]
+/// and [`Behind`]; every reader here runs after it.
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct TellTheTable;
 
-/// Makes both resources, so the table reads "nothing outside" until the
+/// Makes the resources, so the table reads "nothing outside" until the
 /// interface around it says otherwise.
 pub(crate) fn install(app: &mut App) {
-    app.init_resource::<OuterKeys>().init_resource::<ChatNews>();
+    app.init_resource::<OuterKeys>()
+        .init_resource::<ChatNews>()
+        .init_resource::<Behind>();
 }
 
 #[cfg(test)]

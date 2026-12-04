@@ -120,7 +120,8 @@ pub fn install(app: &mut App) {
     app.insert_resource(Installed)
         .init_resource::<Heard>()
         .init_resource::<Duck>();
-    app.add_systems(Update, show_level);
+    app.add_systems(Update, show_level)
+        .add_observer(fill_the_menu);
     if !app.is_plugin_added::<AudioPlugin>() {
         return;
     }
@@ -323,29 +324,56 @@ struct MusicReadout;
 #[derive(Component)]
 struct MusicSwitch;
 
-/// The same accessible controls in the login gear, settings and table menu.
-pub(crate) fn controls(
+/// Fills the game menu's music row ([`crate::hud::MusicSlot`]) the moment
+/// the menu draws it, at the menu's own sizes.
+fn fill_the_menu(
+    add: On<Add<crate::hud::MusicSlot>>,
+    mut commands: Commands,
+    fonts: Option<Res<crate::hud::UiFonts>>,
+    settings: Option<Res<ClientSettings>>,
+) {
+    let Some(fonts) = fonts else {
+        return;
+    };
+    let lang = settings.map_or(baylee_client_core::i18n::Lang::En, |s| {
+        baylee_client_core::i18n::Lang::of(&s.lang)
+    });
+    let (text, small, tap, pad, gap) = crate::hud::menu_sizes();
+    let metrics = crate::lobby::Metrics {
+        frame: crate::lobby::Frame::Compact,
+        text,
+        head: text,
+        small,
+        tap,
+        pad,
+        gap,
+    };
+    controls_on(&mut commands, add.entity, &fonts, metrics, lang);
+}
+
+/// The music's accessible controls (on and off, and the level), built on
+/// `root`.
+fn controls_on(
     commands: &mut Commands,
+    root: Entity,
     fonts: &crate::hud::UiFonts,
     metrics: crate::lobby::Metrics,
     lang: baylee_client_core::i18n::Lang,
-) -> Entity {
+) {
     use crate::hud::{palette, tf};
     use baylee_client_core::i18n::Phrase;
     use bevy::ui::{percent, px};
-    let root = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                max_width: px(320),
-                flex_shrink: 0.0,
-                flex_direction: FlexDirection::Column,
-                row_gap: px(6),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
+    commands.entity(root).insert((
+        Node {
+            width: percent(100),
+            max_width: px(320),
+            flex_shrink: 0.0,
+            flex_direction: FlexDirection::Column,
+            row_gap: px(6),
+            ..default()
+        },
+        Pickable::IGNORE,
+    ));
     let toggle = control_button(
         commands,
         fonts,
@@ -392,7 +420,6 @@ pub(crate) fn controls(
         .id();
     commands.entity(row).add_children(&[down, label, up]);
     commands.entity(root).add_children(&[toggle, row]);
-    root
 }
 fn control_button(
     commands: &mut Commands,
@@ -481,6 +508,33 @@ fn show_level(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The game menu's music row is filled the moment the menu draws it:
+    /// the switch and the level, at the menu's own sizes.
+    #[test]
+    fn the_game_menus_music_row_is_filled_where_it_is_drawn() {
+        let mut app = App::new();
+        app.insert_resource(crate::hud::UiFonts::default());
+        install(&mut app);
+        let slot = app
+            .world_mut()
+            .spawn((crate::hud::MusicSlot, Node::default()))
+            .id();
+        app.update();
+        let mut switches = app
+            .world_mut()
+            .query_filtered::<Entity, With<MusicSwitch>>();
+        let switch = switches.single(app.world()).expect("the music's switch");
+        let mut at = switch;
+        while let Some(parent) = app.world().get::<ChildOf>(at).map(ChildOf::parent) {
+            at = parent;
+        }
+        assert_eq!(at, slot, "the switch stands in the menu's row");
+        assert_eq!(
+            app.world().get::<Node>(slot).expect("a node").max_width,
+            bevy::ui::px(320)
+        );
+    }
     #[test]
     fn one_player_survives_tables_endings_and_mute() {
         let mut app = App::new();

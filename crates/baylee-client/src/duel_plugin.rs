@@ -280,7 +280,9 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // `HudRoot` rather than off the shelf, so it needs
                     // nothing the shelf worked out; what it must not do is
                     // stand over a shelf that is not there yet.
-                    hud::sync_menu.after(hud::sync_ledge),
+                    hud::sync_menu
+                        .after(hud::sync_ledge)
+                        .after(crate::outside::TellTheTable),
                     hud::grow_the_menu.after(hud::sync_menu),
                     // The game log's panel, in the same nest for the same
                     // reason, and after the shelf because it stands on the

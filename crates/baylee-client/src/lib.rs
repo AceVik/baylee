@@ -67,6 +67,7 @@ mod combatfx;
 pub mod combatlines;
 /// The console a Windows release build opens only on `--console`.
 pub mod console;
+pub(crate) mod cursor;
 pub(crate) mod deck_frame;
 pub mod depart;
 /// The dev-control harness. Native dev builds only; see the module docs for

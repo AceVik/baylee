@@ -5113,7 +5113,8 @@ hovered, a soft band sweeping across it (`shellkit::sheen`,
 `kit_sheen.wesl`, uniforms only): at rest the shader reads no clock and the
 material is written only while the pointer's warmth changes. The pointer
 is a hand over everything a click acts on, a text bar over a field, the
-arrow over a control that is off (`shellkit::pointer`; at the table, the
+arrow over a control that is off (`cursor`, over the words of
+`shellkit::pointer`; at the table, the
 table's buttons, a playable hand card and a card with an offer on the
 felt). `reduce_motion` changes every state at once and holds the sheen's
 band still. A key cap stands `controls::cap_gap` (10 × the step, never
