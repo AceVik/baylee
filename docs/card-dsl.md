@@ -4364,6 +4364,19 @@ Underdome is hand-authored using the existing DSL. The corpus reader remains
 fail-closed where its source grammar has not been verified; no speculative
 parser rule is introduced to claim automatic support.
 
+### Greatest toughness
+
+`Amount::GreatestToughnessAmong(&Filter::YOUR_CREATURE)` reads the highest
+projected toughness among your creatures. An empty set gives zero. Resolution
+reads the board when the amount is used, including counters placed by an earlier
+effect of the same ability. `Filter::ANOTHER_CREATURE_YOU_CONTROL` excludes the
+source incarnation that made the ability (CR 400.7, 608.2h).
+
+Use the amount for nonnegative results such as life gain, mana production and
+generic cost reductions. The reader accepts the battlefield creature counts
+for those contexts and leaves characteristic-defining or continuous P/T
+formulas that could depend on their own result to a separate rule.
+
 ### What a resolution did: "this way" and "that many" (`Amount::ThisWay`)
 
 A sentence that counts what its own spell or ability has already done —

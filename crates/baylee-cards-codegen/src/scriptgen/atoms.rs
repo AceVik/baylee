@@ -264,6 +264,18 @@ fn greatest_power_filter(valid: &str) -> Option<&'static str> {
     })
 }
 
+pub(super) fn greatest_toughness_among(valid: &str) -> Option<String> {
+    let valid = valid.strip_suffix("$GreatestCardToughness")?;
+    let filter = match valid.trim() {
+        "Creature.YouCtrl"
+        | "Creature.YouCtrl+Other"
+        | "Creature.Other+YouCtrl"
+        | "Creature.YouDontCtrl" => greatest_power_filter(valid)?,
+        _ => return None,
+    };
+    Some(format!("Amount::GreatestToughnessAmong(&{filter})"))
+}
+
 fn greatest_mana_value_filter(valid: &str) -> Option<&'static str> {
     Some(match valid.trim() {
         "Permanent.YouCtrl" | "Card.YouCtrl" => "Filter::ControlledByYou",
@@ -393,6 +405,9 @@ fn static_wave14_base(head: &str) -> Option<String> {
         return Some(atom.to_string());
     }
     if let Some(rest) = head.strip_prefix("Count$Valid ") {
+        if let Some(expr) = greatest_toughness_among(rest) {
+            return Some(expr);
+        }
         if let Some(valid) = rest.strip_suffix("$GreatestCardPower") {
             let filter = greatest_power_filter(valid)?;
             return Some(format!("Amount::GreatestPowerAmong(&{filter})"));

@@ -767,10 +767,15 @@ pub(crate) fn amount_with_event_amount(
             let branch = if holds { then } else { otherwise };
             eval_nested(branch)
         }
-        Amount::GreatestPowerAmong(filter) => greatest_among(state, you, filter, context, true),
-        Amount::GreatestManaValueAmong(filter) => {
-            greatest_among(state, you, filter, context, false)
-        }
+        Amount::GreatestPowerAmong(filter) => greatest_among(state, filter, GreatestMetric::Power, |object| {
+            matches_with_context(filter, state, object, you, context)
+        }),
+        Amount::GreatestToughnessAmong(filter) => greatest_among(state, filter, GreatestMetric::Toughness, |object| {
+            matches_with_context(filter, state, object, you, context)
+        }),
+        Amount::GreatestManaValueAmong(filter) => greatest_among(state, filter, GreatestMetric::ManaValue, |object| {
+            matches_with_context(filter, state, object, you, context)
+        }),
         Amount::Devotion { who, colors } => {
             super::players_for_source(*who, state, you, Some(context.source))
                 .map_or(0, |seats| devotion_for_players(state, &seats, *colors))
@@ -938,20 +943,27 @@ pub(crate) fn amount_with_event_amount(
     }
 }
 
-fn greatest_among(
+#[derive(Clone, Copy)]
+pub(crate) enum GreatestMetric {
+    Power,
+    Toughness,
+    ManaValue,
+}
+
+pub(crate) fn greatest_among(
     state: &GameState,
-    you: PlayerId,
     filter: &Filter,
-    context: RuleContext,
-    read_power: bool,
+    metric: GreatestMetric,
+    matches: impl Fn(&crate::object::GameObject) -> bool,
 ) -> u32 {
-    let metric = |obj: &crate::object::GameObject| -> Option<u32> {
+    let value = |obj: &crate::object::GameObject| -> Option<u32> {
         let chars = obj.characteristics();
-        if read_power {
-            chars.power.map(|p| u32::try_from(p.max(0)).unwrap_or(0))
-        } else {
-            Some(chars.mana_value())
-        }
+        let stat = match metric {
+            GreatestMetric::Power => chars.power,
+            GreatestMetric::Toughness => chars.toughness,
+            GreatestMetric::ManaValue => return Some(chars.mana_value()),
+        };
+        stat.map(|value| u32::try_from(value.max(0)).unwrap_or(0))
     };
     if crate::state::filter_reaches_other_zones(filter) {
         state
@@ -961,17 +973,17 @@ fn greatest_among(
                 o.zone != crate::zone::Zone::OutsideGame
                     && !(o.zone == crate::zone::Zone::Battlefield
                         && o.status.contains(crate::object::Status::PHASED_OUT))
-                    && matches_with_context(filter, state, o, you, context)
+                    && matches(o)
             })
-            .filter_map(|(_, o)| metric(o))
+            .filter_map(|(_, o)| value(o))
             .max()
             .unwrap_or(0)
     } else {
         state
             .battlefield_seen()
             .filter_map(|id| state.object(id))
-            .filter(|o| matches_with_context(filter, state, o, you, context))
-            .filter_map(metric)
+            .filter(|o| matches(o))
+            .filter_map(value)
             .max()
             .unwrap_or(0)
     }

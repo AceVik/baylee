@@ -131,6 +131,7 @@ fn amount_reads_reference_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bo
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
         | Amount::GreatestPowerAmong(f)
+        | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
         | Amount::EnteredThisTurn { filter: f, .. }
@@ -463,6 +464,7 @@ fn amount_reads_crime_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
         | Amount::GreatestPowerAmong(f)
+        | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
         | Amount::EnteredThisTurn { filter: f, .. }
@@ -758,6 +760,7 @@ fn amount_reads_expend_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool 
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
         | Amount::GreatestPowerAmong(f)
+        | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
         | Amount::EnteredThisTurn { filter: f, .. }
@@ -1549,6 +1552,7 @@ fn amt_matches(
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
         | Amount::GreatestPowerAmong(f)
+        | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
         | Amount::EnteredThisTurn { filter: f, .. }
@@ -2114,6 +2118,7 @@ fn amt_reads_cast_origin_zone(amount: &baylee_cards_dsl::Amount, depth: u8) -> b
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
         | Amount::GreatestPowerAmong(f)
+        | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
         | Amount::EnteredThisTurn { filter: f, .. }
@@ -2598,6 +2603,7 @@ fn amt_reads_fm(
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
         | Amount::GreatestPowerAmong(f)
+        | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
         | Amount::EnteredThisTurn { filter: f, .. }
