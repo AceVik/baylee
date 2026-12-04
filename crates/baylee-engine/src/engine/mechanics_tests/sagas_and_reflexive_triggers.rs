@@ -558,7 +558,7 @@ fn reflexive_discard_count_is_scoped_to_the_action_and_player() {
     ];
     let mut engine = bench(
         99_871,
-        cards,
+        cards.clone(),
         [
             Seat::with(&[PROBE, FODDER_5_2, FODDER_5_2, FODDER_5_2]).holding(&[
                 ARTIFACT_RELIC,
@@ -590,6 +590,31 @@ fn reflexive_discard_count_is_scoped_to_the_action_and_player() {
         panic!("expected reflexive targets, got {:?}", engine.pending());
     };
     assert_eq!((*min, *max), (0, 2));
+
+    let mut none = bench(
+        99_872,
+        cards,
+        [
+            Seat::with(&[PROBE]).holding(&[ARTIFACT_RELIC, ARTIFACT_RELIC]),
+            Seat::default().holding(&[ARTIFACT_RELIC]),
+        ],
+    );
+    to_main(&mut none, me());
+    let probe = the(&none, ZoneLocation::Battlefield, PROBE);
+    activate(&mut none, me(), probe, 0);
+    none.apply(me(), PlayerAction::PassPriority).unwrap();
+    none.apply(them(), PlayerAction::PassPriority).unwrap();
+    for _ in 0..2 {
+        assert!(matches!(none.pending(), Pending::ChooseCards { player, .. } if *player == me()));
+        none.apply(me(), PlayerAction::ChooseObjects { objects: vec![] })
+            .unwrap();
+    }
+    assert!(
+        !matches!(none.pending(), Pending::ChooseTargets { .. }),
+        "an opponent's discard must not create this player's reflexive trigger"
+    );
+    settle(&mut none, me());
+    assert_eq!(life(&none, me()), 20);
 }
 
 #[test]
