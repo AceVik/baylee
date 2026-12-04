@@ -621,41 +621,74 @@ const fn uses_heartbeat_credential(request: &wire::Request, legacy: bool) -> boo
         )
 }
 
+/// What the activity reads from the lobby, taken while holding only the
+/// lobby lock.
+struct LobbyParts {
+    /// The accounts in a chair of a running game
+    /// ([`crate::lobby::Lobby::playing_accounts`]).
+    playing: std::collections::BTreeSet<String>,
+    /// The accounts a seat bridge answers for
+    /// ([`crate::lobby::Lobby::bridging_accounts`]).
+    bridging: std::collections::BTreeSet<String>,
+    /// The ranked chairs by pseudonym, and whether an AI account holds each
+    /// ([`crate::lobby::Lobby::ranked_chairs`]).
+    ranked: std::collections::BTreeMap<String, bool>,
+    /// Public tables waiting for players.
+    tables: usize,
+    /// Games running.
+    games: usize,
+}
+
 /// Extracts lobby activity sets/counts while holding only the lobby lock.
-fn lobby_activity_parts(
-    lobby: &crate::lobby::Lobby,
-) -> (
-    std::collections::BTreeSet<String>,
-    std::collections::BTreeSet<String>,
-    usize,
-    usize,
-) {
-    (
-        lobby.playing_accounts(),
-        lobby.bridging_accounts(),
-        lobby
+fn lobby_activity_parts(lobby: &crate::lobby::Lobby) -> LobbyParts {
+    LobbyParts {
+        playing: lobby.playing_accounts(),
+        bridging: lobby.bridging_accounts(),
+        ranked: lobby.ranked_chairs(),
+        tables: lobby
             .waiting()
             .filter(|game| game.public_in_lobby())
             .count(),
-        lobby.running().count(),
-    )
+        games: lobby.running().count(),
+    }
 }
 
-/// Combines open presence sockets and lobby sets into bounded activity counts.
+/// Combines open presence sockets and lobby sets into bounded activity
+/// counts, of people (04.12.2026).
+///
+/// A ranked chair sits under a pseudonym of its own, one per match, and is
+/// no player of its own: an AI account in four ranked duels holds four of
+/// them, and a person in one is here under their own account as well (the
+/// social socket stays open at the table, `docs/client.md` §"Friends and
+/// chat"). So `players` counts the accounts with a socket open or a seat
+/// bridge playing, and no ranked chair; `playing` counts those of them
+/// seated in a running game, and the ranked chairs people hold. A chair
+/// Central gave to an AI account is in neither: Central tells its AIs apart
+/// and publishes them as a figure of its own (baylee-central
+/// `docs/gateway-registry.md` §"Activity and the public figures").
 fn activity_from_parts(
     presence: &crate::presence::Presence,
-    playing_accounts: &std::collections::BTreeSet<String>,
-    bridging: &std::collections::BTreeSet<String>,
-    tables: usize,
-    games: usize,
+    parts: &LobbyParts,
 ) -> central_api::gateway::GatewayActivity {
     let mut online = presence.accounts();
-    online.extend(bridging.iter().cloned());
-    let playing = playing_accounts
+    online.extend(parts.bridging.iter().cloned());
+    let people_in_ranked = parts
+        .ranked
+        .iter()
+        .filter(|&(chair, &ai)| !ai && online.contains(chair))
+        .count();
+    online.retain(|account| !parts.ranked.contains_key(account));
+    let playing = parts
+        .playing
         .iter()
         .filter(|account| online.contains(*account))
         .count();
-    clamp_activity(online.len(), playing, tables, games)
+    clamp_activity(
+        online.len(),
+        playing.saturating_add(people_in_ranked),
+        parts.tables,
+        parts.games,
+    )
 }
 
 /// Clamps raw counts to Central's `GatewayActivity::MOST` cap and enforces
@@ -685,8 +718,8 @@ fn clamp_activity(
 /// Reads the gateway's live activity snapshot for Central's `GatewayPulse`
 /// without nesting the lobby and presence locks.
 pub(crate) fn activity_snapshot(state: &Shared) -> central_api::gateway::GatewayActivity {
-    let (playing_accounts, bridging, tables, games) = lobby_activity_parts(&state.lobby.lock());
-    activity_from_parts(&state.presence, &playing_accounts, &bridging, tables, games)
+    let parts = lobby_activity_parts(&state.lobby.lock());
+    activity_from_parts(&state.presence, &parts)
 }
 
 fn build_beat_request(
@@ -1168,8 +1201,7 @@ mod tests {
         let _alice = presence.enter("alice");
         let _dave = presence.enter("dave");
 
-        let (playing_accounts, bridging, tables, games) = lobby_activity_parts(&lobby);
-        let activity = activity_from_parts(&presence, &playing_accounts, &bridging, tables, games);
+        let activity = activity_from_parts(&presence, &lobby_activity_parts(&lobby));
         assert_eq!(
             activity,
             central_api::gateway::GatewayActivity {
@@ -1180,6 +1212,130 @@ mod tests {
             }
         );
         activity.validate().expect("snapshot must validate");
+    }
+
+    /// A ranked chair sits under a pseudonym of its own (`ranked/<alias>`),
+    /// one per match: an AI account in several duels holds one in each, and
+    /// a person in one is here under their own account too. The activity
+    /// counts people once: no ranked chair as a player, a person's chair as
+    /// someone playing, an AI's chair not at all (04.12.2026: the website's
+    /// strip read 17 online and 16 in a game while one person was there and
+    /// eight AI duels ran).
+    #[test]
+    fn activity_counts_people_and_no_ranked_chair_as_a_player() {
+        use crate::lobby::{Lobby, LobbyGame, LobbySeat, LobbyState};
+        use crate::presence::Presence;
+
+        let duel = |id: &str, seats: [&str; 2], ai_seats: u8| {
+            let mut game = LobbyGame::blank(id.into(), 0);
+            game.state = LobbyState::Playing;
+            game.seats = seats
+                .iter()
+                .enumerate()
+                .map(|(at, account)| {
+                    let mut seat = LobbySeat::open(at);
+                    seat.account_id = Some((*account).into());
+                    seat
+                })
+                .collect();
+            let mut binding = crate::ranked::Binding::single_host(uuid::Uuid::now_v7());
+            binding.ai_seats = ai_seats;
+            game.ranked = Some(binding);
+            game
+        };
+        let mut lobby = Lobby::default();
+        for game in [
+            duel("ai-ai", ["ranked/a1", "ranked/a2"], 0b11),
+            duel("person-ai", ["ranked/p1", "ranked/a3"], 0b10),
+            duel("ai-person", ["ranked/a4", "ranked/p2"], 0b01),
+            // Central named no AI seat: two people, or it did not answer.
+            duel("people", ["ranked/u1", "ranked/u2"], 0),
+        ] {
+            lobby.games.insert(game.id.clone(), game);
+        }
+        let chairs = lobby.ranked_chairs();
+        assert_eq!(chairs.len(), 8);
+        assert_eq!(
+            chairs
+                .iter()
+                .filter(|&(_, &ai)| ai)
+                .map(|(chair, _)| chair.as_str())
+                .collect::<Vec<_>>(),
+            ["ranked/a1", "ranked/a2", "ranked/a3", "ranked/a4"]
+        );
+
+        // Every chair's socket is open but u2's, which dropped; the people
+        // behind p1, p2, u1 and u2 are here under their own accounts, and
+        // dora is in the lobby without a game.
+        let presence = Presence::default();
+        let _held: Vec<_> = [
+            "ranked/a1",
+            "ranked/a2",
+            "ranked/a3",
+            "ranked/a4",
+            "ranked/p1",
+            "ranked/p2",
+            "ranked/u1",
+            "viktor",
+            "petra",
+            "ute",
+            "uwe",
+            "dora",
+        ]
+        .into_iter()
+        .map(|account| presence.enter(account))
+        .collect();
+
+        let activity = activity_from_parts(&presence, &lobby_activity_parts(&lobby));
+        assert_eq!(
+            activity,
+            central_api::gateway::GatewayActivity {
+                players: 5, // viktor, petra, ute, uwe, dora
+                playing: 3, // the chairs p1, p2 and u1
+                tables: 0,
+                games: 4,
+            }
+        );
+        activity.validate().expect("snapshot must validate");
+    }
+
+    /// Only AI duels running and one person in the lobby: one player, none
+    /// playing, however many chairs the AIs hold.
+    #[test]
+    fn ai_duels_alone_make_no_players() {
+        use crate::lobby::{Lobby, LobbyGame, LobbySeat, LobbyState};
+        use crate::presence::Presence;
+
+        let mut lobby = Lobby::default();
+        let presence = Presence::default();
+        let mut held = vec![presence.enter("viktor")];
+        for duel in 0..8 {
+            let mut game = LobbyGame::blank(format!("duel-{duel}"), 0);
+            game.state = LobbyState::Playing;
+            game.seats = (0..2)
+                .map(|at| {
+                    let mut seat = LobbySeat::open(at);
+                    let chair = format!("ranked/{duel}-{at}");
+                    held.push(presence.enter(&chair));
+                    seat.account_id = Some(chair);
+                    seat
+                })
+                .collect();
+            let mut binding = crate::ranked::Binding::single_host(uuid::Uuid::now_v7());
+            binding.ai_seats = 0b11;
+            game.ranked = Some(binding);
+            lobby.games.insert(game.id.clone(), game);
+        }
+        let activity = activity_from_parts(&presence, &lobby_activity_parts(&lobby));
+        assert_eq!(
+            activity,
+            central_api::gateway::GatewayActivity {
+                players: 1,
+                playing: 0,
+                tables: 0,
+                games: 8,
+            }
+        );
     }
 
     #[test]
