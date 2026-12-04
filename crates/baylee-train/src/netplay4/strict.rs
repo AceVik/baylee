@@ -64,10 +64,16 @@ impl NetPlayer4 {
         self.set_strict_raw();
         let mut decision = self.decide(view, pending, teams, false);
         let answer = &mut decision.answer;
-        ensure!(
-            self.last_fallback().is_none(),
-            "strict raw policy fell back"
-        );
+        if let Some(fallback) = self.last_fallback() {
+            // The kind (and the runtime's detail) is the cause; the message
+            // stays the one runs are counted by.
+            let kind = format!("{:?} at {:?}", fallback.reason, fallback.pending_kind);
+            let cause = match &fallback.detail {
+                Some(detail) => anyhow::anyhow!("{kind}: {detail}"),
+                None => anyhow::anyhow!(kind),
+            };
+            return Err(cause.context("strict raw policy fell back"));
+        }
         if answer.provenance.source == SourceKind4::Net {
             let (state, candidates) = self.policy_encoding(view, pending, teams);
             let selected_group = candidates.head == HeadKind4::SingleChoice
