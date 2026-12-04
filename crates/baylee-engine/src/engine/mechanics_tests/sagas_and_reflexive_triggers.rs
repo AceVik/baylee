@@ -659,6 +659,104 @@ fn reflexive_discard_count_is_scoped_to_the_action_and_player() {
 }
 
 #[test]
+fn reflexive_discard_target_limit_exceeds_255() {
+    static ABILITIES: &[AbilityDef] = &[free(
+        &[Effect::CaptureAffected {
+            first: &[Effect::DiscardAnyNumberForPlayers {
+                who: PlayerRel::You,
+            }],
+            then: &[Effect::ReflexiveTrigger {
+                when: ReflexiveWhen::ControllerDiscardedInCapture,
+                once: true,
+                condition: None,
+                targets: Some(TargetReq::up_to_event_amount(TargetSpec::Object(
+                    &Filter::CREATURE,
+                ))),
+                remember: TriggerRemember::None,
+                effects: &[Effect::gain_life(1)],
+            }],
+        }],
+        None,
+    )];
+    let cards = vec![
+        card(
+            PROBE,
+            face("Discard Probe", "{0}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            ABILITIES,
+        ),
+        card(
+            FODDER_5_2,
+            creature_face("Target", "{0}", 2, 2),
+            KeywordSet::EMPTY,
+            &[],
+        ),
+        card(
+            ARTIFACT_RELIC,
+            face("Hand Card", "{0}", TypeSet::SORCERY),
+            KeywordSet::EMPTY,
+            &[],
+        ),
+    ];
+    let mut battlefield = vec![FODDER_5_2; 257];
+    battlefield.push(PROBE);
+    let hand = vec![ARTIFACT_RELIC; 256];
+    let mut engine = bench(
+        99_873,
+        cards,
+        [Seat::with(&battlefield).holding(&hand), Seat::default()],
+    );
+    to_main(&mut engine, me());
+    let probe = the(&engine, ZoneLocation::Battlefield, PROBE);
+    activate(&mut engine, me(), probe, 0);
+    engine.apply(me(), PlayerAction::PassPriority).unwrap();
+    engine.apply(them(), PlayerAction::PassPriority).unwrap();
+    let Pending::ChooseCards { options, max, .. } = engine.pending().clone() else {
+        panic!("expected a discard selection, got {:?}", engine.pending());
+    };
+    assert!(max >= 256);
+    assert!(options.len() >= 256);
+    engine
+        .apply(
+            me(),
+            PlayerAction::ChooseObjects {
+                objects: options[..256].to_vec(),
+            },
+        )
+        .unwrap();
+    let Pending::ChooseTargets {
+        options, min, max, ..
+    } = engine.pending().clone()
+    else {
+        panic!("expected reflexive targets, got {:?}", engine.pending());
+    };
+    assert_eq!((min, max), (0, 256));
+    assert!(options.len() >= 257);
+    assert!(
+        engine
+            .apply(
+                me(),
+                PlayerAction::ChooseTargets {
+                    objects: options[..257].to_vec(),
+                    players: vec![]
+                }
+            )
+            .is_err()
+    );
+    engine
+        .apply(
+            me(),
+            PlayerAction::ChooseTargets {
+                objects: options[..256].to_vec(),
+                players: vec![],
+            },
+        )
+        .unwrap();
+    settle(&mut engine, me());
+    assert_eq!(life(&engine, me()), 21);
+}
+
+#[test]
 fn reflexive_trigger_this_way_amount_condition_checked_on_arm_and_resolution() {
     static MILL_FIVE_REFLEXIVE: &[AbilityDef] = &[
         // Ability 0: "Mill five cards. When you do [if you milled at least 5], gain 4 life."
