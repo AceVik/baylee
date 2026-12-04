@@ -1620,6 +1620,7 @@ fn amount_reads_announced_x(amt: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         | A::DistinctManaValuesInZone { filter: f, .. }
         | A::DistinctNames { filter: f, .. }
         | A::DistinctPowersAmong(f)
+        | A::TotalCountersAmong { filter: f, .. }
         | A::HighestControlledCount { filter: f, .. }
         | A::TotalManaValueInZone { filter: f, .. }
         | A::DistinctExactManaCostsInZone { filter: f, .. } => reads_announced_x_at(f, depth + 1),
