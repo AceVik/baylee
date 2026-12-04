@@ -498,6 +498,14 @@ impl Entries {
         };
         Some((self.pending.front()?.object, mods))
     }
+    /// The permanent whose pre-entry player choice is currently being asked.
+    pub(crate) fn choosing_player(&self) -> Option<(ObjectId, PlayerId)> {
+        if !matches!(self.question, Some(Question::EntryPlayer)) {
+            return None;
+        }
+        let entry = self.pending.front()?;
+        Some((entry.object, entry.controller))
+    }
     pub(crate) fn has_after(&self) -> bool {
         !self.after.is_empty()
     }

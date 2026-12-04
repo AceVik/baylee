@@ -42,6 +42,11 @@ fn choosing_an_opponent_at_entry_refreshes_the_characteristic_count_immediately(
     walk_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChoosePlayer { .. })
     });
+    assert_eq!(engine.decision_context().source, Some(subject));
+    assert_eq!(
+        engine.decision_note_for(me()).unwrap().source,
+        Some(subject)
+    );
     assert_eq!(engine.state().object(subject).unwrap().zone, Zone::Stack);
     assert!(!engine.journal().entries().iter().any(|entry| matches!(
         entry.event,

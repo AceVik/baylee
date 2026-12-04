@@ -229,6 +229,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 ..DecisionContext::default()
             };
         }
+        if let Some((source, actor)) = self.state.entries.choosing_player() {
+            return DecisionContext {
+                actor: Some(actor),
+                source: Some(source),
+                printed: self
+                    .state
+                    .object(source)
+                    .and_then(|object| object.printed_face()),
+                ..DecisionContext::default()
+            };
+        }
         if let Some(PlanKind::CopyOnEnter { object, .. }) = &self.pending_plan {
             return DecisionContext {
                 actor: controller(*object),
