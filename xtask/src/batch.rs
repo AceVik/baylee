@@ -231,10 +231,6 @@ pub(crate) fn batch(
     );
     let body = append_additions(&pool, &additions);
     let names = acceptance::all_names(&decks, &body);
-    anyhow::ensure!(
-        selection.iter().all(|name| names.contains(name)),
-        "the selected cards must use their canonical pool names"
-    );
 
     println!("batch: {} selected card(s)", selection.len());
     for name in &selection {

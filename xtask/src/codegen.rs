@@ -79,20 +79,20 @@ fn cards(
         refresh_payload_cache(pool.names, agent, cache);
         None
     };
-    let registered: BTreeMap<_, _> = if batch.is_some() {
-        baylee_cards::all()
-            .filter_map(|def| ledger.entry_of(def.oracle_id))
-            .map(|row| (front_face_slug(&row.name), row))
-            .collect()
-    } else {
-        BTreeMap::new()
-    };
+    let selected = batch
+        .map(|selection| batch_pool_rows(pool.names, selection, &ledger))
+        .transpose()?;
+    let registered = batch.map_or_else(BTreeMap::new, |_| registered_card_rows(&ledger));
 
     let mut stubs = Vec::with_capacity(pool.names.len());
     let mut machine_owned = Vec::with_capacity(pool.names.len());
     for name in pool.names {
         let slug = front_face_slug(name);
-        if batch.is_some_and(|selection| !selection.contains(name)) {
+        let selected_row = selected
+            .as_ref()
+            .and_then(|rows| rows.get(name.as_str()))
+            .copied();
+        if selected.is_some() && selected_row.is_none() {
             let row = registered
                 .get(&slug)
                 .with_context(|| format!("{name} is outside this batch and is not registered"))?;
@@ -111,7 +111,7 @@ fn cards(
             continue;
         }
         let (info, content, existing) =
-            renderer.render(name, found.get(&slug).map(PathBuf::as_path))?;
+            renderer.render(name, found.get(&slug).map(PathBuf::as_path), selected_row)?;
         let stub_path = cards_dir.join(&info.path);
         // A card that already exists somewhere else is *moved*, never
         // rewritten at the new path and left behind at the old one — an
@@ -189,6 +189,45 @@ fn cards(
     Ok(())
 }
 
+fn registered_card_rows(ledger: &ledger::IndexLedger) -> BTreeMap<String, &ledger::LedgerEntry> {
+    baylee_cards::all()
+        .filter_map(|def| ledger.entry_of(def.oracle_id))
+        .map(|row| (front_face_slug(&row.name), row))
+        .collect()
+}
+
+fn batch_pool_rows<'a>(
+    names: &[String],
+    selection: &[String],
+    ledger: &'a ledger::IndexLedger,
+) -> anyhow::Result<BTreeMap<&'a str, &'a ledger::LedgerEntry>> {
+    let names: BTreeSet<_> = names.iter().map(String::as_str).collect();
+    let mut matched = BTreeMap::new();
+    for selected in selection {
+        let row = ledger.entry_named(selected)?;
+        let pool_name = if names.contains(row.name.as_str()) {
+            row.name.as_str()
+        } else {
+            let (front, _) = row.name.split_once(" // ").with_context(|| {
+                format!("{}: selected ledger card is absent from the pool", row.name)
+            })?;
+            anyhow::ensure!(
+                names.contains(front),
+                "{}: selected ledger card is absent from the pool",
+                row.name
+            );
+            anyhow::ensure!(
+                ledger.entry_named(front)?.oracle_id == row.oracle_id,
+                "{}: pool name {front} belongs to a different ledger card",
+                row.name
+            );
+            front
+        };
+        matched.insert(pool_name, row);
+    }
+    Ok(matched)
+}
+
 fn claimed_card_files(
     cards_dir: &Path,
     names: &[String],
@@ -249,7 +288,9 @@ impl<'a> CardRenderer<'a> {
         &self,
         name: &str,
         current_path: Option<&Path>,
+        selected: Option<&ledger::LedgerEntry>,
     ) -> anyhow::Result<(stubgen::StubInfo, String, Option<String>)> {
+        let name = selected.map_or(name, |row| row.name.as_str());
         let existing = match current_path {
             Some(path) if self.scoped => Some(fs::read_to_string(path)?),
             Some(path) => fs::read_to_string(path).ok(),
@@ -274,9 +315,9 @@ impl<'a> CardRenderer<'a> {
                  sight: run `baylee-catalog corpus` and then `cargo xtask ledger`."
             );
         };
-        if self.scoped {
+        if let Some(selected) = selected {
             anyhow::ensure!(
-                row.name == name && card.name == name,
+                row.oracle_id == selected.oracle_id && card.name == selected.name,
                 "{name}: cached printing does not identify this ledger card"
             );
             anyhow::ensure!(
@@ -628,8 +669,12 @@ fn batch_printing(
 ) -> anyhow::Result<scryfall::ScryfallCard> {
     if let Some(source) = existing {
         anyhow::ensure!(
-            source.contains(stubgen::OWNED_MARKER) && !source.contains(stubgen::STUB_MARKER),
-            "{name}: batch only writes new cards; use the existing complete-stub command for eligible stubs"
+            !source.contains(stubgen::STUB_MARKER),
+            "{name}: existing stub; use codegen --complete-stub for an audited stub"
+        );
+        anyhow::ensure!(
+            source.contains(stubgen::OWNED_MARKER),
+            "{name}: existing card is hand-owned; batch verification requires a generated card"
         );
         let id = crate::printings::header_scryfall_id(source)
             .with_context(|| format!("{name}: no pinned printing in the card header"))?;
