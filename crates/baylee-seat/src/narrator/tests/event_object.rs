@@ -36,6 +36,26 @@ fn stack_line(object: PublicObject) -> String {
         .to_string()
 }
 
+#[test]
+fn a_granted_miracle_trigger_names_what_it_allows() {
+    let mut object = token(135, 0, "Stifle", 0, 0);
+    object.stack_item = Some(StackItem::Ability {
+        source: id(93),
+        ability: Some(AbilityRef::new(
+            identity("Stifle").index,
+            AbilityRef::MIRACLE,
+        )),
+        text: None,
+        rules: None,
+        token: None,
+    });
+    let line = stack_line(object);
+    assert!(
+        line.contains("Miracle. You may cast the revealed card for its miracle cost."),
+        "{line}"
+    );
+}
+
 /// NEW-17: Spirit Shackle's "put a -0/-2 counter on it" is about the
 /// enchanted creature that became tapped, which the card's script binds as
 /// `TargetSpec::EventObject`; exalted's "that creature" the same; undying

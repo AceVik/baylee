@@ -4353,6 +4353,9 @@ PayPact = Pact: pay { $cost }. Make mana now? If you decline or finish without e
 # Cast it for its miracle cost?
 CastForMiracle = Cast it for its miracle cost?
 
+# The revealed card gained or printed the ability now on the stack.
+MiracleStackAbility = Miracle. You may cast the revealed card for its miracle cost.
+
 # The first draw can be revealed before the separate choice to cast it.
 RevealForMiracle = Reveal the drawn card for miracle? You choose whether to cast it later.
 

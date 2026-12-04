@@ -1505,6 +1505,7 @@ PayManaAndLife =
 RemoveCountersInsteadOfUntapping = Statt zu enttappen { $count } { $counters } entfernen? „Nein“ wählt einen anderen Ersatzeffekt.
 PayPact = Pakt: { $cost } zahlen. Jetzt Mana erzeugen? Wenn du ablehnst oder ohne genug Mana abschließt, verlierst du das Spiel.
 CastForMiracle = Für die Mirakulum-Kosten wirken?
+MiracleStackAbility = Mirakulum. Du kannst die vorgezeigte Karte für ihre Mirakulum-Kosten wirken.
 RevealForMiracle = Die gezogene Karte für Mirakulum vorzeigen? Ob du sie wirkst, entscheidest du später.
 RevealNamedForMiracle = { $card } für Mirakulum vorzeigen? Ob du die Karte wirkst, entscheidest du später.
 CastForMadness = Für die Wahnsinn-Kosten wirken oder auf deinen Friedhof legen?

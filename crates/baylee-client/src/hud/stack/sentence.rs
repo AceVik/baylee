@@ -116,6 +116,12 @@ pub(in crate::hud) fn ability_sentence(
             faces.texts.display_language(),
         );
     }
+    if ability.is_some_and(|ability| ability.index == baylee_core::ids::AbilityRef::MIRACLE) {
+        let lang = Lang::of(&faces.settings.lang);
+        return Some(vec![TextBlock::Rules(
+            Phrase::MiracleStackAbility.text(lang).to_owned(),
+        )]);
+    }
     let rules = rules.or_else(|| {
         ability.map(|ability| baylee_view::RulesFace {
             card: ability.card,
@@ -138,10 +144,7 @@ pub(in crate::hud) fn ability_sentence(
                     },
                 );
             }
-            if matches!(
-                ability.index,
-                baylee_core::ids::AbilityRef::SYNTHETIC | baylee_core::ids::AbilityRef::MIRACLE
-            ) {
+            if ability.index == baylee_core::ids::AbilityRef::SYNTHETIC {
                 let oracle = faces
                     .texts
                     .face(card, rules.face)
@@ -460,6 +463,33 @@ pub(in crate::hud) fn cut_words(text: &str, budget: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_granted_miracle_trigger_has_its_own_stack_sentence() {
+        use baylee_core::generated::index::STIFLE;
+        use baylee_core::ids::AbilityRef;
+
+        let texts = crate::cardtext::CardTexts::default();
+        let mode = crate::face::FaceMode::default();
+        let settings = crate::settings::ClientSettings::default();
+        let faces = FaceCtx {
+            texts: &texts,
+            mode: &mode,
+            settings: &settings,
+            view: None,
+            widths: crate::face::Widths::of(None),
+        };
+        let blocks = ability_sentence(
+            None,
+            None,
+            Some(AbilityRef::new(STIFLE, AbilityRef::MIRACLE)),
+            None,
+            &faces,
+        )
+        .expect("a stack sentence for granted miracle");
+        assert!(matches!(blocks.as_slice(), [TextBlock::Rules(sentence)]
+            if sentence == Phrase::MiracleStackAbility.text(Lang::of(&settings.lang))));
+    }
 
     #[test]
     fn synthetic_madness_trigger_on_the_stack_extracts_its_madness_line_and_reminder() {
