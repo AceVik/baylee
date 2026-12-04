@@ -1051,6 +1051,7 @@ mod tests {
         ("CREATURE", Filter::CREATURE),
         ("ARTIFACT", Filter::ARTIFACT),
         ("ENCHANTMENT", Filter::ENCHANTMENT),
+        ("AURA", Filter::AURA),
         ("LAND", Filter::LAND),
         ("PLANESWALKER", Filter::PLANESWALKER),
         ("INSTANT", Filter::INSTANT),
