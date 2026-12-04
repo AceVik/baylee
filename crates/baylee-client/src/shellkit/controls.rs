@@ -1939,6 +1939,9 @@ mod tests {
             let mut prefs = crate::prefs::Prefs::default();
             prefs.edit().reduce_motion = true;
             app.insert_resource(prefs);
+            // What `ambience::mirror_motion` keeps equal to the setting, and
+            // what the kit's `feel` reads.
+            app.insert_resource(baylee_client_kit::motion::ReduceMotion(true));
         }
         app
     }

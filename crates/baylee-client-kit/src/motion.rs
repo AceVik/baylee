@@ -192,6 +192,23 @@ pub fn from_bottom_left(scale: f32) -> Val2 {
     )
 }
 
+/// Whether the player has turned motion off (`Preferences::reduce_motion`).
+///
+/// The kit's controls read this rather than the client's preferences, which
+/// carry a gateway session and a store with them; the client keeps it equal
+/// to the setting before anything in `Update` runs (`ambience::mirror_motion`).
+/// Absent, motion is on.
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct ReduceMotion(pub bool);
+
+impl ReduceMotion {
+    /// Whether motion is off, for a system that may run without the resource.
+    #[must_use]
+    pub fn on(this: Option<&Self>) -> bool {
+        this.is_some_and(|reduce| reduce.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

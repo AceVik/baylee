@@ -19,6 +19,9 @@
 #![allow(clippy::needless_pass_by_value)]
 
 pub mod children;
+pub mod elevation;
+pub mod feel;
+pub mod focus;
 pub mod fonts;
 /// The interface's marks from the shipped icon font, one `char` each.
 pub mod glyph;
