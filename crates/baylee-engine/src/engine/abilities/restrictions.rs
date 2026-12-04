@@ -220,6 +220,50 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return;
         }
         self.narrow_to_mana(legal);
+        if let Some(super::super::PaymentContinuation::Miracle { wizard, .. }) =
+            self.mana_window.as_ref().map(|window| &window.suspended)
+        {
+            self.reserve_harmonize_tap(wizard, legal);
+        }
+    }
+
+    pub(in crate::engine) fn reserve_harmonize_tap(
+        &self,
+        wizard: &super::super::cast_wizard::CastWizard,
+        legal: &mut LegalActions,
+    ) {
+        let Some((reservation, _)) = wizard.harmonize_tap else {
+            return;
+        };
+        let creature = reservation.object;
+        legal.mana_abilities.retain(|&source| source != creature);
+        let can_use = |source, index| {
+            if source != creature {
+                return true;
+            }
+            match self.activation_definition(source, index) {
+                Some(
+                    AbilityDef::Activated { cost, .. }
+                    | AbilityDef::ActivatedConditional { cost, .. }
+                    | AbilityDef::ModalActivated { cost, .. },
+                ) => !cost.parts.iter().any(|part| {
+                    matches!(
+                        part,
+                        CostPart::TapSelf
+                            | CostPart::SacrificeSelf
+                            | CostPart::ExileSelf
+                            | CostPart::ReturnSelfToHand
+                    )
+                }),
+                _ => true,
+            }
+        };
+        legal
+            .abilities
+            .retain(|&(source, index)| can_use(source, index));
+        legal
+            .unpaid_abilities
+            .retain(|&(source, index, _)| can_use(source, index));
     }
 
     /// The narrowing itself, with no window to ask about.

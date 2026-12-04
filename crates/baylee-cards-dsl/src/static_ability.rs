@@ -1988,7 +1988,7 @@ pub enum Modifier {
     /// Freerunning (`CR 702.173a`) with alternative cost (`ManaCost`), granted
     /// on the stack. Appended to preserve replay identities.
     GrantFreerunning(baylee_core::mana::ManaCost),
-    /// Harmonize (`CR 702.183a` / Tarkir) with harmonize cost equal to the
+    /// Harmonize (`CR 702.180a`) with harmonize cost equal to the
     /// spell's mana cost (*Songcrafter Mage*). Appended to preserve replay
     /// identities.
     GrantsHarmonizeManaCost,
@@ -2513,6 +2513,8 @@ pub enum Modifier {
     /// block unless a creature with strictly greater power also blocks (*Okk*).
     /// Appended to preserve replay identities.
     CantBlockUnlessGreaterPowerBlocks,
+    /// A printed Harmonize cost; the card's static ability functions in its graveyard (CR 702.180).
+    HarmonizeCost(baylee_core::mana::ManaCost),
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
@@ -2968,6 +2970,7 @@ impl Modifier {
             | Self::GrantsScavengeManaCost
             | Self::GrantsDredge(_)
             | Self::GrantsHarmonizeManaCost
+            | Self::HarmonizeCost(_)
             | Self::GrantAffinity(_)
             | Self::GrantCascade(_)
             | Self::GrantCasualty(_)

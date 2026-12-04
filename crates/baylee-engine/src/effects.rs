@@ -183,6 +183,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::GrantsScavengeManaCost
         | Modifier::GrantsDredge(_)
         | Modifier::GrantsHarmonizeManaCost
+        | Modifier::HarmonizeCost(_)
         | Modifier::GrantAffinity(_)
         | Modifier::GrantCascade(_)
         | Modifier::GrantCasualty(_)
@@ -1022,6 +1023,7 @@ impl EffectTable {
                     | Modifier::MayCastWithAltCost { .. }
                     | Modifier::MayCastFromGraveyardUsingAlt(_)
                     | Modifier::GrantsHarmonizeManaCost
+                    | Modifier::HarmonizeCost(_)
                     | Modifier::MayCastFromGraveyardTargeted { .. }
                     | Modifier::GrantEvoke(_)
                     | Modifier::GrantsMayhemManaCost

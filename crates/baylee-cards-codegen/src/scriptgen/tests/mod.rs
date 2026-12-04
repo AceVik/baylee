@@ -22,6 +22,7 @@ mod filter_bindings;
 mod flip_omen_set_state_meld;
 mod goal_mem_slice_a;
 mod hand_and_draw;
+mod harmonize;
 mod imprison;
 mod kicker;
 mod names;

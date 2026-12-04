@@ -115,6 +115,7 @@ impl HeuristicAgent {
             Pending::ChooseTargets {
                 reason:
                     TargetPrompt::Convoke
+                    | TargetPrompt::Harmonize { .. }
                     | TargetPrompt::DistinctManaValues(_)
                     | TargetPrompt::Retarget { .. },
                 ..

@@ -121,6 +121,7 @@ pub fn mode_kind(kind: &CastModeKind) -> i16 {
         CastModeKind::Flashback
         | CastModeKind::JumpStart
         | CastModeKind::Retrace
+        | CastModeKind::Harmonize(_)
         | CastModeKind::Mayhem => 10,
         CastModeKind::Dash | CastModeKind::Blitz | CastModeKind::Warp | CastModeKind::Sneak => 11,
         CastModeKind::Escape => 12,

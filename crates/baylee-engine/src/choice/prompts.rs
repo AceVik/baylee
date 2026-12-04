@@ -175,6 +175,8 @@ pub enum CastModeKind {
     /// Sets `Rider::OptionalCostPaid` / `Condition::OptionalCostPaid` without
     /// kicking the spell.
     OptionalCost,
+    /// Cast from the graveyard for a Harmonize cost (CR 702.180).
+    Harmonize(Option<ObjectId>),
 }
 
 /// One way a resolved instant or sorcery can leave the stack in place of the
@@ -696,6 +698,11 @@ pub enum TargetPrompt {
     /// Choose what a permanent enters as a copy of (CR 614.12a):
     /// a choice, not a target (Vesuvan Doppelganger's "any creature").
     CopyOf,
+    /// Tap up to one untapped creature to reduce the generic Harmonize cost by its power.
+    Harmonize {
+        /// Generic mana in the announced price so far.
+        generic: u32,
+    },
 }
 
 impl TargetPrompt {

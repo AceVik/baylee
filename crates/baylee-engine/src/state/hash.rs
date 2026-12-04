@@ -3160,6 +3160,10 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
             Rider::RevealedFromOpeningHand => h.u8(241),
             Rider::Suspend => h.u8(6),
             Rider::Flashback => h.u8(7),
+            Rider::Harmonized => {
+                h.u8(255);
+                h.u16(613);
+            }
             Rider::Uncounterable => h.u8(8),
             Rider::PlayableFromExileFor(p) => {
                 h.u8(9);

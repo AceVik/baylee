@@ -144,11 +144,16 @@ impl GameState {
         }
     }
 
-    fn flashback_destination(&self, id: ObjectId, from: Zone, to: ZoneLocation) -> ZoneLocation {
+    fn stack_departure_destination(
+        &self,
+        id: ObjectId,
+        from: Zone,
+        to: ZoneLocation,
+    ) -> ZoneLocation {
         if from == Zone::Stack
             && to.zone() != Zone::Stack
             && let Some(obj) = self.object(id)
-            && obj.riders.contains(&crate::object::Rider::Flashback)
+            && obj.exiles_on_stack_departure()
         {
             ZoneLocation::Exile(obj.owner)
         } else {
@@ -615,11 +620,11 @@ impl GameState {
         } else {
             to
         };
+        let to = self.stack_departure_destination(id, from_zone, to);
         // CR 903.9b, applied here because here is the only place it can be
         // applied: the card must never reach the hand or the library it was
         // headed for. The answer was taken before the effect ran; all that
         // is left is to spend it.
-        let to = self.flashback_destination(id, from_zone, to);
         let to = crate::replacement::departure::destination(self, id, to);
         let requested = to;
         let to = self.take_commander_redirect(id, to);
@@ -1006,6 +1011,7 @@ impl GameState {
                             | crate::object::Rider::EncoreAbility
                             | crate::object::Rider::CastOriginZone(_)
                             | crate::object::Rider::MayhemPaid
+                            | crate::object::Rider::Harmonized
                             | crate::object::Rider::UnearthAbility
                             | crate::object::Rider::EvokedGrant
                             | crate::object::Rider::GrantDeathExileAndGainLife(_)

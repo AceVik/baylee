@@ -5230,6 +5230,33 @@ pub(crate) fn convoke_taps(
     options
 }
 
+pub(crate) fn harmonize_tap(
+    view: &PlayerView,
+    context: &DecisionContext<'_>,
+    options: &[ObjectId],
+    generic: u32,
+) -> Option<ObjectId> {
+    let pool = &view.seat(resource_player(view))?.mana_pool;
+    let cost = context.cost.map(|cost| cost.with_x(context.x));
+    if generic == 0 || cost.is_some_and(|cost| manaplan::plan_frozen(&cost, pool, &[]).is_some()) {
+        return None;
+    }
+    options
+        .iter()
+        .filter_map(|&id| {
+            let object = view.object(id)?;
+            let power = u32::try_from(object.power?).ok()?.min(generic);
+            (power > 0).then_some((id, object.summoning_sick, power))
+        })
+        .max_by_key(|&(_, sick, power)| {
+            let pays = cost.is_some_and(|cost| {
+                manaplan::plan_frozen(&cost.with_less_generic(power), pool, &[]).is_some()
+            });
+            (pays, if pays { u32::MAX - power } else { power }, sick)
+        })
+        .map(|(id, _, _)| id)
+}
+
 /// The fewest of `taps`, in order, that leave the floating pool able to pay
 /// the rest: each pays a coloured symbol of its colour where it can when the
 /// spell has convoke (a creature, CR 702.51a), and generic mana otherwise.

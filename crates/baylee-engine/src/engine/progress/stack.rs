@@ -614,11 +614,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return;
         }
         let owner = obj.owner;
-        let flashback = obj.riders.contains(&crate::object::Rider::Flashback);
+        let exile_on_departure = obj.exiles_on_stack_departure();
         if let Some(obj) = self.state.object_mut(top) {
             obj.kind = ObjectKind::Card;
         }
-        let destination = if flashback {
+        let destination = if exile_on_departure {
             ZoneLocation::Exile(owner)
         } else {
             ZoneLocation::Graveyard(owner)
@@ -1821,9 +1821,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return endings;
         };
         let characteristics = obj.characteristics();
-        if characteristics.types.is_permanent()
-            || obj.riders.contains(&crate::object::Rider::Flashback)
-        {
+        if characteristics.types.is_permanent() || obj.exiles_on_stack_departure() {
             return endings;
         }
         if obj.riders.contains(&crate::object::Rider::Buyback) {
@@ -2018,11 +2016,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // Flashback exiles instead of putting the card anywhere else when it
         // leaves the stack (CR 702.34a), and another chosen SpellEnding (such
         // as Rebound, Buyback, or Rest in Peace) takes precedence over Omen.
-        let has_flashback = self
+        let exile_on_departure = self
             .state
             .object(spell)
-            .is_some_and(|o| o.riders.contains(&crate::object::Rider::Flashback));
-        if (has_flashback || !matches!(ending, None | Some(SpellEnding::Omen)))
+            .is_some_and(crate::object::GameObject::exiles_on_stack_departure);
+        if (exile_on_departure || !matches!(ending, None | Some(SpellEnding::Omen)))
             && let Some(def) = self.omen_def(spell)
         {
             self.state.switch_face(spell, def, 0);
@@ -2205,11 +2203,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // instead of "anywhere else" it would go, which is why a flashed
             // back spell whose buyback was paid is exiled all the same, and
             // why nobody is asked (`Self::spell_endings`).
-            let flashback = self
-                .state
-                .object(spell)
-                .is_some_and(|o| o.riders.contains(&crate::object::Rider::Flashback));
-            if flashback {
+            if exile_on_departure {
                 if let Some(obj) = self.state.object_mut(spell) {
                     obj.kind = ObjectKind::Card;
                 }

@@ -24,7 +24,6 @@ use std::sync::Arc;
 #[allow(clippy::struct_excessive_bools)]
 pub struct AltCastGrantRoute {
     pub effect_id: EffectId,
-    pub source: Option<ObjectId>,
     pub grant_zone_permission: bool,
     pub once_per_turn: bool,
     pub is_alt_cost: bool,
@@ -320,20 +319,22 @@ fn harmonize_cost_matches_face(
     def: &'static CardDef,
     face: usize,
 ) -> Option<ManaCost> {
-    let Modifier::GrantsHarmonizeManaCost = effect.modifier else {
-        return None;
+    let cost = match effect.modifier {
+        Modifier::HarmonizeCost(cost) if usize::from(obj.face_index) == face => cost,
+        Modifier::GrantsHarmonizeManaCost
+            if def.faces[face]
+                .types
+                .intersects(TypeSet::INSTANT.union(TypeSet::SORCERY))
+                && super::has_a_printed_cost(&def.faces[face].mana_cost) =>
+        {
+            def.faces[face].mana_cost
+        }
+        _ => return None,
     };
-    if obj.zone != Zone::Graveyard
-        || obj.zone_owner != Some(player)
-        || !def.faces[face]
-            .types
-            .intersects(TypeSet::INSTANT.union(TypeSet::SORCERY))
-        || !crate::effects::applies_to(state, effect, obj)
-        || !super::has_a_printed_cost(&def.faces[face].mana_cost)
-    {
-        return None;
-    }
-    Some(def.faces[face].mana_cost)
+    (obj.zone == Zone::Graveyard
+        && obj.zone_owner == Some(player)
+        && crate::effects::applies_to(state, effect, obj))
+    .then_some(cost)
 }
 
 fn targeted_gy_grant_matches_face(
@@ -353,20 +354,27 @@ fn targeted_gy_grant_matches_face(
         && crate::effects::applies_to(state, effect, obj)
 }
 
-/// Maximum projected power among untapped creatures `player` controls for
-/// Harmonize (`CR 702.183a`).
+/// Generic reduction contributed by an untapped creature the caster controls.
+pub(crate) fn harmonize_tap_power(
+    state: &GameState,
+    player: PlayerId,
+    id: ObjectId,
+) -> Option<u32> {
+    let object = state.object(id)?;
+    (object.zone == Zone::Battlefield
+        && object.controller == player
+        && !object.status.contains(crate::object::Status::TAPPED)
+        && !object.status.contains(crate::object::Status::PHASED_OUT)
+        && object.characteristics().types.contains(TypeSet::CREATURE))
+    .then(|| u32::try_from(object.characteristics().power.unwrap_or_default()).unwrap_or_default())
+}
+
+/// Maximum generic reduction the caster can announce for Harmonize (CR 702.180a).
 #[must_use]
 pub(crate) fn harmonize_max_power(state: &GameState, player: PlayerId) -> u32 {
     state
         .battlefield_seen()
-        .filter_map(|id| state.object(id))
-        .filter(|o| {
-            o.controller == player
-                && o.characteristics().types.contains(TypeSet::CREATURE)
-                && !o.status.contains(crate::object::Status::TAPPED)
-        })
-        .filter_map(|o| o.characteristics().power)
-        .map(|p| u32::try_from(p.max(0)).unwrap_or(u32::MAX))
+        .filter_map(|id| harmonize_tap_power(state, player, id))
         .max()
         .unwrap_or(0)
 }
@@ -598,7 +606,7 @@ pub(crate) fn alt_cast_zone_spell_open(
                 && player == effect.controller
                 && crate::effects::applies_to(state, effect, obj)
         }
-        Modifier::GrantsHarmonizeManaCost => {
+        Modifier::GrantsHarmonizeManaCost | Modifier::HarmonizeCost(_) => {
             obj.zone == Zone::Graveyard
                 && obj.zone_owner == Some(player)
                 && crate::effects::applies_to(state, effect, obj)
@@ -752,7 +760,7 @@ fn collect_effect_grant_options(
                 false,
             )
         }
-        Modifier::GrantsHarmonizeManaCost => {
+        Modifier::GrantsHarmonizeManaCost | Modifier::HarmonizeCost(_) => {
             if !(0..def.faces.len()).any(|face| {
                 harmonize_cost_matches_face(state, player, effect, obj, def, face).is_some()
             }) {
@@ -762,8 +770,11 @@ fn collect_effect_grant_options(
                 true,
                 false,
                 false,
-                AltCastPrice::Normal,
-                true,
+                match effect.modifier {
+                    Modifier::HarmonizeCost(cost) => AltCastPrice::Mana(cost),
+                    _ => AltCastPrice::Normal,
+                },
+                false,
                 false,
                 true,
                 false,
@@ -931,6 +942,7 @@ fn collect_effect_grant_options(
                 modes: choice.modes,
                 kicked: choice.kicked,
             },
+            None if harmonize => CastModeKind::Harmonize(effect.source),
             None => CastModeKind::Permission(effect.source),
         };
         out.push((
@@ -941,7 +953,6 @@ fn collect_effect_grant_options(
             },
             AltCastGrantRoute {
                 effect_id: effect.id,
-                source: effect.source,
                 grant_zone_permission,
                 once_per_turn,
                 is_alt_cost,

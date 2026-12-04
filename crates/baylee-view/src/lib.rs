@@ -351,7 +351,9 @@ pub use turn::{DayNight, Phase, Step};
 /// (such as firebending, CR 702.189a) is distinguished from turn-scoped mana.
 /// Version 115 adds [`PublicObject::does_not_untap`] (CR 502.3), which the
 /// frozen version-113 layout leaves out and reads as `false`.
-pub const VIEW_VERSION: u32 = 115;
+/// Version 119 adds Harmonize cast routes and the optional creature tap question
+/// (CR 702.180). The answers use the existing cast-mode and object choices.
+pub const VIEW_VERSION: u32 = 119;
 
 // ------------------------------------------------------------------- targets
 

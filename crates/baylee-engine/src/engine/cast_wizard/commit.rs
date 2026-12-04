@@ -18,6 +18,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // Total mana: option cost (with X) + kicker mana when taken.
         let mut total = wizard_total_cost(face, wizard);
         let player = wizard.player;
+        if wizard.harmonize_tap.is_some_and(|(creature, _)| {
+            self.state.source_identity(creature.object) != Some(creature)
+                || casting::harmonize_tap_power(&self.state, player, creature.object).is_none()
+        }) {
+            return Err(EngineError::IllegalAction(
+                "the Harmonize creature cannot be tapped",
+            ));
+        }
         // Validate every fixed life payment before touching the mana pool. A
         // cancelled cast that has looked at or moved its library cannot always
         // be rewound by the generic priority checkpoint alone.
@@ -91,7 +99,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let reduction = u32::try_from(wizard.delve_exiles.len() + wizard.convoke_taps.len())
             .unwrap_or(u32::MAX)
             .saturating_sub(colored)
-            .saturating_add(wizard.harmonize_reduction(&self.state))
+            .saturating_add(wizard.harmonize_reduction())
             .saturating_add(wizard.assist_paid);
         if reduction > 0 {
             total = reduce_generic(&total, reduction);
@@ -203,8 +211,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         for &creature in &wizard.convoke_taps {
             self.state.set_tapped(creature, true);
         }
-        if let Some(harmonized) = wizard.harmonize_tap {
-            self.state.set_tapped(harmonized, true);
+        if let Some((harmonized, _)) = wizard.harmonize_tap
+            && self.state.set_tapped(harmonized.object, true)
+        {
+            self.state
+                .record_tap_event(harmonized.object, true, Cause::Cost);
         }
         // One ordered answer stream feeds both the selected alternative cost
         // and any mandatory additional costs. No object can pay two parts.
@@ -1111,6 +1122,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .is_some_and(|r| r.exile_as_flashback)
                 {
                     obj.riders.push(crate::object::Rider::Flashback);
+                }
+                if wizard.is_harmonize() {
+                    obj.riders.push(crate::object::Rider::Harmonized);
                 }
                 obj.cast_history.set_from_hand(false);
             }

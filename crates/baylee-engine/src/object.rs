@@ -1419,6 +1419,8 @@ pub enum Rider {
     /// Permanent has the solved designation until it leaves the battlefield
     /// (`CR 720.3b`; noncopiable).
     Solved,
+    /// Harmonize was paid; exile this card on any departure from the stack (CR 702.180a).
+    Harmonized,
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1521,6 +1523,7 @@ impl Rider {
             | Self::ChosenMode(_)
             | Self::PlayerChosenMode(_, _)
             | Self::Flashback
+            | Self::Harmonized
             | Self::ExileInsteadOfGraveyard
             | Self::Buyback
             | Self::Uncounterable
@@ -2086,6 +2089,11 @@ pub struct GameObject {
 }
 
 impl GameObject {
+    /// Whether this spell's cast cost redirects every departure to exile.
+    pub(crate) fn exiles_on_stack_departure(&self) -> bool {
+        self.riders.contains(&Rider::Flashback) || self.riders.contains(&Rider::Harmonized)
+    }
+
     /// A permanent with no explicit class level is treated as level one (CR 717.2d).
     #[must_use]
     pub fn class_level(&self) -> u8 {

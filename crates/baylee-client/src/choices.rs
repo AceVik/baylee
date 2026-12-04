@@ -1280,6 +1280,7 @@ fn cast_label(
             || Phrase::CastPermissionUnlimited.text(lang).to_string(),
             |name| format!("{}: {name}", Phrase::CastPermission.text(lang)),
         ),
+        K::Harmonize(_) => Phrase::CastHarmonize.text(lang).to_string(),
         K::Counter(kind) => baylee_client_core::interaction::counter_label(kind, lang),
         K::Colors(colors) => colors_label(colors, lang),
         K::Dungeon(dungeon) => dungeon.name().to_string(),

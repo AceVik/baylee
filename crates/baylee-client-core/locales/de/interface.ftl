@@ -1318,6 +1318,7 @@ NounAttackersToBandWith =
        *[other] Angreifer, die mit { $leader } ein Bündnis bilden
     }
 TapToHelpPay = Tappe Permanents, um mitzubezahlen – jedes bezahlt ein Mana
+TapToHarmonize = Du darfst eine Kreatur tappen und die generischen Kosten um ihre Stärke senken
 DelveToHelpPay = Schicke Karten aus deinem Friedhof ins Exil, um mitzubezahlen – jede bezahlt ein Mana
 CrewWithPower = Bemannen { $power }: Tappe beliebig viele deiner anderen ungetappten Kreaturen mit einer Gesamtstärke von { $power } oder mehr
 SaddleWithPower = Aufsatteln { $power }: Tappe beliebig viele deiner anderen ungetappten Kreaturen mit einer Gesamtstärke von { $power } oder mehr
@@ -1450,6 +1451,7 @@ CastEscape = Befreiung
 CastLibraryTopLife = Oberste Bibliothekskarte: Zahle { $life } Leben anstelle der Manakosten
 CastPermission = Diese Erlaubnis zum Wirken nutzen
 CastPermissionUnlimited = Eine unbeschränkte Erlaubnis zum Wirken nutzen
+CastHarmonize = Harmonisieren
 HintClickHand = Klicke eine Karte auf deiner Hand an
 HintClickBoard = Klicke an, was du wählst
 HintTypeToFilter = Tippe, um die Liste einzugrenzen

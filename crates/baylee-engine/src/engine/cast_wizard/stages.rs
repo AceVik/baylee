@@ -483,9 +483,40 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     return WizardStep::Yield(Ok(()));
                 }
                 let mut wizard = wizard;
-                wizard.stage = WizardStage::Kicker;
+                wizard.stage = WizardStage::Harmonize;
                 self.cast_wizard = Some(wizard);
                 WizardStep::Continue
+            }
+            WizardStage::Harmonize => {
+                let options: Vec<_> = if wizard.is_harmonize() {
+                    self.state
+                        .battlefield_seen()
+                        .filter(|&id| {
+                            casting::harmonize_tap_power(&self.state, wizard.player, id).is_some()
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                if options.is_empty() {
+                    let mut wizard = wizard;
+                    wizard.stage = WizardStage::Kicker;
+                    self.cast_wizard = Some(wizard);
+                    return WizardStep::Continue;
+                }
+                self.pending = Pending::ChooseTargets {
+                    player: wizard.player,
+                    options,
+                    player_options: Vec::new(),
+                    min: 0,
+                    max: 1,
+                    reason: TargetPrompt::Harmonize {
+                        generic: wizard_total_cost(self.wizard_face(&wizard), &wizard)
+                            .generic_total(),
+                    },
+                };
+                self.awaiting_answer = true;
+                WizardStep::Yield(Ok(()))
             }
             WizardStage::DivideDamage => WizardStep::Yield(self.advance_damage_division(wizard)),
             WizardStage::Targets => {
@@ -1431,8 +1462,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // The bound is on `max` alone. *Which* cards go is the
                 // player's, so the whole graveyard stays in `options` — a
                 // truncated list would pick their six for them.
-                let generic = usize::try_from(wizard_total_cost(face, &wizard).generic_total())
-                    .unwrap_or(usize::MAX);
+                let generic = usize::try_from(
+                    wizard_total_cost(face, &wizard)
+                        .with_less_generic(wizard.harmonize_reduction())
+                        .generic_total(),
+                )
+                .unwrap_or(usize::MAX);
                 let room = graveyard.len().min(generic);
                 if !crate::casting::has_delve(
                     &self.state,
@@ -1475,7 +1510,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 let generic =
                     |cost: &ManaCost| usize::try_from(cost.generic_total()).unwrap_or(usize::MAX);
                 let mandatory_wb = super::wizard_mandatory_waterbend_generic(face, &wizard);
-                let (sources, room) = if (face.waterbend
+                let reserved = wizard.harmonize_tap.map(|(creature, _)| creature.object);
+                let (mut sources, room) = if (face.waterbend
                     && (wizard.kicked || wizard.optional_cost_paid))
                     || mandatory_wb > 0
                 {
@@ -1493,9 +1529,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         waterbend = waterbend.combine(&opt.mana);
                     }
                     waterbend = waterbend.with_more_generic(mandatory_wb);
-                    let left = wizard_total_cost(face, &wizard).with_less_generic(
-                        u32::try_from(wizard.delve_exiles.len()).unwrap_or(u32::MAX),
-                    );
+                    let left = self.wizard_paid(&wizard);
                     (
                         crate::casting::waterbend_sources(&self.state, wizard.player),
                         generic(&waterbend).min(generic(&left)),
@@ -1519,15 +1553,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     if convoke || improvise {
                         // Convoke's creatures and improvise's artifacts
                         // (CR 702.126a), each permanent once.
-                        let sources = crate::casting::tap_to_pay_sources_for(
+                        let mut sources = crate::casting::tap_to_pay_sources_for(
                             &self.state,
                             convoke,
                             improvise,
                             wizard.player,
                         );
-                        let left = wizard_total_cost(face, &wizard).with_less_generic(
-                            u32::try_from(wizard.delve_exiles.len()).unwrap_or(u32::MAX),
-                        );
+                        sources.retain(|&id| reserved != Some(id));
+                        let left = self.wizard_paid(&wizard);
                         let (rest, colored) = left.convoked_colored(
                             &crate::casting::tap_colors_for(&self.state, convoke, &sources),
                         );
@@ -1539,9 +1572,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         (Vec::new(), 0)
                     }
                 };
+                sources.retain(|&id| reserved != Some(id));
                 if sources.is_empty() || room == 0 {
                     let mut wizard = wizard;
-                    wizard.stage = WizardStage::Harmonize;
+                    wizard.stage = WizardStage::Sacrifice;
                     self.cast_wizard = Some(wizard);
                     return WizardStep::Continue;
                 }
@@ -1557,46 +1591,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     player_options: Vec::new(),
                     min: 0,
                     max,
-                    reason: TargetPrompt::Convoke,
-                };
-                self.awaiting_answer = true;
-                WizardStep::Yield(Ok(()))
-            }
-            WizardStage::Harmonize => {
-                let face = self.wizard_face(&wizard);
-                let paid_so_far =
-                    wizard_paid_total(face, &wizard, &self.convoke_tap_colors(&wizard));
-                let generic_left =
-                    usize::try_from(paid_so_far.generic_total()).unwrap_or(usize::MAX);
-                let options: Vec<ObjectId> = if wizard.is_harmonize() && generic_left > 0 {
-                    self.state
-                        .battlefield_seen()
-                        .filter(|id| {
-                            self.state.object(*id).is_some_and(|o| {
-                                o.controller == wizard.player
-                                    && o.characteristics()
-                                        .types
-                                        .contains(baylee_core::types::TypeSet::CREATURE)
-                                    && !o.status.contains(crate::object::Status::TAPPED)
-                                    && o.characteristics().power.unwrap_or(0) > 0
-                            })
-                        })
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                if options.is_empty() {
-                    let mut wizard = wizard;
-                    wizard.stage = WizardStage::Sacrifice;
-                    self.cast_wizard = Some(wizard);
-                    return WizardStep::Continue;
-                }
-                self.pending = Pending::ChooseTargets {
-                    player: wizard.player,
-                    options,
-                    player_options: Vec::new(),
-                    min: 0,
-                    max: 1,
                     reason: TargetPrompt::Convoke,
                 };
                 self.awaiting_answer = true;
@@ -1630,11 +1624,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     wizard.card,
                     part,
                 );
+                let reserved = wizard.harmonize_tap.map(|(creature, _)| creature.object);
                 options.retain(|id| {
                     *id != wizard.card
                         && Some(*id) != wizard.emerge_sacrifice
                         && Some(*id) != wizard.returned
                         && !wizard.cost_objects.contains(id)
+                        && (!matches!(
+                            part,
+                            CostPart::TapOther(_) | CostPart::TapN { .. } | CostPart::TapX(_)
+                        ) || reserved != Some(*id))
                 });
                 if matches!(part, CostPart::Forage) {
                     super::super::cost_wizard::prune_incomplete_forage_graveyard(

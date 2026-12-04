@@ -2276,6 +2276,7 @@ fn cast_mode_label(card: Option<baylee_view::CardIdentity>, option: &CastModeDes
             || "Use an unrestricted casting permission".to_string(),
             |source| format!("Use the casting permission from {source:?}"),
         ),
+        CastModeKind::Harmonize(_) => format!("Cast it with Harmonize for {cost}"),
         CastModeKind::Normal => format!("Cast it normally for {cost}"),
         CastModeKind::Kicked => format!("Cast it kicked for {cost}"),
         CastModeKind::OptionalCost => {

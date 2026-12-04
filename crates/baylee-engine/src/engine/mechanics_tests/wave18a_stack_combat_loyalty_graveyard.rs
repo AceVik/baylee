@@ -463,7 +463,7 @@ fn wave18a_graveyard_harmonize_energy_mavinda_and_havengul() {
             && legal
                 .cast_ways
                 .iter()
-                .any(|(id, w)| *id == spell_id && matches!(w.kind, CastModeKind::Permission(_))),
+                .any(|(id, w)| *id == spell_id && matches!(w.kind, CastModeKind::Harmonize(_))),
         "Harmonize cast route offered from graveyard: castable={:?} cast_ways={:?}",
         legal.castable,
         legal.cast_ways
@@ -1568,7 +1568,7 @@ fn wave18a_snapshot_hash_and_fingerprint_sensitivity() {
     engine.cast_wizard = Some(wiz.clone());
     let h_w0 = engine.snapshot_hash();
     let f_w0 = engine.fingerprint();
-    wiz.harmonize_tap = Some(hand_card);
+    wiz.harmonize_tap = Some((engine.state.source_identity(hand_card).unwrap(), 1));
     engine.cast_wizard = Some(wiz.clone());
     let h_harm = engine.snapshot_hash();
     let f_harm = engine.fingerprint();

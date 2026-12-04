@@ -558,6 +558,7 @@ fn targets_line(
 ) -> String {
     match reason {
         TargetPrompt::Convoke => Phrase::TapToHelpPay.text(lang).to_string(),
+        TargetPrompt::Harmonize { .. } => Phrase::TapToHarmonize.text(lang).to_string(),
         // Entering as a copy chooses; it does not target.
         TargetPrompt::CopyOf => choose_line(lang, Phrase::NounPermanentsToCopy, min, max),
         TargetPrompt::Targets => choose_line(lang, Phrase::NounTargets, min, max),

@@ -46,7 +46,7 @@ pub use alt_grants::alt_cast_land_open;
 pub(crate) use alt_grants::{
     AltCastGrantRoute, alt_cast_face_open, alt_cast_face_with_flash, alt_cast_grant_options,
     alt_cast_graveyard_land_zone_open, alt_cast_route_still_open, alt_cast_zone_spell_open,
-    consume_alt_cast_land_allowance, harmonize_max_power, has_alt_cast_grant,
+    consume_alt_cast_land_allowance, harmonize_max_power, harmonize_tap_power, has_alt_cast_grant,
     zone_play_grant_mana_spending,
 };
 pub(crate) use escape::{

@@ -1846,6 +1846,9 @@ impl Builder<'_, '_> {
                  artifact pays {{1}}; waterbend: an artifact or creature pays {{1}} of the \
                  waterbend cost only)."
             )),
+            TargetPrompt::Harmonize { generic } => self.line(format!(
+                "QUESTION: You may tap one creature you control. Its power reduces the generic Harmonize cost of {what}, currently {{{generic}}}."
+            )),
             TargetPrompt::DistinctManaValues(_) => self.line(format!("QUESTION: Choose targets with different mana values for {what}.")),
             TargetPrompt::Targets => {
                 let mut line = format!("QUESTION: Choose targets for {what}");

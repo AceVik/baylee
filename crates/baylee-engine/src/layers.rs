@@ -1450,6 +1450,7 @@ fn apply(
         | Modifier::GrantsScavengeManaCost
         | Modifier::GrantsDredge(_)
         | Modifier::GrantsHarmonizeManaCost
+        | Modifier::HarmonizeCost(_)
         | Modifier::GrantAffinity(_)
         | Modifier::GrantCascade(_)
         | Modifier::GrantCasualty(_)

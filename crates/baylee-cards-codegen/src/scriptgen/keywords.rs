@@ -177,6 +177,19 @@ impl Tx<'_> {
         if let Some(rest) = line.strip_prefix("Amplify:") {
             return self.amplify(rest);
         }
+        if let Some(rest) = line.strip_prefix("Harmonize:") {
+            if rest.contains(':') {
+                return self.deny(format!("a `Harmonize` with extra fields `{rest}`"));
+            }
+            let (mana, parts) = self.cost_pieces(rest)?;
+            if mana.is_empty() || !parts.is_empty() {
+                return self.deny(format!("a `Harmonize` cost `{rest}` the cast cannot pay"));
+            }
+            self.body.abilities.push(format!(
+                "static_ability!(Filter::This, Modifier::HarmonizeCost(mana!(\"{mana}\")), zone = ZoneRef::Graveyard)"
+            ));
+            return Some(());
+        }
         if let Some(rest) = line.strip_prefix("Flashback:") {
             return self.flashback(rest);
         }

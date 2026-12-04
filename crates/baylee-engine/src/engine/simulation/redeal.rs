@@ -666,6 +666,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::RevealedFromOpeningHand
         | Rider::Suspend
         | Rider::Flashback
+        | Rider::Harmonized
         | Rider::ExileInsteadOfGraveyard
         | Rider::Buyback
         | Rider::Uncounterable

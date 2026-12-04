@@ -2359,6 +2359,14 @@ madness, disturb decompose into: `CastPermission` (zone/cost/timing
 override) + `PendingCast` (with expiry) + `DelayedTrigger` + `ExileRider`.
 Keywords exist on stack objects (rebound can be granted).
 
+**Harmonize (CR 702.180)** uses a graveyard static for each printed cost and
+the same cast routes as grants priced at the face's mana cost. The caster
+may commit a single untapped creature before choosing targets. Its projected
+power reduces generic mana, down to zero, and the same incarnation must be
+available to tap when paying. A zero reduction still permits the tap. The
+stack-departure replacement follows the chosen cast route through resolution,
+countering and moves to other zones.
+
 **Externally imposed non-mana costs belong to the announced price.** Spell
 legality and the cast wizard call `casting::additional_spell_costs` against the
 same `projected_spell` used by mana pricing, then append the owned parts after

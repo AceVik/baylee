@@ -10,7 +10,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             || wizard.permission == Some(casting::GraveyardPermission::Flashback)
             || matches!(
                 wizard.announced,
-                Some(CastModeKind::LibraryTopLife { .. } | CastModeKind::Permission(_))
+                Some(
+                    CastModeKind::LibraryTopLife { .. }
+                        | CastModeKind::Permission(_)
+                        | CastModeKind::Harmonize(_)
+                )
             )
         {
             return None;

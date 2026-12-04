@@ -70,6 +70,40 @@ pub(crate) fn obj(id: u32, controller: u8) -> PublicObject {
     }
 }
 
+#[test]
+fn harmonize_choices_round_trip_their_prices_and_single_creature_offer() {
+    use baylee_core::mana::ManaCost;
+    use baylee_engine::choice::{CastModeDesc, CastModeKind, Pending, TargetPrompt};
+
+    let caster = PlayerId::new(0);
+    let spell = ObjectId::new(7, 0);
+    let creature = ObjectId::new(8, 0);
+    let route = Pending::ChooseCastMode {
+        player: caster,
+        object: spell,
+        options: vec![CastModeDesc {
+            index: 0,
+            kind: CastModeKind::Harmonize(Some(spell)),
+            cost: ManaCost::parse("{5}{R}{R}"),
+        }],
+    };
+    let tap = Pending::ChooseTargets {
+        player: caster,
+        options: vec![creature],
+        player_options: vec![],
+        min: 0,
+        max: 1,
+        reason: TargetPrompt::Harmonize { generic: 5 },
+    };
+    for choice in [route, tap] {
+        let bytes = baylee_core::wire::encode(&choice);
+        assert_eq!(
+            baylee_core::wire::decode::<Pending>(&bytes).unwrap(),
+            choice
+        );
+    }
+}
+
 pub(crate) fn view(seats: u8) -> PlayerView {
     PlayerView {
         divided: Vec::new(),

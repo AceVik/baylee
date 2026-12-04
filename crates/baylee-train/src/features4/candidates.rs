@@ -1340,6 +1340,7 @@ fn encode_cast_mode_kind_into(kind: &CastModeKind, cost: &ManaCost, index: u8, f
         CastModeKind::Flashback
         | CastModeKind::JumpStart
         | CastModeKind::Retrace
+        | CastModeKind::Harmonize(_)
         | CastModeKind::Mayhem => 36,
         CastModeKind::BeamMeUp => 37,
         CastModeKind::Dash | CastModeKind::Blitz | CastModeKind::Warp | CastModeKind::Sneak => 38,

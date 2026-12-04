@@ -492,7 +492,8 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // firebending, CR 702.189a) is distinguished from turn-scoped mana.
     // 115: `PublicObject::does_not_untap` (CR 502.3), left out of and read as
     // `false` on the frozen version-113 layout; protocol 70 unchanged.
-    const RECORDED: (u32, u64) = (115, 17_794_122_087_108_195_078);
+    // 119: `CastModeKind::Harmonize` and `TargetPrompt::Harmonize` are imported.
+    const RECORDED: (u32, u64) = (119, 17_794_122_087_108_195_078);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

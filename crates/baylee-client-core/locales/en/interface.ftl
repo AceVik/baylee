@@ -3700,6 +3700,7 @@ NounAttackersToBandWith =
 # permanents it may tap are the lit ones, and naming a type here was
 # wrong for one of the two.
 TapToHelpPay = Tap permanents to help pay — each pays for one
+TapToHarmonize = You may tap a creature to reduce the generic cost by its power
 
 # Delve: exile cards from your graveyard to help pay
 DelveToHelpPay = Exile cards from your graveyard to help pay — each pays for one
@@ -4221,6 +4222,7 @@ CastPermission = Use this casting permission
 
 # A casting permission without a limited allowance.
 CastPermissionUnlimited = Use an unrestricted casting permission
+CastHarmonize = Harmonize
 
 # Click a card in your hand
 HintClickHand = Click a card in your hand

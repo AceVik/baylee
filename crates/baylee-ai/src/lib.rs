@@ -743,6 +743,16 @@ impl HeuristicAgent {
                 players: vec![],
             },
             Pending::ChooseTargets {
+                options,
+                reason: baylee_engine::choice::TargetPrompt::Harmonize { generic },
+                ..
+            } => PlayerAction::ChooseTargets {
+                objects: policy::harmonize_tap(view, context, &options, generic)
+                    .into_iter()
+                    .collect(),
+                players: vec![],
+            },
+            Pending::ChooseTargets {
                 mut options,
                 reason: baylee_engine::choice::TargetPrompt::DistinctManaValues(values),
                 max,

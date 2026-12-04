@@ -112,7 +112,7 @@ pub(crate) enum WizardStage {
     /// The tap question of convoke (creatures) or of a paid waterbend
     /// (artifacts and creatures), {1} each.
     Convoke,
-    /// Optional single creature tap for harmonize (`CR 702.183a`).
+    /// Optional single creature tap for Harmonize (CR 702.180).
     Harmonize,
     /// The additional cost's "sacrifice a creature" (CR 601.2h): which
     /// permanent pays each `Sacrifice` part of
@@ -292,8 +292,8 @@ pub struct CastWizard {
     pub escape_exiles: SmallVec<[ObjectId; 8]>,
     /// Permanents chosen to tap for convoke or a waterbend ({1} each).
     pub convoke_taps: SmallVec<[ObjectId; 8]>,
-    /// Creature tapped to reduce generic cost for Harmonize (`CR 702.183a`).
-    pub harmonize_tap: Option<ObjectId>,
+    /// Creature chosen to tap for Harmonize (CR 702.180b).
+    pub harmonize_tap: Option<(baylee_core::ids::DamageSourceRef, u32)>,
     /// Objects chosen for asking cost parts, one answer per object in cost
     /// order. A `TapN` part consumes N distinct answers.
     pub cost_objects: SmallVec<[ObjectId; 4]>,
@@ -571,7 +571,7 @@ impl CastWizard {
                 state.selected = Some(route);
             }
             if route.life.is_none() {
-                self.announced = Some(CastModeKind::Permission(route.source));
+                self.announced = Some(option);
                 self.override_mana_cost = route.base_mana;
                 self.kicked = route.kicked;
                 if route.prototype {
@@ -1597,8 +1597,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             ),
             (
                 wizard.is_harmonize(),
-                usize::try_from(casting::harmonize_max_power(&self.state, player))
-                    .unwrap_or(usize::MAX),
+                usize::try_from(wizard.harmonize_reduction()).unwrap_or(usize::MAX),
             ),
         ]
         .iter()
@@ -1915,6 +1914,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             let mut legal = self.compute_legal(wizard.player);
             self.narrow_to_mana(&mut legal);
+            self.reserve_harmonize_tap(&wizard, &mut legal);
             if legal.has_mana_source() {
                 let mut wizard = wizard;
                 if wizard.started.is_some() {
@@ -2152,7 +2152,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             wizard,
             &self.convoke_tap_colors(wizard),
         )
-        .with_less_generic(wizard.harmonize_reduction(&self.state))
+        .with_less_generic(wizard.harmonize_reduction())
     }
 
     pub(super) fn wizard_face(&self, wizard: &CastWizard) -> &'static baylee_cards_dsl::FaceDef {
@@ -2547,8 +2547,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             0
         };
         let harmonize = if probe.is_harmonize() {
-            usize::try_from(casting::harmonize_max_power(&self.state, probe.player))
-                .unwrap_or(usize::MAX)
+            usize::try_from(probe.harmonize_reduction()).unwrap_or(usize::MAX)
         } else {
             0
         };
@@ -2668,7 +2667,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             && !delve
             && !convoke
             && !improvise
-            && !wizard.is_harmonize()
             && !has_wb
             && face.extra_target_cost == 0
             && !has_strive
@@ -2882,7 +2880,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if restricted_colors.is_none() && face.extra_target_cost == 0 && !has_strive {
             return (total, None);
         }
-        let reduction = wizard.reduction.map_or(0, |reduction| reduction.total);
+        let reduction = wizard
+            .reduction
+            .map_or(0, |reduction| reduction.total)
+            .saturating_add(self.harmonize_x_reduction(wizard));
         let restricted = wizard
             .x
             .saturating_sub(reduction)
@@ -2936,7 +2937,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// The X menu and payment ask the same actual-mana constraint.
     fn restricted_x_affordable(&self, wizard: &CastWizard) -> bool {
         let face = self.wizard_face(wizard);
-        self.wizard_pool_can_pay(wizard, wizard_total_cost(face, wizard))
+        let cost =
+            wizard_total_cost(face, wizard).with_less_generic(self.harmonize_x_reduction(wizard));
+        self.wizard_pool_can_pay(wizard, cost)
+    }
+
+    fn harmonize_x_reduction(&self, wizard: &CastWizard) -> u32 {
+        if wizard.is_harmonize() && wizard.stage == WizardStage::XValue {
+            casting::harmonize_max_power(&self.state, wizard.player)
+        } else {
+            wizard.harmonize_reduction()
+        }
     }
 
     /// Both the announcement and a deferred payment use actual-mana rules.
@@ -3058,17 +3069,14 @@ pub(super) fn wizard_mandatory_waterbend_generic(
 }
 
 impl CastWizard {
-    /// Whether this cast is using a stack/graveyard `GrantsHarmonizeManaCost` route.
+    /// Whether this cast is using a printed or granted Harmonize route.
     pub(crate) fn is_harmonize(&self) -> bool {
         self.selected_alt_grant().is_some_and(|r| r.harmonize)
     }
 
     /// Generic mana reduction paid by the single creature tapped for Harmonize.
-    pub(crate) fn harmonize_reduction(&self, state: &crate::state::GameState) -> u32 {
-        self.harmonize_tap
-            .and_then(|id| state.object(id))
-            .and_then(|o| o.characteristics().power)
-            .map_or(0, |p| u32::try_from(p.max(0)).unwrap_or(0))
+    pub(crate) fn harmonize_reduction(&self) -> u32 {
+        self.harmonize_tap.map_or(0, |(_, power)| power)
     }
 
     /// Targets chosen beyond the first across all target clauses (`CR 207.2c` Strive).

@@ -263,6 +263,14 @@ there, so it reads as `false` (`patch/stream_tests.rs`). A gateway and a
 client on either side of this version do not read each other's frames, as
 for every view bump; the client's gateway list warns about it.
 
+## Harmonize (view 119)
+
+`CastModeKind::Harmonize` identifies the graveyard route and carries its
+source. `TargetPrompt::Harmonize` offers the caster up to one creature to
+tap during payment. Its power reduces generic mana. The tap remains an
+option when it yields no reduction. Cast-mode and object answers keep their
+existing encodings, so the protocol remains version 70.
+
 ## Class levels (protocol 65, view 108)
 
 `PublicObject.class_level` names a battlefield permanent's Class designation

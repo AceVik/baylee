@@ -802,7 +802,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             cast_wizard::WizardStage::OptionalCost
                         }
                     } else {
-                        cast_wizard::WizardStage::Kicker
+                        cast_wizard::WizardStage::Harmonize
                     };
                     // X is announced before targets are chosen (CR 601.2b,
                     // 601.2c), and a target filter that reads it
@@ -1319,10 +1319,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 if let Some(mut wizard) = self.cast_wizard.take() {
                     if wizard.stage == cast_wizard::WizardStage::Convoke {
                         wizard.convoke_taps = objects.into_iter().collect();
-                        wizard.stage = cast_wizard::WizardStage::Harmonize;
-                    } else if wizard.stage == cast_wizard::WizardStage::Harmonize {
-                        wizard.harmonize_tap = objects.first().copied();
                         wizard.stage = cast_wizard::WizardStage::Sacrifice;
+                    } else if wizard.stage == cast_wizard::WizardStage::Harmonize {
+                        // Announce the exact creature before the payment window can
+                        // change its power or produce a new incarnation (CR 601.2b, f–h).
+                        wizard.harmonize_tap = objects.first().and_then(|&id| {
+                            let creature = self.state.source_identity(id)?;
+                            let power =
+                                casting::harmonize_tap_power(&self.state, wizard.player, id)?;
+                            Some((creature, power))
+                        });
+                        wizard.stage = cast_wizard::WizardStage::Kicker;
                     } else if let Some(progress) = wizard.one_per_player.as_deref_mut() {
                         let seat = progress.current.take();
                         if let Some(&chosen) = objects.first() {

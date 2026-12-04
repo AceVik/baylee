@@ -956,6 +956,23 @@ pub(super) fn adjust_subset_logits(
                 }
             }
         }
+        Pending::ChooseTargets {
+            reason: baylee_engine::choice::TargetPrompt::Harmonize { generic },
+            ..
+        } => {
+            for (i, candidate) in cands.candidates[..n].iter().enumerate() {
+                if let Some(object) = candidate.object_id.and_then(|id| view.object(id)) {
+                    let reduction = u32::try_from(object.power.unwrap_or_default())
+                        .unwrap_or_default()
+                        .min(*generic);
+                    out[i] += if reduction == 0 {
+                        -1.0
+                    } else {
+                        (reduction.min(8) as f32) * 0.25
+                    };
+                }
+            }
+        }
         Pending::ChooseTargets { min, .. } => {
             let intent = classify_active_target_intent(view, actor, active_source);
             let fixed_dmg = active_source_fixed_damage(view, active_source);

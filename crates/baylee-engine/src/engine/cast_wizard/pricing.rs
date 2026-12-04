@@ -27,7 +27,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let selected = u32::try_from(wizard.delve_exiles.len() + wizard.convoke_taps.len())
             .unwrap_or(u32::MAX)
             .saturating_sub(colored)
-            .saturating_add(wizard.harmonize_reduction(&self.state));
+            .saturating_add(wizard.harmonize_reduction());
         frozen.allowance.reduced(selected)
     }
 
@@ -462,6 +462,7 @@ fn raw_option_cost(
             | CastModeKind::Colors(_)
             | CastModeKind::Counter(_)
             | CastModeKind::Permission(_)
+            | CastModeKind::Harmonize(_)
             | CastModeKind::EscapeGranted { .. }
             | CastModeKind::LibraryTopLife { .. }
             | CastModeKind::SpellEnding(_)
