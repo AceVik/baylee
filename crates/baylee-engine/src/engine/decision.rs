@@ -236,7 +236,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 printed: self
                     .state
                     .object(source)
-                    .and_then(|object| object.printed_face()),
+                    .and_then(crate::object::GameObject::printed_face),
                 ..DecisionContext::default()
             };
         }
