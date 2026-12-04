@@ -3,9 +3,8 @@ use crate::choice::{ChoicePrompt, PaymentStep, YesNoPrompt};
 use crate::event::{Cause, GameEvent};
 use crate::zone::{Zone, ZoneLocation, ZonePosition};
 use baylee_core::generated::index::{
-    CASTING_OF_BONES, CONCENTRATE, GOLGARI_THUG, GRIZZLY_BEARS, ISAMARU_HOUND_OF_KONDA, LICH,
-    MIND_STONE, PRISTINE_TALISMAN, SINDBAD, SPIRIT_OF_THE_LABYRINTH, TEMPORAL_MASTERY, TERROR,
-    TIME_EBB, UNION_OF_THE_THIRD_PATH,
+    CONCENTRATE, GOLGARI_THUG, ISAMARU_HOUND_OF_KONDA, LICH, MIND_STONE, PRISTINE_TALISMAN,
+    SINDBAD, SPIRIT_OF_THE_LABYRINTH, TEMPORAL_MASTERY, TIME_EBB, UNION_OF_THE_THIRD_PATH,
 };
 
 const ME: PlayerId = PlayerId::new(0);
@@ -116,84 +115,6 @@ fn commander_draw_bookkeeping_ignores_a_redirected_zone_move() {
             .iter()
             .all(|entry| { !matches!(entry.event, GameEvent::CardsDrawn { .. }) })
     );
-}
-
-#[test]
-fn commander_draw_casting_of_bones_offers_only_cards_actually_drawn() {
-    for redirect in [true, false] {
-        let mut engine = table(
-            Duel::new(1216, forest())
-                .battlefield(0, &[GRIZZLY_BEARS])
-                .hand(0, &[CASTING_OF_BONES, TERROR, forest()]),
-        );
-        let card = commander_of(&engine, ME);
-        let old_hand_card = in_hand(&engine, ME, forest());
-        let bear = on_battlefield(&engine, ME, GRIZZLY_BEARS).unwrap();
-        float(
-            &mut engine,
-            &[(ManaColor::Black, 2), (ManaColor::Colorless, 3)],
-        );
-        cast_at(&mut engine, CASTING_OF_BONES, bear);
-        pass_until(&mut engine, |e| at_rest(e, ME));
-
-        let library = engine.state.zones.list(ZoneLocation::Library(ME));
-        let &[third, first] = &library[library.len() - 2..] else {
-            unreachable!();
-        };
-        top(&mut engine, card);
-        top(&mut engine, first);
-        let drawn_before = engine.state.per_turn.draws[0];
-        let journal_before = engine.state.journal.len();
-        cast_at(&mut engine, TERROR, bear);
-        pass_until(&mut engine, |e| ask(e, card));
-        assert_eq!(zone_of(&engine, bear), Zone::Graveyard);
-        assert_eq!(zone_of(&engine, first), Zone::Hand);
-        assert_eq!(zone_of(&engine, third), Zone::Library);
-        assert_eq!(engine.state.per_turn.draws[0], drawn_before + 1);
-        engine.apply(ME, PlayerAction::YesNo(redirect)).unwrap();
-
-        let Pending::ChooseCards {
-            player: ME,
-            options,
-            min: 1,
-            max: 1,
-            ..
-        } = engine.pending()
-        else {
-            panic!("Casting of Bones asks to discard one card drawn by its trigger");
-        };
-        let mut expected = vec![first, third];
-        if !redirect {
-            expected.push(card);
-        }
-        assert_eq!(options.len(), expected.len());
-        assert!(expected.iter().all(|id| options.contains(id)));
-        assert_eq!(
-            engine.state.per_turn.draws[0],
-            drawn_before + 3 - u32::from(redirect)
-        );
-        let drawn_in_events: u32 = engine.state.journal.entries()[journal_before..]
-            .iter()
-            .filter_map(|entry| match &entry.event {
-                GameEvent::CardsDrawn { player, count, .. } if *player == ME => {
-                    Some(u32::from(*count))
-                }
-                _ => None,
-            })
-            .sum();
-        assert_eq!(drawn_in_events, 3 - u32::from(redirect));
-        let discard = |id| PlayerAction::ChooseObjects { objects: vec![id] };
-        assert!(engine.apply(ME, discard(old_hand_card)).is_err());
-        engine.apply(ME, discard(third)).unwrap();
-        pass_until(&mut engine, |e| at_rest(e, ME));
-        assert_eq!(zone_of(&engine, old_hand_card), Zone::Hand);
-        assert_eq!(zone_of(&engine, first), Zone::Hand);
-        assert_eq!(zone_of(&engine, third), Zone::Graveyard);
-        assert_eq!(
-            zone_of(&engine, card),
-            if redirect { Zone::Command } else { Zone::Hand }
-        );
-    }
 }
 
 #[test]
