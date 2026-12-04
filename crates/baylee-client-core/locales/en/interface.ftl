@@ -7503,6 +7503,11 @@ ShellStatsLine = { $online } online · { $waiting } waiting · { $playing } play
 # The gateway now refuses this client's protocol: an update is needed.
 ShellUpdateRequired = Update required — this gateway runs a newer version
 
+# The gateway refuses this client's games because it is the older side:
+# this client needs nothing, the gateway's update is coming. Never asks
+# the player to update (04.12.2026).
+ShellGatewayBehind = Your client is newer than this gateway — its games open here once the gateway is updated
+
 # Why a server refused (docs/protocol.md "Refusals"), in the client's words.
 # This client is too old. The updater needs no sign-in.
 RefusalUpdateRequired = Update required — this client is too old. It updates itself, and needs no sign-in for that.

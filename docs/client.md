@@ -4840,7 +4840,10 @@ gateway pill's menu is the way back to the gateways). `/me` and the stats
 are side questions off the lobby's one-request chain (`http::ask_aside`,
 dropped by the gateway epoch, a `401` ends the session), the stats every
 20 s on the hub, `/info` every five minutes so an upgrade under a running
-client turns into the "Update required" strip. Each answer is written only
+client turns into the "Update required" strip. Only the side behind is
+named (`gateway_info::Warning::behind`): a client newer than its gateway
+is told that its games open once the gateway is updated, never to update
+itself (04.12.2026). Each answer is written only
 when it changes, since a write is a rebuild.
 
 Below it, the seated strip ("Seated at … · 3 of 4 seated · 1 ready",
