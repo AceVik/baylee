@@ -1,4 +1,5 @@
-//! Two compile-time fallbacks and the Windows icon resource.
+//! Two compile-time fallbacks, the Windows icon resource, and the stack
+//! Windows on Arm's software rasteriser needs (`stack_for_warp`).
 //!
 //! On a phone there is no environment: an app started by `am start` or by a
 //! tap on an icon inherits nothing, so `BAYLEE_GATEWAY` and
@@ -31,6 +32,25 @@ fn main() {
     if target == "windows" {
         icon();
     }
+    let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
+    let env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
+    if target == "windows" && arch == "aarch64" && env == "msvc" {
+        stack_for_warp();
+    }
+}
+
+/// Windows on Arm without a GPU driver (a VM, 04.12.2026) draws through WARP,
+/// the "Microsoft Basic Render Driver", and WARP overflowed its threads'
+/// stacks in a whole game: threads it starts itself, which take the size the
+/// executable's header names because they name none, as no Rust thread does
+/// (std names 2 MiB). Measured on the owner's Windows 11 on Arm VM, the
+/// training's game scene: the header's 1 MiB ran over after about 23 s, 8 MiB
+/// after about 45 s, 64 MiB not in 16 minutes. So the renderer's executable
+/// names 64 MiB. It is reserved address space, committed a page at a time as
+/// a thread goes deeper. Only this target and only this binary: no other
+/// target was seen to run over, and the client's other programs draw nothing.
+fn stack_for_warp() {
+    println!("cargo::rustc-link-arg-bin=baylee-client=/STACK:67108864");
 }
 
 #[cfg(windows)]

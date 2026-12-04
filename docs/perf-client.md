@@ -110,7 +110,12 @@ Per device, in `ClientSettings`; the settings screen has them as rows of the
 existing widgets (`quality::controls`), and the screen's redesign binds to
 `Knob`, `turn` and `reading`. A device that never chose gets a preset from
 its GPU's name, quiet side first (M1 of any size → Medium; a later Max/Ultra
-or a discrete card → High; a software rasteriser → Low).
+or a discrete card → High; a software rasteriser → Low). A software
+rasteriser is also asked only for WebGPU's features and limits, the browser
+build's set, where bevy would ask for everything the adapter lists
+(`gpu::render_settings`: lavapipe lists one that wgpu cannot turn on, and the
+client stopped before its first frame). The adapter is looked up once before
+bevy does, and the log says how long that took.
 
 | Knob | Values | Measured cost |
 |---|---|---|
