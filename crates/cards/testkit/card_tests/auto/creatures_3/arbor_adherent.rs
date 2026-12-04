@@ -24,6 +24,7 @@ fn arbor_adherent_makes_one_color_from_the_greatest_toughness_of_other_own_creat
     lk::settle(&mut engine);
     assert_eq!(pt(&engine, bears), (2, 7));
     assert_eq!(pt(&engine, druid), (2, 9));
+    assert_eq!(pt(&engine, lk::obj(&engine, p1, WALL_OF_STONE)), (0, 8));
 
     activate(&mut engine, p0, adherent, 1);
     let Pending::ChooseColor { player, options } = engine.pending() else {
