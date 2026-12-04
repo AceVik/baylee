@@ -3856,3 +3856,10 @@ It uses greedy selection. An unsupported choice, observation failure, loop
 guard or rejected answer stops that deal before any replacement is played.
 The summary reports `net_strict_aborts` and names the seat and reason on each
 affected row. Aborted and capped rows have no utility and their records are incomplete.
+A `policy_cannot_answer` row keeps the counted `error` and adds its `cause`:
+the refused action and its fault, or the fallback's kind and detail, beside
+the `fallback` diagnostic. Taking back the seat's own cast (`CancelCast`)
+answers no question, so the question's own check refuses it; the engine
+takes it whenever the seat's view names the cast (`PlayerView::casting`,
+filled from `Engine::cancellable_cast`), and the strict seat checks it there
+(#542).

@@ -520,7 +520,10 @@ fn play_one_table(
                     None if logs.strict_raw => match n.answer_strict_raw(&view, &pending, teams) {
                         Ok(answer) => Ok(Some(answer)),
                         Err(error) => strict_stop!(pid, "policy_cannot_answer", json!({
-                            "error":error.to_string(), "fallback":n.fallback_diagnostic(),
+                            "error":error.to_string(),
+                            // What was refused and why, under the message runs count by.
+                            "cause":error.chain().nth(1).map(ToString::to_string),
+                            "fallback":n.fallback_diagnostic(),
                             "pending_kind":baylee_train::features4::PendingKind4::of(&pending),
                         })),
                     },

@@ -770,9 +770,7 @@ pub(super) fn decode_target(
             "raw decoded action differs from sampled target (decoder repair)"
         );
     }
-    if !(matches!(action, PlayerAction::CancelCast) && view.casting.is_some())
-        && let Some(fault) = pending.answer_fault(&action)
-    {
+    if let Some(fault) = super::strict::answer_fault_in_view(pending, view.casting, &action) {
         anyhow::bail!("decoded action failed answer_fault: {fault:?}");
     }
     Ok(action)
