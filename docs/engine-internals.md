@@ -1034,9 +1034,11 @@ incarnation and queues a normal, counterable triggered ability; a no leaves
 the card hidden and creates no trigger. The card stays public until that
 ability finishes or the card leaves the hand. The trigger separately offers
 the optional cast on resolution, using the miracle cost captured at the
-draw. A draw during an unfinished spell or ability announcement postpones
-the reveal until that announcement completes or is reversed (CR 121.8),
-while other waiting draw choices can still proceed.
+draw. During an unfinished spell or ability announcement the player makes
+that choice privately at the draw, but an accepted public reveal and its
+trigger wait until the announcement completes or is reversed (CR 121.8).
+The Miracle cast uses the nested-cast continuation: its trigger remains on
+the stack while the player chooses targets and pays.
 
 Accepting Miracle no longer requires floating mana. After X and targets,
 `cast_or_make_miracle_mana` opens a mana-only payment window when the pool

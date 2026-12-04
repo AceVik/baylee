@@ -565,13 +565,4 @@ pub enum DelayedAction {
         /// Exact exiled Aura incarnations.
         auras: Vec<baylee_core::ids::DamageSourceRef>,
     },
-    /// Continue the cast chosen during a miracle trigger's resolution.
-    CastWithMiracle {
-        /// Exact hand incarnation.
-        card: ObjectId,
-        /// Its zone-change version.
-        version: u32,
-        /// The cost captured when this triggered ability was created.
-        cost: Box<baylee_core::mana::ManaCost>,
-    },
 }

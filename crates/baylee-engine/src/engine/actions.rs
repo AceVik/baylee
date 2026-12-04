@@ -2743,6 +2743,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     self.continue_cast_wizard();
                     return Ok(());
                 }
+                if self.answer_miracle_cast(player, answer) {
+                    return Ok(());
+                }
                 let mut res = self.resolution.take().expect("resolution suspended");
                 match resolve::resume_yes_no(&mut self.state, &mut res, answer) {
                     resolve::Flow::Enter => {

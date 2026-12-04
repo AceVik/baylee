@@ -783,27 +783,33 @@ impl GameState {
         self.next_draw_offer_with_deferred_miracle(false)
     }
 
-    /// Settle ordinary draws while an announcement postpones a miracle
-    /// reveal (CR 121.8). The reveal itself stays queued.
+    /// Ask the private choice as the card is drawn. During an announcement,
+    /// an accepted reveal stays queued until the announcement ends (CR 121.8).
     pub(crate) fn next_draw_offer_with_deferred_miracle(
         &mut self,
         defer: bool,
     ) -> Option<(PlayerId, DrawReplacement)> {
         loop {
-            if !defer && let Some(&(player, reference, _)) = self.pending_miracle.front() {
-                if self.source_identity(reference.object) == Some(reference)
+            let next = self
+                .pending_miracle
+                .iter()
+                .position(|(_, _, _, accepted)| !accepted || !defer);
+            if let Some(index) = next {
+                let (player, reference, cost, accepted) = self.pending_miracle[index];
+                let valid = self.source_identity(reference.object) == Some(reference)
                     && self.object(reference.object).is_some_and(|object| {
                         object.zone == Zone::Hand && object.zone_owner == Some(player)
-                    })
-                {
+                    });
+                if valid && !accepted {
                     return Some((player, DrawReplacement::MiracleReveal(reference)));
                 }
-                self.pending_miracle.pop_front();
+                self.pending_miracle.remove(index);
+                if valid && accepted {
+                    self.reveal_miracle(player, reference, cost);
+                }
                 continue;
             }
-            let Some(&(front_player, n)) = self.draws_to_offer.front() else {
-                return None;
-            };
+            let &(front_player, n) = self.draws_to_offer.front()?;
             if n == 0 {
                 self.draws_to_offer.pop_front();
                 self.draw_front = FrontDraw::default();
@@ -1652,6 +1658,24 @@ impl GameState {
         self.take_front_draw();
     }
 
+    fn answer_miracle_reveal(&mut self, card: DamageSourceRef, yes: bool, defer: bool) {
+        let Some(index) = self
+            .pending_miracle
+            .iter()
+            .position(|(_, pending, _, accepted)| *pending == card && !accepted)
+        else {
+            return;
+        };
+        if yes && defer {
+            self.pending_miracle[index].3 = true;
+        } else if let Some((player, pending, cost, _)) = self.pending_miracle.remove(index)
+            && yes
+            && self.source_identity(pending.object) == Some(card)
+        {
+            self.reveal_miracle(player, card, cost);
+        }
+    }
+
     /// The yes-or-no answer about the front draw, asked of its player on
     /// behalf of an Island Sanctuary. Yes skips that one card's draw and
     /// makes the restriction. No leaves the draw to whatever else may
@@ -1664,13 +1688,7 @@ impl GameState {
         defer_miracle: bool,
     ) -> Option<(PlayerId, DrawReplacement)> {
         if let DrawReplacement::MiracleReveal(card) = replacement {
-            if let Some((player, pending, cost)) = self.pending_miracle.pop_front()
-                && pending == card
-                && skip
-                && self.source_identity(pending.object) == Some(card)
-            {
-                self.reveal_miracle(player, card, cost);
-            }
+            self.answer_miracle_reveal(card, skip, defer_miracle);
             return self.next_draw_offer_with_deferred_miracle(defer_miracle);
         }
         if let DrawReplacement::Commander(commander) = replacement {

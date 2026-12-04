@@ -1408,11 +1408,6 @@ pub(crate) fn delayed_references(action: &DelayedAction, out: &mut BTreeSet<Dama
             card: object,
             version,
         }
-        | DelayedAction::CastWithMiracle {
-            card: object,
-            version,
-            ..
-        }
         | DelayedAction::Transform {
             card: object,
             version,

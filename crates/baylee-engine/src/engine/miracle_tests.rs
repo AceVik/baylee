@@ -827,6 +827,97 @@ fn stifle_counters_the_miracle_trigger_and_ends_the_reveal() {
 }
 
 #[test]
+fn granted_miracle_stifle_can_target_its_own_resolving_trigger() {
+    let player = PlayerId::new(0);
+    let stifle = card_index("b3b00911-ece7-4484-bc36-f211ce72b6cc");
+    let lorehold = card_index("61a41cf1-60cc-45ba-aa98-493c14e87d9d");
+    let mut engine =
+        Engine::new(&preset(11, vec![stifle], vec![lorehold]), RegistryLookup).unwrap();
+    keep_mulligans(&mut engine);
+    let card = engine.state().zones.list(ZoneLocation::Hand(player))[0];
+    engine
+        .dev_state_mut(player)
+        .unwrap()
+        .move_object(
+            card,
+            ZoneLocation::Library(player),
+            ZonePosition::Top,
+            Cause::DevCommand,
+        )
+        .unwrap();
+    for _ in 0..400 {
+        match engine.pending().clone() {
+            Pending::YesNo {
+                player: drawer,
+                prompt: crate::choice::YesNoPrompt::RevealForMiracle { card: drawn },
+                ..
+            } => {
+                engine
+                    .apply(
+                        drawer,
+                        PlayerAction::YesNo(drawer == player && drawn == card),
+                    )
+                    .unwrap();
+            }
+            Pending::YesNo {
+                player: caster,
+                prompt: crate::choice::YesNoPrompt::Miracle { card: drawn },
+                ..
+            } if drawn == card => {
+                let trigger = engine
+                    .state()
+                    .zones
+                    .list(ZoneLocation::Stack)
+                    .last()
+                    .copied()
+                    .unwrap();
+                assert!(
+                    engine
+                        .state()
+                        .object(trigger)
+                        .unwrap()
+                        .riders
+                        .contains(&crate::object::Rider::MiracleTrigger)
+                );
+                engine.state.players[usize::from(player.get())]
+                    .mana_pool
+                    .add(baylee_core::mana::ManaColor::Colorless, 2);
+                engine.apply(caster, PlayerAction::YesNo(true)).unwrap();
+                let Pending::ChooseTargets { options, .. } = engine.pending() else {
+                    panic!(
+                        "Stifle needs a target while miracle resolves: {:?}",
+                        engine.pending()
+                    );
+                };
+                assert!(
+                    options.contains(&trigger),
+                    "the resolving trigger is still on the stack"
+                );
+                return;
+            }
+            Pending::YesNo { player, .. } => {
+                engine.apply(player, PlayerAction::YesNo(false)).unwrap();
+            }
+            Pending::Priority { player, .. } => {
+                engine.apply(player, PlayerAction::PassPriority).unwrap();
+            }
+            Pending::ChooseAttackers { player, .. } => {
+                engine
+                    .apply(player, PlayerAction::DeclareAttackers { attackers: vec![] })
+                    .unwrap();
+            }
+            Pending::ChooseBlockers { player, .. } => {
+                engine
+                    .apply(player, PlayerAction::DeclareBlockers { blockers: vec![] })
+                    .unwrap();
+            }
+            other => panic!("unexpected before Stifle miracle: {other:?}"),
+        }
+    }
+    panic!("granted Stifle was never offered");
+}
+
+#[test]
 fn miracle_uses_mana_made_after_accepting_and_survives_a_color_question() {
     let petal = card_index("32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5");
     let (mut engine, card) = draw_miracle(vec![island(), petal]);
