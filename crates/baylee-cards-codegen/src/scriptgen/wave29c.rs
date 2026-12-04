@@ -1413,11 +1413,9 @@ impl Tx<'_> {
         let body = self.svars.get(sub.as_deref()?.trim())?.clone();
         let (api, mut trigger) = Params::parse(&body)?;
         if api != "ImmediateTrigger"
-            || trigger.peek("TriggerDescription").is_some_and(|text| {
-                text.trim_start()
-                    .to_ascii_lowercase()
-                    .starts_with("whenever ")
-            })
+            || !trigger
+                .peek("TriggerDescription")
+                .is_some_and(|text| text.trim_start().to_ascii_lowercase().starts_with("when "))
         {
             return None;
         }

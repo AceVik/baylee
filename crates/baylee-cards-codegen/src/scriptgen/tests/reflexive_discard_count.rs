@@ -48,6 +48,10 @@ fn discarded_count_bounds_a_reflexive_target_group() {
             "TriggerDescription$ Whenever you do",
         ),
         script.replace(
+            " | TriggerDescription$ When you do, weaken up to that many target creatures.",
+            "",
+        ),
+        script.replace(
             "ValidCard$ Card.Self | Execute$ Choice",
             "ValidCard$ Card.Self | OptionalDecider$ You | Execute$ Choice",
         ),
