@@ -35,7 +35,8 @@ pub(crate) use amounts::{
     linked_exile_cards, mana_color_spent_on, mana_spent_on, object_colors_of_mana_spent,
     object_convoked_count, object_mana_color_spent, object_snow_mana_spent,
     permanents_sacrificed_for_seats, snow_mana_spent_on, spells_cast_matching_for_seats,
-    tokens_created_this_turn_for_seats, treasure_mana_spent_on, turn_history_seats,
+    tokens_created_this_turn_for_seats, total_counters_among, treasure_mana_spent_on,
+    turn_history_seats,
 };
 #[cfg(test)]
 pub(crate) use conditions::intervening_if_for_incarnation;

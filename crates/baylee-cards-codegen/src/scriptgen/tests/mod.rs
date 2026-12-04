@@ -33,6 +33,7 @@ mod saga_ward_convoke;
 mod static_supertypes;
 mod target_damage;
 mod tokens_and_zones;
+mod total_counters;
 mod trigger_limits;
 mod wave16a;
 mod wave16b;

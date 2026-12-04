@@ -854,6 +854,17 @@ impl Counters {
     pub fn iter(&self) -> impl Iterator<Item = (CounterKind, u16)> + '_ {
         self.0.iter().copied()
     }
+
+    pub(crate) fn count(&self, kind: Option<CounterKind>) -> u32 {
+        kind.map_or_else(
+            || {
+                self.iter()
+                    .map(|(_, n)| u32::from(n))
+                    .fold(0, u32::saturating_add)
+            },
+            |kind| u32::from(self.get(kind)),
+        )
+    }
 }
 
 /// Status bits of an object (CR 110.5; phasing per CR 702.26).

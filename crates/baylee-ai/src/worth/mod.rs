@@ -305,6 +305,10 @@ fn countable(amount: Amount) -> bool {
         | Amount::DistinctPowersAmong(_)
         | Amount::DistinctCounterKindsOnSource
         | Amount::HighestOpponentHandSize => true,
+        Amount::TotalCountersAmong { controller, .. } => matches!(
+            controller,
+            None | Some(PlayerRel::You | PlayerRel::EachOpponent)
+        ),
         Amount::CountOf { zone, .. } => matches!(zone, ZoneSel::Battlefield),
         Amount::DistinctManaValuesInZone { zone, .. } => matches!(
             zone,
@@ -996,6 +1000,41 @@ impl HeuristicAgent {
             }
             Amount::GreatestManaValueAmong(filter) => {
                 self.greatest_on_battlefield(view, origin, filter, false)?
+            }
+            Amount::TotalCountersAmong {
+                filter,
+                controller,
+                kind,
+                exclude_source,
+            } => {
+                let seats = match controller {
+                    Some(who) => Some(self.players(view, who, aim)?),
+                    None => None,
+                };
+                let kind = kind.map(counter_view);
+                view.battlefield.iter().try_fold(0i64, |total, object| {
+                    if object.status.contains(ObjectStatus::PHASED_OUT)
+                        || (exclude_source && object.id == origin.id)
+                        || seats
+                            .as_ref()
+                            .is_some_and(|seats| !seats.contains(&object.controller))
+                        || !self.filter_matches(
+                            filter,
+                            view,
+                            object,
+                            ZoneRef::Battlefield,
+                            Some(origin.id),
+                        )?
+                    {
+                        return Some(total);
+                    }
+                    let counters = object
+                        .counters
+                        .iter()
+                        .filter(|entry| kind.is_none_or(|kind| entry.kind == kind))
+                        .map(|entry| i64::from(entry.count));
+                    Some(total + counters.sum::<i64>())
+                })?
             }
             Amount::DistinctCounterKindsOnSource => i64::try_from(
                 origin

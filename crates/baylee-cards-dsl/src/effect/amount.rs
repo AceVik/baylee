@@ -746,6 +746,18 @@ pub enum Amount {
     /// roll in this resolution (`CR 706.2`; *Circuits Act*). Appended to
     /// preserve replay identities.
     LastDiceDistinctCount,
+    /// Total counters on distinct matching permanents on the battlefield
+    /// (CR 122.1, 608.2h, 702.26b). Appended to preserve replay identities.
+    TotalCountersAmong {
+        /// Which permanents contribute counters.
+        filter: &'static Filter,
+        /// Restrict which player's permanents contribute, when specified.
+        controller: Option<super::PlayerRel>,
+        /// The named kind, or all kinds when none is named.
+        kind: Option<CounterKind>,
+        /// Whether to leave out the ability's original source incarnation.
+        exclude_source: bool,
+    },
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.
