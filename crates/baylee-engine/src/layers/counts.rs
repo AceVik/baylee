@@ -136,16 +136,7 @@ pub(super) fn pt_count(
                 .counters
                 .get(kind),
         ),
-        baylee_cards_dsl::PtCount::EntrySacrifices => obj
-            .riders
-            .iter()
-            .find_map(|r| match r {
-                crate::object::Rider::EntrySacrifices(count) => {
-                    Some(usize::try_from(*count).expect("arena count fits usize"))
-                }
-                _ => None,
-            })
-            .unwrap_or(0),
+        baylee_cards_dsl::PtCount::EntrySacrifices => entry_sacrifice_count(obj),
         baylee_cards_dsl::PtCount::CardsInHand(who) => {
             cards_in_hand_count(state, you, who, context)
         }
@@ -171,18 +162,42 @@ pub(super) fn pt_count(
             max_party_size(state, obj, c, you, who, context)
         }
         baylee_cards_dsl::PtCount::TotalCountersAmong { filter, kind } => {
-            return i16::try_from(eval::total_counters_among(state, kind, |other| {
-                let chars = if other.id == obj.id {
-                    c
-                } else {
-                    other.characteristics()
-                };
-                eval::matches_projected_with_context(filter, state, other, chars, you, context)
-            }))
-            .unwrap_or(i16::MAX);
+            return total_projected_counters(state, obj.id, c, you, filter, kind, context);
         }
     };
     i16::try_from(n).unwrap_or(i16::MAX)
+}
+
+fn entry_sacrifice_count(obj: &GameObject) -> usize {
+    obj.riders
+        .iter()
+        .find_map(|rider| match rider {
+            crate::object::Rider::EntrySacrifices(count) => {
+                Some(usize::try_from(*count).expect("arena count fits usize"))
+            }
+            _ => None,
+        })
+        .unwrap_or(0)
+}
+
+fn total_projected_counters(
+    state: &GameState,
+    subject: ObjectId,
+    projected: &Characteristics,
+    you: PlayerId,
+    filter: &baylee_cards_dsl::Filter,
+    kind: Option<baylee_cards_dsl::CounterKind>,
+    context: crate::text_changes::RuleContext,
+) -> i16 {
+    i16::try_from(eval::total_counters_among(state, kind, |other| {
+        let chars = if other.id == subject {
+            projected
+        } else {
+            other.characteristics()
+        };
+        eval::matches_projected_with_context(filter, state, other, chars, you, context)
+    }))
+    .unwrap_or(i16::MAX)
 }
 
 fn cards_in_hand_count(
