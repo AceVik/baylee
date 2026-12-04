@@ -13,7 +13,7 @@ fn total_counters_reader_preserves_kind_union_and_controller() {
     assert!(
         mixed
             .statics
-            .iter()
+            .lines()
             .any(|line| line.contains("ARTIFACT_OR_CREATURE")
                 || (line.contains("Filter::Or")
                     && line.contains("CREATURE")
