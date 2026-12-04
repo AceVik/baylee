@@ -3,6 +3,8 @@
 //!
 //! - [`palette`] and [`glyph`]: the colours, shadows and marks of the table's
 //!   interface, which the shell borrows.
+//! - [`fonts`]: the faces and the text fonts at a size; [`children`]: building
+//!   under a retained node that may already be gone.
 //! - [`tokens`], [`size`], [`metrics`], [`role`]: the shell's design tokens,
 //!   the device's size class and text step, and the lengths that follow it.
 //! - [`retain`]: moving a kept subtree into a freshly built tree.
@@ -16,14 +18,18 @@
 // Bevy's system parameters are taken by value; they are the parameter.
 #![allow(clippy::needless_pass_by_value)]
 
+pub mod children;
+pub mod fonts;
 /// The interface's marks from the shipped icon font, one `char` each.
 pub mod glyph;
 pub mod metrics;
+pub mod motion;
 /// The table interface's colours and shadows, which the shell borrows.
 pub mod palette;
 pub mod qr;
 pub mod retain;
 pub mod role;
+pub mod scale;
 pub mod size;
 pub mod tokens;
 

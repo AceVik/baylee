@@ -8,36 +8,35 @@
 //! so a curve that is retuned is retuned everywhere it was ever compared to.
 //!
 //! What is **not** here is the state. A thing that opens needs a `t` and a
-//! direction, and each of them keeps its own — the sheet's [`SheetZoom`], the
-//! drawer's [`DrawerZoom`], the lobby chat's `social::window::Pop` — because they are despawned by different systems
-//! at different times and a shared component would have to be told which.
+//! direction, and each of them keeps its own — the HUD sheet's `SheetZoom`, the
+//! drawer's `DrawerZoom`, the lobby chat's `social::window::Pop` — because
+//! they are despawned by different systems at different times and a shared
+//! component would have to be told which.
 //!
-//! [`SheetZoom`]: super::sheet::SheetZoom
-//! [`DrawerZoom`]: super::ledge::drawer::DrawerZoom
+//! It moved from the table's HUD into the kit, and `hud::motion` re-exports it.
 
-#[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
-use super::*;
+use bevy::prelude::*;
 
 /// How long a thing takes to open, in seconds.
 ///
 /// Short enough to be over before a player has finished looking down at it —
 /// the sheet answers a click, and an answer that takes a quarter of a second
 /// to arrive is a delay rather than a movement.
-pub(crate) const ZOOM_IN: f32 = 0.16;
+pub const ZOOM_IN: f32 = 0.16;
 
 /// And to close.
 ///
 /// Shorter still, because the two are not the same event: opening is an
 /// answer arriving and closing is it being dismissed, and a dismissal that
 /// took as long as the answer reads as reluctance.
-pub(crate) const ZOOM_OUT: f32 = 0.10;
+pub const ZOOM_OUT: f32 = 0.10;
 
 /// The size a thing grows from, and shrinks back to.
 ///
 /// Not zero. A sheet that grows out of nothing is a puff of smoke; this is a
 /// page being laid down — it was always this size, and the movement is the
 /// last eighth of it arriving.
-pub(crate) const ZOOM_FROM: f32 = 0.88;
+pub const ZOOM_FROM: f32 = 0.88;
 
 /// The overshoot's shape, as the `c₁` of the usual ease-out-back.
 ///
@@ -49,7 +48,7 @@ pub(crate) const ZOOM_FROM: f32 = 0.88;
 /// The textbook `1.70158` is for a curve whose range *is* the whole size; at
 /// this range it would overshoot by a third of a per cent and there would be
 /// no snap at all.
-pub(super) const ZOOM_BACK: f32 = 3.0;
+pub const ZOOM_BACK: f32 = 3.0;
 
 /// The share of an opening that a thing attached to the opening waits out.
 ///
@@ -58,7 +57,7 @@ pub(super) const ZOOM_BACK: f32 = 3.0;
 /// drawn. Rather than animate the gap away, the tail arrives once the paper
 /// is nearly full size, which also reads right: the sheet opens, and *then*
 /// it points.
-pub(super) const ZOOM_TAIL: f32 = 0.55;
+pub const ZOOM_TAIL: f32 = 0.55;
 
 /// The opening's curve: ease-out-back, running 0 → 1 with an overshoot.
 ///
@@ -66,13 +65,13 @@ pub(super) const ZOOM_TAIL: f32 = 0.55;
 /// the end — see [`ZOOM_BACK`] for why that number and not the usual one.
 /// [`opening`] maps the whole curve onto [`ZOOM_FROM`]..1, so the overshoot
 /// is that share of the *range* and not of the size.
-pub(crate) fn pop(t: f32) -> f32 {
+pub fn pop(t: f32) -> f32 {
     let u = t - 1.0;
     1.0 + (ZOOM_BACK + 1.0) * u * u * u + ZOOM_BACK * u * u
 }
 
 /// The scale a thing that is opening is drawn at.
-pub(crate) fn opening(t: f32) -> f32 {
+pub fn opening(t: f32) -> f32 {
     ZOOM_FROM + (1.0 - ZOOM_FROM) * pop(t)
 }
 
@@ -81,7 +80,7 @@ pub(crate) fn opening(t: f32) -> f32 {
 /// Accelerating away, and deliberately not [`pop`] run backwards: the
 /// opening's overshoot would read as a bounce on the way out, which is a
 /// movement asking to be watched by something that is leaving.
-pub(crate) fn shutting(t: f32) -> f32 {
+pub fn shutting(t: f32) -> f32 {
     1.0 - (1.0 - ZOOM_FROM) * t * t
 }
 
@@ -89,14 +88,14 @@ pub(crate) fn shutting(t: f32) -> f32 {
 ///
 /// Zero until [`ZOOM_TAIL`] of the opening is done, then 0 → 1 over what is
 /// left of it.
-pub(super) fn tail(t: f32) -> f32 {
+pub fn tail(t: f32) -> f32 {
     ((t - ZOOM_TAIL) / (1.0 - ZOOM_TAIL)).clamp(0.0, 1.0)
 }
 
 /// Sanitizes a frame delta in seconds against negative, non-finite, or
 /// multi-second wake spikes (e.g. first frame after window un-minimize).
 #[inline]
-pub(crate) fn sanitize_dt(delta: f32) -> f32 {
+pub fn sanitize_dt(delta: f32) -> f32 {
     if delta.is_finite() {
         delta.clamp(0.0, 0.1)
     } else {
@@ -107,7 +106,7 @@ pub(crate) fn sanitize_dt(delta: f32) -> f32 {
 /// Exponential smoothing step `1.0 - (-rate * dt).exp()`, clamped and
 /// `reduce_motion`-aware.
 #[inline]
-pub(crate) fn exp_step(rate: f32, delta: f32, still: bool) -> f32 {
+pub fn exp_step(rate: f32, delta: f32, still: bool) -> f32 {
     if still {
         1.0
     } else {
@@ -121,7 +120,7 @@ pub(crate) fn exp_step(rate: f32, delta: f32, still: bool) -> f32 {
 /// The same answer `table::glide` and `ShownRig` both give: `reduce_motion`
 /// does not mean "no movement happened", it means the movement is already
 /// over on the frame it started.
-pub(crate) fn step(t: f32, span: f32, delta: f32, still: bool) -> f32 {
+pub fn step(t: f32, span: f32, delta: f32, still: bool) -> f32 {
     if still {
         1.0
     } else {
@@ -148,7 +147,7 @@ pub(crate) fn step(t: f32, span: f32, delta: f32, still: bool) -> f32 {
 ///
 /// This is what separates a drawer from a sheet. A sheet is laid down and may
 /// grow from its middle; a drawer is a lip of the shelf and grows out of it.
-pub(super) fn from_bottom(scale: f32) -> Val2 {
+pub fn from_bottom(scale: f32) -> Val2 {
     Val2::new(Val::ZERO, Val::Percent(50.0 * (1.0 - scale)))
 }
 
@@ -168,25 +167,25 @@ pub(super) fn from_bottom(scale: f32) -> Val2 {
 /// the horizontal sign flipped, written out as a function of its own rather
 /// than as a signed parameter here: a sign is a thing a caller gets
 /// backwards, a name is not.
-pub(crate) fn from_bottom_right(scale: f32) -> Val2 {
+pub fn from_bottom_right(scale: f32) -> Val2 {
     Val2::new(
         Val::Percent(50.0 * (1.0 - scale)),
         Val::Percent(50.0 * (1.0 - scale)),
+    )
+}
+
+/// The same, for a node that hangs from the window's **top left** corner
+/// (the table's arrangement menu, under its pill).
+pub fn from_top_left(scale: f32) -> Val2 {
+    Val2::new(
+        Val::Percent(-50.0 * (1.0 - scale)),
+        Val::Percent(-50.0 * (1.0 - scale)),
     )
 }
 
 /// The same, for a node pinned at the window's **left** margin (the lobby's
 /// chat pill and window).
-/// The same, for a node that hangs from the window's **top left** corner
-/// (the table's arrangement menu, under its pill).
-pub(crate) fn from_top_left(scale: f32) -> Val2 {
-    Val2::new(
-        Val::Percent(-50.0 * (1.0 - scale)),
-        Val::Percent(-50.0 * (1.0 - scale)),
-    )
-}
-
-pub(crate) fn from_bottom_left(scale: f32) -> Val2 {
+pub fn from_bottom_left(scale: f32) -> Val2 {
     Val2::new(
         Val::Percent(-50.0 * (1.0 - scale)),
         Val::Percent(50.0 * (1.0 - scale)),
