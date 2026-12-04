@@ -42,6 +42,37 @@ fn graveyard_arrivals_match_land_cards_in_your_graveyard() {
 }
 
 #[test]
+fn graveyard_arrivals_accept_command_emblems_and_refuse_delayed_watches() {
+    let emblem = read(
+        "Name:Archive Mark\nManaCost:2 U\nTypes:Sorcery\n\
+         A:SP$ Effect | Name$ Emblem — Archive Mark | Triggers$ Watch | Duration$ Permanent\n\
+         SVar:Watch:Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Card.YouOwn | TriggerZones$ Command | OptionalDecider$ You | Execute$ Return\n\
+         SVar:Return:DB$ ChangeZone | Defined$ TriggeredCardLKICopy | Origin$ Graveyard | Destination$ Hand",
+    );
+    assert!(emblem.abilities[0].contains("Effect::CreateEmblem"));
+    assert!(emblem.abilities[0].contains("Trigger::CardPutIntoGraveyard"));
+    assert!(emblem.abilities[0].contains("zone = TriggerZone::Command"));
+    assert!(emblem.abilities[0].contains("Effect::MayDo"));
+    assert!(
+        emblem.abilities[0].contains("Effect::GraveyardToHand { target: TargetSpec::EventObject }")
+    );
+
+    let recurring = "Name:The Archive Seal\nManaCost:2 B\nTypes:Enchantment\n\
+         A:AB$ Effect | Cost$ B | Triggers$ Watch | Duration$ UntilEndOfTurn\n\
+         SVar:Watch:Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Card.OppOwn | Execute$ Mark\n\
+         SVar:Mark:DB$ GainLife | LifeAmount$ 1";
+    let once = "Name:Last Mark\nManaCost:B\nTypes:Instant\n\
+         A:SP$ DelayedTrigger | Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Card.OppOwn | ThisTurn$ True | Execute$ Mark\n\
+         SVar:Mark:DB$ GainLife | LifeAmount$ 1";
+    for delayed in [recurring, once] {
+        assert_eq!(
+            refusal_reason(&parse(delayed), &cats(), None).as_deref(),
+            Some("a delayed trigger on a graveyard arrival"),
+        );
+    }
+}
+
+#[test]
 fn graveyard_arrivals_refuse_an_optional_copy_of_the_arriving_card() {
     let script = "Name:Ossuary Mimic\nManaCost:2 U B\nTypes:Creature Shapeshifter\nPT:2/2\n\
                   T:Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Creature.OppOwn | TriggerZones$ Battlefield | OptionalDecider$ You | Execute$ Mimic\n\
