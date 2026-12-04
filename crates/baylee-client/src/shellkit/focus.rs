@@ -105,39 +105,13 @@ pub fn table(name: &str) -> Option<&'static TabOrder> {
     TABLES.iter().copied().find(|t| t.name == name)
 }
 
-pub use baylee_client_kit::focus::Stop;
+pub use baylee_client_kit::focus::{FieldWords, ShellField, Stop};
 
 /// Whether a composite's item holds the composite's place: Tab enters the
 /// composite at the one that does (the selected tab, the chosen radio);
 /// without one, at the first item.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Current(pub bool);
-
-/// A one-line text field the kit edits itself (the gallery's, the `?`
-/// overlay's search). The lobby's fields keep their own editor until their
-/// screens move onto the kit.
-#[derive(Component, Clone, PartialEq, Eq, Debug, Default)]
-pub struct ShellField {
-    /// What is typed.
-    pub value: String,
-    /// Shown while nothing is.
-    pub hint: String,
-}
-
-impl ShellField {
-    /// A field holding `value`, showing `hint` while empty.
-    #[must_use]
-    pub fn new(value: &str, hint: &str) -> Self {
-        Self {
-            value: value.to_string(),
-            hint: hint.to_string(),
-        }
-    }
-}
-
-/// The label inside a field that shows its text (or its hint).
-#[derive(Component)]
-pub struct FieldWords;
 
 /// A screen's own editor has the keys (the settings screen's seat panel,
 /// whose boxes walk with Tab themselves): the walker leaves Tab alone.

@@ -1487,7 +1487,7 @@ mod tests {
             "buildui/lists.rs",
             "filterui.rs",
             "settingsui/mod.rs",
-            "shellkit/controls.rs",
+            "../../baylee-client-kit/src/controls.rs",
             "shellkit/overlay.rs",
         ] {
             let content = std::fs::read_to_string(src.join(rel)).expect(rel);

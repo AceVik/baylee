@@ -10,8 +10,8 @@ use super::glass::{self, Density};
 use super::metrics::px_fixed;
 use super::role::Role;
 use super::tokens::{self, RADIUS_CONTROL, RADIUS_PANEL, RADIUS_PILL};
-use crate::hud::{icon_tf, tf, tf_bold};
-pub use baylee_client_kit::elevation::elevation_control_at;
+pub use crate::elevation::elevation_control_at;
+use crate::fonts::{icon_tf, tf, tf_bold};
 use bevy::prelude::*;
 use bevy::ui::{UiTransform, Val2};
 
@@ -94,7 +94,7 @@ pub fn prose(commands: &mut Commands, kit: Kit, text: &str, muted: bool) -> Enti
 /// Rounded here, the two agree.
 #[must_use]
 pub fn whole_pixels(size: f32) -> f32 {
-    (size * crate::hud::UI_SCALE).round() / crate::hud::UI_SCALE
+    (size * crate::fonts::UI_SCALE).round() / crate::fonts::UI_SCALE
 }
 
 /// How wide a sheet is (§2.4): 560, 720 or 960 × factor; a phone's is the
@@ -207,7 +207,7 @@ impl<'a, C> SheetHeader<'a, C> {
 /// A compact `×` close button for sheet and dialog headers, wrapped in
 /// [`super::controls::hit`] so touch targets stay 44 × 44.
 ///
-/// Uses a stationary optical [`crate::ambience::ClickPulse`] (`lift: 0.0`, no
+/// Uses a stationary optical [`crate::feel::ClickPulse`] (`lift: 0.0`, no
 /// scale or position shift on hover or click).
 pub fn sheet_close_button(commands: &mut Commands, kit: Kit, action: impl Bundle) -> Entity {
     let rest_bg = Color::srgba(1.0, 1.0, 1.0, 0.04);
@@ -229,13 +229,13 @@ pub fn sheet_close_button(commands: &mut Commands, kit: Kit, action: impl Bundle
             BorderColor::all(rest_rim),
             BoxShadow::default(),
             UiTransform::default(),
-            crate::ambience::Feel::tinting_to(rest_bg, hot_bg),
-            crate::ambience::FeelBorder {
+            crate::feel::Feel::tinting_to(rest_bg, hot_bg),
+            crate::feel::FeelBorder {
                 rest: rest_rim,
                 hot: tokens::ACCENT.with_alpha(0.72),
                 press: tokens::ACCENT,
             },
-            crate::ambience::ClickPulse::subtle(
+            crate::feel::ClickPulse::subtle(
                 Color::srgba(0.22, 0.52, 0.64, 0.92),
                 Color::srgb(0.74, 0.96, 1.0),
                 Color::srgba(0.30, 0.82, 0.90, 0.48),
@@ -436,7 +436,7 @@ pub fn sheet_box_headed_listed<C: Bundle>(
 
 /// A retained list whose header and footer keep their position as asynchronous
 /// rows arrive. The scrolling band keeps its gutter even when the rows fit.
-pub(crate) fn sheet_box_fixed<C: Bundle>(
+pub fn sheet_box_fixed<C: Bundle>(
     commands: &mut Commands,
     kit: Kit,
     width: SheetWidth,
@@ -458,9 +458,9 @@ pub(crate) fn sheet_box_fixed<C: Bundle>(
 
 fn spawn_sheet_badge(commands: &mut Commands, kit: Kit, glyph: char, accent: Color) -> Entity {
     use bevy::ui::{ColorStop, InterpolationColorSpace, LinearGradient};
-    let top_lit = crate::ambience::blend(Color::srgba(0.14, 0.24, 0.34, 0.94), accent, 0.28);
-    let mid_core = crate::ambience::blend(Color::srgba(0.06, 0.12, 0.19, 0.90), accent, 0.16);
-    let deep_base = crate::ambience::blend(Color::srgba(0.03, 0.07, 0.12, 0.94), accent, 0.10);
+    let top_lit = crate::feel::blend(Color::srgba(0.14, 0.24, 0.34, 0.94), accent, 0.28);
+    let mid_core = crate::feel::blend(Color::srgba(0.06, 0.12, 0.19, 0.90), accent, 0.16);
+    let deep_base = crate::feel::blend(Color::srgba(0.03, 0.07, 0.12, 0.94), accent, 0.10);
     let badge = commands
         .spawn((
             Node {
@@ -483,7 +483,7 @@ fn spawn_sheet_badge(commands: &mut Commands, kit: Kit, glyph: char, accent: Col
                 .in_color_space(InterpolationColorSpace::Srgba),
             ),
             BorderColor {
-                top: crate::ambience::lighter(accent, 0.25).with_alpha(0.68),
+                top: crate::feel::lighter(accent, 0.25).with_alpha(0.68),
                 right: accent.with_alpha(0.46),
                 bottom: accent.with_alpha(0.36),
                 left: accent.with_alpha(0.46),
@@ -502,7 +502,7 @@ fn spawn_sheet_badge(commands: &mut Commands, kit: Kit, glyph: char, accent: Col
         .spawn((
             Text::new(glyph.to_string()),
             icon_tf(kit.fonts, kit.m.small * 1.06),
-            TextColor(crate::ambience::lighter(accent, 0.14)),
+            TextColor(crate::feel::lighter(accent, 0.14)),
             Pickable::IGNORE,
         ))
         .id();
@@ -641,7 +641,7 @@ fn title_beside(commands: &mut Commands, kit: Kit, title: Entity, beside: Entity
 /// Marker placed on the scrolling body of every [`sheet_box`] surface so mouse
 /// wheel and pointer drag scroll the dialog body automatically.
 #[derive(Component, Clone, Copy, Default, PartialEq, Eq, Debug)]
-#[require(baylee_client_kit::scroll::WheelScrolls)]
+#[require(crate::scroll::WheelScrolls)]
 pub struct SheetScroller;
 
 /// A lobby page's column: the whole width up to `max_width`, centred under
@@ -720,7 +720,8 @@ pub fn dialog_button_row(commands: &mut Commands, kit: Kit, entities: &[Entity])
     row
 }
 
-pub(crate) fn stretch_footer_items(commands: &mut Commands, kit: Kit, entities: &[Entity]) {
+/// Lets a sheet footer's buttons share its width.
+pub fn stretch_footer_items(commands: &mut Commands, kit: Kit, entities: &[Entity]) {
     if entities.is_empty() {
         return;
     }
@@ -871,14 +872,14 @@ fn sheet_box_parts<C: Bundle>(
     commands.entity(content).add_children(body);
     commands.entity(scroller).add_child(content);
     let band = if fixed_viewport {
-        let band = crate::lobby::scrollbars::band_stable(commands, scroller, phone);
+        let band = crate::scrollbars::band_stable(commands, scroller, phone);
         commands.entity(band).entry::<Node>().and_modify(|mut n| {
             n.flex_grow = 1.0;
             n.flex_basis = px_fixed(0.0);
         });
         band
     } else {
-        crate::lobby::scrollbars::band_when_needed(commands, scroller, phone)
+        crate::scrollbars::band_when_needed(commands, scroller, phone)
     };
     commands.entity(surface).add_children(&[head, band]);
     if footer.retained || footer.entities.is_empty() {
@@ -1191,13 +1192,13 @@ const MODAL_RISE_PX: f32 = 12.0;
 const MODAL_PHONE_RISE_PX: f32 = 18.0;
 
 /// Smoothly animates newly opened modal dialogs and sheets (`ModalScrim` +
-/// `ModalSurface`) along [`crate::hud::motion::opening`], preserving settled
+/// `ModalSurface`) along [`crate::motion::opening`], preserving settled
 /// state across rebuilds, respecting `reduce_motion`, and writing zero
 /// components at rest.
 #[allow(clippy::type_complexity)]
-pub(crate) fn animate_modals(
+pub fn animate_modals(
     time: Res<Time>,
-    reduce: Option<Res<baylee_client_kit::motion::ReduceMotion>>,
+    reduce: Option<Res<crate::motion::ReduceMotion>>,
     mut memory: ResMut<ModalAnimMemory>,
     mut scrims: Query<
         (
@@ -1223,7 +1224,7 @@ pub(crate) fn animate_modals(
     }
     active.sort_by_key(|&(z, e, _)| (z, e));
 
-    let still = baylee_client_kit::motion::ReduceMotion::on(reduce.as_deref());
+    let still = crate::motion::ReduceMotion::on(reduce.as_deref());
     let raw_dt = time.delta_secs();
     let dt = if raw_dt.is_finite() {
         raw_dt.clamp(0.0, 0.1)
@@ -1246,12 +1247,12 @@ pub(crate) fn animate_modals(
             *progress = if still { 1.0 } else { 0.0 };
         }
         let was_done = *progress >= 1.0;
-        *progress = crate::hud::motion::step(*progress, crate::hud::motion::ZOOM_IN, dt, still);
+        *progress = crate::motion::step(*progress, crate::motion::ZOOM_IN, dt, still);
         let t = *progress;
         let eased = if t >= 1.0 {
             1.0
         } else {
-            crate::hud::motion::opening(t)
+            crate::motion::opening(t)
         };
 
         let Ok((_, _, _, mut bg, children)) = scrims.get_mut(scrim_entity) else {
@@ -1548,7 +1549,7 @@ pub fn menu<'a, B: Bundle>(
                 },
                 BackgroundColor(Color::NONE),
                 UiTransform::default(),
-                crate::ambience::Feel::tinting_to(Color::NONE, tokens::SELECTED),
+                crate::feel::Feel::tinting_to(Color::NONE, tokens::SELECTED),
                 item.action,
             ))
             .id();
@@ -1678,9 +1679,9 @@ pub fn toast(commands: &mut Commands, kit: Kit, text: &str, action: Option<Entit
             BorderColor::all(tokens::BORDER),
             popover_shadow(),
             super::sheen::Sheen,
-            crate::ambience::Feel {
+            crate::feel::Feel {
                 warmth: 0.35,
-                ..crate::ambience::Feel::new(tokens::OPAQUE.with_alpha(0.90))
+                ..crate::feel::Feel::new(tokens::OPAQUE.with_alpha(0.90))
             },
         ))
         .id();
@@ -1741,9 +1742,9 @@ pub fn toast_card(
             BorderColor::all(accent.with_alpha(0.55)),
             popover_shadow(),
             super::sheen::Sheen,
-            crate::ambience::Feel {
+            crate::feel::Feel {
                 warmth: 0.35,
-                ..crate::ambience::Feel::new(base)
+                ..crate::feel::Feel::new(base)
             },
         ))
         .id();
@@ -1800,7 +1801,7 @@ pub fn toast_card(
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            crate::ambience::Feel::rising_to(Color::NONE, tokens::HOVER),
+            crate::feel::Feel::rising_to(Color::NONE, tokens::HOVER),
             Pickable::IGNORE,
         ))
         .id();
@@ -2080,7 +2081,7 @@ pub struct TileLook<'a> {
 
 /// The ground of a colour's disc and the ink of its letter: one palette for
 /// every disc the lobby and the builder draw.
-pub(crate) fn identity_colours(letter: char) -> (Color, Color) {
+pub fn identity_colours(letter: char) -> (Color, Color) {
     let dark = tokens::INK_ON_LIGHT;
     match letter {
         'W' => (Color::srgb(0.95, 0.92, 0.80), dark),
@@ -2205,8 +2206,8 @@ pub fn tile(commands: &mut Commands, kit: Kit, look: &TileLook, actions: &[Entit
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hud::UiFonts;
-    use crate::shellkit::{ShellMetrics, TextSize, Viewport};
+    use crate::fonts::UiFonts;
+    use crate::{ShellMetrics, TextSize, Viewport};
 
     fn test_kit(fonts: &UiFonts) -> Kit<'_> {
         Kit {
@@ -2325,7 +2326,7 @@ mod tests {
 
     #[test]
     fn list_row_wraps_long_subtitle_inside_panel_without_horizontal_clipping() {
-        let (mut app, fonts) = crate::face::tests::layout_app();
+        let (mut app, fonts) = crate::testing::layout_app();
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
@@ -2484,10 +2485,7 @@ mod tests {
         // Under reduce_motion, a newly opened modal lands immediately at rest.
         app.world_mut().despawn(scrim2);
         app.update(); // clears ModalAnimMemory
-        let mut prefs = crate::prefs::Prefs::default();
-        prefs.edit().reduce_motion = true;
-        app.insert_resource(prefs);
-        app.insert_resource(baylee_client_kit::motion::ReduceMotion(true));
+        app.insert_resource(crate::motion::ReduceMotion(true));
         let (scrim3, surface3) = spawn_modal(app.world_mut(), 0x5678);
         app.world_mut()
             .resource_mut::<Time>()

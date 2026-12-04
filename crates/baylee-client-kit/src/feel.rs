@@ -38,6 +38,11 @@ pub const FEEL_RATE: f32 = 18.0;
 /// pixel, which is a movement nobody sees.
 pub const BUTTON_LIFT: f32 = 0.025;
 
+/// Where the client runs the click flare (`ambience::click_pulse`, which
+/// lights the shell's sheen): the kit orders its own systems around it.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct PulseSystems;
+
 /// How far a hovered button is lightened towards white, and a pressed one
 /// darkened. Small on purpose: the tone still has to read as the same button.
 pub const HOVER_LIFT: f32 = 0.16;

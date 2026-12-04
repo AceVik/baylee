@@ -96,28 +96,48 @@ mod tests {
         out
     }
 
+    /// The shell's modules that moved down into `baylee-client-kit`, read
+    /// there: the kit's controls and surfaces are what the rule is for.
+    const KIT_SHELL_MODULES: &[&str] = &[
+        "controls", "surfaces", "tooltip", "states", "glass", "sheen", "metrics", "size", "tokens",
+        "role", "retain", "qr",
+    ];
+
+    fn kit_module_files(module: &str) -> Vec<PathBuf> {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../baylee-client-kit/src");
+        let mut out = Vec::new();
+        let file = src.join(format!("{module}.rs"));
+        if file.exists() {
+            out.push(file);
+        }
+        sources(&src.join(module), &mut out);
+        out
+    }
+
     #[test]
     fn no_shell_module_writes_a_bare_numeric_px() {
         let mut files = 0;
-        for module in SHELL_MODULES {
-            for path in module_files(module) {
-                files += 1;
-                // As LF whatever the checkout wrote (Windows' `autocrlf`).
-                let source = std::fs::read_to_string(&path)
-                    .expect("a source file")
-                    .replace("\r\n", "\n");
-                // A file's own tests may spell the forbidden shape on purpose
-                // (this one does, to prove the lint bites).
-                // A test-only item inside the code (`#[cfg(test)] fn`) is
-                // still code; only the tests module is left out.
-                let code = source.split("#[cfg(test)]\nmod ").next().unwrap_or("");
-                let lines = bare_px_literals(code);
-                assert!(
-                    lines.is_empty(),
-                    "{}: bare px( on lines {lines:?} — use m.px(n) or px_fixed(n)",
-                    path.display()
-                );
-            }
+        let here = SHELL_MODULES.iter().flat_map(|module| module_files(module));
+        let kit = KIT_SHELL_MODULES
+            .iter()
+            .flat_map(|module| kit_module_files(module));
+        for path in here.chain(kit) {
+            files += 1;
+            // As LF whatever the checkout wrote (Windows' `autocrlf`).
+            let source = std::fs::read_to_string(&path)
+                .expect("a source file")
+                .replace("\r\n", "\n");
+            // A file's own tests may spell the forbidden shape on purpose
+            // (this one does, to prove the lint bites).
+            // A test-only item inside the code (`#[cfg(test)] fn`) is
+            // still code; only the tests module is left out.
+            let code = source.split("#[cfg(test)]\nmod ").next().unwrap_or("");
+            let lines = bare_px_literals(code);
+            assert!(
+                lines.is_empty(),
+                "{}: bare px( on lines {lines:?} — use m.px(n) or px_fixed(n)",
+                path.display()
+            );
         }
         // Not blind: the kit is more than one file.
         assert!(files >= 8, "the lint read only {files} files");

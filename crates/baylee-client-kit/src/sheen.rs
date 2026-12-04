@@ -20,7 +20,7 @@ use bevy::shader::ShaderRef;
 
 use super::metrics::px_fixed;
 use super::tokens;
-use crate::ambience::Feel;
+use crate::feel::Feel;
 
 /// A button that wears the light (the kit puts it on `Weight::Primary`).
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -66,7 +66,7 @@ pub const GLOW: f32 = 0.06;
 
 /// The light's colour: the primary face's rim, lifted towards white.
 fn light() -> Vec4 {
-    crate::ambience::lighter(tokens::PRIMARY_EDGE, 0.55)
+    crate::feel::lighter(tokens::PRIMARY_EDGE, 0.55)
         .to_linear()
         .to_vec4()
 }
@@ -97,16 +97,16 @@ type Undressed = (With<Sheen>, Without<SheenSurface>);
 /// so the surface is stood up inside one entity command that runs only if
 /// the button still lives: a light for a button nobody sees is no loss, and
 /// no orphaned surface is left at the window's root either.
-pub(crate) fn dress(
+pub fn dress(
     mut commands: Commands,
     faces: Query<(Entity, &Feel, Option<&Node>), Undressed>,
     materials: Option<ResMut<Assets<SheenMaterial>>>,
-    reduce: Option<Res<baylee_client_kit::motion::ReduceMotion>>,
+    reduce: Option<Res<crate::motion::ReduceMotion>>,
 ) {
     let Some(mut materials) = materials else {
         return;
     };
-    let still = baylee_client_kit::motion::ReduceMotion::on(reduce.as_deref());
+    let still = crate::motion::ReduceMotion::on(reduce.as_deref());
     let pill = BorderRadius::all(px_fixed(tokens::RADIUS_PILL));
     for (face, feel, node) in &faces {
         let border_radius = if node.is_some_and(|n| n.border_radius == pill) {
@@ -148,20 +148,16 @@ pub(crate) fn dress(
 
 /// Writes a button's light where the pointer's warmth on it changed, or the
 /// motion preference did; never at rest.
-pub(crate) fn drive(
-    faces: Query<(
-        Ref<Feel>,
-        &SheenSurface,
-        Option<&crate::ambience::ClickPulse>,
-    )>,
+pub fn drive(
+    faces: Query<(Ref<Feel>, &SheenSurface, Option<&crate::feel::ClickPulse>)>,
     materials: Option<ResMut<Assets<SheenMaterial>>>,
-    reduce: Option<Res<baylee_client_kit::motion::ReduceMotion>>,
+    reduce: Option<Res<crate::motion::ReduceMotion>>,
 ) {
     let Some(mut materials) = materials else {
         return;
     };
     let switched = reduce.as_ref().is_some_and(Res::is_changed);
-    let still = baylee_client_kit::motion::ReduceMotion::on(reduce.as_deref());
+    let still = crate::motion::ReduceMotion::on(reduce.as_deref());
     for (feel, surface, pulse) in &faces {
         if !feel.is_changed() && !switched {
             continue;
@@ -184,14 +180,14 @@ pub(crate) fn drive(
 
 /// Registers the material and its shader where there is a renderer, and
 /// the two systems everywhere (they do nothing without the material).
-pub(super) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     app.add_systems(
         Update,
         (
             dress,
             drive
-                .after(crate::ambience::feel)
-                .before(crate::ambience::click_pulse),
+                .after(crate::feel::feel)
+                .before(crate::feel::PulseSystems),
         ),
     );
     if !app.world().contains_resource::<AssetServer>() {

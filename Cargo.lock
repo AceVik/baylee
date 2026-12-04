@@ -1999,10 +1999,12 @@ name = "baylee-client-kit"
 version = "0.3.2-beta.o1"
 dependencies = [
  "baylee-client-core",
+ "baylee-core",
  "bevy",
  "qrcodegen",
  "serde",
  "serde_json",
+ "swash",
 ]
 
 [[package]]
