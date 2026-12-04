@@ -557,6 +557,11 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::DoubleCountersFilter { filter, kind } => {
+            if matches!(filter, baylee_cards_dsl::Filter::This)
+                && subjects::source_to_affect(state, res).is_none()
+            {
+                return None;
+            }
             // Each count is read before any counter lands, and each
             // permanent gets as many as it had (CR 701.10e) — a doubler in
             // play doubles what arrives, not what was there. A phased-out

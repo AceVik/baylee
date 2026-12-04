@@ -787,6 +787,86 @@ fn self_counter_trigger_requires_its_phased_in_incarnation() {
     }
 }
 
+#[test]
+fn self_counter_doubling_requires_original_source() {
+    use baylee_cards_dsl::{CounterKind, EnterModifier, StepKind};
+
+    static ABILITIES: &[AbilityDef] = &[triggered!(
+        Trigger::StepBegin {
+            step: StepKind::Upkeep,
+            whose: PlayerRel::You,
+        },
+        &[Effect::DoubleCountersFilter {
+            filter: &Filter::This,
+            kind: CounterKind::P1P1,
+        }]
+    )];
+    let creature = card(
+        PROBE_A,
+        FaceDef {
+            enter_modifiers: &[EnterModifier::WithCounters {
+                kind: CounterKind::P1P1,
+                amount: Amount::Fixed(3),
+            }],
+            ..creature_face("Doubling Counter Probe", "{0}", 1, 1)
+        },
+        KeywordSet::EMPTY,
+        ABILITIES,
+    );
+    let blink = spell_card(
+        PROBE_B,
+        "Quick Blink",
+        BLINK_FX,
+        Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+    );
+
+    for (respond_with_blink, expected) in [(false, 6), (true, 3)] {
+        let mut engine = bench(
+            117,
+            vec![creature, blink],
+            [
+                Seat::default().holding(&[PROBE_A, PROBE_B]),
+                Seat::default(),
+            ],
+        );
+        to_main(&mut engine, me());
+        let spell = the(&engine, ZoneLocation::Hand(me()), PROBE_A);
+        engine
+            .apply(me(), PlayerAction::CastSpell { card: spell })
+            .unwrap();
+        settle(&mut engine, me());
+        let source = the(&engine, ZoneLocation::Battlefield, PROBE_A);
+        let original = engine.state().source_identity(source).unwrap();
+        let counters = |e: &Bench| {
+            e.state()
+                .object(source)
+                .unwrap()
+                .counters
+                .get(CounterKind::P1P1)
+        };
+        assert_eq!(counters(&engine), 3);
+
+        walk_until(&mut engine, |e| {
+            e.state().turn.active == me()
+                && e.state().turn.step == crate::turn::Step::Upkeep
+                && e.state().zones.list(ZoneLocation::Stack).len() == 1
+                && matches!(e.pending(), Pending::Priority { player, .. } if *player == me())
+        });
+        if respond_with_blink {
+            cast_at_object(&mut engine, me(), PROBE_B, source);
+            assert_eq!(engine.state().zones.list(ZoneLocation::Stack).len(), 2);
+            walk_until(&mut engine, |e| {
+                e.state().zones.list(ZoneLocation::Stack).len() == 1
+            });
+            assert_ne!(engine.state().source_identity(source).unwrap(), original);
+            assert_eq!(counters(&engine), 3, "the returned creature entered anew");
+        }
+        settle(&mut engine, me());
+        assert_eq!(triggered(&engine, source), 1);
+        assert_eq!(counters(&engine), expected);
+    }
+}
+
 /// Indirect attachment phasing (CR 702.26d, CR 702.26g, CR 603.10b):
 /// direct `Effect::PhaseOut` on a host phases its Aura out indirectly, fires
 /// an Aura-granted `Trigger::PHASES_OUT` on the host via look-back, and
