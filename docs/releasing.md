@@ -1395,8 +1395,13 @@ binary holds none of the harness (`strings` finds neither `BAYLEE_DEV_CONTROL` n
 `BAYLEE_DEV_SEED`).
 
 Nothing is shipped from a step that failed. A scene that cannot take a step stops the
-build, a game that stands still for 45 seconds does, a run that left no counts does,
-and so does a profile under 50 000 functions. The compiler's report then has to show
+build, a game that stands still for 45 seconds does (the scene's own steps, such as
+reading the chat at turn 6, not counted), a run that left no counts does, and so does
+a profile under 50 000 functions. On a software rasteriser the scenes lay out the same
+1440 × 900 window and draw it at scale 0.5, a quarter of the pixels, and a game may
+stand 3 minutes and last 60, the scene's own steps not counted (`train::Pace`): the
+warm-up reads the adapter from the client's `/health`, and a CPU adapter draws a few
+frames a second where a GPU draws sixty. The compiler's report then has to show
 at most 5 % of the functions without counts, for the whole and for `baylee_client`
 alone, because a hash that differs empties that one crate and the whole's share
 would not show it. Measured on the M1 Max: 5 827 of 253 812 (2.3 %) and 446 of 44 538
@@ -1433,6 +1438,20 @@ run the instrumented build):
   the client draws in software (lavapipe); Windows on Arm gets no DirectX 12, so
   which adapter the client finds there is the first thing a trial reads. The
   `aarch64-pc-windows-msvc` standard library ships `profiler_builtins` (1.100.1).
+  First trials (04.12.2026): lavapipe stopped the client before its first frame
+  until a CPU adapter was asked for WebGPU's features only (`gpu::render_settings`
+  in the client), and the whole game stood still at turn 6 while the scene read the
+  chat, which the standstill rule counted until then. Windows on Arm drew through
+  WARP and overflowed WARP's own threads' stacks in the whole game (1 MiB after
+  about 23 s, 8 MiB after 45 s, 64 MiB not in 16 minutes), so `baylee-client`'s
+  `build.rs` gives that target's executable `/STACK` 64 MiB; and `link.exe`
+  stopped the instrumented build there with LNK1322, which `.cargo/config.toml`
+  answers with `/arm64hazardfree` for that target. On WARP one harness step took
+  about ten seconds at 1440 × 900, and the chat read at turn 6 used up the game's
+  600 s: on a software rasteriser the scenes now draw at scale 0.5 and the
+  scene's own steps no longer count against the game. The profile these trials give trains the client on a software
+  rasteriser: the CPU's half of a frame is the same code, what bevy does for a GPU
+  with more than WebGPU's features is not in it.
 - `x86_64-pc-windows-msvc` needs a desktop with a GPU and `rustup component add
   llvm-tools`, and `BAYLEE_E2E_MONITOR` to keep the window on the screen meant for it.
   The tool reads the argument files cargo uses for a long command line there. Run on

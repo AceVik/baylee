@@ -7005,12 +7005,47 @@ impl Tx<'_> {
             {
                 return Some(fx);
             }
-            return self.search_library(p, &destination, target, targets_here);
+            let can_capture_target = single_target
+                && !targets_here
+                && !prior_target_used
+                && !self.in_delayed
+                && target.is_some_and(|spec| spec.starts_with("TargetSpec::Object("));
+            return self.search_library_with_target(
+                p,
+                &destination,
+                target,
+                targets_here,
+                can_capture_target,
+            );
         }
         if matches!(origin.as_str(), "Library,Graveyard" | "Graveyard,Library") {
             return self.search_library_and_or_graveyard(p, &destination, targets_here, true);
         }
         let target = target.unwrap_or("TargetSpec::AnyPlayer");
+        if origin == "Battlefield"
+            && destination == "Library"
+            && !self.on_a_spell
+            && !targets_here
+            && target == "TargetSpec::AnyPlayer"
+            && p.peek("Defined") == Some("Self")
+            && p.peek("Shuffle") == Some("True")
+            && !p.has("DestinationAlternative")
+            && matches!(p.peek("LibraryPosition"), None | Some("0" | "-1"))
+        {
+            p.take("Defined");
+            p.take("Shuffle");
+            p.take("LibraryPosition");
+            // Only the original permanent can move (CR 400.7). Its owner
+            // still shuffles if it has left or a replacement moves it
+            // elsewhere (CR 701.24c).
+            return Some(vec![
+                "Effect::IfCondition { \
+                 condition: Condition::SourceInZone(ZoneRef::Battlefield), \
+                 then: &[Effect::PutSourceOnTopOfLibrary], otherwise: &[] }"
+                    .to_string(),
+                "Effect::ShuffleLibrary { who: PlayerRel::OwnerOfSource }".to_string(),
+            ]);
+        }
         let itself = match p.take("Defined").as_deref() {
             // A sub-ability `DB$ ChangeZone` that declares neither its own
             // `ValidTgts$` nor `Defined$` nor `Hidden$` defaults in the corpus
@@ -7600,13 +7635,15 @@ impl Tx<'_> {
                     (Some("True"), None | Some("0" | "-1")) => {
                         vec!["Effect::ShuffleTargetsIntoOwnersLibraries".to_string()]
                     }
-                    (None, None | Some("0")) => {
+                    (None | Some("False"), None | Some("0")) => {
                         vec!["Effect::PutTargetOnTopOfLibrary".to_string()]
                     }
-                    (None, Some("-1")) => {
+                    (None | Some("False"), Some("-1")) => {
                         vec!["Effect::PutTargetOnBottomOfLibrary".to_string()]
                     }
-                    (None, Some(pos)) => {
+                    (shuffle @ (None | Some("False")), Some(pos))
+                        if shuffle.is_none() || single_target =>
+                    {
                         let count = self.beneath_top_library_position(pos)?;
                         vec![format!(
                             "Effect::PutTargetIntoLibraryBeneathTop {{ count: {count} }}"
@@ -9567,13 +9604,24 @@ impl Tx<'_> {
     /// so `ChangeNum$ 2` is the same `Find` twice rather than a count beside
     /// it. Nothing here targets, and a line that says it does is a different
     /// card.
-    #[allow(clippy::too_many_lines)]
     pub(super) fn search_library(
         &mut self,
         p: &mut Params,
         destination: &str,
         target: Option<&str>,
         targets_here: bool,
+    ) -> Option<Vec<String>> {
+        self.search_library_with_target(p, destination, target, targets_here, false)
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn search_library_with_target(
+        &mut self,
+        p: &mut Params,
+        destination: &str,
+        target: Option<&str>,
+        targets_here: bool,
+        can_capture_target: bool,
     ) -> Option<Vec<String>> {
         let targets_a_player =
             targets_here && target == Some("TargetSpec::Player(PlayerRel::Chosen)");
@@ -9832,7 +9880,29 @@ impl Tx<'_> {
         if let Some(count) = plain_count
             && (1..=4).contains(&count)
         {
-            let filter = self.filter_expr_in_zone(&p.take("ChangeType")?, true)?;
+            let valid = p.take("ChangeType")?;
+            let name_filter = if can_capture_target
+                && group_domain.is_none()
+                && matches!(destination, "Battlefield" | "Hand")
+            {
+                match valid.trim() {
+                    "Targeted.sameName" => Some("Filter::SharesNameWithRemembered".to_string()),
+                    "Targeted.Permanent+sameName" => {
+                        let permanent = self.filter_expr_in_zone("Permanent", true)?;
+                        Some(format!(
+                            "Filter::And(&[{permanent}, Filter::SharesNameWithRemembered])"
+                        ))
+                    }
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let capture_target = name_filter.is_some();
+            let filter = match name_filter {
+                Some(filter) => filter,
+                None => self.filter_expr_in_zone(&valid, true)?,
+            };
             if reveal_requested
                 && filter == "Filter::Any"
                 && !matches!(destination, "Battlefield" | "Exile" | "Graveyard")
@@ -9843,22 +9913,28 @@ impl Tx<'_> {
                 self.resolve_search_optional(count, &filter, optional, mandatory, up_to)?;
             let name = self.body.filter_static("SEARCH", &filter);
             let finds = vec![find.as_str(); count].join(", ");
-            return if is_own_library {
-                Some(vec![format!(
+            let search = if is_own_library {
+                format!(
                     "Effect::SearchLibrary {{ filter: &{name}, finds: &[{finds}], optional: {optional} }}"
-                )])
+                )
             } else if let Some(domain) = group_domain {
-                Some(vec![format!(
+                format!(
                     "Effect::RepeatEach {{ domain: {domain}, effects: &[Effect::SearchLibraryOf {{ \
                      library: PlayerRel::EventPlayer, owner_searches: true, filter: &{name}, \
                      mana_value: None, finds: &[{finds}], optional: {optional} }}] }}"
-                )])
+                )
             } else {
-                Some(vec![format!(
+                format!(
                     "Effect::SearchLibraryOf {{ library: {library_rel}, owner_searches: {owner_searches}, \
                      filter: &{name}, mana_value: None, finds: &[{finds}], optional: {optional} }}"
-                )])
+                )
             };
+            // Capture the target's current name before inspecting the library.
+            return Some(vec![if capture_target {
+                format!("Effect::RememberTargetsThen {{ then: &[{search}] }}")
+            } else {
+                search
+            }]);
         }
         // Dynamic or >4 count ("search your library for up to X ... cards"):
         // `Effect::SearchLibraryUpTo` always searches YOUR library optionally up
@@ -10947,6 +11023,9 @@ impl Tx<'_> {
 
     #[allow(clippy::too_many_lines)]
     fn wave6_count_base(&mut self, base_raw: &str) -> Option<String> {
+        if let Some(total) = self.counter_total_amount(base_raw, false) {
+            return Some(total);
+        }
         let block_role = self.block_line.as_ref().map(|(r, _, _)| *r);
         let attack_trigger = matches!(
             self.trigger_mode.as_deref(),

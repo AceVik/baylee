@@ -8,6 +8,7 @@ never a reason to edit a card by hand.
 
 ## Reader gaps
 
+- **Kate Stewart** uses the actual time-counter placer. The generated trigger also creates a Soldier when an opponent adds time counters to a permanent Kate's controller controls (CR 603.2).
 - Bloodhall Ooze, Graceful Antelope: optional "may" semantics the reader drops.
 - Disembowel, Molder, Repeal: the target preview for X (its ceiling stays 6; the owner declined an exception list).
 - Cogwork Spy, Deal Broker, Illusionary Informant, Myr Kinsmith: `validate`: the printing says "you may" and the code never asks.
@@ -89,6 +90,17 @@ never a reason to edit a card by hand.
 
 ## Engine gaps
 
+- **Ascendant Acolyte** can have its old upkeep trigger double counters on the permanent that returned after a blink. The doubling effect checks the source object ID without its incarnation (CR 400.7).
+- **Hydra Trainer** allows exert as an attack cost before the linked targeted trigger is put on the stack. The generated body waits until an attack trigger resolves to ask about exerting (CR 508.1g, 607.2h, 701.43d).
+- **Last March of the Ents** permits any number of creature cards from hand. The generated choice rejects selections larger than 255 in games that can legally hold more eligible cards (CR 107.1c).
+- **Abzan Monument** reveals a basic land and puts it into hand before the shuffle. The generated search puts the shuffle first (CR 608.2c).
+- **Abzan Beastmaster**, **Deepwood Denizen**, and **Last March of the Ents** use draw instructions that need the owner decision when the drawn card is a commander (CR 903.9b).
+- **Eiganjo Dynastorian // Replenish** can offer another enchantment returning in the same event as an Aura’s host. For example, when Holy Strength and Courser of Kruphix return to an empty battlefield, Holy Strength must remain in the graveyard (CR 303.4f–g).
+- **Grave Researcher // Reanimate**: when a legal target is prevented from entering the battlefield, `CaptureAffected` records no moved object, so the spell loses no life instead of life equal to that graveyard card's mana value.
+- **Mimeofacture** shuffles the searched library after the found card enters. The search resolver shuffles first. This can change a publicly visible top card before Aura host selection and miss shuffle triggers from the entering permanent.
+- **Night Dealings** (`9d52641e-b9ad-4781-a374-1d2868eb32a8`) and **Studious First-Year // Rampant Growth** (`58b0c737-0a84-4f9a-b3b7-300c5de43874`) shuffle before the found card moves when the printed order puts the move first. Night Dealings reveals and moves its find to hand. Rampant Growth moves its find to the battlefield tapped. The current public event order reverses the move and shuffle in both cases.
+- **Encouraging Aviator // Jump** and nine other cards with self-preparing abilities are held in `data/held-back.tsv`. An Aviator whose attack trigger is on the stack can be blinked before it resolves. The old ability prepares the new object and grants access to Jump (CR 400.7).
+- **Bifurcate** (`f21ec455-aaf6-4842-aea2-69a7fd99b80f`), **Mask of the Mimic** (`f1a16f6d-ea11-485e-8c5b-7f919a731fe0`), and **Pack Hunt** (`3ee41993-9d14-43a8-bf92-433c4f3aab01`) stay stubs after the same-name search became readable. The search shuffles before moving the finds. Bifurcate and Mask of the Mimic must finish a found Vesuva's entry choice while the old top card is still visible under Courser of Kruphix. Pack Hunt must reveal and move the finds to hand before shuffling, which the public log currently shows in the wrong order.
 - Clash of the Eikons, Maelstrom Djinn: lore/time counters; the AI guard wants a regression first (#166).
 - All 12 previously listed pure-paper engine-gap cards (`Comet Storm`, `Strength of the Tajuru`, `Zethi, Arcane Blademaster`, `Kolaghan's Command`, `Silumgar's Command`, `Behold the Beyond`, `Keldon Warcaller`, `Mind Unbound`, `Cruel Sadist`, `Geistflame Reservoir`, `Ayula, Queen Among Bears`, `Hourglass of the Lost`) are now resolved and promoted to `Coverage::Implemented` via `TargetReq::count_is_times_kicked`, `Effect::ExileTargetsWithCounters`, `counters::KICK`, non-mana/targeted `RemoveCounterSelfX` (CR 601.2b–c), `#166` lore-counter AI regressions, and full behavioral card tests.
 

@@ -396,6 +396,39 @@ fn the_tables_menu_has_a_line_only_when_there_is_news() {
     );
 }
 
+/// The game menu's updater row is hidden while the updater has nothing to
+/// say, filled with the line when it has, and hidden again when it is done.
+#[test]
+fn the_game_menus_updater_row_follows_the_notice() {
+    let mut app = headless();
+    let slot = app
+        .world_mut()
+        .spawn((
+            crate::hud::UpdateSlot,
+            Node {
+                display: Display::None,
+                ..default()
+            },
+        ))
+        .id();
+    app.update();
+    let shown = |app: &App| app.world().get::<Node>(slot).expect("a node").display != Display::None;
+    assert!(!shown(&app), "nothing to say");
+    app.world_mut().resource_mut::<UpdateNotice>().shown = Some(ready());
+    app.update();
+    assert!(shown(&app), "the news");
+    assert_eq!(
+        app.world().get::<UpdateButton>(slot),
+        Some(&UpdateButton::Open(
+            "https://github.com/AceVik/baylee/releases/tag/v0.1.0-beta.3".into()
+        ))
+    );
+    app.world_mut().resource_mut::<UpdateNotice>().shown = None;
+    app.update();
+    assert!(!shown(&app), "done");
+    assert!(app.world().get::<UpdateButton>(slot).is_none());
+}
+
 #[test]
 fn the_choice_defaults_to_on_and_reads_back() {
     let off: UpdatePrefs = serde_json::from_str(r#"{"check":false}"#).expect("parses");

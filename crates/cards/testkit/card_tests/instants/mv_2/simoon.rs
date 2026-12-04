@@ -8,7 +8,7 @@ fn simoon() -> CardIndex {
     card_index("128e201a-f520-4917-a1a4-2f3836f1f92d")
 }
 
-/// `Simoon` ({R}{G}, Instant, `Coverage::Partial`) deals 1 damage to each
+/// `Simoon` ({R}{G}, Instant) deals 1 damage to each
 /// creature target opponent controls: in a duel, every creature of the opponent
 /// takes 1 and the caster's own creature is untouched.
 #[test]
@@ -40,11 +40,9 @@ fn simoon_deals_one_damage_to_each_opponent_creature() {
     assert_eq!(engine.state().players[1].life, 20);
 }
 
-/// At a table of three the spell cannot be aimed at one opponent's creatures
-/// alone, so it deals no damage rather than hitting the other opponent's
-/// creatures too (which "target opponent" does not allow).
+/// At a table of three the spell damages only the chosen opponent's creatures.
 #[test]
-fn simoon_deals_no_damage_with_two_opponents() {
+fn simoon_damages_only_the_targeted_opponents_creatures_with_two_opponents() {
     let (p0, p1, p2) = (PlayerId::new(0), PlayerId::new(1), PlayerId::new(2));
     let mut engine = Duel::table(SEED, forest(), 3)
         .battlefield(0, &[MOUNTAIN, forest()])
@@ -64,8 +62,8 @@ fn simoon_deals_no_damage_with_two_opponents() {
 
     assert_eq!(
         engine.state().object(bear1).unwrap().damage,
-        0,
-        "the targeted opponent's creature is not damaged without the scope"
+        1,
+        "the targeted opponent's creature takes one damage"
     );
     assert_eq!(
         engine.state().object(bear2).unwrap().damage,

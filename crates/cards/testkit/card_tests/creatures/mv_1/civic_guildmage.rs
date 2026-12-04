@@ -15,9 +15,6 @@ fn civic_guildmage() -> CardIndex {
 /// - "{G}, {T}: Target creature gets +0/+1 until end of turn."
 /// - "{U}, {T}: Put target creature you control on top of its owner's library."
 ///
-/// The second ability is left off (no effect puts a permanent on top of its
-/// owner's library with no choice, and the owner choosing the bottom is not
-/// printed), so the {G} ability is ability 0 and there is no ability 1.
 /// "Target creature" is any creature, an opponent's included, and the +0/+1
 /// ends with the turn.
 #[test]
@@ -29,15 +26,10 @@ fn civic_guildmage_gives_any_creature_plus_zero_plus_one_until_end_of_turn() {
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, P0);
 
-    let mage = on_battlefield(&engine, P0, civic_guildmage()).unwrap();
     let mine = on_battlefield(&engine, P0, GRIZZLY_BEARS).unwrap();
     let theirs = on_battlefield(&engine, P1, GRIZZLY_BEARS).unwrap();
 
     tap_all_mana(&mut engine, P0);
-    assert!(
-        !ability_offered(&engine, mage, 1),
-        "the {{U}}, {{T}} library ability is left off, with {{U}} floating"
-    );
     activate(&mut engine, P0, civic_guildmage(), 0);
     let menu = aim_at(&mut engine, P0, theirs);
     assert!(

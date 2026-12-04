@@ -1955,7 +1955,7 @@ fn partner_commanders_stack_and_stats_tiles_fit_at_1280() {
         world
             .query::<&crate::buildui::ElideText>()
             .iter(world)
-            .map(|e| e.full.clone())
+            .map(|e| e.full().to_owned())
             .collect()
     };
     assert!(

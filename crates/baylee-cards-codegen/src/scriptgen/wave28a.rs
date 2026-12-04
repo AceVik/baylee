@@ -290,6 +290,16 @@ impl Tx<'_> {
             return self.deny("divided damage total of zero".into());
         }
         let min_raw = p.take("TargetMin")?;
+        if self.has_x_mana_cost
+            && fixed_total.is_some()
+            && p.peek("TargetMax") == Some(min_raw.as_str())
+            && self
+                .svars
+                .get(min_raw.trim())
+                .is_some_and(|s| s.trim() == "Count$xPaid")
+        {
+            return self.deny("fixed divided damage requires a bounded X target count".into());
+        }
         let Ok(min) = min_raw.trim().parse::<u8>() else {
             return self.deny(format!("divided damage with `TargetMin$ {min_raw}`"));
         };

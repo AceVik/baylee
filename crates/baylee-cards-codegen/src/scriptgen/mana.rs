@@ -1560,6 +1560,9 @@ impl Tx<'_> {
                 "Amount::CountOf {{ filter: &{name}, zone: ZoneSel::LibraryYou }}"
             ));
         }
+        if let Some(total) = self.counter_total_amount(def, static_only) {
+            return Some(total);
+        }
         let valid = def.strip_prefix("Count$Valid ")?;
         if let Some(distinct_valid) = valid.strip_suffix("$DifferentCardNames")
             && !distinct_valid.contains('/')
@@ -2503,10 +2506,7 @@ impl Tx<'_> {
     /// `Some(uses)` emits `.restricted_for(&filter, SpendRider::None, uses)`
     /// (plus `.for_abilities_matching(...)` when a separate ability filter is
     /// returned in the third slot).
-    pub(super) fn spend_restriction(
-        &self,
-        valid: &str,
-    ) -> Option<(String, Option<&'static str>, Option<String>)> {
+    pub(super) fn spend_restriction(&self, valid: &str) -> Option<SpendRestriction> {
         let trimmed = valid.trim();
         match trimmed {
             "CantCastSpellFromHand" => {
@@ -2550,13 +2550,15 @@ impl Tx<'_> {
                 spell_parts.push("Card.wasCastForFlashback".to_string());
             } else if alt == "Spell.Dash" {
                 spell_parts.push("Card.wasCastForDash".to_string());
-            } else if let Some(rest) = alt.strip_prefix("Spell.") {
+            } else if let Some(rest) = alt.strip_prefix("Spell.").filter(|s| !s.trim().is_empty()) {
                 spell_parts.push(normalize_spend_valid(rest));
             } else if alt == "Activated" {
                 act_any = true;
-            } else if let Some(rest) = alt.strip_prefix("Activated.") {
-                let cleaned = rest.strip_suffix("+inZoneBattlefield").unwrap_or(rest);
-                act_parts.push(normalize_spend_valid(cleaned));
+            } else if let Some(rest) = alt
+                .strip_prefix("Activated.")
+                .filter(|s| !s.trim().is_empty())
+            {
+                act_parts.push(normalize_spend_valid(rest));
             } else {
                 self.note("`Mana.RestrictValid` beyond a spell".to_string());
                 return None;
@@ -2592,11 +2594,16 @@ impl Tx<'_> {
     }
 
     fn parse_spend_side(&self, any: bool, parts: &[String]) -> Option<String> {
-        if any {
-            Some("Filter::Any".to_string())
+        let filter = if parts.is_empty() {
+            "Filter::Any".to_string()
         } else {
-            self.filter_expr(&parts.join(","))
-        }
+            self.filter_expr(&parts.join(","))?
+        };
+        Some(if any {
+            "Filter::Any".to_string()
+        } else {
+            filter
+        })
     }
 
     /// A `Cost$` value as a `Cost` expression, plus whether it taps.

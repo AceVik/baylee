@@ -1880,6 +1880,7 @@ dependencies = [
  "baylee-cardtext",
  "baylee-client",
  "baylee-client-core",
+ "baylee-client-kit",
  "baylee-core",
  "baylee-engine",
  "baylee-engine-local",
@@ -1929,6 +1930,7 @@ dependencies = [
  "web-time",
  "webbrowser",
  "webpki-roots 1.0.12",
+ "wgpu",
  "windows-sys 0.61.2",
  "winit",
  "winresource",
@@ -1991,6 +1993,19 @@ dependencies = [
  "anyhow",
  "image",
  "serde_json",
+]
+
+[[package]]
+name = "baylee-client-kit"
+version = "0.3.2-beta.o1"
+dependencies = [
+ "baylee-client-core",
+ "baylee-core",
+ "bevy",
+ "qrcodegen",
+ "serde",
+ "serde_json",
+ "swash",
 ]
 
 [[package]]

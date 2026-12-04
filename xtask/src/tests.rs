@@ -420,22 +420,17 @@ fn graveyard_and_scoped_mana_permissions_offer_real_choices() {
 
 /// A batch is allowed to write the cards it asked for and nothing else.
 ///
-/// Codegen rewrites every machine-owned card on every run, so a rewrite is
-/// not news: an identical one leaves no diff. A card that comes out
-/// *modified* and is none of the ones being added is a printing or a
-/// reader that moved underneath the batch — almost always a Scryfall
-/// header, which is `xtask refresh-oracle`'s job — and it has no business
-/// riding into a commit about new cards.
 #[test]
 fn a_batch_reports_only_the_cards_it_did_not_ask_for() {
-    let asked: std::collections::BTreeSet<String> = ["Yavimaya Coast", "Mox Opal"]
-        .iter()
-        .map(|n| super::stubgen::slug(n))
-        .collect();
+    let asked = std::collections::BTreeSet::from([
+        "crates/cards/sets/1995/src/ice/yavimaya_coast.rs".to_owned(),
+        "crates/cards/sets/2010/src/som/mox_opal.rs".to_owned(),
+    ]);
     let porcelain = concat!(
         "?? crates/cards/sets/1995/src/ice/yavimaya_coast.rs\n",
         " M crates/cards/sets/2010/src/som/mox_opal.rs\n",
         " M crates/cards/sets/1993/src/lea/swords_to_plowshares.rs\n",
+        "?? crates/cards/sets/1994/src/leg/mox_opal.rs\n",
         "R  crates/cards/sets/a.rs -> crates/cards/sets/1994/src/leg/karakas.rs\n",
     );
     let drift = super::drift_from_status(porcelain, &asked);
@@ -443,10 +438,10 @@ fn a_batch_reports_only_the_cards_it_did_not_ask_for() {
         drift,
         vec![
             "crates/cards/sets/1993/src/lea/swords_to_plowshares.rs".to_string(),
+            "crates/cards/sets/1994/src/leg/mox_opal.rs".to_string(),
             "crates/cards/sets/1994/src/leg/karakas.rs".to_string(),
         ],
-        "the new card is this batch's own output and the asked-for rewrite is \
-         expected; the other two are somebody else's change arriving inside it"
+        "only the canonical selected paths are admitted by the drift check"
     );
 }
 
@@ -1139,7 +1134,7 @@ fn no_generated_card_already_has_its_card_test() {
 #[test]
 fn batch_registry_growth_is_expected_but_other_module_changes_are_not() {
     let asked = std::collections::BTreeSet::new();
-    for status in [" M", "M "] {
+    for status in [" M", "M ", "??"] {
         for generated in [
             "crates/cards/sets/1993/src/lib.rs",
             "crates/cards/sets/2021-q1/Cargo.toml",

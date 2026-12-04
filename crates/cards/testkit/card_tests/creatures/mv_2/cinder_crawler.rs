@@ -12,7 +12,7 @@ fn cinder_crawler() -> CardIndex {
     card_index("3850479f-1c1e-4a72-ae47-6da2997202e2")
 }
 
-/// Cinder Crawler (`3850479f-1c1e-4a72-ae47-6da2997202e2`) — {1}{R} Creature — Salamander (Partial):
+/// Cinder Crawler (`3850479f-1c1e-4a72-ae47-6da2997202e2`) — {1}{R} Creature — Salamander:
 /// "{R}: This creature gets +1/+0 until end of turn. Activate only if this creature is blocked."
 #[test]
 fn cinder_crawler_activates_only_when_blocked_to_pump_power() {

@@ -5,13 +5,16 @@
 //! nothing.
 use crate::{
     layout::{Issue, Layout},
-    screen::{Clip, ControlList, Screen, Target, card, in_hand, label, press, text},
+    screen::{
+        Clip, ControlList, Reach, Rect, Screen, Target, at, card, in_hand, label, press, text,
+    },
 };
 use serde_json::{Value, json};
 
 const FRONT_PHONE: &str = include_str!("../tests/fixtures/front-phone.json");
 const FRONT_LAPTOP: &str = include_str!("../tests/fixtures/front-laptop.json");
 const DUEL: &str = include_str!("../tests/fixtures/duel-mulligan.json");
+const CREATE: &str = include_str!("../tests/fixtures/create-table-laptop.json");
 
 fn screen(recorded: &str) -> Screen {
     Screen::from_recording(recorded).expect("a recording")
@@ -46,7 +49,7 @@ fn shift(screen: &Screen, state: &mut Value, node: usize, dx: f64, dy: f64) {
 
 #[test]
 fn the_tree_is_read_with_its_parents_its_roots_and_inherited_visibility() {
-    for recorded in [FRONT_PHONE, FRONT_LAPTOP, DUEL] {
+    for recorded in [FRONT_PHONE, FRONT_LAPTOP, DUEL, CREATE] {
         let screen = screen(recorded);
         assert!(!screen.nodes().is_empty());
         for node in screen.nodes() {
@@ -159,7 +162,7 @@ fn at_the_table_a_card_a_button_and_the_cursor_are_read() {
 
 #[test]
 fn the_recorded_screens_have_no_layout_issue() {
-    for recorded in [FRONT_PHONE, FRONT_LAPTOP, DUEL] {
+    for recorded in [FRONT_PHONE, FRONT_LAPTOP, DUEL, CREATE] {
         let screen = screen(recorded);
         screen.expect_layout_ok().unwrap();
     }
@@ -196,6 +199,97 @@ fn a_control_scrolled_down_its_list_is_not_misplaced_but_sideways_it_is_cut() {
     });
     let node = pressable(&across, "Play offline");
     assert!(matches!(across.clipped_by(node), Some((_, Clip::Cut))));
+}
+
+/// The Create-table sheet's scrolling body: the deepest box that scrolls
+/// down and holds Adjust.
+fn sheet_body(sheet: &Screen) -> usize {
+    let adjust = pressable(sheet, "Adjust");
+    (0..adjust)
+        .rev()
+        .find(|&i| sheet.nodes()[i].clip_y == Some(Clip::Scroll) && sheet.is_within(adjust, i))
+        .expect("the sheet's body scrolls")
+}
+
+/// The Create-table sheet with Adjust two pixels below its body's fold, as
+/// it stood at 1440 × 900 on 04.12.2026 (the assistant's button atop the
+/// form had pushed it there): its middle lay under the footer, a pixel
+/// above Open table, and a click there pressed nothing (`loop_rule_picker`).
+/// It is scrolled to first.
+#[test]
+fn a_control_below_the_fold_is_scrolled_into_view_before_it_is_pressed() {
+    let sheet = edited(CREATE, |before, state| {
+        let adjust = pressable(before, "Adjust");
+        let fold = before.nodes()[sheet_body(before)].rect.bottom();
+        let rect = before.nodes()[adjust].rect;
+        shift(before, state, adjust, 0.0, f64::from(fold - 2.0 - rect.y));
+    });
+    let (adjust, reach) = sheet.reach(&label("Adjust")).unwrap();
+    let Reach::Scroll { over, by } = reach else {
+        panic!("Adjust is below the fold: {reach:?}");
+    };
+    let body = sheet.nodes()[sheet_body(&sheet)].rect;
+    assert_eq!(over, body, "the wheel turns over the sheet's body");
+    let (x, y) = adjust.centre();
+    assert!(!over.holds(x, y), "its middle is out of the body");
+    assert!(by > 0.0, "the content moves up");
+    let moved = Rect::new(adjust.x, adjust.y - by, adjust.w, adjust.h);
+    assert!(over.contains(&moved, 0.0), "{over} holds {moved}");
+
+    // What is in view, and a point, need nothing.
+    for target in [press("Play(Open)"), press("Play(CreateTable)"), at(x, y)] {
+        assert_eq!(sheet.reach(&target).unwrap().1, Reach::InView, "{target}");
+    }
+}
+
+#[test]
+fn a_control_above_the_fold_is_scrolled_back_to() {
+    let sheet = edited(CREATE, |before, state| {
+        let adjust = pressable(before, "Adjust");
+        let top = before.nodes()[sheet_body(before)].rect.y;
+        let rect = before.nodes()[adjust].rect;
+        shift(
+            before,
+            state,
+            adjust,
+            0.0,
+            f64::from(top - rect.bottom() - 10.0),
+        );
+    });
+    let (adjust, reach) = sheet.reach(&label("Adjust")).unwrap();
+    let Reach::Scroll { over, by } = reach else {
+        panic!("Adjust is above the fold: {reach:?}");
+    };
+    assert!(by < 0.0, "the content moves down");
+    let moved = Rect::new(adjust.x, adjust.y - by, adjust.w, adjust.h);
+    assert!(over.contains(&moved, 0.0), "{over} holds {moved}");
+}
+
+#[test]
+fn a_middle_no_wheel_brings_back_is_refused() {
+    // The body clips instead of scrolling.
+    let cut = edited(CREATE, |before, state| {
+        state["shell_nodes"][sheet_body(before)]["cy"] = json!("cut");
+    });
+    let refused = cut.reach(&label("Adjust")).unwrap_err().to_string();
+    assert!(refused.contains("cuts its middle off"), "{refused}");
+    // The body scrolls sideways too, and Adjust lies past its right edge.
+    let across = edited(CREATE, |before, state| {
+        let body = sheet_body(before);
+        state["shell_nodes"][body]["cx"] = json!("scroll");
+        let adjust = pressable(before, "Adjust");
+        let right = before.nodes()[body].rect.right();
+        let rect = before.nodes()[adjust].rect;
+        shift(
+            before,
+            state,
+            adjust,
+            f64::from(right - rect.x + 10.0),
+            -200.0,
+        );
+    });
+    let refused = across.reach(&label("Adjust")).unwrap_err().to_string();
+    assert!(refused.contains("off sideways"), "{refused}");
 }
 
 #[test]

@@ -70,10 +70,18 @@ pub const PROVEN_ON: [&str; 3] = ["house", "frames", "decide"];
 /// two builds leaves 14 156, 95 %, across every crate.
 pub const MOST_UNMATCHED_PERCENT: usize = 25;
 
-/// The crate whose hash the client's two builds share ([`ClientPlan`]), and how
-/// a function of it reads in a mangled name.
+/// The crate whose hash the client's two builds share ([`ClientPlan`]).
 const PINNED_CRATE: &str = "baylee_client";
-const OWN_CRATE: &str = "13baylee_client";
+
+/// The renderer's own crates, and how a function of each reads in a mangled
+/// name. Each is held to the profile on its own: a crate whose hash or whose
+/// codegen units differ between the harness build and the shipped one loses
+/// its counts alone, which the whole's share hides while the crate is small.
+/// `baylee_client_kit` has no `dev-control` feature and is not pinned.
+const RENDERER_CRATES: [(&str, &str); 2] = [
+    ("baylee_client", "13baylee_client"),
+    ("baylee_client_kit", "17baylee_client_kit"),
+];
 
 /// Tells [`wrap_rustc`] to pin that crate and to leave what is not built for the
 /// target alone.

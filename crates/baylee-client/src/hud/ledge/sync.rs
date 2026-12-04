@@ -28,7 +28,7 @@ pub fn sync_ledge(
     texts: Res<crate::cardtext::CardTexts>,
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
-    social: Option<Res<crate::social::SocialHost>>,
+    chat_news: Option<Res<crate::outside::ChatNews>>,
 ) {
     let Ok((shelf, standing)) = shelf.single() else {
         return;
@@ -232,7 +232,7 @@ pub fn sync_ledge(
                 } else {
                     0.0
                 }
-                + if social.as_ref().is_some_and(|s| s.machine().is_some()) {
+                + if chat_news.as_ref().is_some_and(|news| news.door) {
                     tray::CHAT_DOOR
                 } else {
                     0.0

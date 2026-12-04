@@ -8,6 +8,7 @@ use super::super::header::HeaderPress;
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use crate::shellkit::header::SeatStrip;
+use crate::tableseats::ChairPress;
 use baylee_client_core::lobby::hosted::HostedProfile;
 use baylee_client_core::lobby::strips::{LobbyStats, Me};
 use baylee_client_core::lobby::{GameSeat, GameSummary};
@@ -273,26 +274,214 @@ fn an_empty_hosted_list_offers_no_gateway_model() {
     );
 }
 
-/// A chair's sheet with no profile in the settings file explains profiles
-/// and keys, and its Set up leads to Settings › Language models.
+/// What a test says this machine's settings file holds.
+fn machine_file(app: &mut App, json: Option<&str>) {
+    let settings = json.map(|json| serde_json::from_str(json).expect("a settings file"));
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .llm
+        .file_in_test(settings);
+}
+
+/// A file with one profile, a model of the catalog's that takes efforts.
+const ONE_ADAPTER: &str = r#"{"profiles": {"sonnet": {"provider": "anthropic",
+                                                     "model": "claude-sonnet-5-5"}}}"#;
+
+fn chair_press(press: ChairPress) -> Press {
+    Press::Room(RoomPress::Chair(0, press))
+}
+
+fn opens_menu(menu: ShellMenu) -> Press {
+    Press::Shared(SharedPress::OpenMenu(menu))
+}
+
+/// A chair's sheet with no adapter in the settings file says what to do
+/// first and adds one right there: nobody is sent to Settings for it, and
+/// what cannot be chosen yet is drawn off, in its place.
 #[test]
-fn a_chair_without_a_profile_leads_to_the_language_model_settings() {
+fn a_chair_without_an_adapter_adds_one_in_its_own_sheet() {
     let mut app = hosting_with(crate::tableseats::Offer::Ready);
-    // Opened as `OpenChair` opens it, without reading this machine's file.
-    app.world_mut().resource_mut::<LobbyState>().chair_sheet = Some(3);
-    app.update();
-    let guide = Phrase::RoomNoModel.text(Lang::En);
+    machine_file(&mut app, None);
+    press(&mut app, Press::Room(RoomPress::OpenChair(0, 3)));
+    let guide = Phrase::ChairEmpty.text(Lang::En);
     assert!(labels(&mut app).iter().any(|l| l == guide), "the guide");
-    tap_control(&mut app, "Set up a model", |p| {
-        *p == Press::Room(RoomPress::SetUpModel)
-    });
-    let state = app.world().resource::<LobbyState>();
-    assert!(state.settings_open());
-    assert_eq!(
-        state.settings_section(),
-        baylee_client_core::settings_map::Section::LanguageModels
+    assert!(
+        presses(&mut app).contains(&opens_menu(ShellMenu::ChairAdd)),
+        "Add is live"
     );
-    assert_eq!(state.chair_sheet, None);
+    for off in [
+        opens_menu(ShellMenu::ChairAdapter),
+        opens_menu(ShellMenu::ChairModel),
+        opens_menu(ShellMenu::ChairEffort),
+        chair_press(ChairPress::Seat),
+    ] {
+        assert_eq!(
+            off_presses(&mut app, |p| *p == off),
+            1,
+            "{off:?}: drawn, off"
+        );
+    }
+    // The menu lists what can be added; with no agent CLI found on this
+    // machine, those are the adapters that need none.
+    press(&mut app, opens_menu(ShellMenu::ChairAdd));
+    let adds = presses(&mut app)
+        .into_iter()
+        .filter(|p| matches!(p, Press::Room(RoomPress::Chair(0, ChairPress::Add(_)))))
+        .count();
+    assert!(adds > 0, "the Add menu has rows");
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.llm.planned(3), None, "nothing is planned");
+    assert_eq!(state.chair_sheet, Some(3));
+}
+
+/// The client looks for the agent CLIs itself: one it found is offered
+/// first, by name and version, and one this machine lacks is not offered
+/// at all (a profile for it could not play).
+#[test]
+fn a_cli_this_machine_has_is_offered_to_add() {
+    use baylee_client_core::llmseat::CliTool;
+    use baylee_client_core::llmseat::detect::Found;
+    use baylee_client_core::llmseat::seating::Preset;
+    let mut app = hosting_with(crate::tableseats::Offer::Ready);
+    machine_file(&mut app, None);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.llm.seen_in_test(crate::tableseats::CliSeen {
+            tool: CliTool::Claude,
+            found: Some(Found {
+                program: "/opt/tools/claude".into(),
+                on_path: true,
+            }),
+            version: Some("2.1.0".into()),
+            models: Vec::new(),
+        });
+        state.llm.seen_in_test(crate::tableseats::CliSeen {
+            tool: CliTool::Codex,
+            found: None,
+            version: None,
+            models: Vec::new(),
+        });
+    }
+    press(&mut app, Press::Room(RoomPress::OpenChair(0, 3)));
+    press(&mut app, opens_menu(ShellMenu::ChairAdd));
+    let drawn = presses(&mut app);
+    assert!(
+        drawn.contains(&chair_press(ChairPress::Add(Preset::ClaudeCode))),
+        "the CLI found"
+    );
+    assert!(
+        !drawn.contains(&chair_press(ChairPress::Add(Preset::Codex))),
+        "the CLI this machine lacks"
+    );
+    assert!(
+        drawn.contains(&chair_press(ChairPress::Add(Preset::Anthropic))),
+        "an API adapter needs no program"
+    );
+    let found = Phrase::ChairAddFound.fill(Lang::En, &[Preset::ClaudeCode.label(), "2.1.0"]);
+    assert!(
+        labels(&mut app).contains(&found),
+        "named with its version: {found}"
+    );
+}
+
+/// The sheet chooses on a draft: opening it and choosing in its dropdowns
+/// plans nothing (no bridge starts), Cancel forgets the choice, and only
+/// Seat makes it the chair's plan.
+#[test]
+fn a_chairs_sheet_plans_nothing_until_seat() {
+    let mut app = hosting_with(crate::tableseats::Offer::Ready);
+    machine_file(&mut app, Some(ONE_ADAPTER));
+    press(&mut app, Press::Room(RoomPress::OpenChair(0, 3)));
+    {
+        let state = app.world().resource::<LobbyState>();
+        let draft = state.llm.draft().expect("the sheet's draft");
+        assert_eq!(
+            draft.model.as_ref().map(|m| m.profile.as_str()),
+            Some("sonnet"),
+            "the file's first adapter"
+        );
+        assert_eq!(state.llm.planned(3), None, "opening plans nothing");
+    }
+    assert!(
+        presses(&mut app).contains(&chair_press(ChairPress::Seat)),
+        "a new chair can be seated as the sheet opens"
+    );
+
+    // An effort from its dropdown: one press opens the menu, the next takes
+    // the row and closes it.
+    press(&mut app, opens_menu(ShellMenu::ChairEffort));
+    assert_eq!(
+        app.world().resource::<LobbyState>().menu,
+        Some(ShellMenu::ChairEffort)
+    );
+    press(&mut app, chair_press(ChairPress::Effort(Some(0))));
+    {
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(state.menu, None, "the choice closes its menu");
+        let effort = state
+            .llm
+            .draft()
+            .and_then(|draft| draft.model.as_ref())
+            .and_then(|model| model.effort.clone());
+        assert!(effort.is_some(), "the draft took the effort");
+        assert_eq!(state.llm.planned(3), None, "choosing plans nothing");
+    }
+
+    // Cancel forgets it.
+    press(&mut app, Press::Room(RoomPress::CloseChair));
+    {
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(state.chair_sheet, None);
+        assert!(state.llm.draft().is_none());
+        assert_eq!(state.llm.planned(3), None);
+    }
+
+    // Seat plans it and puts the sheet away.
+    press(&mut app, Press::Room(RoomPress::OpenChair(0, 3)));
+    press(&mut app, chair_press(ChairPress::Seat));
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.chair_sheet, None, "the sheet is put away");
+    assert_eq!(
+        state.llm.planned(3).map(|model| model.profile.as_str()),
+        Some("sonnet"),
+        "the chair is planned"
+    );
+}
+
+/// Every choice in the sheet is one dropdown, whatever the catalog holds:
+/// the models and efforts are a menu's rows, never a row of buttons.
+#[test]
+fn a_chairs_models_and_efforts_are_dropdowns() {
+    let mut app = hosting_with(crate::tableseats::Offer::Ready);
+    machine_file(&mut app, Some(ONE_ADAPTER));
+    press(&mut app, Press::Room(RoomPress::OpenChair(0, 3)));
+    let is_row = |p: &Press| {
+        matches!(
+            p,
+            Press::Room(RoomPress::Chair(
+                0,
+                ChairPress::Model(_) | ChairPress::Effort(_) | ChairPress::Adapter(_)
+            ))
+        )
+    };
+    assert_eq!(
+        presses(&mut app).iter().filter(|p| is_row(p)).count(),
+        0,
+        "closed, the sheet draws no row of choices"
+    );
+    press(&mut app, opens_menu(ShellMenu::ChairModel));
+    let models = app
+        .world()
+        .resource::<LobbyState>()
+        .llm
+        .draft_models()
+        .len();
+    assert!(models > 1, "the catalog offers several models");
+    assert_eq!(
+        presses(&mut app).iter().filter(|p| is_row(p)).count(),
+        models,
+        "open, the menu lists each model once"
+    );
 }
 
 /// DESIGN-v5 §5 "Leaving": the host's Leave hands the table on, so it is
@@ -1034,4 +1223,176 @@ fn the_room_scrolls_with_a_bar_aimed_at_it() {
         .iter(app.world())
         .any(|bar| bar.target == room);
     assert!(aimed, "a bar is aimed at the room's scroller");
+}
+
+/// Exercise the real builder through its normal retained sections, with the
+/// shipped fonts: contextual and shared header actions must remain reachable,
+/// the wide account keeps its handle, and no version stands beside the brand.
+#[test]
+#[allow(clippy::too_many_lines)] // one walk through the builder's whole header
+fn builder_header_keeps_contextual_actions_inside_the_shared_frame() {
+    use crate::buildui::{Env, Layout};
+    use crate::lobby::{
+        BuildPress, HeaderPress, LibraryPress, LobbyState, Press, Scrolled, SettingsPress,
+    };
+    use crate::shellkit::controls::Kit;
+    use crate::shellkit::header::HeaderSurface;
+    use crate::shellkit::header::tests::{HANDLE, bounds, layout_app};
+    use crate::shellkit::{ShellMetrics, TextSize, Viewport, px_fixed};
+
+    let (mut app, fonts) = layout_app();
+    let scrolled = Scrolled::default();
+    for lang in [Lang::En, Lang::De] {
+        for width in [1280.0, 1600.0, 1920.0] {
+            let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
+            state.lobby.set_lang(lang);
+            state.chat_header = Some(true);
+            let _ = state
+                .lobby
+                .apply(baylee_client_core::lobby::LobbyEvent::LoggedIn {
+                    token: "test-token".to_string(),
+                    username: Some(HANDLE.to_string()),
+                });
+            let _ = state
+                .lobby
+                .apply(baylee_client_core::lobby::LobbyEvent::RoomList(None));
+            state.lobby.set_me(baylee_client_core::lobby::strips::Me {
+                handle: HANDLE.to_string(),
+                guest: false,
+            });
+            for ch in "A long deck name that must yield to every navigation action".chars() {
+                state.lobby.builder_mut().type_name(ch);
+            }
+            let m = ShellMetrics::of(Viewport::desktop(width, 800.0), TextSize::M);
+            let prefs = baylee_client_core::prefs::Preferences::default();
+            let env = Env {
+                kit: Kit {
+                    fonts: &fonts,
+                    m,
+                    german: lang == Lang::De,
+                },
+                state: &state,
+                prefs: &prefs,
+                scrolled: &scrolled,
+                layout: Layout::of(m.frame, width),
+                save_keys: Some("Cmd+S"),
+            };
+            let mut commands = app.world_mut().commands();
+            let root = commands
+                .spawn(Node {
+                    width: px_fixed(width),
+                    height: px_fixed(800.0),
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
+                .id();
+            let _retained = crate::buildui::builder(&mut commands, root, &env, None, None);
+            app.world_mut().flush();
+            app.update();
+            app.update();
+            let header = app
+                .world_mut()
+                .query::<(Entity, &HeaderSurface)>()
+                .iter(app.world())
+                .find(|(_, surface)| !surface.0)
+                .unwrap()
+                .0;
+            let frame = bounds(app.world(), header);
+            let mut texts = app.world_mut().query::<&Text>();
+            let drawn: Vec<_> = texts
+                .iter(app.world())
+                .map(|text| text.0.as_str())
+                .collect();
+            let (name, tag) = HANDLE.split_once('#').expect("a handle has a tag");
+            let tag = format!("#{tag}");
+            assert!(
+                drawn.contains(&name) && drawn.contains(&tag.as_str()),
+                "the wide account keeps its name and its tag"
+            );
+            assert!(
+                drawn.iter().all(|text| *text != baylee_build::VERSION),
+                "no version beside the builder's brand"
+            );
+            let mut previous = frame.min.x;
+            for action in [
+                Press::Build(BuildPress::CloseBuilder),
+                Press::Build(BuildPress::OpenImport),
+                Press::Build(BuildPress::OpenExport),
+                Press::Library(LibraryPress::BrowseHistory),
+                Press::Build(BuildPress::ToggleHeaderMenu),
+                Press::Build(BuildPress::SaveDeck),
+                Press::Settings(SettingsPress::OpenSettings),
+                Press::Header(HeaderPress::Friends),
+                Press::Header(HeaderPress::Bell),
+                Press::Header(HeaderPress::Account),
+            ] {
+                let entity = app
+                    .world_mut()
+                    .query::<(Entity, &Press)>()
+                    .iter(app.world())
+                    .find(|(_, p)| **p == action)
+                    .expect("contextual action is still available")
+                    .0;
+                let rect = bounds(app.world(), entity);
+                assert!(
+                    rect.min.x >= previous - 0.5,
+                    "{lang:?} {width} {action:?}: overlap {rect:?}"
+                );
+                assert!(
+                    rect.max.x <= frame.max.x + 0.5,
+                    "{lang:?} {width} {action:?}: outside {rect:?}"
+                );
+                assert!(rect.height() >= m.hit - 0.5, "hit target stays usable");
+                previous = rect.max.x;
+            }
+            app.world_mut().entity_mut(root).despawn();
+        }
+    }
+
+    // Guest and Offline builder headers never leak unavailable Contacts/Friends actions.
+    let mut guest_state = LobbyState::from_settings(crate::settings::ClientSettings::default());
+    guest_state.chat_header = Some(true);
+    let _ = guest_state.lobby.play_offline();
+    let _ = guest_state
+        .lobby
+        .apply(baylee_client_core::lobby::LobbyEvent::RoomList(None));
+    guest_state
+        .lobby
+        .set_me(baylee_client_core::lobby::strips::Me {
+            handle: "Guest#0001".to_string(),
+            guest: true,
+        });
+    let m = ShellMetrics::of(Viewport::desktop(1280.0, 800.0), TextSize::M);
+    let prefs = baylee_client_core::prefs::Preferences::default();
+    let env = Env {
+        kit: Kit {
+            fonts: &fonts,
+            m,
+            german: false,
+        },
+        state: &guest_state,
+        prefs: &prefs,
+        scrolled: &scrolled,
+        layout: Layout::of(m.frame, 1280.0),
+        save_keys: None,
+    };
+    let mut commands = app.world_mut().commands();
+    let root = commands
+        .spawn(Node {
+            width: px_fixed(1280.0),
+            height: px_fixed(800.0),
+            flex_direction: FlexDirection::Column,
+            ..default()
+        })
+        .id();
+    let _retained = crate::buildui::builder(&mut commands, root, &env, None, None);
+    app.world_mut().flush();
+    assert!(
+        app.world_mut()
+            .query::<&Press>()
+            .iter(app.world())
+            .all(|p| *p != Press::Header(HeaderPress::Friends)),
+        "Guest builder header must not leak unavailable Friends/Contacts button"
+    );
+    app.world_mut().entity_mut(root).despawn();
 }

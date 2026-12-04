@@ -7,8 +7,8 @@ use std::{
 };
 
 use super::{
-    FEWEST_CLIENT_FUNCTIONS, FLAG_SEPARATOR, FLAGS, Failure, MOST_UNMATCHED_CLIENT_PERCENT,
-    OWN_CRATE, PIN, PINNED_CRATE, REPORT_UNMATCHED, UNMATCHED, clear_directory, output_of,
+    FEWEST_CLIENT_FUNCTIONS, FLAG_SEPARATOR, FLAGS, Failure, MOST_UNMATCHED_CLIENT_PERCENT, PIN,
+    PINNED_CRATE, RENDERER_CRATES, REPORT_UNMATCHED, UNMATCHED, clear_directory, output_of,
     require_counts_written, run,
 };
 
@@ -60,10 +60,19 @@ pub struct ClientBuild {
     pub functions: usize,
     /// Functions the compiler found no counts for.
     pub unmatched: usize,
-    /// The functions of the client's own crate in the profile.
-    pub own_functions: usize,
+    /// The same for each of the renderer's own crates.
+    pub crates: Vec<CrateCounts>,
+}
+
+/// One of the renderer's own crates in a profile and in the build that used it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CrateCounts {
+    /// The crate's name as rustc spells it (`baylee_client`).
+    pub name: &'static str,
+    /// Its functions in the profile.
+    pub functions: usize,
     /// Those of them the compiler found no counts for.
-    pub own_unmatched: usize,
+    pub unmatched: usize,
 }
 
 impl ClientPlan {
@@ -140,30 +149,34 @@ impl ClientPlan {
     pub fn ship_renderer(&self, merged: &Path, target: &Path) -> Result<ClientBuild, Failure> {
         // Cargo cannot see the flag: in a used directory it would keep the code
         // and replay the report of the build before.
-        let (functions, own_functions) = self.profile_counts(merged)?;
+        let (functions, mut crates) = self.profile_counts(merged)?;
         clear_directory(target)?;
         let flag = format!("-Cprofile-use={}", merged.display());
         let report = self.cargo(target, &[&flag, REPORT_UNMATCHED], false)?;
+        for (counts, (_, mangled)) in crates.iter_mut().zip(RENDERER_CRATES) {
+            counts.unmatched = report
+                .lines()
+                .filter(|line| line.contains(UNMATCHED) && line.contains(mangled))
+                .count();
+        }
         let built = ClientBuild {
             binaries: self.out(target),
             profile: merged.to_owned(),
             functions,
             unmatched: report.matches(UNMATCHED).count(),
-            own_functions,
-            own_unmatched: report
-                .lines()
-                .filter(|line| line.contains(UNMATCHED) && line.contains(OWN_CRATE))
-                .count(),
+            crates,
         };
         built.require_counts_used()?;
         Ok(built)
     }
 
-    /// Reads the total and client-crate function counts from a merged profile.
+    /// Reads the total function count from a merged profile, and each of the
+    /// renderer's own crates' ([`CrateCounts::unmatched`] left at zero).
     ///
     /// # Errors
-    /// [`Failure`] if LLVM cannot read the profile or training missed the client.
-    pub fn profile_counts(&self, merged: &Path) -> Result<(usize, usize), Failure> {
+    /// [`Failure`] if LLVM cannot read the profile or training missed the
+    /// client or one of its crates.
+    pub fn profile_counts(&self, merged: &Path) -> Result<(usize, Vec<CrateCounts>), Failure> {
         let output = Command::new(&self.profdata)
             .args(["show", "--all-functions"])
             .arg(merged)
@@ -184,16 +197,22 @@ impl ClientPlan {
                  the fewest a client's run touches"
             )));
         }
-        let own_functions = shown
-            .lines()
-            .filter(|line| line.contains(OWN_CRATE) && line.trim_end().ends_with(':'))
-            .count();
-        if own_functions == 0 {
-            return Err(Failure(
-                "the profile contains no baylee_client functions".into(),
-            ));
+        let mut crates = Vec::with_capacity(RENDERER_CRATES.len());
+        for (name, mangled) in RENDERER_CRATES {
+            let functions = shown
+                .lines()
+                .filter(|line| line.contains(mangled) && line.trim_end().ends_with(':'))
+                .count();
+            if functions == 0 {
+                return Err(Failure(format!("the profile contains no {name} functions")));
+            }
+            crates.push(CrateCounts {
+                name,
+                functions,
+                unmatched: 0,
+            });
         }
-        Ok((functions, own_functions))
+        Ok((functions, crates))
     }
 
     /// The scenes run the client. Only a shipping build links the launcher and seat.
@@ -268,13 +287,19 @@ impl ClientPlan {
 }
 
 impl ClientBuild {
-    /// Holds the compiler's report to the profile: as a whole, and for the
-    /// client's own crate, which a hash that differs would empty alone.
+    /// Holds the compiler's report to the profile: as a whole, and for each of
+    /// the renderer's own crates, which a hash or codegen units that differ
+    /// would empty alone.
     fn require_counts_used(&self) -> Result<(), Failure> {
-        for (what, unmatched, total) in [
-            ("the client", self.unmatched, self.functions),
-            ("its own crate", self.own_unmatched, self.own_functions),
-        ] {
+        let whole = [("the client".to_owned(), self.unmatched, self.functions)];
+        let crates = self.crates.iter().map(|counts| {
+            (
+                format!("the crate {}", counts.name),
+                counts.unmatched,
+                counts.functions,
+            )
+        });
+        for (what, unmatched, total) in whole.into_iter().chain(crates) {
             if total == 0 || unmatched * 100 > total * MOST_UNMATCHED_CLIENT_PERCENT {
                 return Err(Failure(format!(
                     "the profile did not reach {what}: the compiler found no counts for \
@@ -291,25 +316,50 @@ impl ClientBuild {
 mod tests {
     use super::*;
 
-    fn build(unmatched: usize, own_unmatched: usize) -> ClientBuild {
+    fn build(unmatched: usize, own_unmatched: usize, kit_unmatched: usize) -> ClientBuild {
         ClientBuild {
             binaries: PathBuf::new(),
             profile: PathBuf::new(),
             functions: 1000,
             unmatched,
-            own_functions: 100,
-            own_unmatched,
+            crates: vec![
+                CrateCounts {
+                    name: "baylee_client",
+                    functions: 100,
+                    unmatched: own_unmatched,
+                },
+                CrateCounts {
+                    name: "baylee_client_kit",
+                    functions: 20,
+                    unmatched: kit_unmatched,
+                },
+            ],
         }
     }
 
-    /// The crate the pin exists for is held on its own: a hash that differs
-    /// empties that crate alone, which the whole's share could not show.
+    /// Each renderer crate is held on its own: a hash or codegen units that
+    /// differ empty that crate alone, which the whole's share could not show.
     #[test]
-    fn a_profile_that_missed_the_clients_crate_stops_the_build() {
-        assert!(build(20, 2).require_counts_used().is_ok());
-        let failure = build(20, 90).require_counts_used().unwrap_err();
-        assert!(failure.0.contains("its own crate"), "{failure}");
-        assert!(build(900, 2).require_counts_used().is_err());
+    fn a_profile_that_missed_one_of_the_renderers_crates_stops_the_build() {
+        assert!(build(20, 2, 0).require_counts_used().is_ok());
+        let failure = build(20, 90, 0).require_counts_used().unwrap_err();
+        assert!(failure.0.contains("baylee_client:"), "{failure}");
+        let failure = build(20, 2, 18).require_counts_used().unwrap_err();
+        assert!(failure.0.contains("baylee_client_kit"), "{failure}");
+        assert!(build(900, 2, 0).require_counts_used().is_err());
+    }
+
+    /// The mangled spellings are told apart: `13baylee_client` is no part of
+    /// `17baylee_client_kit`, so a kit function never counts for the client.
+    #[test]
+    fn a_kit_function_is_not_counted_for_the_client() {
+        let kit = "_ZN17baylee_client_kit7metrics2at17h0123456789abcdefE:";
+        let client = "_ZN13baylee_client3hud5glide17h0123456789abcdefE:";
+        let [(_, own), (_, kit_mangled)] = RENDERER_CRATES;
+        assert!(!kit.contains(own));
+        assert!(kit.contains(kit_mangled));
+        assert!(client.contains(own));
+        assert!(!client.contains(kit_mangled));
     }
 
     #[test]
