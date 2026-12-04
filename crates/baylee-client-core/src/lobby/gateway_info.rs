@@ -360,6 +360,20 @@ impl Warning {
             Self::Older | Self::Silent => None,
         }
     }
+
+    /// The sentence the warning mark explains itself with.
+    #[must_use]
+    pub fn explain(self, lang: Lang) -> String {
+        match self {
+            Self::Protocol { theirs, ours } => Phrase::GatewayProtocolMismatch
+                .fill(lang, &[&theirs.to_string(), &ours.to_string()]),
+            Self::View { theirs, ours } => {
+                Phrase::GatewayViewMismatch.fill(lang, &[&theirs.to_string(), &ours.to_string()])
+            }
+            Self::Older => Phrase::GatewayOlder.text(lang).to_string(),
+            Self::Silent => Phrase::GatewaySilent.text(lang).to_string(),
+        }
+    }
 }
 
 /// Which side of a version mismatch has to be updated.
@@ -381,20 +395,6 @@ impl Behind {
         match self {
             Self::Client => Phrase::ShellUpdateRequired,
             Self::Gateway => Phrase::ShellGatewayBehind,
-        }
-    }
-
-    /// The sentence the warning mark explains itself with.
-    #[must_use]
-    pub fn explain(self, lang: Lang) -> String {
-        match self {
-            Self::Protocol { theirs, ours } => Phrase::GatewayProtocolMismatch
-                .fill(lang, &[&theirs.to_string(), &ours.to_string()]),
-            Self::View { theirs, ours } => {
-                Phrase::GatewayViewMismatch.fill(lang, &[&theirs.to_string(), &ours.to_string()])
-            }
-            Self::Older => Phrase::GatewayOlder.text(lang).to_string(),
-            Self::Silent => Phrase::GatewaySilent.text(lang).to_string(),
         }
     }
 }
