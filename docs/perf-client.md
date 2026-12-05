@@ -1135,8 +1135,28 @@ the lobby and the other screens) and not before it. Each crate keeps one codegen
 unit. Both have a `dev-control` feature, which the shell forwards to the table,
 so both are pinned (`BAYLEE_PGO_PIN_CRATE` holds the two names, each hashed by
 its own), and `ship` holds the table to the profile on its own as it does the
-shell and the kit. The shortened critical path and the share of functions
-without counts are measured after landing.
+shell and the kit. The share of functions without counts is measured on the
+next trained profile.
+
+What the split saves, `cargo build --profile dist --bin baylee-client
+--timings`, M1 Max, `nice -n 10`, load 9–10, one run each on 5 December 2026:
+the split at `c7dd1bf52`, then the commit before it (`369f849b7`) in the same
+target directory, so every dependency outside the workspace was built. The
+earlier build rebuilt `baylee-client-core` and a few small workspace crates
+beside the client as well (its sources stood at another path); they ran in
+parallel with it and moved the client's start by 13 s. Seconds.
+
+| | Front end | Code generation | Libraries done | Binary: thin LTO, link, `dsymutil` | All |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One crate (`369f849b7`) | 59 | 718 | 792 | 723 | 1 516 (25:16) |
+| `baylee-client-table` | 27 | 328 | 356 | | |
+| `baylee-client` above it | 37 | 340 | 406 | 526 | 933 (15:33) |
+
+The shell starts when the table's metadata is written (after 27 s), so both
+generate code side by side and the libraries are done 386 s sooner. The binary
+step is 197 s shorter too: thin LTO now works on two large modules at once
+instead of one. What it costs at run time is not measured yet; the profiles
+trained for 0.3.3 are the first on the two crates.
 
 
 ## A client built from a profile (6 November 2026)
