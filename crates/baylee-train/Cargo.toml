@@ -316,3 +316,13 @@ required-features = ["play"]
 name = "deck_unlocks"
 path = "src/bin/deck_unlocks.rs"
 required-features = ["play"]
+
+[[bin]]
+name = "live_census4"
+path = "src/bin/live_census4.rs"
+required-features = ["play"]
+
+[[bin]]
+name = "live_manifest4"
+path = "src/bin/live_manifest4.rs"
+required-features = ["play"]
