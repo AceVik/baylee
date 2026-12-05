@@ -103,6 +103,21 @@ impl DriftedRule4 {
     }
 }
 
+/// A rule reference whose key neither the model nor the rules left out on
+/// purpose hold: the encoder named a rule the model cannot represent. A typed
+/// error so a caller can tell it from a broken run and recover (play the house
+/// answer, count it) instead of ending the run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnrepresentedRule(pub String);
+
+impl std::fmt::Display for UnrepresentedRule {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "unrepresented rule: {}", self.0)
+    }
+}
+
+impl std::error::Error for UnrepresentedRule {}
+
 /// The model's rule roots as this build reads them.
 #[derive(Debug)]
 pub(super) struct RuleRoots {
@@ -287,7 +302,7 @@ pub(super) fn pack(
             match roots.roots.get(&r.key) {
                 Some(&node) => row.push((node, r.role)),
                 None if roots.unknown.contains(&r.key) => left_out += 1,
-                None => anyhow::bail!("unrepresented rule: {}", r.key),
+                None => return Err(UnrepresentedRule(r.key.clone()).into()),
             }
         }
         known.push(row);

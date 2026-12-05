@@ -40,6 +40,7 @@ mod decision;
 mod diagnostic;
 mod explore;
 pub use diagnostic::{FallbackDiagnostic4, FallbackReason4};
+pub use structure::UnrepresentedRule;
 pub use explore::RuleExplorer4;
 mod abi;
 mod fallback;

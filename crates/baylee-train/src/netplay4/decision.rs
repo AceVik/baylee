@@ -343,7 +343,11 @@ impl NetPlayer4 {
                     explorer.clear();
                 }
                 self.last_fallback = Some(FallbackDiagnostic4 {
-                    reason: FallbackReason4::InferenceOrDecode,
+                    reason: if error.downcast_ref::<super::UnrepresentedRule>().is_some() {
+                        FallbackReason4::UnrepresentedRule
+                    } else {
+                        FallbackReason4::InferenceOrDecode
+                    },
                     pending_kind: p_kind,
                     view_hash: Some(format!("{v_hash:016x}")),
                     visits: None,
