@@ -7,7 +7,7 @@ mod rows;
 mod tests;
 
 use crate::files;
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -169,6 +169,10 @@ struct Collection {
     /// Relative dataset file names with content seals, published by conversion.
     dataset_files: BTreeMap<String, String>,
     games: Vec<Game>,
+    /// Source games conversion left out on request (`--exclude-unclean-games`),
+    /// each recorded with its run, key and reason; never part of `games`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    excluded_games: Vec<Value>,
 }
 
 pub(super) fn dataset_file(root: &Path, name: &str) -> Result<PathBuf> {
@@ -274,6 +278,26 @@ fn collection_roles(
     let mut games = BTreeSet::new();
     let mut source_games = BTreeSet::new();
     let mut roles = BTreeMap::new();
+    for excluded in &collection.excluded_games {
+        let (Some(run), Some(key), Some(reason)) = (
+            excluded["source_run_sha256"].as_str(),
+            excluded["source_game"].as_str(),
+            excluded["reason"].as_str(),
+        ) else {
+            bail!("malformed excluded game record");
+        };
+        ensure!(
+            excluded["kind"] == "excluded_unclean_game" && !key.is_empty() && !reason.is_empty(),
+            "malformed excluded game record"
+        );
+        ensure!(
+            !collection
+                .games
+                .iter()
+                .any(|game| game.source_run_sha256 == run && game.source_game == key),
+            "excluded game {key} is also a kept game"
+        );
+    }
     for game in &collection.games {
         ensure!(
             !game.source_game.is_empty()
