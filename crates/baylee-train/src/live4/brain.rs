@@ -138,6 +138,7 @@ impl Brain4 for NetPlayer4 {
             FallbackReason4::ForcedDecode => "forced_decode",
             FallbackReason4::RepeatedView => "repeated_view",
             FallbackReason4::InferenceOrDecode => "inference_or_decode",
+            FallbackReason4::UnrepresentedRule => "unrepresented_rule",
         })
     }
     fn initialize(
