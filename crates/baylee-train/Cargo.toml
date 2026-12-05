@@ -267,6 +267,11 @@ path = "src/bin/live_decks4.rs"
 required-features = ["play"]
 
 [[bin]]
+name = "represented4"
+path = "src/bin/represented4.rs"
+required-features = ["play"]
+
+[[bin]]
 name = "manifest_extend4"
 path = "src/bin/manifest_extend4.rs"
 required-features = ["play"]
