@@ -387,8 +387,11 @@ fn play_one_table(
                             strict_stop!(pid, "unrepresented_rule", rule.to_string());
                         }
                         fallbacks += 1;
+                        // No input is recorded for a skipped observation, so the
+                        // event is not an accepted action: it carries no record
+                        // offset for `diagnostics::bind_fallback_events` to bind.
                         fallback_events.push(json!({"decision_seq":session.decision_seq(),"seat":pid.get(),
-                            "reason":"unrepresented_rule","detail":rule.to_string(),"phase":"observation","accepted":true}));
+                            "reason":"unrepresented_rule","detail":rule.to_string(),"phase":"observation","accepted":false}));
                         observation = Ok(());
                     }
                     if logs.strict_raw && let Err(error) = &observation {
