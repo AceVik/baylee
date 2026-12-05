@@ -37,7 +37,8 @@ fn run_of(shard: &Path) -> Option<&Path> {
 ///
 /// # Errors
 /// A record whose header cannot be read.
-pub(super) fn refusals(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<Vec<String>> {
+#[cfg(test)]
+fn refusals(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<Vec<String>> {
     Ok(readings(guard, games)?.1)
 }
 

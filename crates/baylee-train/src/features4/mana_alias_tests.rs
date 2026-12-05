@@ -110,8 +110,7 @@ fn last_recorded_action(session: &mut Session) -> PlayerAction {
         .split(|&byte| byte == b'\n')
         .filter(|line| !line.is_empty())
         .map(|line| serde_json::from_slice::<serde_json::Value>(line).unwrap())
-        .filter(|line| line["kind"] == "input")
-        .last()
+        .rfind(|line| line["kind"] == "input")
         .expect("an input line");
     serde_json::from_value(line["action"].clone()).unwrap()
 }

@@ -131,20 +131,17 @@ fn draw_all(
     let mut rng = Rng::new(20_261_203);
     let mut answers = BTreeMap::new();
     for _ in 0..draws {
-        let (mask, free_mask, sequence, lp) = match cands.head {
-            HeadKind4::SubsetPick => {
-                sample_subset_constrained(logits, cands, pending, TAU, &mut rng)
-            }
-            _ => {
-                let (mask, free_mask, sequence, lp) =
-                    sample_pairs_constrained(logits, cands, pending, TAU, &mut rng);
-                (
-                    mask,
-                    free_mask,
-                    sequence,
-                    lp.expect("no count moves a draw"),
-                )
-            }
+        let (mask, free_mask, sequence, lp) = if cands.head == HeadKind4::SubsetPick {
+            sample_subset_constrained(logits, cands, pending, TAU, &mut rng)
+        } else {
+            let (mask, free_mask, sequence, lp) =
+                sample_pairs_constrained(logits, cands, pending, TAU, &mut rng);
+            (
+                mask,
+                free_mask,
+                sequence,
+                lp.expect("no count moves a draw"),
+            )
         };
         let expected = bernoulli_product(logits, &mask, &free_mask);
         assert!(

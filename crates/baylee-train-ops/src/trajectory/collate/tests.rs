@@ -331,13 +331,13 @@ fn frames_the_python_path_refuses_are_refused() -> Result<()> {
         ),
         (
             store.add(&step(0, 2, 1), |raw| {
-                raw[40..44].copy_from_slice(&1u32.to_le_bytes())
+                raw[40..44].copy_from_slice(&1u32.to_le_bytes());
             })?,
             "without the mixture flag",
         ),
         (
             store.add(&step(0, 2, 1), |raw| {
-                raw.extend(b"BSA1\x01\0\0\0\0\0\0\0\0\0\0\0")
+                raw.extend(b"BSA1\x01\0\0\0\0\0\0\0\0\0\0\0");
             })?,
             "search-advantage twins",
         ),

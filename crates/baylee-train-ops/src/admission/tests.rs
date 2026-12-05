@@ -109,7 +109,7 @@ fn setup_under(
 }
 
 /// The learner's first decision as a combat draw with a probability.
-fn combat(rows: &mut [Value], head: u8, kind: u8, free_mask: Value) {
+fn combat(rows: &mut [Value], head: u8, kind: u8, free_mask: &Value) {
     let row = &mut rows[0];
     row["head"] = json!(head);
     row["pending_kind"] = json!(kind);
@@ -132,7 +132,7 @@ fn combat_contract_counts_attacker_and_blocker_draws() {
         })
     {
         let (temp, checkpoint, manifest) = setup_under(contract, |rows, _| {
-            combat(rows, head, kind, json!([1, 1]));
+            combat(rows, head, kind, &json!([1, 1]));
         });
         let report = admit(temp.path(), &checkpoint, &manifest).unwrap();
         assert_eq!(report["decisions"], 2, "head {head}");
@@ -155,20 +155,20 @@ fn combat_probabilities_outside_the_contract_are_refused() {
     type Edit = fn(&mut Vec<Value>);
     let variants: [(&str, Edit); 5] = [
         ("no free entry", |rows| {
-            combat(rows, 1, ATTACKERS_PENDING_KIND, json!([0, 0]));
+            combat(rows, 1, ATTACKERS_PENDING_KIND, &json!([0, 0]));
         }),
         ("a subset of cards", |rows| {
-            combat(rows, 1, 7, json!([1, 1]));
+            combat(rows, 1, 7, &json!([1, 1]));
         }),
         ("an attackers' kind on the pair head", |rows| {
-            combat(rows, 2, ATTACKERS_PENDING_KIND, json!([1, 1]));
+            combat(rows, 2, ATTACKERS_PENDING_KIND, &json!([1, 1]));
         }),
         ("no pending kind", |rows| {
-            combat(rows, 1, ATTACKERS_PENDING_KIND, json!([1, 1]));
+            combat(rows, 1, ATTACKERS_PENDING_KIND, &json!([1, 1]));
             rows[0].as_object_mut().unwrap().remove("pending_kind");
         }),
         ("a positive log-probability", |rows| {
-            combat(rows, 2, BLOCKERS_PENDING_KIND, json!([1, 1]));
+            combat(rows, 2, BLOCKERS_PENDING_KIND, &json!([1, 1]));
             rows[0]["provenance"]["behavior_logprob"] = json!(0.5);
         }),
     ];
@@ -181,7 +181,7 @@ fn combat_probabilities_outside_the_contract_are_refused() {
     for (head, kind) in [(1, ATTACKERS_PENDING_KIND), (2, BLOCKERS_PENDING_KIND)] {
         let (temp, checkpoint, manifest) =
             setup_under(ProbabilityContract::Categorical, |rows, _| {
-                combat(rows, head, kind, json!([1, 1]));
+                combat(rows, head, kind, &json!([1, 1]));
             });
         assert!(
             admit(temp.path(), &checkpoint, &manifest).is_err(),
