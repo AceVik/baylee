@@ -206,3 +206,26 @@ fn unsafe_export_and_output_paths_are_rejected() -> Result<()> {
     assert!(f.import().is_err());
     Ok(())
 }
+#[test]
+fn current_gateway_header_execution_and_input_sealed_keys_are_accepted() -> Result<()> {
+    let mut r = record();
+    r[0]["execution"] = json!({"ai":"test","build":"test"});
+    for row in &mut r[2..6] {
+        row["sealed"] = json!(0);
+    }
+    let summary = validate(&encode(&r)?, 0)?;
+    assert_eq!(summary["inputs"], 4);
+    // Informational only: the summary equals the one of the bare record.
+    assert_eq!(summary, validate(&encode(&record())?, 0)?);
+    // The whitelist stays closed: the keys belong to their own row kinds.
+    let mut r = record();
+    r[1]["sealed"] = json!(0);
+    assert!(validate(&encode(&r)?, 0).is_err());
+    let mut r = record();
+    r[2]["execution"] = json!({});
+    assert!(validate(&encode(&r)?, 0).is_err());
+    let mut r = record();
+    r[6]["sealed"] = json!(0);
+    assert!(validate(&encode(&r)?, 0).is_err());
+    Ok(())
+}
