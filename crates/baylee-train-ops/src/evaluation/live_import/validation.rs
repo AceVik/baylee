@@ -37,10 +37,23 @@ const VALUE: &[&str] = &[
     "YesNo",
     "PayWindow",
 ];
+/// Informational keys a current gateway export may carry or leave out; they
+/// are whitelisted but never required, and the importer reads none of them.
+const OPTIONAL: &[&str] = &["seen", "turn", "execution", "sealed"];
 fn fields(kind: &str) -> Option<&'static [&'static str]> {
     match kind {
-        "header" => Some(&["kind", "record", "build", "preset", "hash", "seen"]),
-        "input" => Some(&["kind", "n", "at", "seat", "by", "action", "hash", "seen"]),
+        "header" => Some(&[
+            "kind",
+            "record",
+            "build",
+            "execution",
+            "preset",
+            "hash",
+            "seen",
+        ]),
+        "input" => Some(&[
+            "kind", "n", "at", "seat", "by", "action", "hash", "seen", "sealed",
+        ]),
         "chair" => Some(&["kind", "n", "at", "seat", "change"]),
         "declared_mind" => Some(&["kind", "n", "at", "seat", "mind"]),
         "end" => Some(&["kind", "n", "at", "winners", "reason", "turn"]),
@@ -180,7 +193,7 @@ fn check_row(row: &Value, kind: &str, index: usize, length: usize) -> Result<Opt
     ensure!(
         allowed
             .iter()
-            .filter(|k| !["seen", "turn"].contains(k))
+            .filter(|k| !OPTIONAL.contains(k))
             .all(|k| row.get(k).is_some()),
         "missing record fields"
     );
