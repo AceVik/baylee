@@ -1,8 +1,8 @@
 //! Existing ordinary engine attachment and routing.
 use super::{
-    Envelope, Incoming, LobbyState, Shared, Uuid, WebSocket, auth, end_game, execution, hello_of,
-    mpsc, next_envelope, outbox_of, refusal, run_job_socket, send, send_queued,
-    spectator_outbox_of, stop_engine, tower, v1,
+    Envelope, Incoming, LobbyState, Shared, Uuid, WebSocket, as_current_view, auth, end_game,
+    execution, hello_of, mpsc, next_envelope, outbox_of, refusal, run_job_socket, send,
+    send_queued, spectator_outbox_of, stop_engine, tower, v1,
 };
 
 #[allow(clippy::too_many_lines)] // the attach, in the order it happens
@@ -304,13 +304,13 @@ async fn pump_engine(
                         };
                         // No receivers is fine: a seat with no live socket
                         // is a seat nobody is waiting at.
-                        let _ = outbox.send(seat_frame.envelope);
+                        let _ = outbox.send(as_current_view(seat_frame.envelope));
                     }
                     // The public table, to every spectator at once
                     // (`docs/protocol.md` §"Spectators").
                     Incoming::Msg(v1::envelope::Msg::SpectatorFrame(frame)) => {
                         if let Some(outbox) = spectator_outbox_of(state, game_id, &mut spectator_outbox) {
-                            let _ = outbox.send(frame.envelope);
+                            let _ = outbox.send(as_current_view(frame.envelope));
                         }
                     }
                     // Never forwarded: the record is omniscient (#315).

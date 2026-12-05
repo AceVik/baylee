@@ -35,7 +35,8 @@ mod replica;
 mod tower;
 mod wire;
 use wire::{
-    Incoming, hello_of, next_envelope, outbox_of, refusal, send, send_queued, spectator_outbox_of,
+    Incoming, as_current_view, hello_of, next_envelope, outbox_of, refusal, send, send_queued,
+    spectator_outbox_of,
 };
 
 /// How often a connected agent is asked to say it is still there.

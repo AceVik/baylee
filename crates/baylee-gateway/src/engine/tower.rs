@@ -1,7 +1,7 @@
 //! Private native Tower routing; no rules, rewards or legacy replay writes here.
 use super::{
-    Envelope, Incoming, LobbyState, Shared, Uuid, WebSocket, auth, end_game, execution, mpsc,
-    next_envelope, outbox_of, send_queued, v1,
+    Envelope, Incoming, LobbyState, Shared, Uuid, WebSocket, as_current_view, auth, end_game,
+    execution, mpsc, next_envelope, outbox_of, send_queued, v1,
 };
 use baylee_tower::v2::verification::Resources;
 use baylee_tower_api::{
@@ -131,7 +131,7 @@ async fn attached(
                         if session.control(socket, control, bytes).await? { return Ok(()); }
                     }
                     Incoming::Msg(v1::envelope::Msg::SeatFrame(frame)) if frame.seat == 0 => {
-                        if let Some(outbox) = outbox_of(state, id, &mut outboxes, 0) { let _ = outbox.send(frame.envelope); }
+                        if let Some(outbox) = outbox_of(state, id, &mut outboxes, 0) { let _ = outbox.send(as_current_view(frame.envelope)); }
                     }
                     Incoming::Msg(v1::envelope::Msg::SeatParticipationEnded(ended)) if session.sealed => {
                         let mut lobby = state.lobby.lock();

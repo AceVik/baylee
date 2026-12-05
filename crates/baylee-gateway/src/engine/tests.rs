@@ -284,3 +284,38 @@ fn attached_engines_must_match_the_complete_reservation() {
     hello.build.push('x');
     assert!(!execution::matches(Some(&expected), &hello));
 }
+
+/// **A frozen engine's table opens on a current client.** The Tower worker
+/// and the retained Daily and Weekly executor stamp their game setup 113; a
+/// current client refused that outright ("the table speaks 113"), although
+/// it reads the frozen layout. Only that stamp is raised: the payload, any
+/// other version and any other envelope pass byte for byte.
+#[test]
+fn a_frozen_engine_setup_is_announced_as_the_current_view() {
+    let setup = |view_version: u32| {
+        bytes::Bytes::from(
+            Envelope {
+                msg: Some(v1::envelope::Msg::GameStatic(v1::GameStaticMsg {
+                    game_id: "g".into(),
+                    view_version,
+                    statics: vec![1, 2, 3],
+                    ..Default::default()
+                })),
+            }
+            .encode_to_vec(),
+        )
+    };
+    let raised = Envelope::decode(as_current_view(setup(113))).unwrap();
+    let Some(v1::envelope::Msg::GameStatic(statics)) = raised.msg else {
+        panic!("the setup stays a setup");
+    };
+    assert_eq!(statics.view_version, baylee_view::VIEW_VERSION);
+    assert_eq!(statics.statics, vec![1, 2, 3]);
+    assert_eq!(statics.game_id, "g");
+
+    for untouched in [setup(baylee_view::VIEW_VERSION), setup(112)] {
+        assert_eq!(as_current_view(untouched.clone()), untouched);
+    }
+    let other = bytes::Bytes::from(refusal("no").encode_to_vec());
+    assert_eq!(as_current_view(other.clone()), other);
+}

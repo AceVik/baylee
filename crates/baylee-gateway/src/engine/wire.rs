@@ -48,6 +48,37 @@ pub(super) fn spectator_outbox_of<'a>(
     cache.as_ref()
 }
 
+/// The view layout the frozen engines speak: the Tower's worker (0.2.2) and the
+/// retained Daily and Weekly executor (0.2.3).
+const FROZEN_VIEW_VERSION: u32 = 113;
+
+/// A seat or spectator envelope as this gateway's clients take it.
+///
+/// A frozen engine stamps its game setup with view version 113, which a
+/// current client refuses outright although it reads that layout: the views
+/// differ only in the legacy-gated fields every reader since 115 recognises
+/// on the first snapshot (`baylee_view::seats`), and the setup, the actions
+/// and the protocol did not change. So that one stamp is raised to this
+/// build's version; every other envelope and version passes as it came.
+pub(super) fn as_current_view(envelope: Bytes) -> Bytes {
+    // `game_static` is field 13 of `Envelope`, length-delimited: 13 << 3 | 2.
+    if envelope.first() != Some(&0x6a) {
+        return envelope;
+    }
+    let Ok(mut decoded) = Envelope::decode(envelope.clone()) else {
+        return envelope;
+    };
+    match &mut decoded.msg {
+        Some(v1::envelope::Msg::GameStatic(statics))
+            if statics.view_version == FROZEN_VIEW_VERSION =>
+        {
+            statics.view_version = baylee_view::VIEW_VERSION;
+            Bytes::from(decoded.encode_to_vec())
+        }
+        _ => envelope,
+    }
+}
+
 /// The one frame a refused agent or engine is sent before its socket closes.
 pub(super) fn refusal(why: &str) -> Envelope {
     Envelope {
