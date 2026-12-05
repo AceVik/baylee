@@ -52,6 +52,27 @@ fn setup(edit: impl FnOnce(&mut Vec<Value>, &mut Value)) -> (tempfile::TempDir, 
 }
 
 #[test]
+fn admits_a_collection_recording_its_excluded_games() {
+    let (temp, checkpoint, manifest) = setup(|_, _| {});
+    let mut value: Value = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
+    let excluded = json!({"kind":"excluded_unclean_game","run":"r","source_run_sha256":"c".repeat(64),
+        "source_game":"fallback-game","reason":"fallback_answers=1","fallback_answers":1});
+    value["excluded_games"] = json!([excluded.clone()]);
+    files::atomic_json(&manifest, &value).unwrap();
+    let report = admit(temp.path(), &checkpoint, &manifest).unwrap();
+    assert_eq!(report["decisions"], 2);
+    // A game cannot be both kept and excluded, and a record names its reason.
+    let mut both = excluded.clone();
+    both["source_game"] = json!("fixture-game");
+    value["excluded_games"] = json!([both]);
+    files::atomic_json(&manifest, &value).unwrap();
+    assert!(admit(temp.path(), &checkpoint, &manifest).is_err());
+    value["excluded_games"] = json!([{"kind":"excluded_unclean_game"}]);
+    files::atomic_json(&manifest, &value).unwrap();
+    assert!(admit(temp.path(), &checkpoint, &manifest).is_err());
+}
+
+#[test]
 fn admits_only_learner_and_binds_all_content() {
     let (temp, checkpoint, manifest) = setup(|_, _| {});
     let report = admit(temp.path(), &checkpoint, &manifest).unwrap();

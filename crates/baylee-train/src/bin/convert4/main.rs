@@ -89,6 +89,13 @@ struct Args {
     /// unchanged.
     #[arg(long)]
     probability_coverage: Option<PathBuf>,
+    /// On-policy runs: leave out, and record, every source game with fallback
+    /// or refused answers, or that is capped or incomplete, instead of
+    /// refusing the whole run. Each is listed in `rejected-games.json` and in
+    /// `collection.json` (`excluded_games`), the counts are in `meta.json`.
+    /// Without it one such game refuses the run.
+    #[arg(long)]
+    exclude_unclean_games: bool,
     /// Build a separate BC-only dataset from verified shadow/*.jsonl advice.
     #[arg(long)]
     shadow_bc: bool,
@@ -299,6 +306,7 @@ fn main() -> anyhow::Result<()> {
         .as_deref()
         .map(|path| self_imitation::Weights::load(path, &args.runs))
         .transpose()?;
+    let mut excluded_games = Vec::<Value>::new();
     let mut unreplayable = args
         .llm_bc_skip_unreplayable
         .as_deref()
@@ -449,6 +457,18 @@ fn main() -> anyhow::Result<()> {
                 continue;
             }
             let v: Value = serde_json::from_str(&line)?;
+            if args.exclude_unclean_games {
+                if let Some(excluded_game) = on_policy
+                    .as_ref()
+                    .map(|run| run.exclusion(run_dir, &v))
+                    .transpose()?
+                    .flatten()
+                {
+                    eprintln!("[convert4] excluding unclean game: {excluded_game}");
+                    excluded_games.push(excluded_game);
+                    continue;
+                }
+            }
             let policy_game = on_policy.as_ref().map(|run| run.game(&v)).transpose()?;
             let kind = v["outcome"]["kind"].as_str().unwrap_or("");
             if !matches!(kind, "won" | "team_won" | "draw") {
@@ -1077,9 +1097,15 @@ fn main() -> anyhow::Result<()> {
         fs::write(path, serde_json::to_vec_pretty(&tally.report())?)?;
     }
     let rejected = rejected.lock().expect("rejection lock");
+    anyhow::ensure!(
+        !args.exclude_unclean_games || is_on_policy,
+        "--exclude-unclean-games applies to on-policy collections only"
+    );
+    // Explicit exclusions are listed beside the rejections, never instead of them.
+    let listed: Vec<Value> = rejected.iter().chain(&excluded_games).cloned().collect();
     fs::write(
         args.out.join("rejected-games.json"),
-        serde_json::to_vec_pretty(&*rejected)?,
+        serde_json::to_vec_pretty(&listed)?,
     )?;
     boundary::refuse_records_before_it(&rejected)?;
 
@@ -1089,6 +1115,11 @@ fn main() -> anyhow::Result<()> {
             "on-policy conversion rejected games; no collection published"
         );
         meta["on_policy_collection_manifest"] = json!("collection.json");
+        if args.exclude_unclean_games {
+            meta["on_policy_excluded_games"] = json!({
+                "flag": "exclude_unclean_games", "count": excluded_games.len(),
+                "kept": games_arc.len(), "list": "rejected-games.json" });
+        }
     }
     if args.shadow_bc {
         anyhow::ensure!(
@@ -1217,7 +1248,7 @@ fn main() -> anyhow::Result<()> {
                 )
             })
             .collect::<Vec<_>>();
-        on_policy::publish(&args.out, &meta, &bindings)?;
+        on_policy::publish(&args.out, &meta, &bindings, &excluded_games)?;
     }
 
     eprintln!(
