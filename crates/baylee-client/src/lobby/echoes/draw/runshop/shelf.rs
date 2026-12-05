@@ -809,8 +809,13 @@ fn duel_status_banner(commands: &mut Commands, root: Entity, kit: Kit, ui: &Ui, 
     commands.entity(heading_node).insert((
         crate::hud::tf_bold(kit.fonts, kit.m.text),
         TextColor(tint),
+        // The rest of the row, not the text's own measure: sized by its
+        // content, the title was measured at its narrowest and laid out
+        // zero wide, one letter under the other (05.12.2026, 0.3.3).
         Node {
+            flex_grow: 1.0,
             flex_shrink: 1.0,
+            flex_basis: px_fixed(0.0),
             min_width: px_fixed(0.0),
             ..default()
         },

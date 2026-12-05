@@ -833,3 +833,55 @@ fn echoes_modals_attach_distinct_modal_keys_to_avoid_rebuild_flicker() {
 
     assert_eq!(keys.len(), 3);
 }
+
+/// Report of 05.12.2026 (0.3.3): the paused duel's banner stood its title
+/// one letter under the other while the sentence under it ran across the
+/// banner. The title keeps a line's width at every desktop width, with and
+/// without the way to retire, in both languages, laid out by bevy with the
+/// shipped fonts.
+#[test]
+fn a_paused_duels_banner_title_reads_across_not_down() {
+    for german in [false, true] {
+        let lang = if german { Lang::De } else { Lang::En };
+        let title = Phrase::EchoesDuelPausedTitle.text(lang);
+        for phase in [api::Phase::Playing, api::Phase::Reserved] {
+            for width in [900.0, 1288.0, 1728.0] {
+                let (ui, run) = opened_with_phase(phase);
+                let (mut app, fonts) = crate::face::testing::layout_app();
+                let kit = test_kit(&fonts, german);
+                let mut commands = app.world_mut().commands();
+                let root = commands
+                    .spawn(Node {
+                        width: px_fixed(width),
+                        height: px_fixed(2000.0),
+                        flex_direction: FlexDirection::Column,
+                        ..default()
+                    })
+                    .id();
+                super::draw(
+                    &mut commands,
+                    root,
+                    kit,
+                    &ui,
+                    &run,
+                    ui.model.publication().unwrap(),
+                );
+                app.world_mut().flush();
+                for _ in 0..3 {
+                    app.update();
+                }
+                let size = app
+                    .world_mut()
+                    .query::<(&Text, &ComputedNode)>()
+                    .iter(app.world())
+                    .find(|(text, _)| text.0 == title)
+                    .map(|(_, computed)| computed.size() * computed.inverse_scale_factor())
+                    .expect("the paused banner shows its title");
+                assert!(
+                    size.x > size.y * 4.0,
+                    "{lang:?} {phase:?} at {width}: the title is {size}, standing, not lying"
+                );
+            }
+        }
+    }
+}
