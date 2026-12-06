@@ -1776,6 +1776,14 @@ Scryfall token metadata), only identifier, set code and collector number are
 committed, and the client fetches the picture through its existing path from
 `cards.scryfall.io`. This records the change, not a broader legal approval.
 
+The Scryfall token metadata was fetched the same day with the owner's
+explicit agreement: `token-pictures --scryfall <file> --fetch` pages through
+the public `/cards/search?q=layout:token&unique=prints` route at the existing
+rate limit, follows a next page only on the API's own origin, and keeps the
+result as a gitignored cache (`data/scryfall-cache/`). No image and no rules
+text is committed. With it the table grew from 409 to 511 rows (Lander and the
+Rats with abilities among them).
+
 ### New 4K vista loops · 18 November 2026
 
 At the owner's request (17.11.2026: the 16.11. loops were poor in image

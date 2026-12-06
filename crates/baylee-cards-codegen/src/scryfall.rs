@@ -1337,3 +1337,60 @@ mod tests {
         }
     }
 }
+
+/// One page of `/cards/search`.
+#[derive(Deserialize)]
+struct SearchPage {
+    data: Vec<serde_json::Value>,
+    #[serde(default)]
+    has_more: bool,
+    next_page: Option<String>,
+}
+
+/// The most pages one search may take: Scryfall pages by 175, so this is
+/// some seven thousand printings, more than every token Scryfall lists.
+const SEARCH_PAGE_LIMIT: usize = 60;
+
+/// Every card `/cards/search?q=<query>&unique=prints` lists, page by page,
+/// at the module's rate limit. A next page is followed only while it stays on
+/// the API's own origin.
+///
+/// # Errors
+/// HTTP/JSON errors, a next page elsewhere, or more pages than
+/// [`SEARCH_PAGE_LIMIT`].
+pub fn fetch_search(
+    agent: &ureq::Agent,
+    query: &str,
+) -> Result<Vec<serde_json::Value>, CodegenError> {
+    let mut url = format!(
+        "{API}/cards/search?q={}&unique=prints&order=set",
+        url_encode(query)
+    );
+    let mut cards = Vec::new();
+    for _ in 0..SEARCH_PAGE_LIMIT {
+        let page: SearchPage = get_json(agent, &url).map_err(|e| CodegenError::Http {
+            url: url.clone(),
+            message: match e {
+                FetchError::NotFound => "no card matches".to_string(),
+                FetchError::Other(message) => message,
+            },
+        })?;
+        cards.extend(page.data);
+        match page.next_page {
+            Some(next) if page.has_more => {
+                if !next.starts_with(&format!("{API}/cards/search?")) {
+                    return Err(CodegenError::Http {
+                        url: next,
+                        message: "next page leaves the API's search route".to_string(),
+                    });
+                }
+                url = next;
+            }
+            _ => return Ok(cards),
+        }
+    }
+    Err(CodegenError::Http {
+        url,
+        message: format!("more than {SEARCH_PAGE_LIMIT} pages"),
+    })
+}

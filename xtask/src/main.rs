@@ -180,7 +180,13 @@ fn main() -> anyhow::Result<()> {
             archive,
             scryfall,
             write,
-        } => token_pictures::run(&root, archive.as_deref(), scryfall.as_deref(), write),
+            fetch,
+        } => {
+            if fetch && let Some(path) = scryfall.as_deref() {
+                token_pictures::fetch_scryfall(path)?;
+            }
+            token_pictures::run(&root, archive.as_deref(), scryfall.as_deref(), write)
+        }
         Cmd::PoolDump { out } => pool_dump(&out),
         Cmd::TranscodeReport {
             scripts,

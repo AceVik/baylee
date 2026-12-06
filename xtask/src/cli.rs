@@ -209,6 +209,11 @@ pub(crate) enum Cmd {
         /// only report and say whether the table would change.
         #[arg(long)]
         write: bool,
+        /// Fetch the `--scryfall` file from Scryfall's API first
+        /// (`/cards/search?q=layout:token&unique=prints`, rate-limited) when it
+        /// does not exist yet. Metadata only; no image is fetched.
+        #[arg(long, requires = "scryfall")]
+        fetch: bool,
     },
     /// Hold every precon file against the pool: write
     /// `data/decks/precon/STATUS.tsv` and the gateway's embedded list of the

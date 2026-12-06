@@ -651,6 +651,32 @@ pub(crate) fn run(
     Ok(())
 }
 
+/// Writes Scryfall's token printings (`layout:token`, every printing) to
+/// `path` as the JSON array [`printed_in_scryfall`] reads, unless `path`
+/// already exists: the cache is kept, and `--fetch` again refetches nothing.
+/// Only metadata is fetched (the owner allowed it, 06.12.2026); the client
+/// fetches a picture itself when it draws one.
+pub(crate) fn fetch_scryfall(path: &Path) -> anyhow::Result<()> {
+    if path.exists() {
+        return Ok(());
+    }
+    let agent = ureq::Agent::new_with_defaults();
+    let cards = baylee_cards_codegen::scryfall::fetch_search(&agent, "layout:token")
+        .map_err(|e| anyhow::anyhow!("fetching Scryfall's token printings: {e}"))?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("creating {}", parent.display()))?;
+    }
+    std::fs::write(path, serde_json::to_vec(&cards)?)
+        .with_context(|| format!("writing {}", path.display()))?;
+    eprintln!(
+        "token-pictures: {} Scryfall token printings in {}",
+        cards.len(),
+        path.display()
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
