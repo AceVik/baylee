@@ -154,7 +154,10 @@ fn a_may_search_under_opposition_agent_is_the_searchers_to_decline() {
                 matches!(e.pending(), Pending::ChooseCards { .. }) || stack_is_empty(e)
             });
             if let Pending::ChooseCards { player, .. } = engine.pending() {
-                assert_eq!(*player, p0, "the Agent's controller makes the search's choices");
+                assert_eq!(
+                    *player, p0,
+                    "the Agent's controller makes the search's choices"
+                );
             }
         } else {
             pass_until(&mut engine, stack_is_empty);
