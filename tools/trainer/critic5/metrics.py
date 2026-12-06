@@ -70,3 +70,198 @@ def step_a(game, deck, fit):
     checks = {name: dict(value=value, threshold=STEP_A[name], passed=None if value is None else bool(ok(value)))
               for name, (value, ok) in readings.items()}
     return dict(checks=checks, all_passed=all(check['passed'] is True for check in checks.values()))
+
+
+# --- Fable plan 6: the decision-frame gates, calibration cells, prior, drift and teacher ranks -----------
+#
+# Frames are `fit.collect` frames with `group` (a whole game's id, the bootstrap's unit), `history`
+# (its history's), `format` (the source run's recorded format string, never guessed), `kind`
+# (`decision` or `passive`), `own` and `seats`; with a move head also `rank` and `cands`.
+
+DECISION_GATES = dict(explained_variance_certified_decisions=.25, brier_gain_over_reference=.10,
+                      ece_cell=.05, brier_gain_over_prior=.15, drift_per_frame=.002,
+                      teacher_top1=.55, teacher_top2=.80)
+MIN_CELL_FRAMES = 5000
+PHASES = ('first_third', 'middle_third', 'last_third')
+
+
+def phase_of(frames):
+    """Each frame's third of its history: 0, 1 or 2."""
+    return np.minimum(frames['position'] * 3 // np.maximum(frames['length'], 1), 2)
+
+
+def bootstrap(numerator, denominator, groups, draws=400, seed=0, level=.95):
+    """`(estimate, low, high)` of `sum(numerator) / sum(denominator)` with the games `groups` resampled
+    whole (the interval is the percentile one). Frames of one game are never split."""
+    codes, inverse = np.unique(groups, return_inverse=True)
+    top = np.bincount(inverse, numerator, len(codes))
+    bottom = np.bincount(inverse, denominator, len(codes))
+    estimate = float(top.sum() / bottom.sum()) if bottom.sum() else None
+    if estimate is None or len(codes) < 2:
+        return estimate, None, None
+    counts = np.random.default_rng(seed).multinomial(len(codes), np.full(len(codes), 1 / len(codes)), draws)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        values = (counts @ top) / (counts @ bottom)
+    values = values[np.isfinite(values)]
+    if not len(values):
+        return estimate, None, None
+    low, high = np.quantile(values, [(1 - level) / 2, 1 - (1 - level) / 2])
+    return estimate, float(low), float(high)
+
+
+def gain(frames, mask, baseline, draws=400, seed=0):
+    """How much better (relative) the head's Brier is than `baseline`'s on `mask`'s frames, with the
+    bootstrap interval over whole games: `1 - sum (V - y)^2 / sum (b - y)^2`."""
+    if not mask.any():
+        return dict(frames=0, estimate=None, low=None, high=None)
+    outcome = frames['outcome'][mask].astype(np.float64)
+    mine = (frames['value'][mask].astype(np.float64) - outcome) ** 2
+    theirs = (np.asarray(baseline)[mask].astype(np.float64) - outcome) ** 2
+    ratio, low, high = bootstrap(mine, theirs, frames['group'][mask], draws, seed)
+    flip = lambda value: None if value is None else 1 - value
+    # A larger ratio is a smaller gain: the interval flips.
+    return dict(frames=int(mask.sum()), estimate=flip(ratio), low=flip(high), high=flip(low),
+                brier=float(mine.mean()), baseline_brier=float(theirs.mean()))
+
+
+def decision_gates(frames, reference=None, draws=400):
+    """Gate 1's new decision-frame thresholds: explained variance at certified decisions of at least
+    .25, and Brier there at least 10 % better than `reference` (per-frame values of a given value
+    head, e.g. the init net's own) with the interval above zero. `passed` is None where a figure cannot
+    be read."""
+    certified = frames['certified'].astype(bool)
+    ev = explained_variance(frames['value'][certified].astype(np.float64),
+                            frames['outcome'][certified].astype(np.float64))
+    checks = dict(explained_variance_certified_decisions=dict(
+        value=ev, threshold=DECISION_GATES['explained_variance_certified_decisions'],
+        passed=None if ev is None else bool(ev >= DECISION_GATES['explained_variance_certified_decisions'])))
+    if reference is None:
+        checks['brier_gain_over_reference'] = dict(value=None, threshold=DECISION_GATES['brier_gain_over_reference'],
+                                                   passed=None)
+    else:
+        result = gain(frames, certified, reference, draws)
+        ok = None if result['estimate'] is None or result['low'] is None else bool(
+            result['estimate'] >= DECISION_GATES['brier_gain_over_reference'] and result['low'] > 0)
+        checks['brier_gain_over_reference'] = dict(value=result['estimate'], interval=[result['low'], result['high']],
+                                                   threshold=DECISION_GATES['brier_gain_over_reference'],
+                                                   passed=ok, frames=result['frames'])
+    return dict(checks=checks, all_passed=_all(check['passed'] for check in checks.values()))
+
+
+def _all(verdicts):
+    """True if every verdict is True, False if one is False, None otherwise (an unread figure is no pass)."""
+    verdicts = list(verdicts)
+    if any(verdict is False for verdict in verdicts):
+        return False
+    return True if verdicts and all(verdict is True for verdict in verdicts) else None
+
+
+def calibration_cells(frames, min_frames=MIN_CELL_FRAMES):
+    """ECE (10 bins) per format x phase (thirds) x decision/passive cell. A cell under `min_frames`
+    is listed with `passed` None; the verdict is True only if at least one cell is read and none
+    exceeds .05."""
+    phase = phase_of(frames)
+    kind = frames['kind']
+    cells, verdicts = {}, []
+    for name in sorted(set(frames['format'])):
+        in_format = frames['format'] == name
+        for number in range(3):
+            for label in ('decision', 'passive'):
+                mask = in_format & (phase == number) & (kind == label)
+                count = int(mask.sum())
+                if not count:
+                    continue
+                ece = calibration_error(frames['value'][mask].astype(np.float64),
+                                        frames['outcome'][mask].astype(np.float64))
+                passed = None if count < min_frames else bool(ece <= DECISION_GATES['ece_cell'])
+                cells[f'{name}|{PHASES[number]}|{label}'] = dict(frames=count, ece=ece, passed=passed)
+                verdicts.append(passed)
+    read = [verdict for verdict in verdicts if verdict is not None]
+    return dict(cells=cells, threshold=DECISION_GATES['ece_cell'], min_frames=min_frames,
+                cells_read=len(read), passed=_all(read))
+
+
+def prior_keys(frames):
+    return list(zip(frames['format'].tolist(), frames['seats'].astype(int).tolist(),
+                    frames['own'].astype(int).tolist()))
+
+
+def fit_prior(frames):
+    """The prior to beat: the mean outcome per (format, seat count, own pilot class) of `frames`
+    (the training histories), and the overall mean for the rest."""
+    total, count = {}, {}
+    for key, outcome in zip(prior_keys(frames), frames['outcome'].tolist()):
+        total[key] = total.get(key, 0.) + outcome
+        count[key] = count.get(key, 0) + 1
+    return dict(table={key: total[key] / count[key] for key in total}, fallback=float(frames['outcome'].mean()))
+
+
+def prior_values(prior, frames):
+    return np.array([prior['table'].get(key, prior['fallback']) for key in prior_keys(frames)])
+
+
+def prior_gate(frames, prior, draws=400):
+    """Gate 1: Brier at least 15 % better than the prior from format, seat count and pilot class."""
+    result = gain(frames, np.ones(len(frames['value']), dtype=bool), prior_values(prior, frames), draws)
+    ok = None if result['estimate'] is None else bool(result['estimate'] >= DECISION_GATES['brier_gain_over_prior'])
+    return dict(value=result['estimate'], interval=[result['low'], result['high']],
+                threshold=DECISION_GATES['brier_gain_over_prior'], passed=ok, frames=result['frames'])
+
+
+def drift(frames, min_frames=MIN_CELL_FRAMES):
+    """Gate 2: the mean of `V(t+1) - V(t)` over consecutive frames of one history, by format and phase
+    (the earlier frame's third); every cell with at least `min_frames` steps must lie within .002 of
+    zero. `passed` is None where no cell is that large."""
+    order = np.lexsort((frames['position'], frames['history']))
+    history, position, value = frames['history'][order], frames['position'][order], frames['value'][order].astype(np.float64)
+    step = (history[1:] == history[:-1]) & (position[1:] == position[:-1] + 1)
+    change = (value[1:] - value[:-1])[step]
+    kept = order[:-1][step]
+    phase, name = phase_of(frames)[kept], frames['format'][kept]
+    cells = {}
+    for label in sorted(set(name)):
+        for number in range(3):
+            mask = (name == label) & (phase == number)
+            if mask.any():
+                cells[f'{label}|{PHASES[number]}'] = dict(steps=int(mask.sum()), mean=float(change[mask].mean()))
+    read = {key: cell for key, cell in cells.items() if cell['steps'] >= min_frames}
+    worst = max((abs(cell['mean']) for cell in read.values()), default=None)
+    return dict(cells=cells, min_frames=min_frames, threshold=DECISION_GATES['drift_per_frame'],
+                max_abs_mean_step=worst,
+                passed=None if worst is None else bool(worst <= DECISION_GATES['drift_per_frame']))
+
+
+def teacher_ranks(frames, classes, min_candidates=3):
+    """Where the move head puts the played move, at covered decisions with at least `min_candidates`
+    candidates, per pilot class (`classes` names each class index): the shares at rank 0 (top-1) and
+    within the first two."""
+    covered = (frames['rank'] >= 0) & (frames['cands'] >= min_candidates)
+    ranks = {}
+    for index, name in enumerate(classes):
+        mask = covered & (frames['own'].astype(int) == index)
+        if mask.any():
+            rank = frames['rank'][mask]
+            ranks[name] = dict(decisions=int(mask.sum()), top1=float((rank < 1).mean()), top2=float((rank < 2).mean()))
+    return ranks
+
+
+def teacher_gate(ranks, name):
+    """Gate 3b for pilot class `name` (provisional thresholds: Fable plan 6 fixes them after the
+    first run)."""
+    entry = ranks.get(name)
+    if entry is None:
+        return dict(pilot_class=name, passed=None, provisional=True)
+    ok = bool(entry['top1'] >= DECISION_GATES['teacher_top1'] and entry['top2'] >= DECISION_GATES['teacher_top2'])
+    return dict(pilot_class=name, provisional=True, passed=ok, **entry,
+                thresholds=dict(top1=DECISION_GATES['teacher_top1'], top2=DECISION_GATES['teacher_top2']))
+
+
+def text_summary(report):
+    """The report's verdicts as a few lines."""
+    lines = []
+    for name, gate in sorted(report.get('gates', {}).items()):
+        if isinstance(gate, dict) and 'passed' in gate:
+            lines.append(f'{name}: {gate["passed"]}')
+    lines.append(f'gate 1 (calibration and separation): {report.get("gate1_passed")}')
+    lines.append(f'gate 2 (drift, needed for lambda below 1): {report.get("gate2_passed")}')
+    return '\n'.join(lines)

@@ -245,6 +245,7 @@ class PlayerNet4(nn.Module):
         encoded_board: tuple[torch.Tensor, torch.Tensor] | None = None,
         policy_heads: tuple[bool, bool, bool, bool] | None = None,
         observed_memory: torch.Tensor | None = None,
+        readouts: dict | None = None,
     ) -> tuple[
         torch.Tensor,
         torch.Tensor,
@@ -318,6 +319,10 @@ class PlayerNet4(nn.Module):
         g_ref = z_out[:, 0]  # [B, d]
         s_ref = z_out[:, 1:RECURRENT_SLOTS]  # [B, 8, d]
         e_ref = board[:, RECURRENT_SLOTS:]  # [B, E, d]
+        if readouts is not None:
+            # Training-side readers (critic5's advantage head) take the state embedding and, below,
+            # the candidate tokens the pointer head scores; nothing else changes.
+            readouts["g_ref"], readouts["s_ref"] = g_ref, s_ref
 
         # Training may omit heads absent from the loss for this frame. The
         # default computes every output for inference and portable ONNX export.
@@ -325,6 +330,8 @@ class PlayerNet4(nn.Module):
             h_c = self.candidate_hidden(cand_feat, cand_dsl, cand_rules, cand_entity_idx,
                                         cand_seat_idx, e_ref, s_ref, g_ref,
                                         self.candidate_decoder_keys(z_out, board, pad_mask))
+            if readouts is not None:
+                readouts["candidate_hidden"] = h_c
             cand_logits = score_candidate_hidden(
                 self, h_c, cand_mask, self.thinking_keys(z_out, board, pad_mask), thinking_steps,
                 getattr(self, "export_thinking_steps", self.cfg.max_thinking_steps)

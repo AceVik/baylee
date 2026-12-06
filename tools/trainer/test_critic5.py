@@ -142,7 +142,7 @@ class Training(unittest.TestCase):
                          '--data', f'{cls.other}=0.5:0:1:all', '--deck-hold-out-every', '0',
                          '--hold-out-deck', 'deck-1', '--epochs', '2', '--histories-per-step', '3', '--lanes', '2',
                          '--unroll', '3', '--lr', '1e-3', '--intercept-lr', '.1', '--loader-workers', '0',
-                         '--device', 'cpu', '--seed', '3']
+                         '--device', 'cpu', '--seed', '3', '--no-advantage-head']
         with redirect_stdout(io.StringIO()):
             cls.report = main(cls.arguments + ['--out', str(cls.out), '--report', str(root / 'report.json')])
         cls.report_file = root / 'report.json'
@@ -181,9 +181,9 @@ class Training(unittest.TestCase):
         newest, other = report['sets']
         # deck-1 sat in games 1, 4 and 7; games 0 and 8 are 0 modulo 4.
         self.assertEqual({name: split['histories'] for name, split in newest['splits'].items()},
-                         {C.TRAIN: 4, C.GAME_HOLD_OUT: 2, C.DECK_HOLD_OUT: 3})
+                         {C.TRAIN: 4, C.GAME_HOLD_OUT: 2, C.DECK_HOLD_OUT: 3, C.OTHER_FOLD: 0})
         self.assertEqual({name: split['histories'] for name, split in other['splits'].items()},
-                         {C.TRAIN: 9, C.GAME_HOLD_OUT: 0, C.DECK_HOLD_OUT: 0})
+                         {C.TRAIN: 9, C.GAME_HOLD_OUT: 0, C.DECK_HOLD_OUT: 0, C.OTHER_FOLD: 0})
         self.assertEqual((report['held_out_decks'], report['named_decks_never_seated']), (['deck-1'], []))
         self.assertEqual(report['after']['fit']['frames'], newest['splits'][C.TRAIN]['frames'])
         self.assertEqual(report['after']['game_hold_out']['frames'], newest['splits'][C.GAME_HOLD_OUT]['frames'])
