@@ -376,7 +376,13 @@ def main(argv=None):
         training = [history for number in range(len(parts)) for history in mixture.histories(number, TRAIN)]
         if not training:
             raise ValueError('No history is left to train on')
-        contract = probability_contract(newest.dataset.meta)
+        try:
+            contract = probability_contract(newest.dataset.meta)
+        except ValueError as error:
+            # A value-only conversion (convert4 --value-only) records no action probabilities, so no
+            # decision is certified: the certified-decision figures are undefined and their gates fail.
+            contract = None
+            print(f'[critic5] {newest.spec.path}: no certified decisions ({error})', flush=True)
         tower = None if args.tower is None else tower_freeze(net, *args.tower)
         heads = build_heads(vocabulary, max(spec.domain for spec in args.specs) + 1, net.cfg.d_model, device,
                             not args.no_advantage_head)
