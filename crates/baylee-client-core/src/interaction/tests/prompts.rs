@@ -2276,22 +2276,20 @@ fn the_keep_question_says_what_keeping_costs_and_what_the_next_mulligan_does() {
     // that costs a card.
     assert_eq!(
         headline(0, true, true, Lang::En),
-        "Keep this hand? Mulligans taken: 0 · keeping puts no card on the bottom · the next \
-         mulligan is free"
+        "Keep this hand? Mulligans: 0 · keep: no card to the bottom · next mulligan free"
     );
     assert_eq!(
         headline(1, false, true, Lang::En),
-        "Keep this hand? Mulligans taken: 1 · keeping puts no card on the bottom · the next \
-         mulligan costs one more card"
+        "Keep this hand? Mulligans: 1 · keep: no card to the bottom · next mulligan +1 card"
     );
     assert_eq!(
         headline(2, false, true, Lang::De),
-        "Diese Hand behalten? Mulligans genommen: 2 · Behalten legt 1 Karte unter die \
-         Bibliothek · der nächste Mulligan kostet eine Karte mehr"
+        "Diese Hand behalten? Mulligans: 2 · Behalten: 1 Karte nach unten · nächster Mulligan \
+         +1 Karte"
     );
     assert_eq!(
         headline(3, false, false, Lang::En),
-        "Keep this hand? Mulligans taken: 3 · keeping puts 2 cards on the bottom"
+        "Keep this hand? Mulligans: 3 · keep: 2 cards to the bottom"
     );
     // A seat that missed its earlier questions does not guess.
     let joined = interaction(Pending::Mulligan {

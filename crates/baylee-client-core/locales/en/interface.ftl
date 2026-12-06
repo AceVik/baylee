@@ -3368,16 +3368,16 @@ MulliganTaken = Keep this hand? ({ $count } taken)
 # Arguments: taken, count
 MulliganKeepBottom =
     { $count ->
-        [0] Keep this hand? Mulligans taken: { $taken } · keeping puts no card on the bottom
-        [one] Keep this hand? Mulligans taken: { $taken } · keeping puts { $count } card on the bottom
-       *[other] Keep this hand? Mulligans taken: { $taken } · keeping puts { $count } cards on the bottom
+        [0] Keep this hand? Mulligans: { $taken } · keep: no card to the bottom
+        [one] Keep this hand? Mulligans: { $taken } · keep: { $count } card to the bottom
+       *[other] Keep this hand? Mulligans: { $taken } · keep: { $count } cards to the bottom
     }
 
 # After the keep line, when the next mulligan costs nothing.
-MulliganNextFree = · the next mulligan is free
+MulliganNextFree = · next mulligan free
 
 # After the keep line, when the next mulligan puts one more card on the bottom.
-MulliganNextCosts = · the next mulligan costs one more card
+MulliganNextCosts = · next mulligan +1 card
 
 # Put $count card on the bottom
 # Arguments: count
