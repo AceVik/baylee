@@ -180,13 +180,25 @@ class TrajectoryDataset4(Dataset):
                     raise ValueError("Incomplete or duplicated trajectory cursors")
                 terminals = (index["flags"][rows] & 2) != 0
                 if not terminals[-1] or terminals[:-1].any():
-                    raise ValueError("A trajectory must have exactly one terminal, at its true end")
+                    # A record cut at a replay divergence (`convert4 --value-only`, marker `value_prefix`)
+                    # ends on its last exact frame with no terminal: its game was not played out here.
+                    if terminals.any() or int(index["game"][rows[0]]) not in self._cut_games():
+                        raise ValueError("A trajectory must have exactly one terminal, at its true end")
                 traj_indices = []
                 for start in range(0, len(rows), unroll_len):
                     traj_indices.append(len(self.segments))
                     self.segments.append(rows[start:start + unroll_len])
                     self.segment_is_new_traj.append(start == 0)
                 self.trajectories.append(traj_indices)
+
+    def _cut_games(self) -> set[int]:
+        """Games whose ready marker says the record was cut at a replay divergence (`value_prefix`)."""
+        if not hasattr(self, "_cut"):
+            entries = self.meta.get("package_sources")
+            if entries is None:
+                entries = [json.loads(path.read_text()) for path in sorted((self.data_dir / "ready").glob("game-*.json"))]
+            self._cut = {int(entry["game_id"]) for entry in entries if entry.get("value_prefix") is not None}
+        return self._cut
 
     def __len__(self) -> int:
         return len(self.segments)
