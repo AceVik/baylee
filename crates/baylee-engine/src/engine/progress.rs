@@ -176,6 +176,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             PlayerAction::SetPriorityHold(hold) => {
                 seat.hold = *hold;
                 seat.priority_paused = matches!(hold, PriorityHold::Always);
+                // What "let the stack resolve" lets through: the objects
+                // below the depth the seat named, as they stand now.
+                seat.hold_stack.clear();
+                if let PriorityHold::UntilStackEmpty { depth } = hold
+                    && self.house_rules.stack_hold_tracks_objects
+                {
+                    let stack = self.state.zones.list(ZoneLocation::Stack);
+                    let through = stack.len().min(usize::from(*depth));
+                    seat.hold_stack.extend_from_slice(&stack[..through]);
+                }
             }
             PlayerAction::SetAbilityYield { ability, enabled } => {
                 seat.set_yield(*ability, *enabled);
@@ -198,16 +208,28 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// that the *client* sees an accurate setting: a hold that has already
     /// expired must not still be reported as active.
     fn expire_holds(&mut self) {
-        let stack_depth = self.state.zones.list(ZoneLocation::Stack).len();
-        let top = self.state.zones.list(ZoneLocation::Stack).last().copied();
+        let stack = self.state.zones.list(ZoneLocation::Stack);
+        let stack_depth = stack.len();
+        let top = stack.last().copied();
         let turn = self.state.turn.number;
+        let tracks = self.house_rules.stack_hold_tracks_objects;
         for seat in &mut self.automation {
             let expired = match seat.hold {
                 PriorityHold::Always | PriorityHold::PassWhenNothingToDo => false,
                 // Empty, or somebody responded to what was being let through.
                 PriorityHold::UntilStackEmpty { depth } => {
-                    let expired = stack_depth == 0 || stack_depth > usize::from(depth);
+                    // Under the rule, also an object the hold never let
+                    // through at a depth it did: a creature spell replaced
+                    // by its own enters trigger (#15 of 06.12.2026). The
+                    // objects it lets through stay at the bottom, in order.
+                    let stranger = tracks
+                        && stack
+                            .iter()
+                            .enumerate()
+                            .any(|(i, id)| seat.hold_stack.get(i) != Some(id));
+                    let expired = stack_depth == 0 || stack_depth > usize::from(depth) || stranger;
                     if !expired && stack_depth < usize::from(depth) {
+                        seat.hold_stack.truncate(stack_depth);
                         // The stack has made progress. The next addition must
                         // wake this seat even when it only restores the depth
                         // that was present when the hold was first requested.
@@ -232,6 +254,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             if expired {
                 seat.priority_paused = true;
                 seat.hold = PriorityHold::Always;
+                seat.hold_stack.clear();
             }
         }
     }

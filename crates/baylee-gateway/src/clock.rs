@@ -352,6 +352,7 @@ mod tests {
             assert!(rules.order_triggers, "{name:?}");
             assert!(rules.divide_trample, "{name:?}");
             assert!(rules.colorless_pays_generic_first, "{name:?}");
+            assert!(rules.stack_hold_tracks_objects, "{name:?}");
         }
         assert!(!baylee_core::preset::HouseRules::default().order_triggers);
         assert!(!baylee_core::preset::HouseRules::default().divide_trample);

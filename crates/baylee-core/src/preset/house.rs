@@ -74,6 +74,17 @@ pub struct HouseRules {
     /// with it off writes and hashes what it did before the field existed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colorless_pays_generic_first: bool,
+    /// "Let the stack resolve" (`PriorityHold::UntilStackEmpty`) remembers
+    /// the stack objects it lets through, and anything else on the stack
+    /// wakes the seat, even at the same depth: a creature spell replaced by
+    /// its own enters trigger is a new object to answer (owner's QA protocol
+    /// of 06.12.2026, #15, where F6 let Thassa's Oracle's trigger resolve
+    /// unasked). Without it only a deeper stack wakes the seat.
+    ///
+    /// On and off exactly as [`Self::colorless_pays_generic_first`]: a record
+    /// with a hold replays its automatic passes as they were.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stack_hold_tracks_objects: bool,
     /// Whether and how teammates may voluntarily share their hands (#265).
     ///
     /// Defaults to [`HandSharingRule::Allowed`] and is omitted on the wire and
@@ -160,6 +171,7 @@ impl Default for HouseRules {
             order_triggers: false,
             divide_trample: false,
             colorless_pays_generic_first: false,
+            stack_hold_tracks_objects: false,
             hand_sharing: HandSharingRule::default(),
             challenge_policy_seed: None,
             ranked_duel: false,
@@ -236,27 +248,26 @@ impl HouseRules {
             time_extension_votes: false,
             decision_timeout_secs: RANKED_DECISION_SECS,
             colorless_pays_generic_first: true,
+            stack_hold_tracks_objects: true,
             ..Self::for_a_table()
         }
     }
 
     /// Whether these are the ranked rules [`Self::ranked`] gives, or the ones a
-    /// duel bound before a change to them still carries: a game in flight
-    /// across that deploy is placed again, and recovered, under the rules it
-    /// began with. Newest first: before colorless mana paid generic costs
-    /// first, and before that before the free mulligan (both 06.12.2026).
+    /// duel bound before 06.12.2026's changes still carries (no free
+    /// mulligan, colorless mana paid last, a stack hold that counts only the
+    /// depth): a game in flight across that deploy is placed again, and
+    /// recovered, under the rules it began with.
     #[must_use]
     pub fn is_ranked(&self) -> bool {
-        let before_colorless = Self {
-            colorless_pays_generic_first: false,
-            ..Self::ranked()
-        };
-        let before_mulligan = Self {
+        let before = Self {
             mulligan_free_first: false,
             free_mulligans: Some(0),
-            ..before_colorless.clone()
+            colorless_pays_generic_first: false,
+            stack_hold_tracks_objects: false,
+            ..Self::ranked()
         };
-        *self == Self::ranked() || *self == before_colorless || *self == before_mulligan
+        *self == Self::ranked() || *self == before
     }
 
     /// The ranked rules for a duel whose seats in `ai_seats` (one bit per
@@ -279,6 +290,7 @@ impl HouseRules {
         Self {
             loop_policy: LoopPolicy::Off,
             colorless_pays_generic_first: true,
+            stack_hold_tracks_objects: true,
             ..Self::for_a_table()
         }
     }

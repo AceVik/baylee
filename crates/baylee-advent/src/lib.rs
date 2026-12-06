@@ -346,6 +346,7 @@ fn build_preset(bp: &DoorBlueprint) -> Result<GamePreset, PuzzleError> {
         order_triggers: false,
         divide_trample: false,
         colorless_pays_generic_first: false,
+        stack_hold_tracks_objects: false,
         hand_sharing: baylee_core::preset::HandSharingRule::Disabled,
         challenge_policy_seed: Some(ADVENT_POLICY_SEED_BASE + door),
         ranked_duel: false,

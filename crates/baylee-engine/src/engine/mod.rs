@@ -1995,6 +1995,14 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             extra = extra
                 .wrapping_mul(31)
                 .wrapping_add(u64::from(seat.priority_paused));
+            // Only under the rule, which alone fills it: a record without
+            // the rule keeps every hash it holds.
+            for id in &seat.hold_stack {
+                extra = extra
+                    .wrapping_mul(31)
+                    .wrapping_add(u64::from(id.slot()))
+                    .wrapping_add(u64::from(id.generation()));
+            }
             extra = extra
                 .wrapping_mul(31)
                 .wrapping_add(seat.yielded_abilities().count() as u64);
@@ -2031,6 +2039,10 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         // payment from an otherwise identical board.
         if self.house_rules.colorless_pays_generic_first {
             extra = extra.wrapping_mul(31).wrapping_add(4);
+        }
+        // And this one changes which priorities are passed for a seat.
+        if self.house_rules.stack_hold_tracks_objects {
+            extra = extra.wrapping_mul(31).wrapping_add(5);
         }
         // Opening rules alter future redraws even with an identical board.
         // Old games omit them and retain their recorded continuation hashes.

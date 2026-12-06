@@ -988,3 +988,60 @@ fn a_stack_hold_breaks_when_a_response_restores_its_original_depth() {
     );
     assert_eq!(engine.state().zones.list(ZoneLocation::Stack).len(), 3);
 }
+
+/// F6 on a creature spell whose own enters trigger takes its place
+/// (owner's QA protocol of 06.12.2026, #15: Thassa's Oracle's trigger
+/// resolved before Demonic Consultation could answer it). The stack is one
+/// deep before and after, so the depth alone never saw the trigger. Under
+/// `HouseRules::stack_hold_tracks_objects` the hold remembers the spell it
+/// lets through, and the trigger is a stranger that wakes the seat; without
+/// the rule (every record from before it) the hold passes on as it did.
+#[test]
+fn a_stack_hold_wakes_for_the_trigger_that_replaces_its_spell() {
+    use crate::zone::ZoneLocation;
+    use baylee_core::preset::HouseRules;
+    let run = |tracks: bool| {
+        let mut engine = started(
+            Duel::new(44, plains())
+                .battlefield(0, &[plains(), plains()])
+                .hand(0, &[ondu_cleric()])
+                .house_rules(HouseRules {
+                    stack_hold_tracks_objects: tracks,
+                    ..HouseRules::default()
+                }),
+        );
+        assert!(walk_to_own_main(&mut engine, P0));
+        cast_from_hand(&mut engine, P0, ondu_cleric());
+        assert_eq!(engine.state().zones.list(ZoneLocation::Stack).len(), 1);
+        engine
+            .apply(
+                P0,
+                PlayerAction::SetPriorityHold(PriorityHold::UntilStackEmpty { depth: 1 }),
+            )
+            .unwrap();
+        assert!(matches!(
+            engine.pending(),
+            Pending::Priority { player: P1, .. }
+        ));
+        engine.apply(P1, PlayerAction::PassPriority).unwrap();
+        engine
+    };
+
+    let engine = run(true);
+    let stack = engine.state().zones.list(ZoneLocation::Stack);
+    assert_eq!(stack.len(), 1, "the Cleric's enters trigger");
+    assert!(engine.state().object(stack[0]).unwrap().ability.is_some());
+    assert!(
+        matches!(engine.pending(), Pending::Priority { player: P0, .. }),
+        "the held seat is asked about the trigger, got {:?}",
+        engine.pending()
+    );
+    assert_eq!(engine.automation(P0).hold, PriorityHold::Always);
+    assert!(engine.automation(P0).hold_stack.is_empty());
+
+    let old = run(false);
+    assert!(
+        !matches!(old.pending(), Pending::Priority { player: P0, .. }),
+        "without the rule the hold passes over the trigger, as records hold it"
+    );
+}

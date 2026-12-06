@@ -84,6 +84,7 @@ pub fn from_proto(msg: &v1::GamePresetMsg) -> Result<GamePreset, String> {
         order_triggers: true,
         divide_trample: true,
         colorless_pays_generic_first: true,
+        stack_hold_tracks_objects: true,
         hand_sharing: baylee_core::preset::HandSharingRule::default(),
         // The public setup message never enables official challenge execution.
         challenge_policy_seed: None,
@@ -542,6 +543,7 @@ mod tests {
             sent.house_rules.colorless_pays_generic_first,
             "a table pays colorless mana first"
         );
+        assert!(sent.house_rules.stack_hold_tracks_objects);
 
         let unsent = from_proto(&msg(vec![seat_msg(), seat_msg()])).expect("two seats");
         assert_eq!(unsent.house_rules, HouseRules::default());

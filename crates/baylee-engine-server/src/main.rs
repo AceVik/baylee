@@ -684,6 +684,7 @@ fn acceptance_duel_preset() -> GamePreset {
     preset.house_rules.order_triggers = true;
     preset.house_rules.divide_trample = true;
     preset.house_rules.colorless_pays_generic_first = true;
+    preset.house_rules.stack_hold_tracks_objects = true;
     preset.house_rules.loop_policy = baylee_engine_server::variant::default_loop_policy();
     preset
 }

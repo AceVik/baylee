@@ -829,23 +829,26 @@ fn a_stored_house_rule_without_the_newer_fields_still_reads() {
     assert_eq!(back, HouseRules::default());
 }
 
-/// Ranked duels give one free mulligan and pay colorless mana on a generic
-/// cost first since 06.12.2026; a duel bound before that carries neither,
-/// and is placed again under those rules.
+/// Ranked duels give one free mulligan, pay colorless mana on a generic
+/// cost first and let a stack hold see new objects since 06.12.2026; a duel
+/// bound before that carries none of it, and is placed again under those
+/// rules. Half of the change is no ranked rules at all.
 #[test]
 fn ranked_gives_one_free_mulligan_and_still_admits_the_rules_before_it() {
-    assert_eq!(HouseRules::ranked().free_mulligan_count(), 1);
-    assert!(HouseRules::ranked().colorless_pays_generic_first);
-    assert!(HouseRules::ranked().is_ranked());
+    let ranked = HouseRules::ranked();
+    assert_eq!(ranked.free_mulligan_count(), 1);
+    assert!(ranked.colorless_pays_generic_first && ranked.stack_hold_tracks_objects);
+    assert!(ranked.is_ranked());
     let before = HouseRules {
         mulligan_free_first: false,
         free_mulligans: Some(0),
         colorless_pays_generic_first: false,
+        stack_hold_tracks_objects: false,
         ..HouseRules::ranked()
     };
     assert!(before.is_ranked());
     assert!(
-        HouseRules {
+        !HouseRules {
             colorless_pays_generic_first: false,
             ..HouseRules::ranked()
         }
