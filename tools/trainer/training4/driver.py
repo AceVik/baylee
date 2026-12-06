@@ -173,6 +173,8 @@ def main(default_architecture="v4") -> None:
     config_class = M.Config5 if args.architecture == "v5" else M.Config4
     cfg = config_class(
         global_feat_width=82 if args.encoder_version == 9 else 80,
+        **(dict(entity_feat_width=M.ENTITY_FEAT_WIDTH11, cand_feat_width=M.CAND_FEAT_WIDTH11)
+           if args.encoder_version == 11 else {}),
         **(dict(relational_revision=args.relational_revision,
                  candidate_context_revision=args.candidate_context_revision,
                  relational_steps=args.relational_steps) if args.architecture == 'v5' else {}),
@@ -223,7 +225,7 @@ def main(default_architecture="v4") -> None:
         from encoder_contract import check_initial_encoder
         provenance = check_initial_encoder(ckpt_init.get("encoder_version"), args.encoder_version,
                                            args.encoder_warmstart_from7, args.encoder_warmstart_to9,
-                                           args.encoder_warmstart_to10)
+                                           args.encoder_warmstart_to10, args.encoder_warmstart_to11)
         if provenance:
             provenance["source_checkpoint"] = str(init_pt.resolve())
             from torch_io4 import file_digest
@@ -240,6 +242,14 @@ def main(default_architecture="v4") -> None:
             if source_config != cfg.to_dict():
                 raise ValueError('Encoder9 transfer must preserve all other model configuration')
             upgraded = M.warmstart_encoder9(ckpt_init['state_dict'], net)
+        elif args.encoder_warmstart_to11:
+            source_cfg = M.Config5(**ckpt_init["config"])
+            expected = cfg.to_dict()
+            expected.pop("entity_feat_width"), expected.pop("cand_feat_width")
+            if (ckpt_init.get("model_version") != 5 or source_cfg.to_dict() != expected
+                    or ckpt_init.get("architecture") != identity.get("architecture")):
+                raise ValueError("Encoder11 transfer must preserve all other model configuration")
+            upgraded = M.warmstart_encoder11(ckpt_init["state_dict"], net)
         elif args.thinking_warmstart:
             source_cfg = M.Config5(**ckpt_init["config"])
             if (ckpt_init.get("model_version") != 5 or source_cfg.thinking_revision != 1

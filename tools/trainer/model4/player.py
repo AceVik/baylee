@@ -38,7 +38,7 @@ class PlayerNet4(nn.Module):
         self.seat_rel_emb = nn.Embedding(MAX_SEATS, d)
 
         self.entity_proj = nn.Sequential(
-            nn.Linear(ENTITY_FEAT_WIDTH, d),
+            nn.Linear(cfg.entity_feat_width, d),
             nn.LayerNorm(d),
             nn.GELU(),
             nn.Linear(d, d),
@@ -75,7 +75,7 @@ class PlayerNet4(nn.Module):
 
         # 5. Action & Value Heads
         self.cand_proj = nn.Sequential(
-            nn.Linear(CAND_FEAT_WIDTH, d),
+            nn.Linear(cfg.cand_feat_width, d),
             nn.LayerNorm(d),
             nn.GELU(),
             nn.Linear(d, d),

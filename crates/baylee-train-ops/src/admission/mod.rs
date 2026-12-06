@@ -421,7 +421,7 @@ pub fn admit(root: &Path, checkpoint: &Path, collection_path: &Path) -> Result<V
             && meta["sampling_version"] == 2
             && meta["policy_provenance_version"] == 2
             && meta["action_probability_contract"] == contract.name()
-            && matches!(meta["encoder_version"].as_u64(), Some(7..=10)),
+            && matches!(meta["encoder_version"].as_u64(), Some(7..=11)),
         "dataset trajectory/encoder/provenance contract mismatch"
     );
     ensure!(

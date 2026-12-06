@@ -51,7 +51,7 @@ struct Args {
     #[arg(long)]
     rules_revision: Option<u16>,
     /// Explicit observation encoder. Archived conversion remains Encoder 7.
-    #[arg(long, default_value_t = 7, value_parser = clap::value_parser!(u32).range(7..=10))]
+    #[arg(long, default_value_t = 7, value_parser = clap::value_parser!(u32).range(7..=11))]
     encoder_version: u32,
     /// Input selfplay run directories, comma-separated.
     #[arg(long, value_delimiter = ',')]
@@ -598,7 +598,7 @@ fn main() -> anyhow::Result<()> {
                 seat_weights,
                 explored: game_epsilon.is_some(),
                 on_policy: policy_game,
-                producer_encoder: if matches!(args.encoder_version, 8..=10) && sidecar.is_some() {
+                producer_encoder: if matches!(args.encoder_version, 8..=11) && sidecar.is_some() {
                     Some(ProducerEncoder::from_run(&run_json).map_err(anyhow::Error::msg)?)
                 } else {
                     None
@@ -790,10 +790,10 @@ fn main() -> anyhow::Result<()> {
         "card_dsl_width": CARD_DSL_WIDTH,
         "ability_dsl_width": ABILITY_DSL_WIDTH,
         "max_abilities": MAX_ABILITIES,
-        "entity_feat_width": ENTITY_FEAT_WIDTH7,
+        "entity_feat_width": if args.encoder_version == 11 { baylee_train::features11::ENTITY_FEAT_WIDTH11 } else { ENTITY_FEAT_WIDTH7 },
         "seat_feat_width": SEAT_FEAT_WIDTH7,
         "global_feat_width": if args.encoder_version == 9 { baylee_train::features9::GLOBAL_FEAT_WIDTH9 } else { GLOBAL_FEAT_WIDTH7 },
-        "cand_feat_width": CAND_FEAT_WIDTH7,
+        "cand_feat_width": if args.encoder_version == 11 { baylee_train::features11::CAND_FEAT_WIDTH11 } else { CAND_FEAT_WIDTH7 },
         "max_seats": MAX_SEATS,
         "max_entities": MAX_ENTITIES,
         "max_edges": MAX_EDGES,

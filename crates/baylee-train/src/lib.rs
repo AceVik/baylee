@@ -43,6 +43,8 @@ pub mod features;
 #[cfg(feature = "play")]
 pub mod features10;
 #[cfg(feature = "play")]
+pub mod features11;
+#[cfg(feature = "play")]
 pub mod features3;
 #[cfg(feature = "play")]
 pub mod features4;

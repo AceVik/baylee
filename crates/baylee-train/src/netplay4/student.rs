@@ -512,7 +512,9 @@ impl NetPlayer4 {
     ) {
         let encoder = self.encoder_version;
         menu.extend(cands, view, pending, |announced| {
-            if encoder == 10 {
+            if encoder == 11 {
+                crate::features11::encode_candidates11(state, view, announced)
+            } else if encoder == 10 {
                 crate::features10::encode_candidates10(state, view, announced)
             } else {
                 crate::features7::encode_candidates7_grouped(state, view, announced)

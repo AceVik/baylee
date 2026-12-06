@@ -11,8 +11,8 @@ fn encoder(value: &Value) -> Result<Value> {
     // by a binary that cannot know the version, and only the number tells
     // that apart from a corrupt header.
     ensure!(
-        matches!(version, Some(7..=10)),
-        "Unsupported encoder version {}; this build admits 7 to 10",
+        matches!(version, Some(7..=11)),
+        "Unsupported encoder version {}; this build admits 7 to 11",
         value["version"]
     );
     ensure!(
@@ -43,6 +43,15 @@ fn initial(value: &Value) -> Result<Value> {
         );
         return Ok(
             json!({"source_encoder_version":source,"target_encoder_version":9,"kind":"new_experiment_weights_only","new_global_columns":"zero_initialized_trainable","behavior_equivalence_claimed":false}),
+        );
+    }
+    if value["explicit_to11"] == true {
+        ensure!(
+            source == 10 && target == 11 && value["explicit_from7"] != true,
+            "Encoder11 warmstart requires an explicit 10-to-11 weights-only transition"
+        );
+        return Ok(
+            json!({"source_encoder_version":10,"target_encoder_version":11,"kind":"new_experiment_weights_only","new_columns":"zero_initialized_trainable","behavior_equivalence_claimed":true}),
         );
     }
     if value["explicit_to10"] == true {
@@ -277,14 +286,34 @@ mod tests {
     #[test]
     fn encoder_transition_is_explicit_and_booleans_are_not_versions() -> Result<()> {
         assert!(validate(&json!({"kind":"encoder","version":true})).is_err());
-        let refusal = validate(&json!({"kind":"encoder","version":11}))
-            .expect_err("encoder 11 is newer than this build")
+        let refusal = validate(&json!({"kind":"encoder","version":12}))
+            .expect_err("encoder 12 is newer than this build")
             .to_string();
-        assert!(refusal.contains("version 11;"), "{refusal}");
+        assert!(refusal.contains("version 12;"), "{refusal}");
         assert_eq!(
             validate(&json!({"kind":"encoder","version":10,"global_feat_width":80}))?,
             10
         );
+        assert_eq!(
+            validate(&json!({"kind":"encoder","version":11,"global_feat_width":80}))?,
+            11
+        );
+        assert!(
+            validate(&json!({"kind":"encoder","version":11,"global_feat_width":82})).is_err()
+        );
+        let proof = validate(
+            &json!({"kind":"initial_encoder","source":10,"target":11,"explicit_to11":true}),
+        )?;
+        assert_eq!(proof["target_encoder_version"], 11);
+        for (source, explicit) in [(7, true), (10, false), (9, true)] {
+            assert!(
+                validate(
+                    &json!({"kind":"initial_encoder","source":source,"target":11,"explicit_to11":explicit})
+                )
+                .is_err(),
+                "{source} {explicit}"
+            );
+        }
         assert!(
             validate(
                 &json!({"kind":"encoder","version":8,"model_version":5,"relational_revision":1})

@@ -72,8 +72,10 @@ def parse_args(default_architecture="v4"):
     ap.add_argument("--decision-chunk", type=int, default=1, help="Group independent readouts after causal memory updates; requires grouped boards and dropout=0")
     ap.add_argument("--gpu-prefetch", type=int, choices=range(4), default=0, help="Future CUDA input batches on a separate copy stream (0=off, 1=double buffer)")
     ap.add_argument("--freeze-trunk", action="store_true", help="Freeze board encoder, transformer trunk, recurrent memory, and critic; train only action/policy heads")
-    ap.add_argument("--encoder-version", type=int, choices=(7, 8, 9, 10), default=7)
+    ap.add_argument("--encoder-version", type=int, choices=(7, 8, 9, 10, 11), default=7)
     ap.add_argument("--encoder-warmstart-to10", action="store_true", help="Fresh E7 weights-only transfer to Encoder10; requires --init")
+    ap.add_argument("--encoder-warmstart-to11", action="store_true",
+                    help="Fresh Encoder10 weights-only transfer to Encoder11; the appended columns start at zero, so the source's outputs are reproduced; requires --init")
     ap.add_argument("--train-candidate-column", type=int, default=None, metavar="SLOT",
                     help="Train only this input column of the candidate projection, from zero: every other parameter stays frozen, so a candidate with the slot at zero scores as before")
     ap.add_argument("--train-rules-only", action="store_true",
@@ -144,6 +146,8 @@ def parse_args(default_architecture="v4"):
         ap.error("--encoder-warmstart-from7 requires --encoder-version 8 and --init only")
     if args.encoder_warmstart_to10 and (args.encoder_version != 10 or not args.init or args.resume or args.init_state):
         ap.error("--encoder-warmstart-to10 requires Encoder10 and --init only")
+    if args.encoder_warmstart_to11 and (args.encoder_version != 11 or not args.init or args.resume or args.init_state):
+        ap.error("--encoder-warmstart-to11 requires Encoder11 and --init only")
     if args.train_candidate_column is not None:
         if not (args.init or args.resume) or args.init_state or args.freeze_trunk or args.relational_lr > 0:
             ap.error("--train-candidate-column needs --init or --resume, without --init-state, --freeze-trunk or relational rates")
@@ -205,7 +209,7 @@ def parse_args(default_architecture="v4"):
         ap.error("Deliberation flags require --thinking-revision 2")
     if args.thinking_warmstart and (not args.init or args.resume or args.candidate_context_warmstart
                                     or args.encoder_warmstart_from7 or args.encoder_warmstart_to9
-                                    or args.encoder_warmstart_to10):
+                                    or args.encoder_warmstart_to10 or args.encoder_warmstart_to11):
         ap.error("--thinking-warmstart requires --init only and no simultaneous transfer")
     from .depth_schedule import DepthSchedule
     try:
