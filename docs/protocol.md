@@ -6630,7 +6630,9 @@ or start a rematch with the ranked assignment. After both clients finish
 loading, a deliberate departure or expired decision clock concedes through
 the rules engine. The ranked preset gives every question five minutes
 (`HouseRules::ranked`, `RANKED_DECISION_SECS`; owner, 02.12.2026, it was
-three) and a single host's engine counts them itself, as at any table. A
+three) and a single host's engine counts them itself, as at any table.
+Every seat has exactly one free mulligan, whatever the format
+(`free_mulligans: 1`; owner, 06.12.2026: it had none, as at a tournament). A
 person whose opponent is an AI account is shown no clock instead (owner,
 02.12.2026): the host asks Central which seats AI accounts hold
 (`HostRequest::AiSeats`, bit 0 for seat 0; a Central that does not know the

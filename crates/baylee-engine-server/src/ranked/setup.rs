@@ -1,6 +1,6 @@
 use super::{Replica, hash_fields, uuid_v7};
 use baylee_core::ids::PlayerId;
-use baylee_core::preset::{FormatId, GamePreset, HouseRules, SeatCapabilities, SeatController};
+use baylee_core::preset::{FormatId, GamePreset, SeatCapabilities, SeatController};
 use baylee_protocol::v1;
 use prost::Message as _;
 
@@ -69,7 +69,7 @@ fn ranked_duel(preset: &GamePreset) -> bool {
         FormatId::Freeform | FormatId::Highlander => 20,
         FormatId::Custom => return false,
     };
-    preset.house_rules == HouseRules::ranked()
+    preset.house_rules.is_ranked()
         && preset.modifiers.is_empty()
         && preset.seats.len() == 2
         && preset.seats.iter().all(|seat| {

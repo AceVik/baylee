@@ -44,6 +44,40 @@ impl Prompt {
         (!others.is_empty() && !others.contains(view.seat)).then_some(Self::Deciding { others })
     }
 
+    /// The keep question as the engine asks it: what keeping costs is
+    /// known before the first mulligan and while the next one is free (none
+    /// then, CR 103.5); otherwise [`Self::with_mulligans`] reads it.
+    #[must_use]
+    pub const fn mulligan(taken: u8, free: bool, can_take: bool) -> Self {
+        Self::Mulligan {
+            taken,
+            free,
+            bottom: if free || taken == 0 { Some(0) } else { None },
+            can_take,
+        }
+    }
+
+    /// The keep question with what keeping costs, where `tally` has seen
+    /// this seat's questions from its first one; every other prompt as it
+    /// stands.
+    #[must_use]
+    pub fn with_mulligans(self, tally: &MulliganTally) -> Self {
+        match self {
+            Self::Mulligan {
+                taken,
+                free,
+                bottom: None,
+                can_take,
+            } => Self::Mulligan {
+                taken,
+                free,
+                bottom: tally.bottom(taken),
+                can_take,
+            },
+            other => other,
+        }
+    }
+
     /// A short line for the prompt bar.
     ///
     /// `statics` is the roster, and it is here for the two lines that are
@@ -121,13 +155,12 @@ impl Prompt {
                 .headline_naming(lang, turn, statics, owing, &name),
                 n => Phrase::WaitingForPlayers.fill(lang, &[&n.to_string()]),
             },
-            Self::Mulligan { taken, free } => {
-                if *free {
-                    Phrase::MulliganFree.text(lang).to_string()
-                } else {
-                    Phrase::MulliganTaken.fill(lang, &[&taken.to_string()])
-                }
-            }
+            Self::Mulligan {
+                taken,
+                free,
+                bottom,
+                can_take,
+            } => mulligan_headline(lang, *taken, *free, *bottom, *can_take),
             Self::BottomCards { count } => {
                 Phrase::PutOnBottom.fill_count(lang, usize::from(*count), &[])
             }
@@ -1235,6 +1268,36 @@ pub fn held_choices_line(
         })
         .collect();
     Some(Phrase::ChoicesSoFar.fill(lang, &[&choices.join(", ")]))
+}
+
+/// The keep question's line: what keeping costs and what the next mulligan
+/// does (CR 103.5), where `bottom` is known; "(2 taken)" left the player to
+/// count the table's free mulligans themselves.
+fn mulligan_headline(
+    lang: Lang,
+    taken: u8,
+    free: bool,
+    bottom: Option<u8>,
+    can_take: bool,
+) -> String {
+    let Some(bottom) = bottom else {
+        return if free {
+            Phrase::MulliganFree.text(lang).to_string()
+        } else {
+            Phrase::MulliganTaken.fill(lang, &[&taken.to_string()])
+        };
+    };
+    let keep =
+        Phrase::MulliganKeepBottom.fill_count(lang, usize::from(bottom), &[&taken.to_string()]);
+    if !can_take {
+        return keep;
+    }
+    let next = if free {
+        Phrase::MulliganNextFree
+    } else {
+        Phrase::MulliganNextCosts
+    };
+    format!("{keep} {}", next.text(lang))
 }
 
 #[cfg(test)]

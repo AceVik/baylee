@@ -828,3 +828,25 @@ fn a_stored_house_rule_without_the_newer_fields_still_reads() {
     let back: HouseRules = serde_json::from_value(json).unwrap();
     assert_eq!(back, HouseRules::default());
 }
+
+/// Ranked duels give one free mulligan since 06.12.2026; a duel bound
+/// before that still carries none, and is placed again under those rules.
+#[test]
+fn ranked_gives_one_free_mulligan_and_still_admits_the_rules_before_it() {
+    assert_eq!(HouseRules::ranked().free_mulligan_count(), 1);
+    assert!(HouseRules::ranked().is_ranked());
+    let before = HouseRules {
+        mulligan_free_first: false,
+        free_mulligans: Some(0),
+        ..HouseRules::ranked()
+    };
+    assert!(before.is_ranked());
+    assert!(
+        !HouseRules {
+            free_mulligans: Some(2),
+            ..HouseRules::ranked()
+        }
+        .is_ranked()
+    );
+    assert!(!HouseRules::for_a_table().is_ranked());
+}

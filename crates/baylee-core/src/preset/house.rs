@@ -207,17 +207,36 @@ impl HouseRules {
     }
 
     /// Rules shared by ranked registration and both independently started engines.
+    ///
+    /// Exactly one free mulligan, whatever the format (owner, 06.12.2026):
+    /// a ranked duel was a two-player game with none, which read as
+    /// tournament rules and cost a card for every mulligan.
     #[must_use]
     pub fn ranked() -> Self {
         Self {
             ranked_duel: true,
-            mulligan_free_first: false,
-            free_mulligans: Some(0),
+            mulligan_free_first: true,
+            free_mulligans: Some(1),
             loop_policy: LoopPolicy::CompRulesDraw,
             time_extension_votes: false,
             decision_timeout_secs: RANKED_DECISION_SECS,
             ..Self::for_a_table()
         }
+    }
+
+    /// Whether these are the ranked rules [`Self::ranked`] gives, or the ones a
+    /// duel bound before its free mulligan (06.12.2026) still carries: a game
+    /// in flight across that deploy is placed again, and recovered, under the
+    /// rules it began with.
+    #[must_use]
+    pub fn is_ranked(&self) -> bool {
+        *self == Self::ranked()
+            || *self
+                == Self {
+                    mulligan_free_first: false,
+                    free_mulligans: Some(0),
+                    ..Self::ranked()
+                }
     }
 
     /// The ranked rules for a duel whose seats in `ai_seats` (one bit per

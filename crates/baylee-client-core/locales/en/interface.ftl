@@ -3363,6 +3363,22 @@ MulliganFree = Keep this hand? (the next mulligan is free)
 # Arguments: count
 MulliganTaken = Keep this hand? ({ $count } taken)
 
+# Keep or mulligan, with what keeping costs (CR 103.5): the mulligans this
+# seat has taken, and the cards keeping this hand puts on the bottom.
+# Arguments: taken, count
+MulliganKeepBottom =
+    { $count ->
+        [0] Keep this hand? Mulligans taken: { $taken } · keeping puts no card on the bottom
+        [one] Keep this hand? Mulligans taken: { $taken } · keeping puts { $count } card on the bottom
+       *[other] Keep this hand? Mulligans taken: { $taken } · keeping puts { $count } cards on the bottom
+    }
+
+# After the keep line, when the next mulligan costs nothing.
+MulliganNextFree = · the next mulligan is free
+
+# After the keep line, when the next mulligan puts one more card on the bottom.
+MulliganNextCosts = · the next mulligan costs one more card
+
 # Put $count card on the bottom
 # Arguments: count
 PutOnBottom =

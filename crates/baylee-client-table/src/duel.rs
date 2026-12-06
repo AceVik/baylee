@@ -62,6 +62,7 @@ impl Duel {
                     self.view
                         .as_ref()
                         .map_or_else(|| i.prompt(), |v| i.prompt_in(v))
+                        .with_mulligans(&self.mulligans)
                 })
             })
             .or_else(|| {
@@ -982,6 +983,12 @@ impl Duel {
     /// and returns the attacker the last one was a river label for.
     fn install_question(&mut self, pending: Pending, seat: PlayerId) -> Option<ObjectId> {
         let label_before = self.interaction.as_ref().and_then(river_label);
+        self.mulligans.observe(
+            &pending,
+            self.view
+                .as_ref()
+                .map_or(seat, baylee_client_core::decision::resource_player),
+        );
         // The priority this seat answered, for itself or for the player it
         // controls (`is_mine` reads the player it was installed for), kept
         // with that player: the lands one player could tap cap no X another

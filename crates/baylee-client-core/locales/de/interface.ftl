@@ -1095,6 +1095,14 @@ OwedLeft = offen
 JustWaiting = Warte
 MulliganFree = Diese Hand behalten? (der nächste Mulligan ist frei)
 MulliganTaken = Diese Hand behalten? ({ $count } genommen)
+MulliganKeepBottom =
+    { $count ->
+        [0] Diese Hand behalten? Mulligans genommen: { $taken } · Behalten legt keine Karte unter die Bibliothek
+        [one] Diese Hand behalten? Mulligans genommen: { $taken } · Behalten legt { $count } Karte unter die Bibliothek
+       *[other] Diese Hand behalten? Mulligans genommen: { $taken } · Behalten legt { $count } Karten unter die Bibliothek
+    }
+MulliganNextFree = · der nächste Mulligan ist frei
+MulliganNextCosts = · der nächste Mulligan kostet eine Karte mehr
 PutOnBottom =
     { $count ->
         [one] Lege { $count } Karte nach unten

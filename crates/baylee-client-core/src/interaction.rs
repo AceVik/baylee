@@ -50,10 +50,12 @@ pub use ending::{
     Outcome, ending_reason, loss_lines, loss_phrases, outcome, table_losses, verdict,
 };
 mod headline;
+mod mulligan;
 pub use headline::{
     ballots_line, buyback_price, card_type_phrase, counter_label, counter_label_counted,
     held_choices_line, payment_line,
 };
+pub use mulligan::MulliganTally;
 
 /// What a combat declaration is currently pointed at.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -183,6 +185,12 @@ pub enum Prompt {
         taken: u8,
         /// Whether the next one costs nothing.
         free: bool,
+        /// The cards keeping this hand puts on the bottom, where known: none
+        /// before the first mulligan or while the next one is free, else
+        /// what [`MulliganTally`] has seen ([`Prompt::with_mulligans`]).
+        bottom: Option<u8>,
+        /// Whether another mulligan may be taken.
+        can_take: bool,
     },
     /// Put cards on the bottom after keeping.
     BottomCards {
@@ -776,11 +784,9 @@ impl Interaction {
             Pending::Mulligan {
                 taken,
                 next_is_free,
+                can_take,
                 ..
-            } => Prompt::Mulligan {
-                taken: *taken,
-                free: *next_is_free,
-            },
+            } => Prompt::mulligan(*taken, *next_is_free, *can_take),
             Pending::MulliganBottom { count, .. } => Prompt::BottomCards { count: *count },
             Pending::Priority { .. } => Prompt::Priority,
             Pending::ChooseAttackers { .. } => Prompt::DeclareAttackers,

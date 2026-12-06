@@ -2252,3 +2252,56 @@ fn a_vote_is_headed_as_one_and_its_ballots_are_told() {
         Some("Votes so far: AceVik for Sol Ring, Ada for a permanent")
     );
 }
+
+/// A ranked duel gives one free mulligan (owner, 06.12.2026), and the keep
+/// question says what keeping costs and what the next mulligan does instead
+/// of "(2 taken)", which left the player to count the free ones.
+#[test]
+fn the_keep_question_says_what_keeping_costs_and_what_the_next_mulligan_does() {
+    let mut tally = MulliganTally::default();
+    let mut headline = |taken: u8, next_is_free: bool, can_take: bool, lang: Lang| {
+        let pending = Pending::Mulligan {
+            player: me(),
+            taken,
+            next_is_free,
+            can_take,
+        };
+        tally.observe(&pending, me());
+        interaction(pending)
+            .prompt()
+            .with_mulligans(&tally)
+            .headline(lang, Turn::Mine, None, false)
+    };
+    // One free mulligan: the first question, the free one taken, then one
+    // that costs a card.
+    assert_eq!(
+        headline(0, true, true, Lang::En),
+        "Keep this hand? Mulligans taken: 0 · keeping puts no card on the bottom · the next \
+         mulligan is free"
+    );
+    assert_eq!(
+        headline(1, false, true, Lang::En),
+        "Keep this hand? Mulligans taken: 1 · keeping puts no card on the bottom · the next \
+         mulligan costs one more card"
+    );
+    assert_eq!(
+        headline(2, false, true, Lang::De),
+        "Diese Hand behalten? Mulligans genommen: 2 · Behalten legt 1 Karte unter die \
+         Bibliothek · der nächste Mulligan kostet eine Karte mehr"
+    );
+    assert_eq!(
+        headline(3, false, false, Lang::En),
+        "Keep this hand? Mulligans taken: 3 · keeping puts 2 cards on the bottom"
+    );
+    // A seat that missed its earlier questions does not guess.
+    let joined = interaction(Pending::Mulligan {
+        player: me(),
+        taken: 2,
+        next_is_free: false,
+        can_take: true,
+    })
+    .prompt()
+    .with_mulligans(&MulliganTally::default())
+    .headline(Lang::En, Turn::Mine, None, false);
+    assert_eq!(joined, "Keep this hand? (2 taken)");
+}

@@ -520,6 +520,11 @@ pub struct Duel {
     pub board: Option<BoardModel>,
     /// The choice being answered, if any.
     pub interaction: Option<Interaction>,
+    /// This seat's opening-mulligan questions, which the keep question
+    /// reads what keeping costs off ([`Prompt::with_mulligans`]).
+    ///
+    /// [`Prompt::with_mulligans`]: baylee_client_core::interaction::Prompt::with_mulligans
+    pub mulligans: baylee_client_core::interaction::MulliganTally,
     /// Seat geometry for the current table.
     pub layout: Option<TableLayout>,
     /// The seat the camera is visiting (DESIGN-v7 §2): `None` is home, the

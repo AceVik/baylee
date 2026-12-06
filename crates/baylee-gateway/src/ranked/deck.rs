@@ -61,7 +61,7 @@ fn mode(format: Format) -> (FormatId, i32) {
 pub(super) fn safe_setup(format: Format, preset: &GamePreset) -> bool {
     let (expected, life) = mode(format);
     preset.format == expected
-        && preset.house_rules == HouseRules::ranked()
+        && preset.house_rules.is_ranked()
         && preset.modifiers.is_empty()
         && preset.seats.len() == 2
         && preset.seats.iter().all(|s| {
@@ -140,7 +140,7 @@ mod tests {
             }
             assert!(preset.house_rules.ranked_duel);
             assert!(preset.house_rules.starting_player.is_none());
-            assert_eq!(preset.house_rules.free_mulligan_count(), 0);
+            assert_eq!(preset.house_rules.free_mulligan_count(), 1);
             assert_eq!(preset.house_rules.loop_policy, LoopPolicy::CompRulesDraw);
             assert!(!preset.house_rules.takebacks && !preset.house_rules.time_extension_votes);
         }

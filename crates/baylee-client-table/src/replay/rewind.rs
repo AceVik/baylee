@@ -33,6 +33,7 @@ impl Duel {
             target_page: 0,
             target_filter: None,
             interaction: None,
+            mulligans: Default::default(),
             mana_run: None,
             pay_staged: Default::default(),
             pay_window: None,
