@@ -155,6 +155,7 @@ mod nightscape_apprentice;
 mod nimble_mongoose;
 mod noble_hierarch;
 mod nomads_en_kor;
+mod nurturing_pixie;
 mod orcish_captain;
 mod orcish_lumberjack;
 mod orcish_spy;

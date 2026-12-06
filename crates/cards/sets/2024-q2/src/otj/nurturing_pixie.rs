@@ -19,7 +19,7 @@ card!(
     scryfall_id = "0fe155f6-888b-41a0-a9a0-be7bea998718",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nurturing Pixie",
         mana_cost = mana!("{W}"),
@@ -38,7 +38,7 @@ card!(
                     op: AmountCmp::AtLeast,
                     right: &Amount::Fixed(1)
                 },
-                then: &[Effect::AddCounter {
+                then: &[Effect::AddCounterSource {
                     kind: CounterKind::P1P1,
                     amount: Amount::Fixed(1)
                 }],
