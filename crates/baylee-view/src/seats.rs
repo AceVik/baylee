@@ -11,7 +11,7 @@ pub(crate) fn is_legacy_omitted_field(key: &str) -> bool {
     LEGACY_MANA.get()
         && matches!(
             key,
-            "until_end_of_turn" | "until_end_of_combat" | "does_not_untap"
+            "until_end_of_turn" | "until_end_of_combat" | "does_not_untap" | "colorless_first"
         )
 }
 
@@ -117,6 +117,22 @@ pub struct ManaPoolView {
         deserialize_with = "read_carried_mana"
     )]
     pub until_end_of_combat: [u32; 6],
+    /// The engine spends this pool's colorless mana on a generic cost before
+    /// its colored mana (`HouseRules::colorless_pays_generic_first`, on at a
+    /// table and a ranked duel), where colorless mana pays no colored symbol
+    /// ([`Self::spending`]); otherwise white first and colorless last. A
+    /// planner that walks a paid mana ability through the pool (a Signet, a
+    /// filter, Energy Refractor) spends it the same way.
+    ///
+    /// Left out of the frozen version-113 layout a Tower worker still sends
+    /// (`with_legacy_mana`): there it reads `false`, which is what a Tower
+    /// table plays by.
+    #[serde(
+        default,
+        skip_serializing_if = "omit_legacy_flag",
+        deserialize_with = "read_legacy_flag"
+    )]
+    pub colorless_first: bool,
 }
 
 impl ManaPoolView {

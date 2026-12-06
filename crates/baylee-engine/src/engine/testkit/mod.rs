@@ -90,6 +90,8 @@ pub struct Duel {
     life: Vec<Option<i32>>,
     team: Vec<Option<u8>>,
     library_filler: CardIndex,
+    /// The house rules, before seat 0 is made to start.
+    rules: HouseRules,
 }
 
 impl Duel {
@@ -124,6 +126,7 @@ impl Duel {
             life: vec![None; seats],
             team: vec![None; seats],
             library_filler,
+            rules: HouseRules::default(),
         }
     }
 
@@ -182,6 +185,14 @@ impl Duel {
         self
     }
 
+    /// The game played under `rules` rather than the defaults a training
+    /// game plays under. Seat 0 still starts.
+    #[must_use]
+    pub fn house_rules(mut self, rules: HouseRules) -> Self {
+        self.rules = rules;
+        self
+    }
+
     /// Builds the duel the way a lobby would: no seat may touch the state.
     #[must_use]
     pub const fn without_capabilities(mut self) -> Self {
@@ -217,7 +228,7 @@ impl Duel {
             seed: self.seed,
             house_rules: HouseRules {
                 starting_player: Some(0),
-                ..HouseRules::default()
+                ..self.rules.clone()
             },
             modifiers: vec![],
             prints: vec![PrintInfo {

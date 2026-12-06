@@ -962,6 +962,11 @@ pub struct GameState {
     pub(crate) offboard_static_candidates: Vec<ObjectId>,
     /// Sparse candidates for pruning completed linked reanimations after trigger collection.
     pub(crate) reanimation_sources: Vec<baylee_core::ids::DamageSourceRef>,
+    /// `HouseRules::colorless_pays_generic_first`, read off the preset at
+    /// setup and never written again: whether a payment spends colorless
+    /// mana on a generic cost before colored mana. The engine's continuation
+    /// hash folds it in with the other house rules.
+    pub colorless_pays_generic_first: bool,
     /// Objects that may have become a token outside the battlefield
     /// (CR 704.5d), queued for the next state-based-action pass.
     ///
@@ -1095,6 +1100,7 @@ impl GameState {
             printed_pt_cda,
             offboard_static_candidates,
             reanimation_sources,
+            colorless_pays_generic_first,
             // The snapshot hash's cache of its own bytes, not state.
             snapshot_memo: _,
         } = self;
@@ -1269,6 +1275,10 @@ impl GameState {
             (
                 "state.reanimation_sources",
                 format!("{reanimation_sources:?}"),
+            ),
+            (
+                "state.colorless_pays_generic_first",
+                format!("{colorless_pays_generic_first}"),
             ),
         ]);
     }

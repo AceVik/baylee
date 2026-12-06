@@ -125,6 +125,7 @@ pub(super) fn mana_pool(state: &GameState, player: PlayerId) -> baylee_view::Man
         snow: ManaColor::ALL.map(|c| pool.snow_available(c)),
         until_end_of_turn,
         until_end_of_combat,
+        colorless_first: state.colorless_pays_generic_first,
     }
 }
 

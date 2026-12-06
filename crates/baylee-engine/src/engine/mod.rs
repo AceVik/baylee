@@ -2027,6 +2027,11 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         if self.house_rules.divide_trample {
             extra = extra.wrapping_mul(31).wrapping_add(3);
         }
+        // This one asks nothing, but leaves a different pool after a
+        // payment from an otherwise identical board.
+        if self.house_rules.colorless_pays_generic_first {
+            extra = extra.wrapping_mul(31).wrapping_add(4);
+        }
         // Opening rules alter future redraws even with an identical board.
         // Old games omit them and retain their recorded continuation hashes.
         if !self.house_rules.opening.is_empty() {
@@ -2620,6 +2625,8 @@ mod chosen_tests;
 mod claim_tests;
 #[cfg(test)]
 mod cleanup_tests;
+#[cfg(test)]
+mod colorless_first_tests;
 #[cfg(test)]
 mod combat_choice_tests;
 #[cfg(test)]

@@ -60,6 +60,20 @@ pub struct HouseRules {
     /// hashes what it did before the field existed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub divide_trample: bool,
+    /// Spend colorless mana on a generic cost before colored mana, where the
+    /// engine chooses which pool units pay; without it the generic remainder
+    /// takes white, blue, black, red, green and colorless last. Colored mana
+    /// pays everything colorless mana pays, so a player whose pool holds both
+    /// keeps the colors for what comes next (report 01a23ea4, 06.12.2026).
+    ///
+    /// On at a new table ([`Self::new_table`]) and a ranked duel
+    /// ([`Self::ranked`]) only. [`Self::for_a_table`] leaves it off, because
+    /// certified challenge packages and the Tower are built on it, and so
+    /// does every training or evaluation preset. A record without the field
+    /// reads it as off and replays its payments unit for unit, and a game
+    /// with it off writes and hashes what it did before the field existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub colorless_pays_generic_first: bool,
     /// Whether and how teammates may voluntarily share their hands (#265).
     ///
     /// Defaults to [`HandSharingRule::Allowed`] and is omitted on the wire and
@@ -145,6 +159,7 @@ impl Default for HouseRules {
             time_extension_votes: true,
             order_triggers: false,
             divide_trample: false,
+            colorless_pays_generic_first: false,
             hand_sharing: HandSharingRule::default(),
             challenge_policy_seed: None,
             ranked_duel: false,
@@ -220,23 +235,28 @@ impl HouseRules {
             loop_policy: LoopPolicy::CompRulesDraw,
             time_extension_votes: false,
             decision_timeout_secs: RANKED_DECISION_SECS,
+            colorless_pays_generic_first: true,
             ..Self::for_a_table()
         }
     }
 
     /// Whether these are the ranked rules [`Self::ranked`] gives, or the ones a
-    /// duel bound before its free mulligan (06.12.2026) still carries: a game
-    /// in flight across that deploy is placed again, and recovered, under the
-    /// rules it began with.
+    /// duel bound before a change to them still carries: a game in flight
+    /// across that deploy is placed again, and recovered, under the rules it
+    /// began with. Newest first: before colorless mana paid generic costs
+    /// first, and before that before the free mulligan (both 06.12.2026).
     #[must_use]
     pub fn is_ranked(&self) -> bool {
-        *self == Self::ranked()
-            || *self
-                == Self {
-                    mulligan_free_first: false,
-                    free_mulligans: Some(0),
-                    ..Self::ranked()
-                }
+        let before_colorless = Self {
+            colorless_pays_generic_first: false,
+            ..Self::ranked()
+        };
+        let before_mulligan = Self {
+            mulligan_free_first: false,
+            free_mulligans: Some(0),
+            ..before_colorless.clone()
+        };
+        *self == Self::ranked() || *self == before_colorless || *self == before_mulligan
     }
 
     /// The ranked rules for a duel whose seats in `ai_seats` (one bit per
@@ -258,6 +278,7 @@ impl HouseRules {
     pub fn new_table() -> Self {
         Self {
             loop_policy: LoopPolicy::Off,
+            colorless_pays_generic_first: true,
             ..Self::for_a_table()
         }
     }

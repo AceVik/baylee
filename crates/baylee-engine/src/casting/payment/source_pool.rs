@@ -37,6 +37,7 @@ impl Payment<'_> {
         for (preference, &minimum) in prefer.iter_mut().zip(normal_required.iter()) {
             *preference = (*preference).max(minimum);
         }
+        let prefer = super::colorless_first(self.state, &ordinary, self.spending, prefer);
         let paid = if credits.is_empty() && required.is_none() && self.restriction.is_none() {
             mana_pay::SourcePayment {
                 restricted_generic_paid: [0; 6],

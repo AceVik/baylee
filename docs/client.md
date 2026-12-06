@@ -6341,8 +6341,9 @@ asked only when it has said no, so a board that planned before plans the same
 taps: at most three converters, one matching a chain, a converter's mana paying
 only what stands after it, so nothing pays for itself. The steps run payers
 first, the conversion next and the plain taps last, because the engine spends
-a generic cost out of whatever floats, white first, and the seat does not
-choose: a Slough tapped ahead of Shimmering Grotto loses its `{R}` to the
+a generic cost out of whatever floats, white first (colorless first at a table
+whose pool says `colorless_first`, protocol.md §"Colorless mana pays generic
+costs first"), and the seat does not choose: a Slough tapped ahead of Shimmering Grotto loses its `{R}` to the
 Grotto's `{1}`. Each plan is walked through with the pool spent that way before
 it is answered, and one the walk leaves short is no plan. A step can answer two
 colours, for Mystic Gate's two picks.

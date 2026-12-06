@@ -33,6 +33,7 @@ mod elven_lyre;
 mod emerald_medallion;
 mod endoskeleton;
 mod energy_chamber;
+mod energy_refractor;
 mod essence_bottle;
 mod excavator;
 mod fellwar_stone;

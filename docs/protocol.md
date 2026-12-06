@@ -263,6 +263,31 @@ there, so it reads as `false` (`patch/stream_tests.rs`). A gateway and a
 client on either side of this version do not read each other's frames, as
 for every view bump; the client's gateway list warns about it.
 
+## Colorless mana pays generic costs first (view 116)
+
+Where the engine chooses which floating units pay a cost, it pays the colored
+and colorless symbols with their own mana and the generic rest white, blue,
+black, red, green and colorless last. A table and a ranked duel instead spend
+colorless mana on the generic rest first (`HouseRules.colorless_pays_generic_first`,
+on in `HouseRules::new_table` and `HouseRules::ranked`, from 06.12.2026,
+report 01a23ea4): Energy Refractor's `{2}` out of Sol Ring's `{C}{C}` and a
+Forest's `{G}` takes the colorless and leaves the green. Only while colorless
+mana pays no colored symbol; under a permission that lets it (Mycosynth
+Lattice) it is the one mana that pays everything, and the old order keeps it.
+The rule is absent and off in `HouseRules::default` and `for_a_table`, so
+training and evaluation games, certified challenge packages and the Tower pay
+as before, and a record without the field replays its payments unit for unit.
+A ranked duel bound before the change keeps the rules it began with
+(`HouseRules::is_ranked`). The rule is folded into the engine's continuation
+hash only when on.
+
+`ManaPoolView.colorless_first` tells every seat which order its pool is
+spent in, so a planner that walks a paid mana ability through the pool
+(`baylee_client_core::manaplan::after_step`, the client's and the language-model
+seat's) spends it as the engine will. The flag moves `VIEW_VERSION` to 116.
+`PROTOCOL_VERSION` stays 70, and the frozen version-113 layout leaves the
+field out and reads it as `false`, exactly as for `does_not_untap` above.
+
 ## Class levels (protocol 65, view 108)
 
 `PublicObject.class_level` names a battlefield permanent's Class designation

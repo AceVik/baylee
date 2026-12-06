@@ -283,10 +283,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .change_life(player, -total_life_tax, Cause::TurnBased);
         }
         if !total_mana_tax.is_empty() {
-            let paid = crate::mana_pay::pay(
-                &mut self.state.players[usize::from(player.get())].mana_pool,
-                &total_mana_tax,
-            );
+            let paid = self.pay_tax(player, &total_mana_tax);
             debug_assert!(paid, "mana tax was validated");
         }
         let mut enlists: Vec<(ObjectId, ObjectId)> = Vec::new();
@@ -457,6 +454,25 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.state.refresh_characteristics();
         self.ask_band(player, None);
         Ok(())
+    }
+
+    /// Pays an attack or block tax from `player`'s pool (CR 508.1j, 509.1f),
+    /// colorless mana first where the game says so
+    /// ([`crate::casting::colorless_first`]). Atomic: an unpaid tax leaves
+    /// the pool as it was.
+    fn pay_tax(&mut self, player: PlayerId, tax: &baylee_core::mana::ManaCost) -> bool {
+        let pool = &self.state.players[usize::from(player.get())].mana_pool;
+        let prefer = crate::casting::colorless_first(
+            &self.state,
+            pool,
+            baylee_core::mana::ManaSpending::EXACT,
+            [0; 6],
+        );
+        let Some(paid) = crate::mana_pay::payment_preferring(pool, tax, false, prefer) else {
+            return false;
+        };
+        self.state.players[usize::from(player.get())].mana_pool = paid;
+        true
     }
 
     /// Opens the CR 508.1i window for a declaration whose mana tax the pool
@@ -821,10 +837,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return Ok(());
         }
         if total_mana_tax > 0 {
-            let paid = crate::mana_pay::pay(
-                &mut self.state.players[usize::from(defending.get())].mana_pool,
-                &tax,
-            );
+            let paid = self.pay_tax(defending, &tax);
             debug_assert!(paid, "block mana tax was validated");
         }
         for &tap_id in tapped {

@@ -142,6 +142,60 @@ fn the_frozen_113_layout_has_no_untap_hold_on_its_objects() {
     assert!(!reader.is_waiting());
 }
 
+/// View 116's `ManaPoolView::colorless_first` is not on the frozen
+/// version-113 layout either: the current layout carries it both ways, the
+/// old one writes a pool that says it exactly as one that does not, reads it
+/// back as `false`, and its digest never sees it, so a Tower worker's stream
+/// reads on.
+#[test]
+fn the_frozen_113_layout_has_no_colorless_first_on_its_pools() {
+    use crate::patch::digest::fingerprint;
+    use crate::seats::ManaPoolView;
+
+    let plain = ManaPoolView {
+        colorless: 2,
+        green: 1,
+        ..ManaPoolView::default()
+    };
+    let table = ManaPoolView {
+        colorless_first: true,
+        ..plain
+    };
+    let modern = baylee_core::wire::encode(&table);
+    let legacy = with_legacy_mana(|| baylee_core::wire::encode(&table));
+    assert_eq!(
+        baylee_core::wire::decode::<ManaPoolView>(&modern).expect("the current layout reads"),
+        table
+    );
+    assert_ne!(modern, baylee_core::wire::encode(&plain));
+    assert_eq!(
+        legacy,
+        with_legacy_mana(|| baylee_core::wire::encode(&plain))
+    );
+    let read: ManaPoolView =
+        with_legacy_mana(|| baylee_core::wire::decode(&legacy)).expect("the old layout reads");
+    assert_eq!(
+        read, plain,
+        "absent on the old layout reads as the old order"
+    );
+    assert_eq!(
+        with_legacy_mana(|| fingerprint(&table)),
+        with_legacy_mana(|| fingerprint(&plain))
+    );
+    assert_ne!(fingerprint(&table), fingerprint(&plain));
+
+    let mut view = view(2);
+    let mut sender = ViewSender::default();
+    let mut reader = ViewReader::default();
+    let snapshot = with_legacy_mana(|| sender.next(&view));
+    assert_eq!(reader.read(&snapshot).unwrap(), Some(&view));
+    view.seq += 1;
+    view.seats[0].mana_pool = plain;
+    let patch = with_legacy_mana(|| sender.next(&view));
+    assert_eq!(reader.read(&patch).unwrap(), Some(&view));
+    assert!(!reader.is_waiting());
+}
+
 fn told(sender: &mut ViewSender, reader: &mut ViewReader, view: &PlayerView) {
     let frame = sender.next(view);
     let got = reader.read(&frame).expect("a frame reads").cloned();

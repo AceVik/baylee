@@ -3333,6 +3333,26 @@ treats it as it treats every share, left to the house and no training data.
 `netplay4` answers it as the other shares, and takes `lethal` from the question,
 which also covers the last blocker: there it leaves the rest to go past them.
 
+## Colorless mana first
+
+`HouseRules::colorless_pays_generic_first` (06.12.2026) has the engine spend a
+pool's colorless mana on a generic cost before its colored mana. It is on only
+at a new table and a ranked duel (`new_table`, `ranked`), and asks nothing: it
+changes which floating units a payment spends, never what is offered.
+
+- **Training and evaluation pay as before.** Self-play, `preset_for` and
+  `preset_for_all` keep `HouseRules::default()`, `eval4`'s ranked duels pin the
+  rule off beside their ranked rules, and the collector's duplicate matches
+  build on `for_a_table`, which leaves it off. Their records and hashes are what
+  they were, and every record from before the rule replays unit for unit.
+- **Records of tables and ranked duels from 06.12.2026 have it on**: people's
+  games, and the collector's games in rooms it opens through the gateway's
+  lobby (`HouseRules::new_table`). `convert4` replays such a record under its
+  own preset, so its states hold the pools the game really had; after a
+  payment out of a mixed pool that is more colored mana left floating than the
+  old order left. No encoder reads the rule, and no new input was added: the
+  net sees the pool, as it always has.
+
 ## The order of triggers
 
 The net is not asked what order its triggers go on the stack in, and its numbers

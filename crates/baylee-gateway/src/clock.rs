@@ -342,17 +342,20 @@ mod tests {
     }
 
     /// A table asks a player the order of their triggers (CR 603.3b) and how
-    /// a trampler divides its damage (CR 702.19b), whatever its clock; a
-    /// preset built without a room does not.
+    /// a trampler divides its damage (CR 702.19b), and pays colorless mana
+    /// on a generic cost first, whatever its clock; a preset built without a
+    /// room does none of it.
     #[test]
     fn every_table_asks_the_order_of_triggers() {
         for name in [None, Some("blitz"), Some("untimed")] {
             let rules = resolve(name, None, None, 180).expect("a clock");
             assert!(rules.order_triggers, "{name:?}");
             assert!(rules.divide_trample, "{name:?}");
+            assert!(rules.colorless_pays_generic_first, "{name:?}");
         }
         assert!(!baylee_core::preset::HouseRules::default().order_triggers);
         assert!(!baylee_core::preset::HouseRules::default().divide_trample);
+        assert!(!baylee_core::preset::HouseRules::default().colorless_pays_generic_first);
     }
 
     #[test]
