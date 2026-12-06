@@ -14,6 +14,13 @@ pub(super) struct Targets {
 }
 
 impl Targets {
+    /// The labels of a game whose end was never replayed (a cut record): the
+    /// frames of such a game take their outcome from [`Targets::new`] of its
+    /// `end` line, never from these.
+    pub fn unknown() -> Self {
+        Self::new(0, &[], &[], &[], 0, [0; MAX_SEATS], 0)
+    }
+
     pub fn new(
         seats: usize,
         teams: &[Option<u8>],
@@ -97,6 +104,8 @@ pub struct StreamedGame4 {
     pub replay_check: ReplayCheck,
     /// Each seat's win share in [0, 1] (a team's win gives each ally its share).
     pub seat_outcomes: Vec<f32>,
+    /// What was cut off a record that diverged (`Asks4::value_prefix`).
+    pub cut: Option<super::ValueCut>,
 }
 
 /// How a converted record was shown to be the recorded game.
@@ -729,8 +738,17 @@ pub fn stream_game4_asking(
     // A critic's conversion keeps the hash check in every mode: the exact replay,
     // or for a record of another build its public-table digests, which is
     // sound here because the labels carry no behaviour probability.
+    let mut cut: Option<super::value_prefix::Cut> = None;
     let (targets, replay_check) = if asks.value_only {
-        terminal_targets(record, true)?
+        match terminal_targets(record, true) {
+            Ok(checked) => checked,
+            Err(reason) if asks.value_prefix => {
+                let (targets, made) = cut_targets(record, &reason)?;
+                cut = Some(made);
+                (targets, ReplayCheck::Exact)
+            }
+            Err(reason) => return Err(reason),
+        }
     } else if live_bc {
         (terminal_targets_live(record)?, ReplayCheck::ActionsOnly)
     } else {
@@ -740,7 +758,7 @@ pub fn stream_game4_asking(
     let mut steps = 0;
     let mut peak_buffered_frames = 0;
     let replay = super::replay::replay_frames_modes(
-        record,
+        cut.as_ref().map_or(record, |made| &made.prefix),
         game_id,
         include_passive_obs,
         sidecar,
@@ -749,7 +767,11 @@ pub fn stream_game4_asking(
         live_bc,
         encoder_version,
         team_hands,
-        asks,
+        // Only a cut record has no end to replay to.
+        super::Asks4 {
+            value_prefix: cut.is_some(),
+            ..asks
+        },
         |step, life| {
             let seat = step.seat as usize;
             if let Some((mut previous, previous_life)) = pending[seat].take() {
@@ -762,12 +784,17 @@ pub fn stream_game4_asking(
             Ok(())
         },
     )?;
-    if replay.targets != targets {
+    if cut.is_none() && replay.targets != targets {
         return Err("feature replay differs from audited terminal labels".into());
     }
     for (mut last, life) in pending.into_iter().flatten() {
-        let next = targets.final_lives[last.seat as usize];
-        targets.apply(&mut last, life, next, true);
+        if cut.is_some() {
+            // Not the game's last frame, and no final life to look ahead to.
+            targets.apply(&mut last, life, life, false);
+        } else {
+            let next = targets.final_lives[last.seat as usize];
+            targets.apply(&mut last, life, next, true);
+        }
         emit(last)?;
         steps += 1;
     }
@@ -778,7 +805,56 @@ pub fn stream_game4_asking(
         unencoded_decisions: replay.unencoded_decisions,
         replay_check,
         seat_outcomes: targets.seat_outcomes(),
+        cut: cut.map(|c| c.cut),
     })
+}
+
+/// The exact replay of a record as far as it goes: whether it ended, or how it
+/// failed its hashes.
+fn exact_replay(
+    record: &[u8],
+) -> Result<Result<bool, baylee_gamehost::record::ReplayError>, String> {
+    use baylee_core::preset::LoopPolicy;
+    use baylee_engine::engine::{DetectLoops, NoLoopDetection};
+    use baylee_gamehost::record::replay_exact_with_detection;
+    Ok(
+        match baylee_gamehost::record::loop_policy(record).map_err(|e| format!("{e:?}"))? {
+            LoopPolicy::Off => {
+                replay_exact_with_detection::<NoLoopDetection>(record).map(|c| c.ended)
+            }
+            LoopPolicy::RunOnceThenBreak | LoopPolicy::CompRulesDraw => {
+                replay_exact_with_detection::<DetectLoops>(record).map(|c| c.ended)
+            }
+        },
+    )
+}
+
+/// A record whose audit failed with `reason`, cut before its first diverging
+/// input (`value_prefix`), with the outcome its `end` line records.
+fn cut_targets(record: &[u8], reason: &str) -> Result<(Targets, super::value_prefix::Cut), String> {
+    let Err(baylee_gamehost::record::ReplayError::Diverged { n: Some(at), .. }) =
+        exact_replay(record)?
+    else {
+        // Not a divergence in the middle of the game: nothing exact to keep.
+        return Err(reason.to_owned());
+    };
+    let made = super::value_prefix::cut_at(record, at, reason)?;
+    // The prefix is held to its hashes like any record, and may not diverge.
+    if let Err(error) = exact_replay(&made.prefix)? {
+        return Err(format!("value prefix: {error:?}"));
+    }
+    let seats = made.teams.len().clamp(1, MAX_SEATS);
+    let survivors: Vec<u8> = (0..seats as u8).collect();
+    let targets = Targets::new(
+        seats,
+        &made.teams,
+        &survivors,
+        &made.winners,
+        made.turn,
+        [0; MAX_SEATS],
+        0,
+    );
+    Ok((targets, made))
 }
 
 /// Replays a record exactly as a critic's conversion does (`convert4

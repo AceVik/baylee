@@ -89,16 +89,25 @@ pub(super) fn replay_frames_modes(
         live_bc,
         encoder_version,
         team_hands,
-        FeaturePurpose::Ordinary,
+        // A cut record (`Asks4::value_prefix`) has no end to replay to.
+        if asks.value_prefix {
+            FeaturePurpose::Research { natural: false }
+        } else {
+            FeaturePurpose::Ordinary
+        },
         asks,
         emit,
     )?;
     Ok(ReplaySummary {
         coverage: replay.coverage,
         unencoded_decisions: replay.unencoded_decisions,
-        targets: replay
-            .targets
-            .ok_or("ordinary replay lacks a verified natural terminal")?,
+        targets: if asks.value_prefix {
+            Targets::unknown()
+        } else {
+            replay
+                .targets
+                .ok_or("ordinary replay lacks a verified natural terminal")?
+        },
     })
 }
 

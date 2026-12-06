@@ -209,6 +209,14 @@ struct Args {
     /// (`seated_splits`), so that the critic holds those decks out.
     #[arg(long, requires = "value_only", value_delimiter = ',')]
     admit_deck_splits: Vec<String>,
+    /// With `--value-only`: a record whose replay audit diverges is not dropped; every
+    /// frame before its first diverging input is kept (the prefix is held to its hashes
+    /// exactly), none after. The value target stays the recorded outcome per seat (its `end`
+    /// line). Each such ready marker says `value_prefix` (`kept_decisions`,
+    /// `total_decisions`, `reason`). A recorded draw is still rejected: its share needs the
+    /// survivors the replay cannot reach.
+    #[arg(long, requires = "value_only")]
+    value_prefix_on_divergence: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -557,7 +565,7 @@ fn main() -> anyhow::Result<()> {
                     value_tally
                         .lock()
                         .expect("value-only tally lock")
-                        .rejected(&run_dir.display().to_string(), &format!("outcome {kind}"));
+                        .rejected(&run_dir.display().to_string(), &format!("outcome {kind}"), 0);
                 }
                 continue;
             }
@@ -1047,6 +1055,7 @@ fn main() -> anyhow::Result<()> {
         let after_labels = after_labels.clone();
         let live_bc = args.live_bc;
         let value_only = args.value_only;
+        let value_prefix = args.value_prefix_on_divergence;
         let value_tally = value_tally.clone();
         let live_model = args.live_bc_model.clone();
         let encoder_version = args.encoder_version;
@@ -1071,7 +1080,7 @@ fn main() -> anyhow::Result<()> {
                         let reason = format!("pilot classes: {e}");
                         eprintln!("[convert4] quarantining game {}: {reason}", gref.game_id);
                         if value_only {
-                            value_tally.lock().expect("value-only tally lock").rejected(&gref.source, &reason);
+                            value_tally.lock().expect("value-only tally lock").rejected(&gref.source, &reason, baylee_train::convert4::decision_inputs(&bytes));
                         }
                         rejected.lock().expect("rejection lock").push(json!({
                             "game_id": gref.game_id, "shard": gref.shard_path, "source": gref.source,
@@ -1135,11 +1144,11 @@ fn main() -> anyhow::Result<()> {
                             Some(gref.sidecar.as_deref().expect("checked behavior sidecar")),Some(&mut labels),None,false,encoder_version,None,gref.team_hands,emit))
                 } else if live_bc {
                     baylee_train::convert4::stream_game4_asking(&bytes,gref.game_id,include_passive,None,None,None,true,encoder_version,None,gref.team_hands,
-                        baylee_train::convert4::Asks4 { live_model: live_model.as_deref(), value_only, ..Default::default() },emit)
+                        baylee_train::convert4::Asks4 { live_model: live_model.as_deref(), value_only, value_prefix, ..Default::default() },emit)
                 } else {
                     let asks = baylee_train::convert4::Asks4 { roots: search_roots.as_ref(), certified: gref.on_policy.is_some(),
                         contract: gref.on_policy.as_ref().map_or_else(ProbabilityContract::default, on_policy::GameBinding::contract),
-                        probability_coverage: probability_coverage.as_deref().zip(gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat)), live_model: None, value_only, probe: None };
+                        probability_coverage: probability_coverage.as_deref().zip(gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat)), live_model: None, value_only, value_prefix, probe: None };
                     baylee_train::convert4::stream_game4_asking(&bytes,gref.game_id,include_passive,gref.sidecar.as_deref(),None,None,false,encoder_version,gref.producer_encoder.as_ref(),gref.team_hands,asks,emit)
                 };
                 let extracted = match result {
@@ -1154,7 +1163,7 @@ fn main() -> anyhow::Result<()> {
                     Err(e) => {
                         eprintln!("[convert4] quarantining game {}: {e}", gref.game_id);
                         if value_only {
-                            value_tally.lock().expect("value-only tally lock").rejected(&gref.source, &e);
+                            value_tally.lock().expect("value-only tally lock").rejected(&gref.source, &e, baylee_train::convert4::decision_inputs(&bytes));
                         }
                         rejected.lock().expect("rejection lock").push(json!({
                             "game_id": gref.game_id, "shard": gref.shard_path, "source": gref.source,
@@ -1176,10 +1185,19 @@ fn main() -> anyhow::Result<()> {
                 }
                 if extracted.unencoded_decisions > 0 {
                     if value_only {
-                        value_tally.lock().expect("value-only tally lock").rejected(&gref.source, "unencoded decisions");
+                        value_tally.lock().expect("value-only tally lock").rejected(&gref.source, "unencoded decisions", baylee_train::convert4::decision_inputs(&bytes));
                     }
                     rejected.lock().expect("rejection lock").push(json!({
                         "game_id": gref.game_id, "source": gref.source, "reason": "unencoded decisions", "count": extracted.unencoded_decisions,
+                    }));
+                    journal_worker(&journal, gref, "rejected")?;
+                    continue;
+                }
+                if value_only && extracted.cut.is_some() && extracted.steps == 0 {
+                    let reason = "cut before the first frame";
+                    value_tally.lock().expect("value-only tally lock").rejected(&gref.source, reason, baylee_train::convert4::decision_inputs(&bytes));
+                    rejected.lock().expect("rejection lock").push(json!({
+                        "game_id": gref.game_id, "source": gref.source, "reason": reason,
                     }));
                     journal_worker(&journal, gref, "rejected")?;
                     continue;
@@ -1205,6 +1223,9 @@ fn main() -> anyhow::Result<()> {
                 let result = output::GameResult {
                     seat_outcomes: extracted.seat_outcomes.clone(),
                     deal: baylee_train::pilot::deal(&bytes).ok(),
+                    value_prefix: extracted.cut.as_ref().map(|cut| json!({
+                        "kept_decisions": cut.kept_decisions, "total_decisions": cut.total_decisions,
+                        "reason": cut.reason})),
                 };
                 publish_ready(&root, gref, &name, published_steps, &structure_sha256, &pilots, &result)?;
                 #[cfg(feature = "onnx")]
@@ -1225,7 +1246,11 @@ fn main() -> anyhow::Result<()> {
                 rows.lock().expect("row lock").push((gref.game_id, name, published_steps));
                 *replay_checks.lock().expect("replay check lock").entry(extracted.replay_check.name()).or_default() += 1;
                 if value_only {
-                    value_tally.lock().expect("value-only tally lock").kept(&gref.source, extracted.replay_check.name());
+                    let mut tally = value_tally.lock().expect("value-only tally lock");
+                    match &extracted.cut {
+                        Some(cut) => tally.cut(&gref.source, extracted.replay_check.name(), cut.kept_decisions, cut.total_decisions),
+                        None => tally.kept(&gref.source, extracted.replay_check.name(), baylee_train::convert4::decision_inputs(&bytes)),
+                    }
                 }
                 journal_worker(&journal, gref, "complete")?;
                 let complete = converted.fetch_add(1, Ordering::Relaxed) + 1;
@@ -1629,6 +1654,13 @@ mod value_only_cli_tests {
             assert!(parse(&["--value-only", other]).is_err(), "{other}");
         }
         assert!(parse(&["--admit-deck-splits", "test"]).is_err());
+        // The prefix of a diverging record is a mode of --value-only only.
+        assert!(parse(&["--value-prefix-on-divergence"]).is_err());
+        assert!(
+            parse(&["--value-only", "--value-prefix-on-divergence"])
+                .unwrap()
+                .value_prefix_on_divergence
+        );
         assert!(!parse(&[]).unwrap().value_only);
     }
 }
