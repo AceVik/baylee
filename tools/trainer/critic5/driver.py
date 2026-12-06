@@ -17,9 +17,9 @@ from value_calibration4.checkpoint import file_digest
 from value_calibration4.model_identity import source_identity
 
 from . import crossfit, metrics, pilots, rates
-from .data import (SEATS, DECK_HOLD_OUT, GAME_HOLD_OUT, OTHER_FOLD, TRAIN, Mixture, assign_splits, held_out_decks,
+from .data import (SEATS, DECK_HOLD_OUT, GAME_HOLD_OUT, OTHER_FOLD, TRAIN, Mixture, assign_splits, held_out_decks, holdout_floor,
                    open_part, parse_spec, Spec)
-from .fit import Heads, LaneWeights, Settings, collect, group_step
+from .fit import Heads, LaneWeights, Settings, collect, group_step, parse_pilot_weights
 from .head import AdvantageHead
 
 KIND = 'critic5_whole_network_value_v2'
@@ -29,12 +29,18 @@ THINKING = 'prepare_policy_targets: a net decision at its recorded depth, any ot
 
 def arguments(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--init', required=True, help='The network to start from (a full checkpoint, or a directory with net.pt)')
+    ap.add_argument('--init', help='The network to start from (a full checkpoint, or a directory with net.pt)')
     ap.add_argument('--data', action='append', default=[], metavar='DIR=WEIGHT:HOLD:DOMAIN[:SEATS]',
                     help='A dataset, its loss weight, its game hold-out modulus (game id 0 modulo HOLD is held '
                          'out; 0 holds none out), its domain (0 is the deployed one; others get an intercept in '
                          'training only) and whose histories: net (the net played them, default) or all. The '
                          'first is the newest on-policy collection, on whose hold-outs the critic is measured.')
+    ap.add_argument('--merge-probe', metavar='REPORT.json',
+                    help='Gate 2\'s gradient probe: write the verdict into this report (a --report of this critic). '
+                         'Give the `recurrent_ppo4 --gradient-probe` outputs of one collection at --gae-lambda 1 and '
+                         'below 1; no training')
+    ap.add_argument('--probe-lambda1', metavar='FILE', help='The probe\'s output at --gae-lambda 1')
+    ap.add_argument('--probe-lambda-low', metavar='FILE', help='The probe\'s output at --gae-lambda below 1')
     ap.add_argument('--out', help='The critic checkpoint to write')
     ap.add_argument('--report', help='Also write the report here, as JSON')
     ap.add_argument('--epochs', type=int, default=2)
@@ -77,6 +83,9 @@ def arguments(argv=None):
     ap.add_argument('--teacher-class', default='llm:gpt-6.1-terra@low', help='The pilot class whose moves gate 3b ranks')
     ap.add_argument('--min-cell-frames', type=int, default=metrics.MIN_CELL_FRAMES,
                     help='Frames a format x phase x kind cell needs before its ECE or drift gates')
+    ap.add_argument('--sanity-rows', action='append', default=[], metavar='FILE.jsonl',
+                    help='Gate 3d: `gamelog4 enc11-sanity` rows (positions of the --data games); scored with the '
+                         'advantage head and reported under gates.sanity')
     ap.add_argument('--bootstrap-draws', type=int, default=400)
     ap.add_argument('--seed', type=int, default=31431)
     ap.add_argument('--deck-hold-out-every', type=int, default=8,
@@ -84,6 +93,18 @@ def arguments(argv=None):
                          '0 holds out only --hold-out-deck')
     ap.add_argument('--hold-out-deck', action='append', default=[], metavar='KEY',
                     help='Also hold out this deck, whole: every game that seated it in either seat')
+    ap.add_argument('--hold-by', choices=('deal', 'game'), default='deal',
+                    help='What HOLD of --data takes out: one deal in HOLD by a hash of its key (a game\'s twins go '
+                         'with it), or one game id in HOLD')
+    ap.add_argument('--holdout-floor', type=int, default=300, metavar='GAMES',
+                    help='Games per format the domain-0 hold-out must have, with a fifth of it (60 of 300) wins and '
+                         'as many losses; the run fails below it. 0 turns the check off')
+    ap.add_argument('--pilot-weight', default='', metavar='CLASS=W,...',
+                    help='Weight of a history by its seat\'s pilot class, times its set\'s: house=0.3,llm=0.5,'
+                         'human=0.5,unknown=0.5,baylee=1.0 (llm or llm:MODEL@EFFORT); `plan` is Fable plan 6\'s table')
+    ap.add_argument('--no-format-balance', action='store_true',
+                    help='Leave the formats\' weights as they are (default: standard, highlander and commander '
+                         'each a third of the training weight by decisions)')
     ap.add_argument('--allow-games-without-decks', action='store_true',
                     help='Train on games whose markers name no seated decks (converted before convert4 recorded '
                          'them), although they may seat held-out decks; the report counts them')
@@ -91,6 +112,12 @@ def arguments(argv=None):
                     help='Forked collation workers; -1 sizes them to the cores, /dev/shm and memory')
     ap.add_argument('--device', default='cuda')
     args = ap.parse_args(argv)
+    if args.merge_probe:
+        if not (args.probe_lambda1 and args.probe_lambda_low):
+            ap.error('--merge-probe needs --probe-lambda1 and --probe-lambda-low')
+        return args
+    if not args.init:
+        ap.error('--init is required')
     try:
         args.specs = [parse_spec(text) for text in args.data]
     except ValueError as error:
@@ -102,6 +129,12 @@ def arguments(argv=None):
             or not args.intercept_lr > 0 or args.deck_hold_out_every < 0 or args.loader_workers < -1
             or args.move_weight < 0 or args.search_weight < 0 or args.min_cell_frames < 1):
         ap.error('Invalid critic training settings')
+    if args.holdout_floor < 0:
+        ap.error('--holdout-floor is not negative')
+    try:
+        args.pilot_weights = parse_pilot_weights(args.pilot_weight)
+    except ValueError as error:
+        ap.error(str(error))
     args.rate_specs = []
     for text in args.rate_data:
         path, _, seats = text.partition('=')
@@ -297,6 +330,11 @@ def gates_report(summaries, fit_frames, frames, reference, args, classes):
 
 def main(argv=None):
     args = arguments(argv)
+    if args.merge_probe:
+        from recurrent_ppo4.critic_gate import merge_probe
+        verdict = merge_probe(args.merge_probe, args.probe_lambda1, args.probe_lambda_low)
+        print('[critic5] gradient probe ' + json.dumps(verdict, sort_keys=True), flush=True)
+        return verdict
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
     torch.use_deterministic_algorithms(True)
     cores = len(os.sched_getaffinity(0))
@@ -319,7 +357,8 @@ def main(argv=None):
         duplicates = {} if args.keep_duplicates else crossfit.drop_duplicates(parts)
         vocabulary = pilots.Vocabulary([name for part in parts for pair in part.classes for name in pair])
         held = held_out_decks(parts, args.deck_hold_out_every, args.hold_out_deck)
-        unknown = assign_splits(parts, held, args.allow_games_without_decks, args.fold)
+        unknown = assign_splits(parts, held, args.allow_games_without_decks, args.fold, args.hold_by)
+        floor = holdout_floor(parts, args.holdout_floor) if args.holdout_floor else None
         newest = parts[0]
         if (args.deck_hold_out_every or args.hold_out_deck) and DECK_HOLD_OUT not in newest.splits:
             raise ValueError(f'{newest.spec.path}: no game seated a held-out deck '
@@ -341,7 +380,7 @@ def main(argv=None):
         tower = None if args.tower is None else tower_freeze(net, *args.tower)
         heads = build_heads(vocabulary, max(spec.domain for spec in args.specs) + 1, net.cfg.d_model, device,
                             not args.no_advantage_head)
-        weights = LaneWeights(mixture, vocabulary)
+        weights = LaneWeights(mixture, vocabulary, args.pilot_weights, not args.no_format_balance)
         search = None
         if args.search_advantage:
             from .search import SearchLabels
@@ -420,6 +459,9 @@ def main(argv=None):
                 summary=metrics.summary(subset(holdout, here)),
                 decision_frames=metrics.decision_gates(subset(holdout, here), reference[here], args.bootstrap_draws))
         seated = {key for part in parts for seats in part.decks.values() for key in seats if key}
+        if args.sanity_rows:
+            from . import sanity
+            gates['sanity'] = sanity.score(net, heads, mixture, sanity.read_rows(args.sanity_rows), device, args.lanes)
         gate1 = metrics._all([gates['step_a']['passed'], gates['decision_frames']['passed'],
                               gates['calibration_cells']['passed'], gates['prior']['passed']])
         report = dict(
@@ -439,7 +481,8 @@ def main(argv=None):
                           search_advantage=None if search is None else dict(
                               joined=search.joined, skipped_menu_mismatch=search.skipped)),
             steps=steps, epochs=epochs, intercepts=dict(enumerate(heads.domain.detach().cpu().tolist())),
-            pilot_offsets=heads.pilots.report(), measured=str(newest.spec.path), before=before, after=after,
+            pilot_offsets=heads.pilots.report(), holdout_floor=floor, hold_by=args.hold_by,
+            pilot_weights=args.pilot_weights, format_factors=weights.format_factor, measured=str(newest.spec.path), before=before, after=after,
             other_sets=others, step_a=gates['step_a'], gates=gates, gate1_passed=gate1,
             gate2_passed=gates['drift']['passed'], metric_definitions=metrics.__doc__,
             parameters=dict(trained=len(touched), untouched=len(untouched),

@@ -117,10 +117,18 @@ class Gate(unittest.TestCase):
         self.critic = self.root / 'critic.pt'
         save_net(small_net(99), self.critic, small_forest())
 
-    def report(self, name, passed=True, sha=None):
+    def report(self, name, passed=True, sha=None, probe=True):
         path = self.root / name
-        path.write_text(json.dumps(dict(checkpoint_sha256=sha or file_digest(self.critic),
-                                        gates=dict(drift=dict(passed=passed, max_abs_mean_step=.001, threshold=.002)))))
+        gates = dict(drift=dict(passed=passed, max_abs_mean_step=.001, threshold=.002))
+        if probe is not None:
+            gates['gradient_probe'] = dict(passed=probe)
+        path.write_text(json.dumps(dict(checkpoint_sha256=sha or file_digest(self.critic), gates=gates)))
+        return path
+
+    def probe_output(self, name, cosine):
+        path = self.root / name
+        path.write_text('[policy-targets] noise\n' + json.dumps(dict(gradient_probe=dict(policy_cosine=dict(
+            all=cosine, trunk=cosine)))) + '\n')
         return path
 
     def run_ppo(self, *extra):
@@ -147,6 +155,34 @@ class Gate(unittest.TestCase):
         for bad in (False, None):
             with self.assertRaisesRegex(ValueError, 'did not pass the drift gate'):
                 read_gate_report(self.report('bad.json', passed=bad), sha)
+
+    def test_the_gradient_probe_must_have_passed_unless_it_is_the_probe_itself(self):
+        sha = file_digest(self.critic)
+        for probe in (None, False):
+            with self.assertRaisesRegex(ValueError, 'gradient probe is missing or failed'):
+                read_gate_report(self.report('p.json', probe=probe), sha)
+            self.assertEqual(read_gate_report(self.report('p.json', probe=probe), sha, need_probe=False)['drift_max'], .001)
+
+    def test_merging_the_two_probe_outputs_doubles_or_not(self):
+        from critic5.driver import main as critic_main
+        sha = file_digest(self.critic)
+        one, low = self.probe_output('one.txt', .10), self.probe_output('low.txt', .25)
+        path = self.report('m.json', probe=None)
+        verdict = critic_main(['--merge-probe', str(path), '--probe-lambda1', str(one), '--probe-lambda-low', str(low)])
+        self.assertTrue(verdict['passed'])
+        self.assertTrue(json.loads(path.read_text())['gate2_passed'])
+        self.assertEqual(read_gate_report(path, sha)['drift_max'], .001)
+        weak = self.probe_output('weak.txt', .15)
+        path = self.report('n.json', probe=None)
+        self.assertFalse(critic_main(['--merge-probe', str(path), '--probe-lambda1', str(one), '--probe-lambda-low',
+                                      str(weak)])['passed'])
+        self.assertFalse(json.loads(path.read_text())['gate2_passed'])
+        with self.assertRaisesRegex(ValueError, 'gradient probe is missing or failed'):
+            read_gate_report(path, sha)
+        # A negative or zero cosine never passes, whatever the ratio.
+        path = self.report('o.json', probe=None)
+        self.assertFalse(critic_main(['--merge-probe', str(path), '--probe-lambda1', str(self.probe_output('neg.txt', -.2)),
+                                      '--probe-lambda-low', str(self.probe_output('zero.txt', 0.))])['passed'])
 
     def test_lambda_below_one_is_refused_without_a_critic_with_a_passed_gate(self):
         critic = ('--critic-checkpoint', str(self.critic))

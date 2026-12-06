@@ -143,6 +143,13 @@ def main(default_architecture="v4") -> None:
         train_ds = BCMixture(train_ds, replay, val_ds, args.batch_size)
         train_sampler = BCMixtureSampler(train_ds, args.batch_size, args.seed, args.bc_epoch_batches)
         identity["bc_mixture"] = train_ds.contract
+    from .aux_mask import mark_cut_records
+    cut_games = {name: mark_cut_records(dataset) for name, dataset in (("training", train_ds), ("validation", val_ds))}
+    if any(cut_games.values()):
+        if loss_config.version != 5:
+            raise ValueError("Cut records (value_prefix markers) need --loss-version 5: only it masks their auxiliary targets")
+        print("[aux-mask] games cut at a replay divergence, auxiliary targets masked: " + json.dumps(cut_games), flush=True)
+        identity["aux_mask_cut_records"] = "value_prefix_v1"
     if args.bc_advantage_weights:
         from .advantage_weights import AdvantageWeights
         advantage = AdvantageWeights(args.bc_advantage_weights, args.bc_advantage_beta, args.bc_advantage_clip,

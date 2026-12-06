@@ -32,7 +32,8 @@ def compute_device_loss(cand, pair, scalar, value, auxiliary, batch, t, plan, lo
     if plan.valid:
         n = valid.sum().clamp(min=1)
         value_loss = ((value - outcome).square() * valid).sum() / n
-        aux_loss = ((auxiliary - at("aux_target")).square().mean(-1) * valid).sum() / n
+        aux_loss = ((auxiliary - at("aux_target")).square().mean(-1) * valid
+                    * (at("aux_valid").float() if "aux_valid" in batch else 1.)).sum() / n
 
     if plan.heads[0]:
         chosen = decision & (head == 0)
@@ -99,7 +100,8 @@ def compute_unroll_device_loss(prepared, aux_all, batch, plans, loss_config=None
     val_pred_all = torch.stack([prepared[t][4].float() for t in range(unroll)], dim=1)
     n_valid = valid_all.sum(dim=0).clamp(min=1)
     val_losses = ((val_pred_all - outcome_all).square() * valid_all).sum(dim=0) / n_valid
-    aux_losses = ((aux_all - aux_target_all).square().mean(dim=-1) * valid_all).sum(dim=0) / n_valid
+    aux_keep = batch["aux_valid"].to(device, non_blocking=True).float() if "aux_valid" in batch else 1.
+    aux_losses = ((aux_all - aux_target_all).square().mean(dim=-1) * valid_all * aux_keep).sum(dim=0) / n_valid
 
     single_idx_all = batch["single_idx"].to(device, non_blocking=True)
     cand_mask_all = batch["cand_mask"].to(device, non_blocking=True)

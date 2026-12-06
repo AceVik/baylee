@@ -1,6 +1,6 @@
 """Cross-fit: two critics, A and B, each rating only the other half of the deals.
 
-A deal is what a game was dealt: its seed and its seats' decks (in any seat order, so a seat swap
+A deal is what a game was dealt: its seed (a marker's `deal.seed`, else its source run's) and its seats' decks (in any seat order, so a seat swap
 stays with its twin). The measurement games are paired on the same deals, and a control run is
 identical to another's up to a game or two; a split by game id would put near-twins into both
 halves, and a critic would be rating games whose outcomes it had learned. The fold of a deal is the
@@ -28,6 +28,11 @@ def fold_of(key):
     return FOLDS[int(hashlib.sha256(('critic5-fold|' + key).encode()).hexdigest(), 16) % 2]
 
 
+def hold_of(key, every):
+    """Whether the deal with `key` is the game hold-out of `every` (one deal in `every`, by a hash)."""
+    return int(hashlib.sha256(('critic5-hold|' + key).encode()).hexdigest(), 16) % every == 0
+
+
 def _source_games(root, cache):
     """`(shard name, offset, len)` to `(seed, decks)` of a source run's `games.jsonl`; empty if absent."""
     if root not in cache:
@@ -44,16 +49,16 @@ def deal_keys(dataset, games, decks):
     """`(game to deal key, basis counts)`. A marker's own `deal` wins; else the seed of the game's
     source record (`games.jsonl` beside its `records/`) with its seats' decks; else the decks alone
     (a coarser key: games on the same decks share a fold, never the reverse), counted in `basis`."""
-    entries = dataset.meta.get('package_sources')
-    if entries is None:
-        entries = [json.loads(path.read_text()) for path in sorted((dataset.data_dir / 'ready').glob('game-*.json'))]
-    entries = {int(entry['game_id']): entry for entry in entries}
+    from . import markers
+    entries = markers.markers(dataset)
     cache, keys, basis = {}, {}, dict(marker=0, source_seed=0, decks_only=0, none=0)
     for game in sorted(set(games)):
         entry = entries.get(game, {})
         seated = decks.get(game) or entry.get('seated_decks') or []
-        if entry.get('deal'):
-            keys[game], kind = str(entry['deal']), 'marker'
+        deal = entry.get('deal') or {}
+        if deal.get('seed') is not None and (seated or decks.get(game)):
+            # The marker names the seed the game was dealt from (convert4 reads it from the record).
+            keys[game], kind = deal_key(deal['seed'], seated), 'marker'
         else:
             shard = entry.get('source_shard')
             row = None

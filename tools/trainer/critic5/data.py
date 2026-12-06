@@ -10,7 +10,7 @@ import numpy as np
 import torch
 
 import dataset4 as D
-from . import crossfit, pilots as P
+from . import crossfit, markers, pilots as P
 
 # A frame's BST4 header source (`value_head6.positions`) and the store index's decision flag.
 NET, HOUSE = 0, 1
@@ -70,19 +70,13 @@ def seated_decks(dataset):
     """Game id to its seats' decks: `seated_decks` of convert4's ready markers (`ready/game-*.json`),
     which a package carries in its meta's `package_sources`. A game whose marker predates the field
     is left out."""
-    entries = dataset.meta.get('package_sources')
-    if entries is None:
-        entries = [json.loads(path.read_text()) for path in sorted((dataset.data_dir / 'ready').glob('game-*.json'))]
-    return {int(entry['game_id']): list(entry['seated_decks']) for entry in entries if 'seated_decks' in entry}
+    return {game: list(seated) for game, seated in markers.field(dataset, 'seated_decks').items()}
 
 
 def seated_pilots(dataset):
     """Game id to its seats' pilot classes: `seated_pilots` of convert4's ready markers, read as
     `seated_decks` is. A game whose marker predates the field is left out."""
-    entries = dataset.meta.get('package_sources')
-    if entries is None:
-        entries = [json.loads(path.read_text()) for path in sorted((dataset.data_dir / 'ready').glob('game-*.json'))]
-    return {int(entry['game_id']): list(entry['seated_pilots']) for entry in entries if 'seated_pilots' in entry}
+    return {game: list(seated) for game, seated in markers.field(dataset, 'seated_pilots').items()}
 
 
 def history_seat(dataset, history):
@@ -107,17 +101,21 @@ def history_classes(pilots, game, seat, first):
 
 
 def game_formats(dataset, split='train'):
-    """Game id to the format its source run records (`shape/seats=N/teams=...`), by the native
-    `diagnostic-provenance` op that the diagnostics use; a game it cannot name is absent and reads
-    `unknown`. The format is never guessed from names or seat counts."""
+    """Game id to its format: the marker's `deal.format` where it has one, else the format its source
+    run records (`shape/seats=N/teams=...`) by the native `diagnostic-provenance` op that the
+    diagnostics use; a game neither can name is absent and reads `unknown`. The format is never
+    guessed from names or seat counts."""
+    named = markers.deal_formats(dataset)
+    if named and all(game in named for game in markers.markers(dataset)):
+        return named
     try:
         from trajectory_store4 import _native
         result = json.loads(_native(['diagnostic-provenance'], json.dumps(dict(
             root=str(dataset.data_dir), meta=dataset.meta, split=split,
             structure_digest=dataset.structure.digest), allow_nan=False).encode()))
-        return {int(game): str(value) for game, value in result['formats'].items()}
+        return {**{int(game): str(value) for game, value in result['formats'].items()}, **named}
     except Exception:   # no native tool, or sources it cannot read: the formats stay unknown
-        return {}
+        return named
 
 
 @dataclass
@@ -135,7 +133,8 @@ class Part:
     outcomes: dict = field(default_factory=dict)   # game -> {seat: side utility} of the kept histories
     deals: list = field(default_factory=list)      # each history's deal key (`crossfit.deal_keys`)
     deal_basis: dict = field(default_factory=dict)  # how many games' keys rest on what (`crossfit.deal_keys`)
-    formats: dict = field(default_factory=dict)     # game -> format string of its source run (`game_formats`)
+    formats: dict = field(default_factory=dict)     # game -> format string (`game_formats`)
+    cut: list = field(default_factory=list)         # each history's game was cut at a replay divergence
 
 
 def open_part(spec, dataset):
@@ -161,12 +160,51 @@ def open_part(spec, dataset):
     outcomes = {}
     for history, game, seat in zip(histories, games, seats):
         outcomes.setdefault(game, {})[seat] = history_outcome(dataset, history)
+    # The marker's per-seat win shares are every seat's target, kept histories or not.
+    for game, shares in markers.seat_outcomes(dataset).items():
+        if game in outcomes:
+            outcomes[game] = {**outcomes[game], **shares} if len(shares) > 1 else outcomes[game]
+    cuts = markers.cut_games(dataset)
     decks = seated_decks(dataset)
     keys, basis = crossfit.deal_keys(dataset, games, decks)
     return Part(spec, dataset, histories, games, decks, dropped, seats=seats,
                 classes=[history_classes(pilots, game, seat, source)
                          for game, seat, source in zip(games, seats, first)], outcomes=outcomes,
-                deals=[keys[game] for game in games], deal_basis=basis, formats=game_formats(dataset))
+                deals=[keys[game] for game in games], deal_basis=basis, formats=game_formats(dataset),
+                cut=[game in cuts for game in games])
+
+
+def holdout_floor(parts, games=300, per_side=None):
+    """The hold-out's size for domain 0 (Baylee's seat against anything): per format the games held
+    out (the game or deck hold-out) with their wins and losses; ValueError naming each format below
+    `games` games or below `per_side` (default a fifth of `games`: 60 of 300) wins or losses. Returns
+    the counts. A draw is neither. Without a domain-0 set there is nothing to size and it returns {}."""
+    per_side = math.ceil(games / 5) if per_side is None else per_side
+    seen, counts = set(), {}
+    for number, part in enumerate(parts):
+        if part.spec.domain != 0:
+            continue
+        for history, game, split, seat in zip(part.histories, part.games, part.splits, part.seats):
+            if split not in (GAME_HOLD_OUT, DECK_HOLD_OUT) or (number, game) in seen:
+                continue
+            seen.add((number, game))
+            row = counts.setdefault(part.formats.get(game, 'unknown'), dict(games=0, wins=0, losses=0))
+            outcome = part.outcomes[game][seat]
+            row['games'] += 1
+            row['wins'] += outcome > .5
+            row['losses'] += outcome < .5
+    formats = {name for part in parts if part.spec.domain == 0 for name in
+               (part.formats.get(game, 'unknown') for game in part.games)}
+    for name in formats:
+        counts.setdefault(name, dict(games=0, wins=0, losses=0))
+    short = [f'{name}: {row["games"]} games, {row["wins"]} wins, {row["losses"]} losses'
+             for name, row in sorted(counts.items())
+             if row['games'] < games or row['wins'] < per_side or row['losses'] < per_side]
+    if short:
+        raise ValueError(f'The domain-0 hold-out is under its floor of {games} games with {per_side} wins and '
+                         f'{per_side} losses per format: ' + '; '.join(short) + '. Hold out more (--hold-out-deck, a '
+                         'smaller HOLD in --data) or pass --holdout-floor 0')
+    return counts
 
 
 def held_out_decks(parts, every, named=()):
@@ -179,12 +217,15 @@ def held_out_decks(parts, every, named=()):
     return sorted(chosen | set(named))
 
 
-def assign_splits(parts, held, allow_unknown=False, fold=None):
+def assign_splits(parts, held, allow_unknown=False, fold=None, hold_by='game'):
     """Each history's split: a game that seated a held-out deck in either seat is the deck hold-out,
     else one whose game id is 0 modulo its set's HOLD the game hold-out, else trained on. With decks
     held out, a game without seated decks would let them into training, unless `allow_unknown`.
     With a cross-fit `fold` ('A' or 'B'), a history whose deal belongs to the other fold is
-    `OTHER_FOLD` first of all: it is rated, never trained on or measured."""
+    `OTHER_FOLD` first of all: it is rated, never trained on or measured. With `hold_by='deal'` the
+    game hold-out takes one deal in HOLD (by a hash of its key) instead of one game id in HOLD, so
+    the twins of a held-out game (the same deal, another seat order or a control run) are held out
+    with it."""
     held = set(held)
     unknown = {}
     for part in parts:
@@ -201,7 +242,8 @@ def assign_splits(parts, held, allow_unknown=False, fold=None):
                 part.splits.append(OTHER_FOLD)
             elif held and seats is not None and any(key in held for key in seats if key):
                 part.splits.append(DECK_HOLD_OUT)
-            elif part.spec.hold and game % part.spec.hold == 0:
+            elif part.spec.hold and (crossfit.hold_of(part.deals[number], part.spec.hold) if hold_by == 'deal'
+                                     else game % part.spec.hold == 0):
                 part.splits.append(GAME_HOLD_OUT)
             else:
                 part.splits.append(TRAIN)
