@@ -58,6 +58,7 @@ pub(super) fn candidates(
     state: &EncodedState4,
     pending: &Pending,
     visible: &[OrderedTrigger],
+    width: usize,
 ) -> Option<Vec<Candidate4>> {
     let visible = offered(pending, visible)?;
     if !(2..=MAX_EXACT_TRIGGERS).contains(&visible.len()) {
@@ -69,6 +70,8 @@ pub(super) fn candidates(
     permutations(&mut order, 0, &mut |order| {
         let first = &visible[order[0]];
         let mut candidate = Candidate4::default();
+        // The net's own row width: later columns of an E11 row stay zero.
+        candidate.feat.resize(width, 0.0);
         candidate.feat[15] = 1.0; // Arrange
         candidate.feat[22] = visible.len() as f32 / rank_scale;
         // Encode the rank of each offered trigger, even below the first.
@@ -157,7 +160,7 @@ mod tests {
     fn strict_trigger_order_represents_each_legal_permutation_and_first_ability() {
         let (pending, mut rows) = fixture(3);
         assert!(forced(&pending, &rows).is_none());
-        let choices = candidates(&EncodedState4::default(), &pending, &rows).unwrap();
+        let choices = candidates(&EncodedState4::default(), &pending, &rows, 48).unwrap();
         assert_eq!(choices.len(), 6);
         for (index, candidate) in choices.iter().enumerate() {
             let action = candidate.action.as_ref().unwrap();
@@ -178,10 +181,8 @@ mod tests {
             assert_eq!(candidate.feat[24 + first], 0.2);
         }
         assert!(!supports_neural(&pending, &rows[..2]));
-        assert!(candidates(&EncodedState4::default(), &pending, &rows[..2]).is_none());
-        for row in &mut rows {
-            row.twin = 0;
-        }
+        assert!(candidates(&EncodedState4::default(), &pending, &rows[..2], 48).is_none());
+        rows.iter_mut().for_each(|row| row.twin = 0);
         assert!(
             pending
                 .answer_fault(&forced(&pending, &rows).unwrap())
@@ -194,7 +195,7 @@ mod tests {
     #[test]
     fn all_six_distinct_triggers_are_scored_without_aliasing() {
         let (pending, rows) = fixture(6);
-        let choices = candidates(&EncodedState4::default(), &pending, &rows).unwrap();
+        let choices = candidates(&EncodedState4::default(), &pending, &rows, 48).unwrap();
         assert_eq!(choices.len(), 720);
         let mut orders = std::collections::BTreeSet::new();
         for candidate in choices {
@@ -214,6 +215,21 @@ mod tests {
         }
         let (pending, rows) = fixture(7);
         assert!(!supports_neural(&pending, &rows));
-        assert!(candidates(&EncodedState4::default(), &pending, &rows).is_none());
+        assert!(candidates(&EncodedState4::default(), &pending, &rows, 48).is_none());
+    }
+
+    #[test]
+    fn orderings_take_the_width_of_the_net_that_asks() {
+        let (pending, rows) = fixture(3);
+        for encoder in [10, 11] {
+            let width = super::super::abi::cand_width(encoder);
+            let choices = candidates(&EncodedState4::default(), &pending, &rows, width).unwrap();
+            assert!(choices.iter().all(|c| c.feat.len() == width));
+        }
+        assert_eq!(
+            super::super::abi::cand_width(11),
+            crate::features11::CAND_FEAT_WIDTH11
+        );
+        assert!(super::super::abi::cand_width(10) < super::super::abi::cand_width(11));
     }
 }
