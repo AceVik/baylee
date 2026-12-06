@@ -288,7 +288,7 @@ def main() -> None:
         if args.critic_gate_report:
             from .critic_gate import read_gate_report
             try:
-                gate=read_gate_report(args.critic_gate_report,critic_hash)
+                gate=read_gate_report(args.critic_gate_report,critic_hash,need_probe=not (args.gradient_probe or args.audit_only))
             except ValueError as error:
                 ap.error(str(error))
         critic_saved=torch.load(critic_path,map_location='cpu',weights_only=False)

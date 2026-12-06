@@ -341,7 +341,7 @@ class Driver(unittest.TestCase):
         cls.rated_fold = 'B' if cls.fold == 'A' else 'A'
         cls.out, cls.rates = root / 'critic' / 'net.pt', root / 'rates.npz'
         cls.arguments = ['--init', str(cls.source), '--data', f'{cls.newest}=1:4:0', '--data',
-                         f'{cls.other}=0.5:0:1:all', '--deck-hold-out-every', '0', '--epochs', '2',
+                         f'{cls.other}=0.5:0:1:all', '--deck-hold-out-every', '0', '--holdout-floor', '0', '--hold-by', 'game', '--epochs', '2',
                          '--histories-per-step', '3', '--lanes', '2', '--unroll', '3', '--lr', '1e-3',
                          '--intercept-lr', '.1', '--loader-workers', '0', '--device', 'cpu', '--seed', '3',
                          '--min-cell-frames', '5', '--bootstrap-draws', '50', '--fold', cls.fold]
@@ -552,7 +552,7 @@ class Tower(unittest.TestCase):
         cls.data, cls.source, _ = write_collection(root, two_layer_net(7))
         write_markers(cls.data, {game: [f'deal-{game}', 'house'] for game in range(GAMES)},
                       lambda game: ['baylee', 'house'])
-        cls.arguments = ['--init', str(cls.source), '--data', f'{cls.data}=1:4:0', '--deck-hold-out-every', '0',
+        cls.arguments = ['--init', str(cls.source), '--data', f'{cls.data}=1:4:0', '--deck-hold-out-every', '0', '--holdout-floor', '0', '--hold-by', 'game',
                          '--epochs', '1', '--histories-per-step', '3', '--lanes', '2', '--unroll', '3',
                          '--loader-workers', '0', '--device', 'cpu', '--seed', '3', '--lr-lower', '1e-3',
                          '--lr-upper', '1e-3', '--lr-heads', '1e-3', '--min-cell-frames', '5', '--bootstrap-draws', '20']

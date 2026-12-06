@@ -139,7 +139,7 @@ class Training(unittest.TestCase):
         write_decks(cls.other, {game: ['deck-7', 'house'] for game in range(GAMES)})
         cls.out = root / 'critic' / 'net.pt'
         cls.arguments = ['--init', str(cls.source), '--data', f'{cls.newest}=1:4:0',
-                         '--data', f'{cls.other}=0.5:0:1:all', '--deck-hold-out-every', '0',
+                         '--data', f'{cls.other}=0.5:0:1:all', '--deck-hold-out-every', '0', '--holdout-floor', '0', '--hold-by', 'game',
                          '--hold-out-deck', 'deck-1', '--epochs', '2', '--histories-per-step', '3', '--lanes', '2',
                          '--unroll', '3', '--lr', '1e-3', '--intercept-lr', '.1', '--loader-workers', '0',
                          '--device', 'cpu', '--seed', '3', '--no-advantage-head']
@@ -289,7 +289,7 @@ class Training(unittest.TestCase):
             # A deck hold-out by default, but no marker names a seated deck: never a silent run without one.
             with self.assertRaisesRegex(ValueError, 'no ready marker names seated decks'):
                 main(['--init', str(self.source), '--data', f'{self.bare}=1:4:0', '--unroll', '3',
-                      '--loader-workers', '0', '--device', 'cpu'] + out)
+                      '--loader-workers', '0', '--device', 'cpu', '--holdout-floor', '0', '--hold-by', 'game'] + out)
             bare = ['--data', f'{self.bare}=1:0:1:all']
             with self.assertRaisesRegex(ValueError, 'allow-games-without-decks'):
                 main(self.arguments + bare + out)

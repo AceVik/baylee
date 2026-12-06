@@ -753,6 +753,10 @@ class TrajectoryDataset4(Dataset):
         out["segment_index"] = np.array(idx, dtype=np.int64)
         if hasattr(self, "ppo_cache"):
             out.update({name: array[idx] for name, array in self.ppo_cache.items()})
+        cut = getattr(self, "aux_cut_rows", None)
+        if cut is not None:
+            # Records cut at a replay divergence: no final life or turns left (`value_prefix` markers).
+            out["aux_valid"] = np.concatenate([~cut[np.asarray(seg, dtype=np.int64)], np.ones(U - len(seg), dtype=bool)])
         rating = getattr(self, "advantage_row_weights", None)
         if rating is not None:
             # `--bc-advantage-weights`: each frame's policy weight scaled by its critic-rated advantage.
@@ -825,6 +829,8 @@ def native_collation_refusal(dataset) -> str | None:
         return "distillation fields"
     if getattr(dataset, "advantage_row_weights", None) is not None:
         return "advantage-weighted frames"
+    if getattr(dataset, "aux_cut_rows", None) is not None:
+        return "auxiliary masks of cut records"
     if any(getattr(dataset, name, None) is not None for name in ("coarse", "probes")):
         return "sidecar annotations"
     return None

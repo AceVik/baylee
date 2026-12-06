@@ -41,10 +41,11 @@ class Outputs:
     advantage: list = field(default_factory=list)
 
 
-def critic_outputs(net, batch, memory, device, adv_head=None):
+def critic_outputs(net, batch, memory, device, adv_head=None, force=None):
     """`(Outputs, memory after)` of one lane batch from `memory`. Without `adv_head` the policy heads
     stay off: only the memory and the value are read. With it the candidate tokens are read too
-    (the pointer head's logits are computed and dropped)."""
+    (the pointer head's logits are computed and dropped) at the steps with a covered decision and
+    at those `force` (a `[B, U]` bool array) marks."""
     net.clear_structure()
     net.prepare_structure((batch['entity_rules'], batch['cand_rules']))
     values, seats, advantage = [], [], []
@@ -54,7 +55,7 @@ def critic_outputs(net, batch, memory, device, adv_head=None):
         # The candidate path runs only at steps where some lane has a covered decision.
         wanted = adv_head is not None and bool(H.covered(
             batch['head'][:, t], batch['is_decision'][:, t] & batch['step_valid'][:, t], batch['cand_mask'][:, t],
-            batch['single_idx'][:, t]).any())
+            batch['single_idx'][:, t]).any()) or (adv_head is not None and force is not None and bool(force[:, t].any()))
         readouts = {} if wanted else None
         output = net.forward_with_seat_logits(*inputs, memory, frame_k(batch, t, device),
                                               policy_heads=heads if wanted else (False,) * 4, readouts=readouts)
@@ -73,9 +74,10 @@ def critic_values(net, batch, memory, device):
     return outputs.values, memory
 
 
-def unrolled(net, mixture, histories, prefixes, device, lanes, adv_head=None):
+def unrolled(net, mixture, histories, prefixes, device, lanes, adv_head=None, force=None):
     """`(indices, batch, outputs)` for each lane batch of `histories`, in order. The caller takes
-    any gradient before the next batch: the rule cache is cleared after each."""
+    any gradient before the next batch: the rule cache is cleared after each. `force(indices, batch)`
+    returns the `[B, U]` frames whose candidates must be read whatever they are."""
     memory = previous = None
     try:
         for indices, batch in D.collated_batches(mixture, lane_schedule(histories, lanes)):
@@ -91,7 +93,8 @@ def unrolled(net, mixture, histories, prefixes, device, lanes, adv_head=None):
                 previous[lane] = index if index >= 0 else None
             memory = torch.where(torch.tensor(reset, device=device)[:, None, None],
                                  torch.zeros_like(memory), memory.detach())
-            outputs, memory = critic_outputs(net, batch, memory, device, adv_head)
+            outputs, memory = critic_outputs(net, batch, memory, device, adv_head,
+                                              None if force is None else force(indices, batch))
             yield indices, batch, outputs
             net.clear_structure()
     finally:
@@ -129,11 +132,62 @@ def domain_value(value, domain, offsets):
     return torch.where(domain > 0, shifted, value)
 
 
+NAMED_FORMATS = ('standard', 'highlander', 'commander')
+# Fable plan 6, section 2: the weight of a history by who sat its seat (times its set's weight).
+PLAN_PILOT_WEIGHTS = 'baylee=1.0,llm=0.5,human=0.5,house=0.3,unknown=0.5'
+
+
+def parse_pilot_weights(text):
+    """`house=0.3,llm=0.5,...` (or `plan`) to a dict from a class or the `llm` family to a weight; a
+    class the text does not name keeps weight 1."""
+    if text == 'plan':
+        text = PLAN_PILOT_WEIGHTS
+    found = {}
+    for item in filter(None, (part.strip() for part in text.split(','))):
+        name, _, value = item.partition('=')
+        name = name.strip()
+        if not value or not (name in ('baylee', 'house', 'human', 'unknown', 'mixed', 'llm') or (name.startswith('llm:') and '@' in name[4:] and name[4:].partition('@')[0] and name[4:].partition('@')[2])):
+            raise ValueError(f'--pilot-weight {item!r}: NAME=WEIGHT with NAME one of baylee, house, human, unknown, '
+                             f'mixed, llm or llm:MODEL@EFFORT')
+        found[name] = float(value)
+        if not found[name] >= 0:
+            raise ValueError(f'--pilot-weight {item!r}: a weight is not negative')
+    return found
+
+
+def pilot_weight(weights, name):
+    """The weight of pilot class `name`: its own entry, else its family's (`llm`), else 1."""
+    if name in weights:
+        return weights[name]
+    return weights.get('llm', 1.) if name.startswith('llm:') else 1.
+
+
+def format_factors(sums, named=NAMED_FORMATS):
+    """Factor per format that gives each named format a third of the weight total: `sums` maps a
+    format to its weight sum. Formats outside `named` (custom, unknown) share what is left in
+    proportion; with fewer than three named formats present and nothing else, they split it evenly.
+    Empty (no change) without a named format."""
+    present = [name for name in named if sums.get(name, 0.) > 0]
+    total = sum(sums.values())
+    if not present or total <= 0:
+        return {}
+    rest = [name for name, value in sums.items() if name not in named and value > 0]
+    named_share = 1 / 3 if rest else 1 / len(present)
+    factors = {name: named_share * total / sums[name] for name in present}
+    if rest:
+        left = max(0., 1 - len(present) / 3)
+        other = sum(sums[name] for name in rest)
+        for name in rest:
+            factors[name] = (left * total / other) if left > 0 else 0.
+    return factors
+
+
 class LaneWeights:
     """Each global segment's set weight, domain, pilot classes, seat, siblings' outcomes and
-    decision count."""
+    decision count. `pilot_weights` (`parse_pilot_weights`) scales a history by its seat's class, and
+    `balance_formats` makes each named format a third of the total training weight (by decisions)."""
 
-    def __init__(self, mixture, vocabulary):
+    def __init__(self, mixture, vocabulary, pilot_weights=None, balance_formats=False):
         n = len(mixture)
         self.vocabulary = vocabulary
         self.weight = np.zeros(n, dtype=np.float32)
@@ -158,6 +212,23 @@ class LaneWeights:
                         self.siblings[segment, other] = outcome
                     rows = part.dataset.segments[segment - start]
                     self.decisions[segment] = int(((flags[rows] & DECISION) != 0).sum())
+                    if pilot_weights:
+                        self.weight[segment] *= pilot_weight(pilot_weights, own)
+        self.format_factor = {}
+        if balance_formats:
+            from .data import TRAIN
+            sums = {}
+            for number, part in enumerate(mixture.parts):
+                for history, game, split in zip(mixture.histories(number), part.games, part.splits):
+                    if split == TRAIN:
+                        name = part.formats.get(game, 'unknown')
+                        sums[name] = sums.get(name, 0.) + self.history_decisions(history)
+            self.format_factor = format_factors(sums)
+            for number, part in enumerate(mixture.parts):
+                for history, game in zip(mixture.histories(number), part.games):
+                    factor = self.format_factor.get(part.formats.get(game, 'unknown'), 1.)
+                    for segment in history:
+                        self.weight[segment] *= factor
 
     def lanes(self, indices, device):
         """The weight, domain, own and opponent class, seat and siblings' outcomes of each lane."""
