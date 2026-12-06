@@ -1755,6 +1755,27 @@ unofficial notices remain. Scryfall's image documentation
 was not newly verified and is not quoted here; the rules recorded in §3 stand.
 This records the change, not a broader legal approval.
 
+### Pictures for tokens with abilities · 6 December 2026
+
+`cargo xtask token-pictures` no longer skips a generated token only because it
+has abilities. Such a token is matched when a token printing agrees on every
+characteristic above and its rules box says exactly the token's keywords plus
+the printed sentence the registry already keeps for each of its abilities
+(`baylee_cards::tokens::ability_text`), word for word after case, whitespace,
+reminder text and the token's own name ("this creature", "this artifact") are
+normalised. An ability with no sentence on record, or any difference in the
+words, still leaves the token with its text face. Two definitions of one and
+the same token (every characteristic and ability equal, such as the
+hand-written and the generated Servo) now share one printing instead of one of
+them going without; two different tokens still never wear one printed card, and
+no token borrows the picture of another. Rows an earlier run chose are kept; a
+run only adds.
+
+Nothing else changes: the sources are the same (MTGJSON's deck archive and
+Scryfall token metadata), only identifier, set code and collector number are
+committed, and the client fetches the picture through its existing path from
+`cards.scryfall.io`. This records the change, not a broader legal approval.
+
 ### New 4K vista loops · 18 November 2026
 
 At the owner's request (17.11.2026: the 16.11. loops were poor in image

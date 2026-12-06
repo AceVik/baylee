@@ -11,12 +11,17 @@
 //! `crates/cards/src/tokens/printing_rows.rs`.
 //!
 //! A match is the name, the card types, supertypes and subtypes, the colours,
-//! power and toughness, and a rules box that says nothing but the token's
-//! own keywords (reminder text aside). A token with abilities of its own is
-//! never matched: nothing in the registry says them in words to compare, and
-//! a wrong picture is worse than the text face. Among printings that all
-//! match, the newest product's wins. Every token left without one is listed
-//! with the reason.
+//! power and toughness, and a rules box that says exactly the token's own
+//! rules (reminder text aside): its keywords, and for each ability of its own
+//! the printed sentence the registry keeps for it
+//! (`baylee_cards::tokens::ability_text`), word for word once case,
+//! whitespace and the token's own name ("this creature", "this artifact",
+//! the name itself: "this token") are normalised. An ability with no sentence
+//! on record keeps the token without a picture: a wrong picture is worse than
+//! the text face. Among printings that all match, the newest product's wins,
+//! except that two definitions of one and the same token (every characteristic
+//! and ability equal) share one printing. Rows an earlier run chose stay; a
+//! run only adds. Every token left without one is listed with the reason.
 //!
 //! The local card catalog (`baylee-catalog`) is not a source: it keeps no
 //! colours, so it cannot tell a green Saproling from a black one.
@@ -30,7 +35,6 @@ use baylee_core::color::ColorSet;
 use baylee_core::generated::subtypes;
 use baylee_core::types::{SubtypeSet, SupertypeSet, TypeSet};
 use serde_json::Value;
-use std::collections::BTreeSet;
 
 /// The table this command writes, from the repository root.
 pub(crate) const ROWS_FILE: &str = "crates/cards/src/tokens/printing_rows.rs";
@@ -252,39 +256,125 @@ pub(crate) fn compare(token: &TokenDef, printed: &Printed) -> Result<(), String>
     if counters != (token.loyalty.map(Ok), token.defense.map(Ok)) {
         return Err("loyalty or defense".to_string());
     }
-    let said = keywords_said(&printed.text)?;
-    if said != token.keywords {
-        return Err(format!(
-            "rules text `{}`",
-            printed.text.replace('\n', " / ")
-        ));
-    }
-    Ok(())
+    rules_match(token, printed)
 }
 
-/// The keywords a rules box says, if it says nothing else.
+/// A rules box split into the keywords it says and its other lines, each
+/// line normalised (reminder text gone, case folded, whitespace collapsed,
+/// the token called "this token").
 ///
-/// Reminder text aside, every line is a list of keywords joined by commas or
-/// one of the sentences [`KeywordSet::from_printed`] knows; any other words
-/// are an ability the comparison cannot hold against the registry.
-fn keywords_said(text: &str) -> Result<KeywordSet, String> {
+/// Every line that is a list of keywords joined by commas, or one of the
+/// sentences [`KeywordSet::from_printed`] knows, is keywords; any other line
+/// is an ability's sentence.
+fn split_rules(text: &str, token_name: &str) -> (KeywordSet, Vec<String>) {
     let mut said = KeywordSet::EMPTY;
+    let mut lines = Vec::new();
     for line in crate::strip_reminders(text).lines() {
         let line = line.trim();
         if line.is_empty() {
             continue;
         }
-        if let Some(k) = KeywordSet::from_printed(line) {
+        // The sentences `from_printed` knows ("This creature can't block.")
+        // say "this creature"; the token's own name says the same.
+        let normal = normalise_sentence(line, token_name);
+        let mut capital = normal.clone();
+        if let Some(first) = capital.get_mut(..1) {
+            first.make_ascii_uppercase();
+        }
+        if let Some(k) =
+            KeywordSet::from_printed(line).or_else(|| KeywordSet::from_printed(&capital))
+        {
             said = said.union(k);
             continue;
         }
-        for word in line.split(", ") {
-            let k = KeywordSet::from_printed(word)
-                .ok_or_else(|| format!("rules text says more than keywords: `{line}`"))?;
-            said = said.union(k);
+        let words: Option<Vec<KeywordSet>> =
+            line.split(", ").map(KeywordSet::from_printed).collect();
+        if let Some(words) = words {
+            for k in words {
+                said = said.union(k);
+            }
+            continue;
         }
+        lines.push(normal);
     }
-    Ok(said)
+    (said, lines)
+}
+
+/// A sentence with the case folded, whitespace collapsed and the token's own
+/// name, "this creature", "this artifact" and the like all said "this token".
+fn normalise_sentence(line: &str, token_name: &str) -> String {
+    let mut text = line.to_lowercase();
+    let name = token_name.to_lowercase();
+    if !name.is_empty() {
+        text = replace_word(&text, &name, "this token");
+    }
+    for own in [
+        "this creature",
+        "this artifact",
+        "this permanent",
+        "this enchantment",
+        "this land",
+    ] {
+        text = text.replace(own, "this token");
+    }
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// `text` with each whole-word occurrence of `word` replaced (never the same
+/// letters inside another word: "rat" in "separate").
+fn replace_word(text: &str, word: &str, with: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(word) {
+        let (before, after) = (&rest[..at], &rest[at + word.len()..]);
+        let is_word = |c: char| c.is_alphanumeric();
+        let open = !before.chars().next_back().is_some_and(is_word);
+        let close = !after.chars().next().is_some_and(is_word);
+        out.push_str(before);
+        out.push_str(if open && close { with } else { word });
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Whether the printed rules box says exactly the token's rules: its
+/// keywords, and for each ability of its own the printed sentence the
+/// registry keeps for it ([`baylee_cards::tokens::ability_text`]), compared
+/// word for word. An ability with no sentence on record cannot be compared,
+/// and keeps the token pictureless.
+fn rules_match(token: &TokenDef, printed: &Printed) -> Result<(), String> {
+    let mismatch = || {
+        Err(format!(
+            "rules text `{}`",
+            printed.text.replace('\n', " / ")
+        ))
+    };
+    let (said, lines) = split_rules(&printed.text, token.name);
+    let id = token_id(token);
+    let mut expected_keywords = token.keywords;
+    let mut expected = Vec::new();
+    for index in 0..token.abilities.len() {
+        let sentence = u32::try_from(index)
+            .ok()
+            .and_then(|i| baylee_cards::tokens::ability_text(id, i))
+            .ok_or_else(|| format!("ability {index} has no printed sentence on record"))?;
+        let (kw, rest) = split_rules(sentence, token.name);
+        expected_keywords = expected_keywords.union(kw);
+        expected.extend(rest);
+    }
+    if said != expected_keywords {
+        return mismatch();
+    }
+    let mut got_sorted = lines.clone();
+    got_sorted.sort();
+    let mut want_sorted = expected.clone();
+    want_sorted.sort();
+    if lines.join(" ") == expected.join(" ") || got_sorted == want_sorted {
+        Ok(())
+    } else {
+        mismatch()
+    }
 }
 
 /// Every generated token's outcome against `printed`, in ledger order.
@@ -293,10 +383,10 @@ pub(crate) fn choose(printed: &[Printed]) -> Vec<Outcome> {
     for p in printed {
         by_name.entry(p.name.as_str()).or_default().push(p);
     }
-    let mut used_ids: BTreeSet<String> = ALL
+    let mut used_ids: BTreeMap<String, &'static TokenDef> = ALL
         .iter()
         .filter(|t| !t.scryfall_id.is_empty())
-        .map(|t| t.scryfall_id.to_string())
+        .map(|t| (t.scryfall_id.to_string(), *t))
         .collect();
     let mut generated: Vec<(u16, &'static TokenDef)> =
         GENERATED.iter().map(|t| (token_id(t), *t)).collect();
@@ -314,22 +404,27 @@ pub(crate) fn choose(printed: &[Printed]) -> Vec<Outcome> {
         .collect()
 }
 
+/// Whether two definitions are one token: every characteristic, ability and
+/// back face equal, whatever picture each carries.
+fn same_token(a: &TokenDef, b: &TokenDef) -> bool {
+    let bare = |t: &TokenDef| TokenDef {
+        scryfall_id: "",
+        ..*t
+    };
+    bare(a) == bare(b)
+}
+
 fn outcome(
     id: u16,
     token: &'static TokenDef,
     named: Option<&[&Printed]>,
-    used_ids: &mut BTreeSet<String>,
+    used_ids: &mut BTreeMap<String, &'static TokenDef>,
 ) -> Outcome {
     let unmatched = |why: String| Outcome::Unmatched {
         token: id,
         name: token.name,
         why,
     };
-    if !token.abilities.is_empty() {
-        return unmatched(
-            "has abilities of its own; the registry has no words to compare them with".to_string(),
-        );
-    }
     let Some(named) = named else {
         return unmatched("no printed token of that name in the source".to_string());
     };
@@ -349,13 +444,21 @@ fn outcome(
             .then_with(|| a.number.cmp(&b.number))
             .then_with(|| a.scryfall_id.cmp(&b.scryfall_id))
     });
-    match fits
-        .iter()
-        .copied()
-        .find(|p| !used_ids.contains(&p.scryfall_id))
-    {
+    // A printing the very same token already wears (the hand-written Servo
+    // and the generated one) is shared first; else the newest unclaimed one.
+    let shared = fits.iter().copied().find(|p| {
+        used_ids
+            .get(&p.scryfall_id)
+            .is_some_and(|claimed| same_token(claimed, token))
+    });
+    let free = || {
+        fits.iter()
+            .copied()
+            .find(|p| !used_ids.contains_key(&p.scryfall_id))
+    };
+    match shared.or_else(free) {
         Some(best) => {
-            used_ids.insert(best.scryfall_id.clone());
+            used_ids.entry(best.scryfall_id.clone()).or_insert(token);
             Outcome::Matched(Box::new(Choice {
                 token: id,
                 name: token.name,
@@ -402,6 +505,52 @@ pub(crate) fn render(choices: &[&Choice], source: &str) -> String {
     }
     out.push_str("]\n");
     out
+}
+
+/// The rows of the table as compiled, as choices (only the identifier, set
+/// and number are kept in it).
+fn kept_rows() -> Vec<Choice> {
+    baylee_cards::tokens::printings::PRINTINGS
+        .iter()
+        .map(|row| Choice {
+            token: row.token,
+            name: row.name,
+            printed: Printed {
+                name: row.name.to_string(),
+                layout: "token".to_string(),
+                type_line: String::new(),
+                colors: Vec::new(),
+                power: None,
+                toughness: None,
+                loyalty: None,
+                defense: None,
+                text: String::new(),
+                scryfall_id: row.scryfall_id.to_string(),
+                set: row.set.to_string(),
+                number: row.number.to_string(),
+                released: String::new(),
+            },
+        })
+        .collect()
+}
+
+/// The `Source build:` line of the table, with this run's source added when
+/// the earlier table did not name it.
+fn merged_source(rows_file: &Path, now: &str) -> String {
+    let old = std::fs::read_to_string(rows_file)
+        .ok()
+        .and_then(|text| {
+            text.lines()
+                .find_map(|l| l.strip_prefix("// Source build: ").map(str::to_string))
+        })
+        .unwrap_or_default();
+    if old.is_empty() || now.contains(&old) {
+        now.to_string()
+    } else if old.contains(now) {
+        old
+    } else {
+        format!("{old} + {now}")
+    }
 }
 
 /// `xtask token-pictures`: report, and with `write` rewrite the table.
@@ -472,7 +621,28 @@ pub(crate) fn run(
         outcomes.len(),
         outcomes.len() - choices.len()
     );
-    let content = render(&choices, &build);
+    // The table only grows: a row an earlier run chose (from a source not on
+    // hand now, such as a Scryfall token list) stays, and wins over a fresh
+    // match for the same token.
+    let kept = kept_rows();
+    let mut all: Vec<&Choice> = kept
+        .iter()
+        .chain(
+            choices
+                .iter()
+                .copied()
+                .filter(|c| !kept.iter().any(|k| k.token == c.token)),
+        )
+        .collect();
+    all.sort_by_key(|c| c.token);
+    println!(
+        "token-pictures: table of {} rows ({} kept from the earlier table, {} new)",
+        all.len(),
+        kept.len(),
+        all.len() - kept.len()
+    );
+    let build = merged_source(&root.join(ROWS_FILE), &build);
+    let content = render(&all, &build);
     let mut changed = Vec::new();
     write_verbatim(!write, &root.join(ROWS_FILE), &content, &mut changed)?;
     if !write && !changed.is_empty() {
@@ -579,9 +749,9 @@ mod tests {
     }
 
     /// Of several printings that all match, the newest product's is chosen;
-    /// and a token with abilities is never matched, whatever is printed.
+    /// and a token with abilities is matched only through sentences on record.
     #[test]
-    fn the_newest_match_wins_and_abilities_are_never_guessed() {
+    fn the_newest_match_wins_and_abilities_are_only_matched_by_their_sentences() {
         let mut old = printed(
             "Bat",
             "Token Creature \u{2014} Bat",
@@ -601,9 +771,60 @@ mod tests {
         });
         assert_eq!(chosen.map(|c| &c.printed), Some(&new));
         assert!(outcomes.iter().all(|o| match o {
-            Outcome::Matched(c) => ALL[usize::from(c.token)].abilities.is_empty(),
+            Outcome::Matched(c) => (0..ALL[usize::from(c.token)].abilities.len()).all(|i| {
+                u32::try_from(i)
+                    .ok()
+                    .and_then(|i| baylee_cards::tokens::ability_text(c.token, i))
+                    .is_some()
+            }),
             Outcome::Unmatched { .. } => true,
         }));
+    }
+
+    /// A token with an ability of its own matches the card that prints the
+    /// same sentence (the token called "this creature" there), and no card
+    /// that prints another, a further or no sentence.
+    #[test]
+    fn an_ability_matches_only_its_own_printed_sentence() {
+        use baylee_cards::generated_tokens::RAT_1_1_BLACK_AA6F088A4 as rat;
+        let line = "Token Creature \u{2014} Rat";
+        let good = printed(
+            "Rat",
+            line,
+            &["B"],
+            ("1", "1"),
+            "This creature can't block.",
+        );
+        assert_eq!(compare(&rat, &good), Ok(()));
+        let spaced = printed("Rat", line, &["B"], ("1", "1"), "Rat  can't   block.");
+        assert_eq!(compare(&rat, &spaced), Ok(()));
+        for text in [
+            "",
+            "Deathtouch",
+            "This creature can't block.\nDeathtouch",
+            "This creature can't attack.",
+            "This creature gets +1/+1 for each other Rat you control.",
+        ] {
+            let card = printed("Rat", line, &["B"], ("1", "1"), text);
+            assert!(compare(&rat, &card).is_err(), "{text}");
+        }
+    }
+
+    /// Two definitions of one token are one token; two tokens that differ in
+    /// any characteristic or ability are not.
+    #[test]
+    fn identical_definitions_are_one_token() {
+        use baylee_cards::generated_tokens::{
+            RAT_1_1_BLACK_AA6F088A4, RAT_1_1_BLACK_DEATHTOUCH, SERVO_ARTIFACT_1_1,
+        };
+        assert!(same_token(
+            &baylee_cards::tokens::SERVO_1_1,
+            &SERVO_ARTIFACT_1_1
+        ));
+        assert!(!same_token(
+            &RAT_1_1_BLACK_AA6F088A4,
+            &RAT_1_1_BLACK_DEATHTOUCH
+        ));
     }
 
     /// The written table is what the client compiles: one row per choice.

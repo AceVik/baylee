@@ -6,7 +6,7 @@
 // `AllDeckFiles.tar.gz` (MIT; `NOTICE`) and/or Scryfall token metadata
 // (`docs/legal.md`). Only the Scryfall identifier, set code and collector
 // number are kept: no image, rules text or other field.
-// Source build: Scryfall layout:token
+// Source build: Scryfall layout:token + MTGJSON 5.3.0+20261113
 
 &[
     TokenPrinting { token: 14, name: "Bat", scryfall_id: "100c0127-49dd-4a78-9c88-1881e7923674", set: "tblb", number: "10" },
@@ -16,6 +16,7 @@
     TokenPrinting { token: 19, name: "Thopter", scryfall_id: "bfd6132f-c96b-4ce0-ac4d-c46356afc767", set: "tfra", number: "14" },
     TokenPrinting { token: 20, name: "Hero", scryfall_id: "d0657ce1-bf75-4007-ac1b-0623eb263357", set: "tfin", number: "2" },
     TokenPrinting { token: 21, name: "Sliver", scryfall_id: "bf7501ee-783d-49c6-b381-1db056360b40", set: "teoe", number: "1" },
+    TokenPrinting { token: 22, name: "Spirit", scryfall_id: "3e55bca3-43a3-44a8-b673-b1d0cf3f203f", set: "sld", number: "1852" },
     TokenPrinting { token: 23, name: "Assembly-Worker", scryfall_id: "e72daa68-0680-431c-a616-b3693fd58813", set: "ttsr", number: "14" },
     TokenPrinting { token: 24, name: "Robot", scryfall_id: "c46f9a07-005c-44b7-8057-b2f00b274dd6", set: "teoe", number: "10" },
     TokenPrinting { token: 25, name: "Eldrazi Horror", scryfall_id: "a106fc38-c321-4afa-8e66-ea6a9e594a55", set: "tinr", number: "1" },
@@ -49,6 +50,8 @@
     TokenPrinting { token: 55, name: "Angel Warrior", scryfall_id: "91098481-46c2-49bf-8123-e9cab2f22b84", set: "tznr", number: "1" },
     TokenPrinting { token: 56, name: "Angel Warrior", scryfall_id: "a2db6fe1-b6ec-43ca-933f-dbab4cd08064", set: "tclb", number: "25" },
     TokenPrinting { token: 57, name: "Human Cleric", scryfall_id: "7081602e-84a3-45b0-87f6-f0f236a5264e", set: "tinr", number: "19" },
+    TokenPrinting { token: 58, name: "Eldrazi Spawn", scryfall_id: "3616dc24-69fb-4cd1-b14b-526e91612361", set: "ddp", number: "76" },
+    TokenPrinting { token: 59, name: "Eldrazi Scion", scryfall_id: "a7ba0398-35e1-4733-ad29-e853757d6f24", set: "ddr", number: "71" },
     TokenPrinting { token: 61, name: "Dragon", scryfall_id: "7fc0760c-495a-4737-8d9e-4110344af99e", set: "tfdc", number: "7" },
     TokenPrinting { token: 62, name: "Elemental", scryfall_id: "1ab6cab4-a3a5-4b48-832a-1d486e8094a5", set: "tecc", number: "9" },
     TokenPrinting { token: 64, name: "Wasp", scryfall_id: "c75b81b5-5c84-45d4-832a-20c038372bc6", set: "t10e", number: "6" },
@@ -105,6 +108,7 @@
     TokenPrinting { token: 151, name: "Phyrexian Myr", scryfall_id: "f4ef9889-e61d-4733-b27c-9e78aea8e84b", set: "tcmm", number: "44" },
     TokenPrinting { token: 152, name: "Robot", scryfall_id: "08497fc5-1c0e-4c3c-a356-bf4b34bd4c45", set: "ttmt", number: "10" },
     TokenPrinting { token: 153, name: "Robot", scryfall_id: "15796c4b-6041-4e0a-bc4f-0518d165549e", set: "tspm", number: "6" },
+    TokenPrinting { token: 154, name: "Servo", scryfall_id: "10de413b-3307-4bc7-bb21-f177543d7e21", set: "tdft", number: "8" },
     TokenPrinting { token: 155, name: "Soldier", scryfall_id: "27ba03b0-feac-4d9c-9877-59c5fe18b230", set: "totc", number: "26" },
     TokenPrinting { token: 156, name: "Shrine", scryfall_id: "41648b36-154c-4907-8571-9461e45a9e00", set: "sld", number: "1835" },
     TokenPrinting { token: 157, name: "Robot Hero", scryfall_id: "952d0fa0-86fe-4ddc-84e8-48dc96f9dcda", set: "tmsc", number: "32" },
@@ -129,6 +133,7 @@
     TokenPrinting { token: 178, name: "Citizen", scryfall_id: "bb355701-39e2-428e-a62b-feac0bdada72", set: "ttrc", number: "6" },
     TokenPrinting { token: 179, name: "Kithkin", scryfall_id: "2ed11e1b-2289-48d2-8d96-ee7e590ecfd4", set: "tecl", number: "7" },
     TokenPrinting { token: 180, name: "Elf Knight", scryfall_id: "204b3adf-e76b-4ce9-b84d-b4e65b7054d4", set: "trvr", number: "15" },
+    TokenPrinting { token: 181, name: "Devil", scryfall_id: "d7a88466-7f44-4535-a8d5-097ed747454d", set: "tdsc", number: "7" },
     TokenPrinting { token: 182, name: "Elemental", scryfall_id: "5411b47d-a7b5-491a-a13b-a2b8bacaa419", set: "totc", number: "14" },
     TokenPrinting { token: 183, name: "Goblin Wizard", scryfall_id: "fd7094d6-6e23-47f2-a9da-4dd680294ac8", set: "tm21", number: "8" },
     TokenPrinting { token: 184, name: "Klingon Warrior", scryfall_id: "9c2ae742-7ebf-4e26-b423-598e4f3d176d", set: "ttrk", number: "3" },
@@ -192,6 +197,7 @@
     TokenPrinting { token: 1023, name: "Knight", scryfall_id: "a0c79cdb-969b-4c3b-8ad0-cbbd359a966b", set: "tcm2", number: "4" },
     TokenPrinting { token: 1024, name: "Elemental", scryfall_id: "0c5afb0a-a158-4995-881e-eae0f20805a6", set: "tshm", number: "9" },
     TokenPrinting { token: 1025, name: "Spirit", scryfall_id: "ef77c8eb-aa24-46d5-8036-6651c7602383", set: "tmh3", number: "28" },
+    TokenPrinting { token: 1027, name: "Construct", scryfall_id: "4263a49c-82b7-4f36-899f-11914bf3275a", set: "tmed", number: "R1" },
     TokenPrinting { token: 1039, name: "Thrull", scryfall_id: "dc5604c5-4fff-4bb6-bf6d-69027e4eeb21", set: "tcmm", number: "18" },
     TokenPrinting { token: 1043, name: "Elemental", scryfall_id: "a58a214f-1b12-4d2c-9cc0-f0c5f4a6e7a6", set: "tcmm", number: "24" },
     TokenPrinting { token: 1045, name: "Homunculus", scryfall_id: "3546df95-926d-421d-a763-e559a1847273", set: "tala", number: "2" },
@@ -264,6 +270,7 @@
     TokenPrinting { token: 1130, name: "Ox", scryfall_id: "6655f22c-963f-42d6-b45c-8ea5fb256785", set: "tclb", number: "13" },
     TokenPrinting { token: 1131, name: "Rhino Warrior", scryfall_id: "8f4188d4-a371-49be-ad33-ad87801ba99d", set: "tecc", number: "6" },
     TokenPrinting { token: 1132, name: "Human Soldier", scryfall_id: "e35e232f-e98b-49c7-a68c-d8e3339e90b5", set: "tinr", number: "20" },
+    TokenPrinting { token: 1133, name: "Icingdeath, Frost Tongue", scryfall_id: "13cb668a-c8f8-491f-8534-08a7f94baf19", set: "sld", number: "1018" },
     TokenPrinting { token: 1134, name: "Plaguebearer of Nurgle", scryfall_id: "b19d2866-87e7-40ab-9684-0593caeb223e", set: "t40k", number: "15" },
     TokenPrinting { token: 1135, name: "Phyrexian Goblin", scryfall_id: "01e437a1-6d74-4006-8598-06284444c837", set: "tfdn", number: "31" },
     TokenPrinting { token: 1137, name: "Wolf", scryfall_id: "001cc57e-f3fc-4790-a9e5-171b2e3e8739", set: "tvow", number: "11" },
@@ -407,4 +414,8 @@
     TokenPrinting { token: 1386, name: "Ogre", scryfall_id: "4959b8ed-391c-4b77-bbc1-e32c2b27aa22", set: "tmkc", number: "14" },
     TokenPrinting { token: 1387, name: "Goblin Warrior", scryfall_id: "0f827ad1-4931-404d-a0ff-bff8b98eae42", set: "tmm3", number: "18" },
     TokenPrinting { token: 1388, name: "Kraken", scryfall_id: "cb727dec-dd82-4072-b2ec-a4e31b58752f", set: "tmom", number: "4" },
+    TokenPrinting { token: 1424, name: "Walker", scryfall_id: "4d03f760-6e5a-404e-beb9-07d78a53364d", set: "sld", number: "148" },
+    TokenPrinting { token: 1425, name: "Slug", scryfall_id: "6e2ae34f-4558-46e0-95c5-e00d813fa355", set: "tvow", number: "6" },
+    TokenPrinting { token: 1428, name: "Kraken", scryfall_id: "ca17c7b2-180a-4bd1-9ab2-152f8f656dba", set: "tiko", number: "6" },
+    TokenPrinting { token: 1429, name: "Elemental", scryfall_id: "17057115-9163-4f91-b2b9-8387ea547c9d", set: "tc20", number: "3" },
 ]

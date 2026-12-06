@@ -2606,16 +2606,19 @@ and which therefore never carries one), the row
 `cargo xtask token-pictures --write`, never by hand: it holds every generated
 token against the token printings MTGJSON's deck archive lists and keeps
 only an exact match of name, card types, supertypes, subtypes, colours,
-power, toughness and a rules box of nothing but the token's keywords; of
-several such printings the newest product's. A token with abilities of its
-own is never matched (the registry has no words to compare), nor one whose
-every candidate differs; the tool lists each with its reason. The first run
+power, toughness and a rules box of exactly the token's keywords and the
+printed sentence `tokens::ability_text` keeps for each of its abilities; of
+several such printings the newest product's, except that two definitions of
+one and the same token share one printing. A token with an ability that has
+no sentence on record is never matched, nor one whose every candidate
+differs; the tool lists each with its reason, and rows once written stay
+(a run only adds). The first run
 matched 60 of the 223 generated tokens; the rest keep their text face, which
 a wrong picture would be worse than. The local card catalog is not a source:
 it keeps no colours. The table's tests hold that every row still names a
-generated, ability-free token by its own name, that every id is a canonical
-UUID, and that no two tokens wear one printed card (`docs/legal.md`
-§"Pictures for generated tokens").
+generated token by its own name, that every id is a canonical UUID, and
+that no two different tokens wear one printed card (`docs/legal.md`
+§"Pictures for generated tokens", §"Pictures for tokens with abilities").
 
 Two consequences of putting the lookup on `TokenDef` rather than in the
 client. It is a `resolve` **parameter** and not a process-wide cell, because

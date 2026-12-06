@@ -5,9 +5,10 @@
 //! in `generated_tokens.rs`, which only codegen writes. This table is the
 //! other half, chosen by a tool that held each token against the printed
 //! token cards and kept only exact matches — name, card types, supertypes,
-//! subtypes, colours, power and toughness, and a rules box of nothing but
-//! the token's own keywords. A token with abilities of its own is never in
-//! it: nothing in the registry says those abilities in words to compare.
+//! subtypes, colours, power and toughness, and a rules box that says exactly
+//! the token's own keywords and the printed sentence the registry keeps for
+//! each of its abilities ([`super::ability_text`]). A token whose ability has
+//! no such sentence is never in it: there are no words to compare.
 //!
 //! Keyed on the ledger id, which is append only, and carrying the name, so
 //! a row that ever pointed at the wrong token fails the tests below rather
@@ -95,11 +96,16 @@ mod tests {
                 row.name,
                 row.token
             );
-            assert!(
-                token.abilities.is_empty(),
-                "{} has abilities nobody compared with the printed card",
-                row.name
-            );
+            for index in 0..token.abilities.len() {
+                assert!(
+                    u32::try_from(index)
+                        .ok()
+                        .and_then(|i| super::super::ability_text(row.token, i))
+                        .is_some(),
+                    "{} has an ability with no printed sentence to compare with the card",
+                    row.name
+                );
+            }
         }
     }
 
@@ -127,18 +133,31 @@ mod tests {
     }
 
     /// No picture is worn by two different tokens, here or across the
-    /// hand-written half: the tool matches every characteristic, and the
-    /// ledger holds no two equal tokens, so a shared id is a wrong row.
+    /// hand-written half: the tool matches every characteristic, so a shared
+    /// id is a wrong row. Two definitions of one and the same token (every
+    /// characteristic and ability equal, such as the hand-written and the
+    /// generated Servo) may share their printing.
     #[test]
     fn no_two_tokens_wear_the_same_printed_card() {
-        let mut ids: Vec<&str> = (0..super::super::ALL.len())
+        let mut worn: Vec<(&str, u16)> = (0..super::super::ALL.len())
             .filter_map(|i| u16::try_from(i).ok())
-            .filter_map(picture)
+            .filter_map(|i| picture(i).map(|id| (id, i)))
             .collect();
-        ids.sort_unstable();
-        let before = ids.len();
-        ids.dedup();
-        assert_eq!(before, ids.len(), "two tokens share a printed card");
+        worn.sort_unstable();
+        for pair in worn.windows(2) {
+            if pair[0].0 != pair[1].0 {
+                continue;
+            }
+            let bare = |id: u16| baylee_cards_dsl::TokenDef {
+                scryfall_id: "",
+                ..*by_token_id(id).expect("a token wears it")
+            };
+            assert_eq!(
+                bare(pair[0].1),
+                bare(pair[1].1),
+                "two different tokens share a printed card"
+            );
+        }
     }
 
     /// The door answers a token's own printing first, a chosen one second,
