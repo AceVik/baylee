@@ -29,6 +29,7 @@ mod audit;
 mod board;
 mod counters;
 mod deciders;
+mod enc11;
 mod game;
 mod losses;
 mod names;
@@ -77,6 +78,21 @@ enum Command {
         /// which has no evaluated seat; for an eval4 run, its focal seat.
         #[arg(long)]
         seat: Option<u8>,
+    },
+    /// Prints what Encoder 11 shows where the seat cast a named spell.
+    Enc11 {
+        /// The run's record directory.
+        #[arg(long)]
+        run: PathBuf,
+        /// The game's deal.
+        #[arg(long, default_value_t = 0)]
+        game: u64,
+        /// The turn of the cast.
+        #[arg(long)]
+        turn: u32,
+        /// The spell's name.
+        #[arg(long)]
+        spell: String,
     },
     /// Counts recurring mistakes over deals of a summary.
     Patterns {
@@ -219,6 +235,12 @@ fn main() -> anyhow::Result<()> {
                 seat,
             },
         ),
+        Command::Enc11 {
+            run,
+            game,
+            turn,
+            spell,
+        } => enc11::check(&run, game, turn, &spell),
         Command::Patterns {
             run,
             summary,

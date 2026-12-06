@@ -394,10 +394,16 @@ def main(default_architecture="v4") -> None:
         relational_lr=args.relational_lr, output_lr=args.relational_output_lr,
         warmup_steps=args.relational_warmup_steps,
         decay=args.train_candidate_column is None and anchor is None, thinking_lr=args.thinking_lr)
+    from .new_columns import with_new_columns, log_new_columns
+    decaying = args.train_candidate_column is None and anchor is None
+    opt_groups, attach_new_columns = with_new_columns(net, opt_groups, args.new_columns_lr, 1e-2 if decaying else 0.)
     opt = torch.optim.AdamW(
         opt_groups,
         fused=True if args.fused_optimizer and device.type == "cuda" else None,
     )
+    attach_new_columns(opt)
+    if args.new_columns_lr is not None:
+        log_new_columns("train4", net, "start")
     package_parent = None
     if args.init_state and args.architecture == "v5":
         raise ValueError("V5 package continuation requires explicit verified support; use --init or --resume")
@@ -875,6 +881,8 @@ def main(default_architecture="v4") -> None:
                                 vectorized_rule_closure=args.vectorized_rule_closure),
                    window_plan=None if windows is None else windows.statistics)
     final_state = best_state if best_state is not None else state_dict_for_save(net)
+    if args.new_columns_lr is not None:
+        log_new_columns("train4", final_state, "end")
     final_metrics = best_val_metrics if best_val_metrics else val_metrics
     ckpt = {
         **identity, "optimizer_schedule": optimizer_schedule, "depth_schedule": depth_schedule.to_dict(), "depth_counts": depth_counts,
