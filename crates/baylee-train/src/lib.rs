@@ -70,9 +70,13 @@ pub mod npu_mux4;
 #[cfg(feature = "onnx")]
 pub mod onnx;
 #[cfg(feature = "play")]
+pub mod pilot;
+#[cfg(feature = "play")]
 pub mod policy;
 #[cfg(feature = "play")]
 pub mod reactivity;
+#[cfg(feature = "play")]
+pub mod sanity11;
 #[cfg(feature = "play")]
 pub mod search_labels;
 #[cfg(feature = "play")]

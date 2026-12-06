@@ -180,6 +180,28 @@ struct Args {
     /// Nothing else the conversion writes changes.
     #[arg(long, requires = "search_advantage")]
     search_afterstates: bool,
+    /// Critic data: converts records of any producer (v10 PPO collections,
+    /// eval4 measurement records, live records with `--live-bc`) into
+    /// Encoder 11 frames that carry the game's outcome per seat and the answer
+    /// each decision played (`single_idx`), and no policy: every decision
+    /// weighs 0 and no behaviour probability, mixture or sampler mask is kept.
+    /// Only the producer-encoder check is bypassed. Every record is still
+    /// replayed against its hashes (the exact replay, or for a record of another
+    /// build its public-table digests), and a record that fails is counted by
+    /// source and reason, listed in `rejected-games.json` and `value-only.json`
+    /// and named in a summary line, never skipped quietly. Needs
+    /// `--include-passive-obs` and `--encoder-version 11`.
+    #[arg(
+        long,
+        conflicts_with_all = ["shadow_bc", "llm_bc", "game_weights", "search_targets", "bundle_distill", "search_advantage"]
+    )]
+    value_only: bool,
+    /// With `--value-only`: games seating a deck of these manifest splits pass
+    /// the train-manifest guard (which refuses them otherwise), e.g. `test`
+    /// for measurement records. Each ready marker then says every seat's split
+    /// (`seated_splits`), so that the critic holds those decks out.
+    #[arg(long, requires = "value_only", value_delimiter = ',')]
+    admit_deck_splits: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -213,6 +235,13 @@ struct GameRef {
     /// Each seat's deck: the manifest deck the guard read it as, else the key its
     /// row or run gives it, else `None`; empty until the guard has run.
     seated_decks: Vec<Option<String>>,
+    /// Each seat's manifest split (`--value-only` only; empty otherwise).
+    seated_splits: Vec<Option<String>>,
+    /// The run directory the game came from: the source of its account.
+    source: String,
+    /// What the game's source implies for a seat that declared no mind
+    /// (`baylee_train::pilot`).
+    pilot_fallback: baylee_train::pilot::Fallback,
 }
 
 fn read_member(path: &Path, offset: u64, len: u64) -> anyhow::Result<Vec<u8>> {
@@ -260,6 +289,7 @@ mod shadow;
 mod sidecar;
 mod train_decks;
 mod unreplayable;
+mod value_only;
 use output::{GameWriter, publish_ready};
 
 #[allow(
@@ -302,9 +332,17 @@ fn main() -> anyhow::Result<()> {
     if args.search_afterstates && args.encoder_version != 10 {
         bail!("--search-afterstates encodes as encoder 10 (--encoder-version 10)");
     }
+    if args.value_only && !args.include_passive_obs {
+        bail!("--value-only requires --include-passive-obs for complete recurrent history");
+    }
+    if args.value_only && args.encoder_version != 11 {
+        bail!("--value-only writes Encoder 11 data (--encoder-version 11)");
+    }
     if args.out.exists() {
         bail!("{} already exists", args.out.display());
     }
+    // Every game of a critic's conversion is counted: kept, or rejected by reason.
+    let value_tally = Arc::new(Mutex::new(value_only::Tally::default()));
     let game_weights = args
         .game_weights
         .as_deref()
@@ -388,8 +426,19 @@ fn main() -> anyhow::Result<()> {
                 .admit(run_dir, &run_json, seated.len())
                 .with_context(|| run_dir.display().to_string())?;
         }
-        let on_policy = on_policy::RunBinding::load(run_dir, &run_json)?;
+        // A critic reads a collection as the records it holds: no role binding,
+        // no sealed collection, no refusal of the whole run for one game.
+        let on_policy = if args.value_only {
+            None
+        } else {
+            on_policy::RunBinding::load(run_dir, &run_json)?
+        };
         let run_exploration = exploration::run_contract(&run_json)?;
+        anyhow::ensure!(
+            !(args.value_only && run_exploration.is_some()),
+            "{}: --value-only does not read exploration runs (rule proposals are actions taken)",
+            run_dir.display()
+        );
         if let Some(contract) = &run_exploration {
             exploration::refuse_supervised(&exploration::Modes {
                 on_policy: on_policy.is_some(),
@@ -430,7 +479,11 @@ fn main() -> anyhow::Result<()> {
                 "on-policy collection requires complete unsplit passive histories and no BC relabelling"
             );
         }
-        if !args.llm_bc && !args.live_bc && run_json.get("model_identity").is_some() {
+        if !args.llm_bc
+            && !args.live_bc
+            && !args.value_only
+            && run_json.get("model_identity").is_some()
+        {
             anyhow::ensure!(
                 run_json["model_identity"]["encoder_version"].as_u64()
                     == Some(u64::from(args.encoder_version)),
@@ -476,6 +529,12 @@ fn main() -> anyhow::Result<()> {
             let policy_game = on_policy.as_ref().map(|run| run.game(&v)).transpose()?;
             let kind = v["outcome"]["kind"].as_str().unwrap_or("");
             if !matches!(kind, "won" | "team_won" | "draw") {
+                if args.value_only {
+                    value_tally
+                        .lock()
+                        .expect("value-only tally lock")
+                        .rejected(&run_dir.display().to_string(), &format!("outcome {kind}"));
+                }
                 continue;
             }
             let seat_weights = match &game_weights {
@@ -574,7 +633,10 @@ fn main() -> anyhow::Result<()> {
                 seat_weights,
                 explored: game_epsilon.is_some(),
                 on_policy: policy_game,
-                producer_encoder: if matches!(args.encoder_version, 8..=11) && sidecar.is_some() {
+                producer_encoder: if matches!(args.encoder_version, 8..=11)
+                    && sidecar.is_some()
+                    && !args.value_only
+                {
                     Some(ProducerEncoder::from_run(&run_json).map_err(anyhow::Error::msg)?)
                 } else {
                     None
@@ -582,6 +644,13 @@ fn main() -> anyhow::Result<()> {
                 team_hands: TeamHands::from_run(&run_json),
                 deck_keys: train_decks::row_keys(&v),
                 seated_decks: Vec::new(),
+                seated_splits: Vec::new(),
+                source: run_dir.display().to_string(),
+                pilot_fallback: if args.live_bc {
+                    baylee_train::pilot::Fallback::Live
+                } else {
+                    baylee_train::pilot::Fallback::eval(&run_json, &v)
+                },
                 game_id,
                 shard_path: if args.shadow_bc || args.llm_bc {
                     run_dir.join("records").join(shard_name).canonicalize()?
@@ -657,6 +726,11 @@ fn main() -> anyhow::Result<()> {
         );
     }
     if games.is_empty() {
+        if args.value_only {
+            for line in value_tally.lock().expect("value-only tally lock").lines() {
+                eprintln!("{line}");
+            }
+        }
         bail!("no finished games found across {:?}", args.runs);
     }
     if args.schedule_seed != 0 {
@@ -692,9 +766,13 @@ fn main() -> anyhow::Result<()> {
         &args.train_manifest,
         &baylee_train::working::repo_root(),
     )?;
-    let seated = train_decks::check(&train_guard, &games)?;
-    for (game, decks) in games.iter_mut().zip(seated) {
+    let (seated, splits) =
+        train_decks::check_admitting(&train_guard, &games, &args.admit_deck_splits)?;
+    for ((game, decks), splits) in games.iter_mut().zip(seated).zip(splits) {
         game.seated_decks = decks;
+        if args.value_only {
+            game.seated_splits = splits;
+        }
     }
     let is_on_policy = games.iter().any(|game| game.on_policy.is_some());
     anyhow::ensure!(
@@ -938,6 +1016,8 @@ fn main() -> anyhow::Result<()> {
         #[cfg(feature = "onnx")]
         let after_labels = after_labels.clone();
         let live_bc = args.live_bc;
+        let value_only = args.value_only;
+        let value_tally = value_tally.clone();
         let live_model = args.live_bc_model.clone();
         let encoder_version = args.encoder_version;
         let search_weighting = search_targets
@@ -954,6 +1034,23 @@ fn main() -> anyhow::Result<()> {
                 // memory deadline must still identify the in-flight game.
                 journal_worker(&journal, gref, "replaying")?;
                 let bytes = read_member(&gref.shard_path, gref.offset, gref.len)?;
+                // Who played each seat, from the record's declared minds: for its ready marker.
+                let pilots = match baylee_train::pilot::seated_pilots(&bytes, &gref.pilot_fallback) {
+                    Ok(pilots) => pilots,
+                    Err(e) => {
+                        let reason = format!("pilot classes: {e}");
+                        eprintln!("[convert4] quarantining game {}: {reason}", gref.game_id);
+                        if value_only {
+                            value_tally.lock().expect("value-only tally lock").rejected(&gref.source, &reason);
+                        }
+                        rejected.lock().expect("rejection lock").push(json!({
+                            "game_id": gref.game_id, "shard": gref.shard_path, "source": gref.source,
+                            "offset": gref.offset, "len": gref.len, "reason": reason,
+                        }));
+                        journal_worker(&journal, gref, "rejected")?;
+                        continue;
+                    }
+                };
                 if let Some(binding)=&gref.on_policy {binding.verify(&bytes)?;}
                 let mut writer = GameWriter::new(&root, gref.validation, gref.game_id, rule_roots.clone())?.with_proposers(proposers.clone());
                 let mut frame_labels = gref.shadow.as_ref()
@@ -1008,11 +1105,11 @@ fn main() -> anyhow::Result<()> {
                             Some(gref.sidecar.as_deref().expect("checked behavior sidecar")),Some(&mut labels),None,false,encoder_version,None,gref.team_hands,emit))
                 } else if live_bc {
                     baylee_train::convert4::stream_game4_asking(&bytes,gref.game_id,include_passive,None,None,None,true,encoder_version,None,gref.team_hands,
-                        baylee_train::convert4::Asks4 { live_model: live_model.as_deref(), ..Default::default() },emit)
+                        baylee_train::convert4::Asks4 { live_model: live_model.as_deref(), value_only, ..Default::default() },emit)
                 } else {
                     let asks = baylee_train::convert4::Asks4 { roots: search_roots.as_ref(), certified: gref.on_policy.is_some(),
                         contract: gref.on_policy.as_ref().map_or_else(ProbabilityContract::default, on_policy::GameBinding::contract),
-                        probability_coverage: probability_coverage.as_deref().zip(gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat)), live_model: None };
+                        probability_coverage: probability_coverage.as_deref().zip(gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat)), live_model: None, value_only, probe: None };
                     baylee_train::convert4::stream_game4_asking(&bytes,gref.game_id,include_passive,gref.sidecar.as_deref(),None,None,false,encoder_version,gref.producer_encoder.as_ref(),gref.team_hands,asks,emit)
                 };
                 let extracted = match result {
@@ -1026,8 +1123,11 @@ fn main() -> anyhow::Result<()> {
                     }
                     Err(e) => {
                         eprintln!("[convert4] quarantining game {}: {e}", gref.game_id);
+                        if value_only {
+                            value_tally.lock().expect("value-only tally lock").rejected(&gref.source, &e);
+                        }
                         rejected.lock().expect("rejection lock").push(json!({
-                            "game_id": gref.game_id, "shard": gref.shard_path,
+                            "game_id": gref.game_id, "shard": gref.shard_path, "source": gref.source,
                             "offset": gref.offset, "len": gref.len, "reason": e,
                         }));
                         journal_worker(&journal, gref, "rejected")?;
@@ -1045,8 +1145,11 @@ fn main() -> anyhow::Result<()> {
                     }
                 }
                 if extracted.unencoded_decisions > 0 {
+                    if value_only {
+                        value_tally.lock().expect("value-only tally lock").rejected(&gref.source, "unencoded decisions");
+                    }
                     rejected.lock().expect("rejection lock").push(json!({
-                        "game_id": gref.game_id, "reason": "unencoded decisions", "count": extracted.unencoded_decisions,
+                        "game_id": gref.game_id, "source": gref.source, "reason": "unencoded decisions", "count": extracted.unencoded_decisions,
                     }));
                     journal_worker(&journal, gref, "rejected")?;
                     continue;
@@ -1069,7 +1172,11 @@ fn main() -> anyhow::Result<()> {
                     total.0 += game_live_weight.0;
                     total.1 += game_live_weight.1;
                 }
-                publish_ready(&root, gref, &name, published_steps, &structure_sha256)?;
+                let result = output::GameResult {
+                    seat_outcomes: extracted.seat_outcomes.clone(),
+                    deal: baylee_train::pilot::deal(&bytes).ok(),
+                };
+                publish_ready(&root, gref, &name, published_steps, &structure_sha256, &pilots, &result)?;
                 #[cfg(feature = "onnx")]
                 if let Some(game) = search_game {
                     let (rows, counts, shard, after) = game.finish()?;
@@ -1087,6 +1194,9 @@ fn main() -> anyhow::Result<()> {
                 let rows = if gref.validation { &val_rows } else { &train_rows };
                 rows.lock().expect("row lock").push((gref.game_id, name, published_steps));
                 *replay_checks.lock().expect("replay check lock").entry(extracted.replay_check.name()).or_default() += 1;
+                if value_only {
+                    value_tally.lock().expect("value-only tally lock").kept(&gref.source, extracted.replay_check.name());
+                }
                 journal_worker(&journal, gref, "complete")?;
                 let complete = converted.fetch_add(1, Ordering::Relaxed) + 1;
                 if complete.is_multiple_of(16) || complete == games_arc.len() {
@@ -1129,7 +1239,11 @@ fn main() -> anyhow::Result<()> {
         args.out.join("rejected-games.json"),
         serde_json::to_vec_pretty(&listed)?,
     )?;
-    boundary::refuse_records_before_it(&rejected)?;
+    // A critic's conversion counts the records from before a boundary like any
+    // other rejection (by name, in its account) instead of stopping at them.
+    if !args.value_only {
+        boundary::refuse_records_before_it(&rejected)?;
+    }
 
     if is_on_policy {
         anyhow::ensure!(
@@ -1158,6 +1272,23 @@ fn main() -> anyhow::Result<()> {
             );
         }
         meta["shadow_bc_label_sha256"] = Value::Object(hashes);
+    }
+    if args.value_only {
+        let account = value_tally.lock().expect("value-only tally lock").report();
+        fs::write(
+            args.out.join("value-only.json"),
+            serde_json::to_vec_pretty(&account)?,
+        )?;
+        meta["value_only"] = json!({"version": 1, "policy_weight": 0.0,
+            "behavior_probabilities": false, "played_answer": "target.single_idx",
+            "outcome": "per seat, as convert4 produces it",
+            "producer_encoder_check": "bypassed",
+            "replay_hash_check": "exact, else public-table digests (seen_across_builds)",
+            "admitted_deck_splits": args.admit_deck_splits,
+            "account": account, "account_file": "value-only.json"});
+        meta["ppo_eligible"] = json!(false);
+        meta["policy_provenance_version"] = Value::Null;
+        meta["action_probability_contract"] = Value::Null;
     }
     meta["train_steps"] = json!(train_steps);
     meta["val_steps"] = json!(val_steps);
@@ -1287,6 +1418,11 @@ fn main() -> anyhow::Result<()> {
         unencoded_total.load(Ordering::Relaxed),
         started.elapsed().as_secs_f64()
     );
+    if args.value_only {
+        for line in value_tally.lock().expect("value-only tally lock").lines() {
+            eprintln!("{line}");
+        }
+    }
     if args.llm_bc {
         eprintln!(
             "[convert4] LLM games refused by the corpus rule (house over {} % of a seat): {}",
@@ -1415,12 +1551,54 @@ mod encoder_cli_tests {
         assert_eq!(payment.encoder_version, 8);
         let announcement = with(&["--encoder-version", "9"]).unwrap();
         assert_eq!(announcement.encoder_version, 9);
-        assert!(with(&["--encoder-version", "11"]).is_err());
+        assert_eq!(with(&["--encoder-version", "11"]).unwrap().encoder_version, 11);
+        assert!(with(&["--encoder-version", "12"]).is_err());
     }
 
     /// No training conversion runs without the manifest that guards its decks.
     #[test]
     fn a_conversion_names_its_train_manifest() {
         assert!(Args::try_parse_from(["convert4", "--out", "dataset"]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod value_only_cli_tests {
+    use super::*;
+
+    const BASE: [&str; 5] = ["convert4", "--out", "dataset", "--train-manifest", "m.json"];
+
+    fn parse(extra: &[&'static str]) -> Result<Args, clap::Error> {
+        Args::try_parse_from(BASE.iter().chain(extra))
+    }
+
+    /// `--value-only` is its own mode, and the deck splits it admits are no
+    /// flag of any other.
+    #[test]
+    fn value_only_is_a_mode_of_its_own() {
+        let args = parse(&[
+            "--value-only",
+            "--include-passive-obs",
+            "--encoder-version",
+            "11",
+            "--admit-deck-splits",
+            "test,val",
+        ])
+        .unwrap();
+        assert!(args.value_only && args.include_passive_obs);
+        assert_eq!(args.admit_deck_splits, ["test", "val"]);
+        // Live records are read value-only with --live-bc.
+        assert!(parse(&["--value-only", "--live-bc"]).is_ok());
+        for other in [
+            "--shadow-bc",
+            "--llm-bc",
+            "--search-targets",
+            "--bundle-distill",
+            "--search-advantage",
+        ] {
+            assert!(parse(&["--value-only", other]).is_err(), "{other}");
+        }
+        assert!(parse(&["--admit-deck-splits", "test"]).is_err());
+        assert!(!parse(&[]).unwrap().value_only);
     }
 }

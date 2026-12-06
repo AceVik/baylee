@@ -107,6 +107,13 @@ struct Args {
     /// Stage the run directories (hard links, no copies) under this root.
     #[arg(long)]
     stage_root: Option<PathBuf>,
+    /// Stage every complete game, whichever minds seated it, not only the
+    /// model's: the games of a critic's data (`convert4 --value-only --live-bc`).
+    #[arg(long, requires = "stage_root")]
+    stage_all: bool,
+    /// With `--stage-all`: only this many games, evenly spread over the export's order.
+    #[arg(long, requires = "stage_all")]
+    stage_sample: Option<usize>,
     /// Write the per-game table (file stem, format, build, per-seat class) here.
     #[arg(long)]
     games_out: Option<PathBuf>,
@@ -138,12 +145,9 @@ impl Class {
 
 /// Whether a declared mind is the target: a model id, or `model@effort` for one effort.
 fn is_target(mind: &Value, target: &str) -> bool {
-    match target.split_once('@') {
-        Some((model, effort)) => {
-            mind["model"].as_str() == Some(model) && mind["effort"].as_str() == Some(effort)
-        }
-        None => mind["model"].as_str() == Some(target),
-    }
+    // The one reading of the filter, shared with `convert4 --live-bc-model`.
+    let declared = |key| mind[key].as_str().unwrap_or_default();
+    mind["model"].is_string() && baylee_train::pilot::filter_matches(target, declared("model"), declared("effort"))
 }
 
 /// The class of a seat's declared mind (`declared_mind.mind`), or `Undeclared`.
@@ -546,17 +550,34 @@ fn stage_game(dir: &Path, export: &Path, stem: &str, game: &Game) -> Result<Valu
     )
 }
 
+/// `n` of the games, evenly spread over their order; all of them without `n`.
+fn sample<T>(games: Vec<T>, n: Option<usize>) -> Vec<T> {
+    let Some(n) = n.filter(|n| *n < games.len()) else {
+        return games;
+    };
+    let total = games.len();
+    let picks: std::collections::BTreeSet<usize> = (0..n).map(|i| i * total / n).collect();
+    games
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, game)| picks.contains(&index).then_some(game))
+        .collect()
+}
+
 /// Stages every complete game of the model's, except those seating a deck the
 /// manifest holds outside `train`, as one run directory per format.
 fn stage(args: &Args, root: &Path, files: &[PathBuf]) -> Result<Staged> {
     let guard = args.manifest.as_deref().map(DeckGuard::load).transpose()?;
     let mut staged = Staged::default();
     let mut rows: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    // The games complete and seating train decks only (the model's, or with
+    // `--stage-all` every one), then the sample of them.
+    let mut eligible = Vec::new();
     for path in files {
         let Ok((stem, game)) = read_file(path, &args.model) else {
             continue;
         };
-        if !game.has_target() {
+        if !args.stage_all && !game.has_target() {
             continue;
         }
         let format = stage_name(&game.format);
@@ -573,6 +594,9 @@ fn stage(args: &Args, root: &Path, files: &[PathBuf]) -> Result<Staged> {
                 .or_default() += 1;
             continue;
         }
+        eligible.push((stem, game, format));
+    }
+    for (stem, game, format) in sample(eligible, args.stage_sample) {
         let dir = root.join(&format);
         std::fs::create_dir_all(dir.join("records"))?;
         rows.entry(format.clone()).or_default().push(stage_game(
@@ -1173,6 +1197,15 @@ mod tests {
         .unwrap();
         assert!(drawn.drawn());
         assert!(read_game("", TARGET).is_err());
+    }
+
+    #[test]
+    fn a_sample_is_spread_evenly_over_the_games() {
+        let games: Vec<u32> = (0..100).collect();
+        assert_eq!(sample(games.clone(), None).len(), 100);
+        assert_eq!(sample(games.clone(), Some(500)).len(), 100);
+        assert_eq!(sample(games.clone(), Some(4)), [0, 25, 50, 75]);
+        assert_eq!(sample(games, Some(0)), Vec::<u32>::new());
     }
 
     #[test]
