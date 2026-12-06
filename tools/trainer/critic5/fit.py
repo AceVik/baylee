@@ -34,7 +34,8 @@ def frame_k(batch, t, device):
 @dataclass
 class Outputs:
     """One lane batch's readings: values `[B, U]`, seat win logits `[B, U, 8]` and, with an advantage
-    head, its logit per candidate at each step (`[B, c_len]`, the menu trimmed as the net trims it)."""
+    head, its logit per candidate at each step (`[B, c_len]`, the menu trimmed as the net trims it;
+    None at a step where no lane has a covered decision)."""
     values: torch.Tensor
     seat_logits: torch.Tensor
     advantage: list = field(default_factory=list)
@@ -50,15 +51,19 @@ def critic_outputs(net, batch, memory, device, adv_head=None):
     heads = (False,) * 4 if adv_head is None else (True, False, False, False)
     for t in range(batch['step_valid'].shape[1]):
         inputs = [batch[name][:, t].to(device) for name in M.INPUT_NAMES[:-2]]
-        readouts = {} if adv_head is not None else None
-        output = net.forward_with_seat_logits(*inputs, memory, frame_k(batch, t, device), policy_heads=heads,
-                                              readouts=readouts)
+        # The candidate path runs only at steps where some lane has a covered decision.
+        wanted = adv_head is not None and bool(H.covered(
+            batch['head'][:, t], batch['is_decision'][:, t] & batch['step_valid'][:, t], batch['cand_mask'][:, t],
+            batch['single_idx'][:, t]).any())
+        readouts = {} if wanted else None
+        output = net.forward_with_seat_logits(*inputs, memory, frame_k(batch, t, device),
+                                              policy_heads=heads if wanted else (False,) * 4, readouts=readouts)
         valid = batch['step_valid'][:, t].to(device)
         memory = torch.where(valid[:, None, None], output[0], memory)
         values.append(output[4].float())
         seats.append(output[5].float())
         if adv_head is not None:
-            advantage.append(adv_head(readouts['candidate_hidden'], readouts['g_ref']))
+            advantage.append(adv_head(readouts['candidate_hidden'], readouts['g_ref']) if wanted else None)
     return Outputs(torch.stack(values, 1), torch.stack(seats, 1), advantage), memory
 
 
@@ -207,6 +212,8 @@ def lane_losses(outputs, batch, info, heads, device, settings, mixture=None, ind
     if heads.adv is not None:
         house = info['own'] == heads.pilots.vocabulary.find(HOUSE)
         for t, advantage in enumerate(outputs.advantage):
+            if advantage is None:
+                continue
             c_len = advantage.shape[1]
             menu = batch['cand_mask'][:, t, :c_len].to(device)
             single = batch['single_idx'][:, t].to(device)
@@ -328,6 +335,8 @@ def move_columns(outputs, batch, info, heads, device):
     columns['opponent'] = info['opponent'][:, None].expand(shape).float()
     columns['seats'] = (seat_feat[..., M.SEAT_FEAT_PRESENT] > .5).sum(-1).float()
     for t, advantage in enumerate(outputs.advantage):
+        if advantage is None:
+            continue
         c_len = advantage.shape[1]
         menu = menu_all[:, t, :c_len]
         single = batch['single_idx'][:, t].to(device)
