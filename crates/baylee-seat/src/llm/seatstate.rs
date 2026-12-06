@@ -822,11 +822,14 @@ impl Seat {
         let same = (view.turn, view.phase, view.step) == plan.at
             && decision::resource_player(view) == plan.player;
         match &request.pending {
-            Pending::ChooseColor { options, .. } if same => {
-                if let Some(color) = plan.color.take().filter(|c| options.contains(c)) {
+            Pending::ChooseColor { options, .. } if same => match plan.color.take() {
+                Some(color) if options.contains(&color) => {
                     plan.color = plan.second.take();
                     return Some(PlayerAction::ChooseColor(color));
                 }
+                // A colour the plan answered and the table does not offer:
+                // the plan drifted, and the taps end (`manaplan`'s first rule).
+                Some(_) => {}
                 // A colour the plan has no answer for: a trigger the tap set
                 // off asks it (Kinnan, Bonder Prodigy's "one mana of any type
                 // that permanent produced" after Bloom Tender's two colours,
@@ -837,10 +840,12 @@ impl Seat {
                 // (`baylee_ai::policy::mana_effects::apply_triggered_mana_bonus`),
                 // and the engine lists the colours in the same order, so its
                 // first is the plan's answer.
-                if let Some(&color) = options.first() {
-                    return Some(PlayerAction::ChooseColor(color));
+                None => {
+                    if let Some(&color) = options.first() {
+                        return Some(PlayerAction::ChooseColor(color));
+                    }
                 }
-            }
+            },
             // What the tap in flight costs beyond the tap (CR 605.3a,
             // 601.2h): Lazotep Quarry's sacrifice. One answer is given; a
             // choice is the mind's, and the taps go on after it.
