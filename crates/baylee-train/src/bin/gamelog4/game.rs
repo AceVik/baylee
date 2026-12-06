@@ -262,8 +262,8 @@ fn row(run: &Path, game: u64) -> anyhow::Result<Value> {
     bail!("{} has no game {game}", path.display())
 }
 
-/// The record's lines: one gzip member of a shard.
-fn record(run: &Path, row: &Value) -> anyhow::Result<Vec<Line>> {
+/// The record's bytes: one gzip member of a shard, as `games.jsonl` row names it.
+pub(super) fn record_bytes(run: &Path, row: &Value) -> anyhow::Result<Vec<u8>> {
     let shard = run
         .join("records")
         .join(row["shard"].as_str().context("the game names no shard")?);
@@ -273,7 +273,12 @@ fn record(run: &Path, row: &Value) -> anyhow::Result<Vec<Line>> {
     file.seek(SeekFrom::Start(offset))?;
     let mut bytes = Vec::new();
     GzDecoder::new(file.take(len)).read_to_end(&mut bytes)?;
-    bytes
+    Ok(bytes)
+}
+
+/// The record's lines: one gzip member of a shard.
+fn record(run: &Path, row: &Value) -> anyhow::Result<Vec<Line>> {
+    record_bytes(run, row)?
         .split(|byte| *byte == b'\n')
         .filter(|line| !line.is_empty())
         .map(|line| serde_json::from_slice(line).map_err(Into::into))

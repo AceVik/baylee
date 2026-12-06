@@ -39,12 +39,16 @@ fn run_of(shard: &Path) -> Option<&Path> {
 /// A record whose header cannot be read.
 #[cfg(test)]
 fn refusals(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<Vec<String>> {
-    Ok(readings(guard, games)?.1)
+    Ok(readings(guard, games, &[])?.1)
 }
 
 /// What [`readings`] gives: each game's seated decks, and why each game may
 /// not be trained on.
-type Readings = (Vec<Vec<Option<String>>>, Vec<String>);
+type Readings = (
+    Vec<Vec<Option<String>>>,
+    Vec<String>,
+    Vec<Vec<Option<String>>>,
+);
 
 /// Each game's seated decks (one entry per seat of the record's header), and
 /// why each game may not be trained on, if any may not. A seat's deck is the
@@ -53,9 +57,14 @@ type Readings = (Vec<Vec<Option<String>>>, Vec<String>);
 ///
 /// # Errors
 /// A record whose header cannot be read.
-pub(super) fn readings(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<Readings> {
+pub(super) fn readings(
+    guard: &TrainOnly,
+    games: &[GameRef],
+    admitted: &[String],
+) -> anyhow::Result<Readings> {
     let mut named: BTreeMap<PathBuf, BTreeMap<Cards, String>> = BTreeMap::new();
     let mut seated = Vec::with_capacity(games.len());
+    let mut splits = Vec::with_capacity(games.len());
     let mut refused = Vec::new();
     for game in games {
         let seats = record_seats(&game.shard_path, game.offset, game.len)?;
@@ -80,7 +89,7 @@ pub(super) fn readings(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<R
             })
             .collect();
         let found = guard.identify(&seats);
-        if let Some(why) = guard.refusal_of(&found) {
+        if let Some(why) = guard.refusal_except(&found, admitted) {
             refused.push(format!(
                 "{} at {} (game {}): {why}",
                 game.shard_path.display(),
@@ -88,6 +97,7 @@ pub(super) fn readings(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<R
                 game.game_id
             ));
         }
+        splits.push(found.iter().map(|found| guard.split_of(found)).collect());
         seated.push(
             found
                 .into_iter()
@@ -96,8 +106,12 @@ pub(super) fn readings(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<R
                 .collect(),
         );
     }
-    Ok((seated, refused))
+    Ok((seated, refused, splits))
 }
+
+/// Each seat's manifest split, as [`check_admitting`] gives it: `None` for a deck the
+/// manifest does not hold.
+type Splits = Vec<Vec<Option<String>>>;
 
 /// Refuses the conversion when any game seated a deck outside `train`; else
 /// each game's seated decks by seat, as [`readings`] gives them, for its
@@ -105,11 +119,26 @@ pub(super) fn readings(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<R
 ///
 /// # Errors
 /// As [`refusals`], and the refused games, the first twenty named.
+#[cfg(test)]
 pub(super) fn check(
     guard: &TrainOnly,
     games: &[GameRef],
 ) -> anyhow::Result<Vec<Vec<Option<String>>>> {
-    let (seated, refused) = readings(guard, games)?;
+    Ok(check_admitting(guard, games, &[])?.0)
+}
+
+/// [`check`], except that games seating decks of the `admitted` splits pass
+/// (`convert4 --value-only --admit-deck-splits`), and each seat's split is
+/// given beside its deck, so that the critic can hold those decks out.
+///
+/// # Errors
+/// As [`check`].
+pub(super) fn check_admitting(
+    guard: &TrainOnly,
+    games: &[GameRef],
+    admitted: &[String],
+) -> anyhow::Result<(Vec<Vec<Option<String>>>, Splits)> {
+    let (seated, refused, splits) = readings(guard, games, admitted)?;
     anyhow::ensure!(
         refused.is_empty(),
         "{} of {} games seated a deck outside the train split; take their runs out:\n{}",
@@ -122,7 +151,7 @@ pub(super) fn check(
             .collect::<Vec<_>>()
             .join("\n")
     );
-    Ok(seated)
+    Ok((seated, splits))
 }
 
 #[cfg(test)]
@@ -168,6 +197,9 @@ mod tests {
             search_roots: None,
             deck_keys: keys,
             seated_decks: Vec::new(),
+            seated_splits: Vec::new(),
+            source: String::new(),
+            pilot_fallback: baylee_train::pilot::Fallback::Live,
         }
     }
 
@@ -250,7 +282,33 @@ mod tests {
         // Every seat's deck: the manifest's by the run's key, the row's key or the
         // cards; a deck the manifest lacks by the row's key, else none.
         let named = |ids: [Option<&str>; 2]| ids.map(|id| id.map(str::to_owned)).to_vec();
-        let (seated, _) = readings(&guard, &games).unwrap();
+        let (seated, _, splits) = readings(&guard, &games, &[]).unwrap();
+        let name = |names: [&str; 2]| {
+            names
+                .map(|name| (name != "-").then(|| name.to_owned()))
+                .to_vec()
+        };
+        assert_eq!(
+            splits,
+            [
+                name(["train", "train"]),
+                name(["train", "holdout2"]),
+                name(["test", "train"]),
+                name(["-", "-"]),
+            ]
+        );
+        // A critic's conversion may admit splits by name; the rest stay refused.
+        let admitted =
+            |names: &[&str]| -> Vec<String> { names.iter().map(|n| (*n).to_owned()).collect() };
+        assert!(
+            readings(&guard, &games, &admitted(&["holdout2", "test"]))
+                .unwrap()
+                .1
+                .is_empty()
+        );
+        let only_test = readings(&guard, &games, &admitted(&["test"])).unwrap().1;
+        assert_eq!(only_test.len(), 1, "{only_test:?}");
+        assert!(only_test[0].contains("holdout2"));
         assert_eq!(
             seated,
             [

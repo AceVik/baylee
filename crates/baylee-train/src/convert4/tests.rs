@@ -1081,3 +1081,256 @@ fn an_encoder10_producer_binds_at_encoder7_widths() {
     run["model_identity"]["architecture"] = serde_json::json!("baylee_ai_v5_relational_v1");
     assert!(ProducerEncoder::from_run(&run).is_err());
 }
+
+/// A house self-play record whose seat inputs are the net's (`by: seat`), the
+/// way an eval4 record's learner seat is, and a sidecar for them as a
+/// producer of another encoder wrote it: a sampled answer with its
+/// probability, mask and visit order.
+fn net_game() -> (Vec<u8>, Vec<RolloutStepSidecar4>) {
+    let a = HouseDeck::named("allytifact").unwrap();
+    let b = HouseDeck::named("victory").unwrap();
+    let preset = table(31, &a, &b, [AIProfile::SHARP, AIProfile::EXPERT]);
+    let played = play_with_options(
+        &preset,
+        "t-convert4-value-only",
+        Caps {
+            answers: 10_000,
+            wall: Duration::from_secs(60),
+        },
+        true,
+    );
+    assert!(played.outcome.finished(), "{:?}", played.outcome);
+    let mut record = Vec::new();
+    let mut inputs = 0;
+    for line in played
+        .record
+        .split(|&b| b == b'\n')
+        .filter(|l| !l.is_empty())
+    {
+        let mut value: serde_json::Value = serde_json::from_slice(line).unwrap();
+        if value["kind"] == "input" {
+            value["by"] = "seat".into();
+            let action: PlayerAction = serde_json::from_value(value["action"].clone()).unwrap();
+            inputs += usize::from(!action.is_automation_setting());
+        }
+        record.extend(serde_json::to_vec(&value).unwrap());
+        record.push(b'\n');
+    }
+    let sidecar = (0..inputs)
+        .map(|_| RolloutStepSidecar4 {
+            provenance: StepProvenance4 {
+                source: SourceKind4::Net,
+                temperature: 0.7,
+                thinking_steps: 2,
+                behavior_logprob: -0.5,
+                has_logprob: true,
+            },
+            free_mask: vec![1],
+            // A sentinel no encoder could produce: it must not reach a frame.
+            pick_sequence: vec![9999],
+            ..RolloutStepSidecar4::default()
+        })
+        .collect();
+    (record, sidecar)
+}
+
+fn value_only_frames(
+    record: &[u8],
+    sidecar: Option<&[RolloutStepSidecar4]>,
+) -> Result<(Vec<Step4>, StreamedGame4), String> {
+    let mut frames = Vec::new();
+    let streamed = stream_game4_asking(
+        record,
+        17,
+        true,
+        sidecar,
+        None,
+        None,
+        false,
+        11,
+        None,
+        TeamHands::Private,
+        Asks4 {
+            value_only: true,
+            ..Asks4::default()
+        },
+        |step| {
+            frames.push(step);
+            Ok(())
+        },
+    )?;
+    Ok((frames, streamed))
+}
+
+#[test]
+fn value_only_reads_another_producers_record_and_carries_no_policy() {
+    let (record, sidecar) = net_game();
+    // Today a neural record of another encoder is refused: no verified producer.
+    let refused = stream_game4_asking(
+        &record,
+        17,
+        true,
+        Some(&sidecar),
+        None,
+        None,
+        false,
+        11,
+        None,
+        TeamHands::Private,
+        Asks4::default(),
+        |_| Ok(()),
+    )
+    .unwrap_err();
+    assert!(
+        refused.contains("verified producer encoder 11"),
+        "{refused}"
+    );
+
+    let (frames, streamed) = value_only_frames(&record, Some(&sidecar)).unwrap();
+    assert_eq!(streamed.replay_check, ReplayCheck::Exact);
+    // Each seat's win share: the outcome its frames carry.
+    assert_eq!(streamed.seat_outcomes.len(), 2);
+    assert!(
+        streamed
+            .seat_outcomes
+            .iter()
+            .all(|o| (0.0..=1.0).contains(o))
+    );
+    for frame in &frames {
+        assert_eq!(
+            frame.outcome,
+            streamed.seat_outcomes[usize::from(frame.seat)]
+        );
+    }
+    let decisions: Vec<&Step4> = frames.iter().filter(|f| f.is_decision).collect();
+    assert!(decisions.len() > 20, "{}", decisions.len());
+    for step in &decisions {
+        // No policy weight, no behaviour probability, no sampler mask.
+        assert_eq!(step.loss_weight, 0.0);
+        assert!(!step.provenance.has_logprob);
+        assert_eq!(step.provenance.behavior_logprob, 0.0);
+        assert!(!step.target.pick_sequence.contains(&9999) && step.behavior_mixture.is_none());
+        assert_eq!(step.provenance.source, SourceKind4::Net);
+    }
+
+    // What stays: the game's outcome per seat and the played answer. The same
+    // record read with no sidecar at all gives the same frames' answers and outcomes.
+    let (plain, _) = value_only_frames(&record, None).unwrap();
+    let key = |step: &Step4| (step.seat, step.step_cursor);
+    let answers = |frames: &[Step4]| {
+        frames
+            .iter()
+            .filter(|f| f.is_decision && f.head == HeadKind4::SingleChoice as u8)
+            .map(|f| (key(f), f.target.single_idx, f.cand_feat.len()))
+            .collect::<Vec<_>>()
+    };
+    let mut kept = answers(&frames);
+    let mut expected = answers(&plain);
+    kept.sort_unstable();
+    expected.sort_unstable();
+    assert!(!kept.is_empty());
+    assert_eq!(kept, expected);
+    let outcomes = |frames: &[Step4]| {
+        let mut all: Vec<_> = frames
+            .iter()
+            .map(|f| (key(f), f.outcome.to_bits()))
+            .collect();
+        all.sort_unstable();
+        all
+    };
+    assert_eq!(outcomes(&frames), outcomes(&plain));
+    assert!(frames.iter().any(|f| f.outcome != 0.0));
+}
+
+/// The record's hashes are still held to: a record of another build converts
+/// only by its public-table digests, and a table that differs is refused.
+#[test]
+fn value_only_keeps_checking_hashes() {
+    let (record, sidecar) = net_game();
+    let moved = as_another_build(&record, None);
+    let (frames, streamed) = value_only_frames(&moved, Some(&sidecar)).unwrap();
+    assert_eq!(streamed.replay_check, ReplayCheck::SeenAcrossBuilds);
+    assert!(frames.iter().any(|f| f.is_decision));
+    let tampered = as_another_build(&record, Some(12));
+    let error = value_only_frames(&tampered, Some(&sidecar)).unwrap_err();
+    assert!(error.contains("after input 12"), "{error}");
+    // The ordinary conversion of a record from another build stays strict.
+    let strict = stream_game4_asking(
+        &moved,
+        17,
+        true,
+        None,
+        None,
+        None,
+        false,
+        11,
+        None,
+        TeamHands::Private,
+        Asks4::default(),
+        |_| Ok(()),
+    )
+    .unwrap_err();
+    assert!(strict.contains("Diverged"), "{strict}");
+    // A record cut before its end has no verified terminal state.
+    let cut: Vec<u8> = record
+        .split(|&b| b == b'\n')
+        .filter(|l| !l.is_empty())
+        .take(40)
+        .flat_map(|l| l.iter().copied().chain([b'\n']))
+        .collect();
+    assert!(value_only_frames(&cut, None).is_err());
+}
+
+/// What `probe_decisions4` shows is what a `--value-only` conversion emits,
+/// frame for frame: the sanity positions' indices are the dataset's own.
+#[test]
+fn the_decision_probe_shows_the_frames_a_value_only_conversion_emits() {
+    let (record, sidecar) = net_game();
+    let (frames, _) = value_only_frames(&record, Some(&sidecar)).unwrap();
+    let mut emitted: Vec<(u8, u32, u16, usize)> = frames
+        .iter()
+        .filter(|f| f.is_decision)
+        .map(|f| {
+            (
+                f.seat,
+                f.step_cursor,
+                f.target.single_idx,
+                f.cand_feat.len(),
+            )
+        })
+        .collect();
+    let seen = std::cell::RefCell::new(Vec::new());
+    let check = probe_decisions4(
+        &record,
+        17,
+        Some(&sidecar),
+        TeamHands::Private,
+        &|probe: &DecisionProbe<'_>| {
+            seen.borrow_mut().push((
+                probe.seat,
+                probe.step_cursor,
+                probe.target.single_idx,
+                probe.cands.candidates.len(),
+            ));
+        },
+    )
+    .unwrap();
+    assert_eq!(check, ReplayCheck::Exact);
+    let mut probed = seen.into_inner();
+    emitted.sort_unstable();
+    probed.sort_unstable();
+    assert!(!probed.is_empty());
+    assert_eq!(probed, emitted);
+    // A record that fails its hashes is named, not read.
+    let tampered = as_another_build(&record, Some(12));
+    assert!(
+        probe_decisions4(
+            &tampered,
+            17,
+            None,
+            TeamHands::Private,
+            &|_: &DecisionProbe<'_>| {}
+        )
+        .is_err()
+    );
+}
