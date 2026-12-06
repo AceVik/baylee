@@ -2039,6 +2039,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::PayEnergy { .. }
         | AwaitingOp::MaySearchBasicLand { .. }
         | AwaitingOp::ConfirmLibrarySearch { .. }
+        | AwaitingOp::ConfirmOptionalSearch { .. }
         | AwaitingOp::MayDo { .. }
         | AwaitingOp::RepeatCoinLifeStake(_)
         | AwaitingOp::ChooseCoinRepeatPlayer(_)

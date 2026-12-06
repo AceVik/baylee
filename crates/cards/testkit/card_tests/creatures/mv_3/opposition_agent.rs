@@ -112,3 +112,57 @@ fn opposition_agent_takes_over_the_search_and_exiles_what_the_opponent_finds() {
          play it from"
     );
 }
+
+/// Spellseeker's "you may search" under the opponent's Agent: whether to
+/// search at all is the searching player's, decided before the Agent controls
+/// anything (CR 724.2). The Agent's controller was handed the whole search
+/// and Spellseeker's controller never got to decline (report 01a234ee). A
+/// no leaves the library alone; a yes hands the search to the Agent.
+#[test]
+fn a_may_search_under_opposition_agent_is_the_searchers_to_decline() {
+    let p0 = PlayerId::new(0);
+    let p1 = PlayerId::new(1);
+    for search in [false, true] {
+        let mut engine = Duel::new(SEED, forest())
+            .battlefield(0, &[opposition_agent()])
+            .battlefield(1, &[island(), island(), island()])
+            .hand(1, &[spellseeker()])
+            .start();
+        keep_mulligans(&mut engine);
+        reach_their_main_phase(&mut engine, p1);
+        let library = engine.state().zones.list(ZoneLocation::Library(p1)).len();
+        cast_from_hand(&mut engine, p1, spellseeker());
+        pass_until(&mut engine, |e| {
+            matches!(
+                e.pending(),
+                Pending::YesNo { .. } | Pending::ChooseCards { .. }
+            )
+        });
+        let Pending::YesNo { player, prompt, .. } = engine.pending().clone() else {
+            panic!(
+                "the searcher is asked whether to search, not {:?}",
+                engine.pending()
+            );
+        };
+        assert_eq!(player, p1, "the searching player decides whether to search");
+        assert_eq!(prompt, YesNoPrompt::SearchLibrary);
+        engine
+            .apply(p1, PlayerAction::YesNo(search))
+            .expect("a yes or a no answers it");
+        if search {
+            pass_until(&mut engine, |e| {
+                matches!(e.pending(), Pending::ChooseCards { .. }) || stack_is_empty(e)
+            });
+            if let Pending::ChooseCards { player, .. } = engine.pending() {
+                assert_eq!(*player, p0, "the Agent's controller makes the search's choices");
+            }
+        } else {
+            pass_until(&mut engine, stack_is_empty);
+            assert_eq!(
+                engine.state().zones.list(ZoneLocation::Library(p1)).len(),
+                library,
+                "declined: nothing was found"
+            );
+        }
+    }
+}

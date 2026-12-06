@@ -597,21 +597,28 @@ pub(super) fn exec_choice(
             filter,
             finds,
             optional,
-        } => begin_search(
-            state,
-            res,
-            Search {
-                library: you,
-                searcher: you,
-                filter,
-                bound: None,
-                finds,
-                count: None,
-                distinct_names: false,
-                split: None,
-                optional,
-            },
-        ),
+        } => (if optional {
+            search::begin_optional_search_under_takeover(state, res, filter, finds)
+        } else {
+            None
+        })
+        .or_else(|| {
+            begin_search(
+                state,
+                res,
+                Search {
+                    library: you,
+                    searcher: you,
+                    filter,
+                    bound: None,
+                    finds,
+                    count: None,
+                    distinct_names: false,
+                    split: None,
+                    optional,
+                },
+            )
+        }),
         Effect::SearchLibraryUpTo {
             filter,
             count,

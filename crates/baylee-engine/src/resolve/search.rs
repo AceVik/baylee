@@ -216,20 +216,7 @@ fn begin_search_in_zones(
     // player searching *their* library, so a search through somebody
     // else's is left alone.
     let takeover = (can_search_library && searcher == library)
-        .then(|| {
-            state
-                .effects
-                .iter()
-                .filter(|fx| {
-                    matches!(fx.modifier, baylee_cards_dsl::Modifier::SearchTakeover)
-                        && state.is_opponent(fx.controller, searcher)
-                        && !state.has_left(fx.controller)
-                })
-                // Multiple player-control effects overwrite in timestamp
-                // order; the newest Agent gets the searching player's choices.
-                .max_by_key(|fx| fx.timestamp)
-                .map(|fx| fx.controller)
-        })
+        .then(|| taken_over_by(state, searcher))
         .flatten();
     let inspected = if can_search_library {
         continuing.map_or_else(
@@ -667,10 +654,75 @@ pub(super) fn resume_consent(
                 graveyard_only(state, res, filter, find)
             }
         }
+        Some(AwaitingOp::ConfirmOptionalSearch { filter, finds }) => {
+            res.awaiting = None;
+            let you = res.controller;
+            if answer {
+                begin_search(
+                    state,
+                    res,
+                    Search {
+                        library: you,
+                        searcher: you,
+                        filter,
+                        bound: None,
+                        finds,
+                        count: None,
+                        distinct_names: false,
+                        split: None,
+                        optional: true,
+                    },
+                )
+            } else {
+                None
+            }
+        }
         _ => return None,
     };
     if let Some(pending) = pending {
         return Some(next_choice(state, res, since, pending));
     }
     Some(finish_choice(state, res, since))
+}
+
+/// The opponent whose Opposition Agent takes `searcher`'s search of their
+/// own library over, if one does (CR 724.2). Multiple player-control effects
+/// overwrite in timestamp order; the newest Agent gets the searching
+/// player's choices.
+pub(super) fn taken_over_by(state: &GameState, searcher: PlayerId) -> Option<PlayerId> {
+    state
+        .effects
+        .iter()
+        .filter(|fx| {
+            matches!(fx.modifier, baylee_cards_dsl::Modifier::SearchTakeover)
+                && state.is_opponent(fx.controller, searcher)
+                && !state.has_left(fx.controller)
+        })
+        .max_by_key(|fx| fx.timestamp)
+        .map(|fx| fx.controller)
+}
+
+/// "You may search your library" while an opponent's Opposition Agent will
+/// make the search's choices: whether to search at all is still the
+/// searching player's, decided before the search begins and so before the
+/// Agent controls anything (CR 724.2). The Agent's controller was handed
+/// the whole search, with "find nothing" the only way left to decline, and
+/// Spellseeker's controller was never asked (report 01a234ee). Without an
+/// Agent the search's own `min: 0` is the "may", as it always was.
+pub(super) fn begin_optional_search_under_takeover(
+    state: &GameState,
+    res: &mut Resolution,
+    filter: &'static baylee_cards_dsl::Filter,
+    finds: &'static [baylee_cards_dsl::effect::Find],
+) -> Option<Pending> {
+    let you = res.controller;
+    if taken_over_by(state, you).is_none() || !allowed(state, res, you, you) {
+        return None;
+    }
+    res.awaiting = Some(AwaitingOp::ConfirmOptionalSearch { filter, finds });
+    Some(Pending::YesNo {
+        player: you,
+        prompt: YesNoPrompt::SearchLibrary,
+        source: resolving_ability(state, res),
+    })
 }

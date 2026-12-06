@@ -800,6 +800,15 @@ pub enum AwaitingOp {
         /// Where the card goes.
         find: &'static baylee_cards_dsl::effect::Find,
     },
+    /// Whether to search at all, asked of the searching player before an
+    /// opponent's Opposition Agent takes the search over
+    /// (`search::begin_optional_search_under_takeover`).
+    ConfirmOptionalSearch {
+        /// What may be found.
+        filter: &'static baylee_cards_dsl::Filter,
+        /// Where each find goes.
+        finds: &'static [baylee_cards_dsl::effect::Find],
+    },
     /// After `LookAtTopMayPut` asked about a matching top card: named, it
     /// goes where `matched` says; not named, `otherwise`.
     MayPutTop {
@@ -2048,6 +2057,9 @@ impl AwaitingOp {
             Self::RevealLibrarySearch => 66,
             Self::ConfirmLibrarySearch { filter, find } => {
                 crate::state::structural_fingerprint(&("confirm-library-search", filter, find))
+            }
+            Self::ConfirmOptionalSearch { filter, finds } => {
+                crate::state::structural_fingerprint(&("confirm-optional-search", filter, finds))
             }
             Self::GraveyardFind { find } => {
                 crate::state::structural_fingerprint(&("graveyard-find", find))
