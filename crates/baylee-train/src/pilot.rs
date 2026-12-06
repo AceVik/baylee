@@ -24,9 +24,13 @@
 //! record carries no `declared_mind` at all. For a seat that acted and
 //! declared nothing, [`Fallback`] says what its source implies:
 //!
-//! * live records: a seat that acted without ever declaring is a Baylee net
-//!   seat. This is an inference, not a marker: nothing else in the record
-//!   names it, and a person's client always declares `human`;
+//! * live records: a seat that declared nothing is `unknown`, whether it acted
+//!   or not. The record carries no account, player name, seat kind or net
+//!   label (its header's `execution.ai` names the server's house AI build);
+//!   which export game a runner's `games.jsonl` row belongs to is not in it
+//!   either. So a Baylee net seat and a person whose client declared nothing
+//!   cannot be told apart, and neither is called `baylee` or `human`;
+//!   `human` is only what a record declares;
 //! * eval4 and PPO rows: the row's `actor_roles` (`learner` and `historical`
 //!   are nets, `house` is the house); without them the row's focal seat and
 //!   its teammates are `baylee`, and every other seat is `baylee` when the run
@@ -72,7 +76,8 @@ pub fn filter_matches(filter: &str, model: &str, effort: &str) -> bool {
 /// What a source implies for a seat that acted and declared nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fallback {
-    /// A live-server record: an undeclared seat that acted is a Baylee net seat.
+    /// A live-server record: an undeclared seat is `unknown` (nothing in it tells a net
+    /// seat from a person whose client declared nothing).
     Live,
     /// An eval4 or PPO row, read from its `games.jsonl` row and `run.json`.
     Eval {
@@ -229,13 +234,7 @@ pub fn seated_pilots(record: &[u8], fallback: &Fallback) -> Result<Vec<String>, 
             match dominant {
                 Some(Seen::Class(class)) => class,
                 // Never decided, or decided with no mind declared.
-                other => implied(
-                    fallback,
-                    seat,
-                    &teams,
-                    other.is_some(),
-                    latest[seat].as_deref(),
-                ),
+                _ => implied(fallback, seat, &teams, latest[seat].as_deref()),
             }
         })
         .collect())
@@ -246,17 +245,12 @@ fn implied(
     fallback: &Fallback,
     seat: usize,
     teams: &[Option<u8>],
-    acted: bool,
     last_declared: Option<&str>,
 ) -> String {
     match fallback {
-        Fallback::Live => {
-            if acted {
-                BAYLEE.to_owned()
-            } else {
-                last_declared.unwrap_or(UNKNOWN).to_owned()
-            }
-        }
+        // A live record names nothing but declared minds: a net seat and a person at a
+        // client that declared nothing look the same, so an undeclared seat is unknown.
+        Fallback::Live => last_declared.unwrap_or(UNKNOWN).to_owned(),
         Fallback::Eval {
             focal_seat,
             actor_roles,
@@ -365,11 +359,11 @@ mod tests {
         );
     }
 
-    /// Live records: the net declares nothing, so an acting seat without a
-    /// declaration is `baylee`; a seat that never acted is `unknown` unless
-    /// it declared something.
+    /// Live records: a net and a person can both declare nothing, so a seat without a
+    /// declaration is `unknown`, acting or not, and `human` only where the record says so;
+    /// what a seat declared stays its class.
     #[test]
-    fn a_live_seat_that_acted_undeclared_is_baylee() {
+    fn a_live_seat_that_declared_nothing_is_unknown() {
         let bytes = record(
             [None, None],
             &[
@@ -380,7 +374,7 @@ mod tests {
         );
         assert_eq!(
             seated_pilots(&bytes, &Fallback::Live).unwrap(),
-            ["baylee", "house"]
+            ["unknown", "house"]
         );
         let idle = record(
             [None, None],
@@ -388,7 +382,7 @@ mod tests {
         );
         assert_eq!(
             seated_pilots(&idle, &Fallback::Live).unwrap(),
-            ["baylee", "human"]
+            ["unknown", "human"]
         );
         // A seat whose declaration "no longer holds" is unknown, not the old
         // class and not a net.
@@ -403,7 +397,7 @@ mod tests {
         );
         assert_eq!(
             seated_pilots(&lost, &Fallback::Live).unwrap(),
-            ["unknown", "baylee"]
+            ["unknown", "unknown"]
         );
     }
 

@@ -42,6 +42,9 @@ pub struct Asks4<'a> {
     /// record's hashes are still checked, by the exact replay or, for a record
     /// of another build, by its public-table digests (`ReplayCheck`).
     pub value_only: bool,
+    /// With `value_only`: a record that diverges is cut before its first
+    /// diverging input and its exact prefix converts (`value_prefix`).
+    pub value_prefix: bool,
     /// Called with every decision the replay turns into a frame, before the
     /// frame is emitted, with what the frame is made of. Reads nothing back.
     pub probe: Option<&'a dyn Fn(&DecisionProbe<'_>)>,

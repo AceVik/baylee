@@ -1334,3 +1334,104 @@ fn the_decision_probe_shows_the_frames_a_value_only_conversion_emits() {
         .is_err()
     );
 }
+
+/// The record with the hash after input `n` replaced: the game's engine
+/// departing from the recording there, the way another build's does.
+fn diverging_at(record: &[u8], n: u64) -> Vec<u8> {
+    let mut out = Vec::new();
+    for line in record.split(|&b| b == b'\n').filter(|l| !l.is_empty()) {
+        let mut value: serde_json::Value = serde_json::from_slice(line).unwrap();
+        if value["kind"] == "input" && value["n"].as_u64() == Some(n) {
+            value["hash"] = "0123456789abcdef".into();
+        }
+        out.extend(serde_json::to_vec(&value).unwrap());
+        out.push(b'\n');
+    }
+    out
+}
+
+fn prefix_frames(record: &[u8]) -> Result<(Vec<Step4>, StreamedGame4), String> {
+    let mut frames = Vec::new();
+    let streamed = stream_game4_asking(
+        record,
+        17,
+        true,
+        None,
+        None,
+        None,
+        false,
+        11,
+        None,
+        TeamHands::Private,
+        Asks4 {
+            value_only: true,
+            value_prefix: true,
+            ..Asks4::default()
+        },
+        |step| {
+            frames.push(step);
+            Ok(())
+        },
+    )?;
+    Ok((frames, streamed))
+}
+
+#[test]
+fn a_diverging_record_keeps_its_exact_prefix_and_the_recorded_outcome() {
+    let (record, _) = net_game();
+    let (whole, full) = value_only_frames(&record, None).unwrap();
+    let last = record
+        .split(|&b| b == b'\n')
+        .filter(|l| !l.is_empty())
+        .filter_map(|l| serde_json::from_slice::<serde_json::Value>(l).ok()?["n"].as_u64())
+        .max()
+        .unwrap();
+    let broken = diverging_at(&record, last / 2);
+    // A record that does not diverge converts whole under the same flag.
+    let (same, streamed) = prefix_frames(&record).unwrap();
+    assert!(streamed.cut.is_none());
+    assert_eq!(same.len(), whole.len());
+    assert!(same.last().is_some_and(|f| f.is_terminal));
+    // Without the flag the record is refused, as before.
+    assert!(
+        value_only_frames(&broken, None)
+            .unwrap_err()
+            .contains("Diverged")
+    );
+    let (frames, streamed) = prefix_frames(&broken).unwrap();
+    let cut = streamed.cut.as_ref().expect("a cut record");
+    assert_eq!(cut.total_decisions, decision_inputs(&record));
+    assert!(cut.kept_decisions > 0 && cut.kept_decisions < cut.total_decisions);
+    assert!(cut.reason.contains("Diverged"), "{}", cut.reason);
+    assert_eq!(streamed.replay_check, ReplayCheck::Exact);
+    // The outcome is the game's recorded one, per seat.
+    assert_eq!(streamed.seat_outcomes, full.seat_outcomes);
+    assert!(frames.len() < whole.len() && !frames.is_empty());
+    assert!(frames.iter().all(|f| !f.is_terminal));
+    for frame in &frames {
+        assert_eq!(frame.outcome, full.seat_outcomes[usize::from(frame.seat)]);
+    }
+    // Every kept decision is one of the whole game's, with the same answer:
+    // the frames before the divergence are the exact ones, none after it.
+    let key = |f: &Step4| (f.seat, f.step_cursor, f.target.single_idx);
+    let all: std::collections::BTreeSet<_> =
+        whole.iter().filter(|f| f.is_decision).map(key).collect();
+    assert!(
+        frames
+            .iter()
+            .filter(|f| f.is_decision)
+            .all(|f| all.contains(&key(f)))
+    );
+    // A record whose engine departs at once keeps nothing to convert; one that
+    // lost its end line has no outcome to keep.
+    let headless: Vec<u8> = broken
+        .split(|&b| b == b'\n')
+        .filter(|l| !l.is_empty() && !l.windows(5).any(|w| w == b"\"end\""))
+        .flat_map(|l| l.iter().copied().chain([b'\n']))
+        .collect();
+    let error = prefix_frames(&headless).unwrap_err();
+    assert!(
+        error.contains("end line") || error.contains("Diverged"),
+        "{error}"
+    );
+}

@@ -400,6 +400,11 @@ pub(super) fn ready_marker(
     if let Some(deal) = &result.deal {
         marker["deal"] = deal.clone();
     }
+    // `{"kept_decisions": k, "total_decisions": n, "reason": ...}`: only frames before the
+    // first replay divergence were converted; packages carry the marker on.
+    if let Some(cut) = &result.value_prefix {
+        marker["value_prefix"] = cut.clone();
+    }
     // `--value-only` with deck splits admitted: each seat's manifest split.
     if !game.seated_splits.is_empty() {
         marker["seated_splits"] = json!(game.seated_splits);
@@ -411,6 +416,8 @@ pub(super) fn ready_marker(
 pub(super) struct GameResult {
     pub seat_outcomes: Vec<f32>,
     pub deal: Option<serde_json::Value>,
+    /// A record cut at a replay divergence (`--value-prefix-on-divergence`): how much was kept.
+    pub value_prefix: Option<serde_json::Value>,
 }
 
 pub(super) fn publish_ready(
@@ -482,6 +489,7 @@ mod tests {
         let result = GameResult {
             seat_outcomes: vec![0.0, 1.0],
             deal: Some(json!({"seed": 5, "format": "highlander"})),
+            value_prefix: None,
         };
         let marker = ready_marker(&game, "g.shard", 12, "sha", &pilots, &result);
         assert_eq!(marker["seat_outcomes"], json!([0.0, 1.0]));
@@ -494,6 +502,19 @@ mod tests {
         assert_eq!(marker["game_id"], 7);
         assert_eq!(marker["steps"], 12);
         assert!(marker.get("seated_splits").is_none());
+        assert!(marker.get("value_prefix").is_none());
+        let cut = GameResult {
+            value_prefix: Some(json!({"kept_decisions": 30, "total_decisions": 90, "reason": "x"})),
+            ..GameResult {
+                seat_outcomes: vec![1.0, 0.0],
+                deal: None,
+                value_prefix: None,
+            }
+        };
+        let marker = ready_marker(&game, "g.shard", 12, "sha", &pilots, &cut);
+        assert_eq!(marker["value_prefix"]["kept_decisions"], 30);
+        assert_eq!(marker["value_prefix"]["total_decisions"], 90);
+        assert!(marker.get("deal").is_none());
         game.seated_splits = vec![Some("train".into()), Some("test".into())];
         let marker = ready_marker(&game, "g.shard", 12, "sha", &pilots, &result);
         assert_eq!(marker["seated_splits"], json!(["train", "test"]));

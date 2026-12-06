@@ -112,13 +112,7 @@ fn tick(args: &Producer, header: &Value) -> Result<bool> {
             ensure!(args.allow_replay_quarantined, "review converter rejections");
             let rejected = files::read_json(&args.source.join("rejected-games.json"))?;
             ensure!(
-                rejected
-                    .as_array()
-                    .context("rejected games")?
-                    .iter()
-                    .all(|r| r["reason"]
-                        .as_str()
-                        .is_some_and(|s| s.starts_with("replay audit: Diverged"))),
+                rejections_admissible(&final_meta, rejected.as_array().context("rejected games")?),
                 "non-divergence converter rejection"
             );
         }
@@ -193,5 +187,35 @@ pub fn produce(args: &Producer, interrupted: &AtomicBool) -> Result<()> {
             return Ok(());
         }
         thread::sleep(Duration::from_secs(2));
+    }
+}
+
+/// Whether a conversion's rejected games may stay out of a package: all of
+/// them replay divergences, or the conversion is a critic's (`convert4
+/// --value-only`, whose `meta.json` carries its account) which names every
+/// rejection by source and reason in `value-only.json`.
+fn rejections_admissible(meta: &serde_json::Value, rejected: &[serde_json::Value]) -> bool {
+    meta["value_only"].is_object()
+        || rejected.iter().all(|r| {
+            r["reason"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("replay audit: Diverged"))
+        })
+}
+
+#[cfg(test)]
+mod rejection_tests {
+    use super::*;
+
+    #[test]
+    fn a_critics_conversion_names_its_own_rejections() {
+        let other = [json!({"reason": "outcome capped"})];
+        let diverged = [json!({"reason": "replay audit: Diverged { n: Some(3) }"})];
+        assert!(rejections_admissible(&json!({}), &diverged));
+        assert!(!rejections_admissible(&json!({}), &other));
+        assert!(rejections_admissible(
+            &json!({"value_only": {"version": 1}}),
+            &other
+        ));
     }
 }
