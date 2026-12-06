@@ -68,6 +68,7 @@ mod magnetic_web;
 mod marble_diamond;
 mod mesmeric_orb;
 mod millstone;
+mod mind_stone;
 mod moss_diamond;
 mod mystic_compass;
 mod null_rod;
