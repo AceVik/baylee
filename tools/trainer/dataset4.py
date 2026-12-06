@@ -117,6 +117,14 @@ class TrajectoryDataset4(Dataset):
         if self.meta.get("encoder_version") != encoder_version:
             raise ValueError(f"Expected encoder_version={encoder_version}, got {self.meta.get('encoder_version')}")
         self.encoder_version = encoder_version
+        # Encoder 11 widens the entity and candidate rows; every other encoder
+        # writes the Encoder 7 widths, whatever the metadata of an old shard says.
+        widths = ((M.ENTITY_FEAT_WIDTH11, M.CAND_FEAT_WIDTH11) if encoder_version == 11
+                  else (M.ENTITY_FEAT_WIDTH, M.CAND_FEAT_WIDTH))
+        declared = (self.meta.get("entity_feat_width", widths[0]), self.meta.get("cand_feat_width", widths[1]))
+        if declared != widths:
+            raise ValueError(f"Encoder {encoder_version} rows are {widths} wide, the dataset declares {declared}")
+        self.entity_width, self.cand_width = widths
         if self.meta.get("trajectory_version") != M.TRAJECTORY_VERSION:
             raise ValueError("Reconvert records with the current complete-observation converter")
         self.structure = StructureData(self.data_dir / "card_structure.json", self.meta["structure_sha256"])
@@ -320,7 +328,7 @@ class TrajectoryDataset4(Dataset):
         offset += n_mm
         raw_fm = np.frombuffer(buf, dtype="<u1", count=n_fm, offset=offset)
 
-        ent_feat = np.zeros((E_max, M.ENTITY_FEAT_WIDTH), dtype=np.float32)
+        ent_feat = np.zeros((E_max, self.entity_width), dtype=np.float32)
         ent_dsl = np.zeros((E_max, M.CARD_DSL_WIDTH), dtype=np.float32)
         ent_mask = np.zeros((E_max,), dtype=bool)
         entity_rules = np.zeros((E_max, ent_rule_cols, 2), dtype=np.int64)
@@ -344,7 +352,7 @@ class TrajectoryDataset4(Dataset):
                 edge_type[:n_edg] = kept[:, 2]
                 edge_mask[:n_edg] = True
 
-        cand_feat = np.zeros((C_max, M.CAND_FEAT_WIDTH), dtype=np.float32)
+        cand_feat = np.zeros((C_max, self.cand_width), dtype=np.float32)
         cand_dsl = np.zeros((C_max, M.CARD_DSL_WIDTH), dtype=np.float32)
         cand_ent = np.full((C_max,), -1, dtype=np.int64)
         cand_seat = np.full((C_max,), -1, dtype=np.int64)
@@ -519,7 +527,7 @@ class TrajectoryDataset4(Dataset):
         C_max = max(1, min(len(st["cand_feat"]), self.max_cands))
         P_max = max(1, min(len(st["pairs"]), self.max_pairs))
 
-        ent_feat = np.zeros((E_max, M.ENTITY_FEAT_WIDTH), dtype=np.float32)
+        ent_feat = np.zeros((E_max, self.entity_width), dtype=np.float32)
         ent_dsl = np.zeros((E_max, M.CARD_DSL_WIDTH), dtype=np.float32)
         ent_mask = np.zeros((E_max,), dtype=bool)
 
@@ -562,7 +570,7 @@ class TrajectoryDataset4(Dataset):
                 edge_type[:n_edg] = kept[:, 2]
                 edge_mask[:n_edg] = True
 
-        cand_feat = np.zeros((C_max, M.CAND_FEAT_WIDTH), dtype=np.float32)
+        cand_feat = np.zeros((C_max, self.cand_width), dtype=np.float32)
         cand_dsl = np.zeros((C_max, M.CARD_DSL_WIDTH), dtype=np.float32)
         cand_ent = np.full((C_max,), -1, dtype=np.int64)
         cand_seat = np.full((C_max,), -1, dtype=np.int64)
@@ -847,7 +855,7 @@ def _native_collated_batches(dataset, batches, threads):
     config = dict(unroll=dataset.unroll_len, mixture=bool(getattr(dataset, "behavior_mixture", False)),
                   max_entities=dataset.max_entities, max_edges=dataset.max_edges, max_cands=dataset.max_cands,
                   max_pairs=dataset.max_pairs, recurrent_slots=M.RECURRENT_SLOTS,
-                  entity_width=M.ENTITY_FEAT_WIDTH, cand_width=M.CAND_FEAT_WIDTH, dsl_width=M.CARD_DSL_WIDTH,
+                  entity_width=dataset.entity_width, cand_width=dataset.cand_width, dsl_width=M.CARD_DSL_WIDTH,
                   unknown_card=M.UNKNOWN_CARD,
                   segment0=frame_locations(index, dataset.segments[0]) if dataset.segments else [])
     service = CollationService(dataset.store, dataset.data_dir, config, threads)

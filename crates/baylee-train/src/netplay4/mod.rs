@@ -970,7 +970,9 @@ impl NetPlayer4 {
                 .or_insert_with(|| vec![0.0_f32; RECURRENT_SLOTS * self.d_model])
                 .clone()
         };
-        let state = if self.encoder_version == 9 {
+        let state = if self.encoder_version == 11 {
+            crate::features11::encode_state11(view, None, self.knowledge.get(&s), &self.teams)
+        } else if self.encoder_version == 9 {
             crate::features9::encode_state9(view, None, self.knowledge.get(&s), &self.teams)
         } else if self.encoder_version == 8 {
             crate::features8::encode_state8(view, None, self.knowledge.get(&s), &self.teams)

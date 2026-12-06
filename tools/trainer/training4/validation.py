@@ -92,7 +92,7 @@ def evaluate(
             choices += choice_statistics(cand_l, batch["cand_mask"][:, t, :cand_l.shape[1]].to(device),
                                          single, target_idx, batch["loss_weight"][:, t].to(device)).double()
             features = batch["cand_feat"][:, t].to(device)
-            pass_target = features.gather(1, target_idx[:, None, None].expand(-1, 1, M.CAND_FEAT_WIDTH))[:, 0, 0] > .5
+            pass_target = features.gather(1, target_idx[:, None, None].expand(-1, 1, features.shape[-1]))[:, 0, 0] > .5
             active = single & ~pass_target
             statistics.append([st["pol_loss"], st["val_loss"], st["aux_loss"],
                 int(valid_t.sum()), st["correct_single"], st["total_single"], float(baseline_error),

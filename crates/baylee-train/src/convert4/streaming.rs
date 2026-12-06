@@ -565,6 +565,21 @@ impl ProducerEncoder {
             {
                 10
             }
+            // Encoder 10 with the extra entity and candidate columns of Encoder 11.
+            (
+                Some(11),
+                Some(5),
+                Some(
+                    "baylee_ai_v5_relational_v2"
+                    | "baylee_ai_v5_relational_v2_candidate_v2"
+                    | "baylee_ai_v5_relational_v2_candidate_v3",
+                ),
+            ) if identity["global_feat_width"]
+                .as_u64()
+                .is_none_or(|width| width == 80) =>
+            {
+                11
+            }
             _ => return Err("Missing or unsupported producer encoder identity".into()),
         };
         Ok(Self { encoder_version })
@@ -662,7 +677,7 @@ pub fn stream_game4_asking(
     asks: super::Asks4<'_>,
     mut emit: impl FnMut(Step4) -> Result<(), String>,
 ) -> Result<StreamedGame4, String> {
-    if !matches!(encoder_version, 7..=10) {
+    if !matches!(encoder_version, 7..=11) {
         return Err("Unsupported encoder version".into());
     }
     if encoder_version == 9 && (shadow.is_some() || llm.is_some()) {
@@ -678,7 +693,7 @@ pub fn stream_game4_asking(
     {
         return Err("Producer/converter encoder mismatch".into());
     }
-    if matches!(encoder_version, 8..=10)
+    if matches!(encoder_version, 8..=11)
         && sidecar.is_some()
         && shadow.is_none()
         && producer.is_none_or(|producer| producer.encoder_version != encoder_version)

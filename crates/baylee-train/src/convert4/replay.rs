@@ -206,7 +206,7 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
     asks: super::Asks4<'_>,
     mut emit: impl FnMut(Step4, i32) -> Result<(), String>,
 ) -> Result<super::streaming::FeatureReplaySummary, String> {
-    if !matches!(encoder_version, 7..=10) {
+    if !matches!(encoder_version, 7..=11) {
         return Err("Unsupported encoder version".into());
     }
     if encoder_version == 9 && (shadow.is_some() || llm.is_some()) {
@@ -431,7 +431,9 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                     Some(&knowledge[seat_u8 as usize]),
                     &teams,
                 );
-                let cands = if encoder_version == 10 {
+                let cands = if encoder_version == 11 {
+                    crate::features11::encode_candidates11(&state, &view, &pending)
+                } else if encoder_version == 10 {
                     crate::features10::encode_candidates10(&state, &view, &pending)
                 } else {
                     encode_candidates7_grouped(&state, &view, &pending)
@@ -682,7 +684,9 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                         })
                         .map(|roots| {
                             let encode = |question: &Pending| {
-                                if encoder_version == 10 {
+                                if encoder_version == 11 {
+                                    crate::features11::encode_candidates11(&state, &view, question)
+                                } else if encoder_version == 10 {
                                     crate::features10::encode_candidates10(&state, &view, question)
                                 } else {
                                     encode_candidates7_grouped(&state, &view, question)
@@ -924,7 +928,9 @@ fn encode_selected_state(
     knowledge: Option<&SeatKnowledge4>,
     teams: &[Option<u8>],
 ) -> crate::features4::EncodedState4 {
-    if encoder == 9 {
+    if encoder == 11 {
+        crate::features11::encode_state11(view, pending, knowledge, teams)
+    } else if encoder == 9 {
         crate::features9::encode_state9(view, pending, knowledge, teams)
     } else if encoder == 8 {
         crate::features8::encode_state8(view, pending, knowledge, teams)

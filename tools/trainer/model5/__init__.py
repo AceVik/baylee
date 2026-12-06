@@ -234,3 +234,38 @@ def warmstart_encoder9(state_dict, net):
                 raise ValueError(f'Encoder9 transfer tensor differs: {key}')
             transferred[key] = source
     return transferred
+
+
+def warmstart_encoder11(state_dict, net):
+    """Encoder 10 to 11: the rows widen, and the new input columns start at zero.
+
+    Every weight of the source is kept and the weights of the appended entity
+    and candidate columns are exactly zero, so on any Encoder 10 input padded
+    with the new columns (whatever they hold) the network computes what the
+    source computed. They learn from the first update. Caller discards the
+    optimizer, scheduler, sampler and recurrent state.
+    """
+    cfg = net.cfg
+    if (cfg.entity_feat_width, cfg.cand_feat_width) != (M_ENTITY11, M_CAND11) or cfg.global_feat_width != 80:
+        raise ValueError('Encoder11 transfer requires the widened entity and candidate rows')
+    expected = net.state_dict()
+    if set(state_dict) != set(expected):
+        raise ValueError('Encoder11 transfer parameter keys differ')
+    widths = {'entity_proj.0.weight': V4.ENTITY_FEAT_WIDTH, 'cand_proj.0.weight': V4.CAND_FEAT_WIDTH}
+    transferred = {}
+    for key, target in expected.items():
+        source = state_dict[key]
+        if key in widths:
+            if source.shape != (target.shape[0], widths[key]) or source.dtype != target.dtype:
+                raise ValueError(f'Encoder11 transfer requires the Encoder 10 width in {key}')
+            value = torch.zeros_like(target)
+            value[:, :widths[key]] = source
+            transferred[key] = value
+        else:
+            if source.shape != target.shape or source.dtype != target.dtype:
+                raise ValueError(f'Encoder11 transfer tensor differs: {key}')
+            transferred[key] = source
+    return transferred
+
+
+M_ENTITY11, M_CAND11 = V4.ENTITY_FEAT_WIDTH11, V4.CAND_FEAT_WIDTH11
