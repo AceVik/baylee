@@ -192,8 +192,8 @@ fn main() -> anyhow::Result<()> {
             collection.purpose == collector::Purpose::Evaluation
                 && args.temperature == 0.0
                 && catalog_read(&args) == CatalogRead4::default()
-                && model_identity.as_ref().is_some_and(|model| model.encoder_version == 10)
-                && collection.opponent_identity.as_ref().is_some_and(|model| model.encoder_version == 10)
+                && model_identity.as_ref().is_some_and(|model| matches!(model.encoder_version, 10 | 11))
+                && collection.opponent_identity.as_ref().is_some_and(|model| matches!(model.encoder_version, 10 | 11))
                 && collection.opponent_mode.unwrap_or(policy_mode) == PolicyMode4::Raw
                 && args.choice_guard == "off"
                 && args.tactics_rules.is_empty()

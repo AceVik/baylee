@@ -173,6 +173,8 @@ def main(default_architecture="v4") -> None:
     config_class = M.Config5 if args.architecture == "v5" else M.Config4
     cfg = config_class(
         global_feat_width=82 if args.encoder_version == 9 else 80,
+        **(dict(entity_feat_width=M.ENTITY_FEAT_WIDTH11, cand_feat_width=M.CAND_FEAT_WIDTH11)
+           if args.encoder_version == 11 else {}),
         **(dict(relational_revision=args.relational_revision,
                  candidate_context_revision=args.candidate_context_revision,
                  relational_steps=args.relational_steps) if args.architecture == 'v5' else {}),
@@ -223,7 +225,7 @@ def main(default_architecture="v4") -> None:
         from encoder_contract import check_initial_encoder
         provenance = check_initial_encoder(ckpt_init.get("encoder_version"), args.encoder_version,
                                            args.encoder_warmstart_from7, args.encoder_warmstart_to9,
-                                           args.encoder_warmstart_to10)
+                                           args.encoder_warmstart_to10, args.encoder_warmstart_to11)
         if provenance:
             provenance["source_checkpoint"] = str(init_pt.resolve())
             from torch_io4 import file_digest
@@ -240,6 +242,14 @@ def main(default_architecture="v4") -> None:
             if source_config != cfg.to_dict():
                 raise ValueError('Encoder9 transfer must preserve all other model configuration')
             upgraded = M.warmstart_encoder9(ckpt_init['state_dict'], net)
+        elif args.encoder_warmstart_to11:
+            source_cfg = M.Config5(**ckpt_init["config"])
+            expected = cfg.to_dict()
+            expected.pop("entity_feat_width"), expected.pop("cand_feat_width")
+            if (ckpt_init.get("model_version") != 5 or source_cfg.to_dict() != expected
+                    or ckpt_init.get("architecture") != identity.get("architecture")):
+                raise ValueError("Encoder11 transfer must preserve all other model configuration")
+            upgraded = M.warmstart_encoder11(ckpt_init["state_dict"], net)
         elif args.thinking_warmstart:
             source_cfg = M.Config5(**ckpt_init["config"])
             if (ckpt_init.get("model_version") != 5 or source_cfg.thinking_revision != 1
@@ -384,10 +394,16 @@ def main(default_architecture="v4") -> None:
         relational_lr=args.relational_lr, output_lr=args.relational_output_lr,
         warmup_steps=args.relational_warmup_steps,
         decay=args.train_candidate_column is None and anchor is None, thinking_lr=args.thinking_lr)
+    from .new_columns import with_new_columns, log_new_columns
+    decaying = args.train_candidate_column is None and anchor is None
+    opt_groups, attach_new_columns = with_new_columns(net, opt_groups, args.new_columns_lr, 1e-2 if decaying else 0.)
     opt = torch.optim.AdamW(
         opt_groups,
         fused=True if args.fused_optimizer and device.type == "cuda" else None,
     )
+    attach_new_columns(opt)
+    if args.new_columns_lr is not None:
+        log_new_columns("train4", net, "start")
     package_parent = None
     if args.init_state and args.architecture == "v5":
         raise ValueError("V5 package continuation requires explicit verified support; use --init or --resume")
@@ -865,6 +881,8 @@ def main(default_architecture="v4") -> None:
                                 vectorized_rule_closure=args.vectorized_rule_closure),
                    window_plan=None if windows is None else windows.statistics)
     final_state = best_state if best_state is not None else state_dict_for_save(net)
+    if args.new_columns_lr is not None:
+        log_new_columns("train4", final_state, "end")
     final_metrics = best_val_metrics if best_val_metrics else val_metrics
     ckpt = {
         **identity, "optimizer_schedule": optimizer_schedule, "depth_schedule": depth_schedule.to_dict(), "depth_counts": depth_counts,

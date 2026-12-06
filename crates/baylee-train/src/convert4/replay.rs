@@ -35,6 +35,24 @@ fn is_payable_cast(pending: &Pending, action: &PlayerAction) -> bool {
     )
 }
 
+/// What a seat's latest `declared_mind` line says it is.
+struct SeatMind {
+    kind: MindKind,
+    /// The exact model id the seat declared; empty when it declared none.
+    model: String,
+}
+
+impl SeatMind {
+    /// Whether live BC learns from this seat: a person or a language model,
+    /// and with a `model` filter (`--live-bc-model`) only that declared model.
+    fn is_live_demonstrator(&self, model: Option<&str>) -> bool {
+        matches!(
+            self.kind,
+            MindKind::Human | MindKind::LlmApi | MindKind::LlmCli
+        ) && model.is_none_or(|model| self.model == model)
+    }
+}
+
 #[allow(
     clippy::too_many_lines,
     reason = "Audited chronological observation and decision replay"
@@ -188,7 +206,7 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
     asks: super::Asks4<'_>,
     mut emit: impl FnMut(Step4, i32) -> Result<(), String>,
 ) -> Result<super::streaming::FeatureReplaySummary, String> {
-    if !matches!(encoder_version, 7..=10) {
+    if !matches!(encoder_version, 7..=11) {
         return Err("Unsupported encoder version".into());
     }
     if encoder_version == 9 && (shadow.is_some() || llm.is_some()) {
@@ -252,7 +270,7 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
     let mut winners: Option<Vec<u8>> = None;
     let mut final_turn: u32 = 1;
     let mut input_idx: usize = 0;
-    let mut seat_minds: [Option<MindKind>; MAX_SEATS] = [None; MAX_SEATS];
+    let mut seat_minds: [Option<SeatMind>; MAX_SEATS] = std::array::from_fn(|_| None);
 
     for line in lines {
         match line? {
@@ -260,7 +278,10 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
             Line::Chair { .. } | Line::Connection { .. } | Line::Setting { .. } => {}
             Line::DeclaredMind { seat, mind, .. } => {
                 if (seat as usize) < MAX_SEATS {
-                    seat_minds[seat as usize] = Some(mind.kind);
+                    seat_minds[seat as usize] = Some(SeatMind {
+                        kind: mind.kind,
+                        model: mind.model,
+                    });
                 }
             }
             Line::Input {
@@ -316,10 +337,9 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                     0.0_f32
                 } else if live_bc {
                     if matches!(by, Source::Seat)
-                        && matches!(
-                            seat_minds[seat_u8 as usize],
-                            Some(MindKind::Human | MindKind::LlmApi | MindKind::LlmCli)
-                        )
+                        && seat_minds[seat_u8 as usize]
+                            .as_ref()
+                            .is_some_and(|mind| mind.is_live_demonstrator(asks.live_model))
                     {
                         super::idle_pass::live_weight(&pending, &view, &action)
                     } else {
@@ -411,7 +431,9 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                     Some(&knowledge[seat_u8 as usize]),
                     &teams,
                 );
-                let cands = if encoder_version == 10 {
+                let cands = if encoder_version == 11 {
+                    crate::features11::encode_candidates11(&state, &view, &pending)
+                } else if encoder_version == 10 {
                     crate::features10::encode_candidates10(&state, &view, &pending)
                 } else {
                     encode_candidates7_grouped(&state, &view, &pending)
@@ -662,7 +684,9 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                         })
                         .map(|roots| {
                             let encode = |question: &Pending| {
-                                if encoder_version == 10 {
+                                if encoder_version == 11 {
+                                    crate::features11::encode_candidates11(&state, &view, question)
+                                } else if encoder_version == 10 {
                                     crate::features10::encode_candidates10(&state, &view, question)
                                 } else {
                                     encode_candidates7_grouped(&state, &view, question)
@@ -904,11 +928,43 @@ fn encode_selected_state(
     knowledge: Option<&SeatKnowledge4>,
     teams: &[Option<u8>],
 ) -> crate::features4::EncodedState4 {
-    if encoder == 9 {
+    if encoder == 11 {
+        crate::features11::encode_state11(view, pending, knowledge, teams)
+    } else if encoder == 9 {
         crate::features9::encode_state9(view, pending, knowledge, teams)
     } else if encoder == 8 {
         crate::features8::encode_state8(view, pending, knowledge, teams)
     } else {
         encode_state7(view, pending, knowledge, teams)
+    }
+}
+
+#[cfg(test)]
+mod seat_mind_tests {
+    use super::*;
+
+    fn mind(kind: MindKind, model: &str) -> SeatMind {
+        SeatMind {
+            kind,
+            model: model.to_owned(),
+        }
+    }
+
+    /// Without a filter every person and language model counts; with one, only
+    /// seats declaring that exact model do, never a person, house or other model.
+    #[test]
+    fn a_model_filter_keeps_only_that_declared_model() {
+        let astra = "gpt-6-astra";
+        assert!(mind(MindKind::LlmCli, astra).is_live_demonstrator(None));
+        assert!(mind(MindKind::LlmApi, "other").is_live_demonstrator(None));
+        assert!(mind(MindKind::Human, "").is_live_demonstrator(None));
+        assert!(!mind(MindKind::House, "").is_live_demonstrator(None));
+        assert!(!mind(MindKind::Scripted, "").is_live_demonstrator(None));
+
+        assert!(mind(MindKind::LlmCli, astra).is_live_demonstrator(Some(astra)));
+        assert!(mind(MindKind::LlmApi, astra).is_live_demonstrator(Some(astra)));
+        assert!(!mind(MindKind::LlmApi, "gpt-6-astra-mini").is_live_demonstrator(Some(astra)));
+        assert!(!mind(MindKind::Human, "").is_live_demonstrator(Some(astra)));
+        assert!(!mind(MindKind::House, astra).is_live_demonstrator(Some(astra)));
     }
 }

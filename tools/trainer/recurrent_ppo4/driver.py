@@ -115,6 +115,10 @@ def main() -> None:
     ap.add_argument('--admission',required=True,help='Rust-certified collection admission JSON bound to source and dataset')
     ap.add_argument('--out',required=True)
     ap.add_argument('--resume',default='')
+    ap.add_argument('--new-columns-lr',type=float,default=None,metavar='LR',
+                    help='Encoder11 only: its own AdamW group, at this rate, for exactly the input columns Encoder 11 added '
+                    '(entity_proj.0 and cand_proj.0 beyond the Encoder 10 widths); default: the rate of --lr. '
+                    'Logs their L2 norm at start and end')
     ap.add_argument('--audit-only',action='store_true')
     ap.add_argument('--gradient-probe',action='store_true',
                     help='Like --audit-only, then the PPO policy gradient of each half of the learner histories '
@@ -201,7 +205,8 @@ def main() -> None:
     ap.add_argument('--device',choices=('cpu','cuda'),default='cpu')
     args=ap.parse_args()
     if (min(args.batch_size,args.unroll,args.epochs,args.max_steps)<1 or args.lr<=0
-            or not 0<args.clip_eps<1 or args.target_kl<=0 or args.beta_kl<0 or args.anchor_mix_weight<0):
+            or not 0<args.clip_eps<1 or args.target_kl<=0 or args.beta_kl<0 or args.anchor_mix_weight<0
+            or (args.new_columns_lr is not None and not args.new_columns_lr>0)):
         ap.error('Invalid PPO settings')
     if args.episode_batch<0 or args.audit_every<1:
         ap.error('--episode-batch must be non-negative and --audit-every positive')
@@ -390,7 +395,11 @@ def main() -> None:
         if args.uncertified_target_kl is not None:
             # Only a run that refuses on it names it: one that measures is the experiment it was.
             contract['uncertified_drift']=dict(contract=DRIFT_CONTRACT,limit=args.uncertified_target_kl)
-        optimizer=torch.optim.AdamW(net.parameters(),lr=args.lr,weight_decay=0)
+        from training4.new_columns import with_new_columns,log_new_columns
+        groups,attach_new_columns=with_new_columns(net,[dict(params=list(net.parameters()))],args.new_columns_lr,0.)
+        optimizer=torch.optim.AdamW(groups,lr=args.lr,weight_decay=0)
+        attach_new_columns(optimizer)
+        if args.new_columns_lr is not None:log_new_columns('full-ppo',net,'start')
         source_optimizer=copy.deepcopy(optimizer.state_dict())
         progress=dict(epoch=0,next_batch=0,attempts=0,accepted=0,updates=[],terminal=False)
         out=Path(args.out).expanduser()
@@ -465,6 +474,7 @@ def main() -> None:
         native_verify_admission(Path(args.rollout_data).expanduser(),source_path,Path(args.admission).expanduser())
         save()
         atomic_save(training_payload(net,optimizer,source,contract,progress),out/'net.pt')
+        if args.new_columns_lr is not None:log_new_columns('full-ppo',net,'end')
         print(json.dumps(dict(output=str(out),audit=audit,progress=progress),sort_keys=True),flush=True)
 
 

@@ -1,4 +1,4 @@
-//! Verify encoder-specific fixed global input width on every loaded depth graph.
+//! Verify encoder-specific fixed input widths on every loaded depth graph.
 use anyhow::{Context, ensure};
 use ort::session::Session;
 pub(super) const fn widths(encoder: u32) -> (usize, usize) {
@@ -6,6 +6,10 @@ pub(super) const fn widths(encoder: u32) -> (usize, usize) {
         9 => (
             crate::features7::ENTITY_FEAT_WIDTH7,
             crate::features9::GLOBAL_FEAT_WIDTH9,
+        ),
+        11 => (
+            crate::features11::ENTITY_FEAT_WIDTH11,
+            crate::features7::GLOBAL_FEAT_WIDTH7,
         ),
         7 | 8 | 10 => (
             crate::features7::ENTITY_FEAT_WIDTH7,
@@ -17,9 +21,16 @@ pub(super) const fn widths(encoder: u32) -> (usize, usize) {
         ),
     }
 }
+/// The candidate row width an encoder writes.
+pub(super) const fn cand_width(encoder: u32) -> usize {
+    match encoder {
+        11 => crate::features11::CAND_FEAT_WIDTH11,
+        _ => crate::features4::CAND_FEAT_WIDTH,
+    }
+}
 pub(super) fn validate(session: &Session, encoder: u32) -> anyhow::Result<()> {
     let width = match encoder {
-        7 | 8 | 10 => 80,
+        7 | 8 | 10 | 11 => 80,
         9 => 82,
         _ => return Ok(()),
     };
@@ -37,6 +48,26 @@ pub(super) fn validate(session: &Session, encoder: u32) -> anyhow::Result<()> {
             shape.len() == 2 && shape[1] == width,
             "Encoder {encoder} graph global_feat must have fixed width {width}"
         );
+        if encoder == 11 {
+            for (name, width) in [
+                ("entity_feat", crate::features11::ENTITY_FEAT_WIDTH11),
+                ("cand_feat", crate::features11::CAND_FEAT_WIDTH11),
+            ] {
+                let input = session
+                    .inputs()
+                    .iter()
+                    .find(|input| input.name() == name)
+                    .with_context(|| format!("Encoder 11 graph lacks {name}"))?;
+                let shape = input
+                    .dtype()
+                    .tensor_shape()
+                    .with_context(|| format!("{name} is not a tensor"))?;
+                ensure!(
+                    shape.len() == 3 && shape[2] == i64::try_from(width)?,
+                    "Encoder 11 {name} must have fixed width {width}"
+                );
+            }
+        }
         if encoder == 9 {
             ensure!(
                 input.dtype().tensor_type() == Some(ort::value::TensorElementType::Float32),
@@ -67,5 +98,9 @@ mod tests {
         assert_eq!(super::widths(7), (128, 80));
         assert_eq!(super::widths(8), (128, 80));
         assert_eq!(super::widths(9), (128, 82));
+        assert_eq!(super::widths(10), (128, 80));
+        assert_eq!(super::widths(11), (128 + 41, 80));
+        assert_eq!(super::cand_width(10), 48);
+        assert_eq!(super::cand_width(11), 53);
     }
 }
