@@ -48,6 +48,34 @@ enum Command {
     Census(Args),
     /// Count a converted dataset's decision frames and their weights by seat class.
     Weights(WeightsArgs),
+    /// Census of every language-model seat by model, effort and format.
+    Teachers(TeachersArgs),
+    /// Baylee net seats from the live runners' games.jsonl and journals.
+    Baylee(BayleeArgs),
+}
+
+#[derive(clap::Args)]
+struct BayleeArgs {
+    /// Directory of `<instance>.<format>.jsonl` copies of `decks/<format>/games.jsonl`.
+    #[arg(long)]
+    games_dir: PathBuf,
+    /// Directory of `<instance>.txt` journal lines carrying `{"match":...,"net":{"model":...}}`.
+    #[arg(long)]
+    journal_dir: PathBuf,
+    #[arg(long)]
+    md_out: PathBuf,
+}
+
+#[derive(clap::Args)]
+struct TeachersArgs {
+    /// The export: one `NNNNNN.jsonl.gz` record per game.
+    #[arg(long)]
+    export_dir: PathBuf,
+    #[arg(long, default_value_t = 8)]
+    threads: usize,
+    /// Write the Markdown tables here.
+    #[arg(long)]
+    md_out: PathBuf,
 }
 
 #[derive(clap::Args)]
@@ -108,6 +136,16 @@ impl Class {
     }
 }
 
+/// Whether a declared mind is the target: a model id, or `model@effort` for one effort.
+fn is_target(mind: &Value, target: &str) -> bool {
+    match target.split_once('@') {
+        Some((model, effort)) => {
+            mind["model"].as_str() == Some(model) && mind["effort"].as_str() == Some(effort)
+        }
+        None => mind["model"].as_str() == Some(target),
+    }
+}
+
 /// The class of a seat's declared mind (`declared_mind.mind`), or `Undeclared`.
 fn class_of(mind: Option<&Value>, target: &str) -> Class {
     let Some(mind) = mind else {
@@ -116,7 +154,7 @@ fn class_of(mind: Option<&Value>, target: &str) -> Class {
     match mind["kind"].as_str() {
         Some("human") => Class::Human,
         Some("house") => Class::House,
-        _ if mind["model"].as_str() == Some(target) => Class::Target,
+        _ if is_target(mind, target) => Class::Target,
         _ => Class::OtherLlm,
     }
 }
@@ -667,6 +705,8 @@ fn weights_report(by_class: &ByClass) -> Value {
 fn main() -> Result<()> {
     match Command::parse() {
         Command::Census(args) => census(&args),
+        Command::Teachers(args) => teachers(&args),
+        Command::Baylee(args) => baylee(&args),
         Command::Weights(args) => {
             println!(
                 "{}",
@@ -702,6 +742,320 @@ fn census(args: &Args) -> Result<()> {
         rows.sort_by_key(|row| row["file"].as_str().unwrap_or("").to_owned());
         std::fs::write(path, jsonl(&rows))?;
     }
+    Ok(())
+}
+
+/// Seconds since the epoch of `YYYY-MM-DDTHH:MM:SS` plus an offset in minutes.
+fn epoch(text: &str, offset_minutes: i64) -> Option<i64> {
+    let n = |range: std::ops::Range<usize>| text.get(range)?.parse::<i64>().ok();
+    let (y, m, d) = (n(0..4)?, n(5..7)?, n(8..10)?);
+    let (h, mi, s) = (n(11..13)?, n(14..16)?, n(17..19)?);
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some(days * 86_400 + h * 3600 + mi * 60 + s - offset_minutes * 60)
+}
+
+/// The opponent class of a games.jsonl label.
+fn opponent_class(label: &str) -> String {
+    if let Some(level) = label.strip_prefix("Haus-KI") {
+        let _ = level;
+        "house".to_owned()
+    } else if label.starts_with("GPT-6.1 Terra") {
+        "gpt-6.1-terra".to_owned()
+    } else if label.starts_with("GPT-6.1 Sol") {
+        "gpt-6.1-sol".to_owned()
+    } else if label.starts_with("Baylee AI") {
+        "baylee seat".to_owned()
+    } else {
+        "other llm".to_owned()
+    }
+}
+
+/// Counts Baylee seats per instance, format and net model: wins, losses and
+/// the rest (draws, unrated) overall and by opponent class. A game's model is
+/// the one of the last journal result at or before its time (plus a margin).
+fn baylee(args: &BayleeArgs) -> Result<()> {
+    type Counts = BTreeMap<String, (u64, u64, u64)>;
+    let mut table: BTreeMap<(String, String, String), Counts> = BTreeMap::new();
+    let mut games: Vec<_> = std::fs::read_dir(&args.games_dir)?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<std::io::Result<_>>()?;
+    games.sort();
+    for path in games {
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").trim_end_matches(".jsonl");
+        let Some((instance, format)) = name.rsplit_once('.') else { continue };
+        let mut journal: Vec<(i64, String)> = Vec::new();
+        if let Ok(text) = std::fs::read_to_string(args.journal_dir.join(format!("{instance}.txt"))) {
+            for line in text.lines() {
+                let Some(brace) = line.find('{') else { continue };
+                let Ok(row) = serde_json::from_str::<Value>(&line[brace..]) else { continue };
+                if let (Some(model), Some(at)) = (row["net"]["model"].as_str(), epoch(line, 60)) {
+                    journal.push((at, model.to_owned()));
+                }
+            }
+        }
+        journal.sort();
+        for line in std::fs::read_to_string(&path)?.lines().filter(|l| !l.trim().is_empty()) {
+            let row: Value = serde_json::from_str(line)?;
+            let at = row["at"].as_str().and_then(|at| epoch(at, 0)).unwrap_or(0);
+            let index = journal.partition_point(|(t, _)| *t <= at + 20);
+            let model = if index == 0 {
+                journal.first().map_or("(no journal)", |(_, m)| m.as_str())
+            } else {
+                journal[index - 1].1.as_str()
+            };
+            let class = opponent_class(row["opponent"].as_str().unwrap_or("(none)"));
+            let cells = table.entry((instance.to_owned(), format.to_owned(), model.to_owned())).or_default();
+            for key in ["all".to_owned(), class] {
+                let cell = cells.entry(key).or_default();
+                match row["result"].as_str() {
+                    Some("won") => cell.0 += 1,
+                    Some("lost") => cell.1 += 1,
+                    _ => cell.2 += 1,
+                }
+            }
+        }
+    }
+    let mut out = String::from("| instance | format | net model (by game time) | all W-L-other | vs house | vs gpt-6.1-terra (low) | vs gpt-6.1-sol (medium) | vs other LLM | vs Baylee seat |\n|---|---|---|---|---|---|---|---|---|\n");
+    for ((instance, format, model), cells) in &table {
+        let show = |key: &str| {
+            cells.get(key).map_or("-".to_owned(), |&(w, l, o)| {
+                let rate = if w + l > 0 { format!(" {:.0}%", 100.0 * w as f64 / (w + l) as f64) } else { String::new() };
+                format!("{w}-{l}-{o}{rate}")
+            })
+        };
+        out += &format!(
+            "| {instance} | {format} | {model} | {} | {} | {} | {} | {} | {} |\n",
+            show("all"), show("house"), show("gpt-6.1-terra"), show("gpt-6.1-sol"), show("other llm"), show("baylee seat")
+        );
+    }
+    std::fs::write(&args.md_out, out)?;
+    Ok(())
+}
+
+/// What a seat is called in the teacher census: `model@effort`, `house`,
+/// `human`, or `undeclared` (the net).
+fn identity(mind: Option<&Value>) -> String {
+    let Some(mind) = mind else {
+        return "undeclared".to_owned();
+    };
+    match mind["kind"].as_str() {
+        Some("human") => "human".to_owned(),
+        Some("house") => "house".to_owned(),
+        _ => format!(
+            "{}@{}",
+            mind["model"].as_str().unwrap_or("?"),
+            mind["effort"].as_str().unwrap_or("-")
+        ),
+    }
+}
+
+/// One record: format, completeness, winners and each seat's dominant identity.
+struct TeacherGame {
+    format: String,
+    family: String,
+    complete: bool,
+    winners: Vec<u64>,
+    seats: Vec<Option<String>>,
+}
+
+fn read_teacher_game(raw: &str) -> Result<TeacherGame> {
+    let mut lines = raw.lines().filter(|line| !line.trim().is_empty());
+    let header: Value = serde_json::from_str(lines.next().context("empty record")?)?;
+    let count = header["preset"]["seats"].as_array().map_or(0, Vec::len);
+    let slots = count.max(2);
+    let mut minds: Vec<Option<Value>> = vec![None; slots];
+    let mut by_seat: Vec<BTreeMap<String, u64>> = vec![BTreeMap::new(); slots];
+    let mut game = TeacherGame {
+        format: header["preset"]["format"].as_str().unwrap_or("?").to_owned(),
+        family: build_family(header["build"].as_str().unwrap_or("?")),
+        complete: false,
+        winners: Vec::new(),
+        seats: Vec::new(),
+    };
+    for line in lines {
+        let line: Value = serde_json::from_str(line)?;
+        match line["kind"].as_str() {
+            Some("declared_mind") => {
+                if let Some(slot) = line["seat"]
+                    .as_u64()
+                    .and_then(|seat| minds.get_mut(usize::try_from(seat).ok()?))
+                {
+                    *slot = Some(line["mind"].clone());
+                }
+            }
+            Some("input") if line["by"] == "seat" => {
+                let Some(seat) = line["seat"]
+                    .as_u64()
+                    .and_then(|seat| usize::try_from(seat).ok())
+                    .filter(|seat| *seat < slots)
+                else {
+                    continue;
+                };
+                if AUTOMATION.contains(&action_name(&line["action"])) {
+                    continue;
+                }
+                *by_seat[seat].entry(identity(minds[seat].as_ref())).or_default() += 1;
+            }
+            Some("end") => {
+                game.complete = true;
+                game.winners = line["winners"]
+                    .as_array()
+                    .map_or_default(|winners| winners.iter().filter_map(Value::as_u64).collect());
+            }
+            _ => {}
+        }
+    }
+    game.seats = by_seat
+        .into_iter()
+        .map(|ids| ids.into_iter().max_by_key(|(_, n)| *n).map(|(id, _)| id))
+        .collect();
+    Ok(game)
+}
+
+#[derive(Default)]
+struct TeacherCell {
+    /// Games with a seat of this identity that decided.
+    games: u64,
+    /// Complete two-seat games against another seat.
+    complete2: u64,
+    /// Against house AIs: wins, losses.
+    house: (u64, u64),
+    /// Against everyone else (other language models, the net, humans): wins, losses.
+    others: (u64, u64),
+    /// Against the same model at the same effort: games counted in `others`.
+    mirror: u64,
+}
+
+/// Counts every language-model seat by model@effort and format, and writes
+/// Markdown tables (one per model) to `--md-out`.
+fn teachers(args: &TeachersArgs) -> Result<()> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&args.export_dir)?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<std::io::Result<_>>()?;
+    files.sort();
+    let next = AtomicUsize::new(0);
+    let total: Mutex<BTreeMap<(String, String), TeacherCell>> = Mutex::new(BTreeMap::new());
+    let unreadable = AtomicUsize::new(0);
+    let heads_total: Mutex<BTreeMap<(String, String, String), (u64, u64, u64)>> = Mutex::new(BTreeMap::new());
+    std::thread::scope(|scope| {
+        for _ in 0..args.threads.max(1) {
+            scope.spawn(|| {
+                let mut local: BTreeMap<(String, String), TeacherCell> = BTreeMap::new();
+                let mut local_heads: BTreeMap<(String, String, String), (u64, u64, u64)> = BTreeMap::new();
+                while let Some(path) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let read = (|| -> Result<TeacherGame> {
+                        let mut raw = String::new();
+                        MultiGzDecoder::new(File::open(path)?).read_to_string(&mut raw)?;
+                        read_teacher_game(&raw)
+                    })();
+                    let Ok(game) = read else {
+                        unreadable.fetch_add(1, Ordering::Relaxed);
+                        continue;
+                    };
+                    let format = stage_name(&game.format);
+                    for (seat, id) in game.seats.iter().enumerate() {
+                        let Some(id) = id else { continue };
+                        if matches!(id.as_str(), "house" | "human") {
+                            continue;
+                        }
+                        let label = if id == "undeclared" {
+                            format!("undeclared net or unlabelled human ({})", game.family)
+                        } else {
+                            id.clone()
+                        };
+                        let cell = local.entry((label.clone(), format.clone())).or_default();
+                        cell.games += 1;
+                        if !game.complete || game.seats.len() != 2 {
+                            continue;
+                        }
+                        let Some(other) = game.seats[1 - seat].as_deref() else {
+                            continue;
+                        };
+                        cell.complete2 += 1;
+                        let won = game.winners == [seat as u64];
+                        let lost = game.winners == [(1 - seat) as u64];
+                        let bucket = if other == "house" {
+                            &mut cell.house
+                        } else {
+                            cell.mirror += u64::from(other == id);
+                            &mut cell.others
+                        };
+                        bucket.0 += u64::from(won);
+                        bucket.1 += u64::from(lost);
+                        if id == "undeclared" && other.contains('@') {
+                            let row = local_heads.entry((label.clone(), other.to_owned(), format.clone())).or_default();
+                            row.0 += u64::from(won);
+                            row.1 += u64::from(lost);
+                            row.2 += u64::from(!won && !lost);
+                        }
+                    }
+                }
+                let mut total = total.lock().expect("lock");
+                let mut heads_total = heads_total.lock().expect("lock");
+                for (key, row) in local_heads {
+                    let into = heads_total.entry(key).or_default();
+                    into.0 += row.0;
+                    into.1 += row.1;
+                    into.2 += row.2;
+                }
+                for (key, cell) in local {
+                    let into = total.entry(key).or_default();
+                    into.games += cell.games;
+                    into.complete2 += cell.complete2;
+                    into.house.0 += cell.house.0;
+                    into.house.1 += cell.house.1;
+                    into.others.0 += cell.others.0;
+                    into.others.1 += cell.others.1;
+                    into.mirror += cell.mirror;
+                }
+            });
+        }
+    });
+    let total = total.into_inner().expect("lock");
+    let rate = |(w, l): (u64, u64)| {
+        if w + l == 0 {
+            "-".to_owned()
+        } else {
+            format!("{:.1}%", 100.0 * w as f64 / (w + l) as f64)
+        }
+    };
+    let mut out = format!(
+        "Export files: {}; unreadable: {}. Seat identity = the mind a seat declared when it decided most.\n\n",
+        files.len(),
+        unreadable.load(Ordering::Relaxed)
+    );
+    let mut last = String::new();
+    for ((id, format), cell) in &total {
+        let model = id.split('@').next().unwrap_or(id);
+        if model != last {
+            out += &format!(
+                "\n### {model}\n\n| model@effort | format | seat-games | complete 2-seat | vs house W-L (rate) | vs others W-L (rate) | of which mirror |\n|---|---|---|---|---|---|---|\n"
+            );
+            last = model.to_owned();
+        }
+        out += &format!(
+            "| {id} | {format} | {} | {} | {}-{} ({}) | {}-{} ({}) | {} |\n",
+            cell.games,
+            cell.complete2,
+            cell.house.0,
+            cell.house.1,
+            rate(cell.house),
+            cell.others.0,
+            cell.others.1,
+            rate(cell.others),
+            cell.mirror
+        );
+    }
+    out += "\n### Head-to-head: undeclared seat (W) vs language-model seat (L), complete 2-seat games\n\n| undeclared seat | opponent | format | W-L-other | undeclared win rate (excl. other) |\n|---|---|---|---|---|\n";
+    for ((a, b, format), (w, l, o)) in heads_total.into_inner().expect("lock") {
+        out += &format!("| {a} | {b} | {format} | {w}-{l}-{o} | {} |\n", rate((w, l)));
+    }
+    std::fs::write(&args.md_out, out)?;
     Ok(())
 }
 
