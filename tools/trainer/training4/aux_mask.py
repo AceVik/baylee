@@ -12,7 +12,7 @@ import numpy as np
 def mark_cut_records(dataset):
     """Set `dataset.aux_cut_rows` (bool per store row) from its markers; returns the cut games' count
     (0: nothing is set)."""
-    if getattr(dataset, 'meta', None) is None:
+    if getattr(dataset, 'meta', None) is None or getattr(dataset, 'data_dir', None) is None:
         return 0
     from critic5.markers import cut_games
     cuts = set(cut_games(dataset))
