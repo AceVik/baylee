@@ -52,10 +52,8 @@ impl SeatMind {
         matches!(
             self.kind,
             MindKind::Human | MindKind::LlmApi | MindKind::LlmCli
-        ) && model.is_none_or(|filter| match filter.split_once('@') {
-            Some((model, effort)) => self.model == model && self.effort == effort,
-            None => self.model == filter,
-        })
+        ) && model
+            .is_none_or(|filter| crate::pilot::filter_matches(filter, &self.model, &self.effort))
     }
 }
 
@@ -91,16 +89,25 @@ pub(super) fn replay_frames_modes(
         live_bc,
         encoder_version,
         team_hands,
-        FeaturePurpose::Ordinary,
+        // A cut record (`Asks4::value_prefix`) has no end to replay to.
+        if asks.value_prefix {
+            FeaturePurpose::Research { natural: false }
+        } else {
+            FeaturePurpose::Ordinary
+        },
         asks,
         emit,
     )?;
     Ok(ReplaySummary {
         coverage: replay.coverage,
         unencoded_decisions: replay.unencoded_decisions,
-        targets: replay
-            .targets
-            .ok_or("ordinary replay lacks a verified natural terminal")?,
+        targets: if asks.value_prefix {
+            Targets::unknown()
+        } else {
+            replay
+                .targets
+                .ok_or("ordinary replay lacks a verified natural terminal")?
+        },
     })
 }
 
@@ -251,6 +258,7 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
     let teams: Vec<Option<u8>> = preset.seats.iter().map(|s| s.team).collect();
     let cancelled_inputs = if matches!(purpose, FeaturePurpose::Ordinary)
         && !live_bc
+        && !asks.value_only
         && shadow.is_none()
         && llm.is_none()
     {
@@ -505,7 +513,17 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                         Source::Seat => SourceKind4::Net,
                         _ => SourceKind4::House,
                     };
-                    let mut prov = if let Some(sc_entry) = cur_sidecar {
+                    let mut prov = if let (true, Some(sc_entry)) = (asks.value_only, cur_sidecar) {
+                        // Who answered, and nothing the sampler drew: no
+                        // probability, mask or visit order crosses to a critic.
+                        StepProvenance4 {
+                            source: sc_entry.provenance.source,
+                            temperature: 0.0,
+                            thinking_steps: 0,
+                            behavior_logprob: 0.0,
+                            has_logprob: false,
+                        }
+                    } else if let Some(sc_entry) = cur_sidecar {
                         if matches!(purpose, FeaturePurpose::Research { .. }) {
                             if sc_entry.free_mask.len() != target.multi_mask.len()
                                 || sc_entry.free_mask.iter().any(|&bit| bit > 1)
@@ -542,7 +560,9 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                     };
                     // The behaviour mixture rides only on the net's own executed
                     // answer in an ordinary conversion; never on a relabelled step.
-                    let behavior_mixture = cur_sidecar.and_then(|entry| entry.exploration.clone());
+                    let behavior_mixture = cur_sidecar
+                        .filter(|_| !asks.value_only)
+                        .and_then(|entry| entry.exploration.clone());
                     if behavior_mixture.is_some()
                         && (prov.source != SourceKind4::Net
                             || shadow.is_some()
@@ -609,6 +629,11 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                             prov.temperature = 0.0;
                             shadow_label = Some(identity);
                         }
+                    }
+                    if asks.value_only {
+                        // A critic reads the answer, never the policy: the
+                        // decision weighs nothing in any policy loss.
+                        policy_weight = 0.0;
                     }
                     if prov.has_logprob
                         || (asks.certified
@@ -734,6 +759,21 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                                 afterstates,
                             })
                         });
+                    if let Some(probe) = asks.probe {
+                        probe(&super::DecisionProbe {
+                            game_id,
+                            input_n,
+                            seat: seat_u8,
+                            step_cursor: sc,
+                            seat_input: matches!(by, Source::Seat)
+                                .then(|| u32::try_from(input_idx - 1).unwrap_or(u32::MAX)),
+                            turn: view.turn.min(u32::from(u16::MAX)) as u16,
+                            source: prov.source,
+                            pending: &pending,
+                            cands: &cands,
+                            target: &target,
+                        });
+                    }
                     emit(
                         Step4 {
                             game_id,
