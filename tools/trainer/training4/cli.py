@@ -76,6 +76,10 @@ def parse_args(default_architecture="v4"):
     ap.add_argument("--encoder-warmstart-to10", action="store_true", help="Fresh E7 weights-only transfer to Encoder10; requires --init")
     ap.add_argument("--encoder-warmstart-to11", action="store_true",
                     help="Fresh Encoder10 weights-only transfer to Encoder11; the appended columns start at zero, so the source's outputs are reproduced; requires --init")
+    ap.add_argument("--new-columns-lr", type=float, default=None, metavar="LR",
+                    help="Encoder11 only: its own AdamW group, at this rate, for exactly the input columns Encoder 11 added "
+                         "(entity_proj.0 and cand_proj.0 beyond the Encoder 10 widths); default: the rate of --lr. "
+                         "Logs their L2 norm at start and end")
     ap.add_argument("--train-candidate-column", type=int, default=None, metavar="SLOT",
                     help="Train only this input column of the candidate projection, from zero: every other parameter stays frozen, so a candidate with the slot at zero scores as before")
     ap.add_argument("--train-rules-only", action="store_true",
@@ -148,6 +152,10 @@ def parse_args(default_architecture="v4"):
         ap.error("--encoder-warmstart-to10 requires Encoder10 and --init only")
     if args.encoder_warmstart_to11 and (args.encoder_version != 11 or not args.init or args.resume or args.init_state):
         ap.error("--encoder-warmstart-to11 requires Encoder11 and --init only")
+    if args.new_columns_lr is not None:
+        if args.encoder_version != 11 or args.relational_lr > 0 or args.thinking_lr or args.freeze_trunk \
+                or args.train_candidate_column is not None or not args.new_columns_lr > 0:
+            ap.error("--new-columns-lr is a positive rate for Encoder11 without relational/thinking rates, --freeze-trunk or --train-candidate-column")
     if args.train_candidate_column is not None:
         if not (args.init or args.resume) or args.init_state or args.freeze_trunk or args.relational_lr > 0:
             ap.error("--train-candidate-column needs --init or --resume, without --init-state, --freeze-trunk or relational rates")
