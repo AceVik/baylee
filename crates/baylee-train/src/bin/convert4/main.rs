@@ -44,7 +44,7 @@ use serde_json::{Value, json};
 #[command(about = "Converts selfplay runs into Playernet v4 trajectory shards")]
 struct Args {
     /// Explicit observation encoder. Archived conversion remains Encoder 7.
-    #[arg(long, default_value_t = 7, value_parser = clap::value_parser!(u32).range(7..=10))]
+    #[arg(long, default_value_t = 7, value_parser = clap::value_parser!(u32).range(7..=11))]
     encoder_version: u32,
     /// Input selfplay run directories, comma-separated.
     #[arg(long, value_delimiter = ',')]
@@ -89,6 +89,13 @@ struct Args {
     /// unchanged.
     #[arg(long)]
     probability_coverage: Option<PathBuf>,
+    /// On-policy runs: leave out, and record, every source game with fallback
+    /// or refused answers, or that is capped or incomplete, instead of
+    /// refusing the whole run. Each is listed in `rejected-games.json` and in
+    /// `collection.json` (`excluded_games`), the counts are in `meta.json`.
+    /// Without it one such game refuses the run.
+    #[arg(long)]
+    exclude_unclean_games: bool,
     /// Build a separate BC-only dataset from verified shadow/*.jsonl advice.
     #[arg(long)]
     shadow_bc: bool,
@@ -106,6 +113,10 @@ struct Args {
     /// Build a BC-only dataset from exported live-server game records.
     #[arg(long, conflicts_with_all = ["shadow_bc", "llm_bc"])]
     live_bc: bool,
+    /// With `--live-bc`: learn only from seats whose current declared mind has
+    /// this exact model id (`gpt-6-astra`); every other seat weighs nothing.
+    #[arg(long, requires = "live_bc")]
+    live_bc_model: Option<String>,
     /// BC-only self-imitation: keep only the net decisions of the seats a
     /// `train_ops group-weights` file lists, at their weights; games it does
     /// not list are skipped.
@@ -299,6 +310,7 @@ fn main() -> anyhow::Result<()> {
         .as_deref()
         .map(|path| self_imitation::Weights::load(path, &args.runs))
         .transpose()?;
+    let mut excluded_games = Vec::<Value>::new();
     let mut unreplayable = args
         .llm_bc_skip_unreplayable
         .as_deref()
@@ -449,6 +461,18 @@ fn main() -> anyhow::Result<()> {
                 continue;
             }
             let v: Value = serde_json::from_str(&line)?;
+            if args.exclude_unclean_games {
+                if let Some(excluded_game) = on_policy
+                    .as_ref()
+                    .map(|run| run.exclusion(run_dir, &v))
+                    .transpose()?
+                    .flatten()
+                {
+                    eprintln!("[convert4] excluding unclean game: {excluded_game}");
+                    excluded_games.push(excluded_game);
+                    continue;
+                }
+            }
             let policy_game = on_policy.as_ref().map(|run| run.game(&v)).transpose()?;
             let kind = v["outcome"]["kind"].as_str().unwrap_or("");
             if !matches!(kind, "won" | "team_won" | "draw") {
@@ -550,7 +574,7 @@ fn main() -> anyhow::Result<()> {
                 seat_weights,
                 explored: game_epsilon.is_some(),
                 on_policy: policy_game,
-                producer_encoder: if matches!(args.encoder_version, 8..=10) && sidecar.is_some() {
+                producer_encoder: if matches!(args.encoder_version, 8..=11) && sidecar.is_some() {
                     Some(ProducerEncoder::from_run(&run_json).map_err(anyhow::Error::msg)?)
                 } else {
                     None
@@ -688,6 +712,8 @@ fn main() -> anyhow::Result<()> {
     let unencoded_total = Arc::new(AtomicUsize::new(0));
     let rejected = Arc::new(Mutex::new(Vec::<Value>::new()));
     let converted = Arc::new(AtomicUsize::new(0));
+    // `--live-bc`: the decision frames the policy loss reads, and their weights.
+    let live_weight = Arc::new(Mutex::new((0_u64, 0.0_f64)));
     let replay_checks = Arc::new(Mutex::new(std::collections::BTreeMap::<&str, u64>::new()));
     let worker_dir = args.out.join("workers");
     fs::create_dir_all(&worker_dir)?;
@@ -739,10 +765,10 @@ fn main() -> anyhow::Result<()> {
         "card_dsl_width": CARD_DSL_WIDTH,
         "ability_dsl_width": ABILITY_DSL_WIDTH,
         "max_abilities": MAX_ABILITIES,
-        "entity_feat_width": ENTITY_FEAT_WIDTH7,
+        "entity_feat_width": if args.encoder_version == 11 { baylee_train::features11::ENTITY_FEAT_WIDTH11 } else { ENTITY_FEAT_WIDTH7 },
         "seat_feat_width": SEAT_FEAT_WIDTH7,
         "global_feat_width": if args.encoder_version == 9 { baylee_train::features9::GLOBAL_FEAT_WIDTH9 } else { GLOBAL_FEAT_WIDTH7 },
-        "cand_feat_width": CAND_FEAT_WIDTH7,
+        "cand_feat_width": if args.encoder_version == 11 { baylee_train::features11::CAND_FEAT_WIDTH11 } else { CAND_FEAT_WIDTH7 },
         "max_seats": MAX_SEATS,
         "max_entities": MAX_ENTITIES,
         "max_edges": MAX_EDGES,
@@ -816,6 +842,9 @@ fn main() -> anyhow::Result<()> {
     }
     if args.live_bc {
         meta["live_bc_version"] = json!(1);
+        if let Some(model) = &args.live_bc_model {
+            meta["live_bc_model"] = json!(model);
+        }
         meta["ppo_eligible"] = json!(false);
         meta["policy_provenance_version"] = Value::Null;
     }
@@ -898,6 +927,7 @@ fn main() -> anyhow::Result<()> {
         let unencoded_total = unencoded_total.clone();
         let rejected = rejected.clone();
         let converted = converted.clone();
+        let live_weight = live_weight.clone();
         let replay_checks = replay_checks.clone();
         let distill_counts = distill_counts.clone();
         let coarse_rows = coarse_rows.clone();
@@ -908,6 +938,7 @@ fn main() -> anyhow::Result<()> {
         #[cfg(feature = "onnx")]
         let after_labels = after_labels.clone();
         let live_bc = args.live_bc;
+        let live_model = args.live_bc_model.clone();
         let encoder_version = args.encoder_version;
         let search_weighting = search_targets
             .as_ref()
@@ -943,6 +974,7 @@ fn main() -> anyhow::Result<()> {
                     .map(|roots| search_advantage::GameLabels::new(roots, &root, gref.game_id, rule_roots.clone(), &bytes, with_afterstates))
                     .transpose()?;
                 let mut published_steps = 0;
+                let mut game_live_weight = (0_u64, 0.0_f64);
                 let emit = |mut step: Step4| {
                     #[cfg(feature = "onnx")]
                     if let Some(game) = &mut search_game { game.apply(&mut step)?; }
@@ -958,6 +990,10 @@ fn main() -> anyhow::Result<()> {
                     if write_probes { game_probes.extend(probes::Row::of(&step)); }
                     if let Some(labels) = &mut frame_labels { labels.push(&step)?; }
                     if let Some(labels)=&mut llm_labels {labels.push(&step)?;}
+                    if live_bc && step.is_decision && step.loss_weight > 0.0 {
+                        game_live_weight.0 += 1;
+                        game_live_weight.1 += f64::from(step.loss_weight);
+                    }
                     writer.push(&step).map_err(|e|e.to_string())?;
                     published_steps += 1;
                     Ok(())
@@ -971,11 +1007,12 @@ fn main() -> anyhow::Result<()> {
                         baylee_train::convert4::stream_game4_with_encoder_and_producer(&bytes,gref.game_id,true,
                             Some(gref.sidecar.as_deref().expect("checked behavior sidecar")),Some(&mut labels),None,false,encoder_version,None,gref.team_hands,emit))
                 } else if live_bc {
-                    baylee_train::convert4::stream_game4_with_encoder_and_producer(&bytes,gref.game_id,include_passive,None,None,None,true,encoder_version,None,gref.team_hands,emit)
+                    baylee_train::convert4::stream_game4_asking(&bytes,gref.game_id,include_passive,None,None,None,true,encoder_version,None,gref.team_hands,
+                        baylee_train::convert4::Asks4 { live_model: live_model.as_deref(), ..Default::default() },emit)
                 } else {
                     let asks = baylee_train::convert4::Asks4 { roots: search_roots.as_ref(), certified: gref.on_policy.is_some(),
                         contract: gref.on_policy.as_ref().map_or_else(ProbabilityContract::default, on_policy::GameBinding::contract),
-                        probability_coverage: probability_coverage.as_deref().zip(gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat)) };
+                        probability_coverage: probability_coverage.as_deref().zip(gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat)), live_model: None };
                     baylee_train::convert4::stream_game4_asking(&bytes,gref.game_id,include_passive,gref.sidecar.as_deref(),None,None,false,encoder_version,gref.producer_encoder.as_ref(),gref.team_hands,asks,emit)
                 };
                 let extracted = match result {
@@ -1027,6 +1064,11 @@ fn main() -> anyhow::Result<()> {
                     "Verified replay published no focal seat frames"
                 );
                 let name = writer.finish()?;
+                {
+                    let mut total = live_weight.lock().expect("live weight lock");
+                    total.0 += game_live_weight.0;
+                    total.1 += game_live_weight.1;
+                }
                 publish_ready(&root, gref, &name, published_steps, &structure_sha256)?;
                 #[cfg(feature = "onnx")]
                 if let Some(game) = search_game {
@@ -1077,9 +1119,15 @@ fn main() -> anyhow::Result<()> {
         fs::write(path, serde_json::to_vec_pretty(&tally.report())?)?;
     }
     let rejected = rejected.lock().expect("rejection lock");
+    anyhow::ensure!(
+        !args.exclude_unclean_games || is_on_policy,
+        "--exclude-unclean-games applies to on-policy collections only"
+    );
+    // Explicit exclusions are listed beside the rejections, never instead of them.
+    let listed: Vec<Value> = rejected.iter().chain(&excluded_games).cloned().collect();
     fs::write(
         args.out.join("rejected-games.json"),
-        serde_json::to_vec_pretty(&*rejected)?,
+        serde_json::to_vec_pretty(&listed)?,
     )?;
     boundary::refuse_records_before_it(&rejected)?;
 
@@ -1089,6 +1137,11 @@ fn main() -> anyhow::Result<()> {
             "on-policy conversion rejected games; no collection published"
         );
         meta["on_policy_collection_manifest"] = json!("collection.json");
+        if args.exclude_unclean_games {
+            meta["on_policy_excluded_games"] = json!({
+                "flag": "exclude_unclean_games", "count": excluded_games.len(),
+                "kept": games_arc.len(), "list": "rejected-games.json" });
+        }
     }
     if args.shadow_bc {
         anyhow::ensure!(
@@ -1115,6 +1168,11 @@ fn main() -> anyhow::Result<()> {
     meta["replay_checks"] = json!(*replay_checks.lock().expect("replay check lock"));
     meta["unencoded_decisions"] = json!(unencoded_total.load(Ordering::Relaxed));
     meta["coverage_matrix"] = json!(cov.counts);
+    if args.live_bc {
+        let (decisions, sum) = *live_weight.lock().expect("live weight lock");
+        meta["live_bc_weighted_decisions"] = json!(decisions);
+        meta["live_bc_weight_sum"] = json!(sum);
+    }
     if args.llm_bc {
         anyhow::ensure!(
             rejected.is_empty(),
@@ -1217,7 +1275,7 @@ fn main() -> anyhow::Result<()> {
                 )
             })
             .collect::<Vec<_>>();
-        on_policy::publish(&args.out, &meta, &bindings)?;
+        on_policy::publish(&args.out, &meta, &bindings, &excluded_games)?;
     }
 
     eprintln!(

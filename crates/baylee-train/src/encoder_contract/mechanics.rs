@@ -26,13 +26,19 @@ use crate::features4::{
 };
 use crate::features7::encode_candidates7;
 
-/// A candidate's features: zero but for `marks`.
+/// A candidate's features as every encoder writes them to the width of
+/// Encoder 4: zero but for `marks`. Columns an encoder appends are not in it.
 fn marked(marks: &[(usize, f32)]) -> Vec<f32> {
     let mut feat = vec![0.0; CAND_FEAT_WIDTH];
     for &(slot, value) in marks {
         feat[slot] = value;
     }
     feat
+}
+
+/// The first [`CAND_FEAT_WIDTH`] features of `candidate`.
+fn prefix(candidate: &crate::features4::Candidate4) -> &[f32] {
+    &candidate.feat[..CAND_FEAT_WIDTH]
 }
 
 /// A teacher's `action`, which must be a candidate.
@@ -61,7 +67,7 @@ fn foretell_is_offered_like_suspend_and_the_engine_takes_it(encoder: Encoder) {
     let candidate = &candidates.candidates[index];
     let row = state.find_entity(card).expect("the card has a row");
     // Suspend's marker, with 0.5 in its scalar slot where suspend has 1.0.
-    assert_eq!(candidate.feat, marked(&[(3, 1.0), (18, 0.5)]));
+    assert_eq!(prefix(candidate), marked(&[(3, 1.0), (18, 0.5)]));
     assert_eq!(candidate.entity_idx, row as i16);
     assert_eq!(candidate.card_id, state.entity_card_ids[row]);
     assert_eq!(state.entity_feat[row][27], 1.0, "the row is offered");
@@ -294,7 +300,7 @@ fn card_type_question_offers_the_fifteen_types(encoder: Encoder) {
         let answer = PlayerAction::ChooseCardType(card_type);
         assert_eq!(candidate.action.as_ref(), Some(&answer));
         assert_eq!(
-            candidate.feat,
+            prefix(candidate),
             marked(&[(15, 1.0), (18, f32::from(index) / 16.0)])
         );
         assert_eq!(candidate.entity_idx, -1);
@@ -517,4 +523,5 @@ per_encoder!(
     encoder8 => Encoder::V8,
     encoder9 => Encoder::V9,
     encoder10 => Encoder::V10,
+    encoder11 => Encoder::V11,
 );

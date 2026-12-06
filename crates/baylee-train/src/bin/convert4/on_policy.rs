@@ -235,16 +235,53 @@ impl RunBinding {
         }))
     }
 
+    /// Why a source game row is not clean training data, if it is not: capped,
+    /// refused or fallback answers, or incomplete / without a decided outcome.
+    #[must_use]
+    pub fn unclean_reason(row: &Value) -> Option<String> {
+        let mut reasons = Vec::new();
+        if row["complete"] != true {
+            reasons.push("incomplete".to_owned());
+        }
+        if row["capped"] != false {
+            reasons.push("capped".to_owned());
+        }
+        for field in ["fallback_answers", "refused_answers"] {
+            if row[field].as_u64() != Some(0) {
+                reasons.push(format!("{field}={}", row[field]));
+            }
+        }
+        if !matches!(
+            row["outcome"]["kind"].as_str(),
+            Some("won" | "team_won" | "draw")
+        ) {
+            reasons.push("undecided outcome".to_owned());
+        }
+        (!reasons.is_empty()).then(|| reasons.join(", "))
+    }
+
+    /// The row of a game that `--exclude-unclean-games` leaves out, as the
+    /// dataset records it; the run binding and the game key are still checked.
+    pub fn exclusion(&self, directory: &Path, row: &Value) -> anyhow::Result<Option<Value>> {
+        let Some(reason) = Self::unclean_reason(row) else {
+            return Ok(None);
+        };
+        ensure!(
+            row["source_run_sha256"] == self.source_run_sha256,
+            "game bound to a different run"
+        );
+        let game = row["game"].as_str().context("missing source game key")?;
+        ensure!(!game.is_empty(), "empty source game key");
+        Ok(Some(json!({"kind":"excluded_unclean_game","run":directory.display().to_string(),
+            "source_run_sha256":self.source_run_sha256,"source_game":game,"i":row["i"],
+            "record_sha256":row["record_sha256"],"reason":reason,
+            "fallback_answers":row["fallback_answers"],"refused_answers":row["refused_answers"],
+            "capped":row["capped"],"complete":row["complete"]})))
+    }
+
     pub fn game(&self, row: &Value) -> anyhow::Result<GameBinding> {
         ensure!(
-            row["complete"] == true
-                && row["capped"] == false
-                && row["fallback_answers"].as_u64() == Some(0)
-                && row["refused_answers"].as_u64() == Some(0)
-                && matches!(
-                    row["outcome"]["kind"].as_str(),
-                    Some("won" | "team_won" | "draw")
-                ),
+            Self::unclean_reason(row).is_none(),
             "on-policy source contains capped, refused, fallback or incomplete game; no silent exclusions"
         );
         ensure!(
@@ -360,6 +397,7 @@ pub(super) fn publish(
     root: &Path,
     meta: &Value,
     games: &[(u32, &GameBinding)],
+    excluded: &[Value],
 ) -> anyhow::Result<()> {
     let contract = ProbabilityContract::of(&meta["action_probability_contract"]);
     ensure!(
@@ -396,15 +434,16 @@ pub(super) fn publish(
         }
     }
     let dataset_files = baylee_train_ops::admission::seal_dataset_files(root, meta)?;
-    files::atomic_json(
-        &root.join("collection.json"),
-        &json!({"version":1,"purpose":"on_policy_training",
+    let mut collection = json!({"version":1,"purpose":"on_policy_training",
         "source_checkpoint_sha256":source,"precision":"float32","mode":"raw",
         "policy_provenance_version":2,"sampling_version":2,
         "action_probability_contract":contract.name(),
         "dataset_files":dataset_files,
-        "games":games.iter().map(|(id,game)|game.manifest(*id)).collect::<Vec<_>>() }),
-    )?;
+        "games":games.iter().map(|(id,game)|game.manifest(*id)).collect::<Vec<_>>() });
+    if !excluded.is_empty() {
+        collection["excluded_games"] = json!(excluded);
+    }
+    files::atomic_json(&root.join("collection.json"), &collection)?;
     Ok(())
 }
 
@@ -525,6 +564,35 @@ mod tests {
         assert!(RunBinding::load(&fixture.root, &fixture.run).is_err());
     }
 
+    #[test]
+    fn unclean_games_are_excluded_only_when_asked_and_are_recorded() {
+        let fixture = Fixture::new();
+        let run = RunBinding::load(&fixture.root, &fixture.run).unwrap().unwrap();
+        assert!(run.exclusion(&fixture.root, &fixture.row).unwrap().is_none());
+        let mut row = fixture.row.clone();
+        row["fallback_answers"] = json!(1);
+        // Without the flag the game is refused, as before.
+        assert!(run.game(&row).is_err());
+        let excluded = run.exclusion(&fixture.root, &row).unwrap().unwrap();
+        assert_eq!(excluded["source_game"], "training-0");
+        assert_eq!(excluded["reason"], "fallback_answers=1");
+        assert_eq!(excluded["source_run_sha256"], json!(run.source_run_sha256));
+        // The run binding is still checked on an excluded game.
+        row["source_run_sha256"] = json!("f".repeat(64));
+        assert!(run.exclusion(&fixture.root, &row).is_err());
+        // The kept games' collection records the exclusion.
+        let clean = run.game(&fixture.row).unwrap();
+        let meta = json!({"action_probability_contract": ProbabilityContract::Categorical.name(),
+            "train_shards": []});
+        for file in ["meta.json", "card_structure.json", "card_dsl.bin", "card_dsl_back.bin", "token_dsl.bin"] {
+            fs::write(fixture.root.join(file), b"{}").unwrap();
+        }
+        publish(&fixture.root, &meta, &[(0, &clean)], &[excluded.clone()]).unwrap();
+        let collection = files::read_json(&fixture.root.join("collection.json")).unwrap();
+        assert_eq!(collection["excluded_games"][0], excluded);
+        assert_eq!(collection["games"].as_array().unwrap().len(), 1);
+    }
+
     /// A run binds the contract its collector certified under, either of the
     /// two; one conversion publishes games of one contract only, the one its
     /// datasets name.
@@ -546,7 +614,7 @@ mod tests {
         assert_eq!(other.contract(), ProbabilityContract::Combat);
         let meta = json!({"action_probability_contract": ProbabilityContract::Combat.name()});
         for games in [vec![(0, &one), (1, &other)], vec![(0, &one)]] {
-            let error = publish(&fixture.root, &meta, &games)
+            let error = publish(&fixture.root, &meta, &games, &[])
                 .unwrap_err()
                 .to_string();
             assert!(
@@ -555,7 +623,7 @@ mod tests {
             );
         }
         let unnamed = json!({"action_probability_contract": null});
-        assert!(publish(&fixture.root, &unnamed, &[(0, &other)]).is_err());
+        assert!(publish(&fixture.root, &unnamed, &[(0, &other)], &[]).is_err());
     }
 
     #[test]

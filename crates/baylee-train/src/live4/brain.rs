@@ -107,7 +107,7 @@ pub trait Brain4 {
 
 pub(super) fn validate_wire_encoder(encoder: u32) -> anyhow::Result<()> {
     anyhow::ensure!(
-        matches!(encoder, 5..=7 | 10),
+        matches!(encoder, 5..=7 | 10 | 11),
         "Encoder {encoder} live seats require a supported observation contract; Encoders 8 and 9 need payment-context wire support; use offline eval4"
     );
     Ok(())
@@ -138,6 +138,7 @@ impl Brain4 for NetPlayer4 {
             FallbackReason4::ForcedDecode => "forced_decode",
             FallbackReason4::RepeatedView => "repeated_view",
             FallbackReason4::InferenceOrDecode => "inference_or_decode",
+            FallbackReason4::UnrepresentedRule => "unrepresented_rule",
         })
     }
     fn initialize(

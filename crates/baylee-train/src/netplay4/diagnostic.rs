@@ -13,6 +13,9 @@ pub enum FallbackReason4 {
     RepeatedView,
     /// ONNX execution, sampling or decoded-action verification failed.
     InferenceOrDecode,
+    /// The view names a rule the model cannot represent (`unrepresented rule`):
+    /// the house answers this decision.
+    UnrepresentedRule,
 }
 
 /// Diagnostic for the most recent decision, never a policy likelihood or label.
