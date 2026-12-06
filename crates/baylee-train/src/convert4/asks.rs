@@ -28,6 +28,9 @@ pub struct Asks4<'a> {
         &'a std::sync::Mutex<crate::features4::probability_coverage::ProbabilityCoverage4>,
         u8,
     )>,
+    /// With live BC (`--live-bc-model`): the one declared model id whose seats
+    /// the loss reads; every other seat's frames weigh nothing.
+    pub live_model: Option<&'a str>,
 }
 
 /// The sampler draws above this temperature and takes the best answer, or the
