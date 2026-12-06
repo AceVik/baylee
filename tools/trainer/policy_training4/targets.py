@@ -235,9 +235,24 @@ def advantage_spread(total, total2, count):
     return mean, max((max(0,total2/count-mean*mean))**.5,1e-5)
 
 
+def lambda_advantages(values, final_outcome, gae_lambda):
+    """GAE(gamma=1, lambda) of one complete history's frames: `delta_t = V_{t+1} - V_t`, the last
+    frame's `final_outcome - V_T`, `A_t = delta_t + lambda * A_{t+1}`. At lambda 1 this is
+    `final_outcome - V_t`, the Monte Carlo advantage."""
+    values = np.asarray(values, dtype=np.float64)
+    following = np.concatenate([values[1:], [final_outcome]])
+    delta = following - values
+    advantage = np.zeros_like(delta)
+    running = 0.
+    for t in range(len(delta) - 1, -1, -1):
+        running = delta[t] + gae_lambda * running
+        advantage[t] = running
+    return advantage.astype(np.float32)
+
+
 @torch.no_grad()
 def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, tolerance=.001,
-                           denominator=None, critic=None, thinking_steps=None, breakdown=None):
+                           denominator=None, critic=None, thinking_steps=None, breakdown=None, gae_lambda=1.):
     """Audit all genuine learner choices before exposing normalized advantages.
 
     Original segment IDs remain stable. Sparse disk arrays bound resident cache
@@ -257,7 +272,16 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
     encoded by ``dataset.collate_workers`` loader workers where set (``D.collated_batches``).
     ``breakdown`` (``policy_training4.breakdown.AdvantageBreakdown``) sees every decision of the
     pass and adds its report as ``advantage_breakdown``; it changes nothing else.
+
+    ``gae_lambda`` below 1 (gamma stays 1; only with a ``critic``) replaces each certified
+    decision's advantage `outcome - V` by GAE(1, lambda) over its history's critic values
+    (`lambda_advantages`); the returns stay the terminal outcome. At 1 nothing changes.
     """
+    if not 0 < gae_lambda <= 1:
+        raise ValueError('GAE lambda must be in (0, 1]')
+    if gae_lambda < 1 and critic is None:
+        raise ValueError('GAE lambda below 1 needs a separately trained critic: the policy\'s own value head '
+                         'is not a baseline for bootstrapped advantages')
     from trajectory_store4 import reject_shadow_policy_gradient
     reject_shadow_policy_gradient(dataset.meta)
     denominator = behavior_denominator(dataset.meta, denominator)
@@ -292,6 +316,8 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
               ('actor_mask',np.bool_,(n,u)), ('behavior_h',np.float32,(n,9,width))]
     if mixture:
         arrays.append(('executed_policy_lp', np.float32, (n,u)))
+    bootstrapped = gae_lambda < 1
+    frame_values = np.zeros((n,u), dtype=np.float32) if bootstrapped else None
     for name, dtype, shape in arrays:
         cache[name] = np.memmap(Path(temporary.name)/name, mode='w+', dtype=dtype, shape=shape)
     batches = list(D.StatefulBatchSampler4(dataset,batch_size,shuffle=False))
@@ -389,11 +415,24 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                         explored += int((keep[lane] & host['has_behavior_mixture'][lane].numpy()).sum())
                     cache['returns'][idx] = np.where(valid[lane],truth[lane],0)
                     cache['advantages'][idx] = np.where(keep[lane],truth[lane]-value[lane],0)
+                    if bootstrapped:
+                        frame_values[idx] = np.where(valid[lane],value[lane],0)
             frames += int(valid.sum())
             if batch_index % 100 == 0:
                 print(f'[policy-targets] batches={batch_index+1}/{len(batches)} frames={frames} choices={checked}',flush=True)
         # Dataset4 already validates complete contiguous terminal trajectories;
         # additionally refuse inconsistent per-frame terminal outcome labels.
+        if bootstrapped:
+            for tr in selected:
+                sizes = [len(dataset.segments[idx]) for idx in tr]
+                values_tr = np.concatenate([frame_values[idx,:size] for idx, size in zip(tr, sizes)])
+                outcome_tr = np.concatenate([cache['returns'][idx,:size] for idx, size in zip(tr, sizes)])
+                advantage_tr = lambda_advantages(values_tr, float(outcome_tr[-1]), gae_lambda)
+                start = 0
+                for idx, size in zip(tr, sizes):
+                    cache['advantages'][idx,:size] = np.where(cache['actor_mask'][idx,:size],
+                                                              advantage_tr[start:start+size], 0)
+                    start += size
         total = total2 = 0.
         count = 0
         for tr in selected:
@@ -417,7 +456,9 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
         dataset._policy_targets_directory=temporary
         return dict(learner_trajectories=len(selected),excluded_teacher_trajectories=len(original)-len(selected),
                     frames=frames,decisions_checked=checked,max_logprob_error=max_error,tolerance=tolerance,
-                    precision='float32',returns='complete terminal side outcome; gamma=lambda=1',
+                    precision='float32',returns='complete terminal side outcome; gamma=lambda=1' if not bootstrapped
+                    else f'terminal side outcome as returns; advantages GAE(gamma=1, lambda={gae_lambda}) over the critic',
+                    **({'gae_lambda': gae_lambda} if bootstrapped else {}),
                     advantage_mean_before_normalization=mean,advantage_std_before_normalization=std,
                     critic_value_min=minimum_value,critic_value_max=maximum_value,
                     cache_storage='sparse disk-backed arrays indexed by original segment ID',
