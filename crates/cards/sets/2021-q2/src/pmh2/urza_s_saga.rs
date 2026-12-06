@@ -7,8 +7,10 @@
 // IMPLEMENTED — full saga: chapter I grants {T}: Add {C} (and nothing else
 // does — the Saga makes no mana until chapter I resolves), chapter II grants
 // the Construct ability
-// (GrantActivated + per-artifact P/T token), chapter III tutors a 0- or
-// 1-cost artifact to the battlefield.
+// (GrantActivated + per-artifact P/T token), chapter III tutors an
+// artifact with mana cost {0} or {1} to the battlefield: its mana cost, not
+// its mana value, so no {X}{X} and no card without a mana cost (report
+// 01a23e82).
 
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes::{enchantment, land};
@@ -58,7 +60,13 @@ card!(
         chapter!(
             3,
             &[Effect::SearchLibrary {
-                filter: &Filter::And(&[Filter::ARTIFACT, Filter::CmcAtMost(1)]),
+                filter: &Filter::And(&[
+                    Filter::ARTIFACT,
+                    Filter::Or(&[
+                        Filter::ManaCostIs(&mana!("{0}")),
+                        Filter::ManaCostIs(&mana!("{1}")),
+                    ]),
+                ]),
                 finds: &[Find::BATTLEFIELD],
                 optional: false,
             }]

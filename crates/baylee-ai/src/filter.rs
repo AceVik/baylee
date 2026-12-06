@@ -474,6 +474,14 @@ impl HeuristicAgent {
             Filter::HasKeyword(k) => Some(object.keywords & k.bits() != 0),
             Filter::CmcAtMost(n) => Some(object.mana_value <= *n),
             Filter::CmcAtLeast(n) => Some(object.mana_value >= *n),
+            // The printed cost of the face up: no effect here changes a mana
+            // cost the view would have to show.
+            Filter::ManaCostIs(cost) => object.card.and_then(|card| {
+                baylee_cards::by_index(card.index)?
+                    .faces
+                    .get(usize::from(card.face))
+                    .map(|face| face.mana_cost == **cost)
+            }),
             Filter::ToughnessAtMost(n) => Some(object.toughness.is_some_and(|t| t <= *n)),
             Filter::ToughnessAtLeast(n) => Some(object.toughness.is_some_and(|t| t >= *n)),
             Filter::PowerAtLeast(n) => Some(object.power.is_some_and(|p| p >= *n)),

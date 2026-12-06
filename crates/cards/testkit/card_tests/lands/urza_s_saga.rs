@@ -37,7 +37,6 @@ fn hand_to_library_bottom(
 }
 
 #[test]
-#[ignore = "card: Urza's Saga reads mana value, not mana cost, report 01a23e82"]
 fn urza_s_saga_chapter_three_offers_only_artifacts_with_mana_cost_zero_or_one() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, forest())

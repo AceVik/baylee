@@ -3965,6 +3965,11 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(596);
         }
+        F::ManaCostIs(cost) => {
+            h.u8(255);
+            h.u16(613);
+            hash_mana_cost(h, cost);
+        }
     }
 }
 

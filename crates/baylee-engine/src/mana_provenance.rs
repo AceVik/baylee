@@ -399,6 +399,7 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::HasKeyword(_)
         | Filter::CmcAtMost(_)
         | Filter::CmcAtLeast(_)
+        | Filter::ManaCostIs(_)
         | Filter::ToughnessAtMost(_)
         | Filter::ToughnessAtLeast(_)
         | Filter::PowerAtLeast(_)

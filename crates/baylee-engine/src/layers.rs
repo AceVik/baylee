@@ -1049,6 +1049,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::SameManaValueAsSource
         | Filter::WarpedInExile
         | Filter::CmcAtLeast(_)
+        | Filter::ManaCostIs(_)
         | Filter::InZone(_)
         | Filter::Kicked
         | Filter::CastFromHand

@@ -1136,6 +1136,7 @@ pub(crate) fn matches_projected_with_choices(
         Filter::WasCastByYou => obj.cast_history.caster() == Some(you),
         Filter::CastFromZone(zone) => object_was_cast_from_zone(obj, *zone),
         Filter::CmcAtMost(n) => chars.mana_value() <= *n,
+        Filter::ManaCostIs(cost) => chars.mana_cost == **cost,
         // The bound is the announced X on the ability's own source, which is
         // where `cast_wizard` writes it and what `res.x` is read from one
         // layer up. A source that is gone, or that announced nothing, bounds

@@ -1653,9 +1653,15 @@ opponent and no choice at all — is a different card.
 `HasType`, `LacksType`, `HasSupertype`, `HasSubtype`, `HasColor`,
 `IsColorless`, `Monocolored`, `IsToken`, `ControlledByYou`,
 `ControlledByOpponent`, `OwnedByYou`, `Tapped`, `Untapped`, `Attacking`,
-`HasKeyword`, `CmcAtMost`, `CmcAtLeast`, `MatchesChosenTypeOfSource`
+`HasKeyword`, `CmcAtMost`, `CmcAtLeast`, `ManaCostIs`, `MatchesChosenTypeOfSource`
 (Roaming Throne & co.), `Named(&str)`, `EnteredThisTurn`,
 `InZone(ZoneRef)` (incl. `NotBattlefield` for cross-zone effects).
+
+`ManaCostIs(&mana!("{1}"))` reads the mana **cost**, not the mana value: a
+card that says "mana cost {0} or {1}" (Urza's Saga) finds neither
+Walking Ballista (`{X}{X}`) nor a card with no mana cost, though both have
+mana value 0 (CR 202.1, 202.3a). `{0}` is a cost; no cost is
+`ManaCost::ZERO`.
 
 `EnteredThisTurn` is the one filter that asks about **history** rather than
 a characteristic — "target creature that entered this turn" (Drannith
