@@ -53,7 +53,7 @@ mod headline;
 mod mulligan;
 pub use headline::{
     ballots_line, buyback_price, card_type_phrase, counter_label, counter_label_counted,
-    held_choices_line, payment_line,
+    held_choices_line, payment_line, view_counter_label_counted,
 };
 pub use mulligan::MulliganTally;
 

@@ -117,7 +117,30 @@ fn words(object: &baylee_view::PublicObject, lang: Lang, detail: bool) -> Option
                 parts.push(format!("{} {noun}", counter.count));
                 continue;
             }
-            _ => continue,
+            // Shown elsewhere: the chip (P/T), the plate (loyalty, a
+            // saga's lore), a battle's defence and a leveler's level above.
+            baylee_view::CounterKind::Plus { .. }
+            | baylee_view::CounterKind::Minus { .. }
+            | baylee_view::CounterKind::Loyalty
+            | baylee_view::CounterKind::Lore
+            | baylee_view::CounterKind::Defense
+            | baylee_view::CounterKind::Level => continue,
+            // Every other counter by its name at both sizes, for want of an
+            // icon: quest counters (Quest for the Holy Relic) and credit
+            // counters (Icatian Moneychanger) were drawn nowhere at all
+            // (report 01a24aa5).
+            other => {
+                parts.push(format!(
+                    "{} {}",
+                    counter.count,
+                    baylee_client_core::interaction::view_counter_label_counted(
+                        other,
+                        lang,
+                        usize::from(counter.count),
+                    )
+                ));
+                continue;
+            }
         };
         parts.push(if detail {
             let noun = noun.fill_count(lang, usize::from(counter.count), &[]);
@@ -583,6 +606,29 @@ mod tests {
         statics.seats.push(opponent);
         duel.statics = Some(statics);
         assert_eq!(wanted_labels(&duel, Lang::En, false)[0].1, "Mira");
+    }
+
+    /// Quest counters (Quest for the Holy Relic) and credit counters
+    /// (Icatian Moneychanger) were drawn nowhere (report 01a24aa5): every
+    /// counter without a place of its own is named in the label.
+    #[test]
+    fn quest_and_credit_counters_are_named_in_the_label() {
+        let mut quest = crate::registry_printed(1, 0, "Quest for the Holy Relic");
+        quest.counters.push(baylee_view::CounterEntry {
+            kind: baylee_view::CounterKind::Custom(1),
+            count: 1,
+        });
+        assert_eq!(
+            words(&quest, Lang::En, false).as_deref(),
+            Some("1 quest counter")
+        );
+        let mut changer = crate::registry_printed(2, 0, "Icatian Moneychanger");
+        changer.counters.push(baylee_view::CounterEntry {
+            kind: baylee_view::CounterKind::Custom(35),
+            count: 4,
+        });
+        let words_de = words(&changer, Lang::De, true).unwrap_or_default();
+        assert!(words_de.starts_with("4 credit"), "{words_de}");
     }
 
     #[test]

@@ -797,6 +797,51 @@ pub fn counter_label_counted(
     counters_named(kind, lang, Some(n))
 }
 
+/// [`counter_label_counted`] for a counter as the view carries it.
+#[must_use]
+pub fn view_counter_label_counted(kind: baylee_view::CounterKind, lang: Lang, n: usize) -> String {
+    counter_label_counted(engine_counter(kind), lang, n)
+}
+
+/// The rules' counter kind a view's stands for: the same list, the view's
+/// custom id wider on the wire.
+fn engine_counter(kind: baylee_view::CounterKind) -> baylee_engine::object::CounterKind {
+    use baylee_engine::object::CounterKind as E;
+    use baylee_view::CounterKind as V;
+    match kind {
+        V::Plus { power, toughness } => E::Plus { power, toughness },
+        V::Minus { power, toughness } => E::Minus { power, toughness },
+        V::Loyalty => E::Loyalty,
+        V::Lore => E::Lore,
+        V::Time => E::Time,
+        V::Charge => E::Charge,
+        V::Poison => E::Poison,
+        V::Energy => E::Energy,
+        V::Rad => E::Rad,
+        V::Lifelink => E::Lifelink,
+        V::Level => E::Level,
+        V::Flying => E::Flying,
+        V::Shadow => E::Shadow,
+        V::Indestructible => E::Indestructible,
+        V::Hone => E::Hone,
+        V::Stun => E::Stun,
+        V::Finality => E::Finality,
+        V::Custom(id) => E::Custom(u16::try_from(id).unwrap_or(u16::MAX)),
+        V::Bore => E::Bore,
+        V::Shield => E::Shield,
+        V::Defense => E::Defense,
+        V::Deathtouch => E::Deathtouch,
+        V::FirstStrike => E::FirstStrike,
+        V::DoubleStrike => E::DoubleStrike,
+        V::Haste => E::Haste,
+        V::Hexproof => E::Hexproof,
+        V::Menace => E::Menace,
+        V::Reach => E::Reach,
+        V::Trample => E::Trample,
+        V::Vigilance => E::Vigilance,
+    }
+}
+
 /// A counter kind's name; with no count, the plural.
 fn counters_named(
     kind: baylee_engine::object::CounterKind,
