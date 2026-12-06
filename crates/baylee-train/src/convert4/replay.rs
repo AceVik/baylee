@@ -40,16 +40,22 @@ struct SeatMind {
     kind: MindKind,
     /// The exact model id the seat declared; empty when it declared none.
     model: String,
+    /// The effort the seat declared; empty when it declared none.
+    effort: String,
 }
 
 impl SeatMind {
     /// Whether live BC learns from this seat: a person or a language model,
-    /// and with a `model` filter (`--live-bc-model`) only that declared model.
+    /// and with a `model` filter (`--live-bc-model`, or `model@effort`) only that declared model
+    /// (at that effort).
     fn is_live_demonstrator(&self, model: Option<&str>) -> bool {
         matches!(
             self.kind,
             MindKind::Human | MindKind::LlmApi | MindKind::LlmCli
-        ) && model.is_none_or(|model| self.model == model)
+        ) && model.is_none_or(|filter| match filter.split_once('@') {
+            Some((model, effort)) => self.model == model && self.effort == effort,
+            None => self.model == filter,
+        })
     }
 }
 
@@ -281,6 +287,7 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                     seat_minds[seat as usize] = Some(SeatMind {
                         kind: mind.kind,
                         model: mind.model,
+                        effort: mind.effort,
                     });
                 }
             }
@@ -947,6 +954,7 @@ mod seat_mind_tests {
         SeatMind {
             kind,
             model: model.to_owned(),
+            effort: String::new(),
         }
     }
 
