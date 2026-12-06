@@ -20,4 +20,20 @@ the critic is measured on its hold-outs, and its own trained games give the fit 
 
 The checkpoint written is the init's identity and rule structure with the trained `state_dict` and
 the report (`critic5`): `load_policy`, and so `--critic-checkpoint`, reads it.
+
+Fable plan 6 additions (`pilots`, `head`, `crossfit`, `rates`, `search`, `metrics`):
+
+- Logit offsets per history by pilot class (own seat and opponents; `baylee` takes none, so domain 0
+  stays calibrated), for the value and the move value, beside the per-dataset intercept.
+- The loss is the cross-entropy of the seat win distribution (`PlayerNet4.seat_values`), not MSE on the
+  side value, and a zero-initialised advantage head per candidate (`q = v.detach() + adv`) trains at
+  covered decisions (`--no-advantage-head` turns it off; `--search-advantage` adds the pairwise term).
+- `--critic-train-layers 9-12` trains the V1 tower only; per-group learning rates otherwise.
+- `--fold A|B` splits by deal and drops byte-identical games first; `--rate-out` (or `--rate-only`)
+  writes the other fold's per-frame V and Q (`rates.py` documents the file) for `train5
+  --bc-advantage-weights`.
+- `--report` carries the gates (`metrics.py`): STEP_A, the decision-frame, calibration-cell, prior,
+  drift and teacher-rank gates, with `checkpoint_sha256` for `recurrent_ppo4 --critic-gate-report`.
+The checkpoint's `state_dict` is unchanged (`load_policy` reads it strictly); the heads sit under
+`critic5_heads`.
 """

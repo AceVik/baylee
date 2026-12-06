@@ -51,6 +51,15 @@ def main(default_architecture="v4") -> None:
     global M
     from .cli import parse_args
     args, M, identity = parse_args(default_architecture)
+    if args.bc_advantage_probe:
+        # Reads the rate files alone: nothing is loaded, nothing trains.
+        from .advantage_weights import Rates, probe, probe_text
+        report = probe(Rates(args.bc_advantage_weights), args.bc_advantage_beta, args.bc_advantage_clip,
+                       args.bc_advantage_threshold, args.bc_advantage_with_offsets, args.bc_advantage_min_ess)
+        print(probe_text(report), flush=True)
+        if args.bc_advantage_probe_out:
+            Path(args.bc_advantage_probe_out).expanduser().write_text(json.dumps(report, indent=1, sort_keys=True))
+        return
     loss_config = args.supervised_loss
     from .supervised_options import auxiliary_readout
 
@@ -134,6 +143,19 @@ def main(default_architecture="v4") -> None:
         train_ds = BCMixture(train_ds, replay, val_ds, args.batch_size)
         train_sampler = BCMixtureSampler(train_ds, args.batch_size, args.seed, args.bc_epoch_batches)
         identity["bc_mixture"] = train_ds.contract
+    if args.bc_advantage_weights:
+        from .advantage_weights import AdvantageWeights
+        advantage = AdvantageWeights(args.bc_advantage_weights, args.bc_advantage_beta, args.bc_advantage_clip,
+                                     args.bc_advantage_threshold, args.bc_advantage_min_ess,
+                                     args.bc_advantage_other_weight, args.bc_advantage_with_offsets,
+                                     args.bc_advantage_any_dataset)
+        advantage_report = advantage.apply(train_ds)
+        identity["bc_advantage_weights"] = advantage.contract()
+        from .advantage_weights import probe
+        print("[bc-advantage] " + json.dumps(dict(
+            dataset=advantage_report, sources=probe(advantage.rates, args.bc_advantage_beta, args.bc_advantage_clip,
+                                                    args.bc_advantage_threshold, args.bc_advantage_with_offsets,
+                                                    args.bc_advantage_min_ess)["sources"]), sort_keys=True), flush=True)
     val_sampler = D4.StatefulBatchSampler4(
         val_ds, batch_size=args.validation_batch_size, shuffle=False, seed=args.seed
     )

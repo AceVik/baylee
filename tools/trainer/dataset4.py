@@ -753,6 +753,11 @@ class TrajectoryDataset4(Dataset):
         out["segment_index"] = np.array(idx, dtype=np.int64)
         if hasattr(self, "ppo_cache"):
             out.update({name: array[idx] for name, array in self.ppo_cache.items()})
+        rating = getattr(self, "advantage_row_weights", None)
+        if rating is not None:
+            # `--bc-advantage-weights`: each frame's policy weight scaled by its critic-rated advantage.
+            out["loss_weight"] = out["loss_weight"] * np.concatenate(
+                [rating[np.asarray(seg, dtype=np.int64)], np.ones(U - len(seg), dtype=np.float32)])
         return out
 
 
@@ -818,6 +823,8 @@ def native_collation_refusal(dataset) -> str | None:
         return "a dataset that encodes its own frames"
     if getattr(dataset, "distillation", False):
         return "distillation fields"
+    if getattr(dataset, "advantage_row_weights", None) is not None:
+        return "advantage-weighted frames"
     if any(getattr(dataset, name, None) is not None for name in ("coarse", "probes")):
         return "sidecar annotations"
     return None
