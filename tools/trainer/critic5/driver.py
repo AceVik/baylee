@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import time
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -45,6 +46,10 @@ def arguments(argv=None):
     ap.add_argument('--report', help='Also write the report here, as JSON')
     ap.add_argument('--epochs', type=int, default=2)
     ap.add_argument('--histories-per-step', type=int, default=64)
+    ap.add_argument('--max-steps', type=int, default=0,
+                    help='Stop after this many optimizer steps over all epochs (0: no limit). The steps take '
+                         'histories in the seeded random order, so a limit trains on a random subset')
+    ap.add_argument('--log-every', type=int, default=25, help='Print training progress every N steps')
     ap.add_argument('--lanes', type=int, default=32)
     ap.add_argument('--unroll', type=int, default=32)
     ap.add_argument('--lr', type=float, default=None,
@@ -124,7 +129,8 @@ def arguments(argv=None):
         ap.error(str(error))
     if args.lr is not None:
         args.lr_lower = args.lr_upper = args.lr_heads = args.lr
-    if (args.epochs < 1 or args.histories_per_step < 1 or args.lanes < 1 or args.unroll < 1
+    if (args.epochs < 1 or args.histories_per_step < 1 or args.lanes < 1 or args.unroll < 1 or args.max_steps < 0
+            or args.log_every < 1
             or not min(args.lr_lower, args.lr_upper, args.lr_heads) > 0 or args.weight_decay < 0
             or not args.intercept_lr > 0 or args.deck_hold_out_every < 0 or args.loader_workers < -1
             or args.move_weight < 0 or args.search_weight < 0 or args.min_cell_frames < 1):
@@ -414,10 +420,15 @@ def main(argv=None):
         parameters = [parameter for group in groups for parameter in group['params']]
         optimizer = torch.optim.AdamW(groups)
         order_rng, epochs, steps, touched = np.random.default_rng(args.seed), [], 0, set()
+        started = time.monotonic()
         for epoch in range(1, args.epochs + 1):
+            if args.max_steps and steps >= args.max_steps:
+                break
             order = order_rng.permutation(len(training))
             losses, moves, pairs, norms = [], [], [], []
             for start in range(0, len(order), args.histories_per_step):
+                if args.max_steps and steps >= args.max_steps:
+                    break
                 group = [training[index] for index in order[start:start + args.histories_per_step]]
                 loss, move, pairwise, norm = group_step(net, heads, optimizer, parameters, mixture, group, prefixes,
                                                         device, args.lanes, weights, settings)
@@ -427,6 +438,11 @@ def main(argv=None):
                 pairs.append(pairwise)
                 norms.append(norm)
                 steps += 1
+                if steps % args.log_every == 0:
+                    tail = slice(-args.log_every, None)
+                    print(f'[critic5] step={steps} epoch={epoch} seat_ce={np.mean(losses[tail]):.4f} '
+                          f'move_ce={np.mean(moves[tail]):.4f} grad_norm={np.mean(norms[tail]):.3f} '
+                          f'elapsed_s={time.monotonic() - started:.0f}', flush=True)
             monitored = metrics.summary(read('game_hold_out'))
             epochs.append(dict(epoch=epoch, steps=len(losses), train_seat_cross_entropy_mean=float(np.mean(losses)),
                                train_move_cross_entropy_mean=float(np.mean(moves)),
@@ -474,7 +490,7 @@ def main(argv=None):
             kind=KIND, init=str(init), init_sha256=file_digest(init), sets=describe(mixture, unknown),
             held_out_decks=held, named_decks_never_seated=sorted(set(args.hold_out_deck) - seated),
             fold=dict(fold=args.fold, deals=crossfit.fold_counts(parts), duplicates_dropped=duplicates),
-            settings=dict(epochs=args.epochs, histories_per_step=args.histories_per_step, lanes=args.lanes,
+            settings=dict(epochs=args.epochs, max_steps=args.max_steps, steps=steps, histories_per_step=args.histories_per_step, lanes=args.lanes,
                           unroll=args.unroll, lr_lower=args.lr_lower, lr_upper=args.lr_upper, lr_heads=args.lr_heads,
                           weight_decay=args.weight_decay, intercept_lr=args.intercept_lr, seed=args.seed,
                           deck_hold_out_every=args.deck_hold_out_every, collation_workers=workers,
