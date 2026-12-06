@@ -177,7 +177,10 @@ def describe(mixture, unknown):
                          games=len(set(part.games)), histories_without_seated_decks=unknown.get(str(part.spec.path), 0),
                          pilot_classes=_counts(own for own, _ in part.classes),
                          opponent_classes=_counts(other for _, other in part.classes),
-                         deal_key_basis=part.deal_basis, splits=splits))
+                         deal_key_basis=part.deal_basis,
+                         games_with_a_recorded_format=sum(game in part.formats for game in set(part.games)),
+                         formats=_counts(part.formats.get(game, 'unknown') for game in set(part.games)),
+                         splits=splits))
     return sets
 
 
@@ -400,7 +403,11 @@ def main(argv=None):
         if moved:
             raise RuntimeError(f'Parameters without a gradient moved: {moved[:5]}')
         holdout = join(after_frames['game_hold_out'], after_frames['deck_hold_out'])
-        reference = join(before_frames['game_hold_out'], before_frames['deck_hold_out'])['value']
+        before_holdout = join(before_frames['game_hold_out'], before_frames['deck_hold_out'])
+        for name in ('segment', 'step'):
+            if not np.array_equal(before_holdout[name], holdout[name]):
+                raise RuntimeError('The reference values are not on the same frames as the critic\'s')
+        reference = before_holdout['value']
         gates = gates_report(after, after_frames['fit'], holdout, reference, args, vocabulary.classes)
         everything = [holdout] + [frames for sets in holdouts.values() for frames in sets.values() if frames is not None]
         pooled = {name: np.concatenate([frames[name] for frames in everything]) for name in holdout}

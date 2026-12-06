@@ -191,6 +191,18 @@ class OnDataset(unittest.TestCase):
         self.assertEqual(weighted.contract()['kind'], 'bc_advantage_weights_v1')
         self.assertTrue(D.native_collation_refusal(dataset))
 
+    def test_rows_no_trajectory_reads_need_no_rating(self):
+        dataset = self.dataset()
+        index = dataset.store.index
+        row = int(np.flatnonzero(np.asarray(index['flags']) & 1)[0])
+        key = (int(index['game'][row]), int(index['cursor'][row]))
+        path = self.rating(dataset, lambda r: 0., drop=key)
+        with self.assertRaisesRegex(ValueError, 'no rating'):
+            A.AdvantageWeights([path]).apply(self.dataset())
+        trimmed = self.dataset()
+        trimmed.segments = [segment for segment in trimmed.segments if row not in np.asarray(segment).tolist()]
+        A.AdvantageWeights([path]).apply(trimmed)
+
     def test_a_decision_without_a_rating_a_foreign_dataset_and_a_thin_sample_are_refused(self):
         dataset = self.dataset()
         decisions = np.flatnonzero(np.asarray(dataset.store.index['flags']) & 1)

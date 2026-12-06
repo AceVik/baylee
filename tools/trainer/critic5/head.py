@@ -120,8 +120,11 @@ def covered(batch_head, is_decision, cand_mask, single_idx):
 
 
 def forced(batch_head, is_decision, cand_mask):
-    """A decision with nothing to choose: one candidate (any head)."""
-    return is_decision & (cand_mask.bool().sum(-1) <= 1)
+    """A single choice with nothing to choose: one candidate. A subset or pair decision is never
+    called forced here, whatever its candidate rows (a lone free candidate is still a choice, and a
+    decision without rows is given a dummy one by the encoder); the loss's own free masks drop the
+    entries that are forced."""
+    return is_decision & (batch_head == HEAD0) & (cand_mask.bool().sum(-1) <= 1)
 
 
 def played_move_loss(q_logit, single_idx, outcome):

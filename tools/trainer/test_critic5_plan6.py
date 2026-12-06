@@ -164,6 +164,9 @@ class MoveHead(unittest.TestCase):
         # Forced (one candidate), passive, subset heads and an answer off the menu are not covered.
         self.assertEqual(H.covered(head_kind, decision, menu, single).tolist(), [True, False, False, False, False])
         self.assertEqual(H.forced(head_kind, decision, menu).tolist(), [False, True, False, False, False])
+        # A subset or pair decision on a lone candidate is a choice, not a forced one.
+        self.assertEqual(H.forced(torch.tensor([1, 2, 0]), torch.tensor([True] * 3), menu[[1, 1, 1]]).tolist(),
+                         [False, False, True])
 
     def test_the_played_candidates_cross_entropy_and_the_pairwise_regression(self):
         q = torch.tensor([[0., 1., -1.], [2., 0., 0.]])
@@ -361,6 +364,9 @@ class Driver(unittest.TestCase):
             split = {name: value['histories'] for name, value in entry['splits'].items()}
             self.assertEqual(sum(split.values()), GAMES)
             self.assertEqual(split[C.OTHER_FOLD], GAMES - len(mine))
+        # Where the sources are not there to name a format, the report says so.
+        self.assertEqual(newest['games_with_a_recorded_format'], 0)
+        self.assertEqual(newest['formats'], {'unknown': GAMES})
         self.assertEqual(report['fold']['fold'], self.fold)
         self.assertEqual(sum(report['fold']['deals'].values()), 2 * GAMES)
         self.assertEqual(report['sets'][0]['deal_key_basis']['decks_only'], GAMES)
@@ -464,6 +470,31 @@ class Driver(unittest.TestCase):
                           for game, split in zip(part.games, part.splits) if split != C.OTHER_FOLD}
         self.assertFalse(seen['A'] & seen['B'])
         self.assertEqual(len(seen['A'] | seen['B']), len(parts[0].games) + len(parts[1].games))
+
+
+class Legacy(unittest.TestCase):
+    def test_without_seated_pilots_the_headers_say_who_answered_and_a_fold_needs_a_deal(self):
+        torch.set_num_threads(1)
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        data, _, _ = write_collection(root, small_net(814), house_games=(1, 2))
+        decks = {game: [f'deal-{game}', 'house'] for game in range(GAMES)}
+        write_markers(data, decks)
+        dataset = D.TrajectoryDataset4(data, unroll_len=3)
+        self.addCleanup(dataset.store.close)
+        part = C.open_part(C.Spec(data, seats='all'), dataset)
+        classes = dict(zip(part.games, part.classes))
+        self.assertEqual(classes[1], ('house', 'unknown'))
+        self.assertEqual(classes[2], ('house', 'unknown'))
+        self.assertEqual({classes[game] for game in range(GAMES) if game not in (1, 2)}, {('baylee', 'unknown')})
+        # A net-seats set drops the house's histories as before.
+        net = C.open_part(C.Spec(data, seats='net'), dataset)
+        self.assertEqual(sorted(net.games), [0, 3, 4, 5, 6, 7, 8])
+        self.assertEqual(part.deal_basis['decks_only'], GAMES)
+        # No marker at all: the deal is unknown, and a fold would be a split by game id.
+        part.deal_basis = dict(part.deal_basis, none=3)
+        with self.assertRaisesRegex(ValueError, 'would be a split by game id'):
+            C.assign_splits([part], [], True, 'A')
+        self.assertEqual(C.assign_splits([part], [], True), {})
 
 
 class Duplicates(unittest.TestCase):

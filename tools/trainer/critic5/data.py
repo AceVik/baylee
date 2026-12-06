@@ -50,15 +50,20 @@ def history_game(dataset, history):
     return int(dataset.store.index[int(dataset.segments[history[0]][0])]['game'])
 
 
-def net_played(dataset, history, flags):
-    """A history the net played (`value_head6 --seats net`): its first answer by the net or the
-    house is the net's."""
+def first_source(dataset, history, flags):
+    """Who gave a history's first answer by the net or the house (`NET` or `HOUSE`), else None."""
     rows = np.concatenate([dataset.segments[segment] for segment in history])
     for row in rows[(flags[rows] & DECISION) != 0]:
         source = D.BST4_HDR.unpack_from(dataset.store.read_raw(int(row)))[9]
         if source in (NET, HOUSE):
-            return source == NET
-    return False
+            return source
+    return None
+
+
+def net_played(dataset, history, flags):
+    """A history the net played (`value_head6 --seats net`): its first answer by the net or the
+    house is the net's."""
+    return first_source(dataset, history, flags) == NET
 
 
 def seated_decks(dataset):
@@ -90,14 +95,15 @@ def history_outcome(dataset, history):
     return float(D.BST4_HDR.unpack_from(dataset.store.read_raw(row))[15])
 
 
-def history_classes(pilots, game, seat, first_by_net):
+def history_classes(pilots, game, seat, first):
     """`(own, opponents)` pilot classes of one history. Without a marker's `seated_pilots` (older
-    data) the net's seats are `baylee` (a PPO or evaluation collection; the first answer by the net
-    tells it) and the rest `unknown`."""
+    data) the frame headers' answer source tells: a history whose first answer by the net or the
+    house was the net's is `baylee` (a PPO or evaluation collection), the house's is `house`, and
+    any other `unknown`; its opponents are `unknown`."""
     seated = pilots.get(game)
     if seated is not None:
         return P.seat_classes(seated, seat)
-    return (P.BAYLEE if first_by_net else P.UNKNOWN), P.UNKNOWN
+    return {NET: P.BAYLEE, HOUSE: P.HOUSE}.get(first, P.UNKNOWN), P.UNKNOWN
 
 
 def game_formats(dataset, split='train'):
@@ -135,12 +141,15 @@ class Part:
 def open_part(spec, dataset):
     """`dataset`'s histories `spec.seats` keeps, with their games and seated decks."""
     flags = np.asarray(dataset.store.index['flags'])
-    histories, dropped, by_net = [], 0, []
+    histories, dropped, first = [], 0, []
+    pilots = seated_pilots(dataset)
     for history in dataset.trajectories:
-        played = net_played(dataset, history, flags)
-        if spec.seats == 'all' or played:
+        # The headers are read only where the filter or the classes need them.
+        named = history_game(dataset, history) in pilots
+        source = first_source(dataset, history, flags) if spec.seats == 'net' or not named else None
+        if spec.seats == 'all' or source == NET:
             histories.append(list(history))
-            by_net.append(played)
+            first.append(source)
         else:
             dropped += 1
     if not histories:
@@ -149,15 +158,14 @@ def open_part(spec, dataset):
                           if spec.seats == 'net' else ''))
     games = [history_game(dataset, history) for history in histories]
     seats = [history_seat(dataset, history) for history in histories]
-    pilots = seated_pilots(dataset)
     outcomes = {}
     for history, game, seat in zip(histories, games, seats):
         outcomes.setdefault(game, {})[seat] = history_outcome(dataset, history)
     decks = seated_decks(dataset)
     keys, basis = crossfit.deal_keys(dataset, games, decks)
     return Part(spec, dataset, histories, games, decks, dropped, seats=seats,
-                classes=[history_classes(pilots, game, seat, played)
-                         for game, seat, played in zip(games, seats, by_net)], outcomes=outcomes,
+                classes=[history_classes(pilots, game, seat, source)
+                         for game, seat, source in zip(games, seats, first)], outcomes=outcomes,
                 deals=[keys[game] for game in games], deal_basis=basis, formats=game_formats(dataset))
 
 
@@ -180,6 +188,10 @@ def assign_splits(parts, held, allow_unknown=False, fold=None):
     held = set(held)
     unknown = {}
     for part in parts:
+        if fold is not None and part.deal_basis.get('none'):
+            raise ValueError(f'{part.spec.path}: {part.deal_basis["none"]} games name neither a source seed nor seated '
+                             f'decks, so their deal is unknown and a fold would be a split by game id; convert them '
+                             f'again with convert4 that records seated_decks')
         part.splits = []
         for number, game in enumerate(part.games):
             seats = part.decks.get(game)

@@ -199,10 +199,15 @@ class AdvantageWeights:
             hit = self.rates.keys[at] == probe_keys
             out[hit & ~found] = self.w[at][hit & ~found]
             found |= hit
-        missing = decision & ~found
+        # Only the rows a trajectory of this dataset reads: the index may hold others (shard limits,
+        # dropped trajectories) that no batch ever sees.
+        used = np.zeros(len(index), dtype=bool)
+        for segment in dataset.segments:
+            used[np.asarray(segment, dtype=np.int64)] = True
+        missing = decision & used & ~found
         if missing.any():
-            raise ValueError(f'{int(missing.sum())} of {int(decision.sum())} decisions have no rating in the rate files '
-                             f'(no frame defaults to weight 1): rate the other fold too, or drop those games')
+            raise ValueError(f'{int(missing.sum())} of {int((decision & used).sum())} decisions have no rating in the '
+                             f'rate files (no frame defaults to weight 1): rate the other fold too, or drop those games')
         out[~decision & ~found] = 1.
         return out
 
