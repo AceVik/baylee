@@ -775,6 +775,11 @@ impl Builder<'_, '_> {
                 };
                 self.offer(label, act, reach.card);
             }
+            // Paid from the pool: an untap of what stands untapped, or a
+            // loop that no longer pays, is left out (`untap_worth_offering`).
+            if !crate::wake::untap_worth_offering(view, legal, source, index, &[]) {
+                continue;
+            }
             let label = self.ability_label(source, index);
             let act = Act::Now(PlayerAction::ActivateAbility {
                 source,
@@ -1211,11 +1216,28 @@ impl Builder<'_, '_> {
                         .map(|f| f.mana_cost)
                 })
         });
-        let raw = match spell_cost {
-            Some(cost) => format!(
+        // The fewest cards the mana the seat has now leaves room for:
+        // Dig Through Time's lands were tapped for {3}{U}{U}, and choosing
+        // none left {6}{U}{U} against five floating, so the cast was taken
+        // back (report 01a23104).
+        let at_least = spell_cost.and_then(|cost| {
+            let view = self.table.view;
+            let pool = view
+                .seat(baylee_client_core::decision::resource_player(view))?
+                .mana_pool;
+            let sources = baylee_ai::mana_sources_in_view(view);
+            (0..=cost.generic_total())
+                .find(|&d| manaplan::plan(&cost.with_less_generic(d), &pool, &sources).is_some())
+                .filter(|&d| d > 0)
+        });
+        let raw = match (spell_cost, at_least) {
+            (Some(cost), Some(least)) => format!(
+                "Choose cards to exile from your graveyard for delve (spell cost {cost}; each exiled card pays {{1}} of the generic cost; exile at least {least}: with fewer, your pool and untapped mana sources cannot pay the rest and the cast is cancelled)"
+            ),
+            (Some(cost), None) => format!(
                 "Choose cards to exile from your graveyard for delve (spell cost {cost}; each exiled card pays {{1}} of the generic cost; if your pool and untapped mana sources cannot pay the remaining cost, the cast is cancelled)"
             ),
-            None => "Choose cards to exile from your graveyard for delve (each exiled card pays {1} of the spell's generic cost; if your pool and untapped mana sources cannot pay the remaining cost, the cast is cancelled)"
+            (None, _) => "Choose cards to exile from your graveyard for delve (each exiled card pays {1} of the spell's generic cost; if your pool and untapped mana sources cannot pay the remaining cost, the cast is cancelled)"
                 .to_string(),
         };
         self.table.for_decider(&raw)
@@ -1973,6 +1995,18 @@ impl Builder<'_, '_> {
                  cannot be paid is taken back, and you get priority again (CR 601.2h, 734.1, \
                  734.2).",
             );
+            let spell_cost = self.request.note.as_ref().and_then(|note| {
+                note.cost.or_else(|| {
+                    let (card, face) = note.printed?;
+                    baylee_cards::by_index(card)?
+                        .faces
+                        .get(usize::from(face))
+                        .map(|face| face.mana_cost)
+                })
+            });
+            if let Some(line) = with_extra_out_of_reach(table.view, prompt, spell_cost) {
+                self.line(line);
+            }
         }
         // A price no untapped source can reach is no option: a cost cannot
         // be paid without the resources to pay it fully (CR 118.3), and an
@@ -2831,10 +2865,15 @@ fn out_of_reach(view: &baylee_view::PlayerView, cost: &ManaCost) -> Option<u64> 
     let pool = view.seat(decider)?.mana_pool;
     let sources = baylee_ai::mana_sources_in_view(view);
     let unknown = view.battlefield_of(decider).any(|o| {
-        !o.status.is_tapped()
-            && !o.status.is_phased_out()
-            && (o.board_mana.is_some() || o.granted_mana.is_some())
+        !o.status.is_phased_out()
             && !sources.iter().any(|s| s.id == o.id)
+            && ((!o.status.is_tapped()
+                && (o.board_mana.is_some()
+                    || o.granted_mana.is_some()
+                    || printed_mana(o, |_| true)))
+                || printed_mana(o, |cost| {
+                    !cost.parts.contains(&baylee_cards_dsl::CostPart::TapSelf)
+                }))
     });
     if unknown {
         return None;
@@ -2842,6 +2881,74 @@ fn out_of_reach(view: &baylee_view::PlayerView, cost: &ManaCost) -> Option<u64> 
     let most = pool.total() + sources.iter().map(|s| u64::from(s.amount)).sum::<u64>();
     (most < u64::from(cost.cmc()) && manaplan::plan(cost, &pool, &sources).is_none())
         .then_some(most)
+}
+
+/// The cast's whole price with an optional extra (offspring, a kicker with
+/// a price, buyback), when that is more than the decider can make now: the
+/// cast's mana cost (`DecisionNote::cost`, its X as 0) plus the extra's mana. Coruscation Mage's
+/// offspring was answered yes with mana for the Mage alone, and the cast
+/// was taken back (report 01a239aa). Said, not enforced: a spell cast for
+/// an alternative cost (Omniscience, a free cast) costs less than its
+/// printed cost, and the extra is still a yes there.
+fn with_extra_out_of_reach(
+    view: &baylee_view::PlayerView,
+    prompt: &YesNoPrompt,
+    spell_cost: Option<ManaCost>,
+) -> Option<String> {
+    let extra = match prompt {
+        YesNoPrompt::Offspring { cost, .. }
+        | YesNoPrompt::KickerOption { cost, .. }
+        | YesNoPrompt::Buyback { cost, .. } => *cost,
+        _ => return None,
+    };
+    let printed = spell_cost?.with_x(0);
+    let total = printed.combine(&extra);
+    let most = out_of_reach(view, &total)?;
+    Some(format!(
+        "With it this cast costs {total} in all (its {printed} and {extra}), and what floats \
+         and your untapped sources make at most {most} mana: say no unless it is cast for \
+         less than its mana cost."
+    ))
+}
+
+/// Whether `object`'s card prints a mana ability whose cost `takes` accepts:
+/// a source the view-only count ([`out_of_reach`]) may miss. Mox Opal's is
+/// conditional (metalcraft), which the count leaves out, and Urza, Lord High
+/// Artificer's taps another artifact, not Urza, so it pays while Urza is
+/// tapped or summoning sick: both were counted as nothing, and a payment
+/// they made affordable was refused before the player could make it
+/// (reports 01a23fe2, 01a23853).
+fn printed_mana(
+    object: &baylee_view::PublicObject,
+    takes: impl Fn(&baylee_cards_dsl::Cost) -> bool,
+) -> bool {
+    use baylee_cards_dsl::AbilityDef;
+    if object.status.has_no_abilities() {
+        return false;
+    }
+    object
+        .card
+        .and_then(|card| baylee_cards::by_index(card.index))
+        .is_some_and(|def| {
+            def.abilities.iter().any(|ability| match ability {
+                AbilityDef::Activated {
+                    mana_ability: true,
+                    cost,
+                    ..
+                }
+                | AbilityDef::ActivatedConditional {
+                    mana_ability: true,
+                    cost,
+                    ..
+                }
+                | AbilityDef::ModalActivated {
+                    mana_ability: true,
+                    cost,
+                    ..
+                } => takes(cost),
+                _ => false,
+            })
+        })
 }
 
 /// A combination of colours as an option says it: its letters in WUBRG

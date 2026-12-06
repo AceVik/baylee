@@ -128,7 +128,7 @@ fn kinnan_basalt_monolith_loops_past_three_colorless_to_five_or_more() {
             "Basalt Monolith",
             "Staff of Domination",
         ],
-        &[],
+        &["Darksteel Colossus"],
         &[],
     );
     let basalt = view
@@ -180,14 +180,17 @@ fn kinnan_basalt_monolith_loops_past_three_colorless_to_five_or_more() {
         drain_stack_in_main(&mut session);
     }
     let before_loop = session.observe_view(ME).seats[0].mana_pool.colorless;
-    for expected in (before_loop + 1)..=(before_loop + 4) {
+    for expected in (before_loop + 1)..=11 {
         let req = asked_with_note(&session);
         let text = told(&req);
         assert!(
             text.contains("Untap this artifact") && text.contains("taps Basalt Monolith"),
             "expected tap-paid untap option even with floating mana:\n{text}"
         );
-        send(&mut session, pick_containing(&req, "taps Basalt Monolith"));
+        send(
+            &mut session,
+            pick_containing(&req, "Untap this artifact.\" (taps Basalt Monolith"),
+        );
         drain_stack_in_main(&mut session);
         assert_eq!(
             session.observe_view(ME).seats[0].mana_pool.colorless,
@@ -195,6 +198,63 @@ fn kinnan_basalt_monolith_loops_past_three_colorless_to_five_or_more() {
             "each tap-paid untap cycle must net +1{{C}} with no mod-4 reset"
         );
     }
+
+    // 4. With as much floating as the most the seat could spend (Darksteel
+    //    Colossus's {11}), the loop is offered no more: it gains without end,
+    //    and a model offered it took it until the table stopped it, thirteen
+    //    colourless floating (report 01a24792).
+    let req = asked_with_note(&session);
+    let text = told(&req);
+    assert!(
+        !text.contains("Untap this artifact.\" (taps Basalt Monolith")
+            && !text.contains("\"{T}: Add {C}{C}{C}.\""),
+        "no loop past the mana anything could spend:\n{text}"
+    );
+}
+
+/// Basalt Monolith without Kinnan: tapping it makes {C}{C}{C} and untapping
+/// it costs {3}, so the loop makes nothing. Neither its tap on its own nor
+/// the untap paid by tapping it is offered (reports 01a22292, 01a24792), and
+/// paying {3} to untap it while it stands untapped is not either; a Sol Ring
+/// and a Mind Stone are offered on their own (report 01a222f1).
+#[test]
+fn basalt_monolith_alone_offers_no_loop_and_rocks_are_offered_on_their_own() {
+    let (session, _, _) = position(
+        &[
+            "Basalt Monolith",
+            "Sol Ring",
+            "Mind Stone",
+            "Staff of Domination",
+            "Island",
+        ],
+        &["Darksteel Colossus"],
+        &[],
+    );
+    let req = asked_with_note(&session);
+    let offered: Vec<String> = Narrator::new(&req.context)
+        .menu(&req)
+        .offered()
+        .iter()
+        .map(|o| o.text.clone())
+        .collect();
+    assert!(
+        !offered
+            .iter()
+            .any(|o| o.starts_with("Activate Basalt Monolith")),
+        "Basalt Monolith offers no loop and no untap while untapped: {offered:#?}"
+    );
+    for rock in ["Activate Sol Ring", "Activate Mind Stone"] {
+        assert!(
+            offered.iter().any(|o| o.starts_with(rock)),
+            "{rock} on its own: {offered:#?}"
+        );
+    }
+    assert!(
+        !offered
+            .iter()
+            .any(|o| o.contains("Generate mana with Island")),
+        "lands stay in the plans: {offered:#?}"
+    );
 }
 
 /// C57: Kinnan + Birds of Paradise enchanted by Freed from the Real exposes

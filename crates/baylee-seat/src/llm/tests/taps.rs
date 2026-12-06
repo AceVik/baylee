@@ -218,3 +218,39 @@ async fn an_option_s_taps_end_in_its_foretell() {
         "foretold into exile"
     );
 }
+
+/// Kinnan, Bonder Prodigy adds "one mana of any type that permanent
+/// produced" when Bloom Tender is tapped for its two colours, and asks which
+/// (CR 605.1b). The plan had no answer for that question and dropped its
+/// taps: the mana floated and Faerie Mastermind's ability was never
+/// activated (report 01a2340a). The plan answers it with the colour it
+/// booked, and the activation follows in the same one call.
+#[tokio::test]
+async fn a_colour_a_trigger_of_the_tap_asks_keeps_the_taps_going() {
+    let (mut session, _, _) = position(
+        &[
+            "Kinnan, Bonder Prodigy",
+            "Bloom Tender",
+            "Faerie Mastermind",
+            "Island",
+        ],
+        &[],
+        &[],
+    );
+    let first = asked(&session, 1);
+    let pick = option(&first, "Activate Faerie Mastermind");
+    let (base, provider) = stand_in().await;
+    provider.script(decides(json!({"ask": "q1", "pick": [pick]})));
+    let mind = mind(&base, Provider::Anthropic, |_| {});
+    // Kinnan's mana is a mana ability's (CR 605.1b) and uses no stack: what
+    // stands there is the Mastermind's ability.
+    play_until(&mind, &mut session, 1, &|session| {
+        !session.observe_view(ME).stack.is_empty()
+    })
+    .await;
+    assert_eq!(
+        provider.seen().len(),
+        1,
+        "one call for the taps, Kinnan's colour and the activation"
+    );
+}

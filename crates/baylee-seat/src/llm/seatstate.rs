@@ -827,6 +827,19 @@ impl Seat {
                     plan.color = plan.second.take();
                     return Some(PlayerAction::ChooseColor(color));
                 }
+                // A colour the plan has no answer for: a trigger the tap set
+                // off asks it (Kinnan, Bonder Prodigy's "one mana of any type
+                // that permanent produced" after Bloom Tender's two colours,
+                // CR 605.1b). Dropping the taps here left the mana floating
+                // and the ability they were for never activated (Faerie
+                // Mastermind, report 01a2340a). The planner booked that mana
+                // as the first colour the tap makes
+                // (`baylee_ai::policy::mana_effects::apply_triggered_mana_bonus`),
+                // and the engine lists the colours in the same order, so its
+                // first is the plan's answer.
+                if let Some(&color) = options.first() {
+                    return Some(PlayerAction::ChooseColor(color));
+                }
             }
             // What the tap in flight costs beyond the tap (CR 605.3a,
             // 601.2h): Lazotep Quarry's sacrifice. One answer is given; a

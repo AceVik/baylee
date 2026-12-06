@@ -193,6 +193,11 @@ pub struct WakeFilter {
     planned: Option<u32>,
     /// How the last `until` ended, until the mind is told.
     held: Option<Held>,
+    /// The declare-blockers step (its turn) in which the other side put
+    /// something on the stack: what resolved there may change the combat
+    /// (ninjutsu puts a new attacker in, Wirewood Lodge untaps one), so the
+    /// window after it is the seat's even in a combat it does not fight.
+    stirred: Option<u32>,
 }
 
 /// An `until` the mind gave, while it holds.
@@ -267,6 +272,7 @@ impl WakeFilter {
             until: None,
             planned: None,
             held: None,
+            stirred: None,
         }
     }
 
@@ -283,6 +289,7 @@ impl WakeFilter {
             until: None,
             planned: None,
             held: None,
+            stirred: None,
         }
     }
 
@@ -479,6 +486,9 @@ impl WakeFilter {
         // Held here as well as in `auto_answer`: an opposing stack and a
         // cleanup window are decisions whatever the rail says, unless the
         // mind's `react` says otherwise of the stack.
+        if opposing_stack && view.step == Step::DeclareBlockers {
+            self.stirred = Some(view.turn);
+        }
         if opposing_stack {
             if let Some(holding) = &mut self.until {
                 let passes = match holding.react {
@@ -497,8 +507,14 @@ impl WakeFilter {
             return Verdict::Wake(Why::Cleanup);
         }
         // After blocks, a trick is a decision only in a combat the seat
-        // fights in (module docs, "The rail").
-        if view.step == Step::DeclareBlockers && !fights(view, teams) {
+        // fights in (module docs, "The rail"), or after the other side's
+        // spell or ability resolved there: a ninja put in by ninjutsu
+        // dealt its damage with the defender never asked again (CR 117.3b;
+        // report 01a232a7).
+        if view.step == Step::DeclareBlockers
+            && !fights(view, teams)
+            && !(offering && self.stirred == Some(view.turn))
+        {
             return standing(PlayerAction::PassPriority, Standing::QuietWindow);
         }
         let at = Situation {
@@ -585,7 +601,7 @@ fn nothing_but_mana(view: &PlayerView, legal: &LegalActions) -> bool {
             .abilities
             .iter()
             .all(|&(object, index)| baylee_ai::only_makes_mana(view, object, index))
-        && standalone_mana_abilities(view, legal).is_empty()
+        && standalone_mana_abilities_with(view, legal, false).is_empty()
 }
 
 fn standing(action: PlayerAction, why: Standing) -> Verdict {
@@ -1001,6 +1017,14 @@ pub fn reachable_abilities(view: &PlayerView, legal: &LegalActions) -> Vec<Abili
             }
         }
     }
+    // A self or attached untap only where it does something and its loop
+    // pays ([`untap_worth_offering`]): Basalt Monolith's `{3}` paid by
+    // tapping Basalt Monolith made nothing, and was taken without end
+    // (reports 01a22292, 01a24792).
+    out.retain(|reach| {
+        let taps: Vec<ObjectId> = reach.plan.steps.iter().map(|step| step.source).collect();
+        untap_worth_offering(view, legal, reach.source, reach.ability_index, &taps)
+    });
     out
 }
 
@@ -1495,30 +1519,52 @@ fn has_sacrifice_cost_on_board(view: &PlayerView, legal: &LegalActions) -> bool 
         || legal.unpaid_abilities.iter().any(|&(s, i, _)| check(s, i))
 }
 
-/// Zero-cost tap mana abilities that should be offered standalone at Priority
-/// because board/hand/stack synergies make floating mana actionable without
-/// bloating ordinary menus:
-/// - permanents with a self-untap ability (Basalt Monolith, Grim Monolith, …);
-/// - permanents targeted/affected by an available untapper on the battlefield,
-///   in hand/castable zones, imprinted on Isochron Scepter, or on the stack
-///   (Freed from the Real, Arbor Elf, Dramatic Reversal, Isochron Scepter, …);
+/// Mana abilities offered on their own at Priority (CR 605.3a: a player may
+/// activate one whenever they have priority), beside the cast options whose
+/// taps fold them in:
+/// - the mana abilities of permanents that are neither lands nor creatures
+///   (Mana Vault, Sol Ring, a Mox Opal with metalcraft), one per card and
+///   ability: a player banks mana before an artifact leaves, pays a cost
+///   the planner does not chain, or makes mana to spend twice (report
+///   01a222f1 and twenty-five more). Lands and mana creatures stay folded
+///   into the plans, which name what they tap, as a board of them would
+///   otherwise double the menu;
+/// - a land an available untapper can untap (Arbor Elf on a Forest);
 /// - dynamic board-count mana sources (Tolarian Academy, Gaea's Cradle) when a
 ///   sacrifice ability (e.g. Black Lotus) is on the battlefield.
+///
+/// A permanent that a paid untap untaps (Basalt Monolith's `{3}`, Freed from
+/// the Real's `{U}`) is offered only where tapping it makes more mana than
+/// the untap costs (Kinnan, Bonder Prodigy's extra one): without the gain
+/// the loop makes nothing, and a model offered it ran it until the table
+/// stopped it (report 01a24792).
 ///
 /// Each entry is `(source, Some(ability_index))` for `legal.abilities` or
 /// `(source, None)` for intrinsic land `legal.mana_abilities`.
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub(crate) fn standalone_mana_abilities(
     view: &PlayerView,
     legal: &LegalActions,
+) -> Vec<(ObjectId, Option<u32>)> {
+    standalone_mana_abilities_with(view, legal, true)
+}
+
+/// [`standalone_mana_abilities`]; `plain` false leaves out the nonland
+/// sources offered for their own sake, for [`nothing_but_mana`], which asks
+/// whether there is something to do: a Sol Ring alone is not.
+#[allow(clippy::too_many_lines)]
+fn standalone_mana_abilities_with(
+    view: &PlayerView,
+    legal: &LegalActions,
+    plain: bool,
 ) -> Vec<(ObjectId, Option<u32>)> {
     if owes(view) {
         return Vec::new();
     }
     let me = decision::resource_player(view);
-    // Collect active untap sources: `(untapper_id, scope)`.
-    let mut untappers: Vec<(ObjectId, UntapScope)> = Vec::new();
+    // Collect active untap sources: `(untapper_id, scope, paid)`, `paid` the
+    // mana value of a self or attached untap's cost ([`paid_untap`]).
+    let mut untappers: Vec<(ObjectId, UntapScope, Option<u32>)> = Vec::new();
     // 1. Self-untap abilities on any controlled permanent (even if currently
     //    unpaid or already paid) and attached untappers (Freed from the Real).
     for obj in &view.battlefield {
@@ -1532,13 +1578,10 @@ pub(crate) fn standalone_mana_abilities(
             continue;
         };
         for ab in def.abilities {
-            if let Some(scope) = ability_untap_scope(ab) {
-                match scope {
-                    UntapScope::SelfOnly | UntapScope::Attached => {
-                        untappers.push((obj.id, scope));
-                    }
-                    _ => {}
-                }
+            if let Some(scope) = ability_untap_scope(ab)
+                && matches!(scope, UntapScope::SelfOnly | UntapScope::Attached)
+            {
+                untappers.push((obj.id, scope, paid_untap(ab, scope)));
             }
         }
     }
@@ -1554,7 +1597,7 @@ pub(crate) fn standalone_mana_abilities(
             continue;
         };
         if let Some(scope) = ability_untap_scope(ab) {
-            untappers.push((source, scope));
+            untappers.push((source, scope, paid_untap(ab, scope)));
         }
         if ability_has_linked_exile_cast(ab)
             && let Some(scepter) = view.object(source)
@@ -1564,7 +1607,7 @@ pub(crate) fn standalone_mana_abilities(
                     && let Some(card) = exiled.card
                 {
                     for scope in card_spell_untap_scopes(card.index) {
-                        untappers.push((source, scope));
+                        untappers.push((source, scope, None));
                     }
                 }
             }
@@ -1575,7 +1618,7 @@ pub(crate) fn standalone_mana_abilities(
     let mut check_untap_spell = |id: ObjectId, card: baylee_core::ids::CardIndex| {
         for scope in card_spell_untap_scopes(card) {
             if !matches!(scope, UntapScope::SelfOnly | UntapScope::Attached) {
-                untappers.push((id, scope));
+                untappers.push((id, scope, None));
             }
         }
     };
@@ -1603,14 +1646,36 @@ pub(crate) fn standalone_mana_abilities(
         }
     }
     let has_sac = has_sacrifice_cost_on_board(view, legal);
-
-    let matches_untapper = |obj: &baylee_view::PublicObject| -> bool {
-        untappers
+    let sources = baylee_ai::seat_mana_sources(view, legal);
+    let made = |id: ObjectId| -> u32 {
+        sources
             .iter()
-            .any(|&(untapper, scope)| scope.matches(untapper, view, obj))
+            .filter(|s| s.id == id)
+            .map(mana_made)
+            .max()
+            .unwrap_or(0)
+    };
+    // Whether a paid untap's loop through `obj` gains mana, and the mana
+    // is worth making ([`loop_worth_running`]).
+    let worth_running = loop_worth_running(view, legal);
+    let loop_pays =
+        |obj: &baylee_view::PublicObject, cost: u32| made(obj.id) > cost && worth_running;
+    // An untapper reaches `obj`, and a paid untap's loop through it pays.
+    let matches_untapper = |obj: &baylee_view::PublicObject| -> bool {
+        untappers.iter().any(|&(untapper, scope, paid)| {
+            scope.matches(untapper, view, obj) && paid.is_none_or(|cost| loop_pays(obj, cost))
+        })
+    };
+    // A paid untap reaches `obj` and its loop does not pay: Basalt Monolith
+    // alone, or with more mana floating than anything could spend.
+    let loops_for_nothing = |obj: &baylee_view::PublicObject| -> bool {
+        untappers.iter().any(|&(untapper, scope, paid)| {
+            paid.is_some_and(|cost| !loop_pays(obj, cost)) && scope.matches(untapper, view, obj)
+        })
     };
 
     let mut out = Vec::new();
+    let mut plain_seen: Vec<(CardIndex, u32)> = Vec::new();
     for &(source, index) in &legal.abilities {
         if !baylee_ai::only_makes_mana(view, source, index) {
             continue;
@@ -1622,7 +1687,18 @@ pub(crate) fn standalone_mana_abilities(
             continue;
         }
         let dynamic_with_sac = has_sac && is_dynamic_mana_ability(view, source, index);
-        if matches_untapper(obj) || dynamic_with_sac {
+        let plain_offer = plain
+            && !obj.types.intersects(TypeSet::LAND.union(TypeSet::CREATURE))
+            && !loops_for_nothing(obj)
+            && obj.card.is_some_and(|card| {
+                // One option per card and ability: three Llanowar Elves
+                // are one choice to the player.
+                let key = (card.index, index);
+                let first = !plain_seen.contains(&key);
+                plain_seen.push(key);
+                first
+            });
+        if matches_untapper(obj) || dynamic_with_sac || plain_offer {
             out.push((source, Some(index)));
         }
     }
@@ -1638,6 +1714,144 @@ pub(crate) fn standalone_mana_abilities(
         }
     }
     out
+}
+
+/// The most an `{X}` in a cost is counted at by [`mana_worth_making`]: a
+/// loop that gains mana runs until the pool holds this much more than the
+/// rest of the cost.
+const LOOP_X_CEILING: u64 = 30;
+
+/// The most mana the seat could spend on one thing it may do now or once
+/// paid: a card in its hand, a card it may cast from elsewhere, or an
+/// ability waiting for its mana, an `{X}` counted at [`LOOP_X_CEILING`].
+/// The untaps that drive a mana loop are left out: they are the loop.
+fn mana_worth_making(view: &PlayerView, legal: &LegalActions) -> u64 {
+    let worth = |cost: &ManaCost| {
+        u64::from(cost.cmc())
+            + if cost.has_variable() {
+                LOOP_X_CEILING
+            } else {
+                0
+            }
+    };
+    let elsewhere = legal
+        .castable
+        .iter()
+        .chain(&legal.payable)
+        .filter_map(|&id| view.object(id).and_then(|o| o.card))
+        .map(|card| card.index);
+    let spells = decision::hand(view)
+        .iter()
+        .map(|card| card.card.index)
+        .chain(elsewhere)
+        .filter_map(baylee_cards::by_index)
+        .filter_map(|def| def.faces.first())
+        .map(|face| worth(&face.mana_cost));
+    let abilities = legal
+        .unpaid_abilities
+        .iter()
+        .filter(|&&(source, index, _)| {
+            !untap_ability_cost_and_scope(view, source, index).is_some_and(|(_, scope)| {
+                matches!(scope, UntapScope::SelfOnly | UntapScope::Attached)
+            })
+        })
+        .map(|(_, _, cost)| worth(cost));
+    spells.chain(abilities).max().unwrap_or(0)
+}
+
+/// Whether a mana loop that gains is worth another turn: the pool holds
+/// less than the most the seat could spend ([`mana_worth_making`]). Kinnan,
+/// Bonder Prodigy and Basalt Monolith gain one colourless a turn without
+/// end, and a model offered the turn took it until the table stopped it,
+/// thirteen colourless floating for a `{W}{U}{B}{R}{G}` it could not pay
+/// (report 01a24792).
+fn loop_worth_running(view: &PlayerView, legal: &LegalActions) -> bool {
+    let pool = view
+        .seat(decision::resource_player(view))
+        .map_or(0, |seat| seat.mana_pool.total());
+    pool < mana_worth_making(view, legal)
+}
+
+/// Whether a self or attached untap (Basalt Monolith's `{3}: Untap`, Freed
+/// from the Real's `{U}`) is worth offering, paid by tapping `taps` first:
+/// - untapping what stands untapped, and is not tapped to pay, does nothing;
+/// - paying it by tapping what it untaps makes mana only where that tap
+///   makes more than the untap costs (Kinnan's extra one); without the gain
+///   the loop makes nothing, and a model ran it until the table stopped it;
+/// - a loop that gains runs only while its mana is worth making
+///   ([`loop_worth_running`]).
+///
+/// Every other ability is worth offering as the engine offers it.
+pub(crate) fn untap_worth_offering(
+    view: &PlayerView,
+    legal: &LegalActions,
+    source: ObjectId,
+    index: u32,
+    taps: &[ObjectId],
+) -> bool {
+    let Some((cost, scope)) = untap_ability_cost_and_scope(view, source, index) else {
+        return true;
+    };
+    if !matches!(scope, UntapScope::SelfOnly | UntapScope::Attached) {
+        return true;
+    }
+    let targets: Vec<&baylee_view::PublicObject> = view
+        .battlefield
+        .iter()
+        .filter(|o| scope.matches(source, view, o))
+        .collect();
+    let tapped_to_pay = |o: &baylee_view::PublicObject| taps.contains(&o.id);
+    if targets
+        .iter()
+        .all(|o| !o.status.is_tapped() && !tapped_to_pay(o))
+    {
+        return false;
+    }
+    let mv = cost.mana.cmc();
+    if mv == 0 {
+        return true;
+    }
+    let sources = baylee_ai::seat_mana_sources(view, legal);
+    let made = targets
+        .iter()
+        .flat_map(|o| sources.iter().filter(move |s| s.id == o.id))
+        .map(mana_made)
+        .max()
+        .unwrap_or(0);
+    let gains = made > mv;
+    if targets.iter().any(|o| tapped_to_pay(o)) && !gains {
+        return false;
+    }
+    !gains || loop_worth_running(view, legal)
+}
+
+/// The mana value of a self or attached untap's cost (Basalt Monolith's
+/// `{3}`, Freed from the Real's `{U}`), which the mana its permanent makes
+/// has to beat for the loop to gain anything; `None` for an untap paid
+/// otherwise, or with no mana.
+fn paid_untap(ab: &baylee_cards_dsl::AbilityDef, scope: UntapScope) -> Option<u32> {
+    use baylee_cards_dsl::AbilityDef;
+    if !matches!(scope, UntapScope::SelfOnly | UntapScope::Attached) {
+        return None;
+    }
+    let (AbilityDef::Activated { cost, .. }
+    | AbilityDef::ActivatedConditional { cost, .. }
+    | AbilityDef::ModalActivated { cost, .. }) = ab
+    else {
+        return None;
+    };
+    Some(cost.mana.cmc()).filter(|&mv| mv > 0)
+}
+
+/// The mana one tap of `source` makes, what its tap sets off included
+/// (Kinnan's extra one, Wild Growth's `{G}`).
+fn mana_made(source: &baylee_client_core::manaplan::Source) -> u32 {
+    let own = if source.bundle {
+        source.colors.len()
+    } else {
+        usize::from(source.amount)
+    };
+    u32::try_from(own + source.bonus.len()).unwrap_or(u32::MAX)
 }
 
 /// Whether `id` may be cast at its normal face right now, honoring both the

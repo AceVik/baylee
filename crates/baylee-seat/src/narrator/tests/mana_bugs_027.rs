@@ -499,7 +499,8 @@ fn mishras_workshop_blocked_for_ballista_without_blood_moon_and_legal_with_blood
     let req_bm = asked_with_note(&session_bm);
     let text_bm = told(&req_bm);
     assert!(
-        text_bm.contains("Mishra's Workshop") && text_bm.contains("(now Mountain)"),
+        text_bm.contains("Mishra's Workshop")
+            && text_bm.contains("(now Mountain, lost other abilities)"),
         "Blood Moon'd Mishra's Workshop should show altered subtype/ability note:\n{text_bm}"
     );
     assert!(
@@ -831,5 +832,66 @@ fn dig_through_time_castable_from_partial_pool_mentions_delve_exile_requirement(
                 "paid from your pool + exiling at least 5 cards from your graveyard with delve"
             ),
         "partial-pool delve cast must disclose mandatory delve exiles:\n{dig_line}"
+    );
+}
+
+/// Dig Through Time with five Islands, the Mountains spent on Shocks: the
+/// reach taps all five for {3}{U}{U}, and the delve question asked for any number of cards, so
+/// choosing none left {6}{U}{U} against five floating and the cast was
+/// taken back (report 01a23104). The question says how many it needs.
+#[test]
+fn a_delve_question_after_every_land_is_tapped_says_how_many_cards_it_needs() {
+    let (mut session, _, _) = position(
+        &[
+            "Mountain", "Mountain", "Mountain", "Island", "Island", "Island", "Island", "Island",
+        ],
+        &["Shock", "Shock", "Shock", "Dig Through Time"],
+        &[],
+    );
+    fill_graveyard_with_shocks(&mut session, 3);
+    let req = asked_with_note(&session);
+    send(&mut session, picked(&req, "Cast Dig Through Time"));
+    assert!(
+        matches!(
+            session.pending(),
+            Pending::ChooseCards {
+                prompt: ChoicePrompt::Delve,
+                ..
+            }
+        ),
+        "the delve question, not {:?}",
+        session.pending()
+    );
+    let delve_text = told(&asked_with_note(&session));
+    assert!(
+        delve_text.contains("exile at least 3"),
+        "the delve question names the fewest cards that leave the cast payable:\n{delve_text}"
+    );
+}
+
+/// Coruscation Mage's offspring {2} beside three Mountains: the Mage's
+/// {1}{R} and the offspring are {3}{R} in all, more than three Mountains
+/// make. The yes was taken and the cast taken back (report 01a239aa); the
+/// question now says what the whole cast would cost.
+#[test]
+fn an_offspring_question_says_when_the_whole_cast_is_out_of_reach() {
+    let (mut session, _, _) = position(
+        &["Mountain", "Mountain", "Mountain"],
+        &["Coruscation Mage"],
+        &[],
+    );
+    let req = asked_with_note(&session);
+    send(&mut session, picked(&req, "Cast Coruscation Mage"));
+    let mut text = String::new();
+    for _ in 0..4 {
+        if let Pending::YesNo { .. } = session.pending() {
+            text = told(&asked_with_note(&session));
+            break;
+        }
+        drain_stack(&mut session);
+    }
+    assert!(
+        text.contains("With it this cast costs {3}{R} in all"),
+        "the offspring question names the whole price:\n{text}"
     );
 }

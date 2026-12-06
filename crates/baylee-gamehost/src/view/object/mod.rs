@@ -900,11 +900,18 @@ fn board_mana(board: &ViewBoard<'_>, id: ObjectId) -> Option<baylee_view::BoardM
 /// beside them whether every ability is gone (report 21), which the printed
 /// text a client shows cannot say. A face-down permanent's characteristics
 /// are not the seat's to read, so never there.
+///
+/// An effect that sets a land's subtype takes its rules text with it (CR
+/// 305.7: Blood Moon, Song of the Dryads), and only the basic land type's
+/// mana ability is left, which the engine offers on its own
+/// (`LegalActions::mana_abilities`). Kinnan, Bonder Prodigy made a Forest
+/// still lent its extra mana to every plan that read the bit, and a cast
+/// planned on it ran two mana short (report 01a23e82).
 fn status_of(
     obj: &baylee_engine::object::GameObject,
     chars: &baylee_engine::object::Characteristics,
 ) -> ObjectStatus {
-    let lost = chars.abilities_lost.is_some()
+    let lost = (chars.abilities_lost.is_some() || chars.rules_text_lost)
         && !obj
             .status
             .contains(baylee_engine::object::Status::FACE_DOWN);

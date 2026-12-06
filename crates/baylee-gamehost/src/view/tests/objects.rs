@@ -466,6 +466,71 @@ fn a_creature_that_lost_all_its_abilities_says_so_in_every_seats_view() {
     }
 }
 
+/// Song of the Dryads makes a creature "a colorless Forest land": setting a
+/// land's subtype takes its rules text with it (CR 305.7), so the view says
+/// it lost its abilities, which the planners read. Kinnan, Bonder Prodigy
+/// made a Forest still lent its extra mana to every plan, and a cast planned
+/// on it ran two mana short (report 01a23e82).
+#[test]
+fn a_creature_made_a_forest_has_lost_its_abilities_in_the_view() {
+    use baylee_core::ids::EffectId;
+    use baylee_engine::effects::{ContinuousEffect, EffectFilter, EffectOrigin};
+
+    let bears = baylee_cards::by_oracle_id("14c8f55d-d177-4c25-a931-ebeb9e6062a0")
+        .expect("Grizzly Bears is in the pool")
+        .index;
+    let entry = DeckEntry {
+        rule_print: None,
+        choices: baylee_core::card_metadata::DeckChoices::default(),
+        card: bears,
+        print: PrintRef::new(0),
+    };
+    let mut preset = mixed_print_preset();
+    preset.seats[0].starting_battlefield = vec![entry, entry];
+    let mut state = GameState::from_preset(&preset, &Registry).unwrap();
+    let bears: Vec<ObjectId> = state.zones.list(ZoneLocation::Battlefield).clone();
+    let [forest, ordinary] = bears[..] else {
+        panic!("two Grizzly Bears on the battlefield, got {bears:?}");
+    };
+    let filter = EffectFilter::object(&state, forest);
+    let modifier = baylee_cards_dsl::Modifier::BecomeTypes {
+        types: baylee_core::types::TypeSet::LAND,
+        subtypes: &[baylee_core::generated::subtypes::land::FOREST],
+    };
+    state.effects.register(ContinuousEffect {
+        id: EffectId::new(0),
+        source: Some(forest),
+        controller: PlayerId::new(0),
+        origin: EffectOrigin::Resolution,
+        layer: modifier.layer(),
+        timestamp: 1_000,
+        duration: baylee_cards_dsl::Duration::Indefinitely,
+        filter,
+        modifier,
+    });
+    state.refresh_characteristics();
+    let view = player_view(
+        &state,
+        PlayerId::new(0),
+        0,
+        None,
+        &SeatContext::default(),
+        &[],
+    );
+    let status = |id: ObjectId| {
+        view.battlefield
+            .iter()
+            .find(|o| o.id == id)
+            .unwrap_or_else(|| panic!("{id:?} is on the battlefield"))
+            .status
+    };
+    assert!(
+        status(forest).has_no_abilities(),
+        "a Forest now, its text gone"
+    );
+    assert!(!status(ordinary).has_no_abilities());
+}
+
 #[test]
 fn merged_top_printing_is_visible_without_publishing_a_second_command_object() {
     use baylee_engine::object::Rider;

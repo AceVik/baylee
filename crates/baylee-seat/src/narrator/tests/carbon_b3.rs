@@ -191,6 +191,34 @@ fn a_tax_no_untapped_source_can_reach_offers_no_yes() {
     assert_eq!(ids, vec!["y".to_string(), "n".to_string()], "{text}");
 }
 
+/// A source the view-only count misses keeps the question the player's:
+/// Mox Opal's mana is conditional (metalcraft), and Urza, Lord High
+/// Artificer's taps another artifact, not Urza. Both were counted as
+/// nothing, so "pay {4}?" with three Islands and an Opal among three
+/// artifacts, and "pay {1}?" beside Urza and two artifacts, offered only
+/// the no (reports 01a23fe2, 01a23853).
+#[test]
+fn a_tax_a_conditional_or_tap_other_source_may_reach_keeps_the_yes() {
+    use baylee_engine::choice::YesNoPrompt;
+    let (text, ids) = asked_to_pay(
+        &[
+            "Island",
+            "Island",
+            "Island",
+            "Mox Opal",
+            "Ornithopter",
+            "Memnite",
+        ],
+        YesNoPrompt::PayTax { mana: 4 },
+    );
+    assert_eq!(ids, vec!["y".to_string(), "n".to_string()], "{text}");
+    let (text, ids) = asked_to_pay(
+        &["Urza, Lord High Artificer", "Ornithopter", "Memnite"],
+        YesNoPrompt::PayTax { mana: 1 },
+    );
+    assert_eq!(ids, vec!["y".to_string(), "n".to_string()], "{text}");
+}
+
 /// Attempt 25, seat 0, q160: Force of Nature's "Pay {G}{G}{G}{G}?" beside
 /// two Forests offered the yes too.
 #[test]

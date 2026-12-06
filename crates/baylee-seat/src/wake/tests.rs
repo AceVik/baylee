@@ -1024,3 +1024,32 @@ fn redirect_lightning_at_low_life_plans_two_red_floor() {
     view.seats[0].mana_pool.red = 0;
     assert!(reachable(&view, &legal).is_empty());
 }
+
+/// Ninjutsu in the declare-blockers step of a combat the seat does not
+/// fight in: the seat is woken at the ability, and the window after it
+/// resolves is the seat's too, because the ninja now attacks it. The seat
+/// passed that window on its own, and the ninja's damage came with the
+/// defender never asked (CR 117.3b; report 01a232a7). Without anything on
+/// the stack the window stays quiet, as the rail has it.
+#[test]
+fn the_window_after_their_ability_resolves_in_blockers_is_the_seats() {
+    let (mut view, legal) = table(&["Forest"], &["Giant Growth"]);
+    their(&mut view, Phase::Combat, Step::DeclareBlockers);
+    assert_eq!(
+        judge(&view, legal.clone()),
+        passes(Standing::QuietWindow),
+        "a combat the seat does not fight in, nothing on the stack"
+    );
+    let mut filter = WakeFilter::default();
+    view.stack = vec![token(40, 1, "Ninjutsu", 0, 0)];
+    assert_eq!(
+        filter.judge(&view, &priority(legal.clone()), &[]),
+        Verdict::Wake(Why::OpposingStack)
+    );
+    view.stack.clear();
+    assert_ne!(
+        filter.judge(&view, &priority(legal), &[]),
+        passes(Standing::QuietWindow),
+        "after it resolved the seat decides"
+    );
+}
