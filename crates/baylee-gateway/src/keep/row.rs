@@ -223,6 +223,7 @@ impl Chair {
         chair.joined_seq = self.joined_seq;
         chair.delegate = self.delegate;
         chair.hosted = self.hosted;
+        crate::chair::restore_mcp(&mut chair);
         chair
     }
 }

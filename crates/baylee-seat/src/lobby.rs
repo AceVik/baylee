@@ -197,6 +197,9 @@ pub struct ChairStatus {
     /// Seconds a question gets; `None` for an untimed table.
     #[serde(default)]
     pub decide_secs: Option<u32>,
+    /// The resolved format of the running rules session.
+    #[serde(default)]
+    pub rules_format: Option<baylee_core::preset::FormatId>,
 }
 
 /// What the gateway said when a chair's holder asked after it.
@@ -623,16 +626,50 @@ impl Lobby {
     /// # Errors
     /// When the gateway cannot be reached or refuses.
     pub async fn chair_ready(&self, chair: &Chair) -> anyhow::Result<()> {
+        self.set_chair_ready(chair, true).await
+    }
+
+    /// Change readiness as the locally paired controller comes and goes.
+    ///
+    /// # Errors
+    /// The room is unavailable, has started or refuses this seat.
+    pub async fn set_chair_ready(&self, chair: &Chair, ready: bool) -> anyhow::Result<()> {
         let path = format!("/lobby/games/{}/chair/ready", escape(&chair.game_id));
         self.call(
             "POST",
             &path,
             Some(&chair.seat_token),
-            Some(serde_json::json!({ "ready": true })),
+            Some(serde_json::json!({ "ready": ready })),
         )
         .await?
         .expect_ok("say the chair is ready")?;
         Ok(())
+    }
+
+    /// Reserve an empty casual chair with a host-selected deck for local MCP.
+    ///
+    /// # Errors
+    /// The gateway or chair is unavailable, or the host lacks permission.
+    pub async fn reserve_mcp(
+        &self,
+        host: &Session,
+        game_id: &str,
+        seat: u8,
+    ) -> anyhow::Result<Chair> {
+        let path = baylee_protocol::mcp_chair_path(&escape(game_id), u32::from(seat));
+        let answer = self
+            .call("POST", &path, Some(host.bearer()), None)
+            .await?
+            .expect_ok("reserve the local MCP chair")?;
+        anyhow::ensure!(
+            answer.number("seat")? == usize::from(seat) && answer.string("game_id")? == game_id,
+            "unexpected chair assignment"
+        );
+        Ok(Chair {
+            game_id: game_id.into(),
+            seat: usize::from(seat),
+            seat_token: answer.string("seat_token")?,
+        })
     }
 
     /// Gives a chair taken on a host's ticket back before the game

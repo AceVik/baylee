@@ -162,6 +162,12 @@ impl Binding {
         });
     }
 
+    pub(super) fn has_offer(&self, decision: Option<u64>) -> bool {
+        self.offer
+            .as_ref()
+            .is_some_and(|offer| decision.is_none_or(|id| offer.request.question == id))
+    }
+
     pub(super) fn standing(&mut self) -> Option<Command> {
         let offer = self.offer.as_mut()?;
         if offer.rail_checked

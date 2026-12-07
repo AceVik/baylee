@@ -17,6 +17,8 @@ use common::{Gateway, Socket, attach_agent, http, json_field, login, spawn_gatew
 use futures_util::SinkExt;
 use prost::Message;
 
+mod mcp;
+
 /// What a bridge sits down with.
 const REDEEM: &str = r#"{"display_name":"LLM-test","deck":{"name":"swamps","cards":["60 Swamp"]}}"#;
 

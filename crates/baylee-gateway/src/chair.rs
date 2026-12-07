@@ -61,6 +61,11 @@ use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
+mod mcp;
+pub(crate) use mcp::reserve as reserve_mcp;
+pub(crate) use mcp::restore as restore_mcp;
+pub(crate) use mcp::retired as retired_mcp;
+
 /// How long an unspent chair ticket lives when `BAYLEE_CHAIR_TICKET_SECS`
 /// says nothing: long enough for a client to start a bridge and the bridge
 /// to choose its mind, short enough that a copy left behind is dead.
@@ -90,6 +95,7 @@ pub const DELEGATE_PREFIX: &str = "LLM-";
 #[must_use]
 pub fn delegate_name(name: &str) -> bool {
     auth::valid_display_name(name)
+        && !mcp::is_name(name)
         && name
             .strip_prefix(DELEGATE_PREFIX)
             .is_some_and(|rest| !rest.is_empty())
@@ -407,6 +413,7 @@ pub(crate) async fn redeem(
             guard.admit(&deck)?;
         }
         chair.delegate = Some(lobby::Delegate {
+            mcp: false,
             by: host,
             name: body.display_name,
             // Not before the bridge says its mind answered (`ready`).
@@ -513,6 +520,12 @@ pub(crate) async fn status(
         },
         decide_secs: game.house_rules.decision_timeout_secs,
         ready: game.seats[seat].ready(),
+        rules_format: game.preset.as_ref().map(|preset| match preset.format {
+            baylee_core::preset::FormatId::Commander => "Commander",
+            baylee_core::preset::FormatId::Highlander => "Highlander",
+            baylee_core::preset::FormatId::Freeform => "Freeform",
+            baylee_core::preset::FormatId::Custom => "Custom",
+        }),
         // Only this chair's bearer can read its final deck. The public
         // listing still contains names, never another seat's card list.
         deck: game.seats[seat].deck.as_ref().map(|deck| ChairDeck {
@@ -541,6 +554,8 @@ pub(crate) struct ChairStatus {
     game_id: String,
     /// @description Whether the chair is ready to start.
     ready: bool,
+    /// @description The engine rules format after the table starts.
+    rules_format: Option<&'static str>,
     /// @description The chair's seat number, counted from 0.
     seat: usize,
     /// @description `waiting` until the room starts, then `playing`, then
@@ -642,41 +657,74 @@ pub(crate) async fn ready(
 /// @scope public
 /// @summary A seat bridge gives its chair back
 /// @description A host's seat bridge gives its chair back before the game,
-/// which empties it and ends its seat token. A person leaves with their
+/// which empties it and ends its seat token. A playing MCP chair can also
+/// retire its capability and disconnect, keeping its disclosed roster name.
+/// A person leaves with their
 /// session (`POST /lobby/games/{id}/leave`).
 /// @tag Chairs
 /// @operation-id `chair_leave`
 /// @security `seatToken`
 /// @path-param id: String "The room's game id"
-/// @return 204: "The chair is open again"
+/// @return 204: "The waiting chair is open again or the playing MCP chair's capability has been retired"
 /// @return 401: `$ErrorBody` "No seat token, or one that is not this game's any more (`ticket expired or used`, `invalid seat token`)"
 /// @return 403: `$ErrorBody` "The chair is a person's, not a seat bridge's"
 /// @return 404: `$ErrorBody` "No such game"
 /// @return 409: `$ErrorBody` "The game has already started"
+/// @return 503: `$ErrorBody` "The running game could not persist the MCP retirement. Retry this leave request with the same bearer."
 pub(crate) async fn leave(
     State(state): State<Shared>,
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<StatusCode, (StatusCode, Json<ErrorBody>)> {
+    let token = bearer_token(&headers)
+        .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "missing seat token"))?;
+    let hash = auth::token_hash(token);
+    if let Some(seat) = mcp::pending_retirement(&state, &id, &hash) {
+        return mcp::persist_retirement(&state, &id, seat).await;
+    }
     crate::routes::seat_socket::authorize_seat_bearer(&state, &id, &headers).await?;
-    {
+    let retirement = {
         let mut lobby = state.lobby.lock();
         let (game, seat) = by_seat_token(&mut lobby, &id, &headers)?;
-        if game.state != lobby::LobbyState::Waiting {
-            return Err(err(StatusCode::CONFLICT, "game already started"));
-        }
         let chair = &mut game.seats[seat];
-        if chair.delegate.is_none() {
+        let Some(delegate) = chair.delegate.as_mut() else {
             return Err(err(
                 StatusCode::FORBIDDEN,
                 "a player leaves with their session, not their seat token",
             ));
+        };
+        if game.state == lobby::LobbyState::Waiting {
+            let keep_deck = delegate.mcp;
+            let deck = keep_deck.then(|| std::mem::take(&mut chair.deck)).flatten();
+            let deck_name = keep_deck.then(|| std::mem::take(&mut chair.deck_name));
+            let off_list = chair.off_list;
+            chair.vacate();
+            if let Some(name) = deck_name {
+                chair.deck = deck;
+                chair.deck_name = name;
+                chair.off_list = off_list;
+            }
+            None
+        } else if game.ranked.is_none() && delegate.mcp {
+            chair.mcp_retirement = chair.seat_token_hash.take();
+            chair.socket_pending = None;
+            chair.socket_owner = None;
+            delegate.ready = false;
+            if let Some(link) = &game.engine {
+                crate::routes::to_engine(link, mcp::left(seat));
+            }
+            Some(seat)
+        } else {
+            return Err(err(StatusCode::CONFLICT, "game already started"));
         }
-        chair.vacate();
-    }
+    };
     crate::seathost::stop_unseated(&state);
     state.lobby_moved();
-    Ok(StatusCode::NO_CONTENT)
+    if let Some(seat) = retirement {
+        mcp::persist_retirement(&state, &id, seat).await
+    } else {
+        Ok(StatusCode::NO_CONTENT)
+    }
 }
 
 /// Drops the unspent chair tickets `host` handed out for room `id`: it left
@@ -753,6 +801,8 @@ mod tests {
             "TEST-scripted",
             "Alice",
             "LLM-",
+            "LLM-MCP-P2",
+            "LLM-mcp-P2",
             "llm-test",
             "LLM- x",
         ] {
@@ -818,6 +868,7 @@ mod tests {
         assert!(ordered_chair(game, 1, "o").is_err());
         game.seats[1].account_id = None;
         game.seats[1].delegate = Some(lobby::Delegate {
+            mcp: false,
             by: "host".into(),
             name: "LLM-x".into(),
             ready: false,

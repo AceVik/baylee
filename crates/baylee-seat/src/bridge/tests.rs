@@ -87,6 +87,7 @@ fn put_with(core: &mut SeatCore, seq: u64, tweak: impl FnOnce(&mut PlayerView)) 
     };
     core.hear(&frame(v1::envelope::Msg::ChoiceRequest(
         v1::ChoiceRequest {
+            decision_id: None,
             game_id: "test-game".into(),
             seq,
             pending: baylee_core::wire::encode(&pending),

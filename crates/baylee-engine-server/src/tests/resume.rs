@@ -99,6 +99,12 @@ fn a_restarted_engine_picks_the_game_up_where_its_record_ends() {
 
     let back = attach(&mut resumed, 0);
     assert!(
+        frames(&back).iter().all(|(_, frame)| !matches!(frame,
+            v1::envelope::Msg::ChoiceRequest(choice) if choice.decision_id.is_some()
+        )),
+        "a recovered table cannot attest the original requests"
+    );
+    assert!(
         back.iter().any(|e| matches!(
             &e.msg,
             Some(v1::envelope::Msg::SeatFrame(frame))

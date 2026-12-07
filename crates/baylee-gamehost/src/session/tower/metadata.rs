@@ -27,6 +27,7 @@ pub(super) fn declaration<D: LoopDetection, R: SessionRegistry>(
             MindKind::Scripted => Kind::Scripted,
             MindKind::LlmApi => Kind::LlmApi,
             MindKind::LlmCli => Kind::LlmCli,
+            MindKind::Mcp => Kind::Mcp,
             MindKind::Undeclared => return Err(Refused::Invalid),
         };
         let said = SeatMind {

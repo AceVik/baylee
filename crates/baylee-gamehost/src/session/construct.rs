@@ -94,6 +94,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             challenge_decisions: 0,
             house_rules: preset.house_rules.clone(),
             asked_at: vec![0; preset.seats.len()],
+            guarded_questions: false,
             clock: vec![None; preset.seats.len()],
             prints: preset.prints.clone(),
             revealed: preset

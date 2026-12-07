@@ -63,6 +63,9 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
                 };
                 self.apply(player, action)
             }
+            Some(v1::envelope::Msg::GuardedAction(request)) => {
+                self.guarded_action(player, &request)
+            }
             // What it missed, before the curtain, is the table it has not
             // been shown, and still no question.
             Some(v1::envelope::Msg::Resume(_)) if self.curtain.is_some() => {

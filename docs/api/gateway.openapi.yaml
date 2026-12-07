@@ -661,6 +661,78 @@ paths:
           description: "Too many from this address, or too many at once: try again"
         "503":
           description: No Baylee Central is configured, or this gateway holds no keys yet
+  "/lobby/games/{id}/chairs/{seat}/mcp":
+    post:
+      summary: Reserve an online chair for a local MCP companion
+      description: |-
+        The signed-in room host hands a waiting casual chair with a
+        selected deck to its desktop's MCP companion. The gateway assigns the
+        public `LLM-MCP-Pn` name and issues a bearer for that seat only.
+      operationId: reserve_mcp_chair
+      tags:
+      - Chairs
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The room's game id
+        schema:
+          type: string
+      - name: seat
+        in: path
+        required: true
+        description: The opponent chair, counted from 0
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: The MCP delegate's seat capability
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChairGrant"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - The caller cannot assign a model to this room
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No such room or chair
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: The room is playing, the chair is occupied, or it needs a deck
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Too many chair reservations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   "/lobby/games/{id}/chairs/{seat}/ticket":
     post:
       summary: Hand a chair to a seat bridge
@@ -926,7 +998,9 @@ paths:
       summary: A seat bridge gives its chair back
       description: |-
         A host's seat bridge gives its chair back before the game,
-        which empties it and ends its seat token. A person leaves with their
+        which empties it and ends its seat token. A playing MCP chair can also
+        retire its capability and disconnect, keeping its disclosed roster name.
+        A person leaves with their
         session (`POST /lobby/games/{id}/leave`).
       operationId: chair_leave
       tags:
@@ -942,7 +1016,9 @@ paths:
       - seatToken: []
       responses:
         "204":
-          description: The chair is open again
+          description: >-
+            The waiting chair is open again or the playing MCP chair's capability has been
+            retired
         "401":
           description: >-
             No seat token, or one that is not this game's any more (`ticket expired or
@@ -965,6 +1041,14 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
           description: The game has already started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: >-
+            The running game could not persist the MCP retirement. Retry this leave request
+            with the same bearer.
           content:
             application/json:
               schema:
@@ -7054,6 +7138,11 @@ components:
         ready:
           type: boolean
           description: Whether the chair is ready to start.
+        rules_format:
+          type:
+          - string
+          - "null"
+          description: The engine rules format after the table starts.
         seat:
           type: integer
           format: int64
@@ -7071,6 +7160,7 @@ components:
       - deck
       - game_id
       - ready
+      - rules_format
       - seat
       - state
       description: A chair's own view of its room.

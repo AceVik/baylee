@@ -147,6 +147,9 @@ pub struct EngineRunner<
     /// Which seats have a live socket. The clock only runs for a seat that
     /// can answer.
     attached: Vec<u8>,
+    /// Latest guarded action per seat on an ordinary live table. A socket
+    /// reconnect keeps the receipt. A restored record has no receipt window.
+    guarded_receipts: Vec<Option<driver::guarded::LastAction>>,
     /// How many spectator sockets the gateway says are open. Spectators
     /// are no seat: not in `attached`, never waited for by the curtain,
     /// never on a clock (`docs/protocol.md` §"Spectators").
@@ -214,6 +217,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Defau
             ranked_duel: false,
             session: None,
             attached: Vec::new(),
+            guarded_receipts: Vec::new(),
             spectators: 0,
             lost: Vec::new(),
             ended: false,

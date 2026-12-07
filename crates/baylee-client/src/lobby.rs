@@ -226,6 +226,8 @@ pub struct LobbyState {
     /// eventually grants is marked local so the shell installs an in-process
     /// engine rather than dialling a socket.
     pub(crate) offline: Option<offline::Offline>,
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    online_mcp: room::mcp::Online,
     /// Bundled card catalogue and public starters before choosing a gateway.
     pub(crate) local_decks: Option<offline::Offline>,
     /// The header popover that is open (WP0b-3).
@@ -658,6 +660,8 @@ impl LobbyState {
             seat: crate::seatpanel::SeatDesk::default(),
             llm: crate::tableseats::TableSeats::default(),
             offline: None,
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            online_mcp: room::mcp::Online::default(),
             local_decks: None,
             header_menu: None,
             feed_down: false,
@@ -1217,6 +1221,8 @@ pub(crate) mod replays;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod resume;
 mod room;
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+pub(crate) use room::mcp::live_controls as live_mcp_controls;
 mod scrolling;
 pub(crate) use scrolling::WHEEL_LINE;
 pub(crate) mod settings_press;

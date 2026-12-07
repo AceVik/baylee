@@ -41,6 +41,7 @@ fn running() -> LobbyGame {
     me.joined_seq = Some(0);
     let mut bridge = LobbySeat::open(1);
     bridge.delegate = Some(Delegate {
+        mcp: false,
         by: "0190a000-0000-7000-8000-000000000001".into(),
         name: "LLM-Test".into(),
         ready: true,
@@ -112,6 +113,30 @@ fn a_row_read_back_is_the_game_it_was() {
         Some(&[1, 2, 3][..])
     );
     assert_eq!(again.preset.as_ref().map(|p| p.seed), Some(7));
+}
+
+#[test]
+fn a_restored_mcp_chair_retires_its_old_capability_and_keeps_its_label() {
+    let mut game = running();
+    game.seats[1].delegate.as_mut().unwrap().name = "LLM-MCP-P2".into();
+    let legacy =
+        Row::of(&game)
+            .unwrap()
+            .game(game.id.clone(), preset(), identity(Variant::StandardLoops));
+    assert!(
+        legacy.seats[1].seat_token_hash.is_some(),
+        "a historic bridge keeps its capability"
+    );
+    game.seats[1].delegate.as_mut().unwrap().mcp = true;
+    let row = Row::of(&game).unwrap();
+    let again = row.game(game.id, preset(), identity(Variant::StandardLoops));
+    let chair = &again.seats[1];
+    assert!(chair.seat_token_hash.is_none());
+    assert!(chair.mcp_retirement.is_none());
+    let delegate = chair.delegate.as_ref().unwrap();
+    assert_eq!(delegate.name, "LLM-MCP-P2");
+    assert!(!delegate.ready);
+    assert!(crate::chair::retired_mcp(chair).is_some());
 }
 
 /// Only a running casual game is kept: not a waiting room, not a game that

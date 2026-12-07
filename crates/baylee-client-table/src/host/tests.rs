@@ -357,6 +357,7 @@ fn choice_request_is_suppressed_while_waiting_for_a_whole_view() {
 
     let choice = |seq| Envelope {
         msg: Some(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
+            decision_id: None,
             game_id: "g".to_string(),
             seq,
             pending: baylee_core::wire::encode(&Pending::Priority {

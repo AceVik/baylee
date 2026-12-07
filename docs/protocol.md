@@ -1633,6 +1633,40 @@ arrived and before any view is built — including the snapshot a resyncing
 player is sent, which is the one view in the system whose whole job is to
 tell a returning seat where it stands.
 
+### Guarded answers on an ordinary seat socket
+
+A freshly started ordinary engine advertises guarded answers by including
+`ChoiceRequest.decision_id` on each actionable question. Zero is a valid
+opening ID. The value comes from `Session::asked_at(seat)`. It stays stable
+through view updates, socket reconnects and another seat's opening keep.
+A client can use the operation once the curtain opens. A missing field
+means the client must withhold guarded submissions. This also covers older
+engines, ranked, Tower and challenge tables, terminal messages and games
+reconstructed from a stored record.
+
+The client sends a `GuardedAction` with that decision ID, a strictly
+increasing request ID for its seat and the encoded `PlayerAction`. It
+keeps one request outstanding. The engine resolves the seat from the
+authenticated socket, compares the decision ID and applies the answer in
+one synchronous operation. Standing automation settings use their existing
+input path. The sender receives an `ActionReceipt` before any view,
+participation ending or game ending produced by the action.
+
+| Receipt status | Meaning |
+| --- | --- |
+| `accepted` | The rules applied the answer. Wait for the next offer or the end of the game. |
+| `illegal` | The rules refused the answer or the payload could not be read as a move. The current offer remains available. |
+| `stale` | The seat no longer owes that question. Use its current offer. |
+| `conflict` | The latest request ID already names a different decision or normalized action. |
+| `outcome_unknown` | The engine has no retained receipt for this request. Resynchronize the seat before submitting against a new offer. |
+
+A seat socket that loses a reply can retry with the same request ID,
+decision ID and action. The live engine retains the latest receipt for
+each seat across socket reconnects. A matching retry returns just that
+receipt. A subsequent request evicts the previous receipt, and an engine
+restart loses the receipt window. Only an authoritative receipt establishes
+whether a particular request took effect.
+
 ### A clock-shaped field must not reach a rules decision
 
 The host builds this number into the views it sends to sockets and leaves it
@@ -2198,7 +2232,9 @@ training reader knows which model made which action (the owner, 06.10.).
   or `openai`, the exact `model` id, `effort`) and `llm_cli` (`provider`
   the tool, `claude`, `codex`, …; `model` the one it names, empty for the
   tool's default; `effort`). Built by `baylee_seat::declare` from what the
-  bridge plays.
+  bridge plays. A paired MCP companion sends `mcp` with all four text fields
+  empty. The record identifies the controller transport. Ranked model
+  eligibility is established separately.
 - **When.** Once on every socket, before its first answer, and again
   whenever it changes. The client puts it first in each socket's outbox
   (after a redial's `Resume`, since a mid-game redial sends no
@@ -5567,6 +5603,27 @@ arranging it (`POST …/seats/{seat}` with a `kind`), which ends its seat
 token; a host who leaves the room or deletes its account takes every chair
 it handed out with it. A rematch room copies no delegate: the chair waits
 open, on its side, for the host to seat another.
+
+#### Reserving a desktop MCP chair
+
+`POST /lobby/games/{id}/chairs/{seat}/mcp`, authenticated with the host's
+session bearer, reserves an unoccupied casual waiting chair with a legal
+host-selected deck. The gateway converts a house chair when necessary and
+assigns its public `LLM-MCP-Pn` name. The response is the same chair
+grant as a ticket redemption. The host's desktop keeps this capability
+in memory and uses it for the normal chair and game socket routes. Its
+separately approved companion uses a local MCP grant.
+
+The same operator switch and host rate limit apply as for minting chair
+tickets. Neither guest accounts nor people outside the host role can
+reserve a chair. The room starts only after the delegate marks readiness
+using the ordinary chair ready route.
+
+A waiting MCP chair's bearer can release it via `POST …/chair/leave`,
+preserving the chosen deck. During play the same call retires that
+bearer and signals the engine that the house can take over. The roster
+keeps its original name for disclosure. A restored game retires MCP
+capabilities from the previous process incarnation.
 
 **Its report.** The bridge has no session, so its language model's bug
 report about the game goes on its seat token (`…/chair/report`, owner,

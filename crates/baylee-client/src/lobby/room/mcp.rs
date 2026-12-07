@@ -1,5 +1,6 @@
 //! Controls for the host of a local MCP chair. Only the public instance
 //! address enters the clipboard. Approval is tied to the displayed request.
+pub(super) mod online;
 use super::super::{Press as LobbyPress, menus, parts};
 use super::{
     Kit, Lang, Live, LobbyRequest, LobbyState, Mailbox, MenuItem, Phrase, RoomPress, SeatKind,
@@ -7,6 +8,7 @@ use super::{
 };
 use baylee_client_mcp::seat::Pairing;
 use bevy::prelude::{Commands, DetectChangesMut, Entity, Local, Res, ResMut};
+pub(in crate::lobby) use online::Online;
 use uuid::Uuid;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -41,24 +43,23 @@ pub(super) fn menu(
     index: usize,
 ) {
     if kind == SeatKind::Ai {
-        items.push(menus::item(
-            Phrase::RoomMcpPair.text(lang),
-            action(Press::Pair {
-                seat,
-                reports: false,
-            }),
-        ));
-        items.push(menus::item(
-            Phrase::RoomMcpPairReports.text(lang),
-            action(Press::Pair {
-                seat,
-                reports: true,
-            }),
-        ));
+        pair_items(items, lang, seat);
     } else {
         items.push(menus::danger(
             Phrase::RoomMcpRevoke.text(lang),
             LobbyPress::Room(RoomPress::SeatKind(index, u32::from(seat), SeatKind::Ai)),
+        ));
+    }
+}
+
+fn pair_items(items: &mut Vec<MenuItem<'static, LobbyPress>>, lang: Lang, seat: u8) {
+    for (phrase, reports) in [
+        (Phrase::RoomMcpPair, false),
+        (Phrase::RoomMcpPairReports, true),
+    ] {
+        items.push(menus::item(
+            phrase.text(lang),
+            action(Press::Pair { seat, reports }),
         ));
     }
 }
@@ -113,6 +114,7 @@ pub(super) fn controls(
 
 pub(super) fn handle(press: Press, state: &mut LobbyState, mailbox: &Mailbox) {
     let Some(offline) = state.offline.as_mut() else {
+        online::handle(press, state);
         return;
     };
     match press {
@@ -153,6 +155,16 @@ pub(in crate::lobby) fn sync(
     mailbox: Res<Mailbox>,
     mut previous: Local<Vec<(u8, Option<Uuid>, Option<Phrase>)>>,
 ) {
+    if let Some(failed) = online::sync(state.bypass_change_detection()) {
+        state.set_changed();
+        if failed {
+            state.lobby.tell(Phrase::RoomMcpOnlineFailed, &[]);
+        }
+        if state.offline.is_none() && !state.connected && state.lobby.table().is_some() {
+            let query = state.lobby.query();
+            dispatch(&mut state, &mailbox, Some(LobbyRequest::ListGames(query)));
+        }
+    }
     let Some(offline) = state.bypass_change_detection().offline.as_mut() else {
         return;
     };
@@ -192,13 +204,9 @@ pub(in crate::lobby) fn sync(
 
 /// While the local game is open the host can revoke a chair or pair its
 /// replacement from the table's settings without leaving the duel.
-pub(in crate::lobby) fn live_controls(
-    commands: &mut Commands,
-    root: Entity,
-    state: &LobbyState,
-    kit: Kit,
-) {
+pub(crate) fn live_controls(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit) {
     let Some(offline) = state.offline.as_ref() else {
+        online::live_controls(commands, root, state, kit);
         return;
     };
     let Some(table) = offline.mcp() else { return };

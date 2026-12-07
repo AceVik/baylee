@@ -1,7 +1,9 @@
 //! The paired, native seat tools. The private transport carries only this vocabulary.
 mod ipc;
+mod online;
 mod table;
 
+pub use online::{OnlinePhase, OnlineSeat};
 pub use table::{Command, Pairing, Table};
 
 use super::{Tools, args, failed, run_stdio, tool};

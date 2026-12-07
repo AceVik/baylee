@@ -1167,6 +1167,7 @@ mod tests {
         s0.account_id = Some("alice".into());
         let mut s1 = LobbySeat::open(1);
         s1.delegate = Some(Delegate {
+            mcp: false,
             by: "bob".into(),
             name: "LLM-bot".into(),
             ready: true,

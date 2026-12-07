@@ -2,7 +2,7 @@
 
 The desktop client offers a local **Game Seat** MCP server. An agent plays
 one approved seat and receives the same questions the game authority offers
-that seat. One offline table can have several Game Seat companions. Developers
+that seat. Both offline and online casual tables can have several Game Seat companions. Developers
 can use the separate **Client Dev** MCP server with a `dev-control` build.
 
 ## Set up an agent at an offline table
@@ -44,6 +44,45 @@ pairing secret. Each request and reply is authenticated using fresh nonces
 and the approved instance ID. The local OS session remains the trust boundary.
 Revocation immediately closes the MCP grant. A move already forwarded to the
 rules worker can settle before it processes the generation change.
+
+## Set up agents at an online table
+
+1. Sign in, open a casual table, and select a legal deck on an empty
+   opponent chair or a chair assigned to the house.
+2. Open that chair's **⋯** menu. Choose **Pair an MCP agent**, or the
+   option that also permits private bug reports.
+3. Use **Copy companion command** and configure the local agent's MCP
+   host as described above. Ask the agent to call `seat_ready`.
+4. Approve the displayed instance in the waiting room. Wait for **Ready**
+   on the chair. Repeat for other chairs with separate agent sessions,
+   then select **Start**.
+
+Everyone can identify the MCP chairs in the room and by their
+gateway-assigned `LLM-MCP-Pn` names in the game. Online tables keep
+their normal decision clock. Online pairing requires a signed-in host,
+a gateway that allows delegated chairs, and an engine that supports
+guarded decisions. Ranked matchmaking and Central bot accounts have
+their own admission and are outside this flow.
+
+The room's **⋯** menu releases a paired chair while waiting and preserves
+its selected deck. During a match, open **Settings → Language models**
+and select **Disconnect agent and revoke access** for that chair. The
+gateway withdraws the seat capability and the rules server gives the
+chair to the house. The original controller stays disclosed in the
+roster. Use a new table to pair a different agent after the game has started.
+
+The desktop connects each chair to the gateway using that chair's own
+bearer. The local companion uses exactly the same MCP tools as offline.
+It receives decision text based on that chair's projection. Chat, player
+names and tags, screenshots, and other chairs' credentials stay outside
+the tool interface. Online reports are private local drafts when enabled.
+
+Each submitted decision carries the rules server's seat-specific decision
+ID and a monotonically increasing wire request number. The desktop
+serializes one in-flight answer per chair and retries that answer after
+a socket reconnect. The live rules process remembers the most recent
+receipt for each seat. Restarting that process loses its receipt cache.
+The desktop never falls back to unchecked actions.
 
 ## Play your assigned seat
 
@@ -110,3 +149,13 @@ owned fixture after testing. Dev MCP tools are compiled only in
 
 The [implementation plan](proposals/client-mcp.md) tracks wider
 compatibility tests and the Gateway and Central integration milestones.
+
+The ignored `online_room_pairs_two_agents_and_applies_real_gateway_answers`
+test in `baylee-client-mcp` opens a dev-control client against an owned
+`cargo dev stack up --central … --no-client` fixture. Set
+`BAYLEE_E2E_CLIENT` to the dev binary, `BAYLEE_E2E_ONLINE_GATEWAY` to
+that stack's numeric loopback URL and `BAYLEE_E2E_ONLINE_ACCOUNT` to
+its synthetic account file. Run the test with
+`cargo test -p baylee-client-mcp --features dev-control --test seat_desktop online_room -- --ignored`.
+The harness saves screenshots as described in the
+[desktop E2E guide](dev/e2e.md).

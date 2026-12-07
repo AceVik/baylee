@@ -73,6 +73,8 @@ pub struct LobbySeat {
     pub account_id: Option<String>,
     /// SHA-256 of the seat token (empty until issued).
     pub seat_token_hash: Option<String>,
+    /// Retired MCP bearer, accepted only to retry a still-unconfirmed persistence write.
+    pub(crate) mcp_retirement: Option<String>,
     /// Central-backed session that authorized this capability. A newly authenticated
     /// device must reclaim the seat; an old capability never inherits the new session.
     pub central_session: Option<Vec<u8>>,
@@ -160,6 +162,9 @@ impl HostedChair {
 /// A seat bridge sitting in a chair on its host's word (`chair.rs`).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Delegate {
+    /// Assigned by the MCP reservation route. Historic bridge names carry no authority.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) mcp: bool,
     /// The account that handed the chair over and answers for it: the
     /// game's record names it (`game_record_seat.delegated_by`), and the
     /// chair goes when that account leaves the room or is deleted.
@@ -187,6 +192,7 @@ impl LobbySeat {
             ai: None,
             account_id: None,
             seat_token_hash: None,
+            mcp_retirement: None,
             central_session: None,
             socket_pending: None,
             socket_owner: None,
@@ -278,6 +284,7 @@ impl LobbySeat {
         }
         Self {
             seat_token_hash: None,
+            mcp_retirement: None,
             central_session: None,
             socket_pending: None,
             socket_owner: None,
@@ -1575,6 +1582,7 @@ mod tests {
             ai: None,
             account_id: Some(account.into()),
             seat_token_hash: Some("hash".into()),
+            mcp_retirement: None,
             central_session: Some(vec![7; 32]),
             socket_pending: Some(uuid::Uuid::now_v7()),
             socket_owner: Some(uuid::Uuid::now_v7()),
@@ -1600,6 +1608,7 @@ mod tests {
         let person = occupied(0, "host", 1);
         let mut bridge = LobbySeat::open(1);
         bridge.delegate = Some(Delegate {
+            mcp: false,
             by: "host".into(),
             name: "LLM-bridge".into(),
             ready: true,
@@ -2164,6 +2173,7 @@ mod tests {
         let bridge = |seat: usize, by: &str| {
             let mut chair = LobbySeat::open(seat);
             chair.delegate = Some(Delegate {
+                mcp: false,
                 by: by.into(),
                 name: "LLM-x".into(),
                 ready: true,
@@ -2214,6 +2224,7 @@ mod tests {
         host.deck.as_mut().unwrap().id = "secret-deck-id".into();
         let mut bridge = LobbySeat::open(1);
         bridge.delegate = Some(Delegate {
+            mcp: false,
             by: "account-host".into(),
             name: "LLM-x".into(),
             ready: false,

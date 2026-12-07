@@ -70,6 +70,8 @@ pub enum MindKind {
     /// A new socket answered the seat without saying what it is, after an
     /// earlier one had: what was declared before no longer holds.
     Undeclared,
+    /// A controller paired through a game seat MCP companion.
+    Mcp,
 }
 
 /// What answers a seat, as the seat's own client declared it
@@ -120,6 +122,7 @@ impl Mind {
             Ok(v1::seat_mind::Kind::Scripted) => MindKind::Scripted,
             Ok(v1::seat_mind::Kind::LlmApi) => MindKind::LlmApi,
             Ok(v1::seat_mind::Kind::LlmCli) => MindKind::LlmCli,
+            Ok(v1::seat_mind::Kind::Mcp) => MindKind::Mcp,
             // `fault` refuses both.
             Ok(v1::seat_mind::Kind::Unspecified) | Err(_) => {
                 return Err("a declared mind says what kind it is");
