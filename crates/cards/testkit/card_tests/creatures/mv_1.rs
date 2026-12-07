@@ -198,6 +198,7 @@ mod songstitcher;
 mod soul_warden;
 mod spark_mage;
 mod stampede_driver;
+mod stature_size_shifter;
 mod stone_throwing_devils;
 mod stormscape_apprentice;
 mod striking_sliver;

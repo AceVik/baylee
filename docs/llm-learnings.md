@@ -8980,9 +8980,11 @@ unfiltered cards. The eight additional cards come from typecycling and dredge.
   `Generated` card is refused by `--reclaim`). Its old definition is
   `legacy::r0_tetsuko_umezawa_fugitive`, fixed in rules revision 1.
   Thieves' Tools ("as long as its power is 3 or less") and Stature, Size
-  Shifter ("if her power is 1 or less") have the same defect and are
-  `Generated` without tests: a full codegen run would change them, and each
-  needs its own legacy copy and card test when it is regenerated.
+  Shifter ("if her power is 1 or less") had the same defect. Each then
+  gained a card test (a pumped 6/6 Giant under the Tools, a powered-up 3/3
+  Stature), was promoted the same way and keeps its old definition in
+  `legacy::r0_<slug>`, also fixed in revision 1, so a full codegen run
+  changes none of the three.
 - The restriction is not a keyword, so the view's keyword bits and the house
   AI's attack estimate (`combat::could_block`) no longer show the evasion,
   as for every other `CantBeBlockedBy` card. The block offer is right.
