@@ -1,6 +1,7 @@
 //! The Gateway operator MCP endpoint on the loopback console listener.
 mod measurements;
 
+use std::collections::BTreeMap;
 use std::future::{Future, ready};
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -19,6 +20,7 @@ use baylee_mcp::{
     http::{BearerDigest, loopback_tools},
     tool,
 };
+use baylee_protocol::seathost::State as ProfileState;
 use rmcp::model::{CallToolRequestParams, CallToolResult, ErrorData, Tool};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -142,10 +144,6 @@ async fn guard(State(admission): State<Arc<Admission>>, request: Request, next: 
         admission.measurements.endpoint(EndpointEvent::Forbidden);
         return StatusCode::FORBIDDEN.into_response();
     }
-    if !admission.requests.allow(OPERATOR) {
-        admission.measurements.endpoint(EndpointEvent::Limited);
-        return limited();
-    }
     if headers.get_all(header::AUTHORIZATION).iter().count() != 1
         || !bearer_token(headers)
             .is_some_and(|token| admission.settings.accepts(token, auth::now_secs()))
@@ -156,6 +154,10 @@ async fn guard(State(admission): State<Arc<Admission>>, request: Request, next: 
             [(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"))],
         )
             .into_response();
+    }
+    if !admission.requests.allow(OPERATOR) {
+        admission.measurements.endpoint(EndpointEvent::Limited);
+        return limited();
     }
     let Ok(_permit) = admission.in_flight.try_acquire() else {
         admission.measurements.endpoint(EndpointEvent::Limited);
@@ -209,20 +211,18 @@ impl OperatorTools {
             .as_ref()
             .map_or((0, 0), |hosted| hosted.capacity());
         let registry = self.gateway.seathosts.lock();
-        let profiles = registry.rows();
+        let mut profiles = BTreeMap::new();
+        let mut reported_games = 0;
+        for profile in registry.hosts.values().flat_map(|host| &host.profiles) {
+            *profiles.entry(profile.id.as_str()).or_insert(false) |=
+                profile.state == ProfileState::Available;
+            reported_games += u64::from(profile.games);
+        }
         HostedCapacity {
             connected_hosts: registry.hosts.len(),
             advertised_profiles: profiles.len(),
-            available_profiles: profiles
-                .iter()
-                .filter(|row| row.state.word() == "available")
-                .count(),
-            reported_games: registry
-                .hosts
-                .values()
-                .flat_map(|host| &host.profiles)
-                .map(|profile| u64::from(profile.games))
-                .sum(),
+            available_profiles: profiles.values().filter(|available| **available).count(),
+            reported_games,
             mcp_workers,
             mcp_worker_limit,
         }
