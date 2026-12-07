@@ -3,10 +3,15 @@
 
 use anyhow::Context as _;
 use baylee_client_e2e::prelude::*;
-use rmcp::{ServiceExt as _, model::CallToolRequestParams};
+use rmcp::{RoleClient, ServiceExt as _, model::CallToolRequestParams, service::RunningService};
 use serde_json::{Value, json};
-use std::{process::Stdio, time::Duration};
+use std::{
+    process::Stdio,
+    time::{Duration, Instant},
+};
 
+#[path = "seat_desktop/hosts.rs"]
+mod hosts;
 #[path = "seat_desktop/online.rs"]
 mod online;
 
@@ -47,6 +52,73 @@ fn pair(client: &Client) -> Result<Invitation> {
     Ok(Invitation(id.into()))
 }
 
+fn open_offline_duel(client: &mut Client) -> Result<()> {
+    client.play_offline()?;
+    client.click(press("Play(CreateTable)"))?;
+    client.wait_until("the table configuration", |s| {
+        s.control("Play(Open)").is_some()
+    })?;
+    client.click(press("Play(Template(Mixed))"))?;
+    client.click(press("Play(Players(2))"))?;
+    client.click(press("Play(Open)"))
+}
+
+fn approve_companion(client: &mut Client, limit: Duration) -> Result<()> {
+    let screen = client.wait_for("a companion requests approval", limit, |s| {
+        s.shows("Approve instance ")
+    })?;
+    let button = screen
+        .texts()
+        .find(|line| line.starts_with("Approve instance "))
+        .context("exact approval button")?;
+    client.click(label(button))
+}
+
+async fn call_tool(
+    tools: &RunningService<RoleClient, ()>,
+    name: &'static str,
+    args: Value,
+) -> Result<Value> {
+    let request = CallToolRequestParams::new(name)
+        .with_arguments(args.as_object().context("object arguments")?.clone());
+    let started = Instant::now();
+    let result = tools.call_tool(request).await?;
+    ensure!(result.is_error != Some(true), "{name} failed");
+    let text = result
+        .content
+        .first()
+        .and_then(|item| item.as_text())
+        .context("seat result")?;
+    let reply: Value = serde_json::from_str(&text.text)?;
+    if std::env::var_os("BAYLEE_MCP_TRACE_CALLS").is_some() {
+        eprintln!(
+            "{}",
+            json!({
+                "tool": name,
+                "status": reply["status"],
+                "elapsed_us": started.elapsed().as_micros(),
+                "result_bytes": text.text.len(),
+                "decision_text_bytes": reply["text"].as_str().map(str::len),
+            })
+        );
+    }
+    Ok(reply)
+}
+
+async fn submit_keep(tools: &RunningService<RoleClient, ()>, answer: &Value) -> Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        let receipt = call_tool(tools, "seat_submit", answer.clone()).await?;
+        if receipt["status"] == "accepted" {
+            return Ok(());
+        }
+        ensure!(
+            receipt["status"] == "receipt_pending" && Instant::now() < deadline,
+            "move receipt {receipt}"
+        );
+    }
+}
+
 async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
     let binary =
         std::env::var_os("BAYLEE_E2E_CLIENT").context("Select the dev-control client binary")?;
@@ -59,30 +131,13 @@ async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
         .spawn()?;
     let stdout = child.stdout.take().context("missing MCP stdout")?;
     let stdin = child.stdin.take().context("missing MCP stdin")?;
+    let trace_calls = std::env::var_os("BAYLEE_MCP_TRACE_CALLS").is_some();
     let exercise = async {
         let tools = ().serve((stdout, stdin)).await?;
-        let call = |name: &'static str, args: Value| {
-            let request =
-                CallToolRequestParams::new(name).with_arguments(args.as_object().unwrap().clone());
-            let tools = &tools;
-            async move {
-                let result = tools.call_tool(request).await?;
-                ensure!(result.is_error != Some(true), "{name} failed");
-                let text = result
-                    .content
-                    .first()
-                    .and_then(|v| v.as_text())
-                    .context("seat result")?;
-                Ok::<Value, anyhow::Error>(serde_json::from_str(&text.text)?)
-            }
-        };
+        let call = |name, args| call_tool(&tools, name, args);
         let (ready, approval) = tokio::join!(biased;
             call("seat_ready", json!({})), async {
-                tokio::task::block_in_place(|| {
-                    let screen = client.wait_until("a companion requests approval", |s| s.shows("Approve instance "))?;
-                    let button = screen.texts().find(|line| line.starts_with("Approve instance ")).context("exact approval button")?;
-                    client.click(label(button))
-                })
+                tokio::task::block_in_place(|| approve_companion(client, Duration::from_secs(20)))
             }
         );
         approval?;
@@ -134,6 +189,12 @@ async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
         let decision = next["decision_id"]
             .as_u64()
             .context("opening decision id")?;
+        if trace_calls {
+            for _ in 0..20 {
+                let current = call("seat_next", json!({"wait_ms":0,"full":true})).await?;
+                ensure!(current["status"] == "decision" && current["decision_id"] == decision);
+            }
+        }
         ensure!(
             call("seat_profile", json!({"name":"Late edit"})).await?["status"] == "setup_closed"
         );
@@ -142,8 +203,7 @@ async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
         let report = json!({"decision_id": decision, "request_id": 1, "observed":"Desktop smoke observation","expected":"Desktop smoke expectation"});
         let mut report_id = None;
         for _ in 0..2 {
-            let receipt = call("seat_submit", answer.clone()).await?;
-            ensure!(receipt["status"] == "accepted", "move receipt {receipt}");
+            submit_keep(&tools, &answer).await?;
             let saved = call("report_bug", report.clone()).await?;
             ensure!(saved["status"] == "saved_locally", "report receipt {saved}");
             let id = saved["report_id"].as_str().context("report id")?.to_owned();
@@ -173,14 +233,7 @@ fn offline_room_pairs_replaces_and_plays_a_real_mcp_chair() {
             .lang("en")
             .setting("reduce_motion", true.into()),
         |client| {
-            client.play_offline()?;
-            client.click(press("Play(CreateTable)"))?;
-            client.wait_until("the table configuration", |s| {
-                s.control("Play(Open)").is_some()
-            })?;
-            client.click(press("Play(Template(Mixed))"))?;
-            client.click(press("Play(Players(2))"))?;
-            client.click(press("Play(Open)"))?;
+            open_offline_duel(client)?;
             let first = pair(client)?;
             client.click(press("Shared(OpenMenu(Seat(1)))"))?;
             client.wait_until("the seat release option", |s| s.shows("Revoke MCP access"))?;

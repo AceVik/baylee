@@ -1,8 +1,8 @@
 //! Drive a real desktop, two stdio companions and the owned Central stack.
-use super::{Invitation, Stdio, Value, json};
+use super::{Invitation, Stdio, Value, call_tool, json};
 use anyhow::Context as _;
 use baylee_client_e2e::prelude::*;
-use rmcp::{RoleClient, ServiceExt as _, model::CallToolRequestParams, service::RunningService};
+use rmcp::{RoleClient, ServiceExt as _, service::RunningService};
 use std::{path::PathBuf, time::Duration};
 use tokio::process::Child;
 
@@ -30,16 +30,7 @@ impl Companion {
     }
 
     async fn call(&self, tool: &'static str, args: Value) -> Result<Value> {
-        let request = CallToolRequestParams::new(tool)
-            .with_arguments(args.as_object().context("object arguments")?.clone());
-        let result = self.service.call_tool(request).await?;
-        ensure!(result.is_error != Some(true), "{tool} failed");
-        let text = result
-            .content
-            .first()
-            .and_then(|item| item.as_text())
-            .context("seat result")?;
-        Ok(serde_json::from_str(&text.text)?)
+        call_tool(&self.service, tool, args).await
     }
 
     async fn close(mut self) -> Result<()> {

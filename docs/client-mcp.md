@@ -176,8 +176,22 @@ its synthetic account file. Run the test with
 `cargo test -p baylee-client-mcp --features dev-control --test seat_desktop online_room -- --ignored`.
 The harness saves screenshots as described in the
 [desktop E2E guide](dev/e2e.md).
-The same test accepts `BAYLEE_E2E_ONLINE_NATIVE_FIXTURE` pointing at
+Set `BAYLEE_MCP_TRACE_CALLS=1` and add `--nocapture` to log each tool's
+status, elapsed microseconds and result size. The offline test then also
+samples 20 zero-wait full reads of the open mulligan. These are stdio
+fixture measurements. The log contains sizes and timings without decision
+contents, and does not include model usage.
+The online test also accepts `BAYLEE_E2E_ONLINE_NATIVE_FIXTURE` pointing at
 the `BAYLEE_CENTRAL_UI_READY` marker from the owned native Central
 integration fixture. Set `BAYLEE_CENTRAL_MCP_UI_ONLY=1` for that
 fixture to open the tabletop once it has seeded and authenticated
 its synthetic account.
+
+For a real CLI host smoke run, select `offline_room_for_an_external_host`
+in the same test binary and set `BAYLEE_MCP_HOST_SMOKE_DIR` to a new empty
+directory. The fixture writes the public `pairing-id` there. Register the
+companion with that ID and have the host call `seat_ready`. The fixture
+approves the instance. After verifying the host received `ready`, create a
+file named `ready` in the fixture directory to start the game. Have the host
+read the opening decision and submit a keep. After verifying its accepted
+receipt, create `finished` in the directory to let the fixture close its client.
