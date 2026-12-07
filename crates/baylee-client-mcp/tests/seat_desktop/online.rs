@@ -1,18 +1,18 @@
 //! Drive a real desktop, two stdio companions and the owned Central stack.
-use super::{Invitation, Stdio, Value, call_tool, json};
+use super::{Invitation, Stdio, Value, call_tool, json, submit_until_receipt};
 use anyhow::Context as _;
 use baylee_client_e2e::prelude::*;
 use rmcp::{RoleClient, ServiceExt as _, service::RunningService};
 use std::{path::PathBuf, time::Duration};
 use tokio::process::Child;
 
-struct Companion {
+pub(super) struct Companion {
     service: RunningService<RoleClient, ()>,
     process: Child,
 }
 
 impl Companion {
-    async fn start(invite: &Invitation) -> Result<Self> {
+    pub(super) async fn start(invite: &Invitation) -> Result<Self> {
         let binary = std::env::var_os("BAYLEE_E2E_CLIENT").context("dev-control client binary")?;
         let mut process = tokio::process::Command::new(binary)
             .args(["--mcp-seat", &invite.0])
@@ -29,11 +29,19 @@ impl Companion {
         })
     }
 
-    async fn call(&self, tool: &'static str, args: Value) -> Result<Value> {
+    pub(super) async fn call(&self, tool: &'static str, args: Value) -> Result<Value> {
         call_tool(&self.service, tool, args).await
     }
 
-    async fn close(mut self) -> Result<()> {
+    pub(super) async fn submit(&self, offer: &Value, request: u64, answer: Value) -> Result<()> {
+        submit_until_receipt(
+            &self.service,
+            &json!({"decision_id":offer["decision_id"],"request_id":request,"answer":answer}),
+        )
+        .await
+    }
+
+    pub(super) async fn close(mut self) -> Result<()> {
         self.service.cancel().await?;
         if tokio::time::timeout(Duration::from_secs(2), self.process.wait())
             .await
@@ -115,7 +123,11 @@ fn seat_deck(client: &Client, seat: u8) -> Result<()> {
     client.click(press(&chosen.press))
 }
 
-fn invite(client: &mut Client, seat: u8, previous: &[&Invitation]) -> Result<Invitation> {
+pub(super) fn invite(
+    client: &mut Client,
+    seat: u8,
+    previous: &[&Invitation],
+) -> Result<Invitation> {
     let menu = format!("Shared(OpenMenu(Seat({seat})))");
     client.wait_until("the chair menu", |s| s.control(&menu).is_some())?;
     client.click(press(&menu))?;
@@ -126,6 +138,10 @@ fn invite(client: &mut Client, seat: u8, previous: &[&Invitation]) -> Result<Inv
         client.screenshot("01-seat-menu")?;
     }
     client.click(label(option))?;
+    read_invite(client, previous)
+}
+
+pub(super) fn read_invite(client: &Client, previous: &[&Invitation]) -> Result<Invitation> {
     let find_id = |screen: &Screen| {
         screen
             .texts()
