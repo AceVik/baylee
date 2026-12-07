@@ -21,6 +21,7 @@ baylee-protocol.workspace = true
 baylee-view.workspace = true
 baylee-worker.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 web-time.workspace = true
 
 [[test]]

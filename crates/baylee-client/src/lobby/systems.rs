@@ -488,6 +488,13 @@ pub(super) fn poll(
     // — the duel, its views, its questions — is the same code either way,
     // which is the whole reason `DuelHost` exists.
     if handover.local {
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        let mcp = state
+            .offline
+            .as_ref()
+            .filter(|o| o.mcp_seats().next().is_some())
+            .and_then(|o| o.mcp())
+            .cloned();
         match state
             .offline
             .as_mut()
@@ -508,6 +515,17 @@ pub(super) fn poll(
                     .map_or(Lang::En, |s| baylee_client_core::Lang::of(&s.lang));
                 let names = super::offline::seat_names(&preset, lang);
                 let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+                #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+                if let Some(table) = mcp {
+                    return crate::host::process::ProcessHost::with_mcp(
+                        &preset,
+                        PlayerId::new(0),
+                        &refs,
+                        table,
+                    )
+                    .ok()
+                    .map(|host| crate::InstalledHost(Box::new(host)));
+                }
                 crate::host::install(&preset, PlayerId::new(0), &refs)
             }) {
             Some(host) => {
@@ -515,9 +533,14 @@ pub(super) fn poll(
                 commands.insert_resource(host);
                 opens.write(DuelCommand::Open);
             }
-            None => state
-                .lobby
-                .unseat_because(Phrase::NoOfflineDuel, &[] as &[&str]),
+            None => {
+                if let Some(offline) = state.offline.as_mut() {
+                    offline.close_table();
+                }
+                state
+                    .lobby
+                    .unseat_because(Phrase::NoOfflineDuel, &[] as &[&str]);
+            }
         }
         return;
     }

@@ -1,0 +1,176 @@
+//! A real offline room, its owned rules worker and a separate stdio companion.
+#![cfg(feature = "dev-control")]
+
+use anyhow::Context as _;
+use baylee_client_e2e::prelude::*;
+use rmcp::{ServiceExt as _, model::CallToolRequestParams};
+use serde_json::{Value, json};
+use std::{process::Stdio, time::Duration};
+
+/// The harness kills its client on failure. Clean up the test's own native
+/// credential even if a failed assertion kept the room from revoking it.
+struct Invitation(String);
+
+impl Drop for Invitation {
+    fn drop(&mut self) {
+        if let Ok(entry) = baylee_keyring::Entry::new("Baylee Game Seat MCP", &self.0) {
+            let _ = entry.delete_credential();
+        }
+    }
+}
+
+fn pair(client: &Client, reports: bool) -> Result<Invitation> {
+    client.wait_until("the second chair's menu", |s| {
+        s.control("Shared(OpenMenu(Seat(1)))").is_some()
+    })?;
+    client.click(press("Shared(OpenMenu(Seat(1)))"))?;
+    let words = if reports {
+        "Pair an MCP agent and allow private bug reports"
+    } else {
+        "Pair an MCP agent"
+    };
+    client.wait_until("the seat pairing option", |s| s.shows(words))?;
+    client.click(label(words))?;
+    let setup = client.wait_until("the public companion command", |screen| {
+        screen.shows("--mcp-seat ")
+    })?;
+    let id = setup
+        .texts()
+        .find_map(|words| words.split_once("--mcp-seat ").map(|(_, tail)| tail))
+        .and_then(|tail| tail.split_whitespace().next())
+        .context("pairing address on chair two")?
+        .trim_matches(|ch: char| !ch.is_ascii_hexdigit());
+    ensure!(
+        id.split('.').count() == 3,
+        "missing public invitation address"
+    );
+    Ok(Invitation(id.into()))
+}
+
+async fn play(client: &Client, id: &Invitation) -> Result<()> {
+    let binary =
+        std::env::var_os("BAYLEE_E2E_CLIENT").context("Select the dev-control client binary")?;
+    let mut child = tokio::process::Command::new(binary)
+        .args(["--mcp-seat", &id.0])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()?;
+    let stdout = child.stdout.take().context("missing MCP stdout")?;
+    let stdin = child.stdin.take().context("missing MCP stdin")?;
+    let exercise = async {
+        let tools = ().serve((stdout, stdin)).await?;
+        let call = |name: &'static str, args: Value| {
+            let request =
+                CallToolRequestParams::new(name).with_arguments(args.as_object().unwrap().clone());
+            let tools = &tools;
+            async move {
+                let result = tools.call_tool(request).await?;
+                ensure!(result.is_error != Some(true), "{name} failed");
+                let text = result
+                    .content
+                    .first()
+                    .and_then(|v| v.as_text())
+                    .context("seat result")?;
+                Ok::<Value, anyhow::Error>(serde_json::from_str(&text.text)?)
+            }
+        };
+        let (ready, approval) = tokio::join!(biased;
+            call("seat_ready", json!({})), async {
+                tokio::task::block_in_place(|| {
+                    let screen = client.wait_until("a companion requests approval", |s| s.shows("Approve instance "))?;
+                    let button = screen.texts().find(|line| line.starts_with("Approve instance ")).context("exact approval button")?;
+                    client.click(label(button))
+                })
+            }
+        );
+        approval?;
+        let ready = ready?;
+        ensure!(
+            ready["status"] == "ready" && ready["seat"] == "P2" && ready["reports"] == true,
+            "unexpected readiness {ready}"
+        );
+        for _ in 0..2 {
+            ensure!(call("seat_next", json!({"wait_ms": 10})).await?["status"] == "waiting");
+        }
+        client.wait_until("the room shows the agent is ready", |s| {
+            s.texts().any(|text| text == "Ready") && !s.shows("Approve instance ")
+        })?;
+        let (next, start) = tokio::join!(biased;
+            call("seat_next", json!({"wait_ms": 25000, "full": true})), async {
+                tokio::task::block_in_place(|| client.click(press("Room(StartRoom(0))")))
+            }
+        );
+        start?;
+        let next = next?;
+        ensure!(
+            next["status"] == "decision"
+                && next["text"].as_str().is_some_and(|s| s.contains("Keep")),
+            "missing opening mulligan"
+        );
+        let decision = next["decision_id"]
+            .as_u64()
+            .context("opening decision id")?;
+        let answer =
+            json!({"decision_id": decision, "request_id": 1, "answer": {"pick": ["keep"]}});
+        let report = json!({"decision_id": decision, "request_id": 1, "observed":"Desktop smoke observation","expected":"Desktop smoke expectation"});
+        let mut report_id = None;
+        for _ in 0..2 {
+            let receipt = call("seat_submit", answer.clone()).await?;
+            ensure!(receipt["status"] == "accepted", "move receipt {receipt}");
+            let saved = call("report_bug", report.clone()).await?;
+            ensure!(saved["status"] == "saved_locally", "report receipt {saved}");
+            let id = saved["report_id"].as_str().context("report id")?.to_owned();
+            if let Some(previous) = report_id.replace(id.clone()) {
+                ensure!(id == previous);
+            }
+        }
+        tools.cancel().await?;
+        Ok::<(), anyhow::Error>(())
+    };
+    let result = tokio::time::timeout(Duration::from_secs(90), exercise).await;
+    if tokio::time::timeout(Duration::from_secs(2), child.wait())
+        .await
+        .is_err()
+    {
+        child.kill().await?;
+        child.wait().await?;
+    }
+    result.context("seat companion test timed out")?
+}
+
+#[test]
+#[ignore = "opens a client window and pairs its isolated seat companion"]
+fn offline_room_pairs_replaces_and_plays_a_real_mcp_chair() {
+    e2e::run_with(
+        Launch::new()
+            .lang("en")
+            .setting("reduce_motion", true.into()),
+        |client| {
+            client.play_offline()?;
+            client.click(press("Play(CreateTable)"))?;
+            client.wait_until("the table configuration", |s| {
+                s.control("Play(Open)").is_some()
+            })?;
+            client.click(press("Play(Open)"))?;
+            let first = pair(client, false)?;
+            client.click(press("Shared(OpenMenu(Seat(1)))"))?;
+            client.wait_until("the seat release option", |s| s.shows("Revoke MCP access"))?;
+            client.click(label(
+                "Revoke MCP access and return this chair to the house",
+            ))?;
+            client.wait_until("the house recovered its chair", |s| !s.shows("--mcp-seat "))?;
+            let second = pair(client, true)?;
+            ensure!(
+                first.0 != second.0,
+                "a replacement received the retired invitation"
+            );
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()?;
+            runtime.block_on(play(client, &second))
+        },
+    );
+}

@@ -22,4 +22,5 @@ tracing.workspace = true
 
 [dev-dependencies]
 baylee-build.workspace = true
+baylee-cards-pool.workspace = true
 uuid.workspace = true

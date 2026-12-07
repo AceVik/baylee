@@ -84,6 +84,7 @@ fn hook_mentions(graph: &[u8]) -> usize {
                 || l.contains("feature \"fuzz\"")
                 || l.contains("baylee-engine feature \"test-support\"")
                 || l.contains("baylee-gamehost feature \"simulation\"")
+                || l.contains("baylee-client-mcp feature \"dev-control\"")
                 || l.contains("baylee-client-table feature \"dev-control\"")
                 || l.contains("baylee-client-table feature \"test-support\"")
         })
@@ -256,12 +257,13 @@ baylee-engine feature \"test-support\"
 baylee-client-core feature \"test-support\"
 baylee-gamehost feature \"simulation\"
 baylee-gamehost feature \"foresight\"
+baylee-client-mcp feature \"dev-control\"
 baylee-client-table feature \"dev-control\"
 baylee-client-table feature \"test-support\"
 baylee-client-table feature \"embedded-host\"
 baylee-engine feature \"default\"
 ";
-        assert_eq!(hook_mentions(graph), 6);
+        assert_eq!(hook_mentions(graph), 7);
         assert_eq!(foresight_mentions(graph), 1);
         assert_eq!(hook_mentions(b"baylee-engine feature \"default\"\n"), 0);
         assert_eq!(

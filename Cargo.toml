@@ -39,6 +39,7 @@ unic-langid = "0.9"
 baylee-account = { path = "crates/baylee-account" }
 baylee-challenges = { path = "crates/baylee-challenges" }
 baylee-client-e2e = { path = "crates/baylee-client-e2e" }
+baylee-client-mcp = { path = "crates/baylee-client-mcp" }
 central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "f698b52ba51f0bc42b9a68d3547e2da4af6b41b1" }
 central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "f698b52ba51f0bc42b9a68d3547e2da4af6b41b1" }
 central-crypto = { git = "https://github.com/AceVik/baylee-central.git", rev = "f698b52ba51f0bc42b9a68d3547e2da4af6b41b1" }
