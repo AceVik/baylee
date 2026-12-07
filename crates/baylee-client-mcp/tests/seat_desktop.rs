@@ -128,6 +128,16 @@ async fn submit_until_receipt(
     }
 }
 
+async fn sample_open_mulligan(tools: &RunningService<RoleClient, ()>, decision: u64) -> Result<()> {
+    if std::env::var_os("BAYLEE_MCP_TRACE_CALLS").is_some() {
+        for _ in 0..20 {
+            let current = call_tool(tools, "seat_next", json!({"wait_ms":0,"full":true})).await?;
+            ensure!(current["status"] == "decision" && current["decision_id"] == decision);
+        }
+    }
+    Ok(())
+}
+
 async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
     let binary =
         std::env::var_os("BAYLEE_E2E_CLIENT").context("Select the dev-control client binary")?;
@@ -140,7 +150,6 @@ async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
         .spawn()?;
     let stdout = child.stdout.take().context("missing MCP stdout")?;
     let stdin = child.stdin.take().context("missing MCP stdin")?;
-    let trace_calls = std::env::var_os("BAYLEE_MCP_TRACE_CALLS").is_some();
     let exercise = async {
         let tools = ().serve((stdout, stdin)).await?;
         let call = |name, args| call_tool(&tools, name, args);
@@ -198,12 +207,7 @@ async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
         let decision = next["decision_id"]
             .as_u64()
             .context("opening decision id")?;
-        if trace_calls {
-            for _ in 0..20 {
-                let current = call("seat_next", json!({"wait_ms":0,"full":true})).await?;
-                ensure!(current["status"] == "decision" && current["decision_id"] == decision);
-            }
-        }
+        sample_open_mulligan(&tools, decision).await?;
         ensure!(
             call("seat_profile", json!({"name":"Late edit"})).await?["status"] == "setup_closed"
         );

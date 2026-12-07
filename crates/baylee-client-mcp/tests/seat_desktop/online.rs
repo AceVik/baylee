@@ -279,6 +279,12 @@ async fn exercise(client: &mut Client, one: &Invitation, two: &Invitation) -> Re
         s.shows("LLM-MCP-P2 Canopy") && s.shows("LLM-MCP-P3") && s.shows("\u{f005}")
     })?;
     client.screenshot("04-table-mcp-seats")?;
+    revoke_first_chair(client, &second).await?;
+    first.close().await?;
+    second.close().await
+}
+
+async fn revoke_first_chair(client: &mut Client, second: &Companion) -> Result<()> {
     client.click(press("ToggleGameMenu"))?;
     client.wait_until("the table settings action", |s| {
         s.control("Settings").is_some()
@@ -298,8 +304,6 @@ async fn exercise(client: &mut Client, one: &Invitation, two: &Invitation) -> Re
         remaining["status"].as_str(),
         Some("waiting" | "decision")
     ));
-    first.close().await?;
-    second.close().await?;
     Ok(())
 }
 
