@@ -18,7 +18,7 @@ card!(
     scryfall_id = "63cda4a0-0dff-4edb-ae67-a2b7e2971350",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kinnan, Bonder Prodigy",
         mana_cost = mana!("{G}{U}"),
