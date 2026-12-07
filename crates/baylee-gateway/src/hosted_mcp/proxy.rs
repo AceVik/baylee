@@ -6,7 +6,7 @@ use axum::{
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse as _, Response},
 };
-use baylee_mcp::http::BearerDigest;
+use baylee_mcp::http::{BearerDigest, bearer};
 use http_body_util::{BodyExt as _, Full, Limited};
 use hyper_util::{
     client::legacy::{Client as HyperClient, connect::HttpConnector},
@@ -180,16 +180,10 @@ impl Lease {
         if self.until <= now
             || (self.first_call_until <= now && !self.confirmed.load(Ordering::Relaxed))
             || *self.revoked.borrow()
-            || request
-                .headers()
-                .get_all(header::AUTHORIZATION)
-                .iter()
-                .count()
-                != 1
         {
             return unauthorized();
         }
-        if !crate::bearer_token(request.headers()).is_some_and(|token| self.accepts(route, token)) {
+        if !bearer(request.headers()).is_some_and(|token| self.accepts(route, token)) {
             return unauthorized();
         }
         if route == Route::Tools {
