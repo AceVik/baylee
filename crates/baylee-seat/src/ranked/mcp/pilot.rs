@@ -149,6 +149,9 @@ async fn supervise(
                 .map_err(|_| anyhow!("The Ranked MCP controller exited before the game ended."))??,
         };
         match event {
+            Event::Failed { reason } => {
+                bail!("The Ranked MCP worker stopped: {}", reason.message())
+            }
             Event::TicketNeeded => {
                 let refresh = link
                     .model_handoff()

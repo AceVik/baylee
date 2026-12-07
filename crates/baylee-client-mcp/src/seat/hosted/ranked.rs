@@ -11,7 +11,7 @@ use baylee_mcp::http::BearerDigest;
 use baylee_seat::{
     link::{Reporter, Socket, Table as Transport},
     ranked::{
-        mcp::{Bootstrap, Event, ModelHandoff},
+        mcp::{Bootstrap, Event, Failure, ModelHandoff},
         open_ranked_socket, socket_url,
     },
 };
@@ -86,12 +86,13 @@ pub async fn run_ranked() -> Result<(), &'static str> {
         phase = play_counted(&mut link, &table, binding.external(), &mut counts) => Some(phase),
         _ = &mut server => {
             table.close();
-            return Err("The Ranked seat listener ended unexpectedly.");
+            return Err(failure(Failure::Listener));
         }
     };
-    if outcome == Some(OnlinePhase::Ended)
-        && let Some(result) = table.hosted_result(binding)
-    {
+    let result = table
+        .hosted_result(binding)
+        .filter(|_| outcome == Some(OnlinePhase::Ended));
+    if let Some(result) = result {
         signal(&Event::Ended {
             result,
             dials: link.dials,
@@ -106,11 +107,17 @@ pub async fn run_ranked() -> Result<(), &'static str> {
     table.close();
     server.abort();
     let _ = server.await;
-    if outcome == Some(OnlinePhase::Failed) {
-        Err("The worker lost its Central relay or compatible Ranked engine.")
-    } else {
-        Ok(())
+    match outcome {
+        Some(OnlinePhase::Failed) => Err(failure(counts.failure.unwrap_or(Failure::Relay))),
+        Some(OnlinePhase::Ended) if result.is_some() => Ok(()),
+        Some(OnlinePhase::Ended) => Err(failure(Failure::Result)),
+        _ => Err(failure(Failure::Supervision)),
     }
+}
+
+fn failure(reason: Failure) -> &'static str {
+    signal(&Event::Failed { reason });
+    reason.message()
 }
 
 fn valid(handoff: &ModelHandoff) -> bool {
