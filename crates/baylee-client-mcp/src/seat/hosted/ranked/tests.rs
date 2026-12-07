@@ -29,6 +29,8 @@ async fn reconnects_to_the_same_central_socket_with_a_fresh_single_use_ticket() 
     let server = tokio::spawn(async move {
         for token in ["a".repeat(64), "b".repeat(64)] {
             let (stream, _) = listener.accept().await.unwrap();
+            // Tungstenite fixes the error type of its handshake callback.
+            #[allow(clippy::result_large_err)]
             let verify_route =
                 |request: &tokio_tungstenite::tungstenite::handshake::server::Request, response| {
                     assert_eq!(request.uri().path(), "/v1/ranked/socket");
