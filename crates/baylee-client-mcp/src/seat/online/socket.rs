@@ -11,7 +11,7 @@ use baylee_local_link::{
 use baylee_protocol::v1::{self, Envelope, envelope::Msg};
 use baylee_seat::{
     link::{Socket, Table as Transport},
-    ranked::mcp::Counts,
+    ranked::mcp::{Counts, Failure},
 };
 use futures_util::{SinkExt as _, StreamExt as _};
 use prost::Message as _;
@@ -29,6 +29,7 @@ pub(super) async fn play(
 #[derive(Default)]
 pub(in crate::seat) struct PlayCounts {
     pub(in crate::seat) counts: Counts,
+    pub(in crate::seat) failure: Option<Failure>,
     newest_decision: Option<u64>,
 }
 
@@ -92,8 +93,14 @@ async fn attached(
                         handle_receipt(table, binding, pending, receipt, &mut counts.counts);
                         continue;
                     }
-                    Some(Msg::HelloAck(hello)) if !hello.compatible => return Ok(OnlinePhase::Failed),
-                    Some(Msg::GameClosed(_)) => return Ok(OnlinePhase::Failed),
+                    Some(Msg::HelloAck(hello)) if !hello.compatible => {
+                        counts.failure = Some(Failure::Compatibility);
+                        return Ok(OnlinePhase::Failed);
+                    }
+                    Some(Msg::GameClosed(_)) => {
+                        counts.failure = Some(Failure::Closed);
+                        return Ok(OnlinePhase::Failed);
+                    }
                     _ => {}
                 }
                 if let Some(phase) = project(envelope, &mut reader, &mut view, link, table, binding, counts)? {
@@ -174,6 +181,7 @@ fn project(
             // A view sequence alone cannot anchor an answer. End safely on
             // an older game engine that has no guarded decisions.
             let Some((seq, Some(decision))) = choice else {
+                counts.failure = Some(Failure::Decision);
                 return Ok(Some(OnlinePhase::Failed));
             };
             if let Some(view) = latest.as_ref().filter(|view| view.seq == seq) {
