@@ -39,16 +39,16 @@ unic-langid = "0.9"
 baylee-account = { path = "crates/baylee-account" }
 baylee-challenges = { path = "crates/baylee-challenges" }
 baylee-client-e2e = { path = "crates/baylee-client-e2e" }
-central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "f698b52ba51f0bc42b9a68d3547e2da4af6b41b1" }
-central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "f698b52ba51f0bc42b9a68d3547e2da4af6b41b1" }
-central-crypto = { git = "https://github.com/AceVik/baylee-central.git", rev = "f698b52ba51f0bc42b9a68d3547e2da4af6b41b1" }
+central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "707253e17355cd6d39d7d885eece588b9e285f42" }
+central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "707253e17355cd6d39d7d885eece588b9e285f42" }
+central-crypto = { git = "https://github.com/AceVik/baylee-central.git", rev = "707253e17355cd6d39d7d885eece588b9e285f42" }
 # Central's server side, for the gateway's integration tests and the local
 # stack's provisioning helper only: no shipped binary links these.
-central-http = { git = "https://github.com/AceVik/baylee-central.git", rev = "f698b52ba51f0bc42b9a68d3547e2da4af6b41b1" }
-central-identity = { git = "https://github.com/AceVik/baylee-central.git", rev = "f698b52ba51f0bc42b9a68d3547e2da4af6b41b1" }
-central-migration = { git = "https://github.com/AceVik/baylee-central.git", rev = "f698b52ba51f0bc42b9a68d3547e2da4af6b41b1" }
-central-policy = { git = "https://github.com/AceVik/baylee-central.git", rev = "f698b52ba51f0bc42b9a68d3547e2da4af6b41b1" }
-central-postgres = { git = "https://github.com/AceVik/baylee-central.git", rev = "f698b52ba51f0bc42b9a68d3547e2da4af6b41b1" }
+central-http = { git = "https://github.com/AceVik/baylee-central.git", rev = "707253e17355cd6d39d7d885eece588b9e285f42" }
+central-identity = { git = "https://github.com/AceVik/baylee-central.git", rev = "707253e17355cd6d39d7d885eece588b9e285f42" }
+central-migration = { git = "https://github.com/AceVik/baylee-central.git", rev = "707253e17355cd6d39d7d885eece588b9e285f42" }
+central-policy = { git = "https://github.com/AceVik/baylee-central.git", rev = "707253e17355cd6d39d7d885eece588b9e285f42" }
+central-postgres = { git = "https://github.com/AceVik/baylee-central.git", rev = "707253e17355cd6d39d7d885eece588b9e285f42" }
 baylee-core = { path = "crates/baylee-core" }
 baylee-cardtext = { path = "crates/baylee-cardtext" }
 baylee-deckio = { path = "crates/baylee-deckio" }
@@ -158,7 +158,7 @@ hyper-rustls = { version = "0.27", default-features = false, features = ["http1"
 hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 # The optional workstation monitor: no GPU context, no process commands,
 # and no parallel process scan competing with the training workers.
-sysinfo = { version = "0.40.4", default-features = false, features = ["system"] }
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 nvml-wrapper = "0.13"
 argon2 = "0.6"
 getrandom = "0.4"
