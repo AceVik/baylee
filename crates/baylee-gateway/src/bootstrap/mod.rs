@@ -114,6 +114,19 @@ pub(super) async fn run() {
         ],
     )
     .unwrap_or_else(|why| panic!("{why}"));
+    let mcp_operator = crate::mcp::OperatorSettings::read(
+        var("BAYLEE_MCP_OPERATOR_SHA256").as_deref(),
+        var("BAYLEE_MCP_OPERATOR_EXPIRES_UNIX").as_deref(),
+        console.is_some(),
+        &[
+            var("BAYLEE_ADMIN_TOKEN").as_deref(),
+            var("BAYLEE_AGENT_TOKEN").as_deref(),
+            var("BAYLEE_FEEDBACK_TOKEN").as_deref(),
+            var("BAYLEE_FEEDBACK_KEY").as_deref(),
+            var("BAYLEE_SEATHOST_TOKEN").as_deref(),
+        ],
+    )
+    .unwrap_or_else(|why| panic!("{why}"));
     let replay_jobs = replays::jobs_from_env(var("BAYLEE_REPLAY_JOBS").as_deref())
         .unwrap_or_else(|why| panic!("BAYLEE_REPLAY_JOBS: {why}"));
     let replay_timeout = replays::timeout_from_env(var("BAYLEE_REPLAY_JOB_SECS").as_deref())
@@ -298,7 +311,7 @@ pub(super) async fn run() {
     social::sweep::sweep(&state).await;
     social::presence::spawn(state.clone());
     if let (Some(settings), Some((listener, admin_port))) = (&console, console_listener) {
-        admin::serve(listener, state.clone(), settings);
+        admin::serve(listener, state.clone(), settings, mcp_operator);
         // Before `BAYLEE_PORT_FILE`, which says the gateway is up: whoever
         // waits for that finds this one written too.
         if let Some(path) = std::env::var_os("BAYLEE_ADMIN_PORT_FILE") {

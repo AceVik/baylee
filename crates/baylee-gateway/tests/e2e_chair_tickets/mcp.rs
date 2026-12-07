@@ -4,6 +4,9 @@ use crate::common::{attach_agent, attach_agent_recording, http, json_field, logi
 use baylee_protocol::mcp_chair_path;
 use serde_json::{Value, json};
 
+#[path = "hosted.rs"]
+mod hosted;
+
 fn reserve(port: u16, bearer: &str, room: &str, seat: u32) -> (u16, String) {
     http(
         port,

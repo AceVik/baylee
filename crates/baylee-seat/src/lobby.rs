@@ -188,6 +188,9 @@ impl ChairTicket {
 /// (`GET /lobby/games/{id}/chair`).
 #[derive(Clone, Debug, Deserialize)]
 pub struct ChairStatus {
+    /// The chair's zero-based seat as authenticated by the Gateway.
+    #[serde(default)]
+    pub seat: Option<usize>,
     /// The public configuration and anonymous seats of an MCP table.
     #[serde(default)]
     pub mcp_table: Option<baylee_core::mcp::Table>,
