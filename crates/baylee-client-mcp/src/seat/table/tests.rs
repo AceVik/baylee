@@ -1,5 +1,7 @@
 use super::*;
 use baylee_cards_pool as _;
+use baylee_engine::choice::Pending;
+use baylee_seat::WakeFilter;
 use rmcp::{ServiceExt, model::CallToolRequestParams};
 use tokio::time::{sleep, timeout};
 
@@ -105,6 +107,33 @@ fn standing_pass_is_opt_in_and_scoped_to_the_current_offer() {
         binding.reply(&Read::default(), None).unwrap()["decision_id"],
         2
     );
+}
+
+#[tokio::test]
+async fn one_instance_cannot_be_approved_for_two_chairs() {
+    let table = Table::open(None).unwrap();
+    let (first, _) = test_chair(&table, 1, false);
+    let (other, _) = test_chair(&table, 2, false);
+    let instance = Uuid::now_v7();
+    let options = Ready::default();
+    let waiting = table.hub.ready(first, instance, &options);
+    tokio::pin!(waiting);
+    tokio::select! {
+        _ = &mut waiting => panic!("the first chair was not awaiting approval"),
+        () = sleep(Duration::from_millis(5)) => {}
+    }
+    assert_eq!(table.pairing(1).unwrap().pending_request, Some(instance));
+    assert_eq!(
+        table.hub.ready(other, instance, &options).await["status"],
+        "instance_already_in_another_seat"
+    );
+    assert!(table.approve(1, instance));
+    assert!(
+        !table.pairing(1).unwrap().ready,
+        "host approval is not acknowledgement"
+    );
+    assert_eq!(waiting.await["status"], "ready");
+    assert!(table.pairing(1).unwrap().ready);
 }
 
 #[tokio::test]

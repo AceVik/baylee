@@ -85,7 +85,6 @@ fn tool<T: JsonSchema>(name: &'static str, description: &'static str, read_only:
     Tool::new(name, description, schema).with_annotations(
         ToolAnnotations::new()
             .read_only(read_only)
-            .destructive(false)
             .open_world(false),
     )
 }
