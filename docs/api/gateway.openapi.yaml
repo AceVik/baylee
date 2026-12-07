@@ -665,8 +665,8 @@ paths:
     post:
       summary: Reserve an online chair for a local MCP companion
       description: |-
-        The signed-in room host hands a waiting casual chair with a
-        selected deck to its desktop's MCP companion. The gateway assigns the
+        The signed-in room host hands a waiting casual chair to its
+        desktop's MCP companion. The gateway assigns the
         public `LLM-MCP-Pn` name and issues a bearer for that seat only.
       operationId: reserve_mcp_chair
       tags:
@@ -716,7 +716,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: The room is playing, the chair is occupied, or it needs a deck
+          description: The room is playing or the chair is occupied
           content:
             application/json:
               schema:
@@ -729,6 +729,120 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "503":
           description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/lobby/games/{id}/chair/mcp-deck":
+    put:
+      summary: Choose a deck for an MCP seat
+      description: |-
+        Validates and replaces this waiting delegate's deck.
+        The delegate confirms readiness again after changing its deck.
+      operationId: configure_mcp_deck
+      tags:
+      - Chairs
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The room's game id
+        schema:
+          type: string
+      security:
+      - seatToken: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeckBody"
+        required: true
+      responses:
+        "204":
+          description: Deck assigned
+        "400":
+          description: Invalid deck
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: Invalid seat capability
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: The seat is not an MCP delegate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: The room has started or the deck does not meet its rules
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Too many chair changes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/lobby/games/{id}/chair/mcp-profile":
+    put:
+      summary: Set an MCP seat's display name and icon
+      description: |-
+        Updates the waiting delegate's presentation while preserving
+        its gateway-assigned seat marker.
+      operationId: configure_mcp_profile
+      tags:
+      - Chairs
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The room's game id
+        schema:
+          type: string
+      security:
+      - seatToken: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpProfile"
+        required: true
+      responses:
+        "204":
+          description: Profile updated
+        "400":
+          description: Invalid display name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: Invalid seat capability
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: The seat is not an MCP delegate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: The room has started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Too many chair changes
           content:
             application/json:
               schema:
@@ -7121,6 +7235,12 @@ components:
     ChairStatus:
       type: object
       properties:
+        mcp_table:
+          $ref: "#/components/schemas/McpTable"
+          description: The public table parameters for an authenticated MCP delegate.
+        mcp_deck_blocked:
+          type: boolean
+          description: Whether the room's ban list currently refuses this MCP chair's deck.
         decide_secs:
           type: integer
           format: int64
@@ -8331,6 +8451,15 @@ components:
       - Galaxy
       default: Normal
       description: "The finish of a printing, which only changes how it is drawn: `Normal` (non-foil), `Foil`, `Etched` (etched foil), or the cosmetic treatments `Holographic`, `Glitter` and `Galaxy`."
+    FormatId:
+      type: string
+      enum:
+      - Commander
+      - Highlander
+      - Freeform
+      - Custom
+      default: Commander
+      description: Supported game formats.
     FriendRequest:
       type: object
       properties:
@@ -9384,6 +9513,137 @@ components:
                 description: Count of teams including each unallied player.
               framing:
                 $ref: "#/components/schemas/MatComposition"
+    McpChair:
+      type: object
+      properties:
+        seat:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: One-based seat number, corresponding to the alias `Pn`.
+        team:
+          type:
+          - integer
+          - "null"
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: This chair's team, if teams are in use.
+        starting_life:
+          type: integer
+          format: int32
+          description: How much life this chair starts with after applying any override.
+        controller:
+          $ref: "#/components/schemas/McpController"
+          description: Whether this is a house, MCP, other model, player, or open chair.
+      required:
+      - seat
+      - starting_life
+      - controller
+      description: One seat's public place at the table, independent of account identity.
+    McpController:
+      type: string
+      enum:
+      - open
+      - player
+      - house
+      - mcp
+      - model
+      description: The public kind of controller attached to a chair.
+    McpIcon:
+      type: string
+      enum:
+      - diamond
+      - star
+      - circle
+      - triangle
+      - square
+      description: A small built-in icon shown beside a delegate's name.
+    McpProfile:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - "null"
+          description: A short display name. Omit it for the default seat name.
+        icon:
+          anyOf:
+          - $ref: "#/components/schemas/McpIcon"
+          - type: "null"
+          description: A built-in icon. Omit it for a text-only seat name.
+      additionalProperties: false
+      description: Presentation for one MCP chair. The authority supplies its MCP marker.
+    McpTable:
+      type: object
+      properties:
+        online:
+          type: boolean
+          description: Whether the room runs over a gateway.
+        waiting:
+          type: boolean
+          description: Whether deck and profile edits are still accepted.
+        preset:
+          $ref: "#/components/schemas/RoomSetup"
+          description: Public rules, including format policy, life, mulligans and starting positions.
+        format_policy:
+          $ref: "#/components/schemas/TableFormat"
+          description: Whether this table uses the host's format or supports mixed formats.
+        mode:
+          $ref: "#/components/schemas/McpTableMode"
+          description: Duel, free-for-all or teams, calculated from the seating.
+        deck_format:
+          type:
+          - string
+          - "null"
+          description: Resolved advertised deck format, where the table uses a named format.
+        engine_format:
+          anyOf:
+          - $ref: "#/components/schemas/FormatId"
+          - type: "null"
+          description: Engine rules format after starting the game.
+        decision_secs:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Seconds available for one decision, or no deadline.
+        reconnect_secs:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: How long the online game holds a disconnected seat, or no deadline.
+        ban_list:
+          type:
+          - string
+          - "null"
+          description: Official ban-list title, or `custom` for a host-defined list.
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/McpChair"
+          description: Players and teams in seat order, without account names or deck lists.
+      required:
+      - online
+      - waiting
+      - preset
+      - format_policy
+      - mode
+      - seats
+      description: Game settings visible in a casual waiting room.
+    McpTableMode:
+      type: string
+      enum:
+      - duel
+      - free_for_all
+      - teams
+      description: How the seats at a casual table play against each other.
     NewBanlist:
       type: object
       properties:

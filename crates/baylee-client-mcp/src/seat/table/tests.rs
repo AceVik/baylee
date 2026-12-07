@@ -146,6 +146,9 @@ async fn one_instance_cannot_be_approved_for_two_chairs() {
 #[tokio::test]
 #[allow(clippy::too_many_lines)] // keeps the table scenario in play order
 async fn paired_tools_wait_for_their_own_decision_and_submit_once() {
+    use baylee_core::mcp::{Mode, Table as Rules};
+    use baylee_core::preset::{RoomSetup, TableFormat};
+
     let output = tempfile::tempdir().unwrap();
     let table = Table::open(Some(output.path().to_owned())).unwrap();
     let (id, tool_server) = test_chair(&table, 1, true);
@@ -162,7 +165,7 @@ async fn paired_tools_wait_for_their_own_decision_and_submit_once() {
     });
     let tools = ().serve(tokio::io::split(right)).await.unwrap();
     let list = tools.list_all_tools().await.unwrap();
-    assert_eq!(list.len(), 5);
+    assert_eq!(list.len(), 9);
     assert!(list.iter().all(|tool| !tool.name.starts_with("dev_")));
 
     {
@@ -193,6 +196,59 @@ async fn paired_tools_wait_for_their_own_decision_and_submit_once() {
         assert!(!table.approve(1, Uuid::now_v7()));
         assert!(table.approve(1, pending));
         assert_eq!(waiting.await["status"], "ready");
+        table.publish_setup(
+            id.seat,
+            Rules {
+                online: false,
+                waiting: true,
+                preset: RoomSetup {
+                    starting_life: 25,
+                    free_mulligans: 2,
+                    ..RoomSetup::default()
+                },
+                format_policy: TableFormat::Host,
+                mode: Mode::Duel,
+                deck_format: None,
+                engine_format: None,
+                decision_secs: None,
+                reconnect_secs: None,
+                ban_list: None,
+                seats: vec![],
+            },
+            None,
+            false,
+        );
+        assert_eq!(
+            call("seat_ready", json!({})).await["status"],
+            "deck_required"
+        );
+        let params = call("seat_setup", json!({})).await;
+        assert_eq!(params["table"]["preset"]["starting_life"], 25);
+        assert_eq!(params["table"]["preset"]["free_mulligans"], 2);
+        let imported = call(
+            "seat_deck_import",
+            json!({"document":"60 Forest", "name":"Canopy"}),
+        )
+        .await;
+        assert_eq!(imported["status"], "imported");
+        let (selected, ()) = tokio::join!(
+            call("seat_deck_select", json!({"deck_id": imported["deck_id"]})),
+            async {
+                timeout(Duration::from_secs(2), async {
+                    loop {
+                        if let Some(request) = table.take_setup(id.seat) {
+                            assert!(matches!(&request.edit, setup::Edit::Deck(deck) if deck.name == "Canopy"));
+                            table.finish_setup(request, Ok(()));
+                            break;
+                        }
+                        sleep(Duration::from_millis(5)).await;
+                    }
+                }).await.unwrap();
+            }
+        );
+        assert_eq!(selected["status"], "updated");
+        assert!(!table.pairing(id.seat).unwrap().ready);
+        assert_eq!(call("seat_ready", json!({})).await["status"], "ready");
         assert_eq!(
             call("seat_next", json!({"wait_ms":5})).await["status"],
             "waiting"

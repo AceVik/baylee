@@ -750,10 +750,18 @@ fn seat_card(
             } else {
                 Phrase::RoomMcpNotReady
             });
-            (
-                Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()]),
-                Some((status.text(lang).into(), tokens::MUTED)),
-            )
+            let marker = Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()]);
+            match seat
+                .player
+                .as_deref()
+                .and_then(|label| label.split_once(' '))
+            {
+                Some((_, profile)) if online_delegate => (
+                    profile.into(),
+                    Some((format!("{marker} · {}", status.text(lang)), tokens::MUTED)),
+                ),
+                _ => (marker, Some((status.text(lang).into(), tokens::MUTED))),
+            }
         } else if seat.kind == SeatKind::Ai {
             (
                 super::ai_name(lang, seat.ai.as_deref().unwrap_or("steady")).to_string(),

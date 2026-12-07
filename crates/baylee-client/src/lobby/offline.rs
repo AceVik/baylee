@@ -53,7 +53,7 @@ const ROOM: &str = "offline";
 /// document whose deck rows go straight into `POST /decks`, rather than one
 /// that has to be translated by something nobody has written yet.
 /// `account_id` is carried for the same reason and is always `"offline"`.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct StoredDeck {
     id: String,
     #[serde(default)]
@@ -169,6 +169,10 @@ struct Chair {
 /// A table arranged offline, before it starts.
 #[derive(Clone)]
 struct Room {
+    /// Decks submitted by paired seats for this room only.
+    mcp_decks: std::collections::BTreeMap<usize, StoredDeck>,
+    /// Engine format of the running game.
+    format: Option<baylee_core::preset::FormatId>,
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     mcp: Option<baylee_client_mcp::seat::Table>,
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -658,6 +662,8 @@ impl Offline {
             });
         }
         self.room = Some(Room {
+            mcp_decks: std::collections::BTreeMap::new(),
+            format: None,
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             mcp: None,
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -710,6 +716,7 @@ impl Offline {
                 }
                 chair.kind = SeatKind::Ai;
                 chair.ready = true;
+                room.mcp_decks.remove(&usize::from(seat));
             }
         }
         let changed = ai.as_ref().is_some_and(|a| *a != chair.ai)
@@ -722,6 +729,7 @@ impl Offline {
         }
         if let Some(deck) = deck_id {
             chair.deck = Some(deck);
+            room.mcp_decks.remove(&(seat as usize));
         }
         // Zero means "off a side", which is how the gateway spells it too, so
         // that "leave it alone" stays the absent field it is everywhere else.
@@ -771,6 +779,7 @@ impl Offline {
             }
         }
         room.chairs.truncate(update.chairs);
+        room.mcp_decks.retain(|seat, _| *seat < update.chairs);
         while room.chairs.len() < update.chairs {
             room.chairs.push(Chair {
                 kind: SeatKind::Ai,
@@ -798,7 +807,7 @@ impl Offline {
             if at != 0 && chair.kind == SeatKind::Human && !room.ready(at, chair) {
                 return LobbyEvent::Failed(Phrase::RoomMcpNotReady.text(lang).into());
             }
-            let Some(deck) = chair.deck.as_ref().and_then(|id| self.deck(id)) else {
+            let Some(deck) = self.chair_deck(room, at, chair) else {
                 return LobbyEvent::Failed("a chair has no deck".to_string());
             };
             match baylee_cards::decks::from_lines(
@@ -829,11 +838,23 @@ impl Offline {
         if let Err(why) = preset.validate() {
             return LobbyEvent::Failed(why.to_string());
         }
-        self.started = Some(preset);
         if let Some(room) = self.room.as_mut() {
             room.playing = true;
+            room.format = Some(preset.format);
         }
+        self.started = Some(preset);
         LobbyEvent::Moved
+    }
+
+    fn chair_deck<'a>(
+        &'a self,
+        room: &'a Room,
+        at: usize,
+        chair: &Chair,
+    ) -> Option<&'a StoredDeck> {
+        room.mcp_decks
+            .get(&at)
+            .or_else(|| chair.deck.as_ref().and_then(|id| self.deck(id)))
     }
 
     /// The room as the game list describes it.
@@ -851,7 +872,7 @@ impl Offline {
                 .chairs
                 .iter()
                 .enumerate()
-                .all(|(at, c)| room.ready(at, c) && c.deck.is_some()),
+                .all(|(at, c)| room.ready(at, c) && self.chair_deck(room, at, c).is_some()),
             rematch: false,
             setup: room.setup.clone(),
             clock: None,
@@ -871,29 +892,36 @@ impl Offline {
                     // `taken` means a human owns the chair. Marking AI
                     // chairs occupied hides the host's difficulty controls.
                     taken: chair.kind == SeatKind::Human,
-                    player: (chair.kind == SeatKind::Human).then(|| offline_player_name(at, lang)),
+                    player: (chair.kind == SeatKind::Human).then(|| {
+                        let label = offline_player_name(at, lang);
+                        #[cfg(not(any(
+                            target_arch = "wasm32",
+                            target_os = "android",
+                            target_os = "ios"
+                        )))]
+                        if let Some(profile) =
+                            room.mcp.as_ref().and_then(|table| table.profile(at as u8))
+                        {
+                            return profile.display(&label);
+                        }
+                        label
+                    }),
                     you: at == 0,
                     host: at == 0,
                     delegated_by: None,
                     hosted: None,
-                    deck: chair
-                        .deck
-                        .as_ref()
-                        .and_then(|id| self.deck(id))
+                    deck: self
+                        .chair_deck(room, at, chair)
                         .map_or_default(|d| d.name.clone()),
-                    format: chair
-                        .deck
-                        .as_ref()
-                        .and_then(|id| self.deck(id))
-                        .map_or_default(|d| {
-                            if d.commanders.is_empty() {
-                                "freeform"
-                            } else {
-                                "commander"
-                            }
-                            .to_string()
-                        }),
-                    ready: room.ready(at, chair) && chair.deck.is_some(),
+                    format: self.chair_deck(room, at, chair).map_or_default(|d| {
+                        if d.commanders.is_empty() {
+                            "freeform"
+                        } else {
+                            "commander"
+                        }
+                        .to_string()
+                    }),
+                    ready: room.ready(at, chair) && self.chair_deck(room, at, chair).is_some(),
                     team: chair.team,
                 })
                 .collect(),

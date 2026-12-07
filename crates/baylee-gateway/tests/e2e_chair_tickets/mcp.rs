@@ -1,4 +1,4 @@
-//! A game host assigns a deck and reserves a distinct, revocable MCP chair.
+//! The host reserves distinct, revocable MCP chairs with private deck setup.
 use super::{curtain, deck, room, row, sit};
 use crate::common::{attach_agent, attach_agent_recording, http, json_field, login, spawn_gateway};
 use baylee_protocol::mcp_chair_path;
@@ -35,7 +35,7 @@ fn grant(port: u16, host: &str, game: &str, seat: u32) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn only_the_signed_in_host_can_reserve_an_empty_chair_with_a_deck() {
+async fn only_the_signed_in_host_can_reserve_an_empty_chair() {
     let gw = spawn_gateway("mcp_authorization");
     let port = gw.port;
     let _agent = attach_agent(&gw).await;
@@ -57,7 +57,39 @@ async fn only_the_signed_in_host_can_reserve_an_empty_chair_with_a_deck() {
     assert_eq!(reserve(port, "no-session", &game, 1).0, 401);
     assert_eq!(reserve(port, &host, &game, 0).0, 404);
     assert_eq!(reserve(port, &host, &game, 7).0, 404);
-    assert_eq!(reserve(port, &host, &game, 1).0, 409);
+    let open = grant(port, &host, &game, 2);
+    let chair = format!("/lobby/games/{game}/chair");
+    assert_eq!(
+        http(port, "POST", &format!("{chair}/ready"), Some(&open), "{}").0,
+        409
+    );
+    let path = format!("{chair}/mcp-deck");
+    let valid = r#"{"name":"Agent Islands","cards":["60 Island"]}"#;
+    assert_eq!(http(port, "PUT", &path, Some(&other), valid).0, 401);
+    assert_eq!(http(port, "PUT", &path, Some(&open), valid).0, 204);
+    let profile = format!("{chair}/mcp-profile");
+    assert_eq!(
+        http(
+            port,
+            "PUT",
+            &profile,
+            Some(&open),
+            r#"{"name":"Agent","icon":"star"}"#
+        )
+        .0,
+        204
+    );
+    let (status, body) = http(port, "GET", &chair, Some(&open), "");
+    assert_eq!(status, 200);
+    let setup: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(setup["deck"]["cards"], json!(["60 Island"]));
+    assert_eq!(setup["mcp_table"]["mode"], "free_for_all");
+    assert_eq!(setup["mcp_table"]["seats"][2]["controller"], "mcp");
+    assert!(!setup["mcp_table"].to_string().contains("Host"));
+    assert_eq!(
+        row(port, &host, &game)["seats"][2]["player"],
+        "LLM-MCP-P3 ★ Agent"
+    );
 
     let chosen = deck(port, &other);
     let join = json!({"seat":1,"deck_id":chosen});

@@ -5607,8 +5607,8 @@ open, on its side, for the host to seat another.
 #### Reserving a desktop MCP chair
 
 `POST /lobby/games/{id}/chairs/{seat}/mcp`, authenticated with the host's
-session bearer, reserves an unoccupied casual waiting chair with a legal
-host-selected deck. The gateway converts a house chair when necessary and
+session bearer, reserves an unoccupied casual waiting chair. The host may
+assign a deck ahead of time. The gateway converts a house chair when necessary and
 assigns its public `LLM-MCP-Pn` name. The response is the same chair
 grant as a ticket redemption. The host's desktop keeps this capability
 in memory and uses it for the normal chair and game socket routes. Its
@@ -5617,7 +5617,16 @@ separately approved companion uses a local MCP grant.
 The same operator switch and host rate limit apply as for minting chair
 tickets. Neither guest accounts nor people outside the host role can
 reserve a chair. The room starts only after the delegate marks readiness
-using the ordinary chair ready route.
+using the ordinary chair ready route. A waiting MCP chair must have a legal
+deck before the gateway accepts readiness.
+
+`GET …/chair` includes `mcp_table` for an MCP seat. It carries the room
+preset, clock, format policy, and numbered chairs with team and starting life.
+The table projection has no account names or deck lists. The ordinary `deck`
+field remains scoped to the bearer. While waiting, `PUT …/chair/mcp-deck`
+assigns a submitted deck for this bearer alone and applies the room's ban list
+and gateway card blocks. `PUT …/chair/mcp-profile` changes its name and built-in
+icon under the gateway-assigned marker. Both changes reset chair readiness.
 
 A waiting MCP chair's bearer can release it via `POST …/chair/leave`,
 preserving the chosen deck. During play the same call retires that

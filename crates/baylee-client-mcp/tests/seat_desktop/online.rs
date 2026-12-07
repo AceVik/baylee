@@ -162,7 +162,14 @@ async fn approve(client: &mut Client, companion: &Companion, seat: &str) -> Resu
     });
     click?;
     let ready = ready?;
-    ensure!(ready["status"] == "ready" && ready["seat"] == seat && ready["reports"] == true);
+    if seat == "P2" {
+        ensure!(ready["status"] == "deck_required", "{ready}");
+    } else {
+        ensure!(
+            ready["status"] == "ready" && ready["seat"] == seat && ready["reports"] == true,
+            "{ready}"
+        );
+    }
     for _ in 0..2 {
         ensure!(companion.call("seat_next", json!({"wait_ms":10})).await?["status"] == "waiting");
     }
@@ -174,8 +181,34 @@ async fn exercise(client: &mut Client, one: &Invitation, two: &Invitation) -> Re
     let second = Companion::start(two).await?;
     approve(client, &first, "P2").await?;
     approve(client, &second, "P3").await?;
+    let setup = first.call("seat_setup", json!({})).await?;
+    ensure!(setup["status"] == "ok" && setup["table"]["online"] == true);
+    ensure!(
+        setup["table"]["mode"] == "free_for_all"
+            && setup["table"]["seats"].as_array().unwrap().len() == 3
+    );
+    ensure!(setup["deck"].is_null() && !setup.to_string().contains("synthetic"));
+    let imported = first
+        .call(
+            "seat_deck_import",
+            json!({"document":"60 Forest", "name":"Independent Grove"}),
+        )
+        .await?;
+    ensure!(imported["status"] == "imported", "{imported}");
+    let choice = json!({"deck_id":imported["deck_id"]});
+    ensure!(second.call("seat_deck_select", choice.clone()).await?["status"] == "unknown_deck");
+    let selected = first.call("seat_deck_select", choice).await?;
+    ensure!(selected["status"] == "updated", "{selected}");
+    let named = first
+        .call("seat_profile", json!({"name":"Canopy", "icon":"star"}))
+        .await?;
+    ensure!(named["status"] == "updated", "{named}");
+    ensure!(first.call("seat_ready", json!({})).await?["status"] == "ready");
     client.wait_until("both MCP chairs ready", |s| {
-        s.texts().filter(|line| *line == "Ready").count() >= 2
+        s.shows("★ Canopy")
+            && s.shows("Independent Grove")
+            && s.shows("MCP agent · seat 2 · Ready")
+            && s.texts().any(|line| line == "Ready")
     })?;
     client.screenshot("03-two-seats-ready")?;
     client.click(press("Room(StartRoom(0))"))?;
@@ -191,6 +224,17 @@ async fn exercise(client: &mut Client, one: &Invitation, two: &Invitation) -> Re
             words.contains("Keep") && !words.contains("dev_admin") && !words.contains("LLM-MCP")
         );
     }
+    ensure!(
+        a["text"]
+            .as_str()
+            .is_some_and(|text| text.contains("Forest"))
+    );
+    ensure!(
+        first
+            .call("seat_profile", json!({"name":"Late edit"}))
+            .await?["status"]
+            == "setup_closed"
+    );
     let answer = |offer: &Value| json!({"decision_id":offer["decision_id"],"request_id":1,"answer":{"pick":["keep"]}});
     for _ in 0..2 {
         ensure!(first.call("seat_submit", answer(&a)).await?["status"] == "accepted");
@@ -224,7 +268,7 @@ async fn exercise(client: &mut Client, one: &Invitation, two: &Invitation) -> Re
         ensure!(companion.call("report_bug", report).await?["report_id"] == saved["report_id"]);
     }
     client.wait_until("both disclosed seats playing", |s| {
-        s.shows("LLM-MCP-P2") && s.shows("LLM-MCP-P3")
+        s.shows("LLM-MCP-P2 ★ Canopy") && s.shows("LLM-MCP-P3")
     })?;
     client.screenshot("04-table-mcp-seats")?;
     client.click(press("ToggleGameMenu"))?;
@@ -275,7 +319,7 @@ fn online_room_pairs_two_agents_and_applies_real_gateway_answers() {
             client.wait_until("the waiting room", |s| {
                 s.control("Room(RoomDeckPicker(2))").is_some()
             })?;
-            for seat in 0..3 {
+            for seat in [0, 2] {
                 seat_deck(client, seat)?;
             }
             let first = invite(client, 1, &[])?;

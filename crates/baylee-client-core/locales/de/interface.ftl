@@ -2794,7 +2794,6 @@ RoomMcpSetup = Richte baylee-client --mcp-seat { $id } als MCP-Server für deine
 RoomMcpApprove = Instanz { $request } zulassen
 RoomMcpPairFailed = Der Platz konnte nicht vorbereitet werden. Prüfe, ob der lokale Anmeldedatenspeicher verfügbar ist, und versuche die Kopplung erneut.
 RoomMcpRequestExpired = Die Kopplungsanfrage ist abgelaufen. Bitte den Agenten, erneut beizutreten.
-RoomMcpOnlineDeck = Wähle für diesen Platz ein zulässiges Deck, bevor du einen MCP-Agenten koppelst.
 RoomMcpOnlineFailed = Der Online-MCP-Platz konnte keine Verbindung aufbauen. Prüfe die Kopplung, die Sitzeinstellungen des Gateways und die Spielserver-Version.
 RoomMcpOnlineReady = Bereitschaft wird mit dem Gateway abgeglichen
 RoomMcpOnlineRetiring = Platz wird freigegeben

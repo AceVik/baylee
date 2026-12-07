@@ -62,9 +62,11 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 mod mcp;
+mod mcp_setup;
 pub(crate) use mcp::reserve as reserve_mcp;
 pub(crate) use mcp::restore as restore_mcp;
 pub(crate) use mcp::retired as retired_mcp;
+pub(crate) use mcp_setup::{set_deck as mcp_deck, set_profile as mcp_profile};
 
 /// How long an unspent chair ticket lives when `BAYLEE_CHAIR_TICKET_SECS`
 /// says nothing: long enough for a client to start a bridge and the bridge
@@ -511,6 +513,16 @@ pub(crate) async fn status(
     let mut lobby = state.lobby.lock();
     let (game, seat) = by_seat_token(&mut lobby, &id, &headers)?;
     Ok(Json(ChairStatus {
+        mcp_table: game.seats[seat]
+            .delegate
+            .as_ref()
+            .filter(|delegate| delegate.mcp)
+            .map(|_| mcp_setup::table(game)),
+        mcp_deck_blocked: game.seats[seat].off_list
+            && game.seats[seat]
+                .delegate
+                .as_ref()
+                .is_some_and(|delegate| delegate.mcp),
         game_id: id,
         seat,
         state: match game.state {
@@ -543,6 +555,12 @@ pub(crate) async fn status(
 /// @openapi
 #[derive(Serialize)]
 pub(crate) struct ChairStatus {
+    /// @description The public table parameters for an authenticated MCP delegate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mcp_table: Option<baylee_core::mcp::Table>,
+    /// @description Whether the room's ban list currently refuses this MCP chair's deck.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    mcp_deck_blocked: bool,
     // In key order: the bytes the `json!` it replaced wrote (serde_json sorts keys).
     /// @description Seconds a player has for each decision; 0 for no
     /// decision clock.
@@ -636,12 +654,19 @@ pub(crate) async fn ready(
         if game.state != lobby::LobbyState::Waiting {
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
-        let Some(delegate) = game.seats[seat].delegate.as_mut() else {
+        let chair = &mut game.seats[seat];
+        let Some(delegate) = chair.delegate.as_mut() else {
             return Err(err(
                 StatusCode::FORBIDDEN,
                 "a player says ready with their session, not their seat token",
             ));
         };
+        if delegate.mcp && body.ready && (chair.deck.is_none() || chair.off_list) {
+            return Err(err(
+                StatusCode::CONFLICT,
+                "choose a legal deck for this chair",
+            ));
+        }
         delegate.ready = body.ready;
     }
     state.lobby_moved();

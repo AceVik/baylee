@@ -1,7 +1,8 @@
 //! Keep listener setup and credential-store access off the renderer. The room
 //! owns the result and closing it cancels an unclaimed pairing.
 use super::{Offline, SeatKind};
-use baylee_client_mcp::seat::Table;
+use baylee_client_mcp::seat::{Edit, Table};
+use baylee_core::mcp::{Chair as PublicChair, Controller, Mode, Table as Rules};
 use std::sync::{Arc, Mutex, mpsc};
 
 #[derive(Clone)]
@@ -24,6 +25,95 @@ impl Drop for Invitation {
 }
 
 impl Offline {
+    /// Apply broker edits at the same room that handles Start, then publish its public rules.
+    pub(in crate::lobby) fn poll_mcp_setup(&mut self, changed: bool) -> bool {
+        let Some(table) = self.mcp().cloned() else {
+            return false;
+        };
+        let mut edited = false;
+        if let Some(room) = self.room.as_mut() {
+            for (at, chair) in room.chairs.iter().enumerate().skip(1) {
+                let seat = u8::try_from(at).expect("a room seat fits in a byte");
+                let Some(request) = table.take_setup(seat) else {
+                    continue;
+                };
+                let result =
+                    if room.playing || chair.kind != SeatKind::Human || !table.owns_setup(&request)
+                    {
+                        Err("The seat is no longer waiting for setup.".into())
+                    } else {
+                        if let Edit::Deck(deck) = &request.edit {
+                            room.mcp_decks.insert(
+                                at,
+                                super::StoredDeck {
+                                    name: deck.name.clone(),
+                                    cards: deck.cards.clone(),
+                                    sideboard: deck.sideboard.clone(),
+                                    commanders: deck.commanders.clone(),
+                                    ..super::StoredDeck::default()
+                                },
+                            );
+                        }
+                        edited = true;
+                        Ok(())
+                    };
+                table.finish_setup(request, result);
+            }
+        }
+        if (changed || edited)
+            && let Some(room) = self.room.as_ref()
+        {
+            let seats = room
+                .chairs
+                .iter()
+                .enumerate()
+                .map(|(at, chair)| PublicChair {
+                    seat: u8::try_from(at + 1).expect("a room seat fits in a byte"),
+                    team: chair.team,
+                    starting_life: room
+                        .setup
+                        .seats
+                        .get(at)
+                        .and_then(|setup| setup.life)
+                        .unwrap_or(room.setup.starting_life),
+                    controller: match (at, chair.kind) {
+                        (0, _) => Controller::Player,
+                        (_, SeatKind::Ai) => Controller::House,
+                        _ => Controller::Mcp,
+                    },
+                })
+                .collect::<Vec<_>>();
+            let rules = Rules {
+                online: false,
+                waiting: !room.playing,
+                preset: room.setup.clone(),
+                format_policy: room.setup.format,
+                mode: Mode::from_seats(&seats),
+                deck_format: room
+                    .chairs
+                    .first()
+                    .and_then(|chair| self.chair_deck(room, 0, chair))
+                    .map(super::StoredDeck::format),
+                engine_format: room.format,
+                decision_secs: None,
+                reconnect_secs: None,
+                ban_list: None,
+                seats,
+            };
+            for (at, chair) in room.chairs.iter().enumerate().skip(1) {
+                if chair.kind == SeatKind::Human {
+                    table.publish_setup(
+                        at as u8,
+                        rules.clone(),
+                        self.chair_deck(room, at, chair).map(|d| d.name.clone()),
+                        false,
+                    );
+                }
+            }
+        }
+        edited
+    }
+
     pub(in crate::lobby) fn mcp(&self) -> Option<&Table> {
         self.room.as_ref()?.mcp.as_ref()
     }

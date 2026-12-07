@@ -1,5 +1,6 @@
 mod binding;
 mod report;
+pub(super) mod setup;
 
 use super::{Call, Read, Ready, Submit, ipc};
 use baylee_core::{
@@ -37,6 +38,8 @@ pub struct Pairing {
     pub ready: bool,
     /// The host has approved a companion for this pairing.
     pub approved: bool,
+    /// Recent traffic from the companion.
+    pub connected: bool,
     /// This instance may submit private report drafts.
     pub reports: bool,
     /// The particular instance waiting for the host to approve it.
@@ -412,6 +415,7 @@ impl State {
         if let Some(binding) = self.bindings.get_mut(&seat) {
             binding.format = format;
             binding.deck = deck.clone();
+            binding.setup.started(format);
         }
         self.context.insert(seat, (format, deck));
     }
@@ -528,6 +532,10 @@ impl Hub {
                 )
             }
             Call::Report(report) => self.report(id, report).await,
+            Call::Setup(_) => self.setup_view(id),
+            Call::Import(input) => self.import_deck(id, input).await,
+            Call::Select(input) => self.select_deck(id, &input.deck_id).await,
+            Call::Profile(input) => self.profile(id, input.into()).await,
             Call::Ready(_) => status("waiting"),
         }
     }
@@ -567,8 +575,12 @@ impl Hub {
                     return status("expired");
                 };
                 if binding.approved == Some(instance) {
-                    binding.confirmed = true;
                     binding.last_seen = Some(Instant::now());
+                    binding.changed();
+                    if let Some(problem) = binding.setup.ready_problem() {
+                        return status(problem);
+                    }
+                    binding.confirmed = true;
                     binding.changed();
                     if options.priority_rail {
                         binding.rail.get_or_insert_with(WakeFilter::default);

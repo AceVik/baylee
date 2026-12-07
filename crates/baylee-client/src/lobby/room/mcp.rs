@@ -7,7 +7,7 @@ use super::{
     Weight, controls, dispatch, tokens,
 };
 use baylee_client_mcp::seat::Pairing;
-use bevy::prelude::{Commands, DetectChangesMut, Entity, Local, Res, ResMut};
+use bevy::prelude::{Commands, DetectChanges, DetectChangesMut, Entity, Local, Res, ResMut};
 pub(in crate::lobby) use online::Online;
 use uuid::Uuid;
 
@@ -26,6 +26,8 @@ fn action(press: Press) -> LobbyPress {
 pub(super) fn status(pair: &Pairing) -> Phrase {
     if pair.ready {
         Phrase::Ready
+    } else if pair.approved && pair.connected {
+        Phrase::RoomMcpNotReady
     } else if pair.approved {
         Phrase::RoomMcpDisconnected
     } else if pair.pending_request.is_some() {
@@ -151,6 +153,7 @@ pub(in crate::lobby) fn sync(
             dispatch(&mut state, &mailbox, Some(LobbyRequest::ListGames(query)));
         }
     }
+    let redraw = state.is_changed();
     let Some(offline) = state.bypass_change_detection().offline.as_mut() else {
         return;
     };
@@ -158,6 +161,7 @@ pub(in crate::lobby) fn sync(
         return;
     }
     let finished = offline.poll_mcp_pairing();
+    let edited = offline.poll_mcp_setup(redraw || finished.is_some());
     let current: Vec<_> = offline
         .mcp_seats()
         .map(|seat| {
@@ -169,7 +173,7 @@ pub(in crate::lobby) fn sync(
             )
         })
         .collect();
-    if finished.is_none() && *previous == current {
+    if finished.is_none() && !edited && *previous == current {
         return;
     }
     *previous = current;
