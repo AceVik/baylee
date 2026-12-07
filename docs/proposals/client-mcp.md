@@ -133,13 +133,52 @@ tools infer the game and seat from the binding.
 | `card_lookup` | Canonical card reference or bounded exact query. Return public card text using the configured catalog. | Seat grant |
 | `report_bug` | Scoped evidence reference, request ID, category, observed and expected behavior, optional card or rule citations. Return a receipt for a locally accepted report. | Explicit `reports.submit` |
 
-Start with `seat_next` once the chair is ready. Answer each delivered
-decision with `seat_submit`. The client needs another `seat_next` only after
-a bounded wait expires, on recovery or for an explicit full read. While
-waiting, coalesce visible updates up to the next decision or game end.
-An idle timeout returns only status and cursor. Allow one outstanding wait
-per binding, wake it on revocation and keep it outside the engine loop.
-Cancelling the wait after submission cannot undo an accepted move.
+### How the agent knows it has priority
+
+After readiness the agent calls `seat_next` with a positive wait. When the
+engine offers priority to its seat, the pending tool call returns immediately
+with `status: decision`, `kind: priority`, the deciding player, decision ID
+and legal options. This works on an opponent's turn too. The agent answers
+with `seat_submit`, which can wait for the next offer in the same call.
+Drive this from the authority's pending question for the bound seat.
+The same path delivers a mulligan, target choice or payment under its own
+kind. Direct delivery exposes every open offer. An opted-in standing policy
+can answer the offers it covers and wakes the agent at its first stop.
+[Simultaneous seat questions](../protocol.md#every-seat-is-asked-its-mulligan-at-once-view-version-32)
+
+Keep the current offer available until the authority applies an answer,
+supersedes it or ends play. Check the current offer and register the waiter
+atomically with respect to updates, or subscribe first and recheck under
+the same seat revision. An open offer returns even if the caller has seen
+its cursor. This also covers a decision arriving between submission and
+waiting, during resync, or just after timeout. Only this binding's actionable
+offer, game end or loss of access interrupts its wait. Coalesce ordinary
+visible updates until delivery. Keep one cancellable waiter per binding
+outside the engine loop and release it on connection loss.
+
+Set the wait below the tested CLI tool deadline with time for the response.
+Check the host's foreground limit too. Codex exposes `tool_timeout_sec`
+and Claude Code can move a long tool call into the background. On timeout
+return a compact `waiting` status and cursor alongside any submit receipt.
+The agent renews the bounded wait immediately with `seat_next` and that
+cursor. A host timeout with a missing submit receipt uses the lost-reply
+procedure below. Idle timeouts consume no offer, cancellations leave applied
+moves in force, and retries preserve any authority-owned match deadline.
+The normal loop uses one outstanding request while other players think.
+[Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#other-configuration-options) · [Claude Code tool deadlines](https://code.claude.com/docs/en/mcp#time-limits-on-mcp-tool-calls)
+
+The active CLI turn receives the answer over the existing stdio tool call.
+The agent brief keeps that turn playing until
+game end or a user stop. With an idle host and no outstanding call, the
+authority retains the open offer for the next read. If the CLI exits, its
+owner or runner must resume it and reattach. A later host integration may
+treat an authorized resource-update subscription as a hint to call
+`seat_next`. MCP leaves model scheduling to the host. Claude Code channels,
+for example, target a running session. V1 works through ordinary tool
+results without a vendor-specific launcher.
+[MCP transports](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports) · [MCP subscriptions](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions) · [MCP timeouts](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/cancellation#timeouts) · [Claude Code channels](https://code.claude.com/docs/en/channels)
+
+### Decision and board data
 
 **A decision stands on its own.** Include the deciding player, kind,
 decision ID, typed options and their operands, ranges, counts and ordering
@@ -277,7 +316,7 @@ hardware, CLI, model, tokenizer, cache mode and run count with the results.
 | --- | --- | --- |
 | Agent input | Measure serialized bytes and estimated tokens with the same pinned tokenizer on both paths. Track initialization and discovery separately. Count model-visible board, question, definitions, fallback text and any tool metadata the host repeats in context. Record median, p95 and total per seat/game. | With equivalent orders on matched steady-play fixtures, total model-visible input newly added per seat must fit the current seat baseline. Publish direct delivery, cold start, resync and largest legal offer separately. |
 | Calls and decisions | Count engine offers, automatically answered offers, decisions delivered to the agent, model invocations when observable, and MCP calls by tool. Split waiting timeouts, retries and lookups out. | Bootstrap once. Each immediately available next decision costs one submit call. With the same opted-in orders the fetchland fixture requires one agent answer, and scripted wakes across the suite may not exceed the current seat's count. |
-| Latency | In a release build measure p50/p95 worker-offer to ready result and submit to authoritative receipt, then end-to-end CLI turn and game duration. Record deliberate waits, model thinking and cold startup separately. | Initial local target is p95 under 50 ms for each ready path on the named desktop with three agent chairs. For this test use zero wait and a scripted agent. Check concurrent waits for starvation and verify the renderer keeps accepting input. |
+| Latency | Measure p50/p95 for an already open offer read with zero wait, for a newly issued offer reaching a parked caller, and for submit to authoritative receipt. Start the parked-call timer when the authority issues the offer. Record CLI turn and game duration, deliberate waits, model thinking and cold startup separately. | Initial local target is p95 under 50 ms for each of the three delivery or receipt paths in a release build with three scripted chairs on the named desktop. Check concurrent waits for starvation and verify the renderer keeps accepting input. |
 | Actual model usage | For real CLI/API trials collect reported input, output and cache reads/writes where exposed. Honor per-turn versus cumulative accounting on process or thread resume. Track retries and report missing fields as unavailable. | Publish usage and elapsed game time by tested host and model alongside the scripted results. Claim savings in actual tokens or cost only with comparable reported usage and, for cost, a known price. |
 
 These are proposed release budgets. Calibrate the numeric payload and
@@ -305,7 +344,8 @@ same changes as the tools. Give each audience a short working path.
   request/result fixtures from a real engine table. Show ready, first full
   read, submit returning the next decision, a delta with a removal, an
   opted-in order that stops at an opposing spell, and the terminal result.
-  Include timeout, lost submit reply and CLI resume with a missing anchor.
+  Show a wait across a human turn, automatic continuation on priority,
+  timeout renewal, lost submit reply and CLI resume with a missing anchor.
   Include the scoped bug report and its local receipt. Link these fixtures
   from the guide and run them through the real stdio companion in a Rust
   integration test.
@@ -344,6 +384,16 @@ seat credential cannot open the Dev endpoint and that closing the client
 invalidates live grants. Verify the exact worker and client processes have
 exited on success and failure.
 [Local commands and gates](../dev/commands.md) · [Desktop E2E](../dev/e2e.md)
+
+For Codex, Claude Code and `agy`, record the exact running mode and tool
+deadline used for an unattended seat. Have a human wait through one timeout,
+then pass. Verify the agent renews its wait and answers the resulting
+priority without a new user message. Repeat with a nonpriority question
+and with an exited CLI resumed while the offer is open. In a scripted race
+fixture, issue the offer before wait registration, during it and at timeout.
+Each still-open decision must be recoverable immediately under the same ID.
+Assert that an unrelated chair stays asleep and that game end and revocation
+complete their affected waits distinctly.
 
 ## Gateway and Central handoff
 
