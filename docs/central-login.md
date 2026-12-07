@@ -146,9 +146,9 @@ reaches Central, so nobody's load can cost another account its session.
 ## Bigint advisory scope
 
 The dependency pin of 07.12.2026 moves Central to its `main` at
-`fecd59b2d3386c66343eeeefa7b4f54b204ef9cc`: pull requests 139 to 142, the
+`707253e17355cd6d39d7d885eece588b9e285f42`: pull requests 139 to 142, the
 `serde_json` 1.0.157 security update (RUSTSEC-2026-0649 and -0650) and the
-weekly dependency upgrade of 7 December (Central's
+weekly dependency upgrade of 7 December (#147, Central's
 `docs/dependency-proposal/upgrade-2026-12-07.md`: `hyper` 1.13.1, `rustls`
 0.23.47, Leptos 0.9.0-rc2). No migration comes with it; `ops/grants.sql` is
 unchanged. The `central-crypto` Git tree is now
