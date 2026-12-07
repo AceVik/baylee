@@ -166,6 +166,7 @@ fn offline_room_pairs_replaces_and_plays_a_real_mcp_chair() {
                 first.0 != second.0,
                 "a replacement received the retired invitation"
             );
+            client.screenshot("mcp-chair-setup")?;
             let runtime = tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
                 .enable_all()

@@ -155,8 +155,8 @@ impl Tools for Seat {
             tool::<Ready>("seat_ready", "Mark your paired chair ready to play.", false),
             tool::<Read>(
                 "seat_next",
-                "Wait for priority or another decision for your seat.",
-                true,
+                "Wait for your next decision. May apply automatic passes if you enabled the priority rail.",
+                false,
             ),
             tool::<Submit>(
                 "seat_submit",

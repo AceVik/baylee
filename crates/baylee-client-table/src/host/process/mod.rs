@@ -66,6 +66,7 @@ impl ProcessHost {
         }) {
             return Err("an MCP chair disconnected before the game opened".into());
         }
+        table.configure_game(preset);
         let worker = baylee_local_host::ProcessHost::launch_with_external(
             engine_command()?,
             preset,

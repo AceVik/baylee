@@ -1,19 +1,24 @@
-use super::{Answer, Call, Read, Ready, Report, Submit, ipc};
-use baylee_core::{ids::PlayerId, preset::FormatId};
-use baylee_engine::choice::{Pending, PlayerAction};
+mod binding;
+mod report;
+
+use super::{Call, Read, Ready, Submit, ipc};
+use baylee_core::{
+    ids::PlayerId,
+    preset::{DeckEntry, FormatId, GamePreset},
+};
+use baylee_engine::choice::PlayerAction;
 use baylee_local_link::external::{ExternalEvent, ExternalSeat, ExternalStatus};
 use baylee_seat::{
-    DeckList, GameContext, Request, WakeFilter,
-    narrator::{Act, Decision, Narrator},
-    wake::{Orders, Verdict},
+    DeckCard, DeckList, Request, WakeFilter,
+    narrator::{DeckText, Narrator, Style},
 };
-use baylee_view::{GameStatic, PlayerView};
+use binding::Binding;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
-use tokio::sync::{Semaphore, oneshot, watch};
+use tokio::sync::{oneshot, watch};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
@@ -163,7 +168,11 @@ impl Table {
         if let Some(generation) = state.live.get(&seat).copied() {
             state.enqueue_replace(seat, generation, id.generation);
         }
-        let binding = Binding::new(id, key, reports && self.hub.report_directory.is_some());
+        let mut binding = Binding::new(id, key, reports && self.hub.report_directory.is_some());
+        if let Some((format, deck)) = state.context.get(&seat) {
+            binding.format = *format;
+            binding.deck = deck.clone();
+        }
         let details = binding.pairing();
         state.bindings.insert(seat, binding);
         Ok(details)
@@ -247,6 +256,29 @@ impl Table {
         seats
     }
 
+    /// Install each external chair's own deck composition and the real game format.
+    /// The public agent API uses this for card and rule choices.
+    pub fn configure_game(&self, preset: &GamePreset) {
+        let mut state = self.hub.state();
+        let seats: Vec<_> = state.live.keys().copied().collect();
+        for seat in seats {
+            let Some(chair) = preset.seats.get(usize::from(seat)) else {
+                continue;
+            };
+            let deck = DeckList {
+                name: String::new(),
+                main: deck_cards(&chair.deck),
+                sideboard: deck_cards(&chair.sideboard),
+                commanders: deck_cards(&chair.commanders),
+            };
+            if let Some(binding) = state.bindings.get_mut(&seat) {
+                binding.format = preset.format;
+                binding.deck = deck.clone();
+            }
+            state.context.insert(seat, (preset.format, deck));
+        }
+    }
+
     /// Take queued commands without waiting for rules or I/O.
     pub fn commands(&self) -> Vec<Command> {
         self.hub.state().commands.drain(..).collect()
@@ -282,6 +314,7 @@ impl Table {
         state.closed = true;
         state.pairing.clear();
         state.live.clear();
+        state.context.clear();
         state.commands.clear();
         let retired = std::mem::take(&mut state.bindings)
             .into_values()
@@ -301,6 +334,27 @@ fn delete_keys(retired: Vec<ipc::Id>) {
             .name("baylee-mcp-unpair".into())
             .spawn(move || retired.into_iter().for_each(ipc::Id::remove));
     }
+}
+
+fn deck_cards(entries: &[DeckEntry]) -> Vec<DeckCard> {
+    let mut quantities = BTreeMap::new();
+    for entry in entries {
+        *quantities.entry(entry.card).or_insert(0) += 1;
+    }
+    quantities
+        .into_iter()
+        .map(|(card, count)| DeckCard { card, count })
+        .collect()
+}
+
+fn narrator(request: &Request) -> Narrator {
+    Narrator::styled(
+        &request.context,
+        Style {
+            deck: DeckText::Names,
+            ..Style::default()
+        },
+    )
 }
 
 async fn listen(mut listener: ipc::Listener, hub: Arc<Hub>, mut closed: oneshot::Receiver<()>) {
@@ -335,6 +389,7 @@ struct State {
     pairing: BTreeMap<u8, u64>,
     bindings: BTreeMap<u8, Binding>,
     live: BTreeMap<u8, u64>,
+    context: BTreeMap<u8, (FormatId, DeckList)>,
     commands: VecDeque<Command>,
 }
 
@@ -388,348 +443,6 @@ impl State {
             }
         }
         binding.changed();
-    }
-}
-
-struct Receipt {
-    decision: u64,
-    answer: Answer,
-    status: Option<ExternalStatus>,
-    mana_step: bool,
-    worker_request: u64,
-}
-
-struct StandingOrders {
-    request: u64,
-    view: PlayerView,
-    teams: Vec<Option<u8>>,
-    action: PlayerAction,
-    orders: Orders,
-}
-
-struct ReportReceipt {
-    id: Uuid,
-    claim: Report,
-    saved: bool,
-}
-
-struct Offer {
-    request: Request,
-    wake: Option<baylee_seat::narrator::Wake>,
-    base: Option<u64>,
-    rail_checked: bool,
-}
-
-struct Binding {
-    id: ipc::Id,
-    key: ipc::Key,
-    pending: Option<Uuid>,
-    approved: Option<Uuid>,
-    last_seen: Option<Instant>,
-    reports: bool,
-    signal: watch::Sender<u64>,
-    waiter: Arc<Semaphore>,
-    statics: Option<Box<GameStatic>>,
-    navigator: Option<Narrator>,
-    delivered: Option<u64>,
-    offer: Option<Offer>,
-    terminal: Option<Value>,
-    highest_request: u64,
-    moves: BTreeMap<u64, Receipt>,
-    sequence: u64,
-    rail: Option<WakeFilter>,
-    pending_orders: Option<StandingOrders>,
-    automatic: Option<(u64, u64)>,
-    automatic_count: u32,
-    evidence: BTreeMap<u64, Request>,
-    filed: BTreeMap<u64, ReportReceipt>,
-}
-
-impl Binding {
-    fn new(id: ipc::Id, key: ipc::Key, reports: bool) -> Self {
-        Self {
-            id,
-            key,
-            reports,
-            pending: None,
-            approved: None,
-            last_seen: None,
-            signal: watch::channel(0).0,
-            waiter: Arc::new(Semaphore::new(1)),
-            statics: None,
-            navigator: None,
-            delivered: None,
-            offer: None,
-            terminal: None,
-            highest_request: 0,
-            moves: BTreeMap::new(),
-            sequence: 0,
-            rail: None,
-            pending_orders: None,
-            automatic: None,
-            automatic_count: 0,
-            evidence: BTreeMap::new(),
-            filed: BTreeMap::new(),
-        }
-    }
-
-    fn changed(&self) {
-        self.signal
-            .send_modify(|current| *current = current.wrapping_add(1));
-    }
-
-    fn recent(&self) -> bool {
-        self.last_seen.is_some_and(|seen| seen.elapsed() < LIVE)
-    }
-
-    fn pairing(&self) -> Pairing {
-        Pairing {
-            id: self.id.to_string(),
-            ready: self.approved.is_some() && self.recent(),
-            approved: self.approved.is_some(),
-            reports: self.reports,
-            pending_request: self.pending.filter(|_| self.recent()),
-        }
-    }
-
-    fn observe(&mut self, view: Box<PlayerView>, decision: Option<(u64, Box<Pending>)>) {
-        let Some((question, pending)) = decision else {
-            self.offer = None;
-            return;
-        };
-        if self
-            .offer
-            .as_ref()
-            .is_some_and(|offer| offer.request.question == question)
-        {
-            return;
-        }
-        let Some(statics) = &self.statics else {
-            return;
-        };
-        let context = Arc::new(GameContext {
-            game_id: self.id.table.to_string(),
-            seat: view.seat,
-            seats: u8::try_from(statics.seats.len()).unwrap_or_default(),
-            teams: statics.seats.iter().map(|seat| seat.team).collect(),
-            format: FormatId::Freeform,
-            deck: DeckList::default(),
-            decision_secs: statics.decision_secs,
-        });
-        let request = Request {
-            context,
-            question,
-            view: *view,
-            pending: *pending,
-            log: baylee_view::LogTail::default(),
-            budget: Duration::from_secs(300),
-            retry: None,
-            continuing: false,
-            held: None,
-            note: None,
-        };
-        self.offer = Some(Offer {
-            request,
-            wake: None,
-            base: None,
-            rail_checked: false,
-        });
-    }
-
-    fn standing(&mut self) -> Option<Command> {
-        let offer = self.offer.as_mut()?;
-        if offer.rail_checked
-            || offer.wake.is_some()
-            || self.automatic.is_some()
-            || offer.request.pending.asked() != Some(offer.request.view.seat)
-        {
-            return None;
-        }
-        let filter = self.rail.as_mut()?;
-        offer.rail_checked = true;
-        let Verdict::Standing { action, .. } = filter.judge(
-            &offer.request.view,
-            &offer.request.pending,
-            &offer.request.context.teams,
-        ) else {
-            return None;
-        };
-        self.sequence += 1;
-        self.automatic = Some((self.sequence, offer.request.question));
-        Some(Command::Submit {
-            seat: PlayerId::new(self.id.seat),
-            generation: self.id.generation,
-            decision: offer.request.question,
-            request: self.sequence,
-            action,
-        })
-    }
-
-    fn received(&mut self, request: u64, status: ExternalStatus) {
-        if let Some((id, question)) = self.automatic
-            && id == request
-        {
-            self.automatic = None;
-            if status == ExternalStatus::Accepted {
-                self.automatic_count = self.automatic_count.saturating_add(1);
-                if self
-                    .offer
-                    .as_ref()
-                    .is_some_and(|offer| offer.request.question == question)
-                {
-                    self.offer = None;
-                }
-            }
-            return;
-        }
-        if let Some(receipt) = self
-            .moves
-            .values_mut()
-            .find(|r| r.worker_request == request)
-        {
-            receipt.status = Some(status);
-        }
-        if self
-            .pending_orders
-            .as_ref()
-            .is_some_and(|orders| orders.request == request)
-            && let Some(orders) = self.pending_orders.take()
-            && status == ExternalStatus::Accepted
-            && let Some(rail) = self.rail.as_mut()
-        {
-            rail.apply_orders(None, Some(orders.orders), 0, &orders.view, &orders.teams);
-            rail.heard(&orders.view, &orders.action);
-        }
-    }
-
-    fn reply(&mut self, read: &Read, after: Option<u64>) -> Option<Value> {
-        if let Some(result) = &self.terminal {
-            return Some(json!({ "status": "terminal", "result": result }));
-        }
-        let offer = self.offer.as_mut()?;
-        if after == Some(offer.request.question)
-            || self
-                .automatic
-                .is_some_and(|(_, q)| q == offer.request.question)
-        {
-            return None;
-        }
-        let narrator = self
-            .navigator
-            .get_or_insert_with(|| Narrator::new(&offer.request.context));
-        let basis = read.last_decision_id;
-        let repeat = offer.wake.is_some() && (basis == offer.base || basis == self.delivered);
-        let full = read.full || basis.is_none() || (basis != self.delivered && !repeat);
-        if full {
-            narrator.forget_cards();
-            narrator.tell_whole_board();
-            offer.wake = None;
-        }
-        if offer.wake.is_none() {
-            offer.base = basis;
-        }
-        let wake = offer
-            .wake
-            .get_or_insert_with(|| narrator.wake(&offer.request, &[], None));
-        self.delivered = Some(offer.request.question);
-        if self.reports {
-            self.evidence
-                .entry(offer.request.question)
-                .or_insert_with(|| offer.request.clone());
-            while self.evidence.len() > RECEIPTS {
-                self.evidence.pop_first();
-            }
-        }
-        let kind = if matches!(offer.request.pending, Pending::Priority { .. }) {
-            "priority"
-        } else {
-            baylee_seat::scripted::kind(&offer.request.pending)
-        };
-        let mut reply = json!({
-            "status": "decision",
-            "kind": kind,
-            "decision_id": offer.request.question,
-            "player": offer.request.pending.asked().map(|p| format!("P{}", p.get() + 1)),
-            "text": wake.text,
-        });
-        if self.automatic_count != 0 {
-            reply["automatic_actions"] = json!(self.automatic_count);
-            self.automatic_count = 0;
-        }
-        Some(reply)
-    }
-
-    fn prepare(&mut self, submit: &Submit) -> Result<Option<(u64, PlayerAction)>, &'static str> {
-        if submit.request_id == 0 {
-            return Err("invalid_request_id");
-        }
-        if let Some(receipt) = self.moves.get(&submit.request_id) {
-            return if receipt.decision == submit.decision_id && receipt.answer == submit.answer {
-                Ok(None)
-            } else {
-                Err("conflict")
-            };
-        }
-        if submit.request_id <= self.highest_request {
-            return Err("outcome_unknown");
-        }
-        let offer = self
-            .offer
-            .as_ref()
-            .filter(|o| o.request.question == submit.decision_id)
-            .ok_or("stale")?;
-        let menu = &offer.wake.as_ref().ok_or("read_decision_first")?.menu;
-        let Value::Object(mut answer) =
-            serde_json::to_value(&submit.answer).map_err(|_| "invalid_answer")?
-        else {
-            return Err("unsupported_answer_field");
-        };
-        answer.insert("ask".into(), json!(format!("q{}", submit.decision_id)));
-        let decision =
-            Decision::from_json_answer(&Value::Object(answer)).map_err(|_| "invalid_answer")?;
-        if (self.rail.is_none() || offer.request.pending.asked() != Some(offer.request.view.seat))
-            && (decision.until.is_some() || decision.react.is_some())
-        {
-            return Err("priority_rail_disabled");
-        }
-        let resolved = menu.resolve(&decision).map_err(|_| "illegal")?;
-        let mana_step = matches!(&resolved.act, Act::Taps { steps, .. } if !steps.is_empty());
-        let action = resolved.act.first();
-        self.sequence += 1;
-        if self.rail.is_some() && offer.request.pending.asked() == Some(offer.request.view.seat) {
-            self.pending_orders = Some(StandingOrders {
-                request: self.sequence,
-                view: offer.request.view.clone(),
-                teams: offer.request.context.teams.clone(),
-                action: action.clone(),
-                orders: Orders {
-                    until: resolved.until,
-                    react: resolved.react,
-                },
-            });
-        }
-        self.highest_request = submit.request_id;
-        self.moves.insert(
-            submit.request_id,
-            Receipt {
-                decision: submit.decision_id,
-                answer: submit.answer.clone(),
-                status: None,
-                mana_step,
-                worker_request: self.sequence,
-            },
-        );
-        while self.moves.len() > RECEIPTS {
-            if self
-                .moves
-                .first_key_value()
-                .is_some_and(|(_, receipt)| receipt.status.is_none())
-            {
-                break;
-            }
-            self.moves.pop_first();
-        }
-        Ok(Some((self.sequence, action)))
     }
 }
 
@@ -800,6 +513,13 @@ impl Hub {
     async fn ready(&self, id: ipc::Id, instance: Uuid, options: &Ready) -> Value {
         let mut changes = {
             let mut state = self.state();
+            if state.bindings.values().any(|binding| {
+                binding.id != id
+                    && (binding.approved == Some(instance)
+                        || (binding.pending == Some(instance) && binding.recent()))
+            }) {
+                return status("instance_already_in_another_seat");
+            }
             let Some(binding) = state.bindings.get_mut(&id.seat).filter(|b| b.id == id) else {
                 return status("expired");
             };
@@ -825,6 +545,9 @@ impl Hub {
                     return status("expired");
                 };
                 if binding.approved == Some(instance) {
+                    binding.confirmed = true;
+                    binding.last_seen = Some(Instant::now());
+                    binding.changed();
                     if options.priority_rail {
                         binding.rail.get_or_insert_with(WakeFilter::default);
                     } else {
@@ -943,98 +666,6 @@ impl Hub {
         }
         reply
     }
-
-    async fn report(self: &Arc<Self>, id: ipc::Id, report: Report) -> Value {
-        if report.request_id == 0
-            || !valid(&report.observed, 3000)
-            || !valid(&report.expected, 3000)
-            || report.citation.as_ref().is_some_and(|s| !valid(s, 800))
-            || report.rule.as_ref().is_some_and(|s| !valid(s, 24))
-        {
-            return status("invalid_report");
-        }
-        let Some(directory) = self.report_directory.clone() else {
-            return status("reporting_disabled");
-        };
-        let (report_id, evidence, move_status) = {
-            let mut state = self.state();
-            let Some(binding) = state
-                .bindings
-                .get_mut(&id.seat)
-                .filter(|b| b.id == id && b.reports)
-            else {
-                return status("reporting_disabled");
-            };
-            if let Some(previous) = binding.filed.get(&report.request_id) {
-                return if previous.claim != report {
-                    status("conflict")
-                } else if previous.saved {
-                    json!({ "status": "saved_locally", "report_id": previous.id })
-                } else {
-                    status("report_pending")
-                };
-            }
-            if binding.filed.len() >= MAX_REPORTS {
-                return status("report_limit");
-            }
-            let Some(evidence) = binding.evidence.get(&report.decision_id).cloned() else {
-                return status("unknown_evidence");
-            };
-            let report_id = Uuid::now_v7();
-            let move_status = binding
-                .moves
-                .values()
-                .rev()
-                .find(|receipt| receipt.decision == report.decision_id)
-                .and_then(|receipt| receipt.status)
-                .map(receipt_status);
-            binding.filed.insert(
-                report.request_id,
-                ReportReceipt {
-                    id: report_id,
-                    claim: report.clone(),
-                    saved: false,
-                },
-            );
-            (report_id, evidence, move_status)
-        };
-        let hub = Arc::clone(self);
-        let request_id = report.request_id;
-        tokio::spawn(async move {
-            let saved = tokio::task::spawn_blocking(move || {
-                let mut narrator = Narrator::new(&evidence.context);
-                let full = narrator.wake(&evidence, &[], None);
-                let text = json!({
-                    "source": "mcp-seat", "untrusted": true, "status": "unverified",
-                    "id": report_id, "build": baylee_build::short(), "seat": format!("P{}", id.seat + 1),
-                    "claim": report, "seat_evidence": full.text, "move_status": move_status
-                });
-                save_report(&directory, report_id, &text)
-            }).await.is_ok_and(|result| result.is_ok());
-            if let Some(binding) = hub.state().bindings.get_mut(&id.seat).filter(|b| b.id == id) {
-                if saved {
-                    if let Some(receipt) = binding.filed.get_mut(&request_id) { receipt.saved = true; }
-                } else {
-                    binding.filed.remove(&request_id);
-                }
-            }
-            if saved { json!({ "status": "saved_locally", "report_id": report_id }) }
-            else { status("report_not_saved") }
-        }).await.unwrap_or_else(|_| status("report_not_saved"))
-    }
-}
-
-fn save_report(directory: &std::path::Path, id: Uuid, text: &Value) -> std::io::Result<()> {
-    use std::io::Write as _;
-    std::fs::create_dir_all(directory)?;
-    let writer = tempfile::NamedTempFile::new_in(directory)?;
-    let mut writer = std::io::BufWriter::new(writer);
-    serde_json::to_writer(&mut writer, text).map_err(std::io::Error::other)?;
-    writer.flush()?;
-    let file = writer.into_inner().map_err(|e| e.into_error())?;
-    file.persist_noclobber(directory.join(format!("{id}.json")))
-        .map_err(|e| e.error)?;
-    Ok(())
 }
 
 async fn changed(changes: &mut watch::Receiver<u64>, until: tokio::time::Instant) -> bool {
@@ -1042,14 +673,6 @@ async fn changed(changes: &mut watch::Receiver<u64>, until: tokio::time::Instant
         tokio::time::timeout_at(until, changes.changed()).await,
         Ok(Ok(()))
     )
-}
-
-fn valid(value: &str, max: usize) -> bool {
-    !value.trim().is_empty()
-        && value.len() <= max
-        && !value
-            .chars()
-            .any(|c| c.is_control() && c != '\n' && c != '\t')
 }
 
 fn status(name: &'static str) -> Value {

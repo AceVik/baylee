@@ -38,9 +38,12 @@ The lobby and table show which chairs use MCP. Use the local table settings
 to revoke a running chair and pair a replacement. A restarted companion can
 be paired and approved again. Closing the table releases its live grants.
 Closing the desktop ends a paired match. The local replay remains available.
-The private connection uses a Unix-domain socket or a local Windows named
-pipe. The peer proves possession of the pairing secret before exchanging
-tool input or game state.
+The private connection uses an owner-only Unix-domain socket or a Windows
+named pipe with remote clients disabled. The peer proves possession of the
+pairing secret. Each request and reply is authenticated using fresh nonces
+and the approved instance ID. The local OS session remains the trust boundary.
+Revocation immediately closes the MCP grant. A move already forwarded to the
+rules worker can settle before it processes the generation change.
 
 ## Play your assigned seat
 

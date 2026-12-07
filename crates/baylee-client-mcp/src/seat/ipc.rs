@@ -84,12 +84,6 @@ struct Challenge {
     nonce: [u8; 32],
 }
 
-#[derive(Deserialize, Serialize)]
-struct Authenticated {
-    proof: [u8; 32],
-    call: Call,
-}
-
 pub(super) type Key = Arc<Zeroizing<String>>;
 
 pub(super) fn secret() -> Result<Key, &'static str> {
@@ -109,28 +103,78 @@ fn nonce() -> io::Result<[u8; 32]> {
     Ok(bytes)
 }
 
-fn mac(key: &str, role: &[u8], challenge: &[u8; 32]) -> io::Result<Hmac<Sha256>> {
-    let mut mac = Hmac::<Sha256>::new_from_slice(key.as_bytes()).map_err(io::Error::other)?;
-    mac.update(b"baylee/game-seat-mcp/v1/");
-    mac.update(role);
-    mac.update(challenge);
-    Ok(mac)
+struct Transcript<'a> {
+    hello: &'a Hello,
+    nonce: &'a [u8; 32],
+    key: &'a str,
 }
 
-fn prove(key: &str, role: &[u8], challenge: &[u8; 32]) -> io::Result<[u8; 32]> {
-    Ok(mac(key, role, challenge)?.finalize().into_bytes().into())
-}
+impl Transcript<'_> {
+    fn mac(&self, role: &[u8], body: &[u8]) -> io::Result<Hmac<Sha256>> {
+        let mut mac =
+            Hmac::<Sha256>::new_from_slice(self.key.as_bytes()).map_err(io::Error::other)?;
+        mac.update(b"baylee/game-seat-mcp/v1/");
+        mac.update(role);
+        mac.update(self.hello.id.table.as_bytes());
+        mac.update(&[self.hello.id.seat]);
+        mac.update(&self.hello.id.generation.to_le_bytes());
+        mac.update(self.hello.instance.as_bytes());
+        mac.update(&self.hello.nonce);
+        mac.update(self.nonce);
+        mac.update(body);
+        Ok(mac)
+    }
 
-fn verify(key: &str, role: &[u8], challenge: &[u8; 32], proof: &[u8; 32]) -> io::Result<()> {
-    mac(key, role, challenge)?
-        .verify_slice(proof)
-        .map_err(|_| io::Error::new(io::ErrorKind::PermissionDenied, "bad pairing proof"))
+    fn prove(&self, role: &[u8], body: &[u8]) -> io::Result<[u8; 32]> {
+        Ok(self.mac(role, body)?.finalize().into_bytes().into())
+    }
+
+    fn verify(&self, role: &[u8], body: &[u8], proof: &[u8; 32]) -> io::Result<()> {
+        self.mac(role, body)?
+            .verify_slice(proof)
+            .map_err(|_| io::Error::new(io::ErrorKind::PermissionDenied, "bad pairing proof"))
+    }
+
+    async fn receive<T: DeserializeOwned>(
+        &self,
+        source: &mut (impl AsyncRead + Unpin),
+        role: &[u8],
+        limit: usize,
+    ) -> io::Result<T> {
+        let mut proof = [0; 32];
+        source.read_exact(&mut proof).await?;
+        let body = read_body(source, limit).await?;
+        self.verify(role, &body, &proof)?;
+        serde_json::from_slice(&body).map_err(io::Error::other)
+    }
+
+    async fn send<T: Serialize>(
+        &self,
+        out: &mut (impl AsyncWrite + Unpin),
+        role: &[u8],
+        value: &T,
+        limit: usize,
+    ) -> io::Result<()> {
+        let body = serde_json::to_vec(value).map_err(io::Error::other)?;
+        if body.len() > limit {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "message too large",
+            ));
+        }
+        out.write_all(&self.prove(role, &body)?).await?;
+        write_body(out, &body, limit).await
+    }
 }
 
 async fn read<T: DeserializeOwned>(
     source: &mut (impl AsyncRead + Unpin),
     limit: usize,
 ) -> io::Result<T> {
+    serde_json::from_slice(&read_body(source, limit).await?).map_err(io::Error::other)
+}
+
+async fn read_body(source: &mut (impl AsyncRead + Unpin), limit: usize) -> io::Result<Vec<u8>> {
     let size = source.read_u32_le().await? as usize;
     if size > limit {
         return Err(io::Error::new(
@@ -140,7 +184,7 @@ async fn read<T: DeserializeOwned>(
     }
     let mut bytes = vec![0; size];
     source.read_exact(&mut bytes).await?;
-    serde_json::from_slice(&bytes).map_err(io::Error::other)
+    Ok(bytes)
 }
 
 async fn write<T: Serialize>(
@@ -149,6 +193,14 @@ async fn write<T: Serialize>(
     limit: usize,
 ) -> io::Result<()> {
     let bytes = serde_json::to_vec(value).map_err(io::Error::other)?;
+    write_body(out, &bytes, limit).await
+}
+
+async fn write_body(
+    out: &mut (impl AsyncWrite + Unpin),
+    bytes: &[u8],
+    limit: usize,
+) -> io::Result<()> {
     if bytes.len() > limit {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -157,7 +209,7 @@ async fn write<T: Serialize>(
     }
     let size = u32::try_from(bytes.len()).map_err(io::Error::other)?;
     out.write_u32_le(size).await?;
-    out.write_all(&bytes).await?;
+    out.write_all(bytes).await?;
     out.flush().await
 }
 
@@ -208,13 +260,18 @@ impl Client {
         };
         write(&mut connection, &hello, AUTH_LIMIT).await?;
         let reply: Challenge = read(&mut connection, AUTH_LIMIT).await?;
-        verify(&self.key, b"server", &hello.nonce, &reply.proof)?;
-        let auth = Authenticated {
-            proof: prove(&self.key, b"client", &reply.nonce)?,
-            call: call.clone(),
+        let transcript = Transcript {
+            hello: &hello,
+            nonce: &reply.nonce,
+            key: &self.key,
         };
-        write(&mut connection, &auth, CALL_LIMIT).await?;
-        read(&mut connection, REPLY_LIMIT).await
+        transcript.verify(b"server", &[], &reply.proof)?;
+        transcript
+            .send(&mut connection, b"call", call, CALL_LIMIT)
+            .await?;
+        transcript
+            .receive(&mut connection, b"reply", REPLY_LIMIT)
+            .await
     }
 }
 
@@ -222,30 +279,75 @@ pub(super) async fn serve<I: AsyncRead + AsyncWrite + Unpin>(
     mut conn: I,
     hub: Arc<super::table::Hub>,
 ) -> io::Result<()> {
-    let (id, instance, call) = tokio::time::timeout(HANDSHAKE, async {
+    let (hello, nonce, key, call) = tokio::time::timeout(HANDSHAKE, async {
         let hello: Hello = read(&mut conn, AUTH_LIMIT).await?;
         let key = hub
             .key(hello.id)
             .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "pairing expired"))?;
+        let nonce = nonce()?;
+        let transcript = Transcript {
+            hello: &hello,
+            nonce: &nonce,
+            key: &key,
+        };
         let challenge = Challenge {
-            proof: prove(&key, b"server", &hello.nonce)?,
-            nonce: nonce()?,
+            proof: transcript.prove(b"server", &[])?,
+            nonce,
         };
         write(&mut conn, &challenge, AUTH_LIMIT).await?;
-        let auth: Authenticated = read(&mut conn, CALL_LIMIT).await?;
-        verify(&key, b"client", &challenge.nonce, &auth.proof)?;
-        Ok::<_, io::Error>((hello.id, hello.instance, auth.call))
+        let call: Call = transcript.receive(&mut conn, b"call", CALL_LIMIT).await?;
+        Ok::<_, io::Error>((hello, nonce, key, call))
     })
     .await??;
     let mut crossed = [0];
     let response = tokio::select! {
-        result = hub.call(id, instance, call) => result,
+        result = hub.call(hello.id, hello.instance, call) => result,
         _ = conn.read(&mut crossed) => return Ok(()),
     };
-    tokio::time::timeout(HANDSHAKE, write(&mut conn, &response, REPLY_LIMIT)).await?
+    let transcript = Transcript {
+        hello: &hello,
+        nonce: &nonce,
+        key: &key,
+    };
+    tokio::time::timeout(
+        HANDSHAKE,
+        transcript.send(&mut conn, b"reply", &response, REPLY_LIMIT),
+    )
+    .await?
 }
 
 pub(super) use platform::Listener;
+
+#[cfg(test)]
+#[test]
+fn proofs_bind_instance_request_and_response() {
+    let mut hello = Hello {
+        id: Id {
+            table: Uuid::now_v7(),
+            seat: 1,
+            generation: 1,
+        },
+        instance: Uuid::now_v7(),
+        nonce: [1; 32],
+    };
+    let key = secret().unwrap();
+    let context = Transcript {
+        hello: &hello,
+        nonce: &[2; 32],
+        key: &key,
+    };
+    let proof = context.prove(b"call", b"original").unwrap();
+    assert!(context.verify(b"call", b"original", &proof).is_ok());
+    assert!(context.verify(b"reply", b"original", &proof).is_err());
+    assert!(context.verify(b"call", b"modified", &proof).is_err());
+    hello.instance = Uuid::now_v7();
+    let other = Transcript {
+        hello: &hello,
+        nonce: &[2; 32],
+        key: &key,
+    };
+    assert!(other.verify(b"call", b"original", &proof).is_err());
+}
 
 #[cfg(unix)]
 mod platform {
