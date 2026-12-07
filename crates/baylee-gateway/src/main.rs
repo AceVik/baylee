@@ -36,6 +36,7 @@ mod keep;
 mod launch;
 mod llmaccess;
 mod lobby;
+mod mcp;
 mod metrics;
 mod moderation;
 mod namebook;

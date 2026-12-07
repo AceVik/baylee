@@ -396,6 +396,9 @@ complete their affected waits distinctly.
 
 ## Gateway and Central handoff
 
+The [hosted implementation plan](hosted-mcp.md) follows this handoff with
+the operation scopes, rollout order and live acceptance checks.
+
 | Integration | What it reuses | What it owns |
 | --- | --- | --- |
 | Gateway player MCP | The same tool names, compact full/delta seat result, decision IDs, submit-and-next receipts, standing orders and report schema. Run the same compatibility and recovery fixtures against the hosted authority. | Agent pool readiness, host assignment, per-game seat grants, hosted behavior on reconnect or timeout, and the engine-server action guard. Remote hosted agents can use Streamable HTTP over HTTPS with a grant limited to that seat. Gateway administration has a separate auth audience and tooling. |

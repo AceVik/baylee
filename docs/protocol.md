@@ -3648,6 +3648,35 @@ needed a key its operator had made. Since then:
   the sign-in limiter (eight in five minutes per address) went with the
   keys.
 
+## Gateway operator MCP
+
+`/mcp/operator` is optional and available on the loopback admin listener.
+Keep this path out of proxy forwarding. Each request including discovery
+needs the independently provisioned operator bearer. Browser-origin
+requests, cookies, non-loopback Host and multiple Authorization headers are
+refused. Remove or replace the digest and restart to revoke it. An optional
+expiry takes effect on the first request at or after that Unix second.
+[Configuration](dev/environment.md#gateway-baylee-gateway)
+
+The endpoint supports MCP Streamable HTTP with request-scoped JSON replies.
+It accepts the 2026-07-28 discovery flow and the 2025-11-25 stateless
+compatibility flow. Tool calls use an empty arguments object. The three
+operator tools expose fixed aggregates.
+
+| Tool | Result |
+| --- | --- |
+| `gateway_lobby_stats` | Counts of online players, waiting tables and running games, using the existing lobby projection. |
+| `gateway_hosted_capacity` | Connected seat-host count, distinct profile count, available profile count and the live game counts reported by seat hosts. |
+| `mcp_metrics` | Process-lifetime HTTP results and tool counts, serialized argument/result bytes and disjoint latency buckets for the fixed set of tools. The p50, p95 and p99 fields contain the upper bounds of their buckets, or null for an empty sample or a percentile in overflow. The last bucket counts operations above the final upper bound. The current call is counted after its snapshot. |
+
+The bearer, arbitrary input, IP addresses, account identities and game
+views never become measurement labels or output. The Gateway accepts at
+most 600 operator HTTP requests per minute and 16 concurrent in-flight
+requests. It bounds a request body to 16 KiB and gives each admitted HTTP
+request a five-second deadline.
+
+[MCP Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) · [Hosted MCP deployment plan](proposals/hosted-mcp.md)
+
 ## The admin console
 
 What a gateway's operator asks of it without a shell: how busy it is, in

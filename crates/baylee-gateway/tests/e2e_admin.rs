@@ -15,6 +15,9 @@ use crate::common;
 
 use common::{Gateway, http, spawn_gateway, spawn_gateway_with};
 
+#[path = "admin/mcp.rs"]
+mod mcp;
+
 /// The token every console here is started with.
 const TOKEN: &str = "e2e-admin-token-0123456789abcdef0123456789";
 
@@ -61,7 +64,7 @@ fn console(label: &str, extra: &[(&str, String)]) -> Console {
 }
 
 /// One request: status, the head (lower case) and the body.
-fn ask(
+pub(super) fn ask(
     port: u16,
     method: &str,
     path: &str,

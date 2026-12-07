@@ -82,17 +82,20 @@ struct Lifetime {
     stop: Mutex<Option<oneshot::Sender<()>>>,
 }
 
+#[cfg(feature = "hosted-http")]
+#[derive(Clone, Copy)]
+pub(super) struct HostedBinding {
+    id: ipc::Id,
+    instance: Uuid,
+}
+
 impl Table {
     /// Launch the private listener. Reports, when allowed, go to this local directory.
     ///
     /// # Errors
     /// The platform listener or its worker failed to start.
     pub fn open(report_directory: Option<PathBuf>) -> Result<Self, String> {
-        let hub = Arc::new(Hub {
-            id: Uuid::now_v7(),
-            state: Mutex::new(State::default()),
-            report_directory,
-        });
+        let hub = Arc::new(Hub::new(report_directory));
         let (stop, closed) = oneshot::channel();
         let (ready, opened) = std::sync::mpsc::sync_channel(1);
         let thread_hub = Arc::clone(&hub);
@@ -123,6 +126,36 @@ impl Table {
                 stop: Mutex::new(Some(stop)),
             }),
         })
+    }
+
+    /// Create an already assigned binding. The worker's separate HTTP
+    /// credential is the operator's approval. This table has no IPC listener
+    /// and never writes an OS credential.
+    #[cfg(feature = "hosted-http")]
+    pub(super) fn hosted(seat: u8, report_directory: Option<PathBuf>) -> (Self, HostedBinding) {
+        let reports = report_directory.is_some();
+        let hub = Arc::new(Hub::new(report_directory));
+        let instance = Uuid::now_v7();
+        let id = ipc::Id {
+            table: hub.id,
+            seat,
+            generation: 1,
+        };
+        let mut binding = Binding::new(id, None, reports);
+        binding.approved = Some(instance);
+        hub.state().bindings.insert(seat, binding);
+        let table = Self {
+            hub,
+            lifetime: Arc::new(Lifetime {
+                stop: Mutex::new(None),
+            }),
+        };
+        (table, HostedBinding { id, instance })
+    }
+
+    #[cfg(feature = "hosted-http")]
+    pub(super) async fn call_hosted(&self, binding: HostedBinding, call: Call) -> Value {
+        self.hub.call(binding.id, binding.instance, call).await
     }
 
     /// Issue a new seat pairing. The UI confirms the requesting instance separately.
@@ -169,7 +202,11 @@ impl Table {
         if let Some(generation) = state.live.get(&seat).copied() {
             state.enqueue_replace(seat, generation, id.generation);
         }
-        let mut binding = Binding::new(id, key, reports && self.hub.report_directory.is_some());
+        let mut binding = Binding::new(
+            id,
+            Some(key),
+            reports && self.hub.report_directory.is_some(),
+        );
         if let Some((format, deck)) = state.context.get(&seat) {
             binding.format = *format;
             binding.deck = deck.clone();
@@ -226,7 +263,7 @@ impl Table {
         let Some(binding) = state.bindings.remove(&seat) else {
             return;
         };
-        let retired = binding.id;
+        let retired = binding.key.is_some().then_some(binding.id);
         drop(binding);
         if let Some(generation) = state.live.get(&seat).copied() {
             state.generation = state.generation.saturating_add(1);
@@ -234,7 +271,7 @@ impl Table {
             state.enqueue_replace(seat, generation, next_generation);
         }
         drop(state);
-        delete_keys(vec![retired]);
+        delete_keys(retired.into_iter().collect());
     }
 
     /// Freeze the external chairs for the game that is about to start.
@@ -333,7 +370,7 @@ impl Table {
         state.commands.clear();
         let retired = std::mem::take(&mut state.bindings)
             .into_values()
-            .map(|binding| binding.id)
+            .filter_map(|binding| binding.key.is_some().then_some(binding.id))
             .collect();
         drop(state);
         if let Ok(mut stop) = self.lifetime.stop.lock() {
@@ -477,6 +514,14 @@ pub(super) struct Hub {
 }
 
 impl Hub {
+    fn new(report_directory: Option<PathBuf>) -> Self {
+        Self {
+            id: Uuid::now_v7(),
+            state: Mutex::new(State::default()),
+            report_directory,
+        }
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.state
             .lock()
@@ -488,7 +533,7 @@ impl Hub {
             .bindings
             .get(&id.seat)
             .filter(|binding| binding.id == id)
-            .map(|binding| Arc::clone(&binding.key))
+            .and_then(|binding| binding.key.clone())
     }
 
     pub async fn call(self: &Arc<Self>, id: ipc::Id, instance: Uuid, call: Call) -> Value {

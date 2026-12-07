@@ -234,8 +234,16 @@ pub(crate) async fn bind(settings: &Settings) -> (tokio::net::TcpListener, u16) 
 }
 
 /// Serves the console on `listener`.
-pub(crate) fn serve(listener: tokio::net::TcpListener, app: Shared, settings: &Settings) {
-    let router = router(app, settings.token);
+pub(crate) fn serve(
+    listener: tokio::net::TcpListener,
+    app: Shared,
+    settings: &Settings,
+    mcp_operator: Option<crate::mcp::OperatorSettings>,
+) {
+    let mut router = router(app.clone(), settings.token);
+    if let Some(operator) = mcp_operator {
+        router = router.merge(crate::mcp::operator(app, operator));
+    }
     tracing::info!(bind = %settings.bind, "admin console listening");
     tokio::spawn(async move {
         axum::serve(listener, router)
@@ -281,7 +289,7 @@ fn loopback_host(host: &str) -> bool {
 
 /// The checks every console request passes before a handler sees it, that
 /// do not need the token: no browser's marks, a loopback `Host`.
-fn from_this_machine(headers: &HeaderMap) -> Result<(), Refusal> {
+pub(super) fn from_this_machine(headers: &HeaderMap) -> Result<(), Refusal> {
     let browser = headers.contains_key(header::ORIGIN)
         || headers.contains_key("sec-fetch-site")
         || headers.contains_key("sec-fetch-mode");
@@ -375,7 +383,7 @@ async fn guard(State(console): State<Admin>, mut request: Request, next: Next) -
 
 /// Nothing the console answers is kept by anything between it and its
 /// reader.
-async fn never_stored(mut response: Response) -> Response {
+pub(super) async fn never_stored(mut response: Response) -> Response {
     let headers = response.headers_mut();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(

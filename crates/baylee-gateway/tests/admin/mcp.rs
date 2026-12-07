@@ -1,0 +1,265 @@
+//! Wire tests against the real, isolated Gateway operator listener.
+use super::{BEARER, Console, ask, console, json};
+use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
+use std::fmt::Write as _;
+use std::time::Instant;
+
+const PATH: &str = "/mcp/operator";
+const LEGACY: &str = "2025-11-25";
+const MODERN: &str = "2026-07-28";
+const FIXTURE_TOKEN: &str = "12f0568c90ab34de12f0568c90ab34de12f0568c90ab34de12f0568c90ab34de";
+const ACCEPT: (&str, &str) = ("Accept", "application/json, text/event-stream");
+
+fn token_digest() -> String {
+    let mut digest = String::new();
+    for byte in Sha256::digest(FIXTURE_TOKEN.as_bytes()) {
+        write!(digest, "{byte:02x}").unwrap();
+    }
+    digest
+}
+
+fn legacy_request(method: &str, params: Value) -> String {
+    let mut request = json!({"jsonrpc":"2.0","id":1,"method":method});
+    request["params"] = params;
+    request.to_string()
+}
+
+fn modern_request(method: &str, name: Option<&str>, params: Value) -> String {
+    let Value::Object(mut params) = params else {
+        panic!("the modern request needs an object");
+    };
+    params.insert(
+        "_meta".into(),
+        json!({
+            "io.modelcontextprotocol/protocolVersion": MODERN,
+            "io.modelcontextprotocol/clientInfo": {"name":"baylee-e2e", "version":"1"},
+            "io.modelcontextprotocol/clientCapabilities": {}
+        }),
+    );
+    if method == "tools/call" {
+        params.insert("name".into(), json!(name.unwrap()));
+    }
+    legacy_request(method, Value::Object(params))
+}
+
+fn modern_call(
+    port: u16,
+    bearer: &str,
+    method: &str,
+    name: Option<&str>,
+    params: Value,
+) -> (u16, String) {
+    let mut headers = vec![
+        ACCEPT,
+        ("Authorization", bearer),
+        ("MCP-Protocol-Version", MODERN),
+        ("Mcp-Method", method),
+    ];
+    if let Some(name) = name {
+        headers.push(("Mcp-Name", name));
+    }
+    let body = modern_request(method, name, params);
+    let (status, _, body) = ask(port, "POST", PATH, &headers, &body);
+    (status, body)
+}
+
+fn assert_credential_boundaries(gateway: &Console, bearer: &str, init: &str) {
+    assert_eq!(
+        ask(
+            gateway.gw.port,
+            "POST",
+            PATH,
+            &[ACCEPT, ("Authorization", bearer)],
+            init
+        )
+        .0,
+        404
+    );
+    assert_eq!(ask(gateway.port, "POST", PATH, &[ACCEPT], init).0, 401);
+    assert_eq!(
+        ask(
+            gateway.port,
+            "POST",
+            PATH,
+            &[ACCEPT, ("Authorization", BEARER)],
+            init
+        )
+        .0,
+        401
+    );
+    assert_eq!(
+        ask(
+            gateway.port,
+            "GET",
+            "/admin/stats",
+            &[("Authorization", bearer)],
+            ""
+        )
+        .0,
+        401
+    );
+    for marker in [
+        ("Origin", "https://example.invalid"),
+        ("Cookie", "session=private-cookie-marker"),
+    ] {
+        assert_eq!(
+            ask(
+                gateway.port,
+                "POST",
+                PATH,
+                &[ACCEPT, ("Authorization", bearer), marker],
+                init
+            )
+            .0,
+            403
+        );
+    }
+}
+
+#[test]
+fn operator_mcp_contract_and_credentials_are_isolated_on_the_real_listener() {
+    let gateway = console(
+        "mcp_operator",
+        &[("BAYLEE_MCP_OPERATOR_SHA256", token_digest())],
+    );
+    let bearer = format!("Bearer {FIXTURE_TOKEN}");
+    let init = legacy_request(
+        "initialize",
+        json!({
+            "protocolVersion":LEGACY,"capabilities":{},"clientInfo":{"name":"baylee-e2e","version":"1"}
+        }),
+    );
+    assert_credential_boundaries(&gateway, &bearer, &init);
+    let (status, headers, body) = ask(
+        gateway.port,
+        "POST",
+        PATH,
+        &[ACCEPT, ("Authorization", &bearer)],
+        &init,
+    );
+    assert_eq!(status, 200);
+    assert!(headers.contains("cache-control: no-store"));
+    assert_eq!(json(&body)["result"]["protocolVersion"], LEGACY);
+    let legacy = [
+        ACCEPT,
+        ("Authorization", &bearer),
+        ("MCP-Protocol-Version", LEGACY),
+    ];
+    let initialized = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
+    assert_eq!(ask(gateway.port, "POST", PATH, &legacy, initialized).0, 202);
+    let (status, _, legacy_list) = ask(
+        gateway.port,
+        "POST",
+        PATH,
+        &legacy,
+        &legacy_request("tools/list", json!({})),
+    );
+    assert_eq!(status, 200);
+    let (status, discover) = modern_call(gateway.port, &bearer, "server/discover", None, json!({}));
+    assert_eq!(status, 200, "{discover}");
+    let (status, modern_list) = modern_call(gateway.port, &bearer, "tools/list", None, json!({}));
+    assert_eq!(status, 200, "{modern_list}");
+    assert_eq!(
+        json(&legacy_list)["result"]["tools"],
+        json(&modern_list)["result"]["tools"]
+    );
+    assert_eq!(
+        json(&modern_list)["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    let (status, data) = modern_call(
+        gateway.port,
+        &bearer,
+        "tools/call",
+        Some("gateway_lobby_stats"),
+        json!({"arguments":{}}),
+    );
+    assert_eq!(status, 200);
+    assert_eq!(
+        json(&data)["result"]["structuredContent"],
+        json!({
+            "games_running":0,"players_online":0,"tables_waiting":0
+        })
+    );
+    let (status, unexpected) = modern_call(
+        gateway.port,
+        &bearer,
+        "tools/call",
+        Some("gateway_lobby_stats"),
+        json!({"arguments":{"note":"private-argument-marker"}}),
+    );
+    assert!(matches!(status, 200 | 400));
+    assert_eq!(json(&unexpected)["error"]["code"], -32602);
+    assert!(!unexpected.contains("private-argument-marker"));
+    let headers = [
+        ACCEPT,
+        ("Authorization", &bearer),
+        ("MCP-Protocol-Version", LEGACY),
+    ];
+    let large = legacy_request("tools/list", json!({"extra":"x".repeat(17_000)}));
+    assert_eq!(ask(gateway.port, "POST", PATH, &headers, &large).0, 413);
+}
+
+#[test]
+fn operator_mcp_records_a_bounded_burst_and_refuses_a_retired_token() {
+    let digest = token_digest();
+    let gateway = console(
+        "mcp_measure",
+        &[("BAYLEE_MCP_OPERATOR_SHA256", digest.clone())],
+    );
+    let bearer = format!("Bearer {FIXTURE_TOKEN}");
+    let mut round_trips = Vec::with_capacity(100);
+    for _ in 0..100 {
+        let started = Instant::now();
+        let (status, result) = modern_call(
+            gateway.port,
+            &bearer,
+            "tools/call",
+            Some("gateway_hosted_capacity"),
+            json!({"arguments":{}}),
+        );
+        round_trips.push(started.elapsed());
+        assert_eq!(status, 200);
+        assert_eq!(
+            json(&result)["result"]["structuredContent"]["connected_hosts"],
+            0
+        );
+    }
+    round_trips.sort_unstable();
+    eprintln!(
+        "Gateway MCP capacity round trips ({} calls): p50 {:?}, p95 {:?}, p99 {:?}",
+        round_trips.len(),
+        round_trips[49],
+        round_trips[94],
+        round_trips[98],
+    );
+    let (status, result) = modern_call(
+        gateway.port,
+        &bearer,
+        "tools/call",
+        Some("mcp_metrics"),
+        json!({"arguments":{}}),
+    );
+    assert_eq!(status, 200);
+    let metrics = &json(&result)["result"]["structuredContent"];
+    assert_eq!(metrics["tools"][1]["ok"], 100);
+    assert_eq!(metrics["endpoint"]["served"], 100);
+    assert!(metrics["tools"][1]["p95_upper_ms"].as_u64().unwrap() <= 100);
+    assert!(!result.contains(FIXTURE_TOKEN));
+
+    let retired = console(
+        "mcp_retired",
+        &[
+            ("BAYLEE_MCP_OPERATOR_SHA256", digest),
+            ("BAYLEE_MCP_OPERATOR_EXPIRES_UNIX", "1".into()),
+        ],
+    );
+    assert_eq!(
+        modern_call(retired.port, &bearer, "server/discover", None, json!({})).0,
+        401
+    );
+}

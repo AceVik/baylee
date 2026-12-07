@@ -164,17 +164,17 @@ fn run(
             let result = tokio::select! {
                 biased;
                 _ = cancelled.changed() => OnlinePhase::Retired,
-                result = play(&lobby, &chair, seat, &table, progress) => result,
+                result = drive(&lobby, &chair, seat, &table, |phase| {
+                    progress.send_modify(|current| current.phase = phase);
+                }) => result,
             };
             if result != OnlinePhase::Ended {
                 table.close();
-                for _ in 0..3 {
-                    if lobby.leave_chair(&chair).await.is_ok() {
-                        return result;
-                    }
-                    tokio::time::sleep(Duration::from_millis(250)).await;
-                }
-                return OnlinePhase::Failed;
+                return if release_chair(&lobby, &chair).await {
+                    result
+                } else {
+                    OnlinePhase::Failed
+                };
             }
             result
         }))
@@ -182,17 +182,27 @@ fn run(
     result.unwrap_or(OnlinePhase::Failed)
 }
 
-async fn play(
+pub(super) async fn release_chair(lobby: &Lobby, chair: &Chair) -> bool {
+    for _ in 0..3 {
+        if lobby.leave_chair(chair).await.is_ok() {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    false
+}
+
+pub(super) async fn drive(
     lobby: &Lobby,
     chair: &Chair,
     seat: u8,
     table: &Table,
-    progress: &watch::Sender<Progress>,
+    phase: impl Fn(OnlinePhase),
 ) -> OnlinePhase {
-    let Some(binding) = wait_for_start(lobby, chair, seat, table, progress).await else {
+    let Some(binding) = wait_for_start(lobby, chair, seat, table, &phase).await else {
         return OnlinePhase::Failed;
     };
-    progress.send_modify(|value| value.phase = OnlinePhase::Playing);
+    phase(OnlinePhase::Playing);
     let mut link = SeatLink::new(lobby.clone(), chair.clone(), None);
     socket::play(&mut link, table, binding).await
 }
@@ -202,7 +212,7 @@ async fn wait_for_start(
     chair: &Chair,
     seat: u8,
     table: &Table,
-    progress: &watch::Sender<Progress>,
+    phase: &impl Fn(OnlinePhase),
 ) -> Option<ExternalSeat> {
     let mut binding = None;
     let mut refused = 0;
@@ -239,12 +249,10 @@ async fn wait_for_start(
                     if ready != said_ready && lobby.set_chair_ready(chair, ready).await.is_ok() {
                         said_ready = ready;
                     }
-                    progress.send_modify(|value| {
-                        value.phase = if ready && said_ready {
-                            OnlinePhase::Ready
-                        } else {
-                            OnlinePhase::Pairing
-                        };
+                    phase(if ready && said_ready {
+                        OnlinePhase::Ready
+                    } else {
+                        OnlinePhase::Pairing
                     });
                 }
                 _ => return None,

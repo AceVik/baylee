@@ -15,7 +15,9 @@ fn test_chair(table: &Table, seat: u8, reports: bool) -> (ipc::Id, super::super:
     };
     let key = ipc::secret().unwrap();
     let client = ipc::Client::for_test(id, &key);
-    state.bindings.insert(seat, Binding::new(id, key, reports));
+    state
+        .bindings
+        .insert(seat, Binding::new(id, Some(key), reports));
     (id, super::super::Seat(client))
 }
 
@@ -80,7 +82,7 @@ fn standing_pass_is_opt_in_and_scoped_to_the_current_offer() {
         seat: seat.get(),
         generation: 1,
     };
-    let mut binding = Binding::new(id, ipc::secret().unwrap(), false);
+    let mut binding = Binding::new(id, Some(ipc::secret().unwrap()), false);
     binding.statics = Some(Box::new(game.game_static(seat)));
     let (mulligan, mut view) = game.view_for(seat).unwrap();
     view.turn = 1;

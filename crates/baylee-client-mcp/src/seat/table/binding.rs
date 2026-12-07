@@ -43,7 +43,7 @@ pub(super) struct Offer {
 pub(super) struct Binding {
     pub(super) setup: super::setup::Setup,
     pub(super) id: ipc::Id,
-    pub(super) key: ipc::Key,
+    pub(super) key: Option<ipc::Key>,
     pub(super) pending: Option<Uuid>,
     pub(super) approved: Option<Uuid>,
     pub(super) confirmed: bool,
@@ -70,7 +70,7 @@ pub(super) struct Binding {
 }
 
 impl Binding {
-    pub(super) fn new(id: ipc::Id, key: ipc::Key, reports: bool) -> Self {
+    pub(super) fn new(id: ipc::Id, key: Option<ipc::Key>, reports: bool) -> Self {
         Self {
             setup: super::setup::Setup::default(),
             id,

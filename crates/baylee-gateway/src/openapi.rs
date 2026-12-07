@@ -89,6 +89,10 @@
 //!       type: http
 //!       scheme: bearer
 //!       description: '`BAYLEE_ADMIN_TOKEN`, on the admin listener only. A change also names its admin in `X-Baylee-Admin`.'
+//!     mcpOperator:
+//!       type: http
+//!       scheme: bearer
+//!       description: 'The separately provisioned 256-bit lower-hex MCP operator credential. Configure its SHA-256 digest in `BAYLEE_MCP_OPERATOR_SHA256`.'
 //! ```
 //!
 //! @openapi-fragment `SessionRefusals`
