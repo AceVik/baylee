@@ -277,3 +277,68 @@ fn comma_separated_token_scripts_read_all_tokens_and_reject_partial_misses() {
         &lookup
     ));
 }
+
+/// A `PutCounter` line with neither `Defined$` nor a target of its own names
+/// the host card, even when an earlier line of its chain declared the
+/// ability's target. Read as `Effect::AddCounter`, the counter followed that
+/// target instead: "return up to one target permanent you control to its
+/// owner's hand; if one was returned this way, put a +1/+1 counter on this
+/// creature" put it on the card just returned, which is no longer there.
+#[test]
+fn an_undefined_counter_line_after_a_target_names_the_source() {
+    let returned = read(
+        "Name:ReturnThenGrow\nManaCost:W\nTypes:Creature Goblin\nPT:1/1\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigBack\n\
+         SVar:TrigBack:DB$ ChangeZone | Origin$ Battlefield | Destination$ Hand | ValidTgts$ Permanent.nonLand+YouCtrl | TargetMin$ 0 | TargetMax$ 1 | RememberLKI$ True | SubAbility$ DBGrow\n\
+         SVar:DBGrow:DB$ PutCounter | CounterType$ P1P1 | CounterNum$ 1 | ConditionDefined$ RememberedLKI | ConditionPresent$ Card.Permanent | SubAbility$ DBForget\n\
+         SVar:DBForget:DB$ Cleanup | ClearRemembered$ True",
+    );
+    let text = returned.abilities.join("\n");
+    assert!(
+        text.contains(
+            "Effect::AddCounterSource { kind: CounterKind::P1P1, amount: Amount::Fixed(1) }"
+        ) && !text.contains("Effect::AddCounter {"),
+        "{text}"
+    );
+
+    let tapped = read(
+        "Name:TapThenGrow\nManaCost:1 G\nTypes:Creature Goblin\nPT:2/2\n\
+         A:AB$ Tap | Cost$ T | ValidTgts$ Creature | SubAbility$ DBGrow\n\
+         SVar:DBGrow:DB$ PutCounter | CounterType$ P1P1 | CounterNum$ 1",
+    );
+    assert!(
+        tapped.abilities[0].contains("Effect::TapTarget")
+            && tapped.abilities[0].contains(
+                "Effect::AddCounterSource { kind: CounterKind::P1P1, amount: Amount::Fixed(1) }"
+            )
+            && !tapped.abilities[0].contains("Effect::AddCounter {"),
+        "{}",
+        tapped.abilities[0]
+    );
+
+    // The target's own counter lines are untouched: one that declares the
+    // target, and one that names it with `Defined$ Targeted`.
+    let on_target = read(
+        "Name:TapThenGrowIt\nManaCost:1 G\nTypes:Creature Goblin\nPT:2/2\n\
+         A:AB$ Tap | Cost$ T | ValidTgts$ Creature | SubAbility$ DBGrow\n\
+         SVar:DBGrow:DB$ PutCounter | Defined$ Targeted | CounterType$ P1P1 | CounterNum$ 1",
+    );
+    assert!(
+        on_target.abilities[0]
+            .contains("Effect::AddCounter { kind: CounterKind::P1P1, amount: Amount::Fixed(1) }")
+            && !on_target.abilities[0].contains("Effect::AddCounterSource"),
+        "{}",
+        on_target.abilities[0]
+    );
+    let declared = read(
+        "Name:GrowTarget\nManaCost:1 G\nTypes:Creature Goblin\nPT:2/2\n\
+         A:AB$ PutCounter | Cost$ T | ValidTgts$ Creature | CounterType$ P1P1 | CounterNum$ 1",
+    );
+    assert!(
+        declared.abilities[0]
+            .contains("Effect::AddCounter { kind: CounterKind::P1P1, amount: Amount::Fixed(1) }")
+            && !declared.abilities[0].contains("Effect::AddCounterSource"),
+        "{}",
+        declared.abilities[0]
+    );
+}

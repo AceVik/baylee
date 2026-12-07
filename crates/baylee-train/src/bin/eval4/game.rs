@@ -165,11 +165,14 @@ fn play_one_table(
     if let Some(format) = logs.ranked_format {
         use baylee_core::preset::{FormatId, HouseRules, SeatController};
         preset.format = format;
-        // Ranked rules, but the payment order the net has always seen:
-        // colorless-first is a table's and stays out of evaluation, so
-        // numbers measured before and after 06.12.2026 compare.
+        // Ranked rules, but played as the net has always seen them: the
+        // table's changes from 06.12.2026 on (colorless first, the stack
+        // hold, the rules revision) stay out of evaluation, so numbers
+        // measured before and after compare.
         preset.house_rules = HouseRules {
             colorless_pays_generic_first: false,
+            stack_hold_tracks_objects: false,
+            rules_revision: 0,
             ..HouseRules::ranked()
         };
         let starting_life = if format == FormatId::Commander {

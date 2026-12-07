@@ -85,6 +85,19 @@ pub struct HouseRules {
     /// with a hold replays its automatic passes as they were.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stack_hold_tracks_objects: bool,
+    /// The rules revision this game plays by ([`RULES_REVISION`] for a new
+    /// table and a ranked duel). A rule or card fix that changes play is
+    /// written for a revision, and a game below it keeps the old reading, so
+    /// a record replays as it was played and the trained AI's data keeps its
+    /// meaning (owner, 07.12.2026). Absent on every record from before it,
+    /// which reads 0, and never written as 0.
+    ///
+    /// Off (0) in [`Self::default`] and [`Self::for_a_table`] for the same
+    /// reason as [`Self::colorless_pays_generic_first`]: a build that does not
+    /// know a revision (a frozen Tower worker, a retained challenge executor)
+    /// must not be named as playing by it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rules_revision: u16,
     /// Whether and how teammates may voluntarily share their hands (#265).
     ///
     /// Defaults to [`HandSharingRule::Allowed`] and is omitted on the wire and
@@ -149,6 +162,20 @@ pub const RANKED_DECISION_SECS: u32 = 300;
 /// 02.12.2026).
 pub const IDLE_GUARD_SECS: u32 = 1800;
 
+/// The rules revision a new table and a ranked duel play by
+/// ([`HouseRules::rules_revision`]). Each step names what it changed:
+///
+/// - 1 (07.12.2026): a counter line without a subject of its own in a
+///   targeted chain goes on its source (Nurturing Pixie); a "may search"
+///   under Opposition Agent asks the searcher first; Urza's Saga finds an
+///   artifact by its mana cost.
+pub const RULES_REVISION: u16 = 1;
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference
+const fn is_zero(value: &u16) -> bool {
+    *value == 0
+}
+
 #[allow(clippy::unnecessary_wraps)] // Serde's field default must match the optional field.
 fn legacy_starting_player() -> Option<u8> {
     Some(0)
@@ -172,6 +199,7 @@ impl Default for HouseRules {
             divide_trample: false,
             colorless_pays_generic_first: false,
             stack_hold_tracks_objects: false,
+            rules_revision: 0,
             hand_sharing: HandSharingRule::default(),
             challenge_policy_seed: None,
             ranked_duel: false,
@@ -249,6 +277,7 @@ impl HouseRules {
             decision_timeout_secs: RANKED_DECISION_SECS,
             colorless_pays_generic_first: true,
             stack_hold_tracks_objects: true,
+            rules_revision: RULES_REVISION,
             ..Self::for_a_table()
         }
     }
@@ -256,8 +285,9 @@ impl HouseRules {
     /// Whether these are the ranked rules [`Self::ranked`] gives, or the ones a
     /// duel bound before 06.12.2026's changes still carries (no free
     /// mulligan, colorless mana paid last, a stack hold that counts only the
-    /// depth): a game in flight across that deploy is placed again, and
-    /// recovered, under the rules it began with.
+    /// depth, rules revision 0): a game in flight across that deploy is
+    /// placed again, and recovered, under the rules it began with. So is a
+    /// duel bound under an earlier rules revision than [`RULES_REVISION`].
     #[must_use]
     pub fn is_ranked(&self) -> bool {
         let before = Self {
@@ -265,9 +295,16 @@ impl HouseRules {
             free_mulligans: Some(0),
             colorless_pays_generic_first: false,
             stack_hold_tracks_objects: false,
+            rules_revision: 0,
             ..Self::ranked()
         };
-        *self == Self::ranked() || *self == before
+        let at_current_revision = Self {
+            rules_revision: RULES_REVISION,
+            ..self.clone()
+        };
+        *self == before
+            || ((1..=RULES_REVISION).contains(&self.rules_revision)
+                && at_current_revision == Self::ranked())
     }
 
     /// The ranked rules for a duel whose seats in `ai_seats` (one bit per
@@ -291,6 +328,7 @@ impl HouseRules {
             loop_policy: LoopPolicy::Off,
             colorless_pays_generic_first: true,
             stack_hold_tracks_objects: true,
+            rules_revision: RULES_REVISION,
             ..Self::for_a_table()
         }
     }

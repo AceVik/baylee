@@ -74,6 +74,15 @@ pub(crate) use reads::{
 pub trait CardLookup {
     /// Resolves a card index to its definition.
     fn card(&self, index: CardIndex) -> Option<&'static CardDef>;
+    /// The definition a game at rules revision `revision`
+    /// (`HouseRules::rules_revision`) plays: the card as it was before a fix
+    /// written for a later revision, else [`Self::card`]. A record replays
+    /// the card it was played with, down to its hash (owner, 07.12.2026). An
+    /// engine asks only this, through [`RevisedLookup`].
+    fn card_at_revision(&self, index: CardIndex, revision: u16) -> Option<&'static CardDef> {
+        let _ = revision;
+        self.card(index)
+    }
     /// Ordinary registries refuse native packs. A statically bound adapter
     /// validates the entire frozen setup before any game objects are created.
     ///
@@ -102,6 +111,42 @@ pub trait CardLookup {
         _supply: baylee_core::preset::TowerSupply,
     ) -> Option<&'static baylee_cards_dsl::TokenDef> {
         None
+    }
+}
+
+/// The lookup an engine reads its cards through: `inner` at one game's rules
+/// revision ([`CardLookup::card_at_revision`]). Every definition the game
+/// sees, at setup and after, is the one its revision names, so a record
+/// from before a card's fix replays the card it was played with.
+#[derive(Clone, Debug, Default)]
+pub struct RevisedLookup<L> {
+    /// The registry asked.
+    pub inner: L,
+    /// The game's `HouseRules::rules_revision`.
+    pub revision: u16,
+}
+
+impl<L: CardLookup> CardLookup for RevisedLookup<L> {
+    fn card(&self, index: CardIndex) -> Option<&'static CardDef> {
+        self.inner.card_at_revision(index, self.revision)
+    }
+    fn card_at_revision(&self, index: CardIndex, revision: u16) -> Option<&'static CardDef> {
+        self.inner.card_at_revision(index, revision)
+    }
+    fn validate_rule_pack(&self, preset: &GamePreset) -> Result<(), SetupError> {
+        self.inner.validate_rule_pack(preset)
+    }
+    fn native_definition(&self, id: u16) -> Option<crate::extensions::NativeDefinition> {
+        self.inner.native_definition(id)
+    }
+    fn token_id(&self, token: &baylee_cards_dsl::TokenDef) -> Option<u16> {
+        self.inner.token_id(token)
+    }
+    fn tower_supply(
+        &self,
+        supply: baylee_core::preset::TowerSupply,
+    ) -> Option<&'static baylee_cards_dsl::TokenDef> {
+        self.inner.tower_supply(supply)
     }
 }
 
@@ -967,6 +1012,11 @@ pub struct GameState {
     /// mana on a generic cost before colored mana. The engine's continuation
     /// hash folds it in with the other house rules.
     pub colorless_pays_generic_first: bool,
+    /// `HouseRules::rules_revision`, read off the preset at setup and never
+    /// written again: the rules revision a card's or a rule's fix asks about
+    /// (`Condition::RulesRevisionAtLeast`). The engine's continuation hash
+    /// folds it in with the other house rules.
+    pub rules_revision: u16,
     /// Objects that may have become a token outside the battlefield
     /// (CR 704.5d), queued for the next state-based-action pass.
     ///
@@ -1101,6 +1151,7 @@ impl GameState {
             offboard_static_candidates,
             reanimation_sources,
             colorless_pays_generic_first,
+            rules_revision,
             // The snapshot hash's cache of its own bytes, not state.
             snapshot_memo: _,
         } = self;
@@ -1280,6 +1331,7 @@ impl GameState {
                 "state.colorless_pays_generic_first",
                 format!("{colorless_pays_generic_first}"),
             ),
+            ("state.rules_revision", format!("{rules_revision}")),
         ]);
     }
 }

@@ -844,9 +844,19 @@ fn ranked_gives_one_free_mulligan_and_still_admits_the_rules_before_it() {
         free_mulligans: Some(0),
         colorless_pays_generic_first: false,
         stack_hold_tracks_objects: false,
+        rules_revision: 0,
         ..HouseRules::ranked()
     };
     assert!(before.is_ranked());
+    assert_eq!(ranked.rules_revision, crate::preset::RULES_REVISION);
+    assert!(
+        !HouseRules {
+            rules_revision: crate::preset::RULES_REVISION + 1,
+            ..HouseRules::ranked()
+        }
+        .is_ranked(),
+        "a revision this build does not know is no ranked duel of its"
+    );
     assert!(
         !HouseRules {
             colorless_pays_generic_first: false,

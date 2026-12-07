@@ -118,15 +118,23 @@ fn opposition_agent_takes_over_the_search_and_exiles_what_the_opponent_finds() {
 /// anything (CR 724.2). The Agent's controller was handed the whole search
 /// and Spellseeker's controller never got to decline (report 01a234ee). A
 /// no leaves the library alone; a yes hands the search to the Agent.
+///
+/// From rules revision 1: a game below it (every record from before the
+/// fix) plays as it was played, the Agent's controller asked at once.
 #[test]
 fn a_may_search_under_opposition_agent_is_the_searchers_to_decline() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
+    let rules = baylee_core::preset::HouseRules {
+        rules_revision: baylee_core::preset::RULES_REVISION,
+        ..baylee_core::preset::HouseRules::default()
+    };
     for search in [false, true] {
         let mut engine = Duel::new(SEED, forest())
             .battlefield(0, &[opposition_agent()])
             .battlefield(1, &[island(), island(), island()])
             .hand(1, &[spellseeker()])
+            .house_rules(rules.clone())
             .start();
         keep_mulligans(&mut engine);
         reach_their_main_phase(&mut engine, p1);
@@ -167,5 +175,42 @@ fn a_may_search_under_opposition_agent_is_the_searchers_to_decline() {
                 "declined: nothing was found"
             );
         }
+    }
+}
+
+/// The same Spellseeker in a game below rules revision 1, as every record
+/// from before the fix was played: nobody is asked whether to search, and
+/// the Agent's controller makes the search's choices straight away.
+#[test]
+fn a_record_from_before_the_fix_hands_the_search_to_the_agent_at_once() {
+    let p0 = PlayerId::new(0);
+    let p1 = PlayerId::new(1);
+    let mut engine = Duel::new(SEED, forest())
+        .battlefield(0, &[opposition_agent()])
+        .battlefield(1, &[island(), island(), island()])
+        .hand(1, &[spellseeker()])
+        .start();
+    keep_mulligans(&mut engine);
+    reach_their_main_phase(&mut engine, p1);
+    cast_from_hand(&mut engine, p1, spellseeker());
+    pass_until(&mut engine, |e| {
+        matches!(
+            e.pending(),
+            Pending::YesNo { .. } | Pending::ChooseCards { .. }
+        ) || stack_is_empty(e)
+    });
+    assert!(
+        !matches!(
+            engine.pending(),
+            Pending::YesNo {
+                prompt: YesNoPrompt::SearchLibrary,
+                ..
+            }
+        ),
+        "no consent question below the revision, got {:?}",
+        engine.pending()
+    );
+    if let Pending::ChooseCards { player, .. } = engine.pending() {
+        assert_eq!(*player, p0, "the Agent's controller searches");
     }
 }

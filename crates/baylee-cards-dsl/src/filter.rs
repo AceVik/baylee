@@ -275,12 +275,6 @@ pub enum Filter {
     CmcAtMostColorsSpent,
     /// Converted mana cost at least N.
     CmcAtLeast(u32),
-    /// The mana cost is exactly this one (CR 202.1): Urza's Saga's "an
-    /// artifact card with mana cost {0} or {1}". Walking Ballista's {X}{X} and
-    /// a card with no mana cost (Treasure Vault) have mana value 0 (CR
-    /// 202.3a, 107.3) and neither cost; `{0}` is a cost, and no cost is
-    /// `ManaCost::ZERO`.
-    ManaCostIs(&'static baylee_core::mana::ManaCost),
     /// Toughness at most N (Recruiter of the Guard).
     ToughnessAtMost(i16),
     /// Toughness at least N (Baxter Building's draw, gated on "a creature
@@ -667,6 +661,15 @@ pub enum Filter {
     /// resolution's [`crate::Effect::CaptureAffected`] scope (*Trial*).
     /// Appended to preserve replay identities.
     BlockedByRemembered,
+    /// The mana cost is exactly this one (CR 202.1): Urza's Saga's "an
+    /// artifact card with mana cost {0} or {1}". Walking Ballista's {X}{X} and
+    /// a card with no mana cost (Treasure Vault) have mana value 0 (CR
+    /// 202.3a, 107.3) and neither cost; `{0}` is a cost, and no cost is
+    /// `ManaCost::ZERO`. Appended to preserve replay identities: inserted
+    /// among the others on 06.12.2026, it moved the derived hash of every
+    /// later variant, and 15 of 36 ranked records of that day stopped
+    /// replaying.
+    ManaCostIs(&'static baylee_core::mana::ManaCost),
 }
 
 /// Zone references for filters (engine zones, DSL view).

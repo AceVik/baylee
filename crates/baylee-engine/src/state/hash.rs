@@ -142,6 +142,7 @@ impl GameState {
             // A house rule, read off the preset; the engine's continuation
             // hash folds it in, and only when it is on.
             colorless_pays_generic_first: _,
+            rules_revision: _,
             // Drained by every pass, before anyone can look.
             token_cleanup: _,
             // This hash's cache of its own bytes, read below.

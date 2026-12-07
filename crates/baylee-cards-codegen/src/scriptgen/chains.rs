@@ -6357,6 +6357,27 @@ impl Tx<'_> {
                     None if self.counter_on_source => {
                         return Some(emit_filter("&Filter::This"));
                     }
+                    // A line with neither `Defined$` nor a target of its own
+                    // puts its counters on the host card, however many targets
+                    // earlier lines of its chain declared. Here those targets
+                    // are the whole ability's, and `AddCounter` hands them
+                    // the counter: "return up to one target permanent; if one
+                    // was returned this way, put a +1/+1 counter on this
+                    // creature" put it on the card just returned to its
+                    // owner's hand. A spell's host is the spell itself, so
+                    // its lines keep their old reading.
+                    None if !targets_here && target.is_some() && !self.on_a_spell => {
+                        return Some(
+                            specs
+                                .iter()
+                                .map(|(kind, n)| {
+                                    format!(
+                                        "Effect::AddCounterSource {{ kind: {kind}, amount: {n} }}"
+                                    )
+                                })
+                                .collect(),
+                        );
+                    }
                     Some("Self & Targeted" | "Targeted & Self")
                         if !self.on_a_spell
                             && target.is_some_and(|t| t.starts_with("TargetSpec::Object(")) =>

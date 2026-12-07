@@ -1,0 +1,71 @@
+//! Cards as an earlier rules revision plays them (`HouseRules::rules_revision`).
+//!
+//! A fix that changes how a card plays is written for a revision
+//! (`baylee_core::preset::RULES_REVISION`), and the card's file holds the
+//! fixed definition. The definition from before the fix stays here, a
+//! verbatim copy, so a game below that revision, every record from before
+//! the fix among them, plays the card it was played with, down to the
+//! hashes it recorded (owner, 07.12.2026: the trained AI learns from those
+//! records). [`before`] is the one door; the engine asks it through
+//! `CardLookup::card_at_revision`.
+//!
+//! Adding one: copy the card's definition as it was before the fix into a
+//! file here (`r<last revision it held>_<slug>.rs`), unchanged below its
+//! module comment, and add a row to [`ROWS`] with the revision the fix was
+//! written for. Never edit a copy afterwards.
+
+use baylee_cards_dsl::CardDef;
+use baylee_core::ids::CardIndex;
+
+mod r0_nurturing_pixie;
+mod r0_urza_s_saga;
+
+/// One card's definition below the revision that changed it.
+struct Row {
+    card: CardIndex,
+    /// The first revision that plays the card's current definition.
+    fixed_in: u16,
+    old: &'static CardDef,
+}
+
+/// Every card a revision changed, by card; one row per change.
+static ROWS: &[Row] = &[
+    Row {
+        card: baylee_core::generated::index::NURTURING_PIXIE,
+        fixed_in: 1,
+        old: &r0_nurturing_pixie::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::URZA_S_SAGA,
+        fixed_in: 1,
+        old: &r0_urza_s_saga::CARD,
+    },
+];
+
+/// The definition `card` had at rules revision `revision`, when a later fix
+/// changed it; `None` when the card's own file is what that revision plays.
+/// With two fixes of one card, the earliest one the revision is below wins.
+#[must_use]
+pub fn before(card: CardIndex, revision: u16) -> Option<&'static CardDef> {
+    ROWS.iter()
+        .filter(|row| row.card == card && revision < row.fixed_in)
+        .min_by_key(|row| row.fixed_in)
+        .map(|row| row.old)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every copy names the card its row is for, and no fix is written for a
+    /// revision this build does not play.
+    #[test]
+    fn every_row_is_its_own_card_at_a_known_revision() {
+        for row in ROWS {
+            assert_eq!(row.old.index, row.card);
+            assert!((1..=baylee_core::preset::RULES_REVISION).contains(&row.fixed_in));
+            assert!(before(row.card, row.fixed_in).is_none());
+            assert!(before(row.card, row.fixed_in - 1).is_some());
+        }
+    }
+}

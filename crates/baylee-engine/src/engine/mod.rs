@@ -398,9 +398,9 @@ impl Fingerprint {
 #[allow(clippy::struct_excessive_bools)]
 pub struct Engine<L: CardLookup, D: LoopDetection = DetectLoops> {
     #[cfg(feature = "test-support")]
-    pub lookup: L,
+    pub lookup: crate::state::RevisedLookup<L>,
     #[cfg(not(feature = "test-support"))]
-    lookup: L,
+    lookup: crate::state::RevisedLookup<L>,
     #[cfg(feature = "test-support")]
     pub state: GameState,
     #[cfg(not(feature = "test-support"))]
@@ -1264,6 +1264,11 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         if !D::supports(preset.house_rules.loop_policy) {
             return Err(EngineError::UnsupportedLoopPolicy);
         }
+        // Every card the game reads is the one its rules revision names.
+        let lookup = crate::state::RevisedLookup {
+            inner: lookup,
+            revision: preset.house_rules.rules_revision,
+        };
         let state = GameState::from_preset(preset, &lookup)?;
         let trigger_scan_seq = state.journal.last_seq();
         let mut engine = Self {
@@ -2043,6 +2048,12 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         // And this one changes which priorities are passed for a seat.
         if self.house_rules.stack_hold_tracks_objects {
             extra = extra.wrapping_mul(31).wrapping_add(5);
+        }
+        // And the rules revision, when the game names one.
+        if self.house_rules.rules_revision != 0 {
+            extra = extra
+                .wrapping_mul(31)
+                .wrapping_add(0x100 + u64::from(self.house_rules.rules_revision));
         }
         // Opening rules alter future redraws even with an identical board.
         // Old games omit them and retain their recorded continuation hashes.
