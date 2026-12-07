@@ -22,6 +22,17 @@ use bevy::ui::{ComputedNode, UiGlobalTransform};
 /// The air left between the sheet and a creature it slides beside.
 const AIR: f32 = 8.0;
 
+/// The drawer's panels as laid out, and whether each is on its way out.
+type Panels<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static ComputedNode,
+        &'static UiGlobalTransform,
+        &'static DrawerZoom,
+    ),
+>;
+
 /// Slides the drawer sideways so the open sheet leaves every creature the
 /// standing combat question can take uncovered; back to the middle once no
 /// such question stands, once the sheet that asked it has gone.
@@ -35,12 +46,11 @@ const AIR: f32 = 8.0;
 pub fn keep_the_asked_clear(
     duel: Res<Duel>,
     shown: Res<crate::table::ShownRig>,
-    (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
+    windows: Query<&Window>,
+    ui: Option<Res<UiScale>>,
     cards: Query<(&crate::table::CardVisual, &crate::table::CardRest)>,
-    (panels, pills): (
-        Query<(&ComputedNode, &UiGlobalTransform, &DrawerZoom)>,
-        Query<(), With<SheetPill>>,
-    ),
+    panels: Panels,
+    pills: Query<(), With<SheetPill>>,
     mut root: Query<&mut Node, With<DrawerRoot>>,
 ) {
     let Ok(mut node) = root.single_mut() else {
