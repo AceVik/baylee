@@ -118,6 +118,20 @@ async fn gateway_enrolls_and_revokes_a_worker_via_its_public_listener() {
     });
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(!parked.is_finished());
+    assert_eq!(
+        ask(
+            port,
+            "DELETE",
+            &setup,
+            &[
+                ("Authorization", &format!("Bearer {host}")),
+                ("Authorization", &format!("Bearer {other}"))
+            ],
+            ""
+        )
+        .0,
+        401
+    );
     assert_eq!(manage(port, "DELETE", &setup, &other, "").0, 403);
     assert_eq!(manage(port, "DELETE", &setup, &host, "").0, 202);
     let (status, _) = tokio::time::timeout(WAIT_BUDGET, parked)

@@ -3,13 +3,12 @@ use super::super::ipc;
 use axum::{
     Json,
     extract::{Request, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header, uri::Authority},
+    http::{HeaderValue, StatusCode, header},
     middleware::Next,
     response::{IntoResponse as _, Response},
 };
-use baylee_mcp::http::BearerDigest;
+use baylee_mcp::http::{BearerDigest, bearer, loopback_request};
 use serde::Serialize;
-use std::net::IpAddr;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::{Semaphore, watch};
@@ -24,34 +23,6 @@ pub(super) struct Access {
     until: Instant,
     requests: Semaphore,
     authorized: watch::Receiver<bool>,
-}
-
-fn is_local(headers: &HeaderMap) -> bool {
-    let mut hosts = headers.get_all(header::HOST).iter();
-    let authority = hosts.next().and_then(|host| host.to_str().ok());
-    let loopback = authority
-        .and_then(|host| host.parse::<Authority>().ok())
-        .is_some_and(|host| {
-            host.host().eq_ignore_ascii_case("localhost")
-                || host
-                    .host()
-                    .trim_matches(['[', ']'])
-                    .parse::<IpAddr>()
-                    .is_ok_and(|ip| ip.is_loopback())
-        });
-    loopback
-        && hosts.next().is_none()
-        && ![header::ORIGIN, header::COOKIE]
-            .into_iter()
-            .any(|name| headers.contains_key(name))
-        && !headers.contains_key("sec-fetch-site")
-        && !headers.contains_key("sec-fetch-mode")
-}
-
-fn bearer(headers: &HeaderMap) -> Option<&str> {
-    let mut credentials = headers.get_all(header::AUTHORIZATION).iter();
-    let value = credentials.next()?.to_str().ok()?.strip_prefix("Bearer ")?;
-    credentials.next().is_none().then_some(value)
 }
 
 fn unauthorized() -> Response {
@@ -69,13 +40,14 @@ struct SeatGrant<'a> {
     expires_in: u64,
 }
 
-pub(super) async fn enroll(State(access): State<Arc<Access>>, headers: HeaderMap) -> Response {
-    if !is_local(&headers) {
+pub(super) async fn enroll(State(access): State<Arc<Access>>, request: Request) -> Response {
+    let headers = request.headers();
+    if !loopback_request(request.uri(), headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
     if Instant::now() >= access.enroll_until
         || access.credential.get().is_some()
-        || !bearer(&headers).is_some_and(|token| access.enrollment.accepts(token))
+        || !bearer(headers).is_some_and(|token| access.enrollment.accepts(token))
     {
         return unauthorized();
     }
@@ -115,7 +87,7 @@ pub(super) async fn admit(
     request: Request,
     next: Next,
 ) -> Response {
-    if !is_local(request.headers()) {
+    if !loopback_request(request.uri(), request.headers()) {
         return StatusCode::FORBIDDEN.into_response();
     }
     if access.until <= Instant::now()

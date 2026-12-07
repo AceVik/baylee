@@ -10,9 +10,10 @@ description = "Shared MCP tool schemas and dispatch for Baylee transports."
 workspace = true
 
 [features]
-http = ["dep:sha2", "dep:subtle", "rmcp/transport-streamable-http-server"]
+http = ["dep:http", "dep:sha2", "dep:subtle", "rmcp/transport-streamable-http-server"]
 
 [dependencies]
+http = { version = "1", optional = true }
 rmcp = { workspace = true, features = ["server"] }
 schemars.workspace = true
 serde.workspace = true
