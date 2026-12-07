@@ -25,8 +25,8 @@ pub(super) async fn play(link: &mut SeatLink, table: &Table, binding: ExternalSe
         table.withdraw_offer(binding.seat.get(), None);
         match result {
             Ok(phase) => return phase,
-            Err(_) if link.room_closed().await => return OnlinePhase::Failed,
-            Err(_) => tokio::time::sleep(Duration::from_millis(250)).await,
+            Err(()) if link.room_closed().await => return OnlinePhase::Failed,
+            Err(()) => tokio::time::sleep(Duration::from_millis(250)).await,
         }
     }
 }
@@ -57,7 +57,7 @@ async fn attached(
         tokio::select! {
             frame = socket.next() => {
                 let frame = frame.ok_or(())?.map_err(|_| ())?;
-                let Packet::Frame(envelope) = decode(frame)? else { continue };
+                let Some(envelope) = decode(frame)? else { continue };
                 match envelope.msg.as_ref() {
                     Some(Msg::Curtain(_)) if !opened => {
                         opened = true;
@@ -95,22 +95,17 @@ async fn attached(
                 }
             }
             _ = ping.tick() => {
-                socket.send(Message::Ping(Default::default())).await.map_err(|_| ())?;
+                socket.send(Message::Ping("".into())).await.map_err(|_| ())?;
             }
         }
     }
 }
 
-enum Packet {
-    Frame(Envelope),
-    Ignore,
-}
-
-fn decode(frame: Message) -> Result<Packet, ()> {
+fn decode(frame: Message) -> Result<Option<Envelope>, ()> {
     match frame {
-        Message::Binary(bytes) => Envelope::decode(bytes).map(Packet::Frame).map_err(|_| ()),
+        Message::Binary(bytes) => Envelope::decode(bytes).map(Some).map_err(|_| ()),
         Message::Close(_) => Err(()),
-        _ => Ok(Packet::Ignore),
+        _ => Ok(None),
     }
 }
 

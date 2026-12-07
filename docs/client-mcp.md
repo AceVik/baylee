@@ -8,8 +8,7 @@ can use the separate **Client Dev** MCP server with a `dev-control` build.
 ## Set up an agent at an offline table
 
 1. Open a table in **Play offline** and assign a deck to each chair.
-2. Open an opponent chair's menu and choose **Pair an MCP agent**. Choose
-   the private bug report option if the agent may save reports.
+2. Open an opponent chair's menu and choose **Pair an MCP agent**.
 3. Configure the agent host to run the installed Baylee client binary over
    stdio with arguments `--mcp-seat PAIRING_ID`. Copy the companion command
    from the chair or use the ID displayed there. The ID is a reference. Baylee
@@ -49,8 +48,7 @@ rules worker can settle before it processes the generation change.
 
 1. Sign in, open a casual table, and select a legal deck on an empty
    opponent chair or a chair assigned to the house.
-2. Open that chair's **⋯** menu. Choose **Pair an MCP agent**, or the
-   option that also permits private bug reports.
+2. Open that chair's **⋯** menu and choose **Pair an MCP agent**.
 3. Use **Copy companion command** and configure the local agent's MCP
    host as described above. Ask the agent to call `seat_ready`.
 4. Approve the displayed instance in the waiting room. Wait for **Ready**
@@ -65,7 +63,7 @@ guarded decisions. Ranked matchmaking and Central bot accounts have
 their own admission and are outside this flow.
 
 The room's **⋯** menu releases a paired chair while waiting and preserves
-its selected deck. During a match, open **Settings → Language models**
+its selected deck. During a match, open **Settings → Gameplay**
 and select **Disconnect agent and revoke access** for that chair. The
 gateway withdraws the seat capability and the rules server gives the
 chair to the house. The original controller stays disclosed in the
@@ -75,7 +73,7 @@ The desktop connects each chair to the gateway using that chair's own
 bearer. The local companion uses exactly the same MCP tools as offline.
 It receives decision text based on that chair's projection. Chat, player
 names and tags, screenshots, and other chairs' credentials stay outside
-the tool interface. Online reports are private local drafts when enabled.
+the tool interface.
 
 Each submitted decision carries the rules server's seat-specific decision
 ID and a monotonically increasing wire request number. The desktop
@@ -123,7 +121,7 @@ outside the Game Seat tool catalog.
 
 ## Save a private report
 
-With report permission, call `report_bug` with a decision ID previously
+Call `report_bug` with a decision ID previously
 delivered to this agent, a positive report request ID, and `observed` and
 `expected` strings. The optional `rule` and `citation` fields can add a
 Comprehensive Rules reference or a quotation. A report request ID can be
@@ -159,3 +157,8 @@ its synthetic account file. Run the test with
 `cargo test -p baylee-client-mcp --features dev-control --test seat_desktop online_room -- --ignored`.
 The harness saves screenshots as described in the
 [desktop E2E guide](dev/e2e.md).
+The same test accepts `BAYLEE_E2E_ONLINE_NATIVE_FIXTURE` pointing at
+the `BAYLEE_CENTRAL_UI_READY` marker from the owned native Central
+integration fixture. Set `BAYLEE_CENTRAL_MCP_UI_ONLY=1` for that
+fixture to open the tabletop once it has seeded and authenticated
+its synthetic account.

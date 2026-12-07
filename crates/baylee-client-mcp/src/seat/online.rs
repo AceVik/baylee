@@ -57,19 +57,19 @@ impl OnlineSeat {
         host: String,
         room: String,
         seat: u8,
-        reports: Option<PathBuf>,
+        reports: PathBuf,
     ) -> std::io::Result<Self> {
         let (stop, cancelled) = watch::channel(false);
         let (progress, visible) = watch::channel(Progress::default());
         std::thread::Builder::new()
             .name("baylee-mcp-online".into())
             .spawn(move || {
-                let phase = run(gateway, host, room, seat, reports, cancelled, &progress);
+                let phase = run(&gateway, host, &room, seat, reports, cancelled, &progress);
                 progress.send_modify(|current| {
-                    if phase != OnlinePhase::Ended {
-                        if let Some(table) = current.table.take() {
-                            table.close();
-                        }
+                    if phase != OnlinePhase::Ended
+                        && let Some(table) = current.table.take()
+                    {
+                        table.close();
                     }
                     current.phase = phase;
                 });
@@ -130,11 +130,11 @@ impl Drop for OnlineSeat {
 }
 
 fn run(
-    gateway: String,
+    gateway: &str,
     host: String,
-    room: String,
+    room: &str,
     seat: u8,
-    reports: Option<PathBuf>,
+    reports: PathBuf,
     mut cancelled: watch::Receiver<bool>,
     progress: &watch::Sender<Progress>,
 ) -> OnlinePhase {
@@ -143,18 +143,17 @@ fn run(
             .enable_all()
             .build()
             .ok()?;
-        let allow_reports = reports.is_some();
-        let table = Table::open(reports).ok()?;
-        table.pair(seat, allow_reports).ok()?;
+        let table = Table::open(Some(reports)).ok()?;
+        table.pair(seat, true).ok()?;
         Some(runtime.block_on(async {
             if *cancelled.borrow() {
                 return OnlinePhase::Retired;
             }
-            let lobby = Lobby::new(&gateway);
+            let lobby = Lobby::new(gateway);
             let host = Session::from_token(host);
             // Finish the reservation if UI cancellation races this request.
             // Then return the chair using its bearer before exiting.
-            let Ok(chair) = lobby.reserve_mcp(&host, &room, seat).await else {
+            let Ok(chair) = lobby.reserve_mcp(&host, room, seat).await else {
                 return OnlinePhase::Failed;
             };
             drop(host);

@@ -8241,16 +8241,13 @@ RoomNotStartable = not every chair is settled yet
 # Arguments: seat
 RoomMcpSeat = MCP agent · seat { $seat }
 RoomMcpPair = Pair an MCP agent
-RoomMcpPairReports = Pair an MCP agent and allow private bug reports
 RoomMcpRevoke = Revoke MCP access and return this chair to the house
 RoomMcpRevokeLive = Disconnect agent and revoke access
 RoomMcpNotReady = Waiting for the MCP agent
 RoomMcpAwaitApproval = Companion waiting for your approval
 RoomMcpDisconnected = Approved agent disconnected
 RoomMcpOpening = Preparing local pairing
-RoomMcpReportsTitle = Local MCP agents
-RoomMcpPlayScope = May play this seat
-RoomMcpReportScope = May play this seat and save private bug reports
+RoomMcpTitle = Local MCP agents
 RoomMcpCopy = Copy companion command
 # Arguments: id
 RoomMcpSetup = Configure your agent’s MCP server to run baylee-client --mcp-seat { $id }, then ask it to join.

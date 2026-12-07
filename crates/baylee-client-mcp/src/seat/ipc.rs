@@ -87,9 +87,9 @@ struct Challenge {
 pub(super) type Key = Arc<Zeroizing<String>>;
 
 pub(super) fn secret() -> Result<Key, &'static str> {
+    use std::fmt::Write as _;
     let mut random = Zeroizing::new([0; 32]);
     getrandom::fill(random.as_mut()).map_err(|_| "Could not generate a pairing secret.")?;
-    use std::fmt::Write as _;
     let mut encoded = Zeroizing::new(String::with_capacity(64));
     for byte in random.iter() {
         let _ = write!(encoded, "{byte:02x}");
@@ -351,7 +351,7 @@ fn proofs_bind_instance_request_and_response() {
 
 #[cfg(unix)]
 mod platform {
-    use super::*;
+    use super::{Uuid, io};
     use std::os::unix::fs::DirBuilderExt;
     use std::path::PathBuf;
     use tokio::net::{UnixListener, UnixStream};
@@ -400,7 +400,7 @@ mod platform {
 
 #[cfg(windows)]
 mod platform {
-    use super::*;
+    use super::{Duration, HANDSHAKE, Uuid, io};
     use tokio::net::windows::named_pipe::{
         ClientOptions, NamedPipeClient, NamedPipeServer, ServerOptions,
     };

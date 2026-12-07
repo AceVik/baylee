@@ -55,8 +55,7 @@ impl Companion {
     }
 }
 
-fn sign_in(client: &Client, account: &PathBuf) -> Result<()> {
-    let account: Value = serde_json::from_slice(&std::fs::read(account)?)?;
+fn sign_in(client: &Client, username: &str, password: &str) -> Result<()> {
     let saved = |screen: &Screen| {
         screen.controls().iter().find_map(|control| {
             let row = control
@@ -67,24 +66,43 @@ fn sign_in(client: &Client, account: &PathBuf) -> Result<()> {
             Some(control.press.clone())
         })
     };
-    let door = client.wait_until("the local gateway row", |s| saved(s).is_some())?;
-    client.click(press(saved(&door).context("local gateway row")?))?;
+    let door = client.wait_until("Central sign-in or the local gateway row", |s| {
+        s.control("Shared(Focus(Username))").is_some() || saved(s).is_some()
+    })?;
+    if door.control("Shared(Focus(Username))").is_none() {
+        client.click(press(saved(&door).context("local gateway row")?))?;
+    }
     client.wait_until("Central sign-in", |s| {
         s.control("Shared(Focus(Username))").is_some()
     })?;
     client.click(press("Shared(Focus(Username))"))?;
-    client.type_text(account["username"].as_str().context("fixture username")?)?;
+    client.type_text(username)?;
     client.click(press("Shared(Focus(Password))"))?;
-    client.type_text(account["password"].as_str().context("fixture password")?)?;
+    client.type_text(password)?;
     client.click(press("Front(Submit)"))?;
-    client.wait_until("the online Play navigation", |s| {
-        s.shows("Play") && !s.shows("Password")
+    client.wait_for("Central authentication", Duration::from_secs(90), |s| {
+        s.state()["account"]["central_ready"] == true
+            && s.state()["account"]["front_moving"] != true
     })?;
-    if client.screen()?.control("Play(CreateTable)").is_none() {
-        client.click(label("Play"))?;
+    for _ in 0..3 {
+        let screen = client.wait_until("admission or the saved gateway row", |s| {
+            s.state()["account"]["gateway_authenticated"] == true
+                || s.control("GotIt").is_some()
+                || saved(s).is_some()
+        })?;
+        if screen.control("GotIt").is_some() {
+            client.click(press("GotIt"))?;
+        } else if screen.state()["account"]["gateway_authenticated"] == true {
+            break;
+        } else if let Some(row) = saved(&screen) {
+            client.click(press(row))?;
+        }
     }
-    client.wait_until("the online Create table control", |s| {
-        s.control("Play(CreateTable)").is_some()
+    client.wait_until("online gateway admission", |s| {
+        s.state()["account"]["gateway_authenticated"] == true
+    })?;
+    client.wait_until("the online lobby or an existing waiting room", |s| {
+        s.control("Play(CreateTable)").is_some() || s.control("Room(RoomDeckPicker(2))").is_some()
     })?;
     Ok(())
 }
@@ -92,29 +110,27 @@ fn sign_in(client: &Client, account: &PathBuf) -> Result<()> {
 fn seat_deck(client: &Client, seat: u8) -> Result<()> {
     client.click(press(format!("Room(RoomDeckPicker({seat}))")))?;
     let prefix = format!("Room(RoomDeck(0, {seat}, ");
-    client.wait_until("the starter deck picker", |s| {
+    let picker = client.wait_until("the starter deck picker", |s| {
         s.controls()
             .iter()
             .any(|control| control.press.starts_with(&prefix))
     })?;
-    client.click(press_prefix(prefix))
+    let choices: Vec<_> = picker
+        .controls()
+        .iter()
+        .filter(|control| control.press.starts_with(&prefix))
+        .collect();
+    let chosen = choices[usize::from(seat) % choices.len()];
+    client.click(press(&chosen.press))
 }
 
-fn invite(
-    client: &mut Client,
-    seat: u8,
-    previous: &[&Invitation],
-    reports: bool,
-) -> Result<Invitation> {
+fn invite(client: &mut Client, seat: u8, previous: &[&Invitation]) -> Result<Invitation> {
     let menu = format!("Shared(OpenMenu(Seat({seat})))");
     client.wait_until("the chair menu", |s| s.control(&menu).is_some())?;
     client.click(press(&menu))?;
-    let option = if reports {
-        "Pair an MCP agent and allow private bug reports"
-    } else {
-        "Pair an MCP agent"
-    };
-    client.wait_until("the MCP pairing menu", |s| s.shows(option))?;
+    let option = "Pair an MCP agent";
+    let screen = client.wait_until("the MCP pairing menu", |s| s.shows(option))?;
+    ensure!(!screen.shows("private bug reports"));
     if seat == 1 {
         client.screenshot("01-seat-menu")?;
     }
@@ -132,17 +148,13 @@ fn invite(
     Ok(Invitation(find_id(&setup).context("new invitation")?))
 }
 
-async fn approve(
-    client: &mut Client,
-    companion: &Companion,
-    seat: &str,
-    reports: bool,
-) -> Result<()> {
+async fn approve(client: &mut Client, companion: &Companion, seat: &str) -> Result<()> {
     let (ready, click) = tokio::join!(biased; companion.call("seat_ready", json!({})), async {
         tokio::task::block_in_place(|| {
             let screen = client.wait_until("the new instance approval", |s| s.shows("Approve instance "))?;
             let button = screen.texts().find(|line| line.starts_with("Approve instance ")).context("approval button")?;
-            if reports {
+            ensure!(!screen.shows("private bug reports"));
+            if seat == "P2" {
                 client.screenshot("02-approve-instance")?;
             }
             client.click(label(button))
@@ -150,7 +162,7 @@ async fn approve(
     });
     click?;
     let ready = ready?;
-    ensure!(ready["status"] == "ready" && ready["seat"] == seat && ready["reports"] == reports);
+    ensure!(ready["status"] == "ready" && ready["seat"] == seat && ready["reports"] == true);
     for _ in 0..2 {
         ensure!(companion.call("seat_next", json!({"wait_ms":10})).await?["status"] == "waiting");
     }
@@ -160,8 +172,8 @@ async fn approve(
 async fn exercise(client: &mut Client, one: &Invitation, two: &Invitation) -> Result<()> {
     let first = Companion::start(one).await?;
     let second = Companion::start(two).await?;
-    approve(client, &first, "P2", true).await?;
-    approve(client, &second, "P3", false).await?;
+    approve(client, &first, "P2").await?;
+    approve(client, &second, "P3").await?;
     client.wait_until("both MCP chairs ready", |s| {
         s.texts().filter(|line| *line == "Ready").count() >= 2
     })?;
@@ -184,15 +196,13 @@ async fn exercise(client: &mut Client, one: &Invitation, two: &Invitation) -> Re
         ensure!(first.call("seat_submit", answer(&a)).await?["status"] == "accepted");
     }
     ensure!(second.call("seat_submit", answer(&b)).await?["status"] == "accepted");
-    client.wait_until("the host's opening hand", |s| {
-        s.shows("Keep") && s.shows("Mulligan")
-    })?;
-    client.click(label("Keep"))?;
+    client.wait_until("the host's opening hand", |s| s.control("Keep").is_some())?;
+    client.click(press("Keep"))?;
     let mut received_priority = false;
     for _ in 0..5 {
         let screen = client.screen()?;
-        if screen.shows("Pass") {
-            let _ = client.click(label("Pass"));
+        if screen.control("Pass").is_some() {
+            client.click(press("Pass"))?;
         }
         let (a, b) = tokio::try_join!(
             first.call("seat_next", json!({"wait_ms":1500})),
@@ -207,51 +217,69 @@ async fn exercise(client: &mut Client, one: &Invitation, two: &Invitation) -> Re
         received_priority,
         "an online MCP chair did not receive priority"
     );
-    let report = json!({"request_id":1,"decision_id":a["decision_id"],"observed":"Synthetic observation","expected":"Synthetic expectation"});
-    let saved = first.call("report_bug", report.clone()).await?;
-    ensure!(saved["status"] == "saved_locally");
-    ensure!(first.call("report_bug", report).await?["report_id"] == saved["report_id"]);
+    for (companion, offer) in [(&first, &a), (&second, &b)] {
+        let report = json!({"request_id":1,"decision_id":offer["decision_id"],"observed":"Synthetic observation","expected":"Synthetic expectation"});
+        let saved = companion.call("report_bug", report.clone()).await?;
+        ensure!(saved["status"] == "saved_locally");
+        ensure!(companion.call("report_bug", report).await?["report_id"] == saved["report_id"]);
+    }
     client.wait_until("both disclosed seats playing", |s| {
         s.shows("LLM-MCP-P2") && s.shows("LLM-MCP-P3")
     })?;
     client.screenshot("04-table-mcp-seats")?;
+    client.click(press("ToggleGameMenu"))?;
+    client.wait_until("the table settings action", |s| {
+        s.control("Settings").is_some()
+    })?;
+    client.click(press("Settings"))?;
+    client.click(press("Settings(Section(Gameplay))"))?;
+    client.wait_until("MCP revocation at the table", |s| {
+        s.control("Room(Mcp(Revoke(1)))").is_some()
+    })?;
+    client.screenshot("05-table-revocation")?;
+    client.click(press("Room(Mcp(Revoke(1)))"))?;
+    client.wait_until("the retired chair's controls are gone", |s| {
+        s.control("Room(Mcp(Revoke(1)))").is_none() && s.control("Room(Mcp(Revoke(2)))").is_some()
+    })?;
+    let remaining = second.call("seat_next", json!({"wait_ms":10})).await?;
+    ensure!(matches!(
+        remaining["status"].as_str(),
+        Some("waiting" | "decision")
+    ));
     first.close().await?;
     second.close().await?;
     Ok(())
 }
 
 #[test]
-#[ignore = "opens a client window against an owned cargo dev stack up --central fixture"]
+#[ignore = "opens a client window against an owned Central and gateway fixture"]
 fn online_room_pairs_two_agents_and_applies_real_gateway_answers() {
-    let account = PathBuf::from(
-        std::env::var_os("BAYLEE_E2E_ONLINE_ACCOUNT").expect("synthetic stack account file"),
-    );
-    let gateway =
-        std::env::var("BAYLEE_E2E_ONLINE_GATEWAY").expect("loopback gateway of the owned stack");
-    assert!(
-        gateway
-            .strip_prefix("http://127.0.0.1:")
-            .is_some_and(|port| port.parse::<u16>().is_ok())
-    );
+    let fixture = fixture().expect("owned online test fixture");
     e2e::run_with(
         Launch::new()
             .lang("en")
             .setting("reduce_motion", true.into())
-            .env("BAYLEE_GATEWAY", &gateway)
-            .env("BAYLEE_CENTRAL_DEV_ENDPOINT", "http://127.0.0.1:28790"),
+            .env("BAYLEE_GATEWAY", &fixture.gateway)
+            .env("BAYLEE_CENTRAL_DEV_ENDPOINT", &fixture.central),
         |client| {
-            sign_in(client, &account)?;
-            client.click(press("Play(CreateTable)"))?;
-            client.click(press("Play(Players(3))"))?;
-            client.click(press("Play(Open)"))?;
+            sign_in(client, &fixture.username, &fixture.password)?;
+            if client
+                .screen()?
+                .control("Room(RoomDeckPicker(2))")
+                .is_none()
+            {
+                client.click(press("Play(CreateTable)"))?;
+                client.click(press("Play(Players(3))"))?;
+                client.click(press("Play(Open)"))?;
+            }
             client.wait_until("the waiting room", |s| {
                 s.control("Room(RoomDeckPicker(2))").is_some()
             })?;
             for seat in 0..3 {
                 seat_deck(client, seat)?;
             }
-            let first = invite(client, 1, &[], true)?;
-            let second = invite(client, 2, &[&first], false)?;
+            let first = invite(client, 1, &[])?;
+            let second = invite(client, 2, &[&first])?;
             tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
                 .enable_all()
@@ -266,4 +294,59 @@ fn online_room_pairs_two_agents_and_applies_real_gateway_answers() {
                 })
         },
     );
+}
+
+struct Fixture {
+    gateway: String,
+    central: String,
+    username: String,
+    password: zeroize::Zeroizing<String>,
+}
+
+fn fixture() -> Result<Fixture> {
+    let read = |path| -> Result<Value> {
+        Ok(serde_json::from_slice(&std::fs::read(PathBuf::from(
+            path,
+        ))?)?)
+    };
+    let field = |row: &Value, key| -> Result<String> {
+        Ok(row[key].as_str().context("fixture field")?.into())
+    };
+    let (gateway, central, username, password) =
+        if let Some(marker) = std::env::var_os("BAYLEE_E2E_ONLINE_NATIVE_FIXTURE") {
+            let row = read(marker)?;
+            ensure!(row["mode"] == "synthetic-only" && row["username"] == "synthetic");
+            (
+                field(&row, "gateway")?,
+                field(&row, "central")?,
+                field(&row, "username")?,
+                // Public synthetic fixture input from gateway's e2e_central.
+                "synthetic legacy password".into(),
+            )
+        } else {
+            let account = read(
+                std::env::var_os("BAYLEE_E2E_ONLINE_ACCOUNT")
+                    .context("synthetic stack account file")?,
+            )?;
+            (
+                std::env::var("BAYLEE_E2E_ONLINE_GATEWAY")?,
+                "http://127.0.0.1:28790".into(),
+                field(&account, "username")?,
+                field(&account, "password")?,
+            )
+        };
+    for origin in [&gateway, &central] {
+        ensure!(
+            origin
+                .strip_prefix("http://127.0.0.1:")
+                .is_some_and(|port| port.parse::<u16>().is_ok()),
+            "fixture must be on loopback"
+        );
+    }
+    Ok(Fixture {
+        gateway,
+        central,
+        username,
+        password: zeroize::Zeroizing::new(password),
+    })
 }

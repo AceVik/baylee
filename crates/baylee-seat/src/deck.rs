@@ -140,6 +140,9 @@ impl Deck {
     }
 
     /// Resolves the rows to the cards the engine plays, as the gateway will.
+    ///
+    /// # Errors
+    /// The deck contains a card or printing this build cannot resolve.
     pub fn resolve(&mut self) -> anyhow::Result<()> {
         let loaded = baylee_cards::decks::from_lines(
             &self.name,

@@ -591,7 +591,7 @@ fn seat_menu(state: &LobbyState, index: usize, seat: u8) -> Vec<MenuItem<'static
         Phrase::RoomStartingPosition.text(lang),
         Press::Room(RoomPress::RoomSetup(seat)),
     ));
-    if !person && !lobby.offline() && !mcp_owned {
+    if !person && !lobby.offline() && !mcp_owned && !chair.open() {
         items.push(super::menus::danger(
             Phrase::RoomMakeOpen.text(lang),
             Press::Room(RoomPress::SeatKind(index, chair.seat, SeatKind::Human)),
