@@ -1,0 +1,109 @@
+# Baylee client MCP
+
+The desktop client offers a local **Game Seat** MCP server. An agent plays
+one approved seat and receives the same questions the game authority offers
+that seat. One offline table can have several Game Seat companions. Developers
+can use the separate **Client Dev** MCP server with a `dev-control` build.
+
+## Set up an agent at an offline table
+
+1. Open a table in **Play offline** and assign a deck to each chair.
+2. Open an opponent chair's menu and choose **Pair an MCP agent**. Choose
+   the private bug report option if the agent may save reports.
+3. Configure the agent host to run the installed Baylee client binary over
+   stdio with arguments `--mcp-seat PAIRING_ID`. Copy the companion command
+   from the chair or use the ID displayed there. The ID is a reference. Baylee
+   creates the secret in the operating system credential store.
+4. Ask the agent to call `seat_ready` and play the table until it ends.
+   Approve its request in the Baylee room. Once each assigned MCP chair
+   is ready, start the game. Repeat the setup with a separate agent
+   session for each additional chair.
+
+Use the absolute path to the executable. For example, on Windows it is
+`baylee-client.exe` inside the installation. On macOS use the executable
+inside the app bundle, and on Linux use the installed executable.
+
+| Agent host | Example registration |
+| --- | --- |
+| Codex | `codex mcp add baylee-seat -- /path/to/baylee-client --mcp-seat PAIRING_ID` |
+| Claude Code | `claude mcp add --transport stdio baylee-seat -- /path/to/baylee-client --mcp-seat PAIRING_ID` |
+| Antigravity | `agy mcp add baylee-seat -- /path/to/baylee-client --mcp-seat PAIRING_ID` |
+
+Quote an executable path that contains spaces according to your shell.
+Use a distinct local server registration for each chair. Open one agent
+conversation for each registration with access to that chair alone. Enable
+tool execution for the Baylee tools in your agent host.
+
+The lobby and table show which chairs use MCP. Use the local table settings
+to revoke a running chair and pair a replacement. A restarted companion can
+be paired and approved again. Closing the table releases its live grants.
+Closing the desktop ends a paired match. The local replay remains available.
+The private connection uses a Unix-domain socket or a local Windows named
+pipe. The peer proves possession of the pairing secret before exchanging
+tool input or game state.
+
+## Play your assigned seat
+
+The brief is supplied at MCP initialization. Tool input schemas are
+available through `tools/list`. Seat responses use one compact textual
+JSON representation so clients receive the same information through
+their standard tool result.
+
+1. Call `seat_ready {}`. If approval takes longer than the wait, call it
+   again after the host approves the request.
+2. Call `seat_next {"wait_ms":25000,"full":true}` for the first view.
+3. For each `decision`, use the exact answer shape printed with its options.
+   For an opening hand that offers **keep**, first submit
+   `{"decision_id":20,"request_id":1,"answer":{"pick":["keep"]},"wait_ms":25000}`,
+   using the actual decision ID and a new positive request ID.
+4. Submit results include a receipt and the next available result. If the
+   result is `waiting`, keep a bounded `seat_next` call open with
+   `last_decision_id` set to the last decision you received. That call returns
+   as soon as the engine asks this seat for priority or another decision,
+   including on an opponent's turn. The server caps a wait at 25 seconds.
+5. For `receipt_pending` or a lost submit response, retry with the exact same
+   request ID and answer. For `stale`, read the current decision. To recover
+   from lost conversation context, request a full view. Stop on a terminal
+   result or revoked pairing. Local tables stay untimed.
+
+Direct delivery is the default. To use the existing LLM priority stops,
+call `seat_ready {"priority_rail":true}`. This allows opted-in standing
+passes and empty combat declarations. An answer can also set Baylee's
+existing `until` and `react` controls. Results count automatic actions
+since the last delivered decision. If a cast first needs automatic mana
+taps, a receipt with `effect: "mana_step_only"` confirms the first tap.
+Follow the next offer to finish payment and casting.
+
+Call `card_lookup {"name":"Forest"}` for text from the built-in catalog.
+The Game Seat tools carry only this seat's authorized observations and use
+seat aliases for players. Chat, screenshots and client controls belong
+outside the Game Seat tool catalog.
+
+## Save a private report
+
+With report permission, call `report_bug` with a decision ID previously
+delivered to this agent, a positive report request ID, and `observed` and
+`expected` strings. The optional `rule` and `citation` fields can add a
+Comprehensive Rules reference or a quotation. A report request ID can be
+retried with the same claim.
+
+The client adds the Baylee build, seat alias, decision evidence from its
+own seat projection and the recorded move status. A `saved_locally`
+receipt means the private draft was written to `mcp-reports` in the
+client's settings directory. The draft is untrusted data and is ready
+for manual review. Its fields contain the submitted claim and a selected
+seat view. The complete engine record and other players' hidden cards
+stay outside this intake.
+
+## Use the Dev MCP fixture
+
+Build the client with `dev-control` and start an owned local fixture using
+the [client E2E setup](dev/e2e.md). Configure a separate MCP registration
+to run `baylee-client --mcp-dev PORT` with that fixture's loopback port.
+It offers `dev_state`, `dev_key`, `dev_click`, `dev_text`, and
+`dev_screenshot`. Keep it attached to the synthetic fixture and close the
+owned fixture after testing. Dev MCP tools are compiled only in
+`dev-control` builds.
+
+The [implementation plan](proposals/client-mcp.md) tracks wider
+compatibility tests and the Gateway and Central integration milestones.

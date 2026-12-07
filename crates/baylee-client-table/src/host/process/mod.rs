@@ -8,7 +8,18 @@ pub use baylee_local_host::projection;
 mod record;
 
 /// A game in an owned engine process, with the renderer's record store.
-pub struct ProcessHost(baylee_local_host::ProcessHost);
+pub struct ProcessHost(
+    baylee_local_host::ProcessHost,
+    Option<baylee_client_mcp::seat::Table>,
+);
+
+impl Drop for ProcessHost {
+    fn drop(&mut self) {
+        if let Some(table) = self.1.take() {
+            table.close();
+        }
+    }
+}
 
 impl ProcessHost {
     /// Starts the engine shipped beside this renderer.
@@ -31,7 +42,40 @@ impl ProcessHost {
     ) -> Result<Self, String> {
         let name = super::record_name(preset.seed);
         let writer = record::Record::open(&name, None);
-        baylee_local_host::ProcessHost::launch(command, preset, seat, names, name, writer).map(Self)
+        baylee_local_host::ProcessHost::launch(command, preset, seat, names, name, writer)
+            .map(|host| Self(host, None))
+    }
+
+    /// Install the paired offline agents alongside the renderer's seat.
+    ///
+    /// # Errors
+    /// The local worker or its seat assignments cannot be initialized.
+    pub fn with_mcp(
+        preset: &GamePreset,
+        seat: PlayerId,
+        names: &[&str],
+        table: baylee_client_mcp::seat::Table,
+    ) -> Result<Self, String> {
+        let name = super::record_name(preset.seed);
+        let writer = record::Record::open(&name, None);
+        let external = table.external();
+        if preset.seats.iter().enumerate().any(|(at, spec)| {
+            at != usize::from(seat.get())
+                && matches!(spec.controller, baylee_core::preset::SeatController::Open)
+                && !external.iter().any(|x| usize::from(x.seat.get()) == at)
+        }) {
+            return Err("an MCP chair disconnected before the game opened".into());
+        }
+        let worker = baylee_local_host::ProcessHost::launch_with_external(
+            engine_command()?,
+            preset,
+            seat,
+            names,
+            name,
+            writer,
+            &external,
+        )?;
+        Ok(Self(worker, Some(table)))
     }
 
     /// Reconstructs the kept game in its engine process.
@@ -48,7 +92,7 @@ impl ProcessHost {
     ) -> Result<Self, String> {
         let writer = record::Record::open(name, Some(record.len()));
         baylee_local_host::ProcessHost::resume(command, record, name, seat, names, hash, writer)
-            .map(Self)
+            .map(|host| Self(host, None))
     }
 
     /// PID of the owned game process while it is running.
@@ -60,7 +104,51 @@ impl ProcessHost {
 
 impl DuelHost for ProcessHost {
     fn poll(&mut self) -> Vec<HostMessage> {
-        self.0.poll()
+        use baylee_client_mcp::seat::Command;
+        let Some(table) = self.1.as_ref() else {
+            return self.0.poll();
+        };
+        let (human, external) = self.0.poll_with_external();
+        if human
+            .iter()
+            .any(|m| matches!(m, HostMessage::Interrupted | HostMessage::Closed(_)))
+        {
+            if let Some(table) = self.1.take() {
+                table.close();
+            }
+            return human;
+        }
+        table.events(external);
+        let mut queued = table.commands().into_iter();
+        while let Some(command) = queued.next() {
+            let result = match &command {
+                Command::Submit {
+                    seat,
+                    generation,
+                    decision,
+                    request,
+                    action,
+                } => {
+                    self.0
+                        .submit_external(*seat, *generation, *decision, *request, action.clone())
+                }
+                Command::Replace {
+                    seat,
+                    generation,
+                    next_generation,
+                } => self
+                    .0
+                    .replace_external(*seat, *generation, *next_generation),
+            };
+            if result.is_err() {
+                for deferred in queued.rev() {
+                    table.requeue(deferred);
+                }
+                table.requeue(command);
+                break;
+            }
+        }
+        human
     }
     fn submit(&mut self, action: baylee_engine::choice::PlayerAction) {
         self.0.submit(action);
@@ -79,7 +167,13 @@ impl DuelHost for ProcessHost {
         Some(self.0.record())
     }
     fn resume_point(&self) -> Option<ResumePoint> {
-        self.0.resume_point()
+        // The ordinary restart screen can restore only the renderer. The
+        // replay is retained, and any future paired restart needs fresh grants.
+        if self.1.is_some() {
+            None
+        } else {
+            self.0.resume_point()
+        }
     }
     fn busy(&self) -> bool {
         self.0.busy()

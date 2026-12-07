@@ -12403,6 +12403,9 @@ pass yet.
 
 ## Driving the client without its window
 
+The [client MCP guide](client-mcp.md) covers the offline Game Seat companion
+and the separate development-only MCP adapter for this harness.
+
 For native Central login tests, a `dev-control` build accepts
 `BAYLEE_CENTRAL_DEV_ENDPOINT=http://127.0.0.1:<port>`. The origin must be an
 explicit numeric loopback address; invalid overrides fail closed. This does not

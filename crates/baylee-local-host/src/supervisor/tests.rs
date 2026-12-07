@@ -1,4 +1,5 @@
 use super::*;
+use baylee_cards_pool as _;
 use baylee_core::{ids::PlayerId, preset::LoopPolicy};
 use baylee_local_link::wire::{Contract, Initial};
 use std::path::PathBuf;
@@ -104,6 +105,7 @@ fn opening() -> Bootstrap {
     .unwrap();
     preset.house_rules.loop_policy = LoopPolicy::Off;
     Bootstrap {
+        external: Vec::new(),
         initial: Initial::New {
             preset: serde_json::to_vec(&preset).unwrap(),
             name: "fixture".into(),
@@ -128,6 +130,7 @@ fn reply(mode: &str) -> Vec<u8> {
     for value in [
         Output::Hello(hello),
         Output::Progress(Reply {
+            external: Vec::new(),
             messages: Vec::new(),
             record: Vec::new(),
             resume: None,

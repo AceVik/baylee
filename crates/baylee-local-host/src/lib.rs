@@ -3,6 +3,7 @@
 //! The child is the headless engine shipped beside the renderer.
 use baylee_core::ids::CardIndex;
 use baylee_core::{ids::PlayerId, preset::GamePreset};
+use baylee_local_link::external::{ExternalEvent, ExternalSeat};
 use baylee_local_link::{HostMessage, ResumePoint};
 use std::{
     process::Command,
@@ -81,6 +82,22 @@ impl ProcessHost {
         name: String,
         writer: Option<RecordSink>,
     ) -> Result<Self, String> {
+        Self::launch_with_external(command, preset, seat, names, name, writer, &[])
+    }
+
+    /// Start an owned worker with individual bindings for other offline seats.
+    ///
+    /// # Errors
+    /// The assignments, setup or supervisor cannot be initialized.
+    pub fn launch_with_external(
+        command: Command,
+        preset: &GamePreset,
+        seat: PlayerId,
+        names: &[&str],
+        name: String,
+        writer: Option<RecordSink>,
+        external: &[ExternalSeat],
+    ) -> Result<Self, String> {
         let initial = Initial::New {
             preset: serde_json::to_vec(preset)
                 .map_err(|_| "the local setup could not be encoded")?,
@@ -93,6 +110,7 @@ impl ProcessHost {
             names.iter().map(|n| (*n).into()).collect(),
             initial,
             writer,
+            external,
         )
     }
 
@@ -110,6 +128,24 @@ impl ProcessHost {
         hash: &str,
         writer: Option<RecordSink>,
     ) -> Result<Self, String> {
+        Self::resume_with_external(command, record, name, seat, names, hash, writer, &[])
+    }
+
+    /// Resume with the freshly paired external bindings for this incarnation.
+    ///
+    /// # Errors
+    /// The record, assignments or supervisor could not be initialized.
+    #[allow(clippy::too_many_arguments)]
+    pub fn resume_with_external(
+        command: Command,
+        record: Vec<u8>,
+        name: &str,
+        seat: PlayerId,
+        names: &[String],
+        hash: &str,
+        writer: Option<RecordSink>,
+        external: &[ExternalSeat],
+    ) -> Result<Self, String> {
         if record.len() > baylee_client_core::bugreport::MAX_INFLATED_BYTES {
             return Err("the local record is too large".into());
         }
@@ -125,6 +161,7 @@ impl ProcessHost {
                 hash: hash.into(),
             },
             writer,
+            external,
         )
     }
 
@@ -135,6 +172,7 @@ impl ProcessHost {
         names: Vec<String>,
         initial: Initial,
         writer: Option<RecordSink>,
+        external: &[ExternalSeat],
     ) -> Result<Self, String> {
         if command.get_args().next().is_some() {
             return Err("the local engine command must have no arguments".into());
@@ -142,7 +180,9 @@ impl ProcessHost {
         if usize::from(seat.get()) >= preset.seats.len() || names.len() != preset.seats.len() {
             return Err("the local seat configuration is invalid".into());
         }
+        baylee_local_link::external::validate(preset, seat, external)?;
         let initial = Bootstrap {
+            external: external.to_vec(),
             initial,
             seat,
             names,
@@ -207,11 +247,16 @@ impl Drop for ProcessHost {
 impl ProcessHost {
     /// Receives the next worker response without blocking.
     pub fn poll(&mut self) -> Vec<HostMessage> {
+        self.poll_with_external().0
+    }
+
+    /// Receive private external seat traffic separately from renderer traffic.
+    pub fn poll_with_external(&mut self) -> (Vec<HostMessage>, Vec<ExternalEvent>) {
         if std::mem::take(&mut self.refusal) {
-            return vec![HostMessage::Interrupted];
+            return (vec![HostMessage::Interrupted], Vec::new());
         }
         if self.failed {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         }
         match self
             .replies
@@ -228,7 +273,7 @@ impl ProcessHost {
                 {
                     self.failed = true;
                     self.stop.take();
-                    return vec![HostMessage::Interrupted];
+                    return (vec![HostMessage::Interrupted], Vec::new());
                 }
                 self.record.extend(reply.record);
                 if reply.done {
@@ -243,14 +288,65 @@ impl ProcessHost {
                     self.failed = true;
                     self.resume = None;
                 }
-                reply.messages
+                (reply.messages, reply.external)
             }
-            Err(mpsc::error::TryRecvError::Empty) => Vec::new(),
+            Err(mpsc::error::TryRecvError::Empty) => (Vec::new(), Vec::new()),
             Err(mpsc::error::TryRecvError::Disconnected) => {
                 self.failed = true;
-                vec![HostMessage::Interrupted]
+                (vec![HostMessage::Interrupted], Vec::new())
             }
         }
+    }
+
+    /// Queue a move without blocking. Only an authoritative receipt confirms it.
+    ///
+    /// # Errors
+    /// The worker stopped or its bounded input queue is full.
+    pub fn submit_external(
+        &mut self,
+        seat: PlayerId,
+        generation: u64,
+        decision: u64,
+        request: u64,
+        action: baylee_engine::choice::PlayerAction,
+    ) -> Result<(), String> {
+        self.try_external(Input::ExternalAction {
+            binding: ExternalSeat { seat, generation },
+            decision,
+            request,
+            action,
+        })
+    }
+
+    /// Queue replacement of a controller. The fresh generation receives the open state.
+    ///
+    /// # Errors
+    /// The worker stopped, the generation did not increase or the input queue is full.
+    pub fn replace_external(
+        &mut self,
+        seat: PlayerId,
+        generation: u64,
+        next_generation: u64,
+    ) -> Result<(), String> {
+        if next_generation <= generation {
+            return Err("the external generation must increase".into());
+        }
+        self.try_external(Input::ReplaceExternal {
+            binding: ExternalSeat { seat, generation },
+            next_generation,
+        })
+    }
+
+    fn try_external(&mut self, input: Input) -> Result<(), String> {
+        if self.failed {
+            return Err("the local worker stopped".into());
+        }
+        self.inputs.try_send(input).map_err(|why| match why {
+            mpsc::error::TrySendError::Full(_) => "the local worker input queue is full",
+            mpsc::error::TrySendError::Closed(_) => "the local worker stopped",
+        })?;
+        self.outstanding += 1;
+        Ok(())
     }
     /// Queues a player action.
     pub fn submit(&mut self, action: baylee_engine::choice::PlayerAction) {

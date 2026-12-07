@@ -241,7 +241,7 @@ pub(super) fn deck(
     let chair = draft.chair;
     let seat = game.seats.iter().find(|seat| seat.seat == chair);
     let account: Vec<(usize, &str)> = seat
-        .filter(|seat| can_pick_deck(game, seat))
+        .filter(|seat| can_pick_deck(game, seat, state.offline.is_some()))
         .map_or_default(|_| {
             state
                 .lobby

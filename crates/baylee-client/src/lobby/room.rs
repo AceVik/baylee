@@ -11,15 +11,18 @@ use baylee_client_core::lobby::room::Adjustment;
 use baylee_client_core::social::ChatPhrase;
 mod cards;
 mod chair;
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+pub(super) mod mcp;
 mod rules;
 
 /// Mirror the gateway: a host chooses for automated and open chairs,
 /// while a person keeps control of their own deck.
-fn can_pick_deck(game: &GameSummary, seat: &client_core::lobby::GameSeat) -> bool {
+fn can_pick_deck(game: &GameSummary, seat: &client_core::lobby::GameSeat, offline: bool) -> bool {
     game.state == "waiting"
         && (seat.you
             || (game.yours
-                && (seat.kind == SeatKind::Ai
+                && (offline
+                    || seat.kind == SeatKind::Ai
                     || !seat.taken
                     || seat.delegated_by.is_some()
                     || seat
@@ -37,7 +40,9 @@ pub(super) fn deck_request(
 ) -> Option<LobbyRequest> {
     let game = state.lobby.games().get(index)?;
     let seat = game.seats.iter().find(|seat| seat.seat == chair)?;
-    if !can_pick_deck(game, seat) || !state.lobby.decks().get(deck)?.blocked.is_empty() {
+    if !can_pick_deck(game, seat, state.offline.is_some())
+        || !state.lobby.decks().get(deck)?.blocked.is_empty()
+    {
         return None;
     }
     let (game, yours) = (game.id.clone(), seat.you);
@@ -540,6 +545,10 @@ fn seat_menu(state: &LobbyState, index: usize, seat: u8) -> Vec<MenuItem<'static
         return Vec::new();
     };
     let mut items = Vec::new();
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    if state.offline.is_some() && game.yours && seat != 0 && game.state == "waiting" {
+        mcp::menu(&mut items, lang, seat, chair.kind, index);
+    }
     // A hosted model on its way is not a person to hand the room to.
     let hosted = chair
         .hosted
@@ -547,7 +556,7 @@ fn seat_menu(state: &LobbyState, index: usize, seat: u8) -> Vec<MenuItem<'static
         .is_some_and(client_core::lobby::hosted::HostedChair::standing);
     let person =
         chair.kind == SeatKind::Human && chair.taken && chair.delegated_by.is_none() && !hosted;
-    if person && !chair.you {
+    if person && !chair.you && state.offline.is_none() {
         items.push(super::menus::item(
             Phrase::RoomMakeHost.text(lang),
             Press::Room(RoomPress::HandOver(index, chair.seat)),
@@ -719,6 +728,24 @@ fn seat_card(
             super::ai_name(lang, seat.ai.as_deref().unwrap_or("steady")).to_string(),
             Some((Phrase::RoomHouseAi.text(lang).to_string(), tokens::MUTED)),
         )
+    } else if state.offline.is_some() && !seat.you && seat.kind == SeatKind::Human {
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        let status = state
+            .offline
+            .as_ref()
+            .and_then(|offline| {
+                if offline.mcp_opening() == Some(at) {
+                    return Some(Phrase::RoomMcpOpening);
+                }
+                offline.mcp()?.pairing(at).as_ref().map(mcp::status)
+            })
+            .unwrap_or(Phrase::RoomMcpNotReady);
+        #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+        let status = Phrase::RoomMcpNotReady;
+        (
+            seat.player.clone().unwrap_or_default(),
+            Some((status.text(lang).into(), tokens::MUTED)),
+        )
     } else if let Some(hosted) = seat.hosted.as_ref().filter(|h| h.standing()) {
         (
             hosted.label.clone(),
@@ -869,7 +896,7 @@ fn seat_card(
             Pickable::IGNORE,
         ))
         .id();
-    let mine = can_pick_deck(game, seat);
+    let mine = can_pick_deck(game, seat, state.offline.is_some());
     if mine {
         let label = if seat.deck.is_empty() {
             Phrase::RoomPickDeck.text(lang).to_string()
@@ -1015,6 +1042,15 @@ fn seat_card(
         commands.entity(line).add_child(more);
     }
     // Rich reusable DeckPicker unfolded under the seat card.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    if let Some(pair) = state
+        .offline
+        .as_ref()
+        .and_then(|o| o.mcp())
+        .and_then(|t| t.pairing(at))
+    {
+        mcp::controls(commands, card, kit, lang, at, &pair, &mut walk);
+    }
     if mine && state.room_deck_seat == Some(seat.seat) {
         let picker_box = commands
             .spawn((
@@ -1433,6 +1469,8 @@ fn field(
 /// chair starts with.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum RoomPress {
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    Mcp(mcp::Press),
     /// A control of the chair sheet (a language model's adapter, model,
     /// effort and deck, its key box, Seat): the room's index.
     Chair(usize, crate::tableseats::ChairPress),
@@ -1527,6 +1565,8 @@ impl RoomPress {
             ..
         } = cx;
         match self {
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            RoomPress::Mcp(press) => mcp::handle(press, state, mailbox),
             RoomPress::RoomCardAdd(seat, slot, printing) => {
                 let count = state
                     .lobby

@@ -8287,6 +8287,28 @@ RoomWaitingFor = waiting for { $players } to be ready
 # Why Start waits, said by the gateway's listing.
 RoomNotStartable = not every chair is settled yet
 
+# The seat number matches the numbered chairs in the offline room.
+# Arguments: seat
+RoomMcpSeat = MCP agent · seat { $seat }
+RoomMcpPair = Pair an MCP agent
+RoomMcpPairReports = Pair an MCP agent and allow private bug reports
+RoomMcpRevoke = Revoke MCP access and return this chair to the house
+RoomMcpRevokeLive = Disconnect agent and revoke access
+RoomMcpNotReady = Waiting for the MCP agent
+RoomMcpAwaitApproval = Companion waiting for your approval
+RoomMcpDisconnected = Approved agent disconnected
+RoomMcpOpening = Preparing local pairing
+RoomMcpReportsTitle = Local MCP agents
+RoomMcpPlayScope = May play this seat
+RoomMcpReportScope = May play this seat and save private bug reports
+RoomMcpCopy = Copy companion command
+# Arguments: id
+RoomMcpSetup = Configure your agent’s MCP server to run baylee-client --mcp-seat { $id }, then ask it to join.
+# Arguments: request
+RoomMcpApprove = Approve instance { $request }
+RoomMcpPairFailed = Could not prepare this seat. Check that the local credential store is available and try pairing again.
+RoomMcpRequestExpired = The pairing request expired. Ask the agent to join again.
+
 # A seat's menu: hand the room on.
 RoomMakeHost = Make host
 

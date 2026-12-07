@@ -1,4 +1,4 @@
-//! Local rules execution for a single player and the house seats.
+//! Local rules execution for the renderer, paired local players and the house.
 use baylee_core::{ids::PlayerId, preset::GamePreset};
 use baylee_engine::{
     choice::PlayerAction,
@@ -10,6 +10,8 @@ use baylee_local_link::{
     envelopes::{SeatViews, host_message, push_host_message},
 };
 use baylee_protocol::v1::Envelope;
+use std::collections::BTreeMap;
+mod external;
 
 /// How long one house search at a table of this program may take before it
 /// is given up and the level's own answer stands: as long as an engine
@@ -37,6 +39,7 @@ pub struct LocalGame<D: LoopDetection = DetectLoops> {
     pending_out: Vec<HostMessage>,
     /// What this seat's frames left it.
     views: SeatViews,
+    external: BTreeMap<PlayerId, external::Chair>,
     /// The game's record so far: the same JSON Lines a hosted game's engine
     /// writes (#315), taken from the session after every step.
     record: Vec<u8>,
@@ -115,6 +118,7 @@ impl<D: LoopDetection> LocalGame<D> {
             statics: Some(statics),
             pending_out: Vec::new(),
             views: SeatViews::default(),
+            external: BTreeMap::new(),
             record: Vec::new(),
             deck: baylee_local_link::own_deck(&preset, seat),
             record_name,
@@ -160,6 +164,7 @@ impl<D: LoopDetection> LocalGame<D> {
             statics: Some(statics),
             pending_out: Vec::new(),
             views: SeatViews::default(),
+            external: BTreeMap::new(),
             record,
             deck: baylee_local_link::own_deck(&preset, seat),
             record_name: record_name.to_string(),
@@ -206,6 +211,9 @@ impl<D: LoopDetection> LocalGame<D> {
     fn absorb(&mut self, routed: Vec<(PlayerId, Envelope)>) {
         for (player, envelope) in routed {
             if player != self.seat {
+                if let Some(chair) = self.external.get_mut(&player) {
+                    chair.absorb(envelope);
+                }
                 continue;
             }
             push_host_message(&mut self.pending_out, envelope, &mut self.views);

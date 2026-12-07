@@ -3,6 +3,7 @@ mod messages;
 pub use messages::{HostMessage, ResumePoint};
 
 pub mod envelopes;
+pub mod external;
 pub mod wire;
 
 /// The seat's decklist in `preset`.

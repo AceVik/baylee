@@ -1,5 +1,6 @@
 //! Real desktop engine subprocesses: no graphics, services or user settings.
 #![cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+mod external;
 use baylee_cards_pool as _;
 use baylee_core::{
     card_metadata::{DeckChoices, RulesMetadata},

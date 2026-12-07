@@ -30,6 +30,9 @@ fn main() {
             }
             return;
         }
+        if mcp_if_requested() {
+            return;
+        }
         // A moving profile picture is decoded by this executable started
         // again as a child (`portraits::helper`); it opens nothing else.
         if baylee_client::portraits::helper_if_asked() {
@@ -43,4 +46,36 @@ fn main() {
     }
     baylee_client::console::open_if_asked();
     baylee_client::standalone::run();
+}
+
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+fn mcp_if_requested() -> bool {
+    let mut args = std::env::args_os().skip(1);
+    let flag = args.next();
+    let result = match flag.as_deref().and_then(std::ffi::OsStr::to_str) {
+        Some("--mcp-seat") => mcp_argument(args).and_then(|id| baylee_client_mcp::seat::serve(&id)),
+        #[cfg(feature = "dev-control")]
+        Some("--mcp-dev") => mcp_argument(args)
+            .and_then(|port| {
+                port.parse()
+                    .map_err(|_| "Specify a loopback fixture port.".into())
+            })
+            .and_then(baylee_client_mcp::dev::serve),
+        _ => return false,
+    };
+    if let Err(message) = result {
+        eprintln!("{message}");
+        std::process::exit(1);
+    }
+    true
+}
+
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+fn mcp_argument(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<String, String> {
+    match (args.next(), args.next()) {
+        (Some(arg), None) => arg
+            .into_string()
+            .map_err(|_| "Invalid MCP argument.".into()),
+        _ => Err("Specify exactly one MCP argument.".into()),
+    }
 }
