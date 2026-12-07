@@ -2303,3 +2303,22 @@ fn the_keep_question_says_what_keeping_costs_and_what_the_next_mulligan_does() {
     .headline(Lang::En, Turn::Mine, None, false);
     assert_eq!(joined, "Keep this hand? (2 taken)");
 }
+
+/// QA 06.12.2026, #5: an X the engine leaves open is not "0–4294967295".
+#[test]
+fn an_open_x_reads_as_open() {
+    let i = interaction(Pending::ChooseNumber {
+        player: me(),
+        min: 0,
+        max: u32::MAX,
+        reason: baylee_engine::choice::NumberPrompt::X,
+    });
+    assert_eq!(
+        i.prompt().headline(Lang::En, Turn::Mine, None, false),
+        "Choose a number (0 or more)"
+    );
+    assert_eq!(
+        i.prompt().headline(Lang::De, Turn::Mine, None, false),
+        "Wähle eine Zahl (0 oder mehr)"
+    );
+}

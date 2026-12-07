@@ -253,6 +253,30 @@ pub fn add_converters(
     }
 }
 
+/// What one mana of a priced source adds to its [`Source::preserve`]
+/// ([`keep_the_larger_price`]). Below the colour tier's spread, so it only
+/// orders priced sources the colours left tied.
+pub const PRICED_MANA_PRESERVE: u32 = 100;
+
+/// Among the priced sources, the one that makes more is kept: a price paid
+/// is paid for all of a source's mana, so Black Lotus sacrificed for one
+/// `{U}` throws two mana away where a Treasure pays the same pip for its
+/// own one (QA 06.12.2026, #20: the suggestion spent the Lotus beside two
+/// Treasures, and the matcher then piled the lands' pips onto its spare
+/// mana). The same order takes City of Brass's one damage before Ancient
+/// Tomb's two. Clean sources are untouched, and it never changes what a
+/// plan can pay: a cost that needs the Lotus still gets it.
+///
+/// The client's ranking, applied after [`prioritize`]; the house ranks
+/// without it.
+pub fn keep_the_larger_price(sources: &mut [Source]) {
+    for source in sources.iter_mut().filter(|s| s.priced) {
+        source.preserve = source
+            .preserve
+            .saturating_add(PRICED_MANA_PRESERVE.saturating_mul(u32::from(source.amount)));
+    }
+}
+
 /// Rank taps by the board and colours still needed by `wanted`: the cards in
 /// hand, and the abilities waiting for mana where the caller passes them.
 /// Creatures retain their combat and tap-ability value; a permanent with an
@@ -3324,5 +3348,53 @@ mod tests {
         );
         // Cradle alone does not trade its 3-mana tap down into its 1-mana dear mode.
         assert!(plan(&cost("{U}"), &pool, &[cradle]).is_none());
+    }
+
+    /// QA 06.12.2026, #20: Phyrexian Metamorph's `{3}{U}` over Black Lotus,
+    /// two Treasures, Birds of Paradise, Savannah and Swamp. The suggestion
+    /// sacrificed the Lotus for three blue and tapped the Swamp; the lands,
+    /// the Birds and one Treasure pay the same cost and keep the Lotus.
+    #[test]
+    fn a_one_mana_price_is_paid_before_black_lotus_is_sacrificed() {
+        let sacrificed = |id: u32, amount: u8| Source {
+            priced: true,
+            amount,
+            ..any_land(id)
+        };
+        let mut sources = vec![
+            sacrificed(1, 3), // Black Lotus: three mana of any one colour
+            sacrificed(2, 1), // Treasure
+            sacrificed(3, 1), // Treasure
+            Source {
+                preserve: 20_000, // a creature, as `prioritize` ranks one
+                ..any_land(4)     // Birds of Paradise
+            },
+            Source {
+                colors: vec![ManaColor::White, ManaColor::Green],
+                ..land(5, ManaColor::White) // Savannah
+            },
+            land(6, ManaColor::Black), // Swamp
+        ];
+        keep_the_larger_price(&mut sources);
+        let found = plan(&cost("{3}{U}"), &empty(), &sources).expect("the board pays it");
+        assert!(
+            !tapped(&found).contains(&1),
+            "the Lotus stays: {:?}",
+            tapped(&found)
+        );
+        assert_eq!(
+            found
+                .steps
+                .iter()
+                .filter(|s| [2, 3].contains(&s.source.slot()))
+                .count(),
+            1,
+            "one Treasure pays where a Treasure is needed: {:?}",
+            tapped(&found)
+        );
+        assert!(
+            plan(&cost("{5}{U}{U}"), &empty(), &sources).is_some_and(|p| tapped(&p).contains(&1)),
+            "and a cost only the Lotus reaches still gets it"
+        );
     }
 }

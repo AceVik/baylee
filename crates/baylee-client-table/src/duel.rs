@@ -734,6 +734,14 @@ impl Duel {
             .is_some_and(|(cost, window)| self.pay_staged.covers_in(&cost, &window))
     }
 
+    /// How many staged taps the window does not need (`Staging::spare_in`),
+    /// for the confirm to say so; zero outside this seat's own window.
+    #[must_use]
+    pub fn staged_spare(&self) -> usize {
+        self.payment_inputs()
+            .map_or(0, |(cost, window)| self.pay_staged.spare_in(&cost, &window))
+    }
+
     /// Stages a tap in the open window, or takes it back when its permanent
     /// is staged already. Nothing is sent. Returns whether anything changed.
     pub fn stage(&mut self, step: baylee_client_core::manaplan::Step) -> bool {
@@ -871,18 +879,23 @@ impl Duel {
     ///
     /// Go when the pool and the staged taps cover what is owed
     /// ([`Self::send_payment`]); otherwise "Pay now", which stages the plan
-    /// for the rest and sends nothing ([`Self::stage_owed_plan`]), so the
-    /// next press is Go. With nothing that plans, it says so and sends
-    /// nothing: passing the window short refuses the payment (#01), and
-    /// declining is the other button's.
+    /// for the rest ([`Self::stage_owed_plan`]) and, once that covers the
+    /// cost, sends it in the same press. The plan was lit on the table
+    /// before the press, so the lands it taps are the ones the player saw;
+    /// a "Pay now (tap 2)" that only staged them and fell back to "Pay"
+    /// read as a press that did nothing (QA 06.12.2026, #6). With nothing
+    /// that plans, it says so and sends nothing: passing the window short
+    /// refuses the payment (#01), and declining is the other button's.
     pub fn confirm_payment(&mut self) {
         if !self.paying() || self.mana_run.is_some() {
             return;
         }
+        if !self.staged_covers() && !self.stage_owed_plan() {
+            self.last_error = Some(Refusal::Said(Phrase::PaymentShort));
+            return;
+        }
         if self.staged_covers() {
             self.send_payment();
-        } else if !self.stage_owed_plan() {
-            self.last_error = Some(Refusal::Said(Phrase::PaymentShort));
         }
     }
 
@@ -1432,6 +1445,11 @@ impl Duel {
     /// the press means, so it asks for the stack to resolve.
     ///
     /// `None` before the first view arrives: there is no game to hold yet.
+    /// `None` as well for "let the stack resolve" over an empty stack: the
+    /// engine drops `UntilStackEmpty { depth: 0 }` before it begins and
+    /// answers the unchanged setting with nothing at all, so the `F6` key
+    /// sent a promise to do nothing (#18) where the shelf's button, which
+    /// asks [`Duel::can_hold_for_stack`], shows none.
     #[must_use]
     pub fn hold_action(&self, until_turn_ends: bool) -> Option<PlayerAction> {
         let view = self.view.as_ref()?;
@@ -1441,6 +1459,8 @@ impl Duel {
             baylee_engine::choice::PriorityHold::UntilEndOfTurn { turn: view.turn }
         } else if let Some(object) = self.stack_mark_ahead() {
             baylee_engine::choice::PriorityHold::UntilTopOfStack { object }
+        } else if view.stack.is_empty() {
+            return None;
         } else {
             baylee_engine::choice::PriorityHold::UntilStackEmpty {
                 depth: u16::try_from(view.stack.len()).unwrap_or(u16::MAX),
@@ -1453,8 +1473,8 @@ impl Duel {
     ///
     /// Two facts, and each of them changes what the *same* press does rather
     /// than merely greying it out. On an empty stack [`hold_action(false)`]
-    /// sends `UntilStackEmpty { depth: 0 }`, a hold that is over before it
-    /// begins — a button promising to do nothing. And while a hold is already
+    /// sends nothing, since `UntilStackEmpty { depth: 0 }` is a hold that is
+    /// over before it begins — a button promising to do nothing. And while a hold is already
     /// running it sends `Always`, which **cancels** that hold: the button
     /// under the F6 cap would do the opposite of what its label says. §4.4 of
     /// the ledge design draws that second state as its own sentence, which is

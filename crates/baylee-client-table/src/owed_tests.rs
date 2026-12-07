@@ -205,18 +205,23 @@ fn the_plan_survives_either_edge_arriving_last() {
     assert!(duel.owed_plan.is_some(), "pending then view");
 }
 
-/// "Pay now" in a payment window stages what is still owed and sends
-/// nothing; the next press is Go, and Go is one `PayWindow` carrying the
-/// staged taps — the engine hears the whole payment at once.
+/// "Pay now (tap 1)" in a payment window pays on the press that says so
+/// (QA 06.12.2026, #6): it stages what is still owed and sends the staged
+/// taps as one `PayWindow` — the engine hears the whole payment at once.
+/// It used to stage only, the label fell back to "Pay", and the player had
+/// to press a second time for what the first press promised.
 #[test]
-fn paying_stages_first_and_then_sends_one_pay_window() {
+fn pay_now_stages_the_plan_and_sends_one_pay_window_in_one_press() {
     let mut duel = seat_with_two_forests(Some(ManaCost::parse("{1}")));
     assert!(duel.paying(), "a window owing {{1}} is a payment window");
-    duel.confirm_payment();
-    assert!(duel.take_outbox().is_empty(), "Pay now sends nothing");
-    assert_eq!(duel.pay_staged.steps().len(), 1, "one Forest is staged");
-    assert!(duel.staged_covers(), "and it covers {{1}}");
-    let forest = duel.pay_staged.steps()[0].source;
+    let planned = duel
+        .owed_plan
+        .as_ref()
+        .expect("a Forest pays {1}")
+        .steps
+        .clone();
+    assert_eq!(planned.len(), 1, "the lit plan taps one Forest");
+    let forest = planned[0].source;
 
     duel.confirm_payment();
     assert_eq!(
@@ -224,12 +229,43 @@ fn paying_stages_first_and_then_sends_one_pay_window() {
         [PlayerAction::PayWindow {
             steps: vec![baylee_engine::choice::PaymentStep::ActivateManaAbility { source: forest }],
         }],
-        "Go sends the staged tap and the settlement as one action"
+        "one press stages the lit Forest and sends it with the settlement"
+    );
+    assert!(
+        duel.pay_staged.holds(forest),
+        "the staging stands until the engine's answer, for a refusal to keep"
     );
     assert!(
         duel.mana_run.is_none(),
         "and no run taps anything one by one"
     );
+}
+
+/// The Ward case of #6: two lands the player clicked in the window count
+/// toward what is owed, so the confirm is Go and one press pays with
+/// exactly those two — "Pay now" never tops a covering staging up with
+/// the plan's lands.
+#[test]
+fn lands_staged_by_hand_cover_the_window_and_one_press_pays_with_them() {
+    let mut duel = seat_with_two_forests(Some(ManaCost::parse("{2}")));
+    let (first, second) = two_forests(&duel);
+    assert!(
+        crate::input::activate_card(&mut duel, first) == baylee_client_core::touch::Answer::Took,
+        "a click on a Forest in the window is taken"
+    );
+    assert!(
+        crate::input::activate_card(&mut duel, second) == baylee_client_core::touch::Answer::Took,
+        "and so is the second"
+    );
+    assert!(duel.take_outbox().is_empty(), "staging sends nothing");
+    assert_eq!(duel.pay_staged.steps().len(), 2, "both clicks staged");
+    assert!(duel.staged_covers(), "and the two cover {{2}}");
+    duel.confirm_payment();
+    let sent = duel.take_outbox();
+    let [PlayerAction::PayWindow { steps }] = sent.as_slice() else {
+        panic!("one PayWindow, got {sent:?}");
+    };
+    assert_eq!(steps.len(), 2, "with the two staged taps and nothing more");
 }
 
 /// Mana the player floated counts: with the pool already paying, nothing is

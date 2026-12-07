@@ -701,3 +701,42 @@ fn a_plan_that_uses_a_permanent_twice_is_staged_twice() {
     assert_eq!(staging.steps().len(), 3, "{staging:?}");
     assert!(staging.covers_in(&cost("{2}{B}"), &window));
 }
+
+/// QA 06.12.2026, #8: Island, Reliquary Tower and Sol Ring staged for a
+/// Smothering Tithe `{2}` — three taps where two pay. The staging stays the
+/// player's, but the confirm can say one is spare: the last staged goes
+/// first, and a tap that the rest cannot do without is never counted.
+#[test]
+fn spare_counts_the_staged_taps_the_cost_does_not_need() {
+    let island = land(1, ManaColor::Blue);
+    let tower = land(2, ManaColor::Colorless);
+    let ring = Source {
+        amount: 2,
+        ..Source::fixed(id(3), Tap::Intrinsic, ManaColor::Colorless)
+    };
+    let window = WindowMana {
+        sources: vec![island, tower, ring],
+        ..WindowMana::default()
+    };
+    let all = staged(&[step(1), step(2), step(3)]);
+    assert!(all.covers_in(&cost("{2}"), &window));
+    assert_eq!(
+        all.spare_in(&cost("{2}"), &window),
+        1,
+        "two of three pay {{2}}"
+    );
+    let exact = staged(&[step(1), step(2)]);
+    assert_eq!(exact.spare_in(&cost("{2}"), &window), 0, "nothing spare");
+    let short = staged(&[step(1)]);
+    assert_eq!(
+        short.spare_in(&cost("{2}"), &window),
+        0,
+        "short is not spare"
+    );
+    let blue = staged(&[step(1), step(2), step(3)]);
+    assert_eq!(
+        blue.spare_in(&cost("{U}{1}"), &window),
+        1,
+        "the Island pays {{U}} and is never the spare one"
+    );
+}

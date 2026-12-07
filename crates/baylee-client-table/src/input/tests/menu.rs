@@ -196,7 +196,7 @@ fn the_hold_keys_stop_the_questions_and_take_it_back() {
         })
         .expect("a view");
     let turn = view.turn;
-    let depth = u16::try_from(view.stack.len()).expect("an opening stack fits");
+    assert!(view.stack.is_empty(), "the opening's stack is empty");
 
     let mut app = App::new();
     app.init_resource::<ButtonInput<KeyCode>>()
@@ -226,14 +226,16 @@ fn the_hold_keys_stop_the_questions_and_take_it_back() {
             .priority_held = held;
     };
 
+    // "Let the stack resolve" over an empty stack is a hold over before it
+    // begins, which the engine answers with no frame at all (#18): F6 says
+    // nothing there, and F7 holds to the end of the turn.
     press(&mut app, KeyCode::F6);
     press(&mut app, KeyCode::F7);
     assert_eq!(
         app.world().resource::<crate::Duel>().outbox(),
-        [
-            PlayerAction::SetPriorityHold(PriorityHold::UntilStackEmpty { depth }),
-            PlayerAction::SetPriorityHold(PriorityHold::UntilEndOfTurn { turn }),
-        ],
+        [PlayerAction::SetPriorityHold(
+            PriorityHold::UntilEndOfTurn { turn }
+        )],
         "the two hold keys must say two different things"
     );
 
@@ -245,7 +247,7 @@ fn the_hold_keys_stop_the_questions_and_take_it_back() {
     held(&mut app, true);
     press(&mut app, KeyCode::F6);
     assert_eq!(
-        app.world().resource::<crate::Duel>().outbox()[2..],
+        app.world().resource::<crate::Duel>().outbox()[1..],
         [
             PlayerAction::SetPriorityHold(PriorityHold::Always),
             PlayerAction::SetPriorityHold(PriorityHold::Always),

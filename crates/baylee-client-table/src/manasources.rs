@@ -163,6 +163,7 @@ pub fn sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
         &costs,
         &crate::cardart::taps_beyond_mana,
     );
+    baylee_client_core::manaplan::keep_the_larger_price(&mut sources);
     sources
 }
 

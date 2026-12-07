@@ -1662,6 +1662,24 @@ fn link_note(schedule: &Retry, table: Window, here: Option<bool>) -> LinkNote {
     baylee_client_core::reconnect::link_note(schedule, table, here)
 }
 
+/// Whether sending `action` answers the question this seat holds, so that
+/// the next choice replaces it.
+///
+/// An automation setting answers nothing: the engine takes it from a seat
+/// that is not being asked and leaves the question standing, and a setting
+/// that says what already stands is answered with no frame at all
+/// (`Session::answer`). Dropping the question for one left the seat with
+/// nothing to answer and every key dead until the reconnect window lost the
+/// game (#18, 01a24b77: a pass-only priority after a library search, then
+/// a hold key). A hold that withholds priority is the exception: the engine
+/// passes for the seat at once, and the question it held is gone.
+fn answers_the_question(action: &PlayerAction) -> bool {
+    match action {
+        PlayerAction::SetPriorityHold(hold) => hold.suppresses(),
+        other => !other.is_automation_setting(),
+    }
+}
+
 /// Sends everything the player has queued.
 fn flush_outbox(
     host: Option<ResMut<InstalledHost>>,
@@ -1688,9 +1706,14 @@ fn flush_outbox(
     if duel.outbox.is_empty() || !duel.curtain_up {
         return;
     }
+    let mut answered = false;
     for action in std::mem::take(&mut duel.outbox) {
+        answered |= answers_the_question(&action);
         sent.write(Sent::Submitted(action.clone()));
         host.0.submit(action);
+    }
+    if !answered {
+        return;
     }
     // The answer has been sent; the next choice replaces this one.
     let duel = &mut *duel;

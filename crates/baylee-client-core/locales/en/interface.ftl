@@ -3027,12 +3027,21 @@ WaitingForHeldSeat = Waiting for the house — { $player } is away
 PayOrPass = You owe mana. Click lands to stage them or choose "Pay now"; nothing taps until you pay.
 
 # "Pay now" in a payment window: stages the client's plan for what is
-# still owed, visibly, and sends nothing — the next press pays.
+# still owed and pays with it in the same press.
 # Arguments: count
 PayStage = Pay now (tap { $count })
 
 # Go: sends the staged taps and pays the window in one action.
 PayGo = Pay
+
+# Go with taps staged: how many lands and sources the press taps.
+# Arguments: count
+PayGoTaps = Pay (tap { $count })
+
+# Go with more taps staged than the cost needs: the spare ones are tapped
+# too, and their mana floats.
+# Arguments: count, spare
+PayGoSpare = Pay (tap { $count }, { $spare } more than needed)
 
 # Take back every tap staged in a payment window.
 UnstagePayment = Untap all
@@ -4002,6 +4011,11 @@ ChooseReadAheadChapterNamed = Read ahead for { $target }: choose starting chapte
 # Choose a number ($min–$max)
 # Arguments: min, max
 ChooseNumberIn = Choose a number ({ $min }–{ $max })
+
+# A number with no upper bound anybody could use: the engine left it open
+# and the table could not work out what the seat can pay.
+# Arguments: min
+ChooseNumberFrom = Choose a number ({ $min } or more)
 
 # One target's share of damage divided as the player chooses (Fury).
 # Arguments: position, total, remaining, min, max

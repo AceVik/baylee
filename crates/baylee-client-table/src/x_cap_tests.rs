@@ -221,3 +221,65 @@ fn restricted_mana_floating_counts_where_the_offer_names_it_for_the_cast() {
         "floating mana the offer names for no payment pays nothing"
     );
 }
+
+fn plains(slot: u32) -> baylee_view::PublicObject {
+    let mut o = token(slot, 0, "Plains", 0, 0);
+    o.types = TypeSet::LAND;
+    o.power = None;
+    o.toughness = None;
+    o.subtypes.insert(land::PLAINS);
+    o
+}
+
+/// QA 06.12.2026, #5: Heliod's Intervention (`{X}{W}{W}`) asked its X
+/// from "0–4294967295". A spell being cast stands on the stack from its
+/// announcement (CR 601.2a), and the cap looked for it everywhere but there
+/// and gave up. Six Plains pay X = 4.
+#[test]
+fn an_x_spell_on_the_stack_is_capped_by_its_printed_cost() {
+    let name = "Heliod's Intervention";
+    let index = baylee_cards::decks::by_name(name).expect("Heliod's Intervention");
+    let mut spell = baylee_client_core::test_support::printed(20, 0, name, 0);
+    spell.card = Some(baylee_view::CardIdentity {
+        index,
+        print: baylee_core::ids::PrintRef::new(0),
+        face: 0,
+    });
+    spell.rules = spell.card.map(baylee_view::RulesFace::from);
+    spell.types = TypeSet::INSTANT;
+    spell.power = None;
+    spell.toughness = None;
+    let lands: Vec<_> = (31..=36).map(plains).collect();
+    let priority = Pending::Priority {
+        player: ME,
+        legal: Box::new(LegalActions {
+            can_pass: true,
+            mana_abilities: (31..=36).map(obj).collect(),
+            ..LegalActions::default()
+        }),
+    };
+    let mut duel = Duel::default();
+    duel.receive_view(
+        ViewBuilder::new(2)
+            .with_battlefield(0, lands.clone())
+            .build(),
+    );
+    duel.receive_choice(priority);
+    let mut casting = ViewBuilder::new(2)
+        .with_battlefield(0, lands)
+        .with_stack(vec![spell])
+        .build();
+    casting.casting = Some(obj(20));
+    duel.receive_view(casting);
+    duel.receive_choice(Pending::ChooseNumber {
+        player: ME,
+        min: 0,
+        max: u32::MAX,
+        reason: baylee_engine::choice::NumberPrompt::X,
+    });
+    assert_eq!(
+        duel.interaction.as_mut().unwrap().set_number(100),
+        4,
+        "six Plains pay {{X}}{{W}}{{W}} at X = 4"
+    );
+}
