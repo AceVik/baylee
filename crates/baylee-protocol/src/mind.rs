@@ -60,6 +60,7 @@ pub fn fault(mind: &SeatMind) -> Option<&'static str> {
         Ok(Kind::Human | Kind::Scripted) if !nothing => {
             Some("a person or a script declares no model")
         }
+        Ok(Kind::Mcp) if !nothing => Some("an MCP companion declares only its controller kind"),
         Ok(Kind::House) if has(&mind.provider) || has(&mind.model) || has(&mind.effort) => {
             Some("the house declares its level and no model")
         }
@@ -157,6 +158,7 @@ mod tests {
         for sent in [
             mind(Kind::Human, "", "", "", ""),
             mind(Kind::Scripted, "", "", "", ""),
+            mind(Kind::Mcp, "", "", "", ""),
             mind(Kind::House, "", "", "", "steady"),
             mind(Kind::LlmApi, "anthropic", "claude-opus-5-5", "high", ""),
             mind(Kind::LlmApi, "openai", "deepseek-chat", "", ""),
@@ -224,6 +226,7 @@ mod tests {
         for refused in [
             mind(Kind::Human, "anthropic", "", "", ""),
             mind(Kind::Scripted, "", "", "", "steady"),
+            mind(Kind::Mcp, "paired-agent", "", "", ""),
             mind(Kind::House, "", "claude-opus-5-5", "", "steady"),
             mind(Kind::LlmApi, "anthropic", "", "", ""),
             mind(Kind::LlmApi, "", "claude-opus-5-5", "", ""),

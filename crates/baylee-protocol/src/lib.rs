@@ -216,6 +216,15 @@ pub fn chair_redeem_path(game_id: &str, seat: u32) -> String {
     format!("/lobby/games/{game_id}/chairs/{seat}/redeem")
 }
 
+/// Host reservation for a local MCP companion at an online room.
+#[must_use]
+pub fn mcp_chair_path(game_id: &str, seat: u32) -> String {
+    format!("/lobby/games/{game_id}/chairs/{seat}/mcp")
+}
+
+/// Prefix reserved for gateway-assigned MCP delegates.
+pub const MCP_CHAIR_PREFIX: &str = "LLM-MCP-";
+
 /// Where a client trades its bearer token for a ticket to open one socket
 /// with (#294): `POST`, `Authorization: Bearer <session or seat token>`,
 /// body `{"socket":"lobby"}` or `{"socket":"seat","game":"<id>"}`.

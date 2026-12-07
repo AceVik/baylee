@@ -56,6 +56,10 @@ pub(super) fn build(state: &Shared) -> Router {
         .route("/lobby/games/{id}/rematch", post(rematch))
         .route("/lobby/games/{id}/chairs/{seat}/ticket", post(chair::mint))
         .route(
+            "/lobby/games/{id}/chairs/{seat}/mcp",
+            post(chair::reserve_mcp),
+        )
+        .route(
             "/lobby/games/{id}/chairs/{seat}/redeem",
             post(chair::redeem),
         )

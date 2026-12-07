@@ -1,0 +1,230 @@
+//! Adapt only projected game frames to the local game-seat tools.
+use super::{OnlinePhase, Table};
+use crate::seat::Command;
+use baylee_client_core::reconnect::Window;
+use baylee_engine::choice::Pending;
+use baylee_local_link::{
+    HostMessage,
+    envelopes::{SeatViews, host_message},
+    external::{ExternalEvent, ExternalSeat, ExternalStatus},
+};
+use baylee_protocol::v1::{self, Envelope, envelope::Msg};
+use baylee_seat::link::{SeatLink, Socket};
+use futures_util::{SinkExt as _, StreamExt as _};
+use prost::Message as _;
+use std::time::Duration;
+use tokio_tungstenite::tungstenite::Message;
+
+pub(super) async fn play(link: &mut SeatLink, table: &Table, binding: ExternalSeat) -> OnlinePhase {
+    let mut pending = None;
+    loop {
+        let Ok(Some(mut socket)) = link.connect().await else {
+            return OnlinePhase::Failed;
+        };
+        let result = attached(&mut socket, link, table, binding, &mut pending).await;
+        table.withdraw_offer(binding.seat.get(), None);
+        match result {
+            Ok(phase) => return phase,
+            Err(_) if link.room_closed().await => return OnlinePhase::Failed,
+            Err(_) => tokio::time::sleep(Duration::from_millis(250)).await,
+        }
+    }
+}
+
+async fn attached(
+    socket: &mut Socket,
+    link: &mut SeatLink,
+    table: &Table,
+    binding: ExternalSeat,
+    pending: &mut Option<v1::GuardedAction>,
+) -> Result<OnlinePhase, ()> {
+    send(
+        socket,
+        Msg::SeatMind(v1::SeatMind {
+            kind: v1::seat_mind::Kind::Mcp.into(),
+            ..Default::default()
+        }),
+    )
+    .await?;
+    send(socket, Msg::SeatReady(v1::SeatReady {})).await?;
+    let mut reader = SeatViews::default();
+    let mut view = None;
+    let mut opened = false;
+    let mut commands = tokio::time::interval(Duration::from_millis(30));
+    commands.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut ping = tokio::time::interval(Duration::from_secs(20));
+    loop {
+        tokio::select! {
+            frame = socket.next() => {
+                let frame = frame.ok_or(())?.map_err(|_| ())?;
+                let Packet::Frame(envelope) = decode(frame)? else { continue };
+                match envelope.msg.as_ref() {
+                    Some(Msg::Curtain(_)) if !opened => {
+                        opened = true;
+                        if let Some(action) = pending {
+                            send(socket, Msg::GuardedAction(action.clone())).await?;
+                        }
+                    }
+                    Some(Msg::ActionReceipt(receipt)) => {
+                        handle_receipt(table, binding, pending, receipt);
+                        continue;
+                    }
+                    Some(Msg::HelloAck(hello)) if !hello.compatible => return Ok(OnlinePhase::Failed),
+                    Some(Msg::GameClosed(_)) => return Ok(OnlinePhase::Failed),
+                    _ => {}
+                }
+                if let Some(phase) = project(envelope, &mut reader, &mut view, link, table, binding)? {
+                    if let Some(inflight) = pending.as_ref() {
+                        handle_receipt(table, binding, pending, &v1::ActionReceipt {
+                            request_id: inflight.request_id,
+                            status: v1::ActionStatus::OutcomeUnknown as i32,
+                        });
+                    }
+                    return Ok(phase);
+                }
+                if reader.take_lost() {
+                    table.withdraw_offer(binding.seat.get(), None);
+                    send(socket, Msg::Resume(v1::ResumeGame::default())).await?;
+                }
+            }
+            _ = commands.tick(), if opened && pending.is_none() => {
+                if let Some(command) = table.take_command() {
+                    let Some(action) = action_for(binding, command) else { continue };
+                    *pending = Some(action.clone());
+                    send(socket, Msg::GuardedAction(action)).await?;
+                }
+            }
+            _ = ping.tick() => {
+                socket.send(Message::Ping(Default::default())).await.map_err(|_| ())?;
+            }
+        }
+    }
+}
+
+enum Packet {
+    Frame(Envelope),
+    Ignore,
+}
+
+fn decode(frame: Message) -> Result<Packet, ()> {
+    match frame {
+        Message::Binary(bytes) => Envelope::decode(bytes).map(Packet::Frame).map_err(|_| ()),
+        Message::Close(_) => Err(()),
+        _ => Ok(Packet::Ignore),
+    }
+}
+
+fn project(
+    envelope: Envelope,
+    reader: &mut SeatViews,
+    latest: &mut Option<Box<baylee_view::PlayerView>>,
+    link: &mut SeatLink,
+    table: &Table,
+    ExternalSeat { seat, generation }: ExternalSeat,
+) -> Result<Option<OnlinePhase>, ()> {
+    let choice = match envelope.msg.as_ref() {
+        Some(Msg::ChoiceRequest(choice)) => Some((choice.seq, choice.decision_id)),
+        _ => None,
+    };
+    match host_message(envelope, reader) {
+        Some(HostMessage::Static(statics)) => {
+            link.hold_for(Window::of(Some(&statics)));
+            table.events([ExternalEvent::Static {
+                seat,
+                generation,
+                statics,
+            }]);
+        }
+        Some(HostMessage::View(view, _)) if view.seat == seat => {
+            if view.awaiting != Some(seat) && !view.deciding.contains(seat) {
+                table.withdraw_offer(seat.get(), None);
+            }
+            *latest = Some(view);
+        }
+        Some(HostMessage::View(_, _)) => return Err(()),
+        Some(HostMessage::Choice(pending)) => {
+            if let Pending::GameOver(result) = *pending {
+                table.events([ExternalEvent::Terminal {
+                    seat,
+                    generation,
+                    result,
+                }]);
+                return Ok(Some(OnlinePhase::Ended));
+            }
+            // A view sequence alone cannot anchor an answer. End safely on
+            // an older game engine that has no guarded decisions.
+            let Some((seq, Some(decision))) = choice else {
+                return Ok(Some(OnlinePhase::Failed));
+            };
+            if let Some(view) = latest.as_ref().filter(|view| view.seq == seq) {
+                table.events([ExternalEvent::State {
+                    seat,
+                    generation,
+                    view: view.clone(),
+                    decision: Some((decision, pending)),
+                }]);
+            }
+        }
+        _ => {}
+    }
+    Ok(None)
+}
+
+fn action_for(binding: ExternalSeat, command: Command) -> Option<v1::GuardedAction> {
+    let Command::Submit {
+        seat,
+        generation,
+        decision,
+        request,
+        action,
+    } = command
+    else {
+        return None;
+    };
+    (seat == binding.seat && generation == binding.generation).then(|| v1::GuardedAction {
+        decision_id: decision,
+        request_id: request,
+        action: baylee_core::wire::encode(&action),
+    })
+}
+
+fn handle_receipt(
+    table: &Table,
+    binding: ExternalSeat,
+    pending: &mut Option<v1::GuardedAction>,
+    receipt: &v1::ActionReceipt,
+) {
+    let Some(action) = pending.take_if(|action| action.request_id == receipt.request_id) else {
+        return;
+    };
+    let status = match receipt.status() {
+        v1::ActionStatus::Accepted => ExternalStatus::Accepted,
+        v1::ActionStatus::Illegal => ExternalStatus::Illegal,
+        v1::ActionStatus::Stale => ExternalStatus::Stale,
+        v1::ActionStatus::Conflict => ExternalStatus::Conflict,
+        v1::ActionStatus::OutcomeUnknown | v1::ActionStatus::Unspecified => {
+            ExternalStatus::OutcomeUnknown
+        }
+    };
+    if matches!(
+        status,
+        ExternalStatus::Accepted | ExternalStatus::Stale | ExternalStatus::OutcomeUnknown
+    ) {
+        table.withdraw_offer(binding.seat.get(), Some(action.decision_id));
+    }
+    table.events([ExternalEvent::Receipt {
+        seat: binding.seat,
+        generation: binding.generation,
+        request: receipt.request_id,
+        status,
+    }]);
+}
+
+async fn send(socket: &mut Socket, msg: Msg) -> Result<(), ()> {
+    socket
+        .send(Message::Binary(
+            Envelope { msg: Some(msg) }.encode_to_vec().into(),
+        ))
+        .await
+        .map_err(|_| ())
+}

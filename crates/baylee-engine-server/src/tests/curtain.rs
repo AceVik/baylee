@@ -2,6 +2,29 @@
 
 use super::*;
 
+#[test]
+fn retiring_an_unattached_chair_releases_preparation_and_an_early_return_rejoins_it() {
+    let mut runner = EngineRunner::new();
+    setup(&mut runner, &two_humans(0));
+    sit(&mut runner, 0);
+    assert!(runner.entrance_deadline().is_none());
+    leave(&mut runner, 1);
+    assert!(
+        runner.entrance_deadline().is_some(),
+        "all remaining players prepared"
+    );
+    attach(&mut runner, 1);
+    assert!(
+        runner.entrance_deadline().is_none(),
+        "the returning player must prepare"
+    );
+    ready(&mut runner, 1);
+    let at = runner.entrance_deadline().unwrap();
+    runner.tell_time(at);
+    runner.finish_entrance();
+    assert!(!runner.curtain_pending());
+}
+
 /// A seat's first frame has to be the roster and the print table: every
 /// frame after it points into them, and without the print table a
 /// `PrintRef` names no card at all.

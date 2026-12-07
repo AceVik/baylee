@@ -109,6 +109,9 @@ pub(super) async fn run_engine_socket(
             let Ok(preset_json) = written else {
                 return;
             };
+            for retired in game.seats.iter().filter_map(crate::chair::retired_mcp) {
+                crate::routes::to_engine(&tx, retired);
+            }
             game.engine = Some(tx);
             game.engine_pid = Some(hello.pid).filter(|pid| *pid != 0 && game.engine_local);
             // From here it is an ordinary running game: a link that closes

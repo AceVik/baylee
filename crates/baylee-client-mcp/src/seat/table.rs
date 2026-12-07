@@ -70,7 +70,7 @@ pub enum Command {
     },
 }
 
-/// Keeps the local listener and seat grants alive for a single offline table.
+/// Keeps the local listener and seat grants alive for a table.
 #[derive(Clone)]
 pub struct Table {
     hub: Arc<Hub>,
@@ -271,11 +271,25 @@ impl Table {
                 sideboard: deck_cards(&chair.sideboard),
                 commanders: deck_cards(&chair.commanders),
             };
-            if let Some(binding) = state.bindings.get_mut(&seat) {
-                binding.format = preset.format;
-                binding.deck = deck.clone();
-            }
-            state.context.insert(seat, (preset.format, deck));
+            state.configure_seat(seat, preset.format, deck);
+        }
+    }
+
+    pub(super) fn configure_seat(&self, seat: u8, format: FormatId, deck: DeckList) {
+        self.hub.state().configure_seat(seat, format, deck);
+    }
+
+    pub(super) fn take_command(&self) -> Option<Command> {
+        self.hub.state().commands.pop_front()
+    }
+
+    pub(super) fn withdraw_offer(&self, seat: u8, decision: Option<u64>) {
+        let mut state = self.hub.state();
+        if let Some(binding) = state.bindings.get_mut(&seat)
+            && binding.has_offer(decision)
+        {
+            binding.offer = None;
+            binding.changed();
         }
     }
 
@@ -394,6 +408,14 @@ struct State {
 }
 
 impl State {
+    fn configure_seat(&mut self, seat: u8, format: FormatId, deck: DeckList) {
+        if let Some(binding) = self.bindings.get_mut(&seat) {
+            binding.format = format;
+            binding.deck = deck.clone();
+        }
+        self.context.insert(seat, (format, deck));
+    }
+
     fn enqueue_replace(&mut self, seat: u8, generation: u64, next_generation: u64) {
         self.commands.retain(|command| match command {
             Command::Submit { seat: who, .. } => who.get() != seat,

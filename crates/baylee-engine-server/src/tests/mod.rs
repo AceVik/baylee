@@ -4,6 +4,7 @@ mod challenge;
 mod clocks;
 mod curtain;
 mod foresight;
+mod guarded;
 mod hostile;
 mod moderation;
 mod native_pack;

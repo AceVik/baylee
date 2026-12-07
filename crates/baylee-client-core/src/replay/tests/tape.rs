@@ -88,6 +88,7 @@ fn moments() -> Vec<TapeMoment> {
     ];
     let ask = |pending: &baylee_engine::choice::Pending| Envelope {
         msg: Some(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
+            decision_id: None,
             game_id: String::new(),
             seq: 9,
             pending: baylee_core::wire::encode(pending),
@@ -186,6 +187,7 @@ fn a_tape_from_moments_is_the_tape_its_lines_read_as() {
 fn from_moments_keeps_only_the_end_of_the_questions() {
     let ask = |pending: &baylee_engine::choice::Pending| Envelope {
         msg: Some(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
+            decision_id: None,
             game_id: String::new(),
             seq: 1,
             pending: baylee_core::wire::encode(pending),

@@ -42,7 +42,12 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         // would be the one payload still saying they are not. It comes first
         // in the *other* order too: `hand_back` marks every seat's roster as
         // out of date, and this seat's is cleared by sending it.
-        if !session.hand_back(player) && self.lost.contains(&seat) && self.curtain.is_none() {
+        if session.hand_back(player) {
+            if let Some(barrier) = self.curtain.as_mut() {
+                barrier.waits_for.insert(player);
+                recounted = true;
+            }
+        } else if self.lost.contains(&seat) && self.curtain.is_none() {
             session.connection_back(player);
         }
         self.lost.retain(|s| *s != seat);
@@ -164,6 +169,11 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             if !detached.left {
                 return self.loading_status();
             }
+            barrier.waits_for = barrier
+                .waits_for
+                .iter()
+                .filter(|p| p.get() != seat)
+                .collect();
         }
         if self.ended {
             return Vec::new();
@@ -190,7 +200,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
                 // Before the curtain the house plays nothing (#256): the
                 // chair is simply the house's when the table opens.
                 if self.curtain.is_some() {
-                    return self.loading_status();
+                    return self.schedule_entrance();
                 }
                 session.pump_slice(budget)
             } else {

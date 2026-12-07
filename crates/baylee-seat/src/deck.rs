@@ -140,7 +140,7 @@ impl Deck {
     }
 
     /// Resolves the rows to the cards the engine plays, as the gateway will.
-    pub(crate) fn resolve(&mut self) -> anyhow::Result<()> {
+    pub fn resolve(&mut self) -> anyhow::Result<()> {
         let loaded = baylee_cards::decks::from_lines(
             &self.name,
             &self.cards,

@@ -148,6 +148,7 @@ fn question(seq: u64) -> Vec<u8> {
         options: vec![ManaColor::Red, ManaColor::Green],
     };
     frame(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
+        decision_id: None,
         game_id: "test-game".into(),
         seq,
         pending: baylee_core::wire::encode(&pending),
@@ -360,6 +361,7 @@ fn simultaneous_opening_resends_at_later_seq_are_not_answered_twice() {
         seat.hear(&curtain()).unwrap();
         let ask = |seq| {
             frame(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
+                decision_id: None,
                 game_id: "test-game".into(),
                 seq,
                 pending: baylee_core::wire::encode(&pending),
@@ -389,6 +391,7 @@ fn changed_opening_count_and_normal_identical_question_at_later_seq_are_new_choi
             can_take: true,
         };
         let ask = frame(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
+            decision_id: None,
             game_id: "test-game".into(),
             seq,
             pending: baylee_core::wire::encode(&pending),
@@ -513,6 +516,7 @@ fn wire_draw_offer_reports_rule_override_separately_from_learned_net() {
     let output = seat
         .hear(&frame(v1::envelope::Msg::ChoiceRequest(
             v1::ChoiceRequest {
+                decision_id: None,
                 game_id: "test-game".into(),
                 seq: 1,
                 pending: baylee_core::wire::encode(&pending),
@@ -901,6 +905,7 @@ fn a_decision_for_a_controlled_player_is_answered() {
     let them = PlayerId::new(1);
     let theirs = |seq: u64| {
         frame(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
+            decision_id: None,
             game_id: "test-game".into(),
             seq,
             pending: baylee_core::wire::encode(&Pending::ChooseColor {
@@ -942,6 +947,7 @@ fn a_decision_for_a_controlled_player_is_answered() {
 
 fn ask(seq: u64, pending: &Pending) -> Vec<u8> {
     frame(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
+        decision_id: None,
         game_id: "test-game".into(),
         seq,
         pending: baylee_core::wire::encode(pending),

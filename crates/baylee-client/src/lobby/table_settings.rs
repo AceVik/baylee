@@ -270,8 +270,6 @@ pub(crate) fn draw(
         sheet_scroll: scrolled.get(List::ProfileSheet),
         nav_scroll: scrolled.get(List::SettingsNav),
     };
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    super::room::mcp::live_controls(&mut commands, root, &state, kit);
     crate::settingsui::screen(&mut commands, root, &view, kit);
     super::confirm::draw(&mut commands, root, &state, &fonts, metrics);
     *drawn = Some(now);

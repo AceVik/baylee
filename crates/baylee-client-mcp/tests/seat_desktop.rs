@@ -7,6 +7,9 @@ use rmcp::{ServiceExt as _, model::CallToolRequestParams};
 use serde_json::{Value, json};
 use std::{process::Stdio, time::Duration};
 
+#[path = "seat_desktop/online.rs"]
+mod online;
+
 /// The harness kills its client on failure. Clean up the test's own native
 /// credential even if a failed assertion kept the room from revoking it.
 struct Invitation(String);

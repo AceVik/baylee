@@ -297,6 +297,13 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_paired_mcp_controller_is_ineligible_as_a_ranked_model_path() {
+        let mind = on(seat_mind::Kind::Mcp, "", "");
+        assert!(baylee_protocol::mind::fault(&mind).is_none());
+        assert!(claimed(&mind, None, false).is_err());
+    }
+
     /// A CLI's alias follows its tool's newest model, so a ranked path never
     /// names one: it is refused with the pinned id to name instead (where
     /// this build knows it), and the pinned id is the claim.
