@@ -145,6 +145,15 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
+The security pin of 07.12.2026 moves Central to
+`31bba4fd9abc65267b2e3c8adfb4f15d60784f54` and updates `serde_json` to
+1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650. The optional JSON
+dependency's version is the only change in `central-crypto` since the
+administration pin. The fixed Ristretto OPAQUE suite, its callers and the
+reverse graph of `crypto-bigint` keep their reviewed versions and sources.
+Central's source check pins the updated manifest fingerprint.
+[Central's review](https://github.com/AceVik/baylee-central/blob/31bba4fd9abc65267b2e3c8adfb4f15d60784f54/docs/crypto-proposal/bigint-advisory.md#serde_json-10157-in-the-jwt-manifest-7-december-2026)
+
 The administration pin of 04.12.2026 (0.3.3-beta.o1) moves Central to its
 `main` at `f698b52ba51f0bc42b9a68d3547e2da4af6b41b1`: pull requests 132 to 138
 on top of the ranked clock pin below (the strip's people and AIs online,
