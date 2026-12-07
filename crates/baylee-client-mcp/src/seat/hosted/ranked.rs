@@ -215,7 +215,7 @@ impl Transport for RankedTransport {
     fn reporter(&self) -> Option<Reporter<'_>> {
         None
     }
-    fn seat_secret(&self) -> &str {
+    fn seat_secret(&self) -> &'static str {
         ""
     }
     fn dials(&self) -> u32 {

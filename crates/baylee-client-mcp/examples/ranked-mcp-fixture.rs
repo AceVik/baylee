@@ -67,7 +67,7 @@ fn finish(call: impl Fn(&str, Value) -> anyhow::Result<Value>) -> anyhow::Result
             _ => anyhow::bail!("Unexpected Ranked seat status"),
         }
         let answer = match next["kind"].as_str() {
-            Some("mulligan") => json!({"pick":["keep"]}),
+            Some("Mulligan") => json!({"pick":["keep"]}),
             Some("priority") => json!({"concede":"Synthetic fixture completed."}),
             _ => anyhow::bail!("Unexpected Ranked fixture decision"),
         };
