@@ -102,6 +102,7 @@ fn assert_credential_boundaries(gateway: &Console, bearer: &str, init: &str) {
     for marker in [
         ("Origin", "https://example.invalid"),
         ("Cookie", "session=private-cookie-marker"),
+        ("Host", "example.invalid"),
     ] {
         assert_eq!(
             ask(

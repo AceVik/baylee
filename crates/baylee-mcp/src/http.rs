@@ -1,6 +1,6 @@
 //! Streamable HTTP transport for tool catalogs on a loopback listener.
 
-use std::sync::Arc;
+use std::{net::IpAddr, sync::Arc};
 
 use rmcp::transport::streamable_http_server::{
     StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
@@ -56,15 +56,22 @@ fn from_digit(byte: u8) -> Option<u8> {
 
 /// Serve a single catalog with request-scoped JSON replies in both supported
 /// MCP lifecycle modes. The caller owns authorization and binds the listener
-/// to loopback. Browser origins are refused by this transport.
+/// to the configured loopback IP. Browser origins are refused by this transport.
 pub fn loopback_tools<T: Tools + Clone>(
     tools: T,
     max_body_bytes: usize,
+    listener_ip: IpAddr,
 ) -> StreamableHttpService<Server<T>, LocalSessionManager> {
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
         .with_json_response(true)
         .with_max_request_body_bytes(max_body_bytes)
+        .with_allowed_hosts([
+            "localhost".to_owned(),
+            "127.0.0.1".to_owned(),
+            "::1".to_owned(),
+            listener_ip.to_string(),
+        ])
         .enforce_origin_validation();
     StreamableHttpService::new(
         move || Ok(Server(tools.clone())),

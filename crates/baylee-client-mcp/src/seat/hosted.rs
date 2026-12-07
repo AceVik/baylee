@@ -264,6 +264,7 @@ async fn serve(config: Bootstrap) -> Result<(), &'static str> {
             decisions: Arc::new(Semaphore::new(1)),
         },
         MAX_BODY_BYTES,
+        config.bind.ip(),
     );
     let server = Router::new()
         .route(

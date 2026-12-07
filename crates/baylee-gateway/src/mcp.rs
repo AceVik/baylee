@@ -2,6 +2,7 @@
 mod measurements;
 
 use std::future::{Future, ready};
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -108,13 +109,13 @@ struct Admission {
 /// @return 408: "The request deadline expired"
 /// @return 413: "The request body exceeds 16 KiB"
 /// @return 429: "The request or concurrent call budget is exhausted"
-pub(crate) fn operator(gateway: Shared, settings: OperatorSettings) -> Router {
+pub(crate) fn operator(gateway: Shared, settings: OperatorSettings, listener_ip: IpAddr) -> Router {
     let measurements = Arc::new(Measurements::default());
     let tools = OperatorTools {
         gateway,
         measurements: measurements.clone(),
     };
-    let service = loopback_tools(tools, LIMIT_BYTES);
+    let service = loopback_tools(tools, LIMIT_BYTES, listener_ip);
     let admission = Arc::new(Admission {
         settings,
         measurements,
