@@ -672,6 +672,7 @@ impl Hub {
     ) -> Value {
         let deadline =
             tokio::time::Instant::now() + Duration::from_millis(u64::from(read.wait_ms.min(WAIT)));
+        let destination = self.report_destination.as_ref();
         loop {
             let _ = changes.borrow_and_update();
             {
@@ -681,7 +682,7 @@ impl Hub {
                 };
                 if let Some(command) = binding.standing() {
                     state.commands.push_back(command);
-                } else if let Some(reply) = binding.reply(&read, after) {
+                } else if let Some(reply) = binding.reply(&read, after, destination) {
                     return reply;
                 }
             }
@@ -693,7 +694,10 @@ impl Hub {
                     .filter(|b| b.id == id)
                     .map_or_else(
                         || status("expired"),
-                        |b| b.reply(&read, after).unwrap_or_else(|| status("waiting")),
+                        |b| {
+                            b.reply(&read, after, destination)
+                                .unwrap_or_else(|| status("waiting"))
+                        },
                     );
             }
         }
