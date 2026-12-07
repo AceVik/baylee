@@ -66,7 +66,7 @@ cargo build --locked --profile gate -p baylee-client-mcp --features hosted-http 
 cargo build --locked --profile gate -p baylee-seat --bin baylee-seat
 BAYLEE_E2E_AI_RUNNER="$PWD/target/gate/baylee-seat" \
   BAYLEE_E2E_AI_KIND=model BAYLEE_E2E_AI_PROFILE=model:fixture-mcp \
-  BAYLEE_E2E_AI_ARGS="--mcp-profile fixture-mcp --mcp-worker $PWD/target/gate/baylee-mcp-seat-host --mcp-controller $PWD/target/gate/examples/ranked-mcp-fixture" \
+  BAYLEE_E2E_AI_ARGS="--min-think-ms 0 --mcp-profile fixture-mcp --mcp-worker $PWD/target/gate/baylee-mcp-seat-host --mcp-controller $PWD/target/gate/examples/ranked-mcp-fixture" \
   cargo dev central integration --ai-players-only
 ```
 
