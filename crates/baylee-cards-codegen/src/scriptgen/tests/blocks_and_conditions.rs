@@ -1002,6 +1002,58 @@ fn a_pairing_nobody_may_block_is_the_attackers_restriction() {
     ));
 }
 
+/// "Can't be blocked" for creatures picked by their power or toughness is
+/// the restriction (CR 509.1b), read against each attacker as blockers are
+/// declared. As a keyword granted in layer 6 the subject read power and
+/// toughness before layer 7: a 0/0 token with three +1/+1 counters still
+/// counted as power 0 (report 01a23c74). A subject that reads neither keeps
+/// the keyword, as do the cards already played with it.
+#[test]
+fn unblockable_by_power_or_toughness_is_read_as_blockers_are_declared() {
+    let small = read(
+        "Name:X\nManaCost:1 U\nTypes:Creature Human\nPT:1/3\n\
+         S:Mode$ CantBlockBy | ValidAttacker$ Creature.YouCtrl+powerLE2,Creature.YouCtrl+toughnessLE2\n",
+    );
+    let text = small.abilities.join("\n");
+    assert!(
+        text.contains("Modifier::CantBeBlockedBy(&Filter::Any)"),
+        "{text}"
+    );
+    assert!(text.contains("Filter::PowerAtMost(2)"), "{text}");
+    assert!(text.contains("Filter::ToughnessAtMost(2)"), "{text}");
+    assert!(!text.contains("UNBLOCKABLE"), "{text}");
+
+    // Its own power, on the source alone.
+    let own = read(
+        "Name:X\nManaCost:U\nTypes:Creature Human\nPT:1/1\n\
+         S:Mode$ CantBlockBy | ValidAttacker$ Creature.Self+powerLE1\n",
+    );
+    let text = own.abilities.join("\n");
+    assert!(
+        text.contains("Modifier::CantBeBlockedBy(&Filter::Any)"),
+        "{text}"
+    );
+    assert!(text.contains("Filter::This"), "{text}");
+
+    // The equipped creature, whatever its size: the keyword, unchanged.
+    let cloak = read(
+        "Name:X\nManaCost:3\nTypes:Artifact Equipment\nK:Equip:2\n\
+         S:Mode$ CantBlockBy | ValidAttacker$ Creature.EquippedBy\n",
+    );
+    assert!(
+        cloak.abilities.iter().any(|a| a
+            == "static_ability!(Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]), \
+                Modifier::AddKeyword(KeywordSet::UNBLOCKABLE))"),
+        "{:?}",
+        cloak.abilities
+    );
+    assert!(
+        !cloak.abilities.join("\n").contains("CantBeBlockedBy"),
+        "{:?}",
+        cloak.abilities
+    );
+}
+
 /// No `Defined$` and no target is the source too: Shivan Dragon's
 /// "{R}: This creature gets +1/+0 until end of turn." A pump that
 /// moves nothing stays refused, because pumping the source by nought

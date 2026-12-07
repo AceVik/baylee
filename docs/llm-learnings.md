@@ -8963,3 +8963,26 @@ unfiltered cards. The eight additional cards come from typecycling and dredge.
   `--promote-generated`. Memory Worm's target is a player, so its old
   output already fell back to the source; the other seven were wrong in
   play.
+
+## 2026-12-07 — "Can't be blocked" for creatures picked by power or toughness
+
+- `S:Mode$ CantBlockBy` naming only attackers became
+  `Modifier::AddKeyword(KeywordSet::UNBLOCKABLE)` on the attacker filter. A
+  keyword is granted in layer 6, so a filter on power or toughness read the
+  creature before layer 7: under Tetsuko Umezawa, Fugitive a 0/0 Army with
+  three +1/+1 counters counted as power 0 and could not be blocked (report
+  01a23c74). When the rendered subject reads power or toughness, the reader
+  now emits `Modifier::CantBeBlockedBy(&Filter::Any)`, which
+  `combat::can_block` reads against each attacker as blockers are declared
+  (CR 509.1b). Every other subject keeps the keyword, so no other card's
+  output changes.
+- Tetsuko gained its tests and was promoted (`--promote-generated`; a
+  `Generated` card is refused by `--reclaim`). Its old definition is
+  `legacy::r0_tetsuko_umezawa_fugitive`, fixed in rules revision 1.
+  Thieves' Tools ("as long as its power is 3 or less") and Stature, Size
+  Shifter ("if her power is 1 or less") have the same defect and are
+  `Generated` without tests: a full codegen run would change them, and each
+  needs its own legacy copy and card test when it is regenerated.
+- The restriction is not a keyword, so the view's keyword bits and the house
+  AI's attack estimate (`combat::could_block`) no longer show the evasion,
+  as for every other `CantBeBlockedBy` card. The block offer is right.

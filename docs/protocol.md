@@ -305,8 +305,10 @@ The engine reads every card through `RevisedLookup`: a card whose fix is
 written for a later revision is the old definition there
 (`crates/cards/src/legacy/`, docs/cards.md §"A fix that changes how a card
 plays"). Revision 1 holds Nurturing Pixie's counter on the Pixie, Opposition
-Agent's "may search" asked of the searcher, and Urza's Saga searching by mana
-cost. The revision is folded into the continuation hash only when non-zero.
+Agent's "may search" asked of the searcher, Urza's Saga searching by mana
+cost, and Tetsuko Umezawa, Fugitive's "can't be blocked" read as blockers are
+declared, against power and toughness after counters. The revision is folded
+into the continuation hash only when non-zero.
 
 ## Class levels (protocol 65, view 108)
 

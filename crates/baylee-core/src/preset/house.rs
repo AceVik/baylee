@@ -168,7 +168,9 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 /// - 1 (07.12.2026): a counter line without a subject of its own in a
 ///   targeted chain goes on its source (Nurturing Pixie); a "may search"
 ///   under Opposition Agent asks the searcher first; Urza's Saga finds an
-///   artifact by its mana cost.
+///   artifact by its mana cost; Tetsuko Umezawa, Fugitive's "can't be
+///   blocked" is a restriction read as blockers are declared, against
+///   power and toughness after counters.
 pub const RULES_REVISION: u16 = 1;
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference
