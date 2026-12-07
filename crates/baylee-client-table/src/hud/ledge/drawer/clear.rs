@@ -15,7 +15,7 @@
 //! written twice. The slide moves the whole content box, so the sheet keeps
 //! its width and wraps no differently wherever it stands.
 
-use super::{DrawerRoot, DrawerZoom, Duel, EDGE};
+use super::{DrawerRoot, DrawerZoom, Duel, EDGE, SheetPill};
 use bevy::prelude::*;
 use bevy::ui::{ComputedNode, UiGlobalTransform};
 
@@ -24,7 +24,7 @@ const AIR: f32 = 8.0;
 
 /// Slides the drawer sideways so the open sheet leaves every creature the
 /// standing combat question can take uncovered; back to the middle once no
-/// such question stands.
+/// such question stands, once the sheet that asked it has gone.
 ///
 /// It reads the panel's own laid-out box, a frame old as every placer's is
 /// (`hud::sheet::place_ability_sheet` says why), and the cards where they
@@ -37,7 +37,10 @@ pub fn keep_the_asked_clear(
     shown: Res<crate::table::ShownRig>,
     (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
     cards: Query<(&crate::table::CardVisual, &crate::table::CardRest)>,
-    panels: Query<(&ComputedNode, &UiGlobalTransform, &DrawerZoom)>,
+    (panels, pills): (
+        Query<(&ComputedNode, &UiGlobalTransform, &DrawerZoom)>,
+        Query<(), With<SheetPill>>,
+    ),
     mut root: Query<&mut Node, With<DrawerRoot>>,
 ) {
     let Ok(mut node) = root.single_mut() else {
@@ -57,11 +60,15 @@ pub fn keep_the_asked_clear(
         let phone = baylee_client_core::tableview::TableFrame::of(space.x, space.y)
             == baylee_client_core::tableview::TableFrame::Phone;
         let panel = panels.iter().find(|(_, _, zoom)| !zoom.closing);
+        // A sheet on its way out leaves from where it stood rather than
+        // jumping to the middle as it shrinks; a pill stands at the edge.
+        let leaving =
+            panel.is_none() && pills.is_empty() && panels.iter().any(|(_, _, zoom)| zoom.closing);
         let (Some((i, view)), Some((computed, at, _)), Some(rig), false) =
             (asked, panel, shown.rig(), phone)
         else {
             // No question, or only its pill at the window's edge.
-            return 0.0;
+            return if leaving { current } else { 0.0 };
         };
         let size = computed.size() * computed.inverse_scale_factor;
         if size.x <= 0.0 {

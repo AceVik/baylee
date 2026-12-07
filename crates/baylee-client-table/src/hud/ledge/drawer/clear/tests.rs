@@ -209,3 +209,40 @@ fn without_a_combat_question_the_drawer_stands_in_the_middle() {
     let node = app.world().get::<Node>(root).expect("the root");
     assert_eq!((node.left, node.right), (Val::Px(0.0), Val::Px(0.0)));
 }
+
+/// The combat sheet on its way out after the declaration was sent: it
+/// shrinks where it stood, and the drawer goes back to the middle once it
+/// has gone.
+#[test]
+fn a_sheet_on_its_way_out_leaves_from_where_it_stood() {
+    let mut app = App::new();
+    app.world_mut().spawn(Window::default());
+    app.init_resource::<Duel>()
+        .init_resource::<ShownRig>()
+        .add_systems(Update, keep_the_asked_clear);
+    let mut node = super::super::root_node();
+    node.left = Val::Px(240.0);
+    node.right = Val::Px(-240.0);
+    let root = app.world_mut().spawn((DrawerRoot, node)).id();
+    let leaving = app
+        .world_mut()
+        .spawn((
+            DrawerZoom {
+                t: 0.5,
+                closing: true,
+            },
+            Node::default(),
+            ComputedNode {
+                size: Vec2::new(620.0, 200.0),
+                ..default()
+            },
+            UiGlobalTransform::from_translation(Vec2::new(880.0, 500.0)),
+        ))
+        .id();
+    app.update();
+    let left = |app: &App| app.world().get::<Node>(root).expect("the root").left;
+    assert_eq!(left(&app), Val::Px(240.0), "slid while it leaves");
+    app.world_mut().despawn(leaving);
+    app.update();
+    assert_eq!(left(&app), Val::Px(0.0), "and back once it has gone");
+}
