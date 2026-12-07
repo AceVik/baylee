@@ -18,6 +18,7 @@ use baylee_cards_dsl::CardDef;
 use baylee_core::ids::CardIndex;
 
 mod r0_nurturing_pixie;
+mod r0_tetsuko_umezawa_fugitive;
 mod r0_urza_s_saga;
 
 /// One card's definition below the revision that changed it.
@@ -34,6 +35,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::NURTURING_PIXIE,
         fixed_in: 1,
         old: &r0_nurturing_pixie::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::TETSUKO_UMEZAWA_FUGITIVE,
+        fixed_in: 1,
+        old: &r0_tetsuko_umezawa_fugitive::CARD,
     },
     Row {
         card: baylee_core::generated::index::URZA_S_SAGA,

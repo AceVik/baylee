@@ -2252,10 +2252,23 @@ impl Tx<'_> {
             } else {
                 self.filter_expr(&attacker)?
             };
-            (
-                attackers,
-                "Modifier::AddKeyword(KeywordSet::UNBLOCKABLE)".to_string(),
-            )
+            // A keyword is granted in layer 6 (CR 613.1f), so a subject
+            // that reads power or toughness was read before layer 7: Tetsuko
+            // Umezawa's "power or toughness 1 or less" counted a 0/0 Army
+            // with three +1/+1 counters as power 0 and left it unblockable
+            // (report 01a23c74). Such a subject takes the restriction
+            // itself, which `combat::can_block` reads against each attacker
+            // as blockers are declared (CR 509.1b). Any other subject keeps
+            // the keyword: the cards generated with it keep the definition
+            // their records were played with.
+            let reads_pt =
+                attackers.contains("Filter::Power") || attackers.contains("Filter::Toughness");
+            let modifier = if reads_pt {
+                "Modifier::CantBeBlockedBy(&Filter::Any)"
+            } else {
+                "Modifier::AddKeyword(KeywordSet::UNBLOCKABLE)"
+            };
+            (attackers, modifier.to_string())
         };
         self.body.abilities.push(Self::format_static_expr(
             &attackers, &modifier, zone, &condition,
