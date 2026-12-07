@@ -12,10 +12,25 @@ fn separate_operator_credentials_expire_at_the_exact_boundary() {
     let settings = read(Some("100"), true, &[Some(WRONG_TOKEN)])
         .unwrap()
         .unwrap();
-    assert!(settings.accepts(TEST_TOKEN, 99));
-    assert!(!settings.accepts(TEST_TOKEN, 100));
-    assert!(!settings.accepts(WRONG_TOKEN, 99));
-    assert!(!settings.accepts("invalid", 99));
+    assert_eq!(
+        settings.admitted_for(TEST_TOKEN, Duration::from_millis(99_995)),
+        Some(Duration::from_millis(5))
+    );
+    assert!(
+        settings
+            .admitted_for(TEST_TOKEN, Duration::from_secs(100))
+            .is_none()
+    );
+    assert!(
+        settings
+            .admitted_for(WRONG_TOKEN, Duration::from_secs(99))
+            .is_none()
+    );
+    assert!(
+        settings
+            .admitted_for("invalid", Duration::from_secs(99))
+            .is_none()
+    );
     assert!(read(None, true, &[Some(TEST_TOKEN)]).is_err());
     assert!(read(None, false, &[]).is_err());
     assert!(read(Some("0"), true, &[]).is_err());

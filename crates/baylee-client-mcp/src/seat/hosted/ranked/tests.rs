@@ -4,6 +4,21 @@ use serde_json::json;
 use tokio_tungstenite::tungstenite::Message;
 
 #[tokio::test]
+async fn unexpected_second_queued_ticket_ends_supervision() {
+    let template = json!({"fence":{"match_id":uuid::Uuid::now_v7().into_bytes(),"generation":0},
+        "game":uuid::Uuid::now_v7().into_bytes(),"seat":1,"ticket":"b".repeat(64)});
+    let original = serde_json::from_value(template.clone()).unwrap();
+    let (_queued, closed) = refresh_pipe(&original, move || {
+        Ok(Some(serde_json::from_value(template.clone()).unwrap()))
+    })
+    .unwrap();
+    tokio::time::timeout(Duration::from_secs(2), closed)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
 async fn reconnects_to_the_same_central_socket_with_a_fresh_single_use_ticket() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());

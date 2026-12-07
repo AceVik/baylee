@@ -102,6 +102,8 @@ fn assert_credential_boundaries(gateway: &Console, bearer: &str, init: &str) {
     for marker in [
         ("Origin", "https://example.invalid"),
         ("Cookie", "session=private-cookie-marker"),
+        ("X-Forwarded-Host", "proxy.invalid"),
+        ("Forwarded", "for=127.0.0.1"),
         ("Host", "example.invalid"),
     ] {
         assert_eq!(
@@ -312,4 +314,41 @@ fn measure_capacity(edition: &str, send: impl Fn() -> (u16, String)) {
         round_trips[94],
         round_trips[98],
     );
+}
+
+#[test]
+fn operator_deadline_expires_while_its_body_is_pending() {
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpStream,
+        time::{Duration, SystemTime, UNIX_EPOCH},
+    };
+    let now = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let expiry = now().as_secs() + 10;
+    let gateway = console(
+        "mcp_operator_inflight_expiry",
+        &[
+            ("BAYLEE_MCP_OPERATOR_SHA256", token_digest()),
+            ("BAYLEE_MCP_OPERATOR_EXPIRES_UNIX", expiry.to_string()),
+        ],
+    );
+    let until = Duration::from_secs(expiry);
+    std::thread::sleep(
+        until
+            .saturating_sub(now())
+            .saturating_sub(Duration::from_secs(2)),
+    );
+    let bearer = format!("Bearer {FIXTURE_TOKEN}");
+    assert_eq!(
+        modern_call(gateway.port, &bearer, "tools/list", None, json!({})).0,
+        200
+    );
+    let mut socket = TcpStream::connect(("127.0.0.1", gateway.port)).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(4)))
+        .unwrap();
+    write!(socket,"POST {PATH} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: {bearer}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nMCP-Protocol-Version: {LEGACY}\r\nContent-Length: 40\r\nConnection: close\r\n\r\n{{",gateway.port).unwrap();
+    let mut status = String::new();
+    BufReader::new(socket).read_line(&mut status).unwrap();
+    assert!(status.starts_with("HTTP/1.1 401 "));
 }

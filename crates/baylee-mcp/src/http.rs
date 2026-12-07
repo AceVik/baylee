@@ -2,6 +2,7 @@
 
 use std::{net::IpAddr, sync::Arc};
 
+use http::{HeaderMap, Uri, header, uri::Authority};
 use rmcp::transport::streamable_http_server::{
     StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
 };
@@ -9,6 +10,51 @@ use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
 
 use crate::{Server, Tools};
+
+/// Validate requests received directly on an operator or worker loopback listener.
+pub fn loopback_request(uri: &Uri, headers: &HeaderMap) -> bool {
+    if uri.query().is_some()
+        || headers.keys().any(|key| {
+            let name = key.as_str();
+            matches!(
+                name,
+                "origin" | "cookie" | "forwarded" | "sec-fetch-site" | "sec-fetch-mode"
+            ) || name.starts_with("x-forwarded-")
+        })
+    {
+        return false;
+    }
+    let mut hosts = headers.get_all(header::HOST).iter();
+    let host = match hosts.next() {
+        Some(value) => {
+            let Ok(host) = value.to_str().unwrap_or_default().parse::<Authority>() else {
+                return false;
+            };
+            if hosts.next().is_some() || uri.authority().is_some_and(|target| target != &host) {
+                return false;
+            }
+            host
+        }
+        None => match uri.authority() {
+            Some(target) => target.clone(),
+            None => return false,
+        },
+    };
+    !host.as_str().contains('@')
+        && (host.host().eq_ignore_ascii_case("localhost")
+            || host
+                .host()
+                .trim_matches(['[', ']'])
+                .parse::<IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback()))
+}
+
+/// The single Bearer credential for an MCP route. Duplicate header fields are ambiguous.
+pub fn bearer(headers: &HeaderMap) -> Option<&str> {
+    let mut values = headers.get_all(header::AUTHORIZATION).iter();
+    let token = values.next()?.to_str().ok()?.strip_prefix("Bearer ")?;
+    (values.next().is_none() && !token.is_empty()).then_some(token)
+}
 
 /// SHA-256 verifier for an independently provisioned MCP bearer.
 pub struct BearerDigest([u8; 32]);
@@ -78,4 +124,57 @@ pub fn loopback_tools<T: Tools + Clone>(
         Arc::new(LocalSessionManager::default()),
         config,
     )
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use http::HeaderValue;
+
+    #[test]
+    fn loopback_mcp_requires_consistent_authority_and_a_native_request() {
+        let direct: Uri = "/mcp/seat".parse().unwrap();
+        let authority: Uri = "http://localhost:11001/mcp/seat".parse().unwrap();
+        let mut headers = HeaderMap::new();
+        assert!(!loopback_request(&direct, &headers));
+        assert!(loopback_request(&authority, &headers));
+        headers.insert(header::HOST, HeaderValue::from_static("localhost:11001"));
+        assert!(loopback_request(&direct, &headers));
+        assert!(loopback_request(&authority, &headers));
+        for uri in [
+            "http://localhost:11002/mcp/seat",
+            "http://external.invalid/mcp/seat",
+            "/mcp/seat?x=1",
+        ] {
+            assert!(!loopback_request(&uri.parse().unwrap(), &headers));
+        }
+        for key in [
+            "origin",
+            "cookie",
+            "sec-fetch-site",
+            "sec-fetch-mode",
+            "forwarded",
+            "x-forwarded-host",
+            "x-forwarded-for",
+        ] {
+            headers.insert(key, HeaderValue::from_static("synthetic"));
+            assert!(!loopback_request(&direct, &headers));
+            headers.remove(key);
+        }
+        headers.append(header::HOST, HeaderValue::from_static("localhost:11001"));
+        assert!(!loopback_request(&direct, &headers));
+        headers.insert(header::HOST, HeaderValue::from_static("[::1]:11001"));
+        assert!(loopback_request(&direct, &headers));
+        headers.insert(header::HOST, HeaderValue::from_static("user@localhost"));
+        assert!(!loopback_request(&direct, &headers));
+        headers.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_static("Bearer first"),
+        );
+        assert_eq!(bearer(&headers), Some("first"));
+        headers.append(
+            header::AUTHORIZATION,
+            HeaderValue::from_static("Bearer second"),
+        );
+        assert!(bearer(&headers).is_none());
+    }
 }

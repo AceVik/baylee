@@ -2473,6 +2473,7 @@ dependencies = [
 name = "baylee-mcp"
 version = "0.3.3-beta.o1"
 dependencies = [
+ "http",
  "rmcp",
  "schemars",
  "serde",

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::future::{Future, ready};
 use std::net::IpAddr;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::{
     Router,
@@ -17,7 +17,7 @@ use axum::{
 };
 use baylee_mcp::{
     Tools, args,
-    http::{BearerDigest, loopback_tools},
+    http::{BearerDigest, bearer, loopback_request, loopback_tools},
     tool,
 };
 use baylee_protocol::seathost::State as ProfileState;
@@ -26,7 +26,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
 
-use crate::{Shared, admin, auth, bearer_token, routes};
+use crate::{Shared, admin, auth, routes};
 
 use measurements::{EndpointEvent, Measurements, Operation};
 
@@ -81,8 +81,11 @@ impl OperatorSettings {
         Ok(Some(Self { digest, expires_at }))
     }
 
-    fn accepts(&self, token: &str, now: u64) -> bool {
-        self.expires_at.is_none_or(|expires_at| now < expires_at) && self.digest.accepts(token)
+    fn admitted_for(&self, token: &str, now: Duration) -> Option<Duration> {
+        let duration = self.expires_at.map_or(DEADLINE, |at| {
+            Duration::from_secs(at).saturating_sub(now).min(DEADLINE)
+        });
+        (!duration.is_zero() && self.digest.accepts(token)).then_some(duration)
     }
 }
 
@@ -136,25 +139,18 @@ pub(crate) fn operator(gateway: Shared, settings: OperatorSettings, listener_ip:
 
 async fn guard(State(admission): State<Arc<Admission>>, request: Request, next: Next) -> Response {
     let headers = request.headers();
-    if let Err(refusal) = admin::from_this_machine(headers) {
-        admission.measurements.endpoint(EndpointEvent::Forbidden);
-        return refusal.into_response();
-    }
-    if headers.contains_key(header::COOKIE) {
+    if !loopback_request(request.uri(), headers) {
         admission.measurements.endpoint(EndpointEvent::Forbidden);
         return StatusCode::FORBIDDEN.into_response();
     }
-    if headers.get_all(header::AUTHORIZATION).iter().count() != 1
-        || !bearer_token(headers)
-            .is_some_and(|token| admission.settings.accepts(token, auth::now_secs()))
-    {
+    let grant = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|now| admission.settings.admitted_for(bearer(headers)?, now));
+    let Some(duration) = grant else {
         admission.measurements.endpoint(EndpointEvent::Unauthorized);
-        return (
-            StatusCode::UNAUTHORIZED,
-            [(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"))],
-        )
-            .into_response();
-    }
+        return unauthorized();
+    };
     if !admission.requests.allow(OPERATOR) {
         admission.measurements.endpoint(EndpointEvent::Limited);
         return limited();
@@ -163,16 +159,33 @@ async fn guard(State(admission): State<Arc<Admission>>, request: Request, next: 
         admission.measurements.endpoint(EndpointEvent::Limited);
         return limited();
     };
-    let (event, response) = match tokio::time::timeout(DEADLINE, next.run(request)).await {
-        Ok(response) if response.status().is_success() => (EndpointEvent::Served, response),
-        Ok(response) => (EndpointEvent::Rejected, response),
-        Err(_) => (
-            EndpointEvent::Timeout,
-            StatusCode::REQUEST_TIMEOUT.into_response(),
-        ),
+    let result = tokio::time::timeout(duration, next.run(request)).await;
+    let (event, response) = if admission
+        .settings
+        .expires_at
+        .is_some_and(|at| auth::now_secs() >= at)
+    {
+        (EndpointEvent::Unauthorized, unauthorized())
+    } else {
+        match result {
+            Ok(response) if response.status().is_success() => (EndpointEvent::Served, response),
+            Ok(response) => (EndpointEvent::Rejected, response),
+            Err(_) => (
+                EndpointEvent::Timeout,
+                StatusCode::REQUEST_TIMEOUT.into_response(),
+            ),
+        }
     };
     admission.measurements.endpoint(event);
     response
+}
+
+fn unauthorized() -> Response {
+    (
+        StatusCode::UNAUTHORIZED,
+        [(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"))],
+    )
+        .into_response()
 }
 
 fn limited() -> Response {

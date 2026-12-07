@@ -5,7 +5,7 @@ use axum::{
     Json, Router,
     body::to_bytes,
     extract::{Path, Request, State},
-    http::{StatusCode, header},
+    http::StatusCode,
     response::{IntoResponse as _, Response},
     routing::post,
 };
@@ -81,9 +81,7 @@ pub(crate) async fn provision(
         ));
     }
     let (parts, body) = request.into_parts();
-    if parts.headers.get_all(header::AUTHORIZATION).iter().count() != 1
-        || crate::bearer_token(&parts.headers).is_none()
-    {
+    if baylee_mcp::http::bearer(&parts.headers).is_none() {
         return Err(err(StatusCode::UNAUTHORIZED, "a host session is required"));
     }
     let body = tokio::time::timeout(BODY_DEADLINE, to_bytes(body, MAX_BOOT_REQUEST))
@@ -150,6 +148,9 @@ pub(crate) async fn revoke(
             StatusCode::FORBIDDEN,
             "the request must use the configured Gateway origin",
         ));
+    }
+    if baylee_mcp::http::bearer(request.headers()).is_none() {
+        return Err(err(StatusCode::UNAUTHORIZED, "a host session is required"));
     }
     let _guard = account_barrier(&state).await?;
     let owner = crate::authed_session(&state, request.headers()).await?;

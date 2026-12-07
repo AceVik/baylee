@@ -56,7 +56,7 @@ pub async fn run_ranked() -> Result<(), &'static str> {
         .local_addr()
         .map_err(|_| "Could not read the Ranked seat port.")?
         .port();
-    let (tickets, mut closed) = refresh_pipe(&input.handoff)?;
+    let (tickets, mut closed) = refresh_pipe(&input.handoff, || read_document(true))?;
     let (table, binding) = Table::hosted(input.handoff.seat, None);
     let mut link = RankedTransport {
         origin: input.central_origin,
@@ -130,6 +130,7 @@ fn valid(handoff: &ModelHandoff) -> bool {
 
 fn refresh_pipe(
     handoff: &ModelHandoff,
+    mut next: impl FnMut() -> Result<Option<ModelHandoff>, &'static str> + Send + 'static,
 ) -> Result<(mpsc::Receiver<ModelHandoff>, oneshot::Receiver<()>), &'static str> {
     let (send, receive) = mpsc::channel(1);
     let (close, closed) = oneshot::channel();
@@ -137,10 +138,12 @@ fn refresh_pipe(
     std::thread::Builder::new()
         .name("mcp-ranked-control".into())
         .spawn(move || {
-            while let Ok(Some(refresh)) = read_document::<ModelHandoff>(true) {
+            while let Ok(Some(refresh)) = next() {
                 if !valid(&refresh)
                     || (refresh.fence, refresh.game, refresh.seat) != scope
-                    || send.blocking_send(refresh).is_err()
+                    || // The pilot sends a ticket only when requested. A second queued
+                    // ticket must never block this reader from observing supervisor EOF.
+                    send.try_send(refresh).is_err()
                 {
                     break;
                 }
