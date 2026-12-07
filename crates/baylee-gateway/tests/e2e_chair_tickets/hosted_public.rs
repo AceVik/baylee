@@ -1,5 +1,5 @@
 //! An external client reaches its worker through the real Gateway listener.
-use super::{ask, room};
+use super::{ask, room, row};
 use crate::common::{WAIT_BUDGET, attach_agent, login, spawn_gateway_with};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -54,6 +54,7 @@ async fn gateway_enrolls_and_revokes_a_worker_via_its_public_listener() {
     let other = login(port, "mcpvisitor", "FixtureOther");
     let game = room(port, &host, 2);
     let setup = format!("/lobby/games/{game}/chairs/1/mcp/hosted");
+    assert_eq!(ask(port, "POST", &setup, &[], "{").0, 401);
     assert_eq!(manage(port, "POST", &setup, &other, "{}").0, 403);
     let (status, body) = manage(port, "POST", &setup, &host, "{}");
     assert_eq!(status, 201, "{body}");
@@ -125,4 +126,14 @@ async fn gateway_enrolls_and_revokes_a_worker_via_its_public_listener() {
         .unwrap();
     assert_eq!(status, 401);
     assert_eq!(tool(port, &seat, &bearer, "seat_setup", json!({})).0, 401);
+    tokio::time::timeout(WAIT_BUDGET, async {
+        while row(port, &host, &game)["seats"][1]["taken"] == true {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(manage(port, "POST", &setup, &host, "{}").0, 201);
+    assert_eq!(tool(port, &seat, &bearer, "seat_setup", json!({})).0, 401);
+    assert_eq!(manage(port, "DELETE", &setup, &host, "").0, 202);
 }

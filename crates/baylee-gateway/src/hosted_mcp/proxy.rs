@@ -12,9 +12,8 @@ use hyper_util::{
     client::legacy::{Client as HyperClient, connect::HttpConnector},
     rt::{TokioExecutor, TokioTimer},
 };
-use parking_lot::Mutex;
 use serde::Deserialize;
-use std::time::Duration;
+use std::{sync::OnceLock, time::Duration};
 use tokio::{
     sync::{Semaphore, watch},
     time::Instant,
@@ -65,7 +64,7 @@ pub(super) struct Lease {
     pub(super) seat: usize,
     port: u16,
     enrollment: BearerDigest,
-    active: Mutex<Option<BearerDigest>>,
+    active: OnceLock<BearerDigest>,
     until: Instant,
     enrollments: Semaphore,
     calls: Semaphore,
@@ -91,7 +90,7 @@ impl Lease {
             port,
             enrollment,
             until,
-            active: Mutex::default(),
+            active: OnceLock::new(),
             enrollments: Semaphore::new(1),
             calls: Semaphore::new(8),
             revoked: watch::channel(false).0,
@@ -106,13 +105,21 @@ impl Lease {
         let _ = self.revoked.subscribe().wait_for(|revoked| *revoked).await;
     }
 
+    pub(super) async fn retired(&self) {
+        if tokio::time::timeout_at(self.until, self.revoked())
+            .await
+            .is_err()
+        {
+            self.revoke();
+        }
+    }
+
     fn accepts(&self, route: Route, token: &str) -> bool {
         match route {
-            Route::Enroll => self.active.lock().is_none() && self.enrollment.accepts(token),
+            Route::Enroll => self.active.get().is_none() && self.enrollment.accepts(token),
             Route::Tools => self
                 .active
-                .lock()
-                .as_ref()
+                .get()
                 .is_some_and(|digest| digest.accepts(token)),
         }
     }
@@ -120,6 +127,7 @@ impl Lease {
     pub(super) async fn forward(
         &self,
         client: &Client,
+        global_requests: &Semaphore,
         request: Request,
         route: Route,
     ) -> Response {
@@ -139,21 +147,23 @@ impl Lease {
         {
             return unauthorized();
         }
-        let Some(token) =
-            crate::bearer_token(request.headers()).filter(|token| self.accepts(route, token))
-        else {
+        if !crate::bearer_token(request.headers()).is_some_and(|token| self.accepts(route, token)) {
             return unauthorized();
-        };
+        }
         let Ok(_permit) = permit_pool.try_acquire() else {
             return StatusCode::TOO_MANY_REQUESTS.into_response();
         };
-        if !self.accepts(route, token) {
+        // The enrollment permit serializes writes to the seat digest.
+        if route == Route::Enroll && self.active.get().is_some() {
             return unauthorized();
         }
+        let Ok(_global_permit) = global_requests.try_acquire() else {
+            return StatusCode::TOO_MANY_REQUESTS.into_response();
+        };
         tokio::select! {
             biased;
-            () = self.revoked() => unauthorized(),
-            () = tokio::time::sleep_until(self.until.min(Instant::now() + TIMEOUT)) => {
+            () = self.retired() => unauthorized(),
+            () = tokio::time::sleep(TIMEOUT) => {
                 StatusCode::REQUEST_TIMEOUT.into_response()
             }
             response = self.exchange(client, request, route) => response,
@@ -223,8 +233,7 @@ impl Lease {
         if !BearerDigest::valid_token(&issued) || self.enrollment.matches(&issued) {
             return false;
         }
-        *self.active.lock() = Some(BearerDigest::from_secret(&issued));
-        true
+        self.active.set(BearerDigest::from_secret(&issued)).is_ok()
     }
 }
 
