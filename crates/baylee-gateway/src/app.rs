@@ -181,6 +181,8 @@ pub(super) struct AppState {
     /// Whether hosts may hand chairs to seat bridges at all
     /// (`BAYLEE_CHAIR_TICKETS=off` to disable), read by [`switched_on`].
     pub(super) chair_tickets_enabled: bool,
+    /// Opt-in, bounded registry of Gateway-managed MCP seat workers.
+    pub(super) hosted_mcp: Option<std::sync::Arc<crate::hosted_mcp::Hosted>>,
     /// The handles of the accounts seated in the lobby, read once each
     /// (`namebook.rs`).
     pub(super) names: namebook::NameBook,

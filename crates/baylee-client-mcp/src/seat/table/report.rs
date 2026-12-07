@@ -1,14 +1,79 @@
-//! Private report drafts for a decision actually offered to this seat.
+//! Route claims for decisions delivered to the assigned seat.
 use super::{Hub, MAX_REPORTS, ipc, narrator, receipt_status, status};
 use crate::seat::Report;
 use serde_json::{Value, json};
+use std::path::PathBuf;
 use std::sync::Arc;
 use uuid::Uuid;
 
+#[derive(Clone)]
+pub(in crate::seat) enum Destination {
+    Draft(PathBuf),
+    #[cfg(feature = "hosted-http")]
+    Gateway {
+        lobby: baylee_seat::lobby::Lobby,
+        chair: baylee_seat::lobby::Chair,
+    },
+}
+
 pub(super) struct ReportReceipt {
-    id: Uuid,
     claim: Report,
-    saved: bool,
+    outcome: Option<Outcome>,
+}
+
+enum Outcome {
+    Draft(Uuid),
+    #[cfg(feature = "hosted-http")]
+    Forwarded(String),
+}
+
+impl Outcome {
+    fn reply(&self) -> Value {
+        match self {
+            Self::Draft(id) => json!({"status":"saved_locally","report_id":id}),
+            #[cfg(feature = "hosted-http")]
+            Self::Forwarded(id) => json!({"status":"forwarded","report_id":id}),
+        }
+    }
+}
+
+impl Destination {
+    async fn file(
+        self,
+        id: ipc::Id,
+        claim: Report,
+        evidence: baylee_seat::Request,
+        move_status: Option<&'static str>,
+    ) -> Result<Outcome, &'static str> {
+        match self {
+            Self::Draft(directory) => tokio::task::spawn_blocking(move || {
+                let report_id = Uuid::now_v7();
+                let mut narrator = narrator(&evidence);
+                let full = narrator.wake(&evidence, &[], None);
+                let text = json!({
+                    "source": "mcp-seat", "untrusted": true, "status": "unverified",
+                    "id": report_id, "build": baylee_build::short(), "seat": format!("P{}", id.seat + 1),
+                    "claim": claim, "seat_evidence": full.text, "move_status": move_status
+                });
+                save_report(&directory, report_id, &text).map(|()| Outcome::Draft(report_id))
+            }).await.ok().and_then(Result::ok).ok_or("report_not_saved"),
+            #[cfg(feature = "hosted-http")]
+            Self::Gateway { lobby, chair } => {
+                // The Gateway attaches its own record. The worker sends only the
+                // claim and its decision anchor, without a second copy of the view.
+                let body = json!({
+                    "kind": "bug",
+                    "text": format!("Observed:\n{}\n\nExpected:\n{}", claim.observed, claim.expected),
+                    "client": {
+                        "source": "mcp-seat", "untrusted": true, "build": baylee_build::short(),
+                        "seat": id.seat, "decision_id": claim.decision_id, "rule": claim.rule,
+                        "citation": claim.citation, "move_status": move_status
+                    }
+                });
+                lobby.chair_report(&chair, body).await.map(Outcome::Forwarded).map_err(|_| "report_not_forwarded")
+            }
+        }
+    }
 }
 
 impl Hub {
@@ -21,10 +86,10 @@ impl Hub {
         {
             return status("invalid_report");
         }
-        let Some(directory) = self.report_directory.clone() else {
+        let Some(destination) = self.report_destination.clone() else {
             return status("reporting_disabled");
         };
-        let (report_id, evidence, move_status) = {
+        let (evidence, move_status) = {
             let mut state = self.state();
             let Some(binding) = state
                 .bindings
@@ -34,12 +99,13 @@ impl Hub {
                 return status("reporting_disabled");
             };
             if let Some(previous) = binding.filed.get(&report.request_id) {
-                return if previous.claim != report {
-                    status("conflict")
-                } else if previous.saved {
-                    json!({ "status": "saved_locally", "report_id": previous.id })
+                return if previous.claim == report {
+                    previous
+                        .outcome
+                        .as_ref()
+                        .map_or_else(|| status("report_pending"), Outcome::reply)
                 } else {
-                    status("report_pending")
+                    status("conflict")
                 };
             }
             if binding.filed.len() >= MAX_REPORTS {
@@ -48,7 +114,6 @@ impl Hub {
             let Some(evidence) = binding.evidence.get(&report.decision_id).cloned() else {
                 return status("unknown_evidence");
             };
-            let report_id = Uuid::now_v7();
             let move_status = binding
                 .moves
                 .values()
@@ -59,36 +124,37 @@ impl Hub {
             binding.filed.insert(
                 report.request_id,
                 ReportReceipt {
-                    id: report_id,
                     claim: report.clone(),
-                    saved: false,
+                    outcome: None,
                 },
             );
-            (report_id, evidence, move_status)
+            (evidence, move_status)
         };
         let hub = Arc::clone(self);
         let request_id = report.request_id;
         tokio::spawn(async move {
-            let saved = tokio::task::spawn_blocking(move || {
-                let mut narrator = narrator(&evidence);
-                let full = narrator.wake(&evidence, &[], None);
-                let text = json!({
-                    "source": "mcp-seat", "untrusted": true, "status": "unverified",
-                    "id": report_id, "build": baylee_build::short(), "seat": format!("P{}", id.seat + 1),
-                    "claim": report, "seat_evidence": full.text, "move_status": move_status
-                });
-                save_report(&directory, report_id, &text)
-            }).await.is_ok_and(|result| result.is_ok());
-            if let Some(binding) = hub.state().bindings.get_mut(&id.seat).filter(|b| b.id == id) {
-                if saved {
-                    if let Some(receipt) = binding.filed.get_mut(&request_id) { receipt.saved = true; }
+            let outcome = destination.file(id, report, evidence, move_status).await;
+            let reply = outcome
+                .as_ref()
+                .map_or_else(|failure| status(failure), Outcome::reply);
+            if let Some(binding) = hub
+                .state()
+                .bindings
+                .get_mut(&id.seat)
+                .filter(|b| b.id == id)
+            {
+                if let Ok(outcome) = outcome {
+                    if let Some(receipt) = binding.filed.get_mut(&request_id) {
+                        receipt.outcome = Some(outcome);
+                    }
                 } else {
                     binding.filed.remove(&request_id);
                 }
             }
-            if saved { json!({ "status": "saved_locally", "report_id": report_id }) }
-            else { status("report_not_saved") }
-        }).await.unwrap_or_else(|_| status("report_not_saved"))
+            reply
+        })
+        .await
+        .unwrap_or_else(|_| status("report_failed"))
     }
 }
 

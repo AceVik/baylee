@@ -197,10 +197,17 @@ struct HostedCapacity {
     advertised_profiles: usize,
     available_profiles: usize,
     reported_games: u64,
+    mcp_workers: usize,
+    mcp_worker_limit: usize,
 }
 
 impl OperatorTools {
     fn capacity(&self) -> HostedCapacity {
+        let (mcp_workers, mcp_worker_limit) = self
+            .gateway
+            .hosted_mcp
+            .as_ref()
+            .map_or((0, 0), |hosted| hosted.capacity());
         let registry = self.gateway.seathosts.lock();
         let profiles = registry.rows();
         HostedCapacity {
@@ -216,6 +223,8 @@ impl OperatorTools {
                 .flat_map(|host| &host.profiles)
                 .map(|profile| u64::from(profile.games))
                 .sum(),
+            mcp_workers,
+            mcp_worker_limit,
         }
     }
 

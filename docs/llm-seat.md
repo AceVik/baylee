@@ -1586,7 +1586,8 @@ baylee-seat ranked --account <id | Name#tag>
     (--token-file <path> | --token-key <name>)
     [--central live|http://127.0.0.1:<port>]
     [--state <dir>] [--decks <dir>] [--transcripts <dir>]
-    (--level expert | --profile <name> [--config <file>] [--ledger <file>])
+    (--level expert | --profile <name> [--config <file>] [--ledger <file>]
+        | --mcp-profile <name> --mcp-worker <absolute-path> --mcp-controller <absolute-path>)
     [--fallback-level expert]
     [--accept-host <origin>]… [--facts-from <origin>] [--facts-file <file>]
     [--games <n>] [--min-think-ms 1500] [--no-carousel]
@@ -1598,6 +1599,22 @@ Everything but the pilot's own flags is `ranked::cli::RankedArgs`, and
 logging, TLS, the credential store, the runner): another program that
 flies its own pilot (the trained net's `seat4`) flattens the one and calls
 the other.
+
+### Ranked MCP controller
+
+Configure the Central AI account as Model with profile `model:<name>` and pass
+`<name>` to `--mcp-profile`. Build `baylee-mcp-seat-host` with `hosted-http`
+and give its installed absolute path to `--mcp-worker`. Use `--mcp-controller`
+for the trusted executable that will drive the game through MCP. The runner
+starts both executables locally with an empty environment. The controller reads
+one JSON line from stdin with `mcp_url`, `enrollment_url` and `enrollment_token`.
+It enrolls through the loopback HTTP endpoint and then uses `seat_next`,
+`seat_submit` and `card_lookup`. Central and the runner handle assignment,
+the frozen deck and relay ticket renewal. The usual configured fallback takes
+over when the controller fails. The runner records observed decisions and
+accepted and refused moves alongside the authoritative result.
+
+### Runner account and lifecycle
 
 - **The account.** An administrator creates it on Central's website:
   a display name starting `KI-` (`KI-Haus-Expert`), its kind, its profile

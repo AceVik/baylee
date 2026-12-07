@@ -1,6 +1,7 @@
 mod binding;
 mod report;
 pub(super) mod setup;
+pub(super) use report::Destination as ReportDestination;
 
 use super::{Call, Read, Ready, Submit, ipc};
 use baylee_core::{
@@ -89,13 +90,23 @@ pub(super) struct HostedBinding {
     instance: Uuid,
 }
 
+#[cfg(feature = "hosted-http")]
+impl HostedBinding {
+    pub(super) fn external(self) -> ExternalSeat {
+        ExternalSeat {
+            seat: PlayerId::new(self.id.seat),
+            generation: self.id.generation,
+        }
+    }
+}
+
 impl Table {
     /// Launch the private listener. Reports, when allowed, go to this local directory.
     ///
     /// # Errors
     /// The platform listener or its worker failed to start.
     pub fn open(report_directory: Option<PathBuf>) -> Result<Self, String> {
-        let hub = Arc::new(Hub::new(report_directory));
+        let hub = Arc::new(Hub::new(report_directory.map(ReportDestination::Draft)));
         let (stop, closed) = oneshot::channel();
         let (ready, opened) = std::sync::mpsc::sync_channel(1);
         let thread_hub = Arc::clone(&hub);
@@ -132,9 +143,12 @@ impl Table {
     /// credential is the operator's approval. This table has no IPC listener
     /// and never writes an OS credential.
     #[cfg(feature = "hosted-http")]
-    pub(super) fn hosted(seat: u8, report_directory: Option<PathBuf>) -> (Self, HostedBinding) {
-        let reports = report_directory.is_some();
-        let hub = Arc::new(Hub::new(report_directory));
+    pub(super) fn hosted(
+        seat: u8,
+        report_destination: Option<ReportDestination>,
+    ) -> (Self, HostedBinding) {
+        let reports = report_destination.is_some();
+        let hub = Arc::new(Hub::new(report_destination));
         let instance = Uuid::now_v7();
         let id = ipc::Id {
             table: hub.id,
@@ -156,6 +170,16 @@ impl Table {
     #[cfg(feature = "hosted-http")]
     pub(super) async fn call_hosted(&self, binding: HostedBinding, call: Call) -> Value {
         self.hub.call(binding.id, binding.instance, call).await
+    }
+
+    #[cfg(feature = "hosted-http")]
+    pub(super) fn hosted_result(
+        &self,
+        binding: HostedBinding,
+    ) -> Option<baylee_engine::win::GameResult> {
+        let state = self.hub.state();
+        let result = state.bindings.get(&binding.id.seat)?.terminal.as_ref()?;
+        serde_json::from_value(result.clone()).ok()
     }
 
     /// Issue a new seat pairing. The UI confirms the requesting instance separately.
@@ -205,7 +229,7 @@ impl Table {
         let mut binding = Binding::new(
             id,
             Some(key),
-            reports && self.hub.report_directory.is_some(),
+            reports && self.hub.report_destination.is_some(),
         );
         if let Some((format, deck)) = state.context.get(&seat) {
             binding.format = *format;
@@ -510,15 +534,15 @@ impl State {
 pub(super) struct Hub {
     id: Uuid,
     state: Mutex<State>,
-    report_directory: Option<PathBuf>,
+    report_destination: Option<ReportDestination>,
 }
 
 impl Hub {
-    fn new(report_directory: Option<PathBuf>) -> Self {
+    fn new(report_destination: Option<ReportDestination>) -> Self {
         Self {
             id: Uuid::now_v7(),
             state: Mutex::new(State::default()),
-            report_directory,
+            report_destination,
         }
     }
 

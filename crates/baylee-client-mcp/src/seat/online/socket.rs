@@ -9,19 +9,41 @@ use baylee_local_link::{
     external::{ExternalEvent, ExternalSeat, ExternalStatus},
 };
 use baylee_protocol::v1::{self, Envelope, envelope::Msg};
-use baylee_seat::link::{SeatLink, Socket};
+use baylee_seat::{
+    link::{Socket, Table as Transport},
+    ranked::mcp::Counts,
+};
 use futures_util::{SinkExt as _, StreamExt as _};
 use prost::Message as _;
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
 
-pub(super) async fn play(link: &mut SeatLink, table: &Table, binding: ExternalSeat) -> OnlinePhase {
+pub(super) async fn play(
+    link: &mut impl Transport,
+    table: &Table,
+    binding: ExternalSeat,
+) -> OnlinePhase {
+    play_counted(link, table, binding, &mut PlayCounts::default()).await
+}
+
+#[derive(Default)]
+pub(in crate::seat) struct PlayCounts {
+    pub(in crate::seat) counts: Counts,
+    newest_decision: Option<u64>,
+}
+
+pub(in crate::seat) async fn play_counted(
+    link: &mut impl Transport,
+    table: &Table,
+    binding: ExternalSeat,
+    counts: &mut PlayCounts,
+) -> OnlinePhase {
     let mut pending = None;
     loop {
         let Ok(Some(mut socket)) = link.connect().await else {
             return OnlinePhase::Failed;
         };
-        let result = attached(&mut socket, link, table, binding, &mut pending).await;
+        let result = attached(&mut socket, link, table, binding, &mut pending, counts).await;
         table.withdraw_offer(binding.seat.get(), None);
         match result {
             Ok(phase) => return phase,
@@ -33,10 +55,11 @@ pub(super) async fn play(link: &mut SeatLink, table: &Table, binding: ExternalSe
 
 async fn attached(
     socket: &mut Socket,
-    link: &mut SeatLink,
+    link: &mut impl Transport,
     table: &Table,
     binding: ExternalSeat,
     pending: &mut Option<v1::GuardedAction>,
+    counts: &mut PlayCounts,
 ) -> Result<OnlinePhase, ()> {
     send(
         socket,
@@ -66,19 +89,19 @@ async fn attached(
                         }
                     }
                     Some(Msg::ActionReceipt(receipt)) => {
-                        handle_receipt(table, binding, pending, receipt);
+                        handle_receipt(table, binding, pending, receipt, &mut counts.counts);
                         continue;
                     }
                     Some(Msg::HelloAck(hello)) if !hello.compatible => return Ok(OnlinePhase::Failed),
                     Some(Msg::GameClosed(_)) => return Ok(OnlinePhase::Failed),
                     _ => {}
                 }
-                if let Some(phase) = project(envelope, &mut reader, &mut view, link, table, binding)? {
+                if let Some(phase) = project(envelope, &mut reader, &mut view, link, table, binding, counts)? {
                     if let Some(inflight) = pending.as_ref() {
                         handle_receipt(table, binding, pending, &v1::ActionReceipt {
                             request_id: inflight.request_id,
                             status: v1::ActionStatus::OutcomeUnknown as i32,
-                        });
+                        }, &mut counts.counts);
                     }
                     return Ok(phase);
                 }
@@ -113,9 +136,10 @@ fn project(
     envelope: Envelope,
     reader: &mut SeatViews,
     latest: &mut Option<Box<baylee_view::PlayerView>>,
-    link: &mut SeatLink,
+    link: &mut impl Transport,
     table: &Table,
     ExternalSeat { seat, generation }: ExternalSeat,
+    counts: &mut PlayCounts,
 ) -> Result<Option<OnlinePhase>, ()> {
     let choice = match envelope.msg.as_ref() {
         Some(Msg::ChoiceRequest(choice)) => Some((choice.seq, choice.decision_id)),
@@ -152,6 +176,13 @@ fn project(
                 return Ok(Some(OnlinePhase::Failed));
             };
             if let Some(view) = latest.as_ref().filter(|view| view.seq == seq) {
+                if counts
+                    .newest_decision
+                    .is_none_or(|previous| decision > previous)
+                {
+                    counts.newest_decision = Some(decision);
+                    counts.counts.decisions = counts.counts.decisions.saturating_add(1);
+                }
                 table.events([ExternalEvent::State {
                     seat,
                     generation,
@@ -188,6 +219,7 @@ fn handle_receipt(
     binding: ExternalSeat,
     pending: &mut Option<v1::GuardedAction>,
     receipt: &v1::ActionReceipt,
+    counts: &mut Counts,
 ) {
     let Some(action) = pending.take_if(|action| action.request_id == receipt.request_id) else {
         return;
@@ -201,6 +233,13 @@ fn handle_receipt(
             ExternalStatus::OutcomeUnknown
         }
     };
+    match status {
+        ExternalStatus::Accepted => counts.accepted = counts.accepted.saturating_add(1),
+        ExternalStatus::Illegal | ExternalStatus::Stale | ExternalStatus::Conflict => {
+            counts.refused = counts.refused.saturating_add(1);
+        }
+        ExternalStatus::Expired | ExternalStatus::OutcomeUnknown => {}
+    }
     if matches!(
         status,
         ExternalStatus::Accepted | ExternalStatus::Stale | ExternalStatus::OutcomeUnknown

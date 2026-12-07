@@ -31,13 +31,39 @@ Build it with `cargo build -p baylee-client-mcp --features hosted-http --bin bay
 
 The worker prints `BAYLEE_HOSTED_MCP_READY=<port>` after verifying the reservation with Gateway. The client sends an empty `POST /mcp/seat/enroll` with the enrollment code as a bearer within two minutes. It receives a new `access_token` to use at `/mcp/seat`. Transfer the enrollment code over a private channel. The worker spends it atomically, and a lost enrollment response requires a fresh reservation. The endpoint stays local and refuses cookies and browser origins. It pauses game reads and writes while the Gateway cannot confirm authority, including during the terminal read window. If the Gateway confirms the chair is gone, the worker closes. If a temporary refusal clears within Seat's existing 45-second reconnect window, callers can retry with the same credential. Intentional worker shutdown or expiry returns the chair through Gateway's existing leave path.
 
-This worker supports setup, ready, deck and profile edits, hosted game views, moves and card lookup. The operator can enable `report_bug` for this seat with the optional `report_directory` bootstrap field. Use the absolute path of an existing private directory, accessible only to the worker user on Unix. The worker stores a private draft for evidence already delivered to that seat. Deployment through a public Gateway route and forwarding reports to service intake remain future work.
+This worker supports setup, ready, deck and profile edits, hosted game views, moves and card lookup. The operator can enable `report_bug` for this seat with the optional `report_directory` bootstrap field. Use the absolute path of an existing private directory, accessible only to the worker user on Unix. For service intake, select `forward_reports: true` in its place. The Gateway files at most one report per chair through its configured destination and attaches the authoritative game record. The forwarded claim carries the decision anchor and receipt status. The worker keeps its private view on the seat.
+
+### Route hosted seats through Gateway
+
+Set `BAYLEE_MCP_SEAT_HOST` to the absolute path of the installed worker and use `BAYLEE_PUBLIC_URL` for the public HTTPS origin. Terminate TLS at a same-host reverse proxy, preserve the configured public `Host`, and connect back through the Gateway's loopback interface. The routes reject browser origins, cookies, non-loopback connections and requests for any other origin. A numeric loopback HTTP origin is supported for development.
+
+The registered casual room host calls `POST /lobby/games/{id}/chairs/{seat}/mcp/hosted` with their Gateway session. Send `{}` for the default or `{"forward_reports":true}` to permit that seat to file a report. Give the returned `enrollment_url`, `mcp_url` and `enrollment_token` to the assigned MCP client over a private channel. The enrollment token belongs in the authorization header of the empty enrollment POST. The resulting bearer opens only the assigned MCP URL and expires within four hours. The worker capacity is bounded to 16 per Gateway. The operator capacity tool reports active and configured worker counts.
+
+The room host can call `DELETE /lobby/games/{id}/chairs/{seat}/mcp/hosted` to withdraw the lease. Gateway cuts access for waiting and future MCP calls, stops the worker and lets the existing chair retirement path release the seat. The worker also exits when its supervising Gateway closes the process pipe. Hosted invitations are provisioned by the room host through the lobby API. The account OAuth flow is separate.
 
 Run the real-process tests against an owned PostgreSQL database set in `DATABASE_URL`. They start an isolated Gateway and engine, launch headless workers, and close their listeners after the tests.
 
 ```bash
 BAYLEE_BUILD_STAMP=none cargo build --profile gate -p baylee-client-mcp --features hosted-http --bin baylee-mcp-seat-host
 BAYLEE_BUILD_STAMP=none BAYLEE_HOSTED_MCP_BIN="$PWD/target/gate/baylee-mcp-seat-host" cargo test --profile gate -p baylee-gateway --test e2e e2e_chair_tickets::mcp::hosted -- --ignored --nocapture --test-threads=1
+```
+
+### Play Ranked through the enrolled runner
+
+Central can issue a short-lived first-frame WebSocket ticket for the assigned
+seat of an enrolled Model runner. The runner keeps its Central session and
+passes only the scoped handoff to the local worker. On a relay interruption,
+the runner renews the handoff for that same match, engine game and seat. The
+controller enrolls over loopback and uses the frozen deck and the assigned
+seat's view through the [Ranked MCP runner](../llm-seat.md#ranked-mcp-controller).
+
+Exercise the controller, runner, Central and engine together with the fixture
+controller. Run the integration on a clean checkout for the engine compatibility
+stamp. The fixture owns and cleans up its PostgreSQL instance.
+
+```bash
+cargo build --locked --profile gate -p baylee-client-mcp --features hosted-http --bin baylee-mcp-seat-host --example ranked-mcp-fixture
+BAYLEE_HOSTED_MCP_BIN="$PWD/target/gate/baylee-mcp-seat-host" BAYLEE_RANKED_MCP_CONTROLLER="$PWD/target/gate/examples/ranked-mcp-fixture" cargo dev central integration --ai-players-only
 ```
 
 ## Measurements and tests

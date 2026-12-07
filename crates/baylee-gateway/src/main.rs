@@ -32,6 +32,7 @@ mod departure;
 mod engine;
 mod factsexport;
 mod handle;
+mod hosted_mcp;
 mod keep;
 mod launch;
 mod llmaccess;

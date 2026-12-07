@@ -181,6 +181,13 @@ with these differences:
   session. A token that opens nothing, or not this game, is `401`; a body
   over 2.25 MiB is refused before it is read.
 
+For a Gateway-managed MCP seat, the room host can permit forwarding when
+creating the invitation. The worker accepts a claim only for a decision it
+delivered to its own client. It forwards the claim and decision identifier
+on the chair credential. The Gateway uses its existing intake limits,
+pseudonym and authoritative record. The worker retains a successful receipt
+for retries using the same report request ID.
+
 Configuration: `BAYLEE_FEEDBACK_URL` (the service's base URL, for example
 `https://feedback.baylee.app`), `BAYLEE_FEEDBACK_TOKEN` (this gateway's
 intake token there), `BAYLEE_FEEDBACK_KEY` (the pseudonym key; set it, and

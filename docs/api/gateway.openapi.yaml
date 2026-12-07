@@ -1407,6 +1407,157 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  "/lobby/games/{id}/chairs/{seat}/mcp/hosted":
+    post:
+      summary: Create a one-use invitation to a hosted MCP chair
+      description: |-
+        The authenticated room host reserves a waiting casual chair
+        and starts one bounded worker. Optional JSON `forward_reports: true`
+        permits that chair to file a report through the Gateway.
+      operationId: host_mcp_chair
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The game UUID
+        schema:
+          type: string
+      - name: seat
+        in: path
+        required: true
+        description: The opponent chair, counted from 0
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      security:
+      - bearer: []
+      responses:
+        "201":
+          description: The invitation for this seat
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invitation"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            The account is banned (`ban`) or must accept the terms in force first
+            (`terms_required`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: Hosted MCP is disabled or the chair was not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: The chair is occupied or its game has started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: The worker or chair reservation budget is exhausted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+    delete:
+      summary: Withdraw a hosted MCP chair and its invitation
+      operationId: revoke_hosted_mcp_chair
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The game UUID
+        schema:
+          type: string
+      - name: seat
+        in: path
+        required: true
+        description: The opponent chair, counted from 0
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      security:
+      - bearer: []
+      responses:
+        "202":
+          description: The seat grant was withdrawn and its worker was asked to stop
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            The account is banned (`ban`) or must accept the terms in force first
+            (`terms_required`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No managed worker for this chair
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/mcp/seat/{allocation}/enroll":
+    post:
+      summary: Trade a one-use invitation for an assigned seat bearer
+      operationId: enroll_hosted_mcp_seat
+      parameters:
+      - name: allocation
+        in: path
+        required: true
+        description: The allocation from the host's invitation
+        schema:
+          type: string
+      responses:
+        "200":
+          description: An expiring seat bearer
+        "401":
+          description: Missing, invalid or spent enrollment credential
+  "/mcp/seat/{allocation}":
+    post:
+      summary: Discover and call an assigned seat's MCP tools
+      operationId: hosted_mcp_seat_tools
+      parameters:
+      - name: allocation
+        in: path
+        required: true
+        description: The allocation from the host's invitation
+        schema:
+          type: string
+      responses:
+        "200":
+          description: An MCP JSON-RPC response for this seat
+        "401":
+          description: Missing, invalid or expired seat bearer
   /pool:
     get:
       summary: Every card a deck may be built from
@@ -8998,6 +9149,29 @@ components:
       allOf:
       - $ref: "#/components/schemas/Build"
       description: "`GET /info`."
+    Invitation:
+      type: object
+      properties:
+        mcp_url:
+          type: string
+          description: The assigned seat's MCP endpoint.
+        enrollment_url:
+          type: string
+          description: The endpoint where the client spends the enrollment secret.
+        enrollment_token:
+          type: string
+          description: Present as a bearer at the enrollment endpoint.
+        enroll_within_secs:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The enrollment expires within this many seconds.
+      required:
+      - mcp_url
+      - enrollment_url
+      - enrollment_token
+      - enroll_within_secs
+      description: The two public endpoints and the secret for the enrollment POST.
     InviteAnswer:
       type: string
       enum:

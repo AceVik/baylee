@@ -11,14 +11,19 @@ workspace = true
 
 [features]
 dev-control = ["dep:base64", "dep:baylee-client-e2e"]
-hosted-http = ["dep:axum", "dep:baylee-cards-pool", "dep:url", "baylee-mcp/http"]
+hosted-http = ["dep:anyhow", "dep:axum", "dep:baylee-cards-pool", "dep:url", "baylee-mcp/http"]
 
 [[bin]]
 name = "baylee-mcp-seat-host"
 path = "src/bin/hosted.rs"
 required-features = ["hosted-http"]
 
+[[example]]
+name = "ranked-mcp-fixture"
+required-features = ["hosted-http"]
+
 [dependencies]
+anyhow = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 baylee-mcp.workspace = true
 rmcp = { workspace = true, features = ["server", "transport-io"] }
@@ -55,3 +60,4 @@ baylee-cards.workspace = true
 baylee-cards-pool.workspace = true
 baylee-gamehost.workspace = true
 rmcp = { workspace = true, features = ["client"] }
+ureq.workspace = true

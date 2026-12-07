@@ -1159,6 +1159,11 @@ pub(in super::super) fn carousel(
     store: &AccountStore,
     operator: &DatabaseConnection,
 ) {
+    let mcp_programs = std::env::var_os("BAYLEE_RANKED_MCP_CONTROLLER").map(|controller| {
+        let worker = std::env::var_os("BAYLEE_HOSTED_MCP_BIN")
+            .expect("build baylee-mcp-seat-host for the Ranked MCP fixture");
+        (worker.into(), controller.into())
+    });
     let _owner = fresh::register(
         rt,
         &served.service,
@@ -1171,16 +1176,25 @@ pub(in super::super) fn carousel(
     capacity(rt, operator, &host);
     let desk = Desk::open(rt, served, operator, "carousel_admin");
     ai_settings(&desk, false);
-    let names = ["KI-Haus-Eins", "KI-Haus-Zwei"];
-    let ais = names.map(|name| {
-        create_ai(
-            &desk,
-            &AiDef {
-                name,
-                ..AiDef::house()
-            },
-        )
-    });
+    let first = if mcp_programs.is_some() {
+        AiDef {
+            kind: AiKind::Model,
+            profile: "model:fixture-mcp".into(),
+            label: "MCP fixture model".into(),
+            name: "KI-MCP-Eins",
+        }
+    } else {
+        AiDef {
+            name: "KI-Haus-Eins",
+            ..AiDef::house()
+        }
+    };
+    let second = AiDef {
+        name: "KI-Haus-Zwei",
+        ..AiDef::house()
+    };
+    let names = [first.name, second.name];
+    let ais = [create_ai(&desk, &first), create_ai(&desk, &second)];
     let token = runner_token(&desk, ais.iter().map(|(account, _)| *account).collect());
     let transcripts = fresh_transcripts();
     let args = [0, 1].map(|at| {
@@ -1203,10 +1217,16 @@ pub(in super::super) fn carousel(
             reports_to: None,
         }
     });
+    let model_fixture = mcp_programs.is_some();
+    let first_pilot: Arc<dyn Pilot> = match mcp_programs {
+        Some((worker, controller)) => {
+            Arc::new(ranked::mcp::McpPilot::new(worker, controller, "fixture-mcp".into()).unwrap())
+        }
+        None => Arc::new(HousePilot::new("expert").unwrap()),
+    };
     let reports = rt.block_on(async {
-        let fly = |args: RankedArgs| async move {
+        let fly = |args: RankedArgs, pilot: Arc<dyn Pilot>| async move {
             let mut reports = Vec::new();
-            let pilot: Arc<dyn Pilot> = Arc::new(HousePilot::new("expert").unwrap());
             let played = cli::play(&args, pilot, |r| reports.push(r))
                 .await
                 .expect("the runner plays");
@@ -1218,12 +1238,24 @@ pub(in super::super) fn carousel(
         };
         let [one, two] = args;
         tokio::time::timeout(Duration::from_secs(540), async {
-            tokio::join!(fly(one), fly(two))
+            tokio::join!(
+                fly(one, first_pilot),
+                fly(two, Arc::new(HousePilot::new("expert").unwrap()))
+            )
         })
         .await
         .expect("both AIs finish their carousel game")
     });
     let (one, two) = reports;
+    if model_fixture {
+        assert!(
+            one.handed_over.is_none(),
+            "the model must finish without the house fallback"
+        );
+        assert!(one.played.stats.questions > 0);
+        assert!(one.played.stats.answered.mind > 0);
+        assert!(one.played.dials > 0);
+    }
     assert_eq!(
         one.match_id, two.match_id,
         "the carousel paired the two AIs"

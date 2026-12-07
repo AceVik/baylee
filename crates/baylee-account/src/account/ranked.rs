@@ -113,6 +113,18 @@ pub struct RankedPlay {
     pub renew_at: std::time::Instant,
 }
 
+/// A model worker's socket handoff, with the runner's renewal context.
+pub struct RankedModelPlay {
+    /// Trusted Central origin of the socket relay.
+    pub relay_origin: String,
+    /// Fresh Central assignment for the exact account and deck.
+    pub assignment: Assignment,
+    /// Central's one-use capability for this seat only.
+    pub handoff: replica::relay::ModelHandoff,
+    /// Next time to renew the host admission from the runner's session.
+    pub renew_at: std::time::Instant,
+}
+
 impl Account {
     /// Execute an authenticated ranked seat operation against this account's Central.
     ///
@@ -234,6 +246,21 @@ impl Account {
     ) -> Result<Option<RankedPlay>, Error> {
         let status = self.replica_status(match_id)?;
         self.play_claimed(Claim::Match(match_id), &status, snapshot, pending)
+    }
+
+    /// Prepare a model-runner seat and exchange it for a delegated socket ticket.
+    /// Only the runner session can request or renew this handoff.
+    ///
+    /// # Errors
+    /// Stale assignments, consent, non-model runners or unsupported matches.
+    pub fn play_ai_model_handoff(
+        &self,
+        match_id: Id,
+        snapshot: Option<([u8; 32], &RankedDeck)>,
+        pending: &mut Option<RankedHost>,
+    ) -> Result<Option<RankedModelPlay>, Error> {
+        let status = self.replica_status(match_id)?;
+        self.play_model_claimed(match_id, &status, snapshot, pending)
     }
 
     /// [`Account::renew_ranked_replica`] for an AI account's match.
