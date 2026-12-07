@@ -63,9 +63,9 @@ use std::time::{Duration, Instant};
 
 mod mcp;
 mod mcp_setup;
-pub(crate) use mcp::reserve as reserve_mcp;
 pub(crate) use mcp::restore as restore_mcp;
 pub(crate) use mcp::retired as retired_mcp;
+pub(crate) use mcp::{Reservation as McpReservation, reserve as reserve_mcp};
 pub(crate) use mcp_setup::{set_deck as mcp_deck, set_profile as mcp_profile};
 
 /// How long an unspent chair ticket lives when `BAYLEE_CHAIR_TICKET_SECS`

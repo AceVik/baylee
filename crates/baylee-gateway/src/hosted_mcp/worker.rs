@@ -30,7 +30,7 @@ impl ChildWorker {
     pub(super) async fn wait(mut self, lease: &super::proxy::Lease) -> bool {
         tokio::select! {
             status = self.child.wait() => status.is_ok_and(|status| status.success()),
-            () = lease.revoked() => {
+            () = lease.retired() => {
                 drop(self.supervisor);
                 if let Ok(status) = tokio::time::timeout(Duration::from_secs(8), self.child.wait()).await {
                     status.is_ok_and(|status| status.success())

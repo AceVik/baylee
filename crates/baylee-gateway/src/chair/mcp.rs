@@ -97,26 +97,53 @@ pub(crate) async fn reserve(
     headers: HeaderMap,
     Path((id, seat)): Path<(String, usize)>,
 ) -> Result<Json<ChairGrant>, (StatusCode, Json<ErrorBody>)> {
-    if !state.chair_tickets_enabled {
-        return Err(err(StatusCode::FORBIDDEN, SWITCHED_OFF));
+    Reservation::authorize(&state, &headers)
+        .await?
+        .assign(&state, id, seat)
+        .map(Json)
+}
+
+/// A checked host session before assigning a chair or claiming worker capacity.
+pub(crate) struct Reservation {
+    host: String,
+    central_session: Option<Vec<u8>>,
+}
+
+impl Reservation {
+    pub(crate) async fn authorize(
+        state: &Shared,
+        headers: &HeaderMap,
+    ) -> Result<Self, (StatusCode, Json<ErrorBody>)> {
+        if !state.chair_tickets_enabled {
+            return Err(err(StatusCode::FORBIDDEN, SWITCHED_OFF));
+        }
+        let session = authed_session(state, headers).await?;
+        if session.guest {
+            return Err(err(StatusCode::FORBIDDEN, GUEST_REFUSED));
+        }
+        let host = session.account_id;
+        if !state.chair_limiter.allow(&format!("mint:{host}")) {
+            return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
+        }
+        Ok(Self {
+            host,
+            central_session: crate::central::seat_binding(state, headers)?,
+        })
     }
-    let session = authed_session(&state, &headers).await?;
-    if session.guest {
-        return Err(err(StatusCode::FORBIDDEN, GUEST_REFUSED));
-    }
-    let host = session.account_id;
-    if !state.chair_limiter.allow(&format!("mint:{host}")) {
-        return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
-    }
-    let central_session = crate::central::seat_binding(&state, &headers)?;
-    let seat_token = auth::new_token();
-    let decide_secs = {
+
+    pub(crate) fn assign(
+        self,
+        state: &Shared,
+        id: String,
+        seat: usize,
+    ) -> Result<ChairGrant, (StatusCode, Json<ErrorBody>)> {
+        let seat_token = auth::new_token();
         let mut lobby = state.lobby.lock();
         let game = lobby
             .games
             .get_mut(&id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
-        if game.ranked.is_some() || !game.hosted_by(&host) {
+        if game.ranked.is_some() || !game.hosted_by(&self.host) {
             return Err(err(
                 StatusCode::FORBIDDEN,
                 "only a casual room's host assigns an MCP chair",
@@ -141,18 +168,19 @@ pub(crate) async fn reserve(
         }
         chair.delegate = Some(lobby::Delegate {
             mcp: true,
-            by: host,
+            by: self.host,
             name: format!("{MCP_CHAIR_PREFIX}P{}", seat + 1),
             ready: false,
             reported: false,
         });
         chair.seat_token_hash = Some(auth::token_hash(&seat_token));
-        chair.central_session = central_session;
-        game.house_rules.decision_timeout_secs
-    };
-    state.lobby_moved();
-    Ok(Json(ChairGrant {
-        grant: SeatGrant::ordinary(id, seat, seat_token),
-        decide_secs,
-    }))
+        chair.central_session = self.central_session;
+        let decide_secs = game.house_rules.decision_timeout_secs;
+        drop(lobby);
+        state.lobby_moved();
+        Ok(ChairGrant {
+            grant: SeatGrant::ordinary(id, seat, seat_token),
+            decide_secs,
+        })
+    }
 }
