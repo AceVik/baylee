@@ -12,6 +12,8 @@ use std::{
 
 #[path = "seat_desktop/hosts.rs"]
 mod hosts;
+#[path = "seat_desktop/multiplayer.rs"]
+mod multiplayer;
 #[path = "seat_desktop/online.rs"]
 mod online;
 
@@ -53,13 +55,17 @@ fn pair(client: &Client) -> Result<Invitation> {
 }
 
 fn open_offline_duel(client: &mut Client) -> Result<()> {
+    open_offline_table(client, 2)
+}
+
+fn open_offline_table(client: &mut Client, players: u8) -> Result<()> {
     client.play_offline()?;
     client.click(press("Play(CreateTable)"))?;
     client.wait_until("the table configuration", |s| {
         s.control("Play(Open)").is_some()
     })?;
     client.click(press("Play(Template(Mixed))"))?;
-    client.click(press("Play(Players(2))"))?;
+    client.click(press(format!("Play(Players({players}))")))?;
     client.click(press("Play(Open)"))
 }
 
@@ -105,7 +111,10 @@ async fn call_tool(
     Ok(reply)
 }
 
-async fn submit_keep(tools: &RunningService<RoleClient, ()>, answer: &Value) -> Result<()> {
+async fn submit_until_receipt(
+    tools: &RunningService<RoleClient, ()>,
+    answer: &Value,
+) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
         let receipt = call_tool(tools, "seat_submit", answer.clone()).await?;
@@ -203,7 +212,7 @@ async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
         let report = json!({"decision_id": decision, "request_id": 1, "observed":"Desktop smoke observation","expected":"Desktop smoke expectation"});
         let mut report_id = None;
         for _ in 0..2 {
-            submit_keep(&tools, &answer).await?;
+            submit_until_receipt(&tools, &answer).await?;
             let saved = call("report_bug", report.clone()).await?;
             ensure!(saved["status"] == "saved_locally", "report receipt {saved}");
             let id = saved["report_id"].as_str().context("report id")?.to_owned();

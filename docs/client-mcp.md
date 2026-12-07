@@ -187,6 +187,13 @@ integration fixture. Set `BAYLEE_CENTRAL_MCP_UI_ONLY=1` for that
 fixture to open the tabletop once it has seeded and authenticated
 its synthetic account.
 
+Run the ignored `offline_four_seats_play_to_a_terminal_result` test in the
+same binary to exercise three separate companions against one desktop.
+The fixture checks distinct opening hands, recovery from a missing view
+anchor, and a restarted instance that needs a fresh grant from the host.
+The four chairs exchange priority, then the three agents concede and
+receive the same authoritative result.
+
 For a real CLI host smoke run, select `offline_room_for_an_external_host`
 in the same test binary and set `BAYLEE_MCP_HOST_SMOKE_DIR` to a new empty
 directory. The fixture writes the public `pairing-id` there. Register the
