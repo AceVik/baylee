@@ -40,8 +40,6 @@ pub struct Pairing {
     pub approved: bool,
     /// Recent traffic from the companion.
     pub connected: bool,
-    /// This instance may submit private report drafts.
-    pub reports: bool,
     /// The particular instance waiting for the host to approve it.
     pub pending_request: Option<Uuid>,
 }

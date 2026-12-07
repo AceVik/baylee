@@ -1149,6 +1149,10 @@ fn name(
 ) -> Entity {
     let player = seat.player;
     let display = called(lang, reader, statics, player, role);
+    let (mark, display) = match crate::hud::glyph::mcp_roster_profile(&display) {
+        Some((mark, name)) => (Some(mark), name),
+        None => (None, display),
+    };
     let mut node = cell_node(width, height);
     node.justify_content = JustifyContent::FlexStart;
     node.overflow = Overflow::clip_x();
@@ -1179,6 +1183,21 @@ fn name(
             )],
         ))
         .id();
+    if let Some(mark) = mark {
+        let icon = commands
+            .spawn((
+                Text::new(mark.to_string()),
+                icon_tf(fonts, fits(10.0, height)),
+                TextColor(palette::PARCHMENT_EDGE),
+                Node {
+                    margin: UiRect::right(px(4)),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(cell).insert_children(0, &[icon]);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     portrait(
         commands,

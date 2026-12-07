@@ -820,6 +820,25 @@ fn seat_card(
             };
             (player, under)
         };
+    let mcp =
+        online_delegate || (state.offline.is_some() && !seat.you && seat.kind == SeatKind::Human);
+    let mut name = name;
+    if mcp && let Some((glyph, profile_name)) = crate::hud::glyph::mcp_profile(&name) {
+        name = if profile_name.is_empty() {
+            Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()])
+        } else {
+            profile_name
+        };
+        let icon = commands
+            .spawn((
+                Text::new(glyph.to_string()),
+                crate::hud::icon_tf(kit.fonts, kit.m.text),
+                TextColor(tokens::GOLD),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(identity).add_child(icon);
+    }
     let title = commands
         .spawn((
             Text::new(name),

@@ -12,6 +12,39 @@ pub const TROPHY: char = '\u{f091}';
 pub const COINS: char = '\u{f51e}';
 /// Gem: an empty run-inventory socket.
 pub const DIAMOND: char = '\u{f3a5}';
+
+/// Separate the MCP profile's wire symbol from its name for rendering in the icon face.
+/// The caller supplies the displayed name of an MCP seat.
+#[must_use]
+pub fn mcp_profile(label: &str) -> Option<(char, String)> {
+    let (at, symbol, icon) = label.char_indices().find_map(|(at, symbol)| {
+        let icon = match symbol {
+            '◆' => DIAMOND,
+            '★' => '\u{f005}',
+            '●' => '\u{f111}',
+            '▲' => '\u{f0d8}',
+            '■' => '\u{f0c8}',
+            _ => return None,
+        };
+        Some((at, symbol, icon))
+    })?;
+    let before = label[..at].trim_end();
+    let after = label[at + symbol.len_utf8()..].trim_start();
+    let name = if before.is_empty() || after.is_empty() {
+        format!("{before}{after}")
+    } else {
+        format!("{before} {after}")
+    };
+    Some((icon, name))
+}
+
+/// Read a profile icon from a game's MCP-marked roster name.
+#[must_use]
+pub fn mcp_roster_profile(label: &str) -> Option<(char, String)> {
+    (label.starts_with("LLM-MCP-") || label.starts_with("MCP"))
+        .then(|| mcp_profile(label))
+        .flatten()
+}
 /// Arrow left: return to the previous page.
 pub const ARROW_LEFT: char = '\u{f060}';
 /// Arrow right: advance to the next page or start playing.

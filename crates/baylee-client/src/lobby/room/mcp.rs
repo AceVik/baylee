@@ -136,12 +136,14 @@ pub(super) fn handle(press: Press, state: &mut LobbyState, mailbox: &Mailbox) {
     dispatch(state, mailbox, Some(LobbyRequest::ListGames(query)));
 }
 
+type SeatStatuses = Vec<(u8, Option<Uuid>, Option<Phrase>)>;
+
 /// Refresh the room on a pairing transition, including expiry of readiness
 /// during a quiet wait. No disk, credential access or rules work happens here.
 pub(in crate::lobby) fn sync(
     mut state: ResMut<LobbyState>,
     mailbox: Res<Mailbox>,
-    mut previous: Local<Vec<(u8, Option<Uuid>, Option<Phrase>)>>,
+    mut previous: Local<SeatStatuses>,
 ) {
     if let Some(failed) = online::sync(state.bypass_change_detection()) {
         state.set_changed();
