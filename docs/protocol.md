@@ -313,8 +313,9 @@ its controller is asked to order their triggers, so that trigger is not offered
 for ordering (`Engine::drop_triggers_without_target`), and asks the discard of a
 loot, a connive or "each player discards" as `ChoicePrompt::Discard` instead
 of `Generic` (the prompt is outside the hash, but the house AI chooses by it).
-The revision is folded
-into the continuation hash only when non-zero.
+Thieves' Tools and Stature, Size Shifter read their "can't be blocked" the
+way Tetsuko does. The revision is folded into the continuation hash only when
+non-zero.
 
 ## Class levels (protocol 65, view 108)
 

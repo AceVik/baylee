@@ -13,7 +13,7 @@ card!(
     scryfall_id = "fe692959-64ca-4065-9f9e-1abe590e3d0f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stature, Size Shifter",
         mana_cost = mana!("{U}"),
@@ -26,7 +26,7 @@ card!(
     abilities = &[
         static_ability!(
             Filter::And(&[Filter::CREATURE, Filter::This, Filter::PowerAtMost(1)]),
-            Modifier::AddKeyword(KeywordSet::UNBLOCKABLE)
+            Modifier::CantBeBlockedBy(&Filter::Any)
         ),
         activated!(
             cost!("{X}{U}{U}"),
