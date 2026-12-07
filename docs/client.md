@@ -7138,6 +7138,13 @@ where an indexed choice is told a position, and `choices::picked` is the row
 the highlight stands on. The permanent then carries a label with the name
 (`hud::chosen_type`, `Phrase::ChosenName`), as a named creature type does.
 
+Typing chooses the first row it leaves without sending it, and a press on a
+row or `Enter` names the card. A line under the box says which: "Type a name,
+then click it or press Enter." until a row is chosen, then "“Forest” is
+chosen: press Enter, or click it, to name it." (`choices::naming_hint`,
+`Phrase::NameChosenHint`; QA 06.12.2026, #16, where a highlighted name stood
+with nothing saying how it is sent).
+
 A Room's locked doors are the same kind of label: "Locked: Forgotten Cellar"
 (`Phrase::LockedDoors`, the halves by their English names as a named card
 is), gone once every door is open. Unlocking one is a row on the permanent's
@@ -8102,7 +8109,13 @@ The owner's six requests for the table, and what each became:
   name the end away from it (`JustifyContent::FlexEnd`, the column turned
   round by `place` where the mat is above the panel): over the tiles on my
   band, under them on the band across (the owner's third word). A plate
-  slides off every seat's steps. `every_plate_is_flush_with_its_battlefield_and_meets_no_other`
+  slides off every seat's steps. While a stack stands open on a desktop it
+  slides off the whole column the stack panel may grow into as well
+  (`stack::open_room`; QA 06.12.2026, #7: the opponent's life stood under
+  the stack), and a plate with no place clear of that column is placed as
+  if it were not there rather than not drawn
+  (`every_plate_stays_drawn_beside_the_stacks_room_and_a_duels_clear_it`).
+  `every_plate_is_flush_with_its_battlefield_and_meets_no_other`
   measures both gaps (1.5 px) and the corner (2 px) for every built
   arrangement, two to eight seats, at 1708, 1280 and 844;
   `the_steps_names_face_away_from_the_battlefield` the turn.
@@ -8169,6 +8182,17 @@ the card):
   turns), and a pill whose reading changes while it stands is rewritten,
   never left an empty blob
   (`a_folded_pill_whose_reading_changes_keeps_its_words`).
+- **Combat leaves its creatures reachable** (QA 06.12.2026, #13: Questing
+  Beast stood under the open attack sheet). While an attack or block
+  declaration stands, the open sheet slides sideways along the shelf
+  (`drawer::clear::keep_the_asked_clear`, by the root's own `left`/`right`,
+  so the padding `sync_drawer` sets and the sheet's width stay as they are)
+  until it covers none of the creatures the question can take, where they
+  rest under the shown camera, inside the window and clear of the stack
+  panel's room. With no place clear of all of them it takes the one covering
+  the fewest, nearest where it stands, and the fold reaches the rest. A
+  sheet on its way out leaves from where it stood; the next one opens over
+  the middle (`the_open_attack_sheet_leaves_both_attackers_uncovered`).
 
 ### A copy's new targets, one at a time (report 10, 13.10.2026)
 
@@ -9764,6 +9788,11 @@ Table You Want To Sit At* says a dialog is a place you **work**, so the
 button belongs under the work. The slip's pick hint goes with it for the
 same reason from the other side: for a `ChooseCards` it reads "click a card
 on the board", and the board is behind a veil with nothing on it to click.
+
+The footer also names the two keys, in the player's own key map: "Space
+ticks a row · Enter confirms" (`tray::keys_hint`; QA 06.12.2026, #4, where
+`Space` un-ticked the card meant to be confirmed), but not on an ordering,
+whose `Space` takes a card up.
 
 The predicate is `for_choice()` and **not** `dims_the_table()` — a choice
 spanning this sheet and the hand is still sent from here, there being nowhere
