@@ -48,8 +48,9 @@ pub(super) fn spawn_footer(
         ))
         .id();
     // Which key ticks and which sends (`tray::keys_hint`, #4), first in the
-    // footer, where the answer it is about is.
-    if let Some(keys) = keys {
+    // footer, where the answer it is about is. Not on an ordering, where
+    // `Space` takes a card up rather than ticking it (`docs/keyboard-map.md`).
+    if let Some(keys) = keys.filter(|_| !it.is_ordering()) {
         let said = dialog_label(commands, fonts, keys, 12.0, palette::DIALOG_INK);
         commands.entity(said).insert((FooterKeys, Pickable::IGNORE));
         commands.entity(foot).add_child(said);

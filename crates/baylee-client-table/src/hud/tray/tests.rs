@@ -1268,6 +1268,7 @@ fn trigger_order_answer_closes_stack_browser_and_stack_rows_render_thumbnails() 
 /// the player's own keys.
 #[test]
 fn the_footer_names_the_key_that_ticks_and_the_key_that_sends() {
+    use baylee_engine::choice::{ArrangePile, ArrangePlace, ArrangePrompt, Pending};
     let prefs = crate::prefs::Prefs::default();
     assert_eq!(
         keys_hint(&prefs, Lang::En).as_deref(),
@@ -1323,4 +1324,40 @@ fn the_footer_names_the_key_that_ticks_and_the_key_that_sends() {
             .collect()
     });
     assert_eq!(said, "Space ticks a row · Enter confirms");
+
+    // An ordering's `Space` takes a card up rather than ticking it, so its
+    // footer does not say so.
+    let ordering = baylee_client_core::Interaction::new(
+        Pending::Arrange {
+            player: PlayerId::new(0),
+            cards: vec![
+                baylee_core::ids::ObjectId::new(5, 0),
+                baylee_core::ids::ObjectId::new(6, 0),
+            ],
+            piles: vec![ArrangePile::all_of(ArrangePlace::Stack, 2)],
+            prompt: ArrangePrompt::Order,
+        },
+        PlayerId::new(0),
+    );
+    assert!(ordering.is_ordering());
+    let mut queue = bevy::ecs::world::CommandQueue::default();
+    {
+        let mut commands = Commands::new(&mut queue, app.world());
+        spawn_footer(
+            &mut commands,
+            &fonts,
+            Lang::En,
+            Some(&ordering),
+            &ViewBuilder::new(2).build(),
+            keys_hint(&prefs, Lang::En).as_deref(),
+        )
+        .expect("an ordering has a footer");
+    }
+    queue.apply(app.world_mut());
+    let lines = app
+        .world_mut()
+        .query_filtered::<(), With<super::footer::FooterKeys>>()
+        .iter(app.world())
+        .count();
+    assert_eq!(lines, 1, "only the library search's footer names the keys");
 }

@@ -685,12 +685,7 @@ pub fn sync_tray(
     mode: Res<crate::face::FaceMode>,
     ui_materials: Option<ResMut<UiCardMaterials>>,
     material_assets: Option<ResMut<Assets<CardUiMaterial>>>,
-    (rows, mut carry, syntax, prefs): (
-        TrayRows,
-        ResMut<TrayCarry>,
-        Option<Res<TraySyntax>>,
-        Option<Res<crate::prefs::Prefs>>,
-    ),
+    (rows, mut carry, (syntax, prefs)): (TrayRows, ResMut<TrayCarry>, TrayAside),
 ) {
     let Ok(root) = tree.root.single() else {
         // No overlay yet. Nothing of ours can be standing either — a despawn
@@ -963,6 +958,13 @@ pub type TrayRows<'w, 's> = Query<
         Option<&'static bevy::picking::hover::PickingInteraction>,
     ),
 >;
+
+/// What [`sync_tray`] reads beside its rows: whether the `?` syntax sheet is
+/// open, and the player's key map, which the footer names its keys from.
+pub type TrayAside<'w> = (
+    Option<Res<'w, TraySyntax>>,
+    Option<Res<'w, crate::prefs::Prefs>>,
+);
 
 /// What the pointer had made of each row when [`sync_tray`] last tore the
 /// rows down: its warmth and its picking state, by object.
