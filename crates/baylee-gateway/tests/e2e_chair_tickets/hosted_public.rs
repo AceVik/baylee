@@ -59,34 +59,7 @@ async fn gateway_enrolls_and_revokes_a_worker_via_its_public_listener() {
     let (status, body) = manage(port, "POST", &setup, &host, "{}");
     assert_eq!(status, 201, "{body}");
     let invite: Value = serde_json::from_str(&body).unwrap();
-    assert!(invite.get("seat_token").is_none());
-    let entry = endpoint(&invite, "enrollment_url", port);
-    let seat = endpoint(&invite, "mcp_url", port);
-    let invitation = format!("Bearer {}", invite["enrollment_token"].as_str().unwrap());
-    assert_eq!(ask(port, "POST", &entry, &[], "").0, 401);
-    assert_eq!(
-        ask(
-            port,
-            "POST",
-            &entry,
-            &[("Authorization", &invitation), ("Host", "foreign.invalid")],
-            ""
-        )
-        .0,
-        403
-    );
-    assert_eq!(
-        tool(port, &seat, &invitation, "seat_next", json!({"wait_ms":0})).0,
-        401
-    );
-    let headers = [("Authorization", invitation.as_str())];
-    let (status, head, body) = ask(port, "POST", &entry, &headers, "");
-    assert_eq!(status, 200);
-    assert!(head.contains("cache-control: no-store"));
-    let grant: Value = serde_json::from_str(&body).unwrap();
-    let bearer = format!("Bearer {}", grant["access_token"].as_str().unwrap());
-    assert_ne!(bearer, invitation);
-    assert_eq!(ask(port, "POST", &entry, &headers, "").0, 401);
+    let (seat, bearer) = enroll(port, &invite);
     tokio::time::timeout(WAIT_BUDGET, async {
         loop {
             let (status, body) = tool(port, &seat, &bearer, "seat_setup", json!({}));
@@ -150,4 +123,36 @@ async fn gateway_enrolls_and_revokes_a_worker_via_its_public_listener() {
     assert_eq!(manage(port, "POST", &setup, &host, "{}").0, 201);
     assert_eq!(tool(port, &seat, &bearer, "seat_setup", json!({})).0, 401);
     assert_eq!(manage(port, "DELETE", &setup, &host, "").0, 202);
+}
+
+fn enroll(port: u16, invite: &Value) -> (String, String) {
+    assert!(invite.get("seat_token").is_none());
+    let entry = endpoint(invite, "enrollment_url", port);
+    let seat = endpoint(invite, "mcp_url", port);
+    let invitation = format!("Bearer {}", invite["enrollment_token"].as_str().unwrap());
+    assert_eq!(ask(port, "POST", &entry, &[], "").0, 401);
+    assert_eq!(
+        ask(
+            port,
+            "POST",
+            &entry,
+            &[("Authorization", &invitation), ("Host", "foreign.invalid")],
+            ""
+        )
+        .0,
+        403
+    );
+    assert_eq!(
+        tool(port, &seat, &invitation, "seat_next", json!({"wait_ms":0})).0,
+        401
+    );
+    let headers = [("Authorization", invitation.as_str())];
+    let (status, head, body) = ask(port, "POST", &entry, &headers, "");
+    assert_eq!(status, 200);
+    assert!(head.contains("cache-control: no-store"));
+    let grant: Value = serde_json::from_str(&body).unwrap();
+    let bearer = format!("Bearer {}", grant["access_token"].as_str().unwrap());
+    assert_ne!(bearer, invitation);
+    assert_eq!(ask(port, "POST", &entry, &headers, "").0, 401);
+    (seat, bearer)
 }
