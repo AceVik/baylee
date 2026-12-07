@@ -1,5 +1,5 @@
 //! Credential and size fences at the Gateway edge. Only known workers are dialed.
-use super::BODY_DEADLINE;
+use super::{BODY_DEADLINE, ENROLLMENT_WINDOW};
 use axum::{
     body::{Body, Bytes, to_bytes},
     extract::Request,
@@ -13,7 +13,13 @@ use hyper_util::{
     rt::{TokioExecutor, TokioTimer},
 };
 use serde::Deserialize;
-use std::{sync::OnceLock, time::Duration};
+use std::{
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 use tokio::{
     sync::{Semaphore, watch},
     time::Instant,
@@ -31,6 +37,9 @@ const CLIENT_HEADERS: &[&str] = &[
     "mcp-name",
 ];
 const WORKER_HEADERS: &[&str] = &["content-type", "retry-after", "www-authenticate"];
+
+#[cfg(test)]
+mod tests;
 
 pub(super) type Client = HyperClient<HttpConnector, Full<Bytes>>;
 
@@ -65,6 +74,8 @@ pub(super) struct Lease {
     port: u16,
     enrollment: BearerDigest,
     active: OnceLock<BearerDigest>,
+    confirmed: AtomicBool,
+    first_call_until: Instant,
     until: Instant,
     enrollments: Semaphore,
     calls: Semaphore,
@@ -74,6 +85,21 @@ pub(super) struct Lease {
 #[derive(Deserialize)]
 struct Issued {
     access_token: String,
+}
+
+/// A lost worker reply can leave an issued credential that never reaches
+/// its client. Retire the worker unless the response settles the attempt.
+struct EnrollmentAttempt<'a> {
+    lease: &'a Lease,
+    settled: bool,
+}
+
+impl Drop for EnrollmentAttempt<'_> {
+    fn drop(&mut self) {
+        if !self.settled {
+            self.lease.revoke();
+        }
+    }
 }
 
 impl Lease {
@@ -91,6 +117,8 @@ impl Lease {
             enrollment,
             until,
             active: OnceLock::new(),
+            confirmed: AtomicBool::new(false),
+            first_call_until: until.min(Instant::now() + ENROLLMENT_WINDOW),
             enrollments: Semaphore::new(1),
             calls: Semaphore::new(8),
             revoked: watch::channel(false).0,
@@ -106,6 +134,18 @@ impl Lease {
     }
 
     pub(super) async fn retired(&self) {
+        if !self.confirmed.load(Ordering::Relaxed) {
+            if tokio::time::timeout_at(self.first_call_until, self.revoked())
+                .await
+                .is_ok()
+            {
+                return;
+            }
+            if !self.confirmed.load(Ordering::Relaxed) {
+                self.revoke();
+                return;
+            }
+        }
         if tokio::time::timeout_at(self.until, self.revoked())
             .await
             .is_err()
@@ -136,7 +176,9 @@ impl Lease {
         } else {
             &self.calls
         };
-        if self.until <= Instant::now()
+        let now = Instant::now();
+        if self.until <= now
+            || (self.first_call_until <= now && !self.confirmed.load(Ordering::Relaxed))
             || *self.revoked.borrow()
             || request
                 .headers()
@@ -150,6 +192,9 @@ impl Lease {
         if !crate::bearer_token(request.headers()).is_some_and(|token| self.accepts(route, token)) {
             return unauthorized();
         }
+        if route == Route::Tools {
+            self.confirmed.store(true, Ordering::Relaxed);
+        }
         let Ok(_permit) = permit_pool.try_acquire() else {
             return StatusCode::TOO_MANY_REQUESTS.into_response();
         };
@@ -162,7 +207,8 @@ impl Lease {
         };
         tokio::select! {
             biased;
-            () = self.retired() => unauthorized(),
+            () = self.revoked() => unauthorized(),
+            () = tokio::time::sleep_until(self.until) => unauthorized(),
             () = tokio::time::sleep(TIMEOUT) => {
                 StatusCode::REQUEST_TIMEOUT.into_response()
             }
@@ -201,6 +247,14 @@ impl Lease {
         let Ok(outbound) = outbound.body(Full::new(request)) else {
             return StatusCode::BAD_REQUEST.into_response();
         };
+        let mut enrollment = if route == Route::Enroll {
+            Some(EnrollmentAttempt {
+                lease: self,
+                settled: false,
+            })
+        } else {
+            None
+        };
         let Ok(upstream) = client.request(outbound).await else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
@@ -212,8 +266,17 @@ impl Lease {
         else {
             return StatusCode::BAD_GATEWAY.into_response();
         };
-        if route == Route::Enroll && parts.status.is_success() && !self.remember(&body) {
-            return StatusCode::BAD_GATEWAY.into_response();
+        if let Some(attempt) = &mut enrollment {
+            if parts.status.is_success() {
+                if !self.remember(&body) {
+                    return StatusCode::BAD_GATEWAY.into_response();
+                }
+                attempt.settled = true;
+            } else if parts.status == StatusCode::SERVICE_UNAVAILABLE {
+                // The worker has no current authority or could not generate
+                // a credential. It preserves the enrollment secret on 503.
+                attempt.settled = true;
+            }
         }
         let mut response = Response::new(Body::from(body));
         *response.status_mut() = parts.status;

@@ -32,6 +32,7 @@ use zeroize::Zeroizing;
 const MAX_WORKERS: usize = 16;
 const MAX_ACTIVE_REQUESTS: usize = 32;
 const WORKER_LIFETIME: Duration = Duration::from_hours(4);
+const ENROLLMENT_WINDOW: Duration = Duration::from_mins(2);
 const START_DEADLINE: Duration = Duration::from_secs(8);
 const BODY_DEADLINE: Duration = Duration::from_secs(5);
 
@@ -234,7 +235,7 @@ impl Hosted {
                 mcp_url: self.public_path(&path),
                 enrollment_url: self.public_path(&format!("{path}/enroll")),
                 enrollment_token: enrollment,
-                enroll_within_secs: 120,
+                enroll_within_secs: ENROLLMENT_WINDOW.as_secs(),
             }),
         })
     }
