@@ -263,12 +263,20 @@ fn next_in_chain(
             selected,
             draws,
         });
+        // Each player discards from their own hand, and from rules revision
+        // 1 the question says so (BUGS.md #14, as in `loot`). Below it the
+        // generic question the house AI was certified with stays.
+        let prompt = if state.rules_revision >= 1 {
+            ChoicePrompt::Discard
+        } else {
+            ChoicePrompt::Generic
+        };
         return Some(Pending::ChooseCards {
             player,
             options,
             min: n,
             max: n,
-            prompt: ChoicePrompt::Generic,
+            prompt,
             total: None,
         });
     }

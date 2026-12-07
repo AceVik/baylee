@@ -310,7 +310,10 @@ cost, and Tetsuko Umezawa, Fugitive's "can't be blocked" read as blockers are
 declared, against power and toughness after counters. It also takes a trigger
 that will be removed for want of a legal target (CR 603.3d) off the queue before
 its controller is asked to order their triggers, so that trigger is not offered
-for ordering (`Engine::drop_triggers_without_target`). The revision is folded
+for ordering (`Engine::drop_triggers_without_target`), and asks the discard of a
+loot, a connive or "each player discards" as `ChoicePrompt::Discard` instead
+of `Generic` (the prompt is outside the hash, but the house AI chooses by it).
+The revision is folded
 into the continuation hash only when non-zero.
 
 ## Class levels (protocol 65, view 108)
