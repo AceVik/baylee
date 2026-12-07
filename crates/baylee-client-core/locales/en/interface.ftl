@@ -3996,6 +3996,13 @@ ChooseCardType = Choose a card type
 # Choose a card name (Pithing Needle)
 ChooseCardName = Choose a card name
 
+# Under the name chooser's box while no name is chosen.
+NameChooserHint = Type a name, then click it or press Enter.
+
+# Under the name chooser's box: which name is chosen, and how it is sent.
+# Arguments: name
+NameChosenHint = “{ $name }” is chosen: press Enter, or click it, to name it.
+
 # Choose a colour
 ChooseColour = Choose a colour
 

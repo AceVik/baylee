@@ -256,3 +256,55 @@ fn the_table_narrows_the_names_and_without_it_nothing_is_guessed() {
     assert!(card_name_rows(listed("list:frobnicate relampago"), NOTHING, NOTHING).is_empty());
     assert!(card_name_rows(bare("list:\"kitchen table\" relampago"), NOTHING, NOTHING).is_empty());
 }
+
+/// QA 06.12.2026, #16: Demonic Consultation, "Forest" typed and its row
+/// clicked. The box says how a name is sent before one is chosen and which
+/// one is chosen after, and a press on the row names it at once — the
+/// chooser has no second OK.
+#[test]
+fn the_name_chooser_says_what_is_chosen_and_a_press_names_it() {
+    let me = PlayerId::new(0);
+    let pending = baylee_engine::choice::Pending::ChooseCardName {
+        types: NOTHING,
+        excluded_types: NOTHING,
+        excluded_supertypes: SupertypeSet::EMPTY,
+        player: me,
+    };
+    let mut duel = crate::Duel {
+        interaction: Some(Interaction::new(pending, me)),
+        ..crate::Duel::default()
+    };
+    let i = duel.interaction.as_ref().expect("the question");
+    assert_eq!(
+        naming_hint(i, Lang::En),
+        "Type a name, then click it or press Enter."
+    );
+    let rows =
+        options(&i.prompt(), Lang::En, None, "forest", FaceNames::default()).expect("a chooser");
+    let forest = rows
+        .iter()
+        .find(|row| row.label == "Forest")
+        .expect("the Forest row")
+        .index;
+    let mut chosen = Interaction::new(i.pending().clone(), me);
+    assert!(pick(&mut chosen, forest));
+    assert_eq!(
+        naming_hint(&chosen, Lang::En),
+        "“Forest” is chosen: press Enter, or click it, to name it."
+    );
+    assert_eq!(
+        naming_hint(&chosen, Lang::De),
+        "„Forest“ ist gewählt: Enter oder ein Klick darauf nennt ihn."
+    );
+
+    duel.naming.search.field.insert("forest");
+    crate::input::pick_choice(&mut duel, forest);
+    assert!(
+        matches!(
+            duel.outbox(),
+            [baylee_engine::choice::PlayerAction::ChooseCardName { .. }]
+        ),
+        "a press on the row names it: {:?}",
+        duel.outbox()
+    );
+}
