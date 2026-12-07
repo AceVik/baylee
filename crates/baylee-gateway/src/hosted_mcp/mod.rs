@@ -32,7 +32,6 @@ use zeroize::Zeroizing;
 const MAX_WORKERS: usize = 16;
 const MAX_ACTIVE_REQUESTS: usize = 32;
 const WORKER_LIFETIME: Duration = Duration::from_hours(4);
-const ENROLLMENT_WINDOW: Duration = Duration::from_mins(2);
 const START_DEADLINE: Duration = Duration::from_secs(8);
 const BODY_DEADLINE: Duration = Duration::from_secs(5);
 
@@ -189,7 +188,8 @@ impl Hosted {
         let token = Zeroizing::new(grant.seat_token);
         let enrollment = auth::new_token();
         let enrollment_digest = auth::token_hash(&enrollment);
-        let until = Instant::now() + WORKER_LIFETIME;
+        let start = Instant::now();
+        let until = start + WORKER_LIFETIME;
         let bootstrap = worker::Bootstrap {
             upstream: format!("http://{}", self.upstream),
             bind: "127.0.0.1:0",
@@ -212,6 +212,7 @@ impl Hosted {
             grant.seat,
             started.port,
             BearerDigest::from_secret(&enrollment),
+            start,
             until,
         ));
         self.workers.lock().insert(allocation, lease.clone());
@@ -229,13 +230,14 @@ impl Hosted {
             }
         });
         let path = format!("/mcp/seat/{allocation}");
+        let enroll_within_secs = lease.first_use.remaining(Instant::now()).as_secs();
         Ok(Launched {
             lease,
             invitation: Some(Invitation {
                 mcp_url: self.public_path(&path),
                 enrollment_url: self.public_path(&format!("{path}/enroll")),
                 enrollment_token: enrollment,
-                enroll_within_secs: ENROLLMENT_WINDOW.as_secs(),
+                enroll_within_secs,
             }),
         })
     }

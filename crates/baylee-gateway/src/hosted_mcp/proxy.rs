@@ -1,25 +1,19 @@
 //! Credential and size fences at the Gateway edge. Only known workers are dialed.
-use super::{BODY_DEADLINE, ENROLLMENT_WINDOW};
+use super::BODY_DEADLINE;
 use axum::{
     body::{Body, Bytes, to_bytes},
     extract::Request,
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse as _, Response},
 };
-use baylee_mcp::http::{BearerDigest, bearer};
+use baylee_mcp::http::{BearerDigest, EnrollmentWindow, bearer};
 use http_body_util::{BodyExt as _, Full, Limited};
 use hyper_util::{
     client::legacy::{Client as HyperClient, connect::HttpConnector},
     rt::{TokioExecutor, TokioTimer},
 };
 use serde::Deserialize;
-use std::{
-    sync::{
-        OnceLock,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
-};
+use std::{sync::OnceLock, time::Duration};
 use tokio::{
     sync::{Semaphore, watch},
     time::Instant,
@@ -74,8 +68,7 @@ pub(super) struct Lease {
     port: u16,
     enrollment: BearerDigest,
     active: OnceLock<BearerDigest>,
-    confirmed: AtomicBool,
-    first_call_until: Instant,
+    pub(super) first_use: EnrollmentWindow,
     until: Instant,
     enrollments: Semaphore,
     calls: Semaphore,
@@ -108,6 +101,7 @@ impl Lease {
         seat: usize,
         port: u16,
         enrollment: BearerDigest,
+        start: Instant,
         until: Instant,
     ) -> Self {
         Self {
@@ -117,8 +111,7 @@ impl Lease {
             enrollment,
             until,
             active: OnceLock::new(),
-            confirmed: AtomicBool::new(false),
-            first_call_until: until.min(Instant::now() + ENROLLMENT_WINDOW),
+            first_use: EnrollmentWindow::new(start, until),
             enrollments: Semaphore::new(1),
             calls: Semaphore::new(8),
             revoked: watch::channel(false).0,
@@ -134,23 +127,10 @@ impl Lease {
     }
 
     pub(super) async fn retired(&self) {
-        if !self.confirmed.load(Ordering::Relaxed) {
-            if tokio::time::timeout_at(self.first_call_until, self.revoked())
-                .await
-                .is_ok()
-            {
-                return;
-            }
-            if !self.confirmed.load(Ordering::Relaxed) {
-                self.revoke();
-                return;
-            }
-        }
-        if tokio::time::timeout_at(self.until, self.revoked())
-            .await
-            .is_err()
-        {
-            self.revoke();
+        tokio::select! {
+            () = self.revoked() => {},
+            () = self.first_use.unused() => self.revoke(),
+            () = tokio::time::sleep_until(self.until) => self.revoke(),
         }
     }
 
@@ -178,7 +158,7 @@ impl Lease {
         };
         let now = Instant::now();
         if self.until <= now
-            || (self.first_call_until <= now && !self.confirmed.load(Ordering::Relaxed))
+            || (route == Route::Enroll && self.first_use.remaining(now).is_zero())
             || *self.revoked.borrow()
         {
             return unauthorized();
@@ -186,8 +166,8 @@ impl Lease {
         if !bearer(request.headers()).is_some_and(|token| self.accepts(route, token)) {
             return unauthorized();
         }
-        if route == Route::Tools {
-            self.confirmed.store(true, Ordering::Relaxed);
+        if route == Route::Tools && !self.first_use.confirm(now) {
+            return unauthorized();
         }
         let Ok(_permit) = permit_pool.try_acquire() else {
             return StatusCode::TOO_MANY_REQUESTS.into_response();

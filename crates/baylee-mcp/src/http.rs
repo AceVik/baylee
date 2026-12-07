@@ -1,5 +1,8 @@
 //! Streamable HTTP transport for tool catalogs on a loopback listener.
 
+mod enrollment;
+pub use enrollment::{ENROLLMENT_WINDOW, EnrollmentWindow};
+
 use std::{net::IpAddr, sync::Arc};
 
 use http::{HeaderMap, Uri, header, uri::Authority};

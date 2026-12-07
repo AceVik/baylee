@@ -7,6 +7,7 @@ fn lease(until: Instant) -> Arc<proxy::Lease> {
         1,
         12345,
         BearerDigest::from_secret(&"e".repeat(64)),
+        Instant::now(),
         until,
     ))
 }
