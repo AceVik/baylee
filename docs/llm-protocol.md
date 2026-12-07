@@ -471,7 +471,25 @@ exactly; nothing of a plan is ever guessed (`narrator::Stop`):
   creature)". Until 12 Nov 2026 the sacrifice dropped the taps, and the
   cast never came (Carbon c3);
 - the targets named ahead are not legal now;
-- the attack step passed without the attack the plan names.
+- the attack step passed without the attack the plan names;
+- the table is back where it was earlier in this step (`Stop::PositionBack`,
+  below).
+
+**A position that comes back** (`llm::position`, 07.12.2026). GPT-6.1 Sol
+cast Arcane Signet and Sol Ring off each other under Tidespout Tyrant for a
+whole main phase "to generate mana" (game 01a24cd0, 06.12.2026): each round
+left the table as it was, and the human across it passed every window. The
+seat reads the position at its own priority, with nothing owed, after an
+answer of its own that was not a pass: every seat's life, counters, pool and
+zone sizes, its own hand, the public zones and the stack, by name and state
+and never by object id (a card that comes back is a new object, CR 400.7),
+with whose decision it is. A position reached after a pass is someone else's
+doing and is not counted. When the same position is seen a third time in
+one step, the plan stops and the next message says "The table is back
+exactly where it was earlier in this step …"; at the fourth sight the seat
+passes priority without a call and says so in the next message. A loop that
+gains something changes the position and is never stopped; the engine is
+unchanged (an optional loop is the player's to run, CR 732.2).
 
 A draw offer always reaches the model as its own question: `P2 offers a
 draw. Accept?`, with `y` (accept the draw) and `n` (play on). Both API and
