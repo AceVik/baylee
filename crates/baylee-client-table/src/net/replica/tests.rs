@@ -202,10 +202,6 @@ fn protected_clocks_pause_without_a_standin_and_only_certified_presence_renews()
 }
 
 #[test]
-#[expect(
-    clippy::result_large_err,
-    reason = "tungstenite specifies the handshake callback's HTTP error response type"
-)]
 fn central_receives_the_single_use_ticket_in_the_first_binary_frame_in_both_modes() {
     use tungstenite::handshake::server::{Request, Response};
     for phase in [Phase::Single, Phase::Playing] {

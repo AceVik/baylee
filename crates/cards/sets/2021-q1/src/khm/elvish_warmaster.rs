@@ -23,7 +23,7 @@ card!(
     oracle_id = "bda83ef4-e345-495d-878c-4da171f997ba",
     scryfall_id = "58da074a-a776-4e3f-be04-9e7f18320ae1",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Elvish Warmaster",
         mana_cost = mana!("{1}{G}"),
