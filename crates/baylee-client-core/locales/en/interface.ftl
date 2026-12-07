@@ -4288,6 +4288,10 @@ ChoosePlayer = Choose a player
 
 # Choose how to cast
 ChooseHowToCast = Choose how to cast
+
+# A "choose one" whose rows are modes and nothing else: a modal spell's, or
+# a triggered or activated ability's, where nothing is being cast.
+ChooseMode = Choose a mode
 ChooseCardAction = Choose what to do with this card
 CastNormally = Cast
 SuspendCard = Suspend
@@ -4858,6 +4862,12 @@ TargetingShowFrom = Show the targets of
 
 # Caption over the target list itself, under the controller filter.
 TargetingTargets = Targets
+
+# What tells two targets of the same name apart in the target list, beside
+# their power and toughness: "Optimistic Scavenger (3/2, attacking) — You".
+TargetAttacking = attacking
+TargetBlocking = blocking
+TargetTapped = tapped
 
 # Current page and total legal choices in the filtered list.
 # Arguments: first, last, total

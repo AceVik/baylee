@@ -1476,6 +1476,7 @@ StackKicked =
     }
 ChoosePlayer = Wähle einen Spieler
 ChooseHowToCast = Wähle, wie gewirkt wird
+ChooseMode = Wähle einen Modus
 ChooseCardAction = Wähle eine Aktion für diese Karte
 CastNormally = Wirken
 SuspendCard = Aussetzen
@@ -1674,6 +1675,9 @@ TargetingSelected = Ausgewählt: { $targets }
 TargetingAllSeats = Alle Spieler
 TargetingShowFrom = Ziele zeigen von
 TargetingTargets = Ziele
+TargetAttacking = greift an
+TargetBlocking = blockt
+TargetTapped = getappt
 TargetingPage = Ziele { $first }–{ $last } von { $total }. Auswahl auch direkt am Tisch möglich.
 CastKicked = Mit Bonuskosten
 CastOptionalCost = Mit Zusatzkosten
