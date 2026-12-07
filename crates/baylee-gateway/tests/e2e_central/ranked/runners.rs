@@ -1026,6 +1026,9 @@ impl External {
             seen.ended.contains("GameResult"),
             "the AI seat saw the game's end"
         );
+        if self.args.iter().any(|arg| arg == "--mcp-profile") {
+            seen.check_mcp();
+        }
     }
 }
 
@@ -1046,6 +1049,8 @@ struct Seen {
     instant: usize,
     house: usize,
     fallback: usize,
+    handed_over: bool,
+    accepted: u64,
 }
 
 impl Seen {
@@ -1060,20 +1065,21 @@ impl Seen {
             instant: 0,
             house: 0,
             fallback: 0,
+            handed_over: false,
+            accepted: 0,
         };
-        let mut handed_over = false;
         for line in text.lines() {
             let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
                 continue;
             };
-            handed_over |= value.get("handed_over").is_some();
+            seen.handed_over |= value.get("handed_over").is_some();
             match (value["event"].as_str(), value["by"].as_str()) {
                 (Some("over"), _) => value["result"]
                     .as_str()
                     .unwrap_or_default()
                     .clone_into(&mut seen.ended),
                 (Some("standing"), _) => seen.instant += 1,
-                (Some("answered"), _) if handed_over => seen.house += 1,
+                (Some("answered"), _) if seen.handed_over => seen.house += 1,
                 (Some("answered"), Some("mind")) => {
                     seen.decided.push(value["model_ms"].as_u64().unwrap_or(0));
                 }
@@ -1085,10 +1091,17 @@ impl Seen {
                 seen.expired = summary["fallbacks"]["expired"]
                     .as_u64()
                     .unwrap_or(seen.expired);
+                seen.accepted = summary["answered"]["mind"].as_u64().unwrap_or(0);
             }
         }
         seen.decided.sort_unstable();
         seen
+    }
+
+    fn check_mcp(&self) {
+        assert!(!self.handed_over, "the MCP controller finished the match");
+        assert!(self.accepted > 0, "the engine accepted an MCP action");
+        println!("Ranked MCP accepted {} guarded actions.", self.accepted);
     }
 
     /// The summary line: from the AI's side (it plays `ai_seat`), how the
@@ -1149,36 +1162,10 @@ fn two_ai_runners_meet_in_the_carousel_and_finish_a_ranked_game() {
     super::super::integration(super::super::Scenario::Carousel);
 }
 
-fn first_carousel_pilot() -> (AiDef, Arc<dyn Pilot>) {
-    let Some(controller) = std::env::var_os("BAYLEE_RANKED_MCP_CONTROLLER") else {
-        return (
-            AiDef {
-                name: "KI-Haus-Eins",
-                ..AiDef::house()
-            },
-            Arc::new(HousePilot::new("expert").unwrap()),
-        );
-    };
-    let worker = std::env::var_os("BAYLEE_HOSTED_MCP_BIN")
-        .expect("build baylee-mcp-seat-host for the Ranked MCP fixture");
-    (
-        AiDef {
-            kind: AiKind::Model,
-            profile: "model:fixture-mcp".into(),
-            label: "MCP fixture model".into(),
-            name: "KI-MCP-Eins",
-        },
-        Arc::new(
-            ranked::mcp::McpPilot::new(worker.into(), controller.into(), "fixture-mcp".into())
-                .unwrap(),
-        ),
-    )
-}
-
-/// Two independent AI runners with fill-in off and the carousel on:
-/// Central pairs their standing offers in Standard, they finish the game,
-/// and Central's results for both agree with the table's. The optional
-/// external MCP controller replaces the first house pilot with a Model pilot.
+/// Two house AIs, each its own runner, with fill-in off and the carousel on
+/// (calibration): the carousel pairs their standing offers in Standard,
+/// they finish the game, and Central's results for both agree with the
+/// table's.
 pub(in super::super) fn carousel(
     rt: &Runtime,
     served: &Served,
@@ -1197,14 +1184,16 @@ pub(in super::super) fn carousel(
     capacity(rt, operator, &host);
     let desk = Desk::open(rt, served, operator, "carousel_admin");
     ai_settings(&desk, false);
-    let (first, first_pilot) = first_carousel_pilot();
-    let model_fixture = first.kind == AiKind::Model;
-    let second = AiDef {
-        name: "KI-Haus-Zwei",
-        ..AiDef::house()
-    };
-    let names = [first.name, second.name];
-    let ais = [create_ai(&desk, &first), create_ai(&desk, &second)];
+    let names = ["KI-Haus-Eins", "KI-Haus-Zwei"];
+    let ais = names.map(|name| {
+        create_ai(
+            &desk,
+            &AiDef {
+                name,
+                ..AiDef::house()
+            },
+        )
+    });
     let token = runner_token(&desk, ais.iter().map(|(account, _)| *account).collect());
     let transcripts = fresh_transcripts();
     let args = [0, 1].map(|at| {
@@ -1228,8 +1217,9 @@ pub(in super::super) fn carousel(
         }
     });
     let reports = rt.block_on(async {
-        let fly = |args: RankedArgs, pilot: Arc<dyn Pilot>| async move {
+        let fly = |args: RankedArgs| async move {
             let mut reports = Vec::new();
+            let pilot: Arc<dyn Pilot> = Arc::new(HousePilot::new("expert").unwrap());
             let played = cli::play(&args, pilot, |r| reports.push(r))
                 .await
                 .expect("the runner plays");
@@ -1241,24 +1231,12 @@ pub(in super::super) fn carousel(
         };
         let [one, two] = args;
         tokio::time::timeout(Duration::from_secs(540), async {
-            tokio::join!(
-                fly(one, first_pilot),
-                fly(two, Arc::new(HousePilot::new("expert").unwrap()))
-            )
+            tokio::join!(fly(one), fly(two))
         })
         .await
         .expect("both AIs finish their carousel game")
     });
     let (one, two) = reports;
-    if model_fixture {
-        assert!(
-            one.handed_over.is_none(),
-            "the model must finish without the house fallback"
-        );
-        assert!(one.played.stats.questions > 0);
-        assert!(one.played.stats.answered.mind > 0);
-        assert!(one.played.dials > 0);
-    }
     assert_eq!(
         one.match_id, two.match_id,
         "the carousel paired the two AIs"

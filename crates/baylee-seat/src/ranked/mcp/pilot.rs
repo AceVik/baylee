@@ -122,7 +122,13 @@ impl Pilot for McpPilot {
     fn fly<'a>(&'a self, seat: Seat<'a>) -> Flight<'a> {
         Box::pin(async move {
             Ok(match self.play(seat.link).await {
-                Ok(played) => Piloted::Played(Box::new(played)),
+                Ok(played) => {
+                    seat.transcript.write_value(&serde_json::json!({
+                        "event": "over",
+                        "result": played.result.map(|result| format!("{result:?}")),
+                    }));
+                    Piloted::Played(Box::new(played))
+                }
                 Err(error) => Piloted::HandOver(error.to_string()),
             })
         })
@@ -163,6 +169,7 @@ async fn supervise(
                 let mut stats = Stats {
                     questions: counts.decisions,
                     refused_by_table: counts.refused,
+                    turns: counts.turns,
                     outcome: Some(outcome),
                     ..Stats::default()
                 };

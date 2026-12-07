@@ -63,7 +63,11 @@ stamp. The fixture owns and cleans up its PostgreSQL instance.
 
 ```bash
 cargo build --locked --profile gate -p baylee-client-mcp --features hosted-http --bin baylee-mcp-seat-host --example ranked-mcp-fixture
-BAYLEE_HOSTED_MCP_BIN="$PWD/target/gate/baylee-mcp-seat-host" BAYLEE_RANKED_MCP_CONTROLLER="$PWD/target/gate/examples/ranked-mcp-fixture" cargo dev central integration --ai-players-only
+cargo build --locked --profile gate -p baylee-seat --bin baylee-seat
+BAYLEE_E2E_AI_RUNNER="$PWD/target/gate/baylee-seat" \
+  BAYLEE_E2E_AI_KIND=model BAYLEE_E2E_AI_PROFILE=model:fixture-mcp \
+  BAYLEE_E2E_AI_ARGS="--mcp-profile fixture-mcp --mcp-worker $PWD/target/gate/baylee-mcp-seat-host --mcp-controller $PWD/target/gate/examples/ranked-mcp-fixture" \
+  cargo dev central integration --ai-players-only
 ```
 
 ## Measurements and tests

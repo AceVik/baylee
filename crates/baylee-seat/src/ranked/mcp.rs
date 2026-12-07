@@ -25,6 +25,8 @@ pub struct Bootstrap {
 /// What the private worker can measure without the controller's model data.
 #[derive(Default, Deserialize, Serialize)]
 pub struct Counts {
+    /// The last turn observed in the seat's projected view.
+    pub turns: u32,
     /// Distinct authoritative decisions delivered to the worker.
     pub decisions: u32,
     /// Submissions accepted by the engine.
