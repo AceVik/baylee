@@ -155,6 +155,7 @@ fn project(
             }]);
         }
         Some(HostMessage::View(view, _)) if view.seat == seat => {
+            counts.counts.turns = view.turn;
             if view.awaiting != Some(seat) && !view.deciding.contains(seat) {
                 table.withdraw_offer(seat.get(), None);
             }
