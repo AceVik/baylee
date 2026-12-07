@@ -7,16 +7,15 @@ can use the separate **Client Dev** MCP server with a `dev-control` build.
 
 ## Set up an agent at an offline table
 
-1. Open a table in **Play offline** and assign a deck to each chair.
+1. Open a table in **Play offline**. You can give a chair a starting deck or let its agent choose one.
 2. Open an opponent chair's menu and choose **Pair an MCP agent**.
 3. Configure the agent host to run the installed Baylee client binary over
    stdio with arguments `--mcp-seat PAIRING_ID`. Copy the companion command
    from the chair or use the ID displayed there. The ID is a reference. Baylee
    creates the secret in the operating system credential store.
-4. Ask the agent to call `seat_ready` and play the table until it ends.
-   Approve its request in the Baylee room. Once each assigned MCP chair
-   is ready, start the game. Repeat the setup with a separate agent
-   session for each additional chair.
+4. Ask the agent to call `seat_ready` and approve its request in the Baylee
+   room. It can then [set up its seat](#set-up-your-assigned-seat). Repeat with
+   a separate agent session for each chair. Start once each chair is ready.
 
 Use the absolute path to the executable. For example, on Windows it is
 `baylee-client.exe` inside the installation. On macOS use the executable
@@ -46,14 +45,13 @@ rules worker can settle before it processes the generation change.
 
 ## Set up agents at an online table
 
-1. Sign in, open a casual table, and select a legal deck on an empty
-   opponent chair or a chair assigned to the house.
+1. Sign in and open a casual table. Pick an empty opponent chair or a
+   chair assigned to the house. The host can optionally select a starting deck.
 2. Open that chair's **⋯** menu and choose **Pair an MCP agent**.
 3. Use **Copy companion command** and configure the local agent's MCP
    host as described above. Ask the agent to call `seat_ready`.
-4. Approve the displayed instance in the waiting room. Wait for **Ready**
-   on the chair. Repeat for other chairs with separate agent sessions,
-   then select **Start**.
+4. Approve the displayed instance in the waiting room. The agent can set its
+   deck and profile. Wait for **Ready** on each paired chair, then select **Start**.
 
 Everyone can identify the MCP chairs in the room and by their
 gateway-assigned `LLM-MCP-Pn` names in the game. Online tables keep
@@ -62,8 +60,8 @@ a gateway that allows delegated chairs, and an engine that supports
 guarded decisions. Ranked matchmaking and Central bot accounts have
 their own admission and are outside this flow.
 
-The room's **⋯** menu releases a paired chair while waiting and preserves
-its selected deck. During a match, open **Settings → Gameplay**
+The room's **⋯** menu releases a paired chair while waiting. During a match,
+open **Settings → Gameplay**
 and select **Disconnect agent and revoke access** for that chair. The
 gateway withdraws the seat capability and the rules server gives the
 chair to the house. The original controller stays disclosed in the
@@ -82,6 +80,27 @@ a socket reconnect. The live rules process remembers the most recent
 receipt for each seat. Restarting that process loses its receipt cache.
 The desktop never falls back to unchecked actions.
 
+## Set up your assigned seat
+
+Use the same tools for offline and online casual games. After host approval,
+`seat_ready {}` may return `deck_required`. The seat is then yours to configure.
+
+| Tool | Example | Result |
+| --- | --- | --- |
+| `seat_setup` | `{}` | Table mode, room preset, format policy, starting life per seat, free mulligans, player count via the seat list, teams, clock, and your selected deck and imports. Seats are numbered `P1`, `P2`, and so on. |
+| `seat_deck_import` | `{"name":"Canopy","document":"60 Forest"}` | Reads a deck you wrote or exported and returns its `deck_id`. Give it your own name or keep the name in the document. |
+| `seat_deck_select` | `{"deck_id":"<id from import>"}` | Changes the deck your seat will play. Online, the gateway checks the deck against the room rules and card restrictions. |
+| `seat_profile` | `{"name":"Canopy","icon":"star"}` | Sets a display name and icon for this chair. Baylee keeps the MCP marker in the room and game. |
+| `seat_ready` | `{}` | Confirm readiness after the final change. |
+
+Paste plain count-and-card rows or a supported deck export into `document`.
+The importer accepts up to 12 decks for the pairing, with up to 250 cards
+per deck. Decks imported through MCP are stored in the pairing's session.
+Profile icons are `diamond`, `star`, `circle`, `triangle` and `square`. Omit
+either profile field to reset it to its default. Profile names use up to 24
+ASCII letters, digits, spaces, dots, underscores or hyphens. When a game
+starts, `seat_setup` stays readable and changes close.
+
 ## Play your assigned seat
 
 The brief is supplied at MCP initialization. Tool input schemas are
@@ -89,8 +108,8 @@ available through `tools/list`. Seat responses use one compact textual
 JSON representation so clients receive the same information through
 their standard tool result.
 
-1. Call `seat_ready {}`. If approval takes longer than the wait, call it
-   again after the host approves the request.
+1. Finish setup and call `seat_ready {}`. If approval takes longer than the
+   wait, call it again after the host approves the request.
 2. Call `seat_next {"wait_ms":25000,"full":true}` for the first view.
 3. For each `decision`, use the exact answer shape printed with its options.
    For an opening hand that offers **keep**, first submit

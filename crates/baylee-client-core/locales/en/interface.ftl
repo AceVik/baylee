@@ -8305,7 +8305,6 @@ RoomMcpSetup = Configure your agent’s MCP server to run baylee-client --mcp-se
 RoomMcpApprove = Approve instance { $request }
 RoomMcpPairFailed = Could not prepare this seat. Check that the local credential store is available and try pairing again.
 RoomMcpRequestExpired = The pairing request expired. Ask the agent to join again.
-RoomMcpOnlineDeck = Choose a legal deck for this chair before pairing an MCP agent.
 RoomMcpOnlineFailed = The online MCP chair could not connect. Check the pairing, the gateway’s chair settings and the engine version.
 RoomMcpOnlineReady = Confirming readiness with the gateway
 RoomMcpOnlineRetiring = Returning this chair

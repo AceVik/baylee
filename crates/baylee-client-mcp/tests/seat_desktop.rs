@@ -91,12 +91,29 @@ async fn play(client: &Client, id: &Invitation) -> Result<()> {
             ready["status"] == "ready" && ready["seat"] == "P2" && ready["reports"] == true,
             "unexpected readiness {ready}"
         );
+        let setup = call("seat_setup", json!({})).await?;
+        ensure!(setup["status"] == "ok" && setup["table"]["online"] == false);
+        ensure!(
+            setup["table"]["mode"] == "duel" && setup["table"]["seats"][1]["controller"] == "mcp"
+        );
+        let imported = call(
+            "seat_deck_import",
+            json!({"document":"60 Forest", "name":"Local Canopy"}),
+        )
+        .await?;
+        ensure!(imported["status"] == "imported", "{imported}");
+        let selected = call("seat_deck_select", json!({"deck_id": imported["deck_id"]})).await?;
+        ensure!(selected["status"] == "updated", "{selected}");
+        let named = call("seat_profile", json!({"name":"Canopy", "icon":"star"})).await?;
+        ensure!(named["status"] == "updated", "{named}");
+        ensure!(call("seat_ready", json!({})).await?["status"] == "ready");
         for _ in 0..2 {
             ensure!(call("seat_next", json!({"wait_ms": 10})).await?["status"] == "waiting");
         }
         client.wait_until("the room shows the agent is ready", |s| {
-            s.texts().any(|text| text == "Ready") && !s.shows("Approve instance ")
+            s.shows("★ Canopy") && s.shows("Local Canopy") && s.texts().any(|text| text == "Ready")
         })?;
+        client.screenshot("mcp-chair-deck-and-profile")?;
         let (next, start) = tokio::join!(biased;
             call("seat_next", json!({"wait_ms": 25000, "full": true})), async {
                 tokio::task::block_in_place(|| client.click(press("Room(StartRoom(0))")))
@@ -106,12 +123,17 @@ async fn play(client: &Client, id: &Invitation) -> Result<()> {
         let next = next?;
         ensure!(
             next["status"] == "decision"
-                && next["text"].as_str().is_some_and(|s| s.contains("Keep")),
+                && next["text"]
+                    .as_str()
+                    .is_some_and(|s| s.contains("Keep") && s.contains("Forest")),
             "missing opening mulligan"
         );
         let decision = next["decision_id"]
             .as_u64()
             .context("opening decision id")?;
+        ensure!(
+            call("seat_profile", json!({"name":"Late edit"})).await?["status"] == "setup_closed"
+        );
         let answer =
             json!({"decision_id": decision, "request_id": 1, "answer": {"pick": ["keep"]}});
         let report = json!({"decision_id": decision, "request_id": 1, "observed":"Desktop smoke observation","expected":"Desktop smoke expectation"});

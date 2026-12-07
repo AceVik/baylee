@@ -2,7 +2,7 @@
 //! gateway capability. The local companion uses the same Table as offline.
 mod socket;
 
-use super::{Pairing, Table};
+use super::{Edit, Pairing, SetupRequest, Table};
 use baylee_local_link::external::ExternalSeat;
 use baylee_seat::{
     link::SeatLink,
@@ -205,15 +205,18 @@ async fn wait_for_start(
     progress: &watch::Sender<Progress>,
 ) -> Option<ExternalSeat> {
     let mut binding = None;
-    let mut said_ready = false;
     let mut refused = 0;
     loop {
-        let ready = table.pairing(seat)?.ready;
-        if ready && binding.is_none() {
-            binding = table.external().into_iter().next();
-        }
         if let Ok(ChairAnswer::Status(mut status)) = lobby.chair(chair).await {
             refused = 0;
+            if let Some(rules) = status.mcp_table.take() {
+                table.publish_setup(
+                    seat,
+                    rules,
+                    status.deck.as_ref().map(|deck| deck.name.clone()),
+                    status.mcp_deck_blocked,
+                );
+            }
             match status.state.as_str() {
                 "playing" => {
                     let mut deck = status.deck.take()?;
@@ -223,6 +226,15 @@ async fn wait_for_start(
                     return binding;
                 }
                 "waiting" => {
+                    if let Some(request) = table.take_setup(seat) {
+                        apply_setup(lobby, chair, table, request).await;
+                        continue;
+                    }
+                    let mut said_ready = status.ready;
+                    let ready = table.pairing(seat)?.ready;
+                    if ready && binding.is_none() {
+                        binding = table.external().into_iter().next();
+                    }
                     let ready = ready && binding.is_some();
                     if ready != said_ready && lobby.set_chair_ready(chair, ready).await.is_ok() {
                         said_ready = ready;
@@ -245,4 +257,17 @@ async fn wait_for_start(
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
+}
+
+async fn apply_setup(lobby: &Lobby, chair: &Chair, table: &Table, request: SetupRequest) {
+    let result = if table.owns_setup(&request) {
+        match &request.edit {
+            Edit::Deck(deck) => lobby.set_mcp_deck(chair, deck).await,
+            Edit::Profile(profile) => lobby.set_mcp_profile(chair, profile).await,
+        }
+        .map_err(|why| why.to_string())
+    } else {
+        Err("The pairing is no longer active.".into())
+    };
+    table.finish_setup(request, result);
 }

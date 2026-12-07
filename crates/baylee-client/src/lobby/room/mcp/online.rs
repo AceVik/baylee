@@ -142,7 +142,7 @@ pub(super) fn handle(press: Press, state: &mut LobbyState) {
 }
 
 fn reserve(state: &mut LobbyState, id: String, seat: u8) {
-    let Some(chair) = state
+    let eligible = state
         .lobby
         .games()
         .iter()
@@ -152,13 +152,10 @@ fn reserve(state: &mut LobbyState, id: String, seat: u8) {
                 .seats
                 .iter()
                 .find(|chair| chair.seat == u32::from(seat))?;
-            can_offer(state, room, chair).then_some(chair)
+            Some(can_offer(state, room, chair))
         })
-    else {
-        return;
-    };
-    if chair.deck.is_empty() || chair.off_list {
-        state.lobby.tell(Phrase::RoomMcpOnlineDeck, &[]);
+        .unwrap_or(false);
+    if !eligible {
         return;
     }
     if state.online_mcp.chair(&id, seat).is_some() {

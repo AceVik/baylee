@@ -72,6 +72,15 @@ pub(super) fn build(state: &Shared) -> Router {
         .route("/lobby/games/{id}/chair", get(chair::status))
         .route("/lobby/games/{id}/chair/leave", post(chair::leave))
         .route("/lobby/games/{id}/chair/ready", post(chair::ready))
+        .route(
+            "/lobby/games/{id}/chair/mcp-deck",
+            axum::routing::put(chair::mcp_deck)
+                .layer(axum::extract::DefaultBodyLimit::max(256 * 1024)),
+        )
+        .route(
+            "/lobby/games/{id}/chair/mcp-profile",
+            axum::routing::put(chair::mcp_profile).layer(axum::extract::DefaultBodyLimit::max(512)),
+        )
         .route("/ws-ticket", post(ws_ticket))
         .route("/lobby/ws", get(lobby_ws))
         .route("/games/{id}/ws", get(game_ws))

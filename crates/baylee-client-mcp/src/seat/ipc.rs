@@ -12,7 +12,8 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 const AUTH_LIMIT: usize = 1024;
-const CALL_LIMIT: usize = 64 * 1024;
+// Includes a deck document, serialized as a JSON string inside the call.
+const CALL_LIMIT: usize = 1024 * 1024;
 const REPLY_LIMIT: usize = 4 * 1024 * 1024;
 const KEYRING: &str = "Baylee Game Seat MCP";
 const HANDSHAKE: Duration = Duration::from_secs(3);

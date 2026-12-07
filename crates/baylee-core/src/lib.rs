@@ -59,6 +59,7 @@ pub mod generated {
 }
 pub mod ids;
 pub mod mana;
+pub mod mcp;
 pub mod oracle;
 pub mod phf;
 pub mod preset;

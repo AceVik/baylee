@@ -41,6 +41,7 @@ pub(super) struct Offer {
 }
 
 pub(super) struct Binding {
+    pub(super) setup: super::setup::Setup,
     pub(super) id: ipc::Id,
     pub(super) key: ipc::Key,
     pub(super) pending: Option<Uuid>,
@@ -71,6 +72,7 @@ pub(super) struct Binding {
 impl Binding {
     pub(super) fn new(id: ipc::Id, key: ipc::Key, reports: bool) -> Self {
         Self {
+            setup: super::setup::Setup::default(),
             id,
             key,
             reports,
@@ -111,8 +113,9 @@ impl Binding {
     pub(super) fn pairing(&self) -> Pairing {
         Pairing {
             id: self.id.to_string(),
-            ready: self.confirmed && self.recent(),
+            ready: self.confirmed && self.recent() && self.setup.ready_problem().is_none(),
             approved: self.approved.is_some(),
+            connected: self.recent(),
             reports: self.reports,
             pending_request: self.pending.filter(|_| self.recent()),
         }

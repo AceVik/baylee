@@ -78,8 +78,8 @@ pub(super) async fn persist_retirement(
 /// @route POST /lobby/games/{id}/chairs/{seat}/mcp
 /// @scope public
 /// @summary Reserve an online chair for a local MCP companion
-/// @description The signed-in room host hands a waiting casual chair with a
-/// selected deck to its desktop's MCP companion. The gateway assigns the
+/// @description The signed-in room host hands a waiting casual chair to its
+/// desktop's MCP companion. The gateway assigns the
 /// public `LLM-MCP-Pn` name and issues a bearer for that seat only.
 /// @tag Chairs
 /// @operation-id `reserve_mcp_chair`
@@ -90,7 +90,7 @@ pub(super) async fn persist_retirement(
 /// @return 200: `$ChairGrant` "The MCP delegate's seat capability"
 /// @return 403: `$ErrorBody` "The caller cannot assign a model to this room"
 /// @return 404: `$ErrorBody` "No such room or chair"
-/// @return 409: `$ErrorBody` "The room is playing, the chair is occupied, or it needs a deck"
+/// @return 409: `$ErrorBody` "The room is playing or the chair is occupied"
 /// @return 429: `$ErrorBody` "Too many chair reservations"
 pub(crate) async fn reserve(
     State(state): State<Shared>,
@@ -130,15 +130,15 @@ pub(crate) async fn reserve(
             .get_mut(seat)
             .filter(|_| (1..8).contains(&seat))
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such MCP chair"))?;
-        if chair.occupied() || chair.deck.is_none() || chair.off_list {
-            return Err(err(
-                StatusCode::CONFLICT,
-                "select a legal deck for an unoccupied chair",
-            ));
+        if chair.occupied() {
+            return Err(err(StatusCode::CONFLICT, "select an unoccupied chair"));
         }
         chair.kind = lobby::SeatKind::Human;
         chair.ai = None;
         chair.hosted = None;
+        if chair.deck.is_none() {
+            chair.deck_name.clear();
+        }
         chair.delegate = Some(lobby::Delegate {
             mcp: true,
             by: host,
