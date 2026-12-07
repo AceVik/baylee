@@ -393,14 +393,15 @@ pub fn table_news(before: &GameSummary, after: &GameSummary) -> Vec<BellItem> {
             .filter(|s| s.taken && !s.you)
             .filter_map(|s| {
                 let name = s.player.as_deref()?;
-                let key = if s.delegated_by.is_some()
-                    && name.starts_with(baylee_protocol::MCP_CHAIR_PREFIX)
+                let key = if (s.delegated_by.is_some()
+                    && name.starts_with(baylee_protocol::MCP_CHAIR_PREFIX))
+                    || (g.id == "offline" && name.starts_with("MCP"))
                 {
-                    name.split_once(' ').map_or(name, |(seat, _)| seat)
+                    format!("mcp-{}", s.seat)
                 } else {
-                    name
+                    name.to_owned()
                 };
-                Some((key.into(), name.into()))
+                Some((key, name.into()))
             })
             .collect()
     };
