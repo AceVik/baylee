@@ -45,6 +45,8 @@ use baylee_engine::choice::Pending;
 
 mod attack;
 mod block;
+mod clear;
+pub use clear::keep_the_asked_clear;
 mod damage;
 
 /// Combat's two named lists, the attack and the block declaration; at most
