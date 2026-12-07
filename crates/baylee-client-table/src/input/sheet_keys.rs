@@ -23,7 +23,21 @@ pub(super) fn sheet_digits(typed: &mut MessageReader<KeyboardInput>, duel: &mut 
     // `typed.read()` drains every key rather than the digits alone — so a
     // sheet that read here unconditionally would eat the letters a player is
     // typing into that box and open an ability with the digits.
-    if (duel.ability_menu.is_none() && duel.cast_menu.is_none() && !duel.granted_menu.open)
+    //
+    // The engine's own "how to cast" question stands on the same sheet and
+    // its foot says the same "A digit picks", so a digit answers it too
+    // (QA 06.12.2026, #26: Demonic Consultation out of the graveyard, row 1
+    // the spell and row 2 escape, and `1` did nothing).
+    let engine_cast = duel.cast_menu.is_none()
+        && duel.is_my_turn_to_act()
+        && duel
+            .interaction
+            .as_ref()
+            .is_some_and(|i| matches!(i.prompt(), Prompt::CastMode { .. }));
+    if (duel.ability_menu.is_none()
+        && duel.cast_menu.is_none()
+        && !duel.granted_menu.open
+        && !engine_cast)
         || duel.browser.is_typing()
     {
         return false;
@@ -66,6 +80,18 @@ pub(super) fn sheet_digits(typed: &mut MessageReader<KeyboardInput>, duel: &mut 
             }
             // Choosing only arms. Further digits from this frame cannot
             // accidentally confirm the newly armed spell.
+            return true;
+        }
+        if engine_cast {
+            // The row a press on it would answer, and only the first digit:
+            // the answer is sent, and the question goes with it.
+            if let Some(row) = digit
+                .to_digit(10)
+                .and_then(|n| n.checked_sub(1))
+                .map(|n| n as usize)
+            {
+                pick_choice(duel, row);
+            }
             return true;
         }
         // A digit may have sent something, which puts the sheet away, and

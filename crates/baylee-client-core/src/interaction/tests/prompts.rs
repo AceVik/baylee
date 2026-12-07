@@ -169,6 +169,35 @@ fn a_spells_ending_asks_where_it_goes_in_both_languages() {
     );
 }
 
+/// QA 06.12.2026, #19: Tireless Provisioner's landfall chooses a Food or a
+/// Treasure through the same question a cast does, and nothing is being
+/// cast: rows that are modes and nothing else ask for a mode.
+#[test]
+fn a_triggers_mode_is_asked_as_a_mode_and_not_as_a_cast() {
+    use baylee_engine::choice::{CastModeDesc, CastModeKind};
+    let i = interaction(Pending::ChooseCastMode {
+        player: me(),
+        object: obj(1),
+        options: [0_u32, 1]
+            .into_iter()
+            .zip([0_usize, 1])
+            .map(|(index, mode)| CastModeDesc {
+                index,
+                kind: CastModeKind::Mode(mode),
+                cost: baylee_core::mana::ManaCost::ZERO,
+            })
+            .collect(),
+    });
+    assert_eq!(
+        i.prompt().headline(Lang::En, Turn::Mine, None, false),
+        "Choose a mode"
+    );
+    assert_eq!(
+        i.prompt().headline(Lang::De, Turn::Mine, None, false),
+        "Wähle einen Modus"
+    );
+}
+
 /// Multikicker reads as replicate does, and buyback names the whole price.
 #[test]
 fn optional_costs_say_what_they_cost_in_both_languages() {
@@ -2302,4 +2331,23 @@ fn the_keep_question_says_what_keeping_costs_and_what_the_next_mulligan_does() {
     .with_mulligans(&MulliganTally::default())
     .headline(Lang::En, Turn::Mine, None, false);
     assert_eq!(joined, "Keep this hand? (2 taken)");
+}
+
+/// QA 06.12.2026, #5: an X the engine leaves open is not "0–4294967295".
+#[test]
+fn an_open_x_reads_as_open() {
+    let i = interaction(Pending::ChooseNumber {
+        player: me(),
+        min: 0,
+        max: u32::MAX,
+        reason: baylee_engine::choice::NumberPrompt::X,
+    });
+    assert_eq!(
+        i.prompt().headline(Lang::En, Turn::Mine, None, false),
+        "Choose a number (0 or more)"
+    );
+    assert_eq!(
+        i.prompt().headline(Lang::De, Turn::Mine, None, false),
+        "Wähle eine Zahl (0 oder mehr)"
+    );
 }

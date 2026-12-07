@@ -493,6 +493,19 @@ impl DeckBuilder {
             self.start_new();
             self.name = crate::textbuf::TextBuffer::new(name.trim());
             self.pending_commander = stored.commanders;
+            // A Baylee export says its format (`# format: standard`), and a
+            // new deck keeps it where the builder offers that format: saved
+            // as Freeform it was a deck no ranked desk offered (QA
+            // 06.12.2026, #10). A word it does not offer is left out.
+            if let Some(format) = document
+                .format
+                .as_deref()
+                .map(str::trim)
+                .map(str::to_ascii_lowercase)
+                .filter(|format| self.format_choices().iter().any(|key| key == format))
+            {
+                self.format = format;
+            }
         }
         self.hold_rows(stored.cards, Zone::Main);
         self.hold_rows(stored.sideboard, Zone::Side);
@@ -580,9 +593,11 @@ impl DeckBuilder {
         };
         let name = self.name.text().trim();
         let commanders = self.commander_names();
+        // The deck's own format, which the import reads back (#10): a
+        // Standard deck's export said none and came back Freeform.
         let mut document = Document::from_stored(
             (!name.is_empty()).then_some(name),
-            (!commanders.is_empty()).then_some("commander"),
+            Some(self.format()).filter(|format| *format != baylee_cards::formats::FREEFORM),
             &rows(Zone::Main),
             &rows(Zone::Side),
             &commanders,

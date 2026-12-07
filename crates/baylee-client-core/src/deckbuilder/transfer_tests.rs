@@ -526,3 +526,35 @@ fn the_assistants_read_waits_for_the_player_and_lands_only_on_its_paste() {
         "a late answer never replaces a taken deck"
     );
 }
+
+/// QA 06.12.2026, #10: a Baylee file that says `# format: standard` came
+/// in as a Freeform deck, which no ranked desk offered. A new deck keeps
+/// the format the file names, where the builder offers it, and the export
+/// writes it so that it comes back.
+#[test]
+fn a_baylee_file_brings_its_format_into_a_new_deck_and_takes_it_out_again() {
+    for (said, kept) in [
+        ("standard", "standard"),
+        ("highlander", "highlander"),
+        ("Standard ", "standard"),
+    ] {
+        let mut b = builder();
+        import(
+            &mut b,
+            &format!("# baylee deck export v1\n# name: Geisterlicht\n# format: {said}\n4 Forest\n"),
+        );
+        assert_eq!(b.format(), kept, "{said:?}");
+        let written = b.export(FormatId::Baylee).text;
+        assert!(written.contains(&format!("# format: {kept}")), "{written}");
+    }
+    let mut b = builder();
+    import(
+        &mut b,
+        "# baylee deck export v1\n# name: Fremd\n# format: no such format\n4 Forest\n",
+    );
+    assert_eq!(
+        b.format(),
+        baylee_cards::formats::FREEFORM,
+        "a word the builder does not offer is left out"
+    );
+}

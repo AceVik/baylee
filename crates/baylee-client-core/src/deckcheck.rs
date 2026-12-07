@@ -24,6 +24,7 @@ pub const fn format_phrase(format: &str) -> Option<Phrase> {
         b"duel" => Phrase::PlayFormatDuel,
         b"future" => Phrase::PlayFormatFuture,
         b"gladiator" => Phrase::PlayFormatGladiator,
+        b"highlander" => Phrase::PlayFormatHighlander,
         b"historic" => Phrase::PlayFormatHistoric,
         b"legacy" => Phrase::PlayFormatLegacy,
         b"modern" => Phrase::PlayFormatModern,

@@ -395,6 +395,12 @@ fn spawn_sheet(
             BorderColor::all(palette::DOCK_EDGE),
             // Upward, onto the table, as the decision sheet's.
             palette::elevation_upward(),
+            // The paper only shows the game, and the pointer goes through it
+            // to the table: a reveal held up over three lands took the click
+            // meant for Arid Mesa while the seat had its move (QA
+            // 06.12.2026, #23). The cards' links and the controls keep the
+            // pointer, each its own.
+            Pickable::IGNORE,
         ))
         .id();
     let grid = spawn_grid(commands, paper, (width, row_w, grid_h), card);

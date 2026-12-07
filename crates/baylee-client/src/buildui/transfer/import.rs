@@ -228,6 +228,24 @@ fn list_frame(commands: &mut Commands, kit: Kit) -> (Entity, Entity) {
     (frame, inside)
 }
 
+/// What the placeholder filter says when it shows no row: every card plays,
+/// or, where some play with a gap or untested, which ones — the cards the
+/// deck check names once the list is taken, so the two never disagree (QA
+/// 07.12.2026: "Every card here is playable" here, "8 cards are not fully
+/// implemented" there).
+fn stubs_said(review: &Review, deck: &DeckBuilder, lang: Lang) -> String {
+    let (names, copies) = review.shaky(deck);
+    if names.is_empty() {
+        Phrase::ImportNoneStubs.text(lang).to_string()
+    } else {
+        Phrase::ImportNoneStubsShaky.fill_count(
+            lang,
+            usize::try_from(copies).unwrap_or(usize::MAX),
+            &[&names.join(", ")],
+        )
+    }
+}
+
 /// Something said in the middle of the list's frame.
 fn centred(commands: &mut Commands, frame: Entity, said: Entity) {
     let holder = commands
@@ -638,11 +656,17 @@ fn review_face(
         let sections = review.sections(deck);
         if sections.is_empty() {
             let (mark, said) = match review.shown() {
-                Shown::All => (crate::hud::glyph::LIBRARY, Phrase::ImportListEmpty),
-                Shown::Unknown => (mark::CHECK, Phrase::ImportNoneUnknown),
-                Shown::Stubs => (mark::CHECK, Phrase::ImportNoneStubs),
+                Shown::All => (
+                    crate::hud::glyph::LIBRARY,
+                    Phrase::ImportListEmpty.text(lang).to_string(),
+                ),
+                Shown::Unknown => (
+                    mark::CHECK,
+                    Phrase::ImportNoneUnknown.text(lang).to_string(),
+                ),
+                Shown::Stubs => (mark::CHECK, stubs_said(review, deck, lang)),
             };
-            let said = states::empty(commands, kit, mark, said.text(lang), None);
+            let said = states::empty(commands, kit, mark, &said, None);
             centred(commands, inside, said);
         } else {
             let content = virtual_rows::import_rows(commands, env, &sections);

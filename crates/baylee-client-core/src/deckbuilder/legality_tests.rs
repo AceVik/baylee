@@ -446,9 +446,17 @@ fn a_picker_offers_none_first_and_then_what_the_table_holds() {
     );
     let at = |choices: &[String], key: &str| choices.iter().position(|c| c == key);
     assert!(at(&offline, "standard") < at(&offline, "alchemy"));
+    // QA 06.12.2026, #11: ranked's Highlander is a format a deck is set
+    // to, though no catalog names it.
+    assert!(offline.contains(&super::legality::HIGHLANDER.to_string()));
 
     b.set_pool_facts(table("brawl", &[("Island", "legal")]));
-    assert_eq!(b.format_choices(), [FREEFORM, "brawl"]);
+    assert_eq!(b.format_choices(), [FREEFORM, "brawl", "highlander"]);
+    assert_eq!(
+        crate::deckcheck::format_name("highlander", Lang::En),
+        "Highlander",
+        "and it reads as its name"
+    );
 }
 
 #[test]

@@ -1421,6 +1421,23 @@ impl Browser {
         } else if self.open == Opening::ForChoice {
             self.search.field.clear();
             self.close();
+        } else if self.open == Opening::ByHand
+            && interaction.is_some_and(|it| {
+                it.is_mine()
+                    && matches!(
+                        it.pending(),
+                        baylee_engine::choice::Pending::ChooseTargets { .. }
+                    )
+            })
+        {
+            // This seat is asked for targets the sheet does not hold: the
+            // answer is on the table, and a sheet opened by hand kept the
+            // keyboard in its filter box, so `Space` typed a blank instead
+            // of reaching the target (QA 07.12.2026: Reassembling Skeleton
+            // out of the graveyard, then Murder). The sheet stays, as the
+            // player's own always does; the keyboard goes to the question.
+            self.locked = None;
+            self.stop_typing();
         } else {
             self.locked = None;
         }

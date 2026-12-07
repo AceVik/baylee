@@ -123,6 +123,19 @@ fn the_sheet_stands_under_a_dialog_answering_a_question_and_under_the_preview() 
         app.world().get::<Pickable>(sheet) == Some(&Pickable::IGNORE),
         "the band across the window lets the pointer through to the table"
     );
+    // QA 06.12.2026, #23: and so does the paper the cards lie on, which
+    // stood over three lands and took the click meant for Arid Mesa.
+    let papers: Vec<Entity> = app
+        .world()
+        .get::<Children>(sheet)
+        .map_or_else(Vec::new, |children| children.iter().collect());
+    assert!(!papers.is_empty(), "the paper hangs off the band");
+    for paper in papers {
+        assert!(
+            app.world().get::<Pickable>(paper) == Some(&Pickable::IGNORE),
+            "the paper lets the pointer through to the table"
+        );
+    }
 }
 
 #[test]

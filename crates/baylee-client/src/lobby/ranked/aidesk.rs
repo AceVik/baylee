@@ -9,7 +9,7 @@
 //! carries on where the last one stood.
 use super::{Action, Kit, LobbyState, ORDER, Phrase, Press, Weight, controls, parts, tokens};
 use crate::ambience::{ClickPulse, Feel, FeelBorder};
-use crate::hud::{glyph, icon_tf, tf_bold};
+use crate::hud::{glyph, icon_tf, tf, tf_bold};
 use crate::lobby::hint::HoverHint;
 use crate::shellkit::{Role, controls::Live, focus::Stop, px_fixed};
 use baylee_client_core::aiplayers::{AiBadge, AiOpponents, FillIn, Opponents};
@@ -133,8 +133,37 @@ pub(super) fn opponents(commands: &mut Commands, parent: Entity, kit: Kit, chose
     commands
         .entity(row)
         .add_children(&[track, title, info_icon]);
-    commands.entity(parent).add_child(row);
+    let consequence = consequence(commands, kit, chosen);
+    commands.entity(parent).add_children(&[row, consequence]);
 }
+
+/// What the choice lets in, said under the switch and not only on hover:
+/// with it off, AIs and language models may play this seat, and a model's
+/// provider receives the game's moves (QA 06.12.2026, #3).
+fn consequence(commands: &mut Commands, kit: Kit, chosen: Opponents) -> Entity {
+    commands
+        .spawn((
+            HumanOnlyConsequence,
+            Text::new(chosen.meaning().text(kit.lang())),
+            tf(kit.fonts, kit.m.small * 0.84),
+            TextColor(tokens::MUTED),
+            // Never pressed by a short desk: a line squeezed under its text
+            // draws that text over the next one (QA 07.12.2026, the switch
+            // over the search's status at 150 %).
+            Node {
+                width: Val::Percent(100.0),
+                padding: UiRect::horizontal(kit.m.px(10.0)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
+/// Marker on the line under the switch that says what its choice lets in.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct HumanOnlyConsequence;
 
 fn spawn_switch_track(commands: &mut Commands, human_only: bool) -> Entity {
     let track_w = 34.0_f32;

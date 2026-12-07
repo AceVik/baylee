@@ -980,8 +980,13 @@ ThinOnLands =
     }
 ShakyCards =
     { $count ->
-        [one] { $count } Karte ist noch nicht vollständig umgesetzt und funktioniert nicht wie gedruckt.
-       *[other] { $count } Karten sind noch nicht vollständig umgesetzt und funktionieren nicht wie gedruckt.
+        [one] { $count } Karte ist noch nicht vollständig umgesetzt und funktioniert nicht wie gedruckt: { $names }.
+       *[other] { $count } Karten sind noch nicht vollständig umgesetzt und funktionieren nicht wie gedruckt: { $names }.
+    }
+ImportNoneStubsShaky =
+    { $count ->
+        [one] Keine Platzhalter. { $count } Karte ist noch nicht vollständig umgesetzt: { $names }.
+       *[other] Keine Platzhalter. { $count } Karten sind noch nicht vollständig umgesetzt: { $names }.
     }
 CardUnderneath = DARUNTER
 CardAttached = ANGELEGT
@@ -991,6 +996,8 @@ WaitingForHeldSeat = Warte auf das Haus – { $player } ist abwesend
 PayOrPass = Du schuldest Mana. Klicke Länder zum Vormerken oder wähle „Jetzt zahlen“; getappt wird erst beim Bezahlen.
 PayStage = Jetzt zahlen ({ $count } tappen)
 PayGo = Bezahlen
+PayGoTaps = Bezahlen ({ $count } tappen)
+PayGoSpare = Bezahlen ({ $count } tappen, { $spare } mehr als nötig)
 UnstagePayment = Alle zurücknehmen
 DeclinePayment = Nicht zahlen
 DeclinePaymentCast = Nicht zahlen – der Zauberspruch geht zurück
@@ -1421,6 +1428,7 @@ ChooseCountersNamed = Wie viele { $counter } auf { $target }? ({ $min }–{ $max
 ChooseReadAheadChapter = Vorauslesen: Startkapitel wählen ({ $min }–{ $max })
 ChooseReadAheadChapterNamed = Vorauslesen für { $target }: Startkapitel wählen ({ $min }–{ $max })
 ChooseNumberIn = Wähle eine Zahl ({ $min }–{ $max })
+ChooseNumberFrom = Wähle eine Zahl ({ $min } oder mehr)
 DamageShare = Schaden an Ziel { $position } von { $total }, noch { $remaining } zu verteilen ({ $min }–{ $max })
 CounterShare = { $counter } auf Ziel { $position } von { $total }, noch { $remaining } zu verteilen ({ $min }–{ $max })
 CounterShareNamed = { $counter } auf { $target } ({ $position } von { $total }), noch { $remaining } zu verteilen ({ $min }–{ $max })
@@ -1473,6 +1481,7 @@ StackKicked =
     }
 ChoosePlayer = Wähle einen Spieler
 ChooseHowToCast = Wähle, wie gewirkt wird
+ChooseMode = Wähle einen Modus
 ChooseCardAction = Wähle eine Aktion für diese Karte
 CastNormally = Wirken
 SuspendCard = Aussetzen
@@ -1671,6 +1680,9 @@ TargetingSelected = Ausgewählt: { $targets }
 TargetingAllSeats = Alle Spieler
 TargetingShowFrom = Ziele zeigen von
 TargetingTargets = Ziele
+TargetAttacking = greift an
+TargetBlocking = blockt
+TargetTapped = getappt
 TargetingPage = Ziele { $first }–{ $last } von { $total }. Auswahl auch direkt am Tisch möglich.
 CastKicked = Mit Bonuskosten
 CastOptionalCost = Mit Zusatzkosten
@@ -3828,6 +3840,9 @@ ChallengeLoading = Aufgaben werden geladen …
 
 # Global challenge interface.
 ChallengeFailed = Der Vorgang konnte nicht bestätigt werden. Aktualisiere die Ansicht oder wähle erneut Spielen, um denselben Versuch aufzunehmen.
+ChallengeHeldBy = Dein offener Versuch bei „{ $task }“ belegt diesen Platz. Öffne ihn, um ihn weiterzuspielen oder aufzugeben.
+ChallengeHeldUnnamed = Ein offener Versuch einer anderen Aufgabe belegt diesen Platz. Öffne ihn, um ihn weiterzuspielen oder aufzugeben.
+ChallengeHeldOpen = Offenen Versuch öffnen
 
 # Global challenge interface.
 ChallengeEmpty = Noch ist keine geprüfte Aufgabe verfügbar. Schau später wieder vorbei.

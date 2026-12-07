@@ -436,8 +436,17 @@ pub fn mana_for(duel: &Duel, card: ObjectId) -> Option<baylee_client_core::manap
                 .min_by_key(baylee_client_core::manaplan::Plan::taps);
         }
     }
+    // Less what the graveyard pays for a delve card (CR 702.66a), as the
+    // reach that lit it reckons (`reach::reachable`): a Dig Through Time lit
+    // over seven cards in the yard and two Islands planned its whole `{6}`
+    // here, found nothing, and the click said nothing at all (QA
+    // 06.12.2026, #24). The engine asks which cards to exile once it is cast.
+    let identity = hand_card
+        .map(|c| c.card)
+        .or_else(|| view.object(card).and_then(|o| o.card));
+    let printed = spell_cost(view, legal, card)?;
     plan(
-        spell_cost(view, legal, card)?,
+        identity.map_or(printed, |c| baylee_ai::less_delve(view, card, c, printed)),
         baylee_engine::choice::CastModeKind::Normal,
     )
     .or_else(|| {
@@ -533,16 +542,24 @@ pub(super) fn spell_cost(
         (cost, buried.card)
     } else if let Some(exiled) = view.exile.iter().flatten().find(|o| o.id == card) {
         (reach::printed_face(exiled.card?)?.mana_cost, exiled.card)
-    } else {
-        let commander = view
-            .seat(caster)?
-            .commanders
-            .iter()
-            .find(|c| c.object == card)?;
+    } else if let Some(commander) = view
+        .seat(caster)?
+        .commanders
+        .iter()
+        .find(|c| c.object == card)
+    {
         (
             commander_cost(commander)?.with_more_generic(2 * commander.casts),
             commander.card,
         )
+    } else {
+        // A spell being cast stands on the stack from its announcement on
+        // (CR 601.2a), and its X is asked there (CR 601.2b): its printed
+        // cost is what the X question is capped by. Without this the cap
+        // gave up, and Heliod's Intervention asked for a number from 0 to
+        // 4294967295 (QA 06.12.2026, #5).
+        let cast = view.stack.iter().find(|o| o.id == card)?;
+        (reach::printed_face(cast.card?)?.mana_cost, cast.card)
     };
     Some(baylee_ai::spell_price(
         view,

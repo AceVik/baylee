@@ -6250,11 +6250,16 @@ activation's, a tax, a pact, ward.
   `paystage::worth`, which never over-counts).
 - **The confirm** (`Duel::confirm_payment`, `Space`/`Enter`, the shelf's
   primary) is one of two answers by one predicate: Go (`send_payment`) once
-  the pool and the staged taps cover the cost, else "Pay now"
-  (`stage_owed_plan`), which stages the plan for the rest and sends nothing.
-  Go sends `PayWindow { steps }`: each staged tap as the engine offers it
-  (`paystage::tap_action`), followed by `ChooseColor` exactly where the step
-  carries a colour.
+  the pool and the staged taps cover the cost, else "Pay now (tap N)"
+  (`stage_owed_plan`), which stages the lit plan for the rest and, once that
+  covers the cost, pays in the same press (QA 06.12.2026, #6: a "Pay now"
+  that only staged fell back to "Pay" and read as a press that did
+  nothing). Go names its taps, "Pay (tap N)", and how many the cost does not
+  need (`Staging::spare_in`, "Pay (tap 3, 1 more than needed)", #8): every
+  staged tap is made and a spare one's mana floats, so the player sees that
+  before pressing rather than after. Go sends `PayWindow { steps }`: each
+  staged tap as the engine offers it (`paystage::tap_action`), followed by
+  `ChooseColor` exactly where the step carries a colour.
 - **A refusal** comes back as the engine's sentence with the same window
   re-asked (`reask`, both hosts). `Duel::keep_staging` keeps the staging for
   the same window — same owed cost — and drops only the taps no longer

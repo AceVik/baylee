@@ -204,6 +204,40 @@ fn notices(commands: &mut Commands, body: Entity, kit: Kit, lang: Lang, state: &
             layout::notice(commands, body, kit, icon, phrase.text(lang), ink);
         }
     }
+    held_elsewhere(commands, body, kit, lang, model);
+}
+
+/// The open attempt that holds the slot this task's Play was refused for,
+/// named, with the way to it: its own page plays it on or gives it up.
+/// Central refuses a second Daily (or Weekly) while one is reserved or
+/// playing, also one whose day is over, and the page used to say only that
+/// the operation could not be confirmed (QA 07.12.2026).
+fn held_elsewhere(commands: &mut Commands, body: Entity, kit: Kit, lang: Lang, model: &State) {
+    let Some((attempt, task)) = model.holder() else {
+        return;
+    };
+    let said = task.map_or_else(
+        || Phrase::ChallengeHeldUnnamed.text(lang).to_string(),
+        |task| Phrase::ChallengeHeldBy.fill(lang, &[words(&task.description.title, lang)]),
+    );
+    layout::notice(
+        commands,
+        body,
+        kit,
+        crate::hud::glyph::INFO,
+        &said,
+        tokens::ACCENT,
+    );
+    let line = row(commands, body, kit);
+    button(
+        commands,
+        line,
+        kit,
+        Phrase::ChallengeHeldOpen.text(lang),
+        Action::Select(attempt.challenge),
+        model,
+        Weight::Gold,
+    );
 }
 
 /// Stands the page in its scroll band.

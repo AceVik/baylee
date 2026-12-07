@@ -317,14 +317,22 @@ fn the_confirm_key_does_not_pass_a_payment_window_short() {
 }
 
 /// Report 01, the other two outcomes of the same key: with a Forest to tap
-/// it stages it ("Pay now", nothing sent), and with the pool already
-/// covering what is owed it pays the window as one `PayWindow` of no steps.
+/// it stages it and pays with it ("Pay now", one `PayWindow`, QA
+/// 06.12.2026 #6), and with the pool already covering what is owed it pays
+/// the window as one `PayWindow` of no steps.
 #[test]
 fn the_confirm_key_pays_a_payment_window_by_staging_or_settling_a_covered_one() {
     let (mut duel, committed) = confirm_key_in_a_payment_window("{1}", 0);
     assert_eq!(committed, None);
-    assert!(duel.take_outbox().is_empty(), "Pay now sends nothing");
     assert_eq!(duel.pay_staged.steps().len(), 1, "it stages one Forest");
+    let forest = duel.pay_staged.steps()[0].source;
+    assert_eq!(
+        duel.take_outbox(),
+        [PlayerAction::PayWindow {
+            steps: vec![baylee_engine::choice::PaymentStep::ActivateManaAbility { source: forest }],
+        }],
+        "and pays with it in the same press"
+    );
 
     let (duel, committed) = confirm_key_in_a_payment_window("{1}", 1);
     assert_eq!(committed, None);
