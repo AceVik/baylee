@@ -13,6 +13,9 @@ use super::{
     switched_on, take_seat, terms, texts, tower, trusted_proxies, validate_the_dev_board, watch_ws,
     whole_body, write_port_file, ws_ticket, wsticket,
 };
+use tracing_subscriber::{
+    Layer as _, filter::filter_fn, layer::SubscriberExt as _, util::SubscriberInitExt as _,
+};
 mod router;
 
 #[allow(clippy::too_many_lines)] // one statement per setting and route, read top to bottom
@@ -47,8 +50,15 @@ pub(super) async fn run() {
         // on the host for a host that lets no guest read them.
         launch::Command::PoolFacts(rest) => std::process::exit(factsexport::cli(rest).await),
     }
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::from_default_env())
+    // The transport logs values taken directly from malformed requests. Keep
+    // only the Gateway's own fixed-cardinality measurements for MCP traffic.
+    tracing_subscriber::registry()
+        .with(EnvFilter::from_default_env())
+        .with(
+            tracing_subscriber::fmt::layer().with_filter(filter_fn(|metadata| {
+                !metadata.target().starts_with("rmcp::")
+            })),
+        )
         .init();
     let port: u16 = std::env::var("PORT")
         .ok()

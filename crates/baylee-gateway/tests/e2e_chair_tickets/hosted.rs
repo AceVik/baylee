@@ -291,6 +291,13 @@ async fn take_opening_decisions(workers: &[Worker], lands: &[&str], report_direc
             started.elapsed()
         );
         worker.submit(&offer, 1, json!({"pick":["keep"]})).await;
+        let changed = worker.call(
+            "seat_submit",
+            json!({
+                "decision_id":offer["decision_id"],"request_id":1,"answer":{"pick":["mulligan"]}
+            }),
+        );
+        assert_eq!(changed["status"], "conflict");
     }
 }
 
@@ -334,6 +341,26 @@ async fn finish_match(workers: &[Worker]) {
     }
 }
 
+async fn set_up_mcp_seat(worker: &Worker, land: &str) {
+    timeout(WAIT_BUDGET, async {
+        while worker.call("seat_setup", json!({}))["status"] != "ok" {
+            sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("Gateway provided the waiting room setup");
+    let imported = worker.call(
+        "seat_deck_import",
+        json!({"document":format!("60 {land}"),"name":"Synthetic deck"}),
+    );
+    assert_eq!(imported["status"], "imported");
+    let selected = worker.call("seat_deck_select", json!({"deck_id":imported["deck_id"]}));
+    assert_eq!(selected["status"], "updated");
+    let profile = worker.call("seat_profile", json!({"name":"Fixture","icon":"star"}));
+    assert_eq!(profile["status"], "updated");
+    assert_eq!(worker.call("seat_ready", json!({}))["status"], "ready");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires the hosted MCP worker binary via BAYLEE_HOSTED_MCP_BIN"]
 async fn three_hosted_http_workers_play_to_the_same_engine_result() {
@@ -352,23 +379,9 @@ async fn three_hosted_http_workers_play_to_the_same_engine_result() {
     for (index, land) in lands.iter().enumerate() {
         let seat = index as u32 + 1;
         let chair = grant(gateway.port, &host, &game, seat);
-        let response = http(
-            gateway.port,
-            "PUT",
-            &format!("/lobby/games/{game}/chair/mcp-deck"),
-            Some(&chair),
-            &json!({"name":"Synthetic deck","cards":[format!("60 {land}")]}).to_string(),
-        );
-        assert_eq!(response.0, 204);
         let report_directory = (index == 0).then_some(reports.path());
         let worker = Worker::start(gateway.port, &game, seat, &chair, report_directory).await;
-        timeout(WAIT_BUDGET, async {
-            while worker.call("seat_ready", json!({}))["status"] != "ready" {
-                sleep(Duration::from_millis(100)).await;
-            }
-        })
-        .await
-        .expect("worker accepted readiness");
+        set_up_mcp_seat(&worker, land).await;
         workers.push(worker);
     }
     let cross_seat = tokio::task::block_in_place(|| {
