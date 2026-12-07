@@ -33,7 +33,9 @@ fn main() -> anyhow::Result<()> {
             "Authorization",
             &format!("Bearer {}", invitation.enrollment_token),
         )
-        .send(())?;
+        // Enrollment expects a fixed-length empty body. A bodyless POST
+        // defaults to chunked encoding in this HTTP client.
+        .send(b"")?;
     let grant: Value = response.body_mut().read_json()?;
     let token = grant["access_token"]
         .as_str()
