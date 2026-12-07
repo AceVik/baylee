@@ -55,27 +55,8 @@ fn submit(
         .expect("worker receipt")
 }
 
-#[test]
-fn private_seats_keep_distinct_hands_mulligans_receipts_and_generations() {
-    let mut preset = preset(LoopPolicy::Off);
-    preset.seats.resize(4, preset.seats[0].clone());
-    let bindings = [1, 2, 3].map(|i| ExternalSeat {
-        seat: PlayerId::new(i),
-        generation: u64::from(i),
-    });
-    let mut host = Owned(Some(
-        ProcessHost::launch_with_external(
-            command(),
-            &preset,
-            PlayerId::new(0),
-            &["You", "First", "Second", "Third"],
-            "fixture".into(),
-            None,
-            &bindings,
-        )
-        .unwrap(),
-    ));
-    let (human, external) = events(&mut host);
+fn private_mulligan_anchors(host: &mut ProcessHost, bindings: &[ExternalSeat; 3]) -> [u64; 3] {
+    let (human, external) = events(host);
     let human_view = human
         .iter()
         .find_map(|m| match m {
@@ -85,8 +66,11 @@ fn private_seats_keep_distinct_hands_mulligans_receipts_and_generations() {
         .unwrap();
     let mut cards: Vec<_> = human_view.hand.iter().map(|card| card.id).collect();
     assert!(!cards.is_empty());
-    let mut anchors = Vec::new();
-    for (binding, pair) in bindings.iter().zip(external.chunks_exact(2)) {
+    let (pairs, remainder) = external.as_chunks::<2>();
+    assert!(remainder.is_empty());
+    assert_eq!(pairs.len(), bindings.len());
+    std::array::from_fn(|i| {
+        let binding = bindings[i];
         let [
             ExternalEvent::Static {
                 seat: roster,
@@ -99,7 +83,7 @@ fn private_seats_keep_distinct_hands_mulligans_receipts_and_generations() {
                 view,
                 decision: Some((anchor, question)),
             },
-        ] = pair
+        ] = &pairs[i]
         else {
             panic!("expected opening roster, view and decision")
         };
@@ -120,12 +104,35 @@ fn private_seats_keep_distinct_hands_mulligans_receipts_and_generations() {
             assert!(!cards.contains(&card.id));
             cards.push(card.id);
         }
-        anchors.push(*anchor);
-    }
-    assert_eq!(anchors.len(), 3);
-    let [one, two, three] = bindings;
+        *anchor
+    })
+}
+
+#[test]
+fn private_seats_keep_distinct_hands_mulligans_receipts_and_generations() {
     use ExternalStatus::{Accepted, Conflict, Expired, Illegal, OutcomeUnknown, Stale};
     use PlayerAction::{MulliganKeep, MulliganTake, PassPriority};
+
+    let mut preset = preset(LoopPolicy::Off);
+    preset.seats.resize(4, preset.seats[0].clone());
+    let bindings = [1, 2, 3].map(|i| ExternalSeat {
+        seat: PlayerId::new(i),
+        generation: u64::from(i),
+    });
+    let mut host = Owned(Some(
+        ProcessHost::launch_with_external(
+            command(),
+            &preset,
+            PlayerId::new(0),
+            &["You", "First", "Second", "Third"],
+            "fixture".into(),
+            None,
+            &bindings,
+        )
+        .unwrap(),
+    ));
+    let anchors = private_mulligan_anchors(&mut host, &bindings);
+    let [one, two, three] = bindings;
     assert_eq!(submit(&mut host, one, anchors[0], 1, PassPriority), Illegal);
     assert_eq!(
         submit(&mut host, one, anchors[0], 2, MulliganKeep),
