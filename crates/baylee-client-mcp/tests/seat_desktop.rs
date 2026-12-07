@@ -114,7 +114,7 @@ async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
             s.shows("Canopy")
                 && s.shows("\u{f005}")
                 && s.shows("Local Canopy")
-                && s.texts().any(|text| text == "Ready")
+                && s.shows("MCP agent · seat 2 · Ready")
         })?;
         client.screenshot("mcp-chair-deck-and-profile")?;
         let (next, start) = tokio::join!(biased;
@@ -178,6 +178,7 @@ fn offline_room_pairs_replaces_and_plays_a_real_mcp_chair() {
             client.wait_until("the table configuration", |s| {
                 s.control("Play(Open)").is_some()
             })?;
+            client.click(press("Play(Template(Mixed))"))?;
             client.click(press("Play(Players(2))"))?;
             client.click(press("Play(Open)"))?;
             let first = pair(client)?;

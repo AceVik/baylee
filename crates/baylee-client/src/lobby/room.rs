@@ -600,6 +600,19 @@ fn seat_menu(state: &LobbyState, index: usize, seat: u8) -> Vec<MenuItem<'static
     items
 }
 
+fn mcp_identity(
+    marker: String,
+    status: &str,
+    profile: Option<&str>,
+) -> (String, Option<(String, Color)>) {
+    let (name, subtitle) = if let Some(profile) = profile.filter(|value| !value.is_empty()) {
+        (profile.into(), format!("{marker} · {status}"))
+    } else {
+        (marker, status.into())
+    };
+    (name, Some((subtitle, tokens::MUTED)))
+}
+
 /// One seat's card: number, who, deck, the fit or the warning, Ready on the
 /// player's own, `⋯` for the host. Answers the anchor its open menu hangs
 /// from: `(seat, entity, is the AI ▾)`.
@@ -751,17 +764,13 @@ fn seat_card(
                 Phrase::RoomMcpNotReady
             });
             let marker = Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()]);
-            match seat
+            let profile = seat
                 .player
                 .as_deref()
+                .filter(|_| online_delegate)
                 .and_then(|label| label.split_once(' '))
-            {
-                Some((_, profile)) if online_delegate => (
-                    profile.into(),
-                    Some((format!("{marker} · {}", status.text(lang)), tokens::MUTED)),
-                ),
-                _ => (marker, Some((status.text(lang).into(), tokens::MUTED))),
-            }
+                .map(|(_, profile)| profile);
+            mcp_identity(marker, status.text(lang), profile)
         } else if seat.kind == SeatKind::Ai {
             (
                 super::ai_name(lang, seat.ai.as_deref().unwrap_or("steady")).to_string(),
@@ -781,10 +790,13 @@ fn seat_card(
                 .unwrap_or(Phrase::RoomMcpNotReady);
             #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
             let status = Phrase::RoomMcpNotReady;
-            (
-                seat.player.clone().unwrap_or_default(),
-                Some((status.text(lang).into(), tokens::MUTED)),
-            )
+            let marker = Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()]);
+            let profile = seat
+                .player
+                .as_deref()
+                .and_then(|label| label.strip_prefix(marker.as_str()))
+                .and_then(|suffix| suffix.strip_prefix(' '));
+            mcp_identity(marker, status.text(lang), profile)
         } else if let Some(hosted) = seat.hosted.as_ref().filter(|h| h.standing()) {
             (
                 hosted.label.clone(),
