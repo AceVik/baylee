@@ -200,6 +200,18 @@ fn replay_seen_across_builds<D: baylee_engine::engine::LoopDetection>(
     Ok(engine)
 }
 
+/// Whether the record's header names a build other than this one.
+fn recorded_elsewhere(record: &[u8]) -> bool {
+    record
+        .split(|&b| b == b'\n')
+        .find(|l| !l.is_empty())
+        .and_then(|l| serde_json::from_slice::<Line>(l).ok())
+        .is_some_and(|line| {
+            matches!(line, Line::Header { build, .. }
+                if build != baylee_gamehost::record::this_build())
+        })
+}
+
 /// Checks a record against this build's engine, as a critic's conversion does
 /// (`convert4 --value-only`): every engine hash must match, or for a record
 /// of another build every public-table digest. A record that fails is named
@@ -232,8 +244,9 @@ fn terminal_targets_with<D: baylee_engine::engine::LoopDetection>(
     // Replay once without expensive feature tensors. This verifies every
     // recorded state hash before any frame can be published and obtains only
     // training labels. Future information never reaches encode_state4.
-    // A record from another build fails at its opening hash; only callers
-    // whose labels carry no behaviour probabilities may check it by `seen`.
+    // A record from another build fails at its opening hash, or at the first
+    // input after which its encoding moved; only callers whose labels carry
+    // no behaviour probabilities may check it by `seen`.
     // One from before the activator boundary opens with this build's hash
     // and departs from it only where that build still named an activator:
     // it is refused by name, so that it is converted where it was written
@@ -259,10 +272,24 @@ fn terminal_targets_with<D: baylee_engine::engine::LoopDetection>(
             ReplayCheck::SeenAcrossBuilds,
         ),
         Err(e @ baylee_gamehost::record::ReplayError::Diverged { n: Some(_), .. }) => {
-            return Err(super::activator_boundary::refusal(record)
+            let named = super::activator_boundary::refusal(record)
                 .or_else(|| super::question_boundary::refusal(record))
-                .or_else(|| super::count_boundary::refusal(record))
-                .unwrap_or_else(|| format!("replay audit: {e:?}")));
+                .or_else(|| super::count_boundary::refusal(record));
+            match named {
+                Some(refusal) => return Err(refusal),
+                // Another build's engine hash can move in the middle of a game
+                // as well as at its opening, where a state its encoding changed
+                // first occurs; its public table is then held to `seen`, as the
+                // gamehost's own replay holds such a record (`record::Checker`).
+                // A record of this build that departs is a divergence.
+                None if across_builds && recorded_elsewhere(record) => {
+                    match replay_seen_across_builds::<D>(record) {
+                        Ok(engine) => (engine, ReplayCheck::SeenAcrossBuilds),
+                        Err(seen) => return Err(format!("replay audit: {e:?}; {seen}")),
+                    }
+                }
+                None => return Err(format!("replay audit: {e:?}")),
+            }
         }
         Err(e @ baylee_gamehost::record::ReplayError::Refused { .. }) => {
             return Err(super::question_boundary::refusal(record)
