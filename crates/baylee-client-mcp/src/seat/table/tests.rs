@@ -113,7 +113,7 @@ fn standing_pass_is_opt_in_and_scoped_to_the_current_offer() {
     binding.observe(Box::new(view), Some((2, Box::new(mulligan))));
     assert!(binding.standing().is_none());
     assert_eq!(
-        binding.reply(&Read::default(), None).unwrap()["decision_id"],
+        binding.reply(&Read::default(), None, None).unwrap()["decision_id"],
         2
     );
 }

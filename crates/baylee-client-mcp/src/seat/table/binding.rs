@@ -1,5 +1,8 @@
 //! The state and accepted commands of one authorized seat.
-use super::{Command, LIVE, Pairing, RECEIPTS, ipc, narrator, report::ReportReceipt};
+use super::{
+    Command, LIVE, Pairing, RECEIPTS, ipc, narrator,
+    report::{Destination, Evidence, ReportReceipt},
+};
 use crate::seat::{Answer, Read, Submit};
 use baylee_core::{ids::PlayerId, preset::FormatId};
 use baylee_engine::choice::{Pending, PlayerAction};
@@ -65,7 +68,7 @@ pub(super) struct Binding {
     pending_orders: Option<StandingOrders>,
     automatic: Option<(u64, u64)>,
     automatic_count: u32,
-    pub(super) evidence: BTreeMap<u64, Request>,
+    pub(super) evidence: BTreeMap<u64, Evidence>,
     pub(super) filed: BTreeMap<u64, ReportReceipt>,
 }
 
@@ -236,7 +239,12 @@ impl Binding {
         }
     }
 
-    pub(super) fn reply(&mut self, read: &Read, after: Option<u64>) -> Option<Value> {
+    pub(super) fn reply(
+        &mut self,
+        read: &Read,
+        after: Option<u64>,
+        destination: Option<&Destination>,
+    ) -> Option<Value> {
         if let Some(result) = &self.terminal {
             return Some(json!({ "status": "terminal", "result": result }));
         }
@@ -266,10 +274,10 @@ impl Binding {
             .wake
             .get_or_insert_with(|| narrator.wake(&offer.request, &[], None));
         self.delivered = Some(offer.request.question);
-        if self.reports {
+        if let Some(destination) = destination.filter(|_| self.reports) {
             self.evidence
                 .entry(offer.request.question)
-                .or_insert_with(|| offer.request.clone());
+                .or_insert_with(|| destination.capture(&offer.request));
             while self.evidence.len() > RECEIPTS {
                 self.evidence.pop_first();
             }

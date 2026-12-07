@@ -21,6 +21,13 @@ pub(super) struct ReportReceipt {
     outcome: Option<Outcome>,
 }
 
+#[derive(Clone)]
+pub(super) enum Evidence {
+    Draft(Arc<baylee_seat::Request>),
+    #[cfg(feature = "hosted-http")]
+    Decision,
+}
+
 enum Outcome {
     Draft(Uuid),
     #[cfg(feature = "hosted-http")]
@@ -38,15 +45,23 @@ impl Outcome {
 }
 
 impl Destination {
+    pub(super) fn capture(&self, request: &baylee_seat::Request) -> Evidence {
+        match self {
+            Self::Draft(_) => Evidence::Draft(Arc::new(request.clone())),
+            #[cfg(feature = "hosted-http")]
+            Self::Gateway { .. } => Evidence::Decision,
+        }
+    }
+
     async fn file(
         self,
         id: ipc::Id,
         claim: Report,
-        evidence: baylee_seat::Request,
+        evidence: Evidence,
         move_status: Option<&'static str>,
     ) -> Result<Outcome, &'static str> {
-        match self {
-            Self::Draft(directory) => tokio::task::spawn_blocking(move || {
+        match (self, evidence) {
+            (Self::Draft(directory), Evidence::Draft(evidence)) => tokio::task::spawn_blocking(move || {
                 let report_id = Uuid::now_v7();
                 let mut narrator = narrator(&evidence);
                 let full = narrator.wake(&evidence, &[], None);
@@ -58,7 +73,7 @@ impl Destination {
                 save_report(&directory, report_id, &text).map(|()| Outcome::Draft(report_id))
             }).await.ok().and_then(Result::ok).ok_or("report_not_saved"),
             #[cfg(feature = "hosted-http")]
-            Self::Gateway { lobby, chair } => {
+            (Self::Gateway { lobby, chair }, Evidence::Decision) => {
                 // The Gateway attaches its own record. The worker sends only the
                 // claim and its decision anchor, without a second copy of the view.
                 let body = json!({
@@ -72,6 +87,8 @@ impl Destination {
                 });
                 lobby.chair_report(&chair, body).await.map(Outcome::Forwarded).map_err(|_| "report_not_forwarded")
             }
+            #[cfg(feature = "hosted-http")]
+            _ => Err("unknown_evidence"),
         }
     }
 }
