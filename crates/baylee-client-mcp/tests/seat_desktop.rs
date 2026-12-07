@@ -22,17 +22,14 @@ impl Drop for Invitation {
     }
 }
 
-fn pair(client: &Client, reports: bool) -> Result<Invitation> {
+fn pair(client: &Client) -> Result<Invitation> {
     client.wait_until("the second chair's menu", |s| {
         s.control("Shared(OpenMenu(Seat(1)))").is_some()
     })?;
     client.click(press("Shared(OpenMenu(Seat(1)))"))?;
-    let words = if reports {
-        "Pair an MCP agent and allow private bug reports"
-    } else {
-        "Pair an MCP agent"
-    };
-    client.wait_until("the seat pairing option", |s| s.shows(words))?;
+    let words = "Pair an MCP agent";
+    let menu = client.wait_until("the seat pairing option", |s| s.shows(words))?;
+    ensure!(!menu.shows("private bug reports"));
     client.click(label(words))?;
     let setup = client.wait_until("the public companion command", |screen| {
         screen.shows("--mcp-seat ")
@@ -157,14 +154,14 @@ fn offline_room_pairs_replaces_and_plays_a_real_mcp_chair() {
                 s.control("Play(Open)").is_some()
             })?;
             client.click(press("Play(Open)"))?;
-            let first = pair(client, false)?;
+            let first = pair(client)?;
             client.click(press("Shared(OpenMenu(Seat(1)))"))?;
             client.wait_until("the seat release option", |s| s.shows("Revoke MCP access"))?;
             client.click(label(
                 "Revoke MCP access and return this chair to the house",
             ))?;
             client.wait_until("the house recovered its chair", |s| !s.shows("--mcp-seat "))?;
-            let second = pair(client, true)?;
+            let second = pair(client)?;
             ensure!(
                 first.0 != second.0,
                 "a replacement received the retired invitation"

@@ -5,8 +5,8 @@ use rmcp::{
     ServerHandler, ServiceExt,
     model::{
         CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData,
-        Implementation, JsonObject, ListToolsResult, PaginatedRequestParams, ServerCapabilities,
-        ServerConfig, Tool, ToolAnnotations,
+        Implementation, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig,
+        Tool, ToolAnnotations,
     },
     service::{RequestContext, RoleServer},
 };
@@ -38,12 +38,12 @@ impl<T: Tools> ServerHandler for Server<T> {
             .with_instructions(T::BRIEF)
     }
 
-    async fn list_tools(
+    fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
-    ) -> Result<ListToolsResult, ErrorData> {
-        Ok(ListToolsResult::with_all_items(self.0.list()))
+    ) -> impl Future<Output = Result<ListToolsResult, ErrorData>> + Send {
+        std::future::ready(Ok(ListToolsResult::with_all_items(self.0.list())))
     }
 
     async fn call_tool(
@@ -90,10 +90,8 @@ fn tool<T: JsonSchema>(name: &'static str, description: &'static str, read_only:
 }
 
 fn args<T: DeserializeOwned>(request: CallToolRequestParams) -> Result<T, ErrorData> {
-    serde_json::from_value(Value::Object(
-        request.arguments.unwrap_or_else(JsonObject::new),
-    ))
-    .map_err(|_| ErrorData::invalid_params("Invalid tool arguments.", None))
+    serde_json::from_value(Value::Object(request.arguments.unwrap_or_default()))
+        .map_err(|_| ErrorData::invalid_params("Invalid tool arguments.", None))
 }
 
 fn failed(message: &str) -> CallToolResult {

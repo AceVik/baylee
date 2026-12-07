@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Press {
-    Pair { seat: u8, reports: bool },
+    Pair(u8),
     Copy(u8),
     Approve(u8, Uuid),
     Revoke(u8),
@@ -43,7 +43,7 @@ pub(super) fn menu(
     index: usize,
 ) {
     if kind == SeatKind::Ai {
-        pair_items(items, lang, seat);
+        items.push(pair_item(lang, seat));
     } else {
         items.push(menus::danger(
             Phrase::RoomMcpRevoke.text(lang),
@@ -52,16 +52,8 @@ pub(super) fn menu(
     }
 }
 
-fn pair_items(items: &mut Vec<MenuItem<'static, LobbyPress>>, lang: Lang, seat: u8) {
-    for (phrase, reports) in [
-        (Phrase::RoomMcpPair, false),
-        (Phrase::RoomMcpPairReports, true),
-    ] {
-        items.push(menus::item(
-            phrase.text(lang),
-            action(Press::Pair { seat, reports }),
-        ));
-    }
+fn pair_item(lang: Lang, seat: u8) -> MenuItem<'static, LobbyPress> {
+    menus::item(Phrase::RoomMcpPair.text(lang), action(Press::Pair(seat)))
 }
 
 pub(super) fn controls(
@@ -74,12 +66,6 @@ pub(super) fn controls(
     walk: &mut impl FnMut(&mut Commands, Entity),
 ) {
     let row = parts::row(commands, kit, true);
-    let scope = if pair.reports {
-        Phrase::RoomMcpReportScope
-    } else {
-        Phrase::RoomMcpPlayScope
-    };
-    let status = parts::line(commands, kit, scope.text(lang), kit.m.small, tokens::MUTED);
     let copy = controls::button(
         commands,
         kit,
@@ -90,7 +76,7 @@ pub(super) fn controls(
         action(Press::Copy(seat)),
     );
     walk(commands, copy);
-    commands.entity(row).add_children(&[status, copy]);
+    commands.entity(row).add_child(copy);
     commands.entity(card).add_child(row);
     if let Some(request) = pair.pending_request {
         let label = Phrase::RoomMcpApprove.fill(lang, &[&request.to_string()]);
@@ -118,8 +104,8 @@ pub(super) fn handle(press: Press, state: &mut LobbyState, mailbox: &Mailbox) {
         return;
     };
     match press {
-        Press::Pair { seat, reports } => {
-            if offline.pair_mcp(seat, reports).is_err() {
+        Press::Pair(seat) => {
+            if offline.pair_mcp(seat).is_err() {
                 state.lobby.tell(Phrase::RoomMcpPairFailed, &[]);
                 return;
             }
@@ -218,7 +204,7 @@ pub(crate) fn live_controls(commands: &mut Commands, root: Entity, state: &Lobby
     let title = parts::line(
         commands,
         kit,
-        Phrase::RoomMcpReportsTitle.text(lang),
+        Phrase::RoomMcpTitle.text(lang),
         kit.m.text,
         tokens::INK,
     );
@@ -258,21 +244,16 @@ pub(crate) fn live_controls(commands: &mut Commands, root: Entity, state: &Lobby
             );
             commands.entity(row).add_child(status);
         } else {
-            for (phrase, reports) in [
-                (Phrase::RoomMcpPair, false),
-                (Phrase::RoomMcpPairReports, true),
-            ] {
-                let button = controls::button(
-                    commands,
-                    kit,
-                    phrase.text(lang),
-                    Weight::Secondary,
-                    Live::Yes,
-                    None,
-                    action(Press::Pair { seat, reports }),
-                );
-                commands.entity(row).add_child(button);
-            }
+            let button = controls::button(
+                commands,
+                kit,
+                Phrase::RoomMcpPair.text(lang),
+                Weight::Secondary,
+                Live::Yes,
+                None,
+                action(Press::Pair(seat)),
+            );
+            commands.entity(row).add_child(button);
         }
     }
 }

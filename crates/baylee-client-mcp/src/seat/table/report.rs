@@ -99,7 +99,9 @@ fn save_report(directory: &std::path::Path, id: Uuid, text: &Value) -> std::io::
     let mut writer = std::io::BufWriter::new(writer);
     serde_json::to_writer(&mut writer, text).map_err(std::io::Error::other)?;
     writer.flush()?;
-    let file = writer.into_inner().map_err(|e| e.into_error())?;
+    let file = writer
+        .into_inner()
+        .map_err(std::io::IntoInnerError::into_error)?;
     file.persist_noclobber(directory.join(format!("{id}.json")))
         .map_err(|e| e.error)?;
     Ok(())

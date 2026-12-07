@@ -335,6 +335,10 @@ fn integration(scenario: Scenario) {
             &operator,
             &served.bridge,
         );
+        if mcp_ui_only() {
+            ui_fixture(&runtime, endpoint, gateway, origin);
+            return;
+        }
         if std::env::var("BAYLEE_CENTRAL_ADVENT_UI").as_deref() == Ok("1") {
             let earned = (std::env::var("BAYLEE_CENTRAL_RANK_COLLECTION_UI").as_deref() == Ok("1"))
                 .then(|| ranked::cosmetics::earn(&runtime, &served, &store, &operator));
@@ -383,6 +387,11 @@ fn integration(scenario: Scenario) {
     if let Err(failure) = result {
         std::panic::resume_unwind(failure);
     }
+}
+
+fn mcp_ui_only() -> bool {
+    std::env::var_os("BAYLEE_CENTRAL_UI_READY").is_some()
+        && std::env::var("BAYLEE_CENTRAL_MCP_UI_ONLY").as_deref() == Ok("1")
 }
 
 // Optional bounded handoff to an isolated dev-control client. This fixture has
@@ -601,6 +610,9 @@ fn run(
     assert_eq!(status, 200, "{settings}");
     assert!(settings.contains("future"), "{settings}");
     account.logout().unwrap();
+    if mcp_ui_only() {
+        return;
+    }
     // A second move of the same account finds nothing: it signs in through
     // OPAQUE, and the store has no row for it.
     assert!(

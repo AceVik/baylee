@@ -212,10 +212,10 @@ impl Table {
     fn revoke_if(&self, seat: u8, id: Option<&str>) {
         let mut state = self.hub.state();
         if let Some(id) = id {
-            if !state
+            if state
                 .bindings
                 .get(&seat)
-                .is_some_and(|binding| binding.id.to_string() == id)
+                .is_none_or(|binding| binding.id.to_string() != id)
             {
                 return;
             }
@@ -304,10 +304,10 @@ impl Table {
         if let Command::Submit {
             seat, generation, ..
         } = &command
-            && !state
+            && state
                 .bindings
                 .get(&seat.get())
-                .is_some_and(|b| b.id.generation == *generation)
+                .is_none_or(|b| b.id.generation != *generation)
         {
             return;
         }

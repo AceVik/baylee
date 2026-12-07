@@ -1760,8 +1760,8 @@ mod tests {
     #[test]
     fn repeated_unpaired_chairs_block_start_and_release_to_the_house() {
         let mut offline = with_a_room(4);
-        assert!(offline.pair_mcp(0, false).is_err());
-        assert!(offline.pair_mcp(4, false).is_err());
+        assert!(offline.pair_mcp(0).is_err());
+        assert!(offline.pair_mcp(4).is_err());
         for at in [1, 3, 1] {
             // Model the interval between selecting a chair and receiving its
             // private companion. No credential writes are needed in this test.

@@ -1,17 +1,17 @@
 # Client MCP implementation plan
 
-Proposed 7 December 2026. Target Windows, macOS and Linux desktop. The first
-release plays an offline table with one human and several explicitly assigned
-MCP seats. The owner pairs each agent separately and can allow it to file bug
-reports. Gateway-hosted seats and Central bots will consume the same seat
-contract when those integrations are built.
+Proposed 7 December 2026. Target Windows, macOS and Linux desktop. The
+desktop supports explicit MCP seats at offline and online casual tables.
+The host pairs each agent separately. Gateway-managed agents and Central
+bot accounts can reuse the same seat contract in later integrations.
+[Desktop guide](../client-mcp.md)
 
 ## The two servers
 
 | Server | Build and activation | Authority |
 | --- | --- | --- |
 | Client Dev MCP | Built with `dev-control` and enabled by an owned test fixture | Inspect the UI as text, drive controls, capture screenshots and use the existing test-only controls. |
-| Game Seat MCP | Included in the desktop release and switched off until the player enables it. Same-machine pairing in the first release. | Read a single assigned seat, answer its decisions, look up public card text and optionally submit that seat's bug reports. |
+| Game Seat MCP | Included in the desktop release and switched off until the player enables it. Same-machine pairing in the first release. | Read a single assigned seat, answer its decisions, look up public card text and save its private report drafts. |
 
 The Dev server wraps the existing harness and reuses the `baylee-client-e2e`
 driver for control lookup and results. Its MCP transport, registration and
@@ -55,11 +55,10 @@ private IPC, with a renderer adapter for the human's existing view.
 3. Validate an action at the authority that applies it. Check the game
    incarnation, seat, controller generation and current decision together
    with the existing engine validation. A change to another seat's view must
-   leave this seat's still-pending decision usable. Reuse this check at the
-   future Gateway authority. Today the network's `ChoiceRequest` carries a
-   sequence and `PlayerActionMsg` does not echo it. Plan a negotiated action
-   guard and receipt for Gateway integration. The Client milestone can prove
-   the semantics in private local IPC before changing the network wire.
+   leave this seat's still-pending decision usable. Online casual engines
+   advertise a per-seat decision ID in `ChoiceRequest` and check it in
+   `GuardedAction` before applying the move. The desktop uses its assigned
+   gateway chair to exchange guarded actions and receipts.
    [Game transport protobuf](../../crates/baylee-protocol/proto/baylee/v1/transport.proto)
 
 ## Pairing and multiple agents
@@ -131,7 +130,7 @@ tools infer the game and seat from the binding.
 | `seat_next` | Bootstrap, resume or request a full view. Accept the last seen cursor, last full snapshot ID and a bounded wait. Return decision, waiting or terminal. | Seat grant |
 | `seat_submit` | Accept a decision ID, request ID, typed answer and optional standing order. After application, return its receipt **and the next decision, waiting or terminal result** in one call. Accept the same read options as `seat_next`. | Seat grant |
 | `card_lookup` | Canonical card reference or bounded exact query. Return public card text using the configured catalog. | Seat grant |
-| `report_bug` | Scoped evidence reference, request ID, category, observed and expected behavior, optional card or rule citations. Return a receipt for a locally accepted report. | Explicit `reports.submit` |
+| `report_bug` | Scoped evidence reference, request ID, category, observed and expected behavior, optional card or rule citations. Return a receipt for a locally accepted report. | Paired desktop seat or hosted grant with `reports.submit` |
 
 ### How the agent knows it has priority
 

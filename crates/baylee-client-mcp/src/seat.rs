@@ -40,7 +40,7 @@ struct Submit {
     decision_id: u64,
     /// Positive, increasing request ID. Reuse it with the same answer when retrying.
     request_id: u64,
-    /// The answer fields the decision asks for, e.g. {"pick":["p"]}.
+    /// The answer fields the decision asks for, e.g. `{"pick":["p"]}`.
     answer: Answer,
     /// Milliseconds to wait for the following decision after the move is applied.
     #[serde(default)]
@@ -66,10 +66,10 @@ struct Answer {
     name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     concede: Option<String>,
-    /// Existing Baylee priority hold boundary. Requires priority_rail.
+    /// Existing Baylee priority hold boundary. Requires `priority_rail`.
     #[serde(skip_serializing_if = "Option::is_none")]
     until: Option<String>,
-    /// Existing Baylee reaction policy while until holds. Requires priority_rail.
+    /// Existing Baylee reaction policy while `until` holds. Requires `priority_rail`.
     #[serde(skip_serializing_if = "Option::is_none")]
     react: Option<String>,
 }

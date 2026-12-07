@@ -1,6 +1,6 @@
 use super::{
     Kit, Lang, Live, LobbyState, MenuItem, Pairing, Phrase, Press, Weight, action, controls, menus,
-    pair_items, parts, status, tokens,
+    pair_item, parts, status, tokens,
 };
 use crate::lobby::Press as LobbyPress;
 use baylee_client_core::lobby::{GameSeat, GameSummary};
@@ -87,7 +87,7 @@ pub(in crate::lobby::room) fn menu(
         return true;
     }
     if can_offer(state, game, chair) {
-        pair_items(items, lang, seat);
+        items.push(pair_item(lang, seat));
     }
     false
 }
@@ -114,7 +114,7 @@ pub(super) fn handle(press: Press, state: &mut LobbyState) {
         return;
     };
     match press {
-        Press::Pair { seat, reports } => reserve(state, game, seat, reports),
+        Press::Pair(seat) => reserve(state, game, seat),
         Press::Copy(seat) => {
             if let Some(pairing) = state
                 .online_mcp
@@ -141,7 +141,7 @@ pub(super) fn handle(press: Press, state: &mut LobbyState) {
     }
 }
 
-fn reserve(state: &mut LobbyState, id: String, seat: u8, reports: bool) {
+fn reserve(state: &mut LobbyState, id: String, seat: u8) {
     let Some(chair) = state
         .lobby
         .games()
@@ -167,9 +167,10 @@ fn reserve(state: &mut LobbyState, id: String, seat: u8, reports: bool) {
     let Some(host) = state.lobby.token().map(str::to_owned) else {
         return;
     };
-    let path = reports
-        .then(|| crate::settings::store::path("mcp-reports"))
-        .flatten();
+    let Some(path) = crate::settings::store::path("mcp-reports") else {
+        state.lobby.tell(Phrase::RoomMcpPairFailed, &[]);
+        return;
+    };
     let Ok(network) = OnlineSeat::spawn(state.gateway.clone(), host, id.clone(), seat, path) else {
         state.lobby.tell(Phrase::RoomMcpOnlineFailed, &[]);
         return;
@@ -236,7 +237,7 @@ pub(super) fn live_controls(commands: &mut Commands, root: Entity, state: &Lobby
     let title = parts::line(
         commands,
         kit,
-        Phrase::RoomMcpReportsTitle.text(lang),
+        Phrase::RoomMcpTitle.text(lang),
         kit.m.text,
         tokens::INK,
     );

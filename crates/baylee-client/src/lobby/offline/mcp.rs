@@ -41,7 +41,7 @@ impl Offline {
         Some(self.room.as_ref()?.pairing.as_ref()?.seat)
     }
 
-    pub(in crate::lobby) fn pair_mcp(&mut self, seat: u8, reports: bool) -> Result<(), ()> {
+    pub(in crate::lobby) fn pair_mcp(&mut self, seat: u8) -> Result<(), ()> {
         let room = self
             .room
             .as_mut()
@@ -55,14 +55,14 @@ impl Offline {
         }
         let (sender, receiver) = mpsc::sync_channel(1);
         let existing = room.mcp.clone();
-        let directory = crate::settings::store::path("mcp-reports");
+        let directory = crate::settings::store::path("mcp-reports").ok_or(())?;
         std::thread::Builder::new()
             .name("baylee-mcp-pair".into())
             .spawn(move || {
                 let result = existing
-                    .map_or_else(|| Table::open(directory), Ok)
+                    .map_or_else(|| Table::open(Some(directory)), Ok)
                     .and_then(|table| {
-                        let pair = table.pair(seat, reports)?;
+                        let pair = table.pair(seat, true)?;
                         Ok((table, pair.id))
                     });
                 let _ = sender.send(Invitation {

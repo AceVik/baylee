@@ -519,7 +519,7 @@ fn section_panel(
     };
     if query.is_empty() {
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-        if section == Section::LanguageModels && state.settings_over_table() {
+        if section == Section::Gameplay && state.settings_over_table() {
             crate::lobby::live_mcp_controls(out.commands, rows, state, kit);
         }
         sections::draw(section, &mut out, view);

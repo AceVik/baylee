@@ -20,7 +20,11 @@ fn test_chair(table: &Table, seat: u8, reports: bool) -> (ipc::Id, super::super:
 }
 
 fn setup() -> baylee_gamehost::Session {
-    use baylee_core::{card_metadata::DeckChoices, ids::PrintRef, preset::*};
+    use baylee_core::{
+        card_metadata::{DeckChoices, RulesMetadata},
+        ids::PrintRef,
+        preset::*,
+    };
     let forest = baylee_cards::by_oracle_id("b2c6aa39-2d2a-459c-a555-fb48ba993373")
         .unwrap()
         .index;
@@ -45,7 +49,7 @@ fn setup() -> baylee_gamehost::Session {
         team: None,
     };
     baylee_gamehost::Session::new(&GamePreset {
-        rules: Default::default(),
+        rules: RulesMetadata::default(),
         format: FormatId::Freeform,
         seed: 11,
         house_rules: HouseRules::default(),
@@ -61,7 +65,10 @@ fn setup() -> baylee_gamehost::Session {
 }
 
 fn args(value: Value) -> serde_json::Map<String, Value> {
-    value.as_object().unwrap().clone()
+    let Value::Object(args) = value else {
+        panic!("tool arguments must be an object");
+    };
+    args
 }
 
 #[test]
@@ -137,6 +144,7 @@ async fn one_instance_cannot_be_approved_for_two_chairs() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // keeps the table scenario in play order
 async fn paired_tools_wait_for_their_own_decision_and_submit_once() {
     let output = tempfile::tempdir().unwrap();
     let table = Table::open(Some(output.path().to_owned())).unwrap();
