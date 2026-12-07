@@ -288,6 +288,26 @@ seat's) spends it as the engine will. The flag moves `VIEW_VERSION` to 116.
 `PROTOCOL_VERSION` stays 70, and the frozen version-113 layout leaves the
 field out and reads it as `false`, exactly as for `does_not_untap` above.
 
+## Rules revision
+
+`HouseRules.rules_revision` names the rules a game plays by
+(`baylee_core::preset::RULES_REVISION`, 1 from 07.12.2026). A rule or card fix
+that changes play is written for a revision, and a game below it plays as
+before, so a record replays exactly, every engine hash included (owner,
+07.12.2026: the trained AI learns from those records). Absent and never
+written as 0, it reads 0 on every record from before it. A new table and a
+ranked duel play the current revision (`HouseRules::new_table`, `ranked`, the
+gamehost's table setup); `HouseRules::default` and `for_a_table` keep 0, so
+training, evaluation, challenge packages and the Tower play as before, and a
+build that does not know a revision is never named as playing by it.
+`is_ranked` admits a ranked duel bound under any revision up to this build's.
+The engine reads every card through `RevisedLookup`: a card whose fix is
+written for a later revision is the old definition there
+(`crates/cards/src/legacy/`, docs/cards.md §"A fix that changes how a card
+plays"). Revision 1 holds Nurturing Pixie's counter on the Pixie, Opposition
+Agent's "may search" asked of the searcher, and Urza's Saga searching by mana
+cost. The revision is folded into the continuation hash only when non-zero.
+
 ## Class levels (protocol 65, view 108)
 
 `PublicObject.class_level` names a battlefield permanent's Class designation

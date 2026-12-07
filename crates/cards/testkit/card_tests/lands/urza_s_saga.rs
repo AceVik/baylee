@@ -38,8 +38,37 @@ fn hand_to_library_bottom(
 
 #[test]
 fn urza_s_saga_chapter_three_offers_only_artifacts_with_mana_cost_zero_or_one() {
+    let (options, [ballista, vault, opal, ring]) =
+        chapter_three_offers(baylee_core::preset::RULES_REVISION);
+    assert_eq!(
+        options,
+        sorted(vec![opal, ring]),
+        "only Mox Opal and Sol Ring; not Walking Ballista {ballista:?} or Treasure Vault {vault:?}"
+    );
+}
+
+/// Below rules revision 1 (every record from before the fix) chapter III
+/// searches as it was played: mana value at most 1, Ballista and Vault too.
+#[test]
+fn a_record_from_before_the_fix_searches_by_mana_value() {
+    let (options, [ballista, vault, opal, ring]) = chapter_three_offers(0);
+    assert_eq!(options, sorted(vec![ballista, vault, opal, ring]));
+}
+
+fn sorted(mut ids: Vec<ObjectId>) -> Vec<ObjectId> {
+    ids.sort();
+    ids
+}
+
+/// What chapter III offers at `revision`, sorted, beside Walking Ballista,
+/// Treasure Vault, Mox Opal and Sol Ring in the library.
+fn chapter_three_offers(revision: u16) -> (Vec<ObjectId>, [ObjectId; 4]) {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, forest())
+        .house_rules(baylee_core::preset::HouseRules {
+            rules_revision: revision,
+            ..baylee_core::preset::HouseRules::default()
+        })
         .hand(
             0,
             &[
@@ -78,19 +107,11 @@ fn urza_s_saga_chapter_three_offers_only_artifacts_with_mana_cost_zero_or_one() 
         matches!(e.pending(), Pending::ChooseCards { .. })
     });
     let Pending::ChooseCards {
-        mut options,
-        prompt,
-        ..
+        options, prompt, ..
     } = engine.pending().clone()
     else {
         unreachable!("chapter III searches the library")
     };
     assert_eq!(prompt, ChoicePrompt::SearchLibrary);
-    options.sort();
-    let mut want = vec![opal, ring];
-    want.sort();
-    assert_eq!(
-        options, want,
-        "only Mox Opal and Sol Ring; not Walking Ballista {ballista:?} or Treasure Vault {vault:?}"
-    );
+    (sorted(options), [ballista, vault, opal, ring])
 }

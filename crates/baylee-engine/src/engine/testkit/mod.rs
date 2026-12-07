@@ -26,6 +26,14 @@ impl CardLookup for RegistryLookup {
         let _ = baylee_engine::ability_log::POOL.set(baylee_cards::by_index);
         baylee_cards::by_index(index)
     }
+    fn card_at_revision(
+        &self,
+        index: CardIndex,
+        revision: u16,
+    ) -> Option<&'static baylee_cards_dsl::CardDef> {
+        let _ = baylee_engine::ability_log::POOL.set(baylee_cards::by_index);
+        baylee_cards::by_index_at(index, revision)
+    }
     fn token_id(&self, token: &baylee_cards_dsl::TokenDef) -> Option<u16> {
         let id = baylee_cards::tokens::token_id(token);
         baylee_cards::tokens::by_token_id(id).map(|_| id)

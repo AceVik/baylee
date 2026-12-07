@@ -104,6 +104,35 @@ and `docs/card-identity.md` (indices and who may write what).
 - Some tests exist only to fail on broken convention.
 - Every card added, fixed or refactored is played in a file named after it under `crates/cards/testkit/card_tests/` (`<type>/<dir>/<slug>.rs`, filed by subject; the tests did not move with the cards), on the shared `testkit`, via `card_index("<oracle id>")` (where it compiles: §"Where a card test compiles"); `baylee-tools hooks require-card-tests` checks recursively (restored stubs and `Coverage::Generated` cards exempt; a Generated card whose test exists asks for a codegen run). Never in the card file. A fix also needs a test beside the broken rule that fails on the old code. Diff `pool-dump` around no-rules-change refactors.
 
+## A fix that changes how a card plays
+
+Records are kept forever and replayed exactly (`record::replay_exact`, which
+`convert4` runs before the trained AI learns from a game): every engine hash
+after every input. A card's ability tree is part of that hash wherever an
+ability is captured (on the stack, on a copy), so changing a card's
+definition changes old records even where the new reading would never be
+reached (owner, 07.12.2026: old replays must keep working).
+
+- The fix is written for a rules revision: raise
+  `baylee_core::preset::RULES_REVISION` if this build has not yet, and name
+  the change in its list. A new table and a ranked duel play the current
+  revision (`HouseRules::rules_revision`); a record without the field reads 0.
+- The card's own file takes the fix as usual (reader, codegen, or by hand).
+- The definition from before the fix goes, unchanged below its module
+  comment, into `crates/cards/src/legacy/r<last revision it held>_<slug>.rs`,
+  with a row in `legacy::ROWS` naming the revision the fix was written for.
+  The engine reads every card through `RevisedLookup`
+  (`CardLookup::card_at_revision`, `baylee_cards::by_index_at`), so a game
+  below that revision plays the old definition, down to its hash.
+- A rule fix in engine code compares `state.rules_revision` instead.
+- Its card test plays both: the fixed card at `RULES_REVISION`, the old one at
+  the revision below (`Duel::house_rules`).
+- A new variant of a DSL enum (`Filter`, `Effect`, `Condition`, …) goes at the
+  end: its derived hash numbers every later variant, and `Filter::ManaCostIs`
+  inserted among the others moved 15 of 36 ranked records of 06.12.2026.
+- Before landing, replay real records of the affected cards on the new build
+  with `record::replay_exact`; every one must reproduce.
+
 ## Where a card compiles
 
 Since 10.11.2026 the cards compile apart from the libraries that read them, so a changed card rebuilds the cards and relinks the programs, and no library in between:

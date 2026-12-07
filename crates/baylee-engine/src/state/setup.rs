@@ -172,6 +172,7 @@ impl GameState {
             offboard_static_candidates: Vec::new(),
             reanimation_sources: Vec::new(),
             colorless_pays_generic_first: preset.house_rules.colorless_pays_generic_first,
+            rules_revision: preset.house_rules.rules_revision,
             token_cleanup: Vec::new(),
             snapshot_memo: SnapshotMemo::default(),
         };
