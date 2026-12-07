@@ -1897,6 +1897,7 @@ BrowseFilter = Name, Typ…
 BrowseTallyUpTo = { $count } von bis zu { $max } gewählt
 BrowseTallyExact = { $count } von { $max } gewählt
 BrowseConfirm = Bestätigen
+BrowseKeysHint = { $tick } hakt eine Zeile an · { $send } bestätigt
 FilterBuild = Filter einstellen
 FilterAdd = Bedingung hinzufügen…
 FilterDone = Fertig

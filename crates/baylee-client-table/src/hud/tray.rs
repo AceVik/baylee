@@ -685,7 +685,12 @@ pub fn sync_tray(
     mode: Res<crate::face::FaceMode>,
     ui_materials: Option<ResMut<UiCardMaterials>>,
     material_assets: Option<ResMut<Assets<CardUiMaterial>>>,
-    (rows, mut carry, syntax): (TrayRows, ResMut<TrayCarry>, Option<Res<TraySyntax>>),
+    (rows, mut carry, syntax, prefs): (
+        TrayRows,
+        ResMut<TrayCarry>,
+        Option<Res<TraySyntax>>,
+        Option<Res<crate::prefs::Prefs>>,
+    ),
 ) {
     let Ok(root) = tree.root.single() else {
         // No overlay yet. Nothing of ours can be standing either — a despawn
@@ -883,6 +888,7 @@ pub fn sync_tray(
     } else {
         duel.browser.placement(band, settings.zone_browser)
     };
+    let keys = prefs.as_deref().and_then(|prefs| keys_hint(prefs, lang));
     let tray = spawn_tray(
         &mut commands,
         lang,
@@ -903,8 +909,29 @@ pub fn sync_tray(
         duel.pool_facts.as_deref(),
         duel.list_shelf.as_deref(),
         duel.trigger_sheet.as_ref(),
+        keys.as_deref(),
     );
     super::add_child_if_alive(&mut commands, root, tray);
+}
+
+/// What the footer of a sheet holding a question says about its keys, from
+/// the player's own key map: the confirm key ticks the focused row and the
+/// primary key sends what is ticked (`docs/keyboard-map.md` §"The sheet a
+/// question opened"). A library search un-ticked Sol Ring on `Space` where
+/// the player meant to confirm it, and nothing on the dialog had said which
+/// key does which (QA 06.12.2026, #4). `None` with either key unbound.
+#[must_use]
+pub fn keys_hint(prefs: &crate::prefs::Prefs, lang: Lang) -> Option<String> {
+    let cap = |action| {
+        prefs
+            .keymap()
+            .chords(action)
+            .first()
+            .map(baylee_client_core::prefs::Chord::display)
+    };
+    let tick = cap(baylee_client_core::prefs::Action::Confirm)?;
+    let send = cap(baylee_client_core::prefs::Action::Primary)?;
+    Some(Phrase::BrowseKeysHint.fill(lang, &[&tick, &send]))
 }
 
 /// Whether the zone browser's `?` search syntax sheet is open.
