@@ -85,8 +85,9 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         session.tell_time(self.now);
         self.game_id.clone_from(&setup.game_id);
         self.ranked_duel = preset.house_rules.ranked_duel;
+        // Single-host Ranked uses this driver. The certified journal owns
+        // replicated Ranked through the separate RankedEngineSetup handler.
         if !resuming
-            && !self.ranked_duel
             && !session.is_challenge()
             && matches!(
                 identity.variant,
