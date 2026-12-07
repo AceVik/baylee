@@ -49,14 +49,14 @@ impl Chair {
         match envelope.msg {
             Some(Msg::GameStatic(msg)) => match self.statics.read(&msg.statics, &msg.more) {
                 Ok(Some(statics)) if statics.your_seat == self.binding.seat => {
-                    self.statics_changed = true
+                    self.statics_changed = true;
                 }
                 _ => self.lost = true,
             },
             Some(Msg::StateDelta(delta)) if !delta.view_frame.is_empty() => {
                 match self.view.read(&delta.view_frame) {
                     Ok(Some(view)) if view.seat == self.binding.seat && view.seq == delta.seq => {
-                        self.changed = true
+                        self.changed = true;
                     }
                     _ => self.lost = true,
                 }
@@ -119,7 +119,7 @@ impl Chair {
             .as_ref()
             .filter(|(seq, _)| *seq == view.seq)
             .map(|(_, p)| p);
-        if let Some(Pending::GameOver(result)) = question.map(|p| p.as_ref()) {
+        if let Some(Pending::GameOver(result)) = question.map(AsRef::as_ref) {
             out.push(ExternalEvent::Terminal {
                 seat,
                 generation,
