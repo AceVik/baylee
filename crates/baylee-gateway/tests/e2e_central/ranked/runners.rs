@@ -1149,21 +1149,42 @@ fn two_ai_runners_meet_in_the_carousel_and_finish_a_ranked_game() {
     super::super::integration(super::super::Scenario::Carousel);
 }
 
-/// Two house AIs, each its own runner, with fill-in off and the carousel on
-/// (calibration): the carousel pairs their standing offers in Standard,
-/// they finish the game, and Central's results for both agree with the
-/// table's.
+fn first_carousel_pilot() -> (AiDef, Arc<dyn Pilot>) {
+    let Some(controller) = std::env::var_os("BAYLEE_RANKED_MCP_CONTROLLER") else {
+        return (
+            AiDef {
+                name: "KI-Haus-Eins",
+                ..AiDef::house()
+            },
+            Arc::new(HousePilot::new("expert").unwrap()),
+        );
+    };
+    let worker = std::env::var_os("BAYLEE_HOSTED_MCP_BIN")
+        .expect("build baylee-mcp-seat-host for the Ranked MCP fixture");
+    (
+        AiDef {
+            kind: AiKind::Model,
+            profile: "model:fixture-mcp".into(),
+            label: "MCP fixture model".into(),
+            name: "KI-MCP-Eins",
+        },
+        Arc::new(
+            ranked::mcp::McpPilot::new(worker.into(), controller.into(), "fixture-mcp".into())
+                .unwrap(),
+        ),
+    )
+}
+
+/// Two independent AI runners with fill-in off and the carousel on:
+/// Central pairs their standing offers in Standard, they finish the game,
+/// and Central's results for both agree with the table's. The optional
+/// external MCP controller replaces the first house pilot with a Model pilot.
 pub(in super::super) fn carousel(
     rt: &Runtime,
     served: &Served,
     store: &AccountStore,
     operator: &DatabaseConnection,
 ) {
-    let mcp_programs = std::env::var_os("BAYLEE_RANKED_MCP_CONTROLLER").map(|controller| {
-        let worker = std::env::var_os("BAYLEE_HOSTED_MCP_BIN")
-            .expect("build baylee-mcp-seat-host for the Ranked MCP fixture");
-        (worker.into(), controller.into())
-    });
     let _owner = fresh::register(
         rt,
         &served.service,
@@ -1176,19 +1197,8 @@ pub(in super::super) fn carousel(
     capacity(rt, operator, &host);
     let desk = Desk::open(rt, served, operator, "carousel_admin");
     ai_settings(&desk, false);
-    let first = if mcp_programs.is_some() {
-        AiDef {
-            kind: AiKind::Model,
-            profile: "model:fixture-mcp".into(),
-            label: "MCP fixture model".into(),
-            name: "KI-MCP-Eins",
-        }
-    } else {
-        AiDef {
-            name: "KI-Haus-Eins",
-            ..AiDef::house()
-        }
-    };
+    let (first, first_pilot) = first_carousel_pilot();
+    let model_fixture = first.kind == AiKind::Model;
     let second = AiDef {
         name: "KI-Haus-Zwei",
         ..AiDef::house()
@@ -1217,13 +1227,6 @@ pub(in super::super) fn carousel(
             reports_to: None,
         }
     });
-    let model_fixture = mcp_programs.is_some();
-    let first_pilot: Arc<dyn Pilot> = match mcp_programs {
-        Some((worker, controller)) => {
-            Arc::new(ranked::mcp::McpPilot::new(worker, controller, "fixture-mcp".into()).unwrap())
-        }
-        None => Arc::new(HousePilot::new("expert").unwrap()),
-    };
     let reports = rt.block_on(async {
         let fly = |args: RankedArgs, pilot: Arc<dyn Pilot>| async move {
             let mut reports = Vec::new();
