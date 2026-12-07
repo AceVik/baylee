@@ -429,6 +429,55 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         )
     }
 
+    /// Whether a queued trigger is one the queue will take off for want of a
+    /// legal target as it is put on the stack (CR 603.3d), told before any of
+    /// its controller's triggers goes there.
+    ///
+    /// Only for the plain case, where nothing put on the stack before it can
+    /// change the answer: a printed trigger with one target group of a fixed
+    /// size, pointing at permanents or players and never at the stack,
+    /// counted the way [`Self::collect_triggers`] counts it before it takes
+    /// the trigger off. Every other trigger is said to have a target and goes
+    /// the long way, as before.
+    pub(super) fn trigger_finds_no_target(&self, t: &crate::trigger::PendingTrigger) -> bool {
+        use baylee_cards_dsl::TargetSpec;
+        if t.synthetic_effects.is_some()
+            || t.ability_index == baylee_core::ids::AbilityRef::SYNTHETIC
+        {
+            return false;
+        }
+        let req = match self.trigger_abilities(t).get(t.ability_index as usize) {
+            Some(AbilityDef::Triggered {
+                targets: Some(req),
+                second_targets: None,
+                third_targets: None,
+                ..
+            }) => *req,
+            _ => return false,
+        };
+        if req.min == 0
+            || req.count_is_x
+            || req.count_is_times_kicked
+            || req.distinct_mana_values
+            || req.constraint().is_some()
+            || !matches!(
+                req.spec,
+                TargetSpec::Object(_)
+                    | TargetSpec::ObjectControlledBy(..)
+                    | TargetSpec::Player(_)
+                    | TargetSpec::AnyPlayer
+                    | TargetSpec::AnyOpponent
+                    | TargetSpec::PlayerOrObject(_)
+                    | TargetSpec::OpponentOrObject(_)
+            )
+        {
+            return false;
+        }
+        let (objects, players) =
+            self.trigger_target_options(t, req.spec, self.trigger_wall_only(t));
+        objects.len() + players.len() < usize::from(req.min)
+    }
+
     /// The modes of a queued trigger, if it is a modal one.
     fn modal_trigger_modes(
         &self,
@@ -1256,7 +1305,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 continue;
             }
             // Their order comes first of all: what is chosen as each goes on
-            // the stack is chosen in that order (CR 603.3b).
+            // the stack is chosen in that order (CR 603.3b). What cannot go
+            // there for want of a target is not placed (rules revision 1).
+            if self.drop_triggers_without_target() {
+                continue;
+            }
             if self.ask_trigger_order() {
                 return;
             }

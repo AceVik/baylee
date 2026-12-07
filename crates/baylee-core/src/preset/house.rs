@@ -170,7 +170,8 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   under Opposition Agent asks the searcher first; Urza's Saga finds an
 ///   artifact by its mana cost; Tetsuko Umezawa, Fugitive's "can't be
 ///   blocked" is a restriction read as blockers are declared, against
-///   power and toughness after counters.
+///   power and toughness after counters; a trigger that will be taken off
+///   for want of a legal target (CR 603.3d) is not offered for ordering.
 pub const RULES_REVISION: u16 = 1;
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference

@@ -307,7 +307,10 @@ written for a later revision is the old definition there
 plays"). Revision 1 holds Nurturing Pixie's counter on the Pixie, Opposition
 Agent's "may search" asked of the searcher, Urza's Saga searching by mana
 cost, and Tetsuko Umezawa, Fugitive's "can't be blocked" read as blockers are
-declared, against power and toughness after counters. The revision is folded
+declared, against power and toughness after counters. It also takes a trigger
+that will be removed for want of a legal target (CR 603.3d) off the queue before
+its controller is asked to order their triggers, so that trigger is not offered
+for ordering (`Engine::drop_triggers_without_target`). The revision is folded
 into the continuation hash only when non-zero.
 
 ## Class levels (protocol 65, view 108)
