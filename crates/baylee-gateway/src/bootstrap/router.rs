@@ -111,6 +111,9 @@ pub(super) fn build(state: &Shared) -> Router {
             central::barrier,
         ))
         .merge(central::router())
+        // A managed worker calls the public chair endpoints back. It acquires
+        // the Central barrier on those requests, never on a proxy request.
+        .merge(crate::hosted_mcp::routes())
         // Outside the barrier: a body still on its way holds nothing.
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),

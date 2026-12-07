@@ -665,22 +665,29 @@ pub(crate) async fn post_chair_report(
         delegate.reported = true;
         (delegate.by.clone(), seat)
     };
-    let reporter = Reporter::Delegate { host: &host, seat };
-    let filed = forward(&state, to, &reporter, &report, None).await;
-    if filed.is_err() {
-        // Not sent: the chair may send it again.
-        let mut lobby = state.lobby.lock();
-        if let Some(delegate) = lobby
-            .games
-            .get_mut(&id)
-            .and_then(|game| game.seats.get_mut(seat))
-            .and_then(|chair| chair.delegate.as_mut())
-            .filter(|delegate| delegate.by == host)
-        {
-            delegate.reported = false;
+    // Finish the intake and reservation together even when the caller loses
+    // its HTTP connection. Only this incarnation can reclaim a failed send.
+    tokio::spawn(async move {
+        let reporter = Reporter::Delegate { host: &host, seat };
+        let filed = forward(&state, to, &reporter, &report, None).await;
+        if filed.is_err() {
+            let mut lobby = state.lobby.lock();
+            if let Ok((game, current)) = crate::chair::by_seat_token(&mut lobby, &id, &headers)
+                && current == seat
+                && let Some(delegate) = game.seats[seat].delegate.as_mut()
+            {
+                delegate.reported = false;
+            }
         }
-    }
-    filed
+        filed
+    })
+    .await
+    .map_err(|_| {
+        err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "could not deliver the chair's report",
+        )
+    })?
 }
 
 /// What both routes do once a report is theirs to send: counted against

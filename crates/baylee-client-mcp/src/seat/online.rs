@@ -1,6 +1,6 @@
 //! A desktop-owned delegate at a gateway room. Only the desktop owns the
 //! gateway capability. The local companion uses the same Table as offline.
-mod socket;
+pub(super) mod socket;
 
 use super::{Edit, Pairing, SetupRequest, Table};
 use baylee_local_link::external::ExternalSeat;

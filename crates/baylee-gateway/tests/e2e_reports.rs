@@ -27,13 +27,13 @@ use parking_lot::Mutex;
 use prost::Message;
 
 /// What the stub service was sent: the `Authorization` header and the body.
-type Inbox = Arc<Mutex<Vec<(String, serde_json::Value)>>>;
+pub(super) type Inbox = Arc<Mutex<Vec<(String, serde_json::Value)>>>;
 
 /// How the stub answers: [`TAKES`], [`FAILS`] (500) or [`NO_ID`] (201
 /// without a `report_id`).
-type Mood = Arc<AtomicU8>;
-const TAKES: u8 = 0;
-const FAILS: u8 = 1;
+pub(super) type Mood = Arc<AtomicU8>;
+pub(super) const TAKES: u8 = 0;
+pub(super) const FAILS: u8 = 1;
 const NO_ID: u8 = 2;
 
 /// A feedback service that takes every report, numbering them `r0`, `r1`, …
@@ -43,7 +43,7 @@ async fn stub_service() -> (String, Inbox) {
 }
 
 /// The same, answering as its [`Mood`] says; only a report it took is kept.
-async fn moody_service() -> (String, Inbox, Mood) {
+pub(super) async fn moody_service() -> (String, Inbox, Mood) {
     let inbox: Inbox = Arc::default();
     let mood: Mood = Arc::default();
     let app = axum::Router::new()
@@ -87,7 +87,7 @@ async fn moody_service() -> (String, Inbox, Mood) {
     (url, inbox, mood)
 }
 
-fn with_service(label: &str, url: &str) -> Gateway {
+pub(super) fn with_service(label: &str, url: &str) -> Gateway {
     spawn_gateway_with(
         label,
         &[

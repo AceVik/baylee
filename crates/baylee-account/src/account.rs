@@ -30,7 +30,8 @@ pub use invites::{
 };
 pub use pairing::{PairedSession, PairingClaim};
 pub use ranked::{
-    RankedConsent, RankedHost, RankedHostDocument, RankedHostDocuments, RankedPlay, ranked_read,
+    RankedConsent, RankedHost, RankedHostDocument, RankedHostDocuments, RankedModelPlay,
+    RankedPlay, ranked_read,
 };
 pub use tower::TowerPlay;
 

@@ -293,7 +293,7 @@ pub(crate) struct ChairGrant {
     /// 0 for no decision clock.
     decide_secs: u32,
     #[serde(flatten)]
-    grant: SeatGrant,
+    pub(crate) grant: SeatGrant,
 }
 
 /// A seat bridge sitting down on its host's ticket

@@ -145,6 +145,12 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
+The Ranked MCP handoff pin advances Central to
+`5c6bf8529db996e978854c41e68ee928162fb27a`. The pinned `central-crypto` directory
+is byte-for-byte identical to the security pin below. The package lock diff
+adds existing dependency edges to Central's HTTP and native test packages.
+The shipping gate continues to verify the exact OPAQUE suite's reverse graph.
+
 The security pin of 07.12.2026 moves Central to
 `31bba4fd9abc65267b2e3c8adfb4f15d60784f54` and updates `serde_json` to
 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650. The optional JSON

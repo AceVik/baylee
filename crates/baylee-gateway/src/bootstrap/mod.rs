@@ -174,6 +174,12 @@ pub(super) async fn run() {
     // address an engine is told to dial back on below must be that one.
     let (listener, address) = listen(bind, port).await;
     let port = address.port();
+    let hosted_mcp = crate::hosted_mcp::Hosted::configured(
+        std::env::var_os("BAYLEE_MCP_SEAT_HOST"),
+        var("BAYLEE_PUBLIC_URL").as_deref(),
+        address,
+    )
+    .unwrap_or_else(|why| panic!("Hosted MCP configuration rejected: {why}"));
     // The admin console's own listener (`admin.rs`), loopback only and
     // bound beside the public one, so a taken port stops the start.
     let console_listener = match &console {
@@ -188,6 +194,7 @@ pub(super) async fn run() {
     }
     let (lobby_changed, _) = tokio::sync::broadcast::channel(16);
     let state = Arc::new(AppState {
+        hosted_mcp,
         tower: tower::Tower::from_env()
             .unwrap_or_else(|()| panic!("Tower host configuration rejected")),
         central: central::Link::from_env()

@@ -1,0 +1,237 @@
+//! Credential and size fences at the Gateway edge. Only known workers are dialed.
+use super::BODY_DEADLINE;
+use axum::{
+    body::{Body, Bytes, to_bytes},
+    extract::Request,
+    http::{HeaderValue, StatusCode, header},
+    response::{IntoResponse as _, Response},
+};
+use baylee_mcp::http::BearerDigest;
+use http_body_util::{BodyExt as _, Full, Limited};
+use hyper_util::{
+    client::legacy::{Client as HyperClient, connect::HttpConnector},
+    rt::{TokioExecutor, TokioTimer},
+};
+use parking_lot::Mutex;
+use serde::Deserialize;
+use std::time::Duration;
+use tokio::{
+    sync::{Semaphore, watch},
+    time::Instant,
+};
+
+const MAX_REQUEST: usize = 64 * 1024;
+const MAX_REPLY: usize = 4 * 1024 * 1024;
+const TIMEOUT: Duration = Duration::from_secs(40);
+const CLIENT_HEADERS: &[&str] = &[
+    "authorization",
+    "accept",
+    "content-type",
+    "mcp-protocol-version",
+    "mcp-method",
+    "mcp-name",
+];
+const WORKER_HEADERS: &[&str] = &["content-type", "retry-after", "www-authenticate"];
+
+pub(super) type Client = HyperClient<HttpConnector, Full<Bytes>>;
+
+pub(super) fn client() -> Client {
+    let mut connector = HttpConnector::new();
+    connector.set_connect_timeout(Some(Duration::from_secs(1)));
+    HyperClient::builder(TokioExecutor::new())
+        .pool_timer(TokioTimer::new())
+        .pool_idle_timeout(Duration::from_secs(15))
+        .pool_max_idle_per_host(1)
+        .build(connector)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Route {
+    Enroll,
+    Tools,
+}
+
+impl Route {
+    const fn path(self) -> &'static str {
+        match self {
+            Self::Enroll => "/mcp/seat/enroll",
+            Self::Tools => "/mcp/seat",
+        }
+    }
+}
+
+pub(super) struct Lease {
+    pub(super) game: String,
+    pub(super) seat: usize,
+    port: u16,
+    enrollment: BearerDigest,
+    active: Mutex<Option<BearerDigest>>,
+    until: Instant,
+    enrollments: Semaphore,
+    calls: Semaphore,
+    revoked: watch::Sender<bool>,
+}
+
+#[derive(Deserialize)]
+struct Issued {
+    access_token: String,
+}
+
+impl Lease {
+    pub(super) fn new(
+        game: String,
+        seat: usize,
+        port: u16,
+        enrollment: BearerDigest,
+        until: Instant,
+    ) -> Self {
+        Self {
+            game,
+            seat,
+            port,
+            enrollment,
+            until,
+            active: Mutex::default(),
+            enrollments: Semaphore::new(1),
+            calls: Semaphore::new(8),
+            revoked: watch::channel(false).0,
+        }
+    }
+
+    pub(super) fn revoke(&self) {
+        self.revoked.send_replace(true);
+    }
+
+    pub(super) async fn revoked(&self) {
+        let _ = self.revoked.subscribe().wait_for(|revoked| *revoked).await;
+    }
+
+    fn accepts(&self, route: Route, token: &str) -> bool {
+        match route {
+            Route::Enroll => self.active.lock().is_none() && self.enrollment.accepts(token),
+            Route::Tools => self
+                .active
+                .lock()
+                .as_ref()
+                .is_some_and(|digest| digest.accepts(token)),
+        }
+    }
+
+    pub(super) async fn forward(
+        &self,
+        client: &Client,
+        request: Request,
+        route: Route,
+    ) -> Response {
+        let permit_pool = if route == Route::Enroll {
+            &self.enrollments
+        } else {
+            &self.calls
+        };
+        if self.until <= Instant::now()
+            || *self.revoked.borrow()
+            || request
+                .headers()
+                .get_all(header::AUTHORIZATION)
+                .iter()
+                .count()
+                != 1
+        {
+            return unauthorized();
+        }
+        let Some(token) =
+            crate::bearer_token(request.headers()).filter(|token| self.accepts(route, token))
+        else {
+            return unauthorized();
+        };
+        let Ok(_permit) = permit_pool.try_acquire() else {
+            return StatusCode::TOO_MANY_REQUESTS.into_response();
+        };
+        if !self.accepts(route, token) {
+            return unauthorized();
+        }
+        tokio::select! {
+            biased;
+            () = self.revoked() => unauthorized(),
+            () = tokio::time::sleep_until(self.until.min(Instant::now() + TIMEOUT)) => {
+                StatusCode::REQUEST_TIMEOUT.into_response()
+            }
+            response = self.exchange(client, request, route) => response,
+        }
+    }
+
+    async fn exchange(&self, client: &Client, request: Request, route: Route) -> Response {
+        let (parts, body) = request.into_parts();
+        let request_limit = if route == Route::Enroll {
+            0
+        } else {
+            MAX_REQUEST
+        };
+        let request = match tokio::time::timeout(BODY_DEADLINE, to_bytes(body, request_limit)).await
+        {
+            Ok(Ok(bytes)) => bytes,
+            Ok(Err(_)) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+            Err(_) => return StatusCode::REQUEST_TIMEOUT.into_response(),
+        };
+        let mut outbound =
+            hyper::Request::post(format!("http://127.0.0.1:{}{}", self.port, route.path()));
+        for &name in CLIENT_HEADERS {
+            let mut values = parts.headers.get_all(name).iter();
+            if let Some(value) = values.next() {
+                if values.next().is_some() {
+                    return StatusCode::BAD_REQUEST.into_response();
+                }
+                let mut value = value.clone();
+                if name == "authorization" {
+                    value.set_sensitive(true);
+                }
+                outbound = outbound.header(name, value);
+            }
+        }
+        let Ok(outbound) = outbound.body(Full::new(request)) else {
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+        let Ok(upstream) = client.request(outbound).await else {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        };
+        let (parts, body) = upstream.into_parts();
+        let Ok(body) = Limited::new(body, MAX_REPLY)
+            .collect()
+            .await
+            .map(http_body_util::Collected::to_bytes)
+        else {
+            return StatusCode::BAD_GATEWAY.into_response();
+        };
+        if route == Route::Enroll && parts.status.is_success() && !self.remember(&body) {
+            return StatusCode::BAD_GATEWAY.into_response();
+        }
+        let mut response = Response::new(Body::from(body));
+        *response.status_mut() = parts.status;
+        for &name in WORKER_HEADERS {
+            if let Some(value) = parts.headers.get(name) {
+                response.headers_mut().insert(name, value.clone());
+            }
+        }
+        response
+    }
+
+    fn remember(&self, body: &[u8]) -> bool {
+        let Ok(issued) = serde_json::from_slice::<Issued>(body) else {
+            return false;
+        };
+        let issued = zeroize::Zeroizing::new(issued.access_token);
+        if !BearerDigest::valid_token(&issued) || self.enrollment.matches(&issued) {
+            return false;
+        }
+        *self.active.lock() = Some(BearerDigest::from_secret(&issued));
+        true
+    }
+}
+
+pub(super) fn unauthorized() -> Response {
+    (
+        StatusCode::UNAUTHORIZED,
+        [(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"))],
+    )
+        .into_response()
+}

@@ -25,6 +25,7 @@ fn bootstrap_binds_one_local_chair_and_one_expiring_credential() {
         enrollment_sha256: digest_of(&"b".repeat(64)),
         expires_unix: 1060,
         report_directory: None,
+        forward_reports: false,
     };
     let now = Duration::from_secs(1000);
     assert_eq!(
@@ -53,6 +54,7 @@ async fn one_decision_waits_at_a_time_and_cancellation_releases_the_slot() {
         table,
         binding,
         reports: false,
+        ranked: false,
         decisions: Arc::new(Semaphore::new(1)),
     };
     let next = |wait_ms| {

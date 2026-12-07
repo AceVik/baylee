@@ -1,4 +1,7 @@
 //! Run the actual headless seat workers and close the match through MCP.
+#[path = "hosted_public.rs"]
+mod public;
+
 use super::{grant, room, row, sit};
 use crate::{
     common::{
@@ -6,6 +9,7 @@ use crate::{
         spawn_gateway,
     },
     e2e_admin::ask,
+    e2e_reports::{FAILS, Inbox, Mood, TAKES, moody_service, with_service},
 };
 use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_protocol::v1::{self, Envelope, envelope::Msg};
@@ -15,6 +19,7 @@ use std::fmt::Write as _;
 use std::net::TcpStream;
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::{
     io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader},
@@ -37,6 +42,7 @@ impl Worker {
         seat: u32,
         upstream_token: &str,
         report_directory: Option<&Path>,
+        forward_reports: bool,
     ) -> Self {
         let binary = std::env::var_os("BAYLEE_HOSTED_MCP_BIN")
             .expect("build the hosted seat worker and set BAYLEE_HOSTED_MCP_BIN");
@@ -69,6 +75,7 @@ impl Worker {
                     "enrollment_sha256": digest,
                     "expires_unix": expires,
                     "report_directory": report_directory,
+                    "forward_reports": forward_reports,
                 })
                 .to_string()
                 .as_bytes(),
@@ -243,7 +250,7 @@ fn assert_scoped_reports(workers: &[Worker], offer: &Value, report_directory: &P
         "unknown_evidence"
     );
     claim["decision_id"] = offer["decision_id"].clone();
-    let disabled = &workers[1];
+    let disabled = &workers[2];
     let (status, response) = tokio::task::block_in_place(|| {
         disabled.request(&disabled.bearer, "report_bug", claim.clone())
     });
@@ -266,7 +273,38 @@ fn assert_scoped_reports(workers: &[Worker], offer: &Value, report_directory: &P
     assert!(!evidence.contains("Swamp") && !evidence.contains("Mountain"));
 }
 
-async fn take_opening_decisions(workers: &[Worker], lands: &[&str], report_directory: &Path) {
+fn assert_forwarded_report(worker: &Worker, offer: &Value, mode: &Mood, inbox: &Inbox) {
+    let claim = json!({
+        "request_id":7,"decision_id":offer["decision_id"],
+        "observed":"A synthetic discrepancy.","expected":"A synthetic result."
+    });
+    mode.store(FAILS, Ordering::SeqCst);
+    assert_eq!(
+        worker.call("report_bug", claim.clone())["status"],
+        "report_not_forwarded"
+    );
+    assert!(inbox.lock().is_empty());
+    mode.store(TAKES, Ordering::SeqCst);
+    let receipt = worker.call("report_bug", claim.clone());
+    assert_eq!(receipt, json!({"status":"forwarded","report_id":"r0"}));
+    assert_eq!(worker.call("report_bug", claim), receipt);
+    let captured = inbox.lock();
+    assert_eq!(captured.len(), 1);
+    let client = &captured[0].1["client"];
+    assert_eq!(client["source"], "mcp-seat");
+    assert_eq!(client["decision_id"], offer["decision_id"]);
+    assert_eq!(client["untrusted"], true);
+    assert!(client.get("seat_evidence").is_none());
+    assert_eq!(client["seat"], 2);
+}
+
+async fn take_opening_decisions(
+    workers: &[Worker],
+    lands: &[&str],
+    report_directory: &Path,
+    mode: &Mood,
+    inbox: &Inbox,
+) {
     for (index, worker) in workers.iter().enumerate() {
         let started = Instant::now();
         let offer = worker.call("seat_next", json!({"wait_ms":25000,"full":true}));
@@ -282,6 +320,9 @@ async fn take_opening_decisions(workers: &[Worker], lands: &[&str], report_direc
         }
         if index == 0 {
             assert_scoped_reports(workers, &offer, report_directory);
+        }
+        if index == 1 {
+            assert_forwarded_report(worker, &offer, mode, inbox);
         }
         let started = Instant::now();
         worker.submit(&offer, 1, json!({"pick":["keep"]})).await;
@@ -364,7 +405,8 @@ async fn set_up_mcp_seat(worker: &Worker, land: &str) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires the hosted MCP worker binary via BAYLEE_HOSTED_MCP_BIN"]
 async fn three_hosted_http_workers_play_to_the_same_engine_result() {
-    let gateway = spawn_gateway("hosted_mcp_worker");
+    let (feedback, inbox, mode) = moody_service().await;
+    let gateway = with_service("hosted_mcp_worker", &feedback);
     let _agent = attach_agent_seeded(&gateway, 565).await;
     let host = login(gateway.port, "mcpworkerhost", "FixtureHost");
     let game = room(gateway.port, &host, 4);
@@ -380,7 +422,15 @@ async fn three_hosted_http_workers_play_to_the_same_engine_result() {
         let seat = index as u32 + 1;
         let chair = grant(gateway.port, &host, &game, seat);
         let report_directory = (index == 0).then_some(reports.path());
-        let worker = Worker::start(gateway.port, &game, seat, &chair, report_directory).await;
+        let worker = Worker::start(
+            gateway.port,
+            &game,
+            seat,
+            &chair,
+            report_directory,
+            index == 1,
+        )
+        .await;
         set_up_mcp_seat(&worker, land).await;
         workers.push(worker);
     }
@@ -439,7 +489,7 @@ async fn three_hosted_http_workers_play_to_the_same_engine_result() {
             }
         }
     });
-    take_opening_decisions(&workers, &lands, reports.path()).await;
+    take_opening_decisions(&workers, &lands, reports.path(), &mode, &inbox).await;
     finish_match(&workers).await;
     for worker in workers {
         worker.stop().await;
@@ -457,8 +507,8 @@ async fn withdrawing_a_reserved_chair_wakes_its_parked_http_call_only() {
     let game = room(gateway.port, &host, 3);
     let first = grant(gateway.port, &host, &game, 1);
     let second = grant(gateway.port, &host, &game, 2);
-    let retiring = Worker::start(gateway.port, &game, 1, &first, None).await;
-    let survivor = Worker::start(gateway.port, &game, 2, &second, None).await;
+    let retiring = Worker::start(gateway.port, &game, 1, &first, None, false).await;
+    let survivor = Worker::start(gateway.port, &game, 2, &second, None, false).await;
     let parked = tokio::task::spawn_blocking(move || {
         let reply = retiring.request(&retiring.bearer, "seat_next", json!({"wait_ms":25000}));
         (retiring, reply)
