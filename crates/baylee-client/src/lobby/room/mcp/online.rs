@@ -66,7 +66,7 @@ pub(in crate::lobby::room) fn can_offer(
         && !chair
             .hosted
             .as_ref()
-            .is_some_and(|hosted| hosted.standing())
+            .is_some_and(baylee_client_core::lobby::hosted::HostedChair::standing)
 }
 
 pub(in crate::lobby::room) fn menu(
@@ -194,9 +194,7 @@ fn reserve(state: &mut LobbyState, id: String, seat: u8) {
 }
 
 pub(super) fn sync(state: &mut LobbyState) -> Option<bool> {
-    let Some(room) = state.online_mcp.room.as_mut() else {
-        return None;
-    };
+    let room = state.online_mcp.room.as_mut()?;
     if room.gateway != state.gateway
         || room.session != state.lobby.session_serial()
         || state

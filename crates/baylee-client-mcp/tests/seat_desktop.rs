@@ -47,7 +47,7 @@ fn pair(client: &Client) -> Result<Invitation> {
     Ok(Invitation(id.into()))
 }
 
-async fn play(client: &Client, id: &Invitation) -> Result<()> {
+async fn play(client: &mut Client, id: &Invitation) -> Result<()> {
     let binary =
         std::env::var_os("BAYLEE_E2E_CLIENT").context("Select the dev-control client binary")?;
     let mut child = tokio::process::Command::new(binary)
@@ -111,7 +111,10 @@ async fn play(client: &Client, id: &Invitation) -> Result<()> {
             ensure!(call("seat_next", json!({"wait_ms": 10})).await?["status"] == "waiting");
         }
         client.wait_until("the room shows the agent is ready", |s| {
-            s.shows("★ Canopy") && s.shows("Local Canopy") && s.texts().any(|text| text == "Ready")
+            s.shows("Canopy")
+                && s.shows("\u{f005}")
+                && s.shows("Local Canopy")
+                && s.texts().any(|text| text == "Ready")
         })?;
         client.screenshot("mcp-chair-deck-and-profile")?;
         let (next, start) = tokio::join!(biased;
@@ -175,6 +178,7 @@ fn offline_room_pairs_replaces_and_plays_a_real_mcp_chair() {
             client.wait_until("the table configuration", |s| {
                 s.control("Play(Open)").is_some()
             })?;
+            client.click(press("Play(Players(2))"))?;
             client.click(press("Play(Open)"))?;
             let first = pair(client)?;
             client.click(press("Shared(OpenMenu(Seat(1)))"))?;

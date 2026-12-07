@@ -116,7 +116,6 @@ impl Binding {
             ready: self.confirmed && self.recent() && self.setup.ready_problem().is_none(),
             approved: self.approved.is_some(),
             connected: self.recent(),
-            reports: self.reports,
             pending_request: self.pending.filter(|_| self.recent()),
         }
     }

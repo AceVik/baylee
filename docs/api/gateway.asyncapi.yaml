@@ -10795,7 +10795,7 @@ components:
             // The house's level (`steady`, …), for `KIND_HOUSE`.
             string level = 5;
           }
-      description: "Envelope case `action_receipt`: the engine's result for a guarded request ID. The seat receives accepted, illegal, stale, conflict or outcome_unknown before any frames produced by that request."
+      description: "Envelope case `action_receipt`: the engine's result for a guarded request ID. The seat receives accepted, illegal, stale, conflict or `outcome_unknown` before any frames produced by that request."
       x-protobuf-message: baylee.v1.Envelope
     AgentFrame:
       name: AgentFrame
@@ -23293,7 +23293,7 @@ components:
             // The house's level (`steady`, …), for `KIND_HOUSE`.
             string level = 5;
           }
-      description: "Envelope case `guarded_action`: answer the advertised decision ID for this seat with a wire-encoded PlayerAction and a strictly increasing request ID. Retry a lost receipt with the same request ID, decision ID and move."
+      description: "Envelope case `guarded_action`: answer the advertised decision ID for this seat with a wire-encoded `PlayerAction` and a strictly increasing request ID. Retry a lost receipt with the same request ID, decision ID and move."
       x-protobuf-message: baylee.v1.Envelope
     Heartbeat:
       name: Heartbeat

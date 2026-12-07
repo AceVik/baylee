@@ -1365,10 +1365,13 @@ fn plate_first_line(
             },
         ));
     }
+    let profile = glyph::mcp_roster_profile(called);
     let mark = if plate.lost {
         Some(glyph::SKULL)
     } else if role == baylee_client_core::board::SeatRole::Away {
         Some(glyph::AWAY)
+    } else if let Some((mark, _)) = &profile {
+        Some(*mark)
     } else if let Some(kind) = ai {
         // An AI player wears its kind's mark where a house chair wears
         // the robot (`aibadge`), its badge read out in the plate's hint.
@@ -1402,7 +1405,7 @@ fn plate_first_line(
     };
     let name_entity = commands
         .spawn((
-            Text::new(called.to_string()),
+            Text::new(profile.map_or_else(|| called.to_string(), |(_, name)| name)),
             tf_bold(fonts, 13.0),
             TextColor(name_ink),
             TextLayout::linebreak(bevy::text::LineBreak::NoWrap),

@@ -1250,11 +1250,14 @@ fn write(
     };
     let first = line(commands, LINE_1);
     let mut parts = Vec::new();
+    let profile = glyph::mcp_roster_profile(&facts.name);
     // The one mark before the name, the loudest of the three that apply.
     let mark = if lost {
         Some(glyph::SKULL)
     } else if away {
         Some(glyph::AWAY)
+    } else if let Some((mark, _)) = &profile {
+        Some(*mark)
     } else if let Some(badge) = &facts.ai {
         Some(crate::aibadge::glyph(badge.kind))
     } else if facts.role == SeatRole::House {
@@ -1297,7 +1300,12 @@ fn write(
         commands,
         &fonts.bold,
         fonts,
-        &shorten(&facts.name, tier),
+        &shorten(
+            profile
+                .as_ref()
+                .map_or(facts.name.as_str(), |(_, name)| name),
+            tier,
+        ),
         NAME_PT * step,
         name_ink,
         GROUP_GAP,

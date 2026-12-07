@@ -495,7 +495,7 @@ pub(super) fn poll(
             .filter(|o| o.mcp_seats().next().is_some())
             .and_then(|o| o.mcp())
             .cloned();
-        match state
+        let host = state
             .offline
             .as_mut()
             .and_then(super::offline::Offline::take_started)
@@ -536,20 +536,18 @@ pub(super) fn poll(
                     .map(|host| crate::InstalledHost(Box::new(host)));
                 }
                 crate::host::install(&preset, PlayerId::new(0), &refs)
-            }) {
-            Some(host) => {
-                state.connected = true;
-                commands.insert_resource(host);
-                opens.write(DuelCommand::Open);
+            });
+        if let Some(host) = host {
+            state.connected = true;
+            commands.insert_resource(host);
+            opens.write(DuelCommand::Open);
+        } else {
+            if let Some(offline) = state.offline.as_mut() {
+                offline.close_table();
             }
-            None => {
-                if let Some(offline) = state.offline.as_mut() {
-                    offline.close_table();
-                }
-                state
-                    .lobby
-                    .unseat_because(Phrase::NoOfflineDuel, &[] as &[&str]);
-            }
+            state
+                .lobby
+                .unseat_because(Phrase::NoOfflineDuel, &[] as &[&str]);
         }
         return;
     }

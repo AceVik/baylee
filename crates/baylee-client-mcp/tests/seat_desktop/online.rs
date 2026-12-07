@@ -205,7 +205,8 @@ async fn exercise(client: &mut Client, one: &Invitation, two: &Invitation) -> Re
     ensure!(named["status"] == "updated", "{named}");
     ensure!(first.call("seat_ready", json!({})).await?["status"] == "ready");
     client.wait_until("both MCP chairs ready", |s| {
-        s.shows("★ Canopy")
+        s.shows("Canopy")
+            && s.shows("\u{f005}")
             && s.shows("Independent Grove")
             && s.shows("MCP agent · seat 2 · Ready")
             && s.texts().any(|line| line == "Ready")
@@ -268,7 +269,7 @@ async fn exercise(client: &mut Client, one: &Invitation, two: &Invitation) -> Re
         ensure!(companion.call("report_bug", report).await?["report_id"] == saved["report_id"]);
     }
     client.wait_until("both disclosed seats playing", |s| {
-        s.shows("LLM-MCP-P2 ★ Canopy") && s.shows("LLM-MCP-P3")
+        s.shows("LLM-MCP-P2 Canopy") && s.shows("LLM-MCP-P3") && s.shows("\u{f005}")
     })?;
     client.screenshot("04-table-mcp-seats")?;
     client.click(press("ToggleGameMenu"))?;

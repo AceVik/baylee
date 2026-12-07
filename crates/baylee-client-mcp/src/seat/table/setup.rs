@@ -304,13 +304,13 @@ fn parse_deck(input: Import) -> Result<Deck, String> {
     if deck.list.main.is_empty() || deck.list.commanders.len() > 2 {
         return Err("A deck needs a main deck and can have at most two commanders.".into());
     }
-    let cards: u32 = deck
+    let cards: u64 = deck
         .list
         .main
         .iter()
         .chain(&deck.list.sideboard)
         .chain(&deck.list.commanders)
-        .map(|card| u32::from(card.count))
+        .map(|card| u64::from(card.count))
         .sum();
     if cards > 250 {
         return Err("A deck can have at most 250 cards.".into());
