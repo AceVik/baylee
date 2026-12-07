@@ -242,7 +242,7 @@ pub(crate) fn serve(
 ) {
     let mut router = router(app.clone(), settings.token);
     if let Some(operator) = mcp_operator {
-        router = router.merge(crate::mcp::operator(app, operator));
+        router = router.merge(crate::mcp::operator(app, operator, settings.bind.ip()));
     }
     tracing::info!(bind = %settings.bind, "admin console listening");
     tokio::spawn(async move {
