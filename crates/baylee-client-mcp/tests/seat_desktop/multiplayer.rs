@@ -86,7 +86,17 @@ async fn play(
         ready(client, companion, alias, land).await?;
     }
 
+    client.wait_until("all three ready badges in the waiting room", |screen| {
+        screen.texts().filter(|text| *text == "Ready").count() == 3
+            && screen.control("Room(StartRoom(0))").is_some()
+    })?;
+    client.settled()?;
     client.click(press("Room(StartRoom(0))"))?;
+    client.wait_for(
+        "the four-seat table opens",
+        Duration::from_secs(40),
+        Screen::in_duel,
+    )?;
     let [first, second, third] = companions;
     let opening = json!({"wait_ms":25000,"full":true});
     let (a, b, c) = tokio::try_join!(
@@ -94,12 +104,17 @@ async fn play(
         second.call("seat_next", opening.clone()),
         third.call("seat_next", opening.clone()),
     )?;
+    ensure!(
+        [&a, &b, &c]
+            .into_iter()
+            .all(|offer| offer["status"] == "decision"),
+        "the starting game did not deliver all three mulligans: {a} / {b} / {c}"
+    );
     first.close().await?;
     let (_renewed_invite, first) = restart(client, previous).await?;
     let restored = first.call("seat_next", opening).await?;
     ensure!(restored["decision_id"] == a["decision_id"] && restored["text"] == a["text"]);
     let companions = [first, second, third];
-    let [first, second, third] = &companions;
     for (index, (companion, offer)) in companions.iter().zip([a, b, c]).enumerate() {
         let text = offer["text"].as_str().context("private opening hand")?;
         ensure!(
@@ -125,8 +140,17 @@ async fn play(
             .submit(&offer, 1, json!({"pick":["keep"]}))
             .await?;
     }
-    client.wait_until("the host's opening hand", |s| s.control("Keep").is_some())?;
+    finish_game(client, &companions).await?;
+    for companion in companions {
+        companion.close().await?;
+    }
+    Ok(())
+}
 
+async fn finish_game(client: &Client, companions: &[Companion; 3]) -> Result<()> {
+    let [first, second, third] = companions;
+    let aliases = ["P2", "P3", "P4"];
+    client.wait_until("the host's opening hand", |s| s.control("Keep").is_some())?;
     // Let each chair pass on a real priority offer before ending this
     // synthetic match via three voluntary concessions.
     let mut passed = [false; 3];
@@ -178,9 +202,6 @@ async fn play(
         json!({"status":"terminal","result":{"winner":{"Player":0},"reason":"LastPlayerStanding"}});
     for receipt in [a, b, c] {
         ensure!(receipt == result, "{receipt}");
-    }
-    for companion in companions {
-        companion.close().await?;
     }
     Ok(())
 }
