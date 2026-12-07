@@ -25,9 +25,10 @@ The Game Seat server gets its own tool registry and request handler. Its only
 data handles are an authorized seat projection, the public card catalog and a
 bounded report intake. Construct the projection from routed seat envelopes
 before it crosses the MCP boundary. The types expose only what that seat may
-know. Player references use seat aliases. Opponent hidden zones, account names
-and tags, chat, screenshots, settings, credentials and raw records have no
-fields in the contract. Apply the projection to tool results, errors and
+know, including a hand or card the rules explicitly reveal to it. Player
+references use seat aliases. Unrevealed cards, account names and tags, chat,
+screenshots, settings, credentials and raw records have no fields in the
+contract. Apply the projection to tool results, errors, wake reasons and
 report evidence. Reuse shared game types and text formatting where their
 inputs already meet these rules. [Hidden information and seats](../architecture.md#hidden-information-and-seats)
 
@@ -106,41 +107,112 @@ resume its still-live binding. Explicit re-pairing replaces the old binding,
 invalidates outstanding waits and forces a fresh view. Re-check the generation
 at application time so a delayed action cannot cross revocation. Keep local
 tables untimed in V1. On a lost connection the host can wait, re-pair the
-same MCP chair or close the game. A restart requires fresh pairing. A resumed
-game gets a fresh connection incarnation and full authorized views. Apply the
-existing rules for an interrupted local worker and reap owned processes.
+same MCP chair or close the game. Restarting the game authority requires
+fresh pairing. A resumed game gets a fresh incarnation and full authorized
+views. A companion or CLI that restarts can reattach to a live binding
+after authenticating. Apply the existing local worker recovery and cleanup
+rules.
 Use a persistent bot-account badge separately from the active MCP badge
 when Central assigns the account. [Current seat provenance](../protocol.md#who-answers-a-seat-as-it-says)
 
 ## Version 1 of the seat contract
 
-Use one versioned set of Rust DTOs, JSON Schemas and fixtures for the public
-contract. Keep MCP protocol negotiation, seat schema compatibility and Baylee
-game-wire compatibility explicit and independent. Publish example tool calls
-with a small agent brief. Use stable, scoped IDs for choices and evidence.
+Derive the published tool schemas from one versioned set of Rust DTOs. The
+engine owns the offer and the legality of its answer. The seat contract
+owns how the offer is addressed and presented. Negotiate the seat contract
+once before readiness. Record supported MCP revisions and Baylee game-wire
+versions separately. Refuse an unsupported required decision type before
+play. Keep one stable tool catalog per negotiated capability set. The play
+tools infer the game and seat from the binding.
 
 | Tool | Inputs and result | Permission |
 | --- | --- | --- |
-| `seat_ready` | Mark this paired instance ready for its assigned chair. Return waiting, ready or expired. | Seat grant |
-| `seat_next` | Optional per-seat cursor and bounded wait. Return a full or incremental view, current decision with constraints, and typed waiting, reconnect or terminal status. An expired cursor gets a full view. | Seat grant |
-| `seat_submit` | Decision ID, request ID and a typed answer. Return accepted only after the authority applies it. Return typed illegal, stale, expired or conflict results. | Seat grant |
+| `seat_ready` | Confirm compatibility and mark the paired chair ready. Return its seat alias, capabilities, limits and lobby status. | Seat grant |
+| `seat_next` | Bootstrap, resume or request a full view. Accept the last seen cursor, last full snapshot ID and a bounded wait. Return decision, waiting or terminal. | Seat grant |
+| `seat_submit` | Accept a decision ID, request ID, typed answer and optional standing order. After application, return its receipt **and the next decision, waiting or terminal result** in one call. Accept the same read options as `seat_next`. | Seat grant |
 | `card_lookup` | Canonical card reference or bounded exact query. Return public card text using the configured catalog. | Seat grant |
 | `report_bug` | Scoped evidence reference, request ID, category, observed and expected behavior, optional card or rule citations. Return a receipt for a locally accepted report. | Explicit `reports.submit` |
 
-Keep waits bounded and cancellable. A repeated action request returns its
-previous result within a bounded receipt window for the same binding and
-payload. Reusing the request ID with another payload is a conflict. After
-history or process loss, an ambiguous request requires a fresh read and is
-never applied against a new decision. Bind receipt storage to the game
-authority. Apply byte, concurrency and request budgets per instance and
-table. Round-trip every supported `Pending` and answer type through the
-actual engine. Include dynamic choices for mana and payment, triggers,
-targets, ordering, combat, draws and controlled turns. Expose combinations
-with typed constraints and keep the existing rule checks authoritative.
-The initial thin slice can support a small deterministic fixture. Release
-enablement requires exhaustive coverage and a clear compatibility refusal.
-Consider typed standing answers such as `until` and `react` after measuring
-call counts on real games. [Existing answer and plan semantics](../llm-protocol.md)
+Start with `seat_next` once the chair is ready. Answer each delivered
+decision with `seat_submit`. The client needs another `seat_next` only after
+a bounded wait expires, on recovery or for an explicit full read. While
+waiting, coalesce visible updates up to the next decision or game end.
+An idle timeout returns only status and cursor. Allow one outstanding wait
+per binding, wake it on revocation and keep it outside the engine loop.
+Cancelling the wait after submission cannot undo an accepted move.
+
+**A decision stands on its own.** Include the deciding player, kind,
+decision ID, typed options and their operands, ranges, counts and ordering
+constraints. Give each offered object enough identity to choose it now.
+Distinguish two copies of a card from its public catalog reference.
+Scope option IDs to their offer. Encode legal sets as constraints where
+enumerating combinations would grow exponentially. Check maximum supported
+offers against transport limits using the engine's own constraints. Never
+truncate legal answers to meet a token target. Round-trip every supported
+`Pending` through the engine, including payments, triggers, combat, draws
+and controlled turns. The thin fixture may exercise a subset. Release
+gates cover the full supported set.
+
+**Keep the board small.** The receiving seat adapter reconstructs an authorized view
+per seat with the existing snapshot and patch reader. Check the base, sequence
+and digest there and resync on a gap. The agent gets a whole board on
+bootstrap, then changes relative to a named **full** board it still holds.
+Include removals and changed zone order. Keep the delivery cursor separate
+from the board anchor and decision ID. Follow the existing full-board
+triggers for a new turn, an opposing stack object or a large change.
+`seat_next` with no anchor or a full-read request returns the current
+snapshot and open decision together. Use this after CLI context loss even
+when the companion and cursor survived. An expired cursor or anchor gets
+the same recovery in one call. A foreign binding cannot read it.
+[Game view patches](../protocol.md#views-as-patches-view-90-protocol-42) · [Delta wakes](../llm-protocol.md#delta-wakes)
+
+Use compact typed fields for the seat result, omit unchanged/default data
+with documented semantics and send card definitions on first authorized
+use or lookup. Resend needed definitions on a fresh context. Keep the
+agent brief and schemas stable. Keep full deck text, standing instructions
+and duplicate prose boards out of routine results. The MCP
+compatibility text representation, when supplied, encodes the same result.
+Test what each CLI actually delivers to the model. Select one representation
+where the host supports it and budget both where it presents both.
+[MCP tool results](https://modelcontextprotocol.io/specification/2026-07-28/server/tools#structured-content)
+
+**Recover a lost reply.** At the game authority, apply a decision once,
+retire its ID and bind the receipt to the grant generation, request ID and
+normalized move including standing orders. Within the receipt window,
+retrying the same move returns that receipt and the current authorized
+next result. Reusing the key for a different move returns `conflict`.
+On `illegal`, return the reason and the still-open offer when available.
+On `stale`, return the current decision or waiting status. After receipt
+eviction use a typed `outcome_unknown` and resync if application cannot
+be established. The agent may only act on an open offer after recovery.
+Revocation and expiry end access, including receipt reads. Exercise reply
+loss before and after application and during the wait for the next turn.
+
+### Priority and fewer model calls
+
+Use the existing LLM seat's wake filter and plan resolver, or extract their
+shared Rust logic. Run them on this seat's authorized view, legal offer and
+declared policy. At readiness default to direct delivery and let the agent
+opt into the documented LLM rail. Publish its stop rows. In the first
+release support typed `until` and `react` on an answer, and a bounded
+sequence of the existing plan steps. Validate the order before accepting
+the answer. Execute each step against a fresh offer through the same
+authority checks as a manual submission. Clear orders on disconnect,
+revocation or game end. A new controller always starts with fresh orders.
+
+Preserve the rail's empty-declaration and mana-reach checks. A standing
+pass may skip a chosen stop under `until`. It cannot answer a payment,
+draw offer, cleanup decision or nonempty declaration. Default a standing
+pass to waking on opposing stack objects. An explicit `react` uses only
+the visible targets defined by the existing filter. Keep separate orders
+for the chair and the player whose turn it controls. Plans are turn- and
+player-bound. Stop at an unexpected question, ambiguous or illegal operand,
+opposing stack object, refusal or other documented interruption. Return
+the actual decision, steps taken, passes and a compact stop reason once.
+Test against the existing fetchland one-call fixture, a newly drawn card,
+a payment interruption, a draw offer and a controlled turn. Compare the
+accepted action sequence with explicit play.
+[Wake filter](../../crates/baylee-seat/src/wake.rs) · [Plan semantics and stop conditions](../llm-protocol.md#plans)
 
 ## Bug reports and prompt injection
 
@@ -181,15 +253,79 @@ user-controlled attachment flow. Route MCP reports through a typed intake
 that cannot fall back to attaching the full local record.
 [OWASP prompt-injection guidance](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html)
 
+## Performance and token budgets
+
+Measure the current API and CLI seat path before freezing the MCP result
+shape. A prior study found 91% of state lines unchanged between decisions
+within a turn (median). On its whole-board sample, short-key JSON cost 32%
+more tokens than the narrator's prose. Of 750 model calls in ten games,
+298 were classified as real decisions. The remainder show where to test
+shortcuts. These are historical measurements of the old workload. Establish
+MCP budgets on the same games and offers as the current implementation.
+[Measured formats](../llm-protocol.md#the-format) · [Recorded calls](../llm-protocol.md#what-the-recorded-games-say)
+
+Use a Rust fixture driver to replay fixed decks, seeds and a scripted
+decision policy through the existing seat and the Seat MCP with direct
+delivery and with matching standing orders. Include a
+quiet priority cycle, the fetchland sequence, simultaneous mulligans,
+a large late board, a controlled turn and a complete four-seat game. Match
+accepted actions and outcomes before comparing counts. Exercise cold start,
+steady play and forced resync separately. Publish fixture revision, build,
+hardware, CLI, model, tokenizer, cache mode and run count with the results.
+
+| Measure | Collect | Proposed V1 gate |
+| --- | --- | --- |
+| Agent input | Measure serialized bytes and estimated tokens with the same pinned tokenizer on both paths. Track initialization and discovery separately. Count model-visible board, question, definitions, fallback text and any tool metadata the host repeats in context. Record median, p95 and total per seat/game. | With equivalent orders on matched steady-play fixtures, total model-visible input newly added per seat must fit the current seat baseline. Publish direct delivery, cold start, resync and largest legal offer separately. |
+| Calls and decisions | Count engine offers, automatically answered offers, decisions delivered to the agent, model invocations when observable, and MCP calls by tool. Split waiting timeouts, retries and lookups out. | Bootstrap once. Each immediately available next decision costs one submit call. With the same opted-in orders the fetchland fixture requires one agent answer, and scripted wakes across the suite may not exceed the current seat's count. |
+| Latency | In a release build measure p50/p95 worker-offer to ready result and submit to authoritative receipt, then end-to-end CLI turn and game duration. Record deliberate waits, model thinking and cold startup separately. | Initial local target is p95 under 50 ms for each ready path on the named desktop with three agent chairs. For this test use zero wait and a scripted agent. Check concurrent waits for starvation and verify the renderer keeps accepting input. |
+| Actual model usage | For real CLI/API trials collect reported input, output and cache reads/writes where exposed. Honor per-turn versus cumulative accounting on process or thread resume. Track retries and report missing fields as unavailable. | Publish usage and elapsed game time by tested host and model alongside the scripted results. Claim savings in actual tokens or cost only with comparable reported usage and, for cost, a known price. |
+
+These are proposed release budgets. Calibrate the numeric payload and
+latency targets in milestone 1 with the measured baseline and record any
+change and rationale before freezing fixtures. Keep them as regression
+checks in the affected crate. Decision completeness, isolation, replay
+parity and the one-call steady loop are required at every budget.
+[Usage accounting](../llm-seat.md#a-cli-as-the-model)
+
+## English documentation to ship
+
+Publish `docs/client-mcp.md` alongside the first usable seat, link it from
+the client guide and keep the guide, agent brief and schema fixtures in the
+same changes as the tools. Give each audience a short working path.
+
+- **Game host.** Show how to enable Seat MCP and configure the companion
+  for Codex, Claude Code and `agy` with tested, secret-free examples. Pair
+  one instance per chair, assign decks and allow reports. Walk through a
+  human plus three agents, readiness, visible
+  badges, lost connections, revocation and closing the game. Explain what
+  the private IPC and keyring protect, the paired instance's access and
+  which seat evidence may leave the machine with consent. Provide a separate
+  Dev fixture example with its feature flag and cleanup.
+- **Agent author.** Supply a short stable English brief and canonical JSON
+  request/result fixtures from a real engine table. Show ready, first full
+  read, submit returning the next decision, a delta with a removal, an
+  opted-in order that stops at an opposing spell, and the terminal result.
+  Include timeout, lost submit reply and CLI resume with a missing anchor.
+  Include the scoped bug report and its local receipt. Link these fixtures
+  from the guide and run them through the real stdio companion in a Rust
+  integration test.
+- **Reference.** Publish generated input/output schemas, status and error
+  codes with the caller's recovery action, scope and lifetime of every ID,
+  limits, deadlines, default wake policy, data omissions and redaction.
+  Document version negotiation, breaking-change policy and a tested matrix
+  of CLI version, platform, result rendering, reconnect and cancellation.
+  Record the required text fallback for each tested host. Keep full setup
+  and troubleshooting out of routine tool results.
+
 ## Implementation milestones
 
 | Milestone | Work | Acceptance |
 | --- | --- | --- |
-| 1. Contract and compatibility | Draft DTOs, fake synchronous table and paired `stdio` transport. Evaluate a pinned Rust MCP SDK and supported protocol revisions with the installed CLIs. | Codex, Claude Code and `agy` discover and call the same tools with a scripted fixture. Verify structured results, cancellation and reconnection. Record the CLI versions and negotiated protocol. |
+| 1. Contract, compatibility and baseline | Draft DTOs, the ready/submit loop and a paired `stdio` transport. Benchmark existing seats and compare a typed MCP result and its CLI rendering on identical offers. Evaluate a pinned Rust SDK. | Codex, Claude Code and `agy` discover and call the same tools with a scripted fixture. Record negotiated versions, cold and steady sizes, cancellation, lost-reply recovery and the budget decision. |
 | 2. Dev MCP | Add the feature-gated adapter over the existing local harness and its controlled fixtures. | An agent can read controls, actuate one and get a screenshot. The current E2E driver still works. The shipped feature gate and a release smoke confirm the Dev server and its tools are absent from the shipped graph. |
-| 3. Local multiplayer seats | Extend the offline lobby, local worker and IPC. Add scoped pairing, authoritative receipts and localized badges. Start with one MCP chair, then exercise simultaneous chairs. | A real client launches a table with one human and three agents. Simultaneous mulligans, legal play, duplicate requests, stale decisions, disconnect, replacement, revocation and cleanup are verified. Ordinary solo and house games still pass their existing tests. |
+| 3. Local multiplayer seats | Extend the offline lobby, worker and IPC. Add scoped pairing, authoritative receipts, board anchors, wake policy and localized badges. Ship the first guide with a one-chair fixture, then exercise simultaneous chairs. | A real client launches one human and three agents. Verify simultaneous mulligans, legal play, stop conditions, duplicate requests, stale decisions, context loss, replacement, revocation and cleanup. Ordinary solo and house games pass their existing tests. |
 | 4. Reports | Wire `report_bug` to existing validation and feedback storage. Add the user consent and receipt flow, safe review and evidence handling. | Three chairs can submit a useful rule report during play. Wrong-seat evidence fails, retries deduplicate, forwarding is opt-in, a feedback outage leaves play responsive, and malicious instructions stay data even with an incorrect inspection result. |
-| 5. Release and handoff | Complete decision coverage, CLI setup guides, platform acceptance, schema fixtures and the compatibility matrix. | Real desktop smoke on Windows, macOS and Linux. Test with the three target CLIs and representative full games. Confirm projection isolation across seats, launch-to-cleanup ownership, replay metadata and the normal plus feature gates. |
+| 5. Release and handoff | Complete decision coverage, the English guide and compatibility matrix. Run matched benchmarks, representative full games and real desktop smoke on Windows, macOS and Linux. | The published examples pass against the shipped Seat companion. Report all four performance measurements. Meet the agreed budgets, verify projection isolation, CLI recovery, process cleanup and replay metadata, and pass the normal and feature gates. |
 
 After the deterministic single-seat fixture passes, the Dev adapter and
 multi-seat worker paths can be developed independently. Release activation
@@ -200,7 +336,10 @@ appropriate to the milestone. Test protocol and authorization with
 synthetic tables, owned loopback services and disposable profiles. For
 projection tests, vary an opponent's hidden hand, deck and account labels
 while holding the receiving seat's authorized observations fixed. Compare
-MCP results, errors and report context for that seat. Check that the local
+MCP results, errors, chosen wakes and report context for that seat. Apply
+byte, concurrency and request budgets per instance and table. Exercise a
+slow reader during the other chairs' waits and verify bounded memory,
+resync and uninterrupted play. Check that the local
 seat credential cannot open the Dev endpoint and that closing the client
 invalidates live grants. Verify the exact worker and client processes have
 exited on success and failure.
@@ -210,7 +349,7 @@ exited on success and failure.
 
 | Integration | What it reuses | What it owns |
 | --- | --- | --- |
-| Gateway player MCP | The same tool names, seat projection, decision IDs, action receipts, report schema and compatibility fixtures. | Agent pool readiness, host assignment, per-game seat grants, hosted behavior on reconnect or timeout, and the engine-server action guard. Remote hosted agents can use Streamable HTTP over HTTPS with a grant limited to that seat. Gateway administration has a separate auth audience and tooling. |
+| Gateway player MCP | The same tool names, compact full/delta seat result, decision IDs, submit-and-next receipts, standing orders and report schema. Run the same compatibility and recovery fixtures against the hosted authority. | Agent pool readiness, host assignment, per-game seat grants, hosted behavior on reconnect or timeout, and the engine-server action guard. Remote hosted agents can use Streamable HTTP over HTTPS with a grant limited to that seat. Gateway administration has a separate auth audience and tooling. |
 | Central bot MCP | The same seat contract through the assigned Gateway, plus authenticated report provenance. | Admin-managed bot identity, profile and visible bot marker, matching policy, runner enrollment and scoped match handoff. The current Ranked opt-in and bot eligibility apply. Central authorizes the bot and the match. The Gateway and engine remain responsible for play. |
 | Central user and admin MCP | The report provenance and input-handling principles. | Separate user and admin credentials, account-level scopes, private vault handling and privileged actions. Paired client-side decryption governs any plaintext vault access. Central owns chat-origin marking and public endpoint authorization. A seat grant gives access only to game operations and optional report intake. |
 
