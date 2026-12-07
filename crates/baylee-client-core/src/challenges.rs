@@ -131,6 +131,9 @@ pub struct State {
     pub show_rules: bool,
     /// Locally expanded collection item; never claims an earned reward.
     pub selected_badge: Option<api::BadgeKind>,
+    /// Central refused to reserve the selected task because an open attempt
+    /// of the same cadence holds the account's slot ([`Self::holder`]).
+    held_elsewhere: bool,
     serial: u64,
     begin: std::collections::BTreeMap<[u8; 16], [u8; 16]>,
 }
@@ -163,6 +166,7 @@ impl Default for State {
             show_deck: false,
             show_rules: false,
             selected_badge: None,
+            held_elsewhere: false,
             serial: 0,
             begin: std::collections::BTreeMap::new(),
         }
@@ -176,6 +180,47 @@ impl State {
         self.active
             .iter()
             .find(|attempt| Some(attempt.challenge) == self.selected)
+    }
+
+    /// Takes Central's refusal of a reservation as what it means: the
+    /// account already holds an open attempt of this cadence at another
+    /// task, also one whose day is over (`begin` answers `Conflict`). The
+    /// page then names that attempt ([`Self::holder`]) once the account's
+    /// progress is read again, where it said only "could not be confirmed"
+    /// (QA 07.12.2026: an unstarted reservation at the Daily of 04.12 held
+    /// the Daily of 07.12).
+    pub fn begin_held(&mut self) {
+        self.held_elsewhere = true;
+    }
+
+    /// The open attempt holding the slot the selected task's reservation was
+    /// refused for, with its task where the calendar has it: another task's
+    /// reserved or playing attempt, of the same cadence where both are
+    /// known. Played or given up from its own page (`Action::Select`), where
+    /// Play resumes it and Abandon ends it.
+    #[must_use]
+    pub fn holder(&self) -> Option<(&Attempt, Option<&Challenge>)> {
+        if !self.held_elsewhere {
+            return None;
+        }
+        let kind = self
+            .detail
+            .as_ref()
+            .map(|task| task.description.period.kind);
+        self.active
+            .iter()
+            .filter(|attempt| Some(attempt.challenge) != self.selected && attempt.state.active())
+            .map(|attempt| {
+                let task = self
+                    .catalogue
+                    .iter()
+                    .find(|task| task.id == attempt.challenge);
+                (attempt, task)
+            })
+            .find(|(_, task)| match (kind, task) {
+                (Some(kind), Some(task)) => task.description.period.kind == kind,
+                _ => true,
+            })
     }
 
     /// Whether a blocking worker request is in flight.
@@ -434,6 +479,7 @@ impl State {
         self.show_deck = false;
         self.show_rules = false;
         self.selected_badge = None;
+        self.held_elsewhere = false;
         self.standings.clear();
         self.stale = false;
     }

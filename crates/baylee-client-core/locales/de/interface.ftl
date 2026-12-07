@@ -980,8 +980,13 @@ ThinOnLands =
     }
 ShakyCards =
     { $count ->
-        [one] { $count } Karte ist noch nicht vollständig umgesetzt und funktioniert nicht wie gedruckt.
-       *[other] { $count } Karten sind noch nicht vollständig umgesetzt und funktionieren nicht wie gedruckt.
+        [one] { $count } Karte ist noch nicht vollständig umgesetzt und funktioniert nicht wie gedruckt: { $names }.
+       *[other] { $count } Karten sind noch nicht vollständig umgesetzt und funktionieren nicht wie gedruckt: { $names }.
+    }
+ImportNoneStubsShaky =
+    { $count ->
+        [one] Keine Platzhalter. { $count } Karte ist noch nicht vollständig umgesetzt: { $names }.
+       *[other] Keine Platzhalter. { $count } Karten sind noch nicht vollständig umgesetzt: { $names }.
     }
 CardUnderneath = DARUNTER
 CardAttached = ANGELEGT
@@ -3835,6 +3840,9 @@ ChallengeLoading = Aufgaben werden geladen …
 
 # Global challenge interface.
 ChallengeFailed = Der Vorgang konnte nicht bestätigt werden. Aktualisiere die Ansicht oder wähle erneut Spielen, um denselben Versuch aufzunehmen.
+ChallengeHeldBy = Dein offener Versuch bei „{ $task }“ belegt diesen Platz. Öffne ihn, um ihn weiterzuspielen oder aufzugeben.
+ChallengeHeldUnnamed = Ein offener Versuch einer anderen Aufgabe belegt diesen Platz. Öffne ihn, um ihn weiterzuspielen oder aufzugeben.
+ChallengeHeldOpen = Offenen Versuch öffnen
 
 # Global challenge interface.
 ChallengeEmpty = Noch ist keine geprüfte Aufgabe verfügbar. Schau später wieder vorbei.

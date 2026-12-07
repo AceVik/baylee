@@ -95,7 +95,7 @@ struct Viewport {
     season_page: Option<usize>,
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)]
 struct Pager {
     page: usize,
@@ -106,6 +106,12 @@ struct Pager {
     busy: bool,
     browsing_seasons: bool,
     self_rank: Option<String>,
+}
+
+/// Whether the pager has a page to go to: a second page known, or one
+/// before or after this one. Its arrows and numbers stand only then.
+fn offers_pages(pager: &Pager) -> bool {
+    pager.previous || pager.next || pager.page > 1 || pager.known_pages > 1
 }
 
 /// Returns up to 5 contiguous 1-based page numbers centered around `current`.
@@ -1005,10 +1011,17 @@ fn paint_pager(commands: &mut Commands, container: Entity, kit: Kit, pager: &Pag
     let left_grow = parts::grow(commands);
     commands.entity(container).add_child(left_grow);
 
-    // Center: compact QoL pagination capsule (`« ‹ 1 2 3 4 5 › »`).
+    // Center: compact QoL pagination capsule (`« ‹ 1 2 3 4 5 › »`), only
+    // where there is a second page (`docs/client-lobby.md`): four greyed
+    // arrows round "Page 1 / 1" offered nothing (QA 06.12.2026, #1).
     let capsule = commands
         .spawn((
             Node {
+                display: if offers_pages(pager) {
+                    Display::Flex
+                } else {
+                    Display::None
+                },
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 column_gap: px_fixed(2.0),
@@ -1535,5 +1548,37 @@ mod tests {
         assert_eq!(page_window(4, 7), 2..=6);
         assert_eq!(page_window(6, 7), 3..=7);
         assert_eq!(page_window(7, 7), 3..=7);
+    }
+
+    /// QA 06.12.2026, #1: Silver II with two rows, "Page 1 / 1", stood
+    /// beside four arrows; the arrows come with a second page.
+    #[test]
+    fn a_single_page_offers_no_arrows() {
+        let one = Pager {
+            page: 1,
+            known_pages: 1,
+            total_known: true,
+            previous: false,
+            next: false,
+            busy: false,
+            browsing_seasons: false,
+            self_rank: None,
+        };
+        assert!(!offers_pages(&one));
+        assert!(offers_pages(&Pager {
+            next: true,
+            total_known: false,
+            ..one.clone()
+        }));
+        assert!(offers_pages(&Pager {
+            known_pages: 2,
+            ..one.clone()
+        }));
+        assert!(offers_pages(&Pager {
+            page: 2,
+            previous: true,
+            known_pages: 2,
+            ..one
+        }));
     }
 }

@@ -2951,12 +2951,22 @@ ThinOnLands =
        *[other] { $count } lands in { $total } cards is thin for this curve.
     }
 
-# $count card is not fully implemented yet and will not play as printed.
-# Arguments: count
+# $count card is not fully implemented yet and will not play as printed,
+# and which they are: $names, the deck's own names for them.
+# Arguments: names, count
 ShakyCards =
     { $count ->
-        [one] { $count } card is not fully implemented yet and will not play as printed.
-       *[other] { $count } cards are not fully implemented yet and will not play as printed.
+        [one] { $count } card is not fully implemented yet and will not play as printed: { $names }.
+       *[other] { $count } cards are not fully implemented yet and will not play as printed: { $names }.
+    }
+
+# The import's filter for placeholders is empty, but some of the cards play
+# with a gap or untested: the same cards the deck check names.
+# Arguments: names, count
+ImportNoneStubsShaky =
+    { $count ->
+        [one] No placeholders. { $count } card is not fully implemented yet: { $names }.
+       *[other] No placeholders. { $count } cards are not fully implemented yet: { $names }.
     }
 
 # Caption over the small card beside a copy's preview.
@@ -10873,6 +10883,17 @@ ChallengeLoading = Reading challenges…
 
 # Global challenge interface.
 ChallengeFailed = The operation could not be confirmed. Refresh, or retry Play to recover the same attempt.
+
+# Play was refused because an open attempt at another task of the same
+# cadence (a Daily, a Weekly) holds the account's slot. `$task` its title.
+# Arguments: task
+ChallengeHeldBy = Your open attempt at “{ $task }” holds this slot. Open it to play it on or to give it up.
+
+# The same, when the calendar no longer lists the task that holds it.
+ChallengeHeldUnnamed = An open attempt at another task holds this slot. Open it to play it on or to give it up.
+
+# The button that goes to the task whose open attempt holds the slot.
+ChallengeHeldOpen = Open that attempt
 
 # Global challenge interface.
 ChallengeEmpty = No certified challenge is available yet. Please check again later.
