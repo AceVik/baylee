@@ -32,6 +32,7 @@
 //! other one stops the plan ([`Stop::OtherPlayer`]), and the taps and the
 //! hint wait for a question of their own player's.
 
+use super::position::Positions;
 use super::prompt::{LOOKUPS_PER_GAME, LOOKUPS_PER_QUESTION};
 use super::{RETRY_FLOOR, SAYS, Settings, lock};
 use crate::lookup::{self, Library};
@@ -171,6 +172,16 @@ pub(crate) struct Seat {
     /// The reports this seat filed in its game, until the bridge takes
     /// them.
     pub(crate) reports: reports::Book,
+    /// The positions seen at this seat's priority in the current step
+    /// ([`super::position`]).
+    positions: Positions,
+    /// The last question counted there: a question asked again (a refused
+    /// answer) is the same position once.
+    counted: u64,
+    /// Whether the seat's last answer passed priority. A position reached
+    /// after a pass is someone else's doing, or the game going on, and is
+    /// not counted: a loop of the seat's own comes back after its actions.
+    passed: bool,
 }
 
 /// A report or a lookup, as the seat that made it sees it: the question
@@ -427,6 +438,9 @@ impl Seat {
             lookups: 0,
             looked_up: BTreeSet::new(),
             reports: reports::Book::default(),
+            positions: Positions::default(),
+            counted: 0,
+            passed: false,
         }
     }
 
@@ -458,6 +472,9 @@ impl Seat {
         if let Some(held) = request.held {
             self.notes.push(held_line(held, request));
         }
+        if let Some(pass) = self.position_came_back(request) {
+            return Some(pass);
+        }
         let (action, label) = self.follow(request)?;
         self.last_by_model = false;
         let note = json!({"plan": label}).to_string();
@@ -467,13 +484,14 @@ impl Seat {
     /// The seat's answer: `action`, with the stops the seat holds and the
     /// steps of its plan left; `orders` for an answer of the model's own.
     pub(crate) fn answer(
-        &self,
+        &mut self,
         action: PlayerAction,
         note: String,
         model_time: Duration,
         thinking: Option<String>,
         orders: Option<Orders>,
     ) -> Answer {
+        self.passed = action == PlayerAction::PassPriority;
         Answer {
             action,
             model_time,
@@ -592,6 +610,58 @@ impl Seat {
                     self.plan = None;
                     then
                 }
+            }
+        }
+    }
+
+    /// The guard against a loop that changes nothing ([`super::position`]),
+    /// at this seat's own priority with nothing owed. The second time the
+    /// position comes back in its step (its third sight), the plan stops and
+    /// the model is told; the time after, the seat passes priority without
+    /// asking. One return is let go: a test or a stale view can show the
+    /// same table twice without a loop.
+    fn position_came_back(&mut self, request: &Request) -> Option<Answer> {
+        let view = &request.view;
+        if !matches!(request.pending, Pending::Priority { .. })
+            || view.owed.is_some()
+            || request.pending.asked() != Some(decision::resource_player(view))
+            || request.question == self.counted
+            || self.passed
+        {
+            return None;
+        }
+        let player = decision::resource_player(view);
+        self.counted = request.question;
+        match self.positions.count(view) {
+            0..=2 => None,
+            3 => {
+                // A plan for another player than this question's is stopped
+                // where it is followed, with its own reason.
+                if self.queue.as_ref().is_some_and(|q| q.player == player) {
+                    self.stop(&Stop::PositionBack);
+                }
+                self.notes.push(
+                    "The table is back exactly where it was earlier in this step: the same \
+                     permanents, hands, graveyards, life totals and mana pool. Nothing done since \
+                     changed it, and repeating the same actions gains nothing: do something that \
+                     changes the game, or pass. If it comes back once more, the seat passes \
+                     priority for you."
+                        .into(),
+                );
+                None
+            }
+            seen => {
+                if self.queue.as_ref().is_some_and(|q| q.player == player) {
+                    self.stop(&Stop::PositionBack);
+                }
+                self.notes.push(format!(
+                    "The table came back to the same position a {} time in this step, so the \
+                     seat passed priority for you.",
+                    ordinal(seen)
+                ));
+                self.last_by_model = false;
+                let note = json!({"position_back": seen}).to_string();
+                Some(self.answer(PlayerAction::PassPriority, note, Duration::ZERO, None, None))
             }
         }
     }
@@ -1267,4 +1337,14 @@ const fn pays_a_cost(prompt: &ChoicePrompt) -> bool {
             | ChoicePrompt::CostExile
             | ChoicePrompt::CostRemoveCounter
     )
+}
+
+/// "third", "fourth", …: how often a position came back, in words.
+fn ordinal(n: u32) -> String {
+    match n {
+        3 => "third".into(),
+        4 => "fourth".into(),
+        5 => "fifth".into(),
+        n => format!("{n}th"),
+    }
 }

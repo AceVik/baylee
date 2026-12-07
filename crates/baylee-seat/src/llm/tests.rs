@@ -1522,6 +1522,7 @@ mod extras;
 mod claims;
 
 mod controlled;
+mod position;
 mod hostile;
 
 #[tokio::test]
