@@ -7,7 +7,7 @@ use axum::{
     middleware::Next,
     response::{IntoResponse as _, Response},
 };
-use baylee_mcp::http::{BearerDigest, bearer, loopback_request};
+use baylee_mcp::http::{BearerDigest, EnrollmentWindow, bearer, loopback_request};
 use serde::Serialize;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -18,7 +18,7 @@ const HTTP_DEADLINE: Duration = Duration::from_secs(35);
 
 pub(super) struct Access {
     enrollment: BearerDigest,
-    enroll_until: Instant,
+    enrollment_window: EnrollmentWindow,
     credential: OnceLock<BearerDigest>,
     until: Instant,
     requests: Semaphore,
@@ -45,7 +45,7 @@ pub(super) async fn enroll(State(access): State<Arc<Access>>, request: Request) 
     if !loopback_request(request.uri(), headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    if Instant::now() >= access.enroll_until
+    if access.enrollment_window.remaining(Instant::now()).is_zero()
         || access.credential.get().is_some()
         || !bearer(headers).is_some_and(|token| access.enrollment.accepts(token))
     {
@@ -90,11 +90,7 @@ pub(super) async fn admit(
     if !loopback_request(request.uri(), request.headers()) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    if access.until <= Instant::now()
-        || !access.credential.get().is_some_and(|digest| {
-            bearer(request.headers()).is_some_and(|token| digest.accepts(token))
-        })
-    {
+    if !access.admits_tool(bearer(request.headers()), Instant::now()) {
         return unauthorized();
     }
     let mut authorized = access.authorized.clone();
@@ -131,7 +127,7 @@ impl Access {
     ) -> Self {
         Self {
             enrollment,
-            enroll_until: until.min(since + Duration::from_mins(2)),
+            enrollment_window: EnrollmentWindow::new(since, until),
             credential: OnceLock::new(),
             until,
             requests: Semaphore::new(8),
@@ -139,10 +135,61 @@ impl Access {
         }
     }
 
+    fn admits_tool(&self, bearer: Option<&str>, now: Instant) -> bool {
+        now < self.until
+            && self
+                .credential
+                .get()
+                .is_some_and(|digest| bearer.is_some_and(|token| digest.accepts(token)))
+            && self.enrollment_window.confirm(now)
+    }
+
     pub(super) async fn enrollment_lapsed(&self) {
-        tokio::time::sleep_until(self.enroll_until).await;
-        if self.credential.get().is_some() {
-            std::future::pending::<()>().await;
-        }
+        self.enrollment_window.unused().await;
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_mcp::http::ENROLLMENT_WINDOW;
+
+    #[tokio::test]
+    async fn only_presenting_the_issued_bearer_keeps_the_worker_alive() {
+        let start = Instant::now() - ENROLLMENT_WINDOW;
+        let first_deadline = start + ENROLLMENT_WINDOW;
+        let expiry = first_deadline + Duration::from_secs(60);
+        let token = "b".repeat(64);
+        let issued = || {
+            let access = Access::new(
+                BearerDigest::from_secret(&"a".repeat(64)),
+                start,
+                expiry,
+                watch::channel(true).1,
+            );
+            assert!(
+                access
+                    .credential
+                    .set(BearerDigest::from_secret(&token))
+                    .is_ok()
+            );
+            access
+        };
+        let lost = issued();
+        assert!(!lost.admits_tool(None, start));
+        assert!(!lost.admits_tool(Some(&"c".repeat(64)), start));
+        assert!(!lost.admits_tool(Some(&token), first_deadline));
+        tokio::time::timeout(Duration::from_secs(1), lost.enrollment_lapsed())
+            .await
+            .unwrap();
+
+        let active = issued();
+        assert!(active.admits_tool(Some(&token), start));
+        assert!(active.admits_tool(Some(&token), first_deadline));
+        assert!(!active.admits_tool(Some(&token), expiry));
+        assert!(
+            tokio::time::timeout(Duration::from_millis(10), active.enrollment_lapsed())
+                .await
+                .is_err()
+        );
     }
 }

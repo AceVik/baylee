@@ -394,6 +394,7 @@ async fn serve(config: Bootstrap, supervised: bool) -> Result<(), &'static str> 
     if result == Exit::Game(OnlinePhase::Ended) {
         tokio::select! {
             () = &mut withdrawal => {}
+            () = access.enrollment_lapsed() => {}
             () = tokio::time::sleep_until(until.min(Instant::now() + TERMINAL_WINDOW)) => {}
             () = &mut shutdown => {}
             () = &mut supervisor => {}

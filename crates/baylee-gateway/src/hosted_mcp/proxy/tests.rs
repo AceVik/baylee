@@ -6,6 +6,7 @@ fn lease() -> Lease {
         1,
         12345,
         BearerDigest::from_secret(&"e".repeat(64)),
+        Instant::now(),
         Instant::now() + Duration::from_hours(4),
     )
 }
@@ -42,7 +43,8 @@ async fn rejecting_an_enrollment_body_keeps_the_invitation_available() {
 #[tokio::test]
 async fn an_unused_credential_expires_at_the_first_call_deadline() {
     let mut lease = lease();
-    lease.first_call_until = Instant::now();
+    let start = Instant::now() - baylee_mcp::http::ENROLLMENT_WINDOW;
+    lease.first_use = EnrollmentWindow::new(start, lease.until);
     let token = "a".repeat(64);
     let body = serde_json::json!({"access_token": token});
     assert!(lease.remember(&serde_json::to_vec(&body).unwrap()));
@@ -55,8 +57,9 @@ async fn an_unused_credential_expires_at_the_first_call_deadline() {
 #[tokio::test]
 async fn a_confirmed_client_holds_the_seat_until_withdrawal_or_lease_expiry() {
     let mut lease = lease();
-    lease.first_call_until = Instant::now();
-    lease.confirmed.store(true, Ordering::Relaxed);
+    let start = Instant::now() - baylee_mcp::http::ENROLLMENT_WINDOW;
+    lease.first_use = EnrollmentWindow::new(start, lease.until);
+    assert!(lease.first_use.confirm(start));
     assert!(
         tokio::time::timeout(Duration::from_millis(10), lease.retired())
             .await

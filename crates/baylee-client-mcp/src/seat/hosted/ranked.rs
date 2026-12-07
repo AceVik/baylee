@@ -101,6 +101,7 @@ pub async fn run_ranked() -> Result<(), &'static str> {
         tokio::select! {
             () = &mut shutdown => {}
             _ = &mut closed => {}
+            () = access.enrollment_lapsed() => {}
             () = tokio::time::sleep_until(until.min(Instant::now() + TERMINAL_WINDOW)) => {}
         }
     }
