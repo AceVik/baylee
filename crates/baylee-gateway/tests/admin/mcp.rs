@@ -205,6 +205,40 @@ fn operator_mcp_contract_and_credentials_are_isolated_on_the_real_listener() {
 }
 
 #[test]
+fn operator_mcp_rejects_mismatched_metadata_without_logging_request_values() {
+    let gateway = console(
+        "mcp_wire_privacy",
+        &[
+            ("BAYLEE_MCP_OPERATOR_SHA256", token_digest()),
+            ("RUST_LOG", "rmcp=trace,warn".into()),
+        ],
+    );
+    let bearer = format!("Bearer {FIXTURE_TOKEN}");
+    let bad_version = "unknown-version-private-marker";
+    let initialize = legacy_request(
+        "initialize",
+        json!({
+            "protocolVersion":bad_version,"capabilities":{},"clientInfo":{"name":"baylee-e2e","version":"1"}
+        }),
+    );
+    let legacy = [
+        ACCEPT,
+        ("Authorization", bearer.as_str()),
+        ("MCP-Protocol-Version", LEGACY),
+    ];
+    assert_eq!(ask(gateway.port, "POST", PATH, &legacy, &initialize).0, 400);
+    let wrong_method = [
+        ACCEPT,
+        ("Authorization", bearer.as_str()),
+        ("MCP-Protocol-Version", MODERN),
+        ("Mcp-Method", "tools/call"),
+    ];
+    let list = modern_request("tools/list", None, json!({}));
+    assert_eq!(ask(gateway.port, "POST", PATH, &wrong_method, &list).0, 400);
+    assert!(!gateway.gw.logs().contains(bad_version));
+}
+
+#[test]
 fn operator_mcp_records_a_bounded_burst_and_refuses_a_retired_token() {
     let digest = token_digest();
     let gateway = console(
@@ -212,42 +246,32 @@ fn operator_mcp_records_a_bounded_burst_and_refuses_a_retired_token() {
         &[("BAYLEE_MCP_OPERATOR_SHA256", digest.clone())],
     );
     let bearer = format!("Bearer {FIXTURE_TOKEN}");
-    let mut round_trips = Vec::with_capacity(100);
-    for _ in 0..100 {
-        let started = Instant::now();
-        let (status, result) = modern_call(
-            gateway.port,
-            &bearer,
-            "tools/call",
-            Some("gateway_hosted_capacity"),
-            json!({"arguments":{}}),
-        );
-        round_trips.push(started.elapsed());
-        assert_eq!(status, 200);
-        assert_eq!(
-            json(&result)["result"]["structuredContent"]["connected_hosts"],
-            0
-        );
-    }
-    round_trips.sort_unstable();
-    eprintln!(
-        "Gateway MCP capacity round trips ({} calls): p50 {:?}, p95 {:?}, p99 {:?}",
-        round_trips.len(),
-        round_trips[49],
-        round_trips[94],
-        round_trips[98],
-    );
+    let args = || json!({"arguments":{}});
+    let name = "gateway_hosted_capacity";
+    measure_capacity(MODERN, || {
+        modern_call(gateway.port, &bearer, "tools/call", Some(name), args())
+    });
+    let headers = [
+        ACCEPT,
+        ("Authorization", bearer.as_str()),
+        ("MCP-Protocol-Version", LEGACY),
+    ];
+    measure_capacity(LEGACY, || {
+        let body = legacy_request("tools/call", json!({"name":name,"arguments":{}}));
+        let (status, _, result) = ask(gateway.port, "POST", PATH, &headers, &body);
+        (status, result)
+    });
     let (status, result) = modern_call(
         gateway.port,
         &bearer,
         "tools/call",
         Some("mcp_metrics"),
-        json!({"arguments":{}}),
+        args(),
     );
     assert_eq!(status, 200);
     let metrics = &json(&result)["result"]["structuredContent"];
-    assert_eq!(metrics["tools"][1]["ok"], 100);
-    assert_eq!(metrics["endpoint"]["served"], 100);
+    assert_eq!(metrics["tools"][1]["ok"], 200);
+    assert_eq!(metrics["endpoint"]["served"], 200);
     assert!(metrics["tools"][1]["p95_upper_ms"].as_u64().unwrap() <= 100);
     assert!(!result.contains(FIXTURE_TOKEN));
 
@@ -261,5 +285,30 @@ fn operator_mcp_records_a_bounded_burst_and_refuses_a_retired_token() {
     assert_eq!(
         modern_call(retired.port, &bearer, "server/discover", None, json!({})).0,
         401
+    );
+}
+
+fn measure_capacity(edition: &str, send: impl Fn() -> (u16, String)) {
+    let mut round_trips = Vec::with_capacity(100);
+    let mut result_bytes = 0;
+    for _ in 0..100 {
+        let started = Instant::now();
+        let (status, result) = send();
+        round_trips.push(started.elapsed());
+        result_bytes += result.len();
+        assert_eq!(status, 200);
+        assert_eq!(
+            json(&result)["result"]["structuredContent"]["connected_hosts"],
+            0
+        );
+    }
+    round_trips.sort_unstable();
+    eprintln!(
+        "Gateway MCP {edition} capacity ({} calls, {} mean response bytes): p50 {:?}, p95 {:?}, p99 {:?}",
+        round_trips.len(),
+        result_bytes / round_trips.len(),
+        round_trips[49],
+        round_trips[94],
+        round_trips[98],
     );
 }
