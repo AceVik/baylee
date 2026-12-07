@@ -188,6 +188,10 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
     if let Some(menu) = cast_menu_for(duel, object) {
         duel.ability_menu = None;
         duel.cast_menu = Some(menu);
+        // The chooser's foot says "A digit picks": the browser's filter box
+        // lets go of the keyboard, or the digit went into the box and the
+        // row stood unanswered (QA 06.12.2026, #26).
+        duel.browser.stop_typing();
         return Answer::Took;
     }
     // Reachable before castable: a card is both only when the engine offers

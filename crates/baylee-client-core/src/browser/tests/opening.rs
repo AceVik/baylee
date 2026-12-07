@@ -152,8 +152,15 @@ fn a_sheet_opened_by_hand_survives_the_next_question() {
         },
         me(),
     );
+    b.start_typing();
     b.follow(&view, Some(&it));
     assert!(b.is_open(), "the player's own sheet was closed for them");
+    // QA 07.12.2026: but the keyboard is the question's, or `Space` typed a
+    // blank into the filter box over Murder's target.
+    assert!(
+        !b.is_typing(),
+        "the filter box kept the keyboard from the target question"
+    );
 }
 
 /// A reveal opens the sheet and the reveal ending closes it.

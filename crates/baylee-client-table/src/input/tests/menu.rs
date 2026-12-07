@@ -810,3 +810,53 @@ fn escape_closes_menu_and_log_between_questions_without_sending_an_action() {
     app.update();
     assert!(!app.world().resource::<crate::Duel>().browser.is_open());
 }
+
+/// QA 06.12.2026, #26: the engine's own "how to cast" question stands on
+/// the cast sheet, whose foot says "A digit picks" — and `1` did nothing,
+/// because only this client's own chooser read digits. A digit answers the
+/// row it names.
+#[test]
+fn a_digit_answers_the_engines_own_cast_question() {
+    use baylee_engine::choice::{CastModeDesc, CastModeKind};
+    use bevy::input::ButtonInput;
+    use bevy::input::keyboard::KeyboardInput;
+    use bevy::prelude::*;
+
+    let ways = [CastModeKind::Normal, CastModeKind::Escape]
+        .into_iter()
+        .zip(0..)
+        .map(|(kind, index)| CastModeDesc {
+            index,
+            kind,
+            cost: baylee_core::mana::ManaCost::parse("{B}"),
+        })
+        .collect();
+    let duel = crate::Duel {
+        interaction: Some(baylee_client_core::interaction::Interaction::new(
+            Pending::ChooseCastMode {
+                player: PlayerId::new(0),
+                object: obj(40),
+                options: ways,
+            },
+            PlayerId::new(0),
+        )),
+        ..Default::default()
+    };
+    let mut app = App::new();
+    app.init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<crate::prefs::Prefs>()
+        .init_resource::<crate::table::CameraRig>()
+        .init_resource::<crate::settings::ClientSettings>()
+        .add_message::<KeyboardInput>()
+        .insert_resource(duel)
+        .init_resource::<Keystrokes>()
+        .add_systems(PreUpdate, deliver_keystrokes)
+        .add_systems(Update, keyboard);
+    let window = app.world_mut().spawn_empty().id();
+    type_letter(&mut app, window, KeyCode::Digit2, '2');
+    assert_eq!(
+        app.world().resource::<crate::Duel>().outbox(),
+        [PlayerAction::ChooseMode(1)],
+        "`2` answers the second row, escape"
+    );
+}
