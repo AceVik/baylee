@@ -1635,13 +1635,13 @@ tell a returning seat where it stands.
 
 ### Guarded answers on an ordinary seat socket
 
-A freshly started ordinary engine advertises guarded answers by including
-`ChoiceRequest.decision_id` on each actionable question. Zero is a valid
+A freshly started ordinary or single-host Ranked engine advertises guarded
+answers by including `ChoiceRequest.decision_id` on each actionable question. Zero is a valid
 opening ID. The value comes from `Session::asked_at(seat)`. It stays stable
 through view updates, socket reconnects and another seat's opening keep.
 A client can use the operation once the curtain opens. A missing field
 means the client must withhold guarded submissions. This also covers older
-engines, ranked, Tower and challenge tables, terminal messages and games
+engines, replicated Ranked, Tower and challenge tables, terminal messages and games
 reconstructed from a stored record.
 
 The client sends a `GuardedAction` with that decision ID, a strictly

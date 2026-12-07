@@ -167,7 +167,7 @@ fn expired_seat_clock_rejects_a_late_answer_to_the_old_decision() {
 }
 
 #[test]
-fn curtain_ranked_and_frozen_tables_refuse_a_guarded_move() {
+fn curtain_and_frozen_tables_refuse_a_guarded_move() {
     let mut runner = EngineRunner::new();
     setup(&mut runner, &two_humans(0));
     assert!(submit(&mut runner, 0, 0, 1, &PlayerAction::Concede).is_empty());
@@ -179,23 +179,35 @@ fn curtain_ranked_and_frozen_tables_refuse_a_guarded_move() {
         Stale,
     );
     assert_eq!(runner.session().unwrap().decision_seq(), 0);
-    let mut ranked = two_humans(0);
-    ranked.house_rules.ranked_duel = true;
-    for preset in [ranked, super::challenge::frozen()] {
-        let mut runner = EngineRunner::new();
-        setup(&mut runner, &preset);
-        let mut open = sit(&mut runner, 0);
-        if runner.curtain_pending() {
-            open.extend(sit(&mut runner, 1));
-        }
-        assert_eq!(offer(&open, 0).decision_id, None);
-        let seq = runner.session().unwrap().decision_seq();
-        receipt(
-            &submit(&mut runner, 0, 0, 1, &PlayerAction::Concede),
-            0,
-            1,
-            OutcomeUnknown,
-        );
-        assert_eq!(runner.session().unwrap().decision_seq(), seq);
-    }
+    let mut frozen = EngineRunner::new();
+    setup(&mut frozen, &super::challenge::frozen());
+    let open = sit(&mut frozen, 0);
+    assert_eq!(offer(&open, 0).decision_id, None);
+    let seq = frozen.session().unwrap().decision_seq();
+    receipt(
+        &submit(&mut frozen, 0, 0, 1, &PlayerAction::Concede),
+        0,
+        1,
+        OutcomeUnknown,
+    );
+    assert_eq!(frozen.session().unwrap().decision_seq(), seq);
+}
+
+#[test]
+fn single_host_ranked_anchors_and_acknowledges_answers() {
+    let mut preset = two_humans(0);
+    preset.house_rules.ranked_duel = true;
+    let mut runner = EngineRunner::new();
+    setup(&mut runner, &preset);
+    sit(&mut runner, 0);
+    let open = sit(&mut runner, 1);
+    let decision = offer(&open, 0)
+        .decision_id
+        .expect("guarded Ranked decision");
+    let first = submit(&mut runner, 0, decision, 1, &PlayerAction::MulliganKeep);
+    receipt(&first, 0, 1, Accepted);
+    let retry = submit(&mut runner, 0, decision, 1, &PlayerAction::MulliganKeep);
+    receipt(&retry, 0, 1, Accepted);
+    assert_eq!(retry.len(), 1);
+    assert_eq!(offer(&first, 1).decision_id, offer(&open, 1).decision_id);
 }
