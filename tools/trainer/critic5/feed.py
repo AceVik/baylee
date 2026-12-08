@@ -1,0 +1,219 @@
+"""What an unroll reads, made ready ahead of the net.
+
+`Inputs` holds one lane batch's net inputs on the device (one page-locked copy per tensor, not one
+pageable copy per frame and tensor) and, from the host masks, what the net would otherwise ask the
+device for at every frame: the candidate and pair extents and the deepest thinking depth.
+
+`staged` prepares the lane batches of a stream a few ahead on a thread, so the device never waits
+for a copy, and `Steps` runs one stream (one set of loader workers) through all the optimizer steps
+of an epoch: the workers collate the next step's batches while this one trains. The batches and
+their order are those of `dataset4.collated_batches` over each step's own lane schedule.
+"""
+import queue
+import threading
+from itertools import islice
+
+import torch
+
+import dataset4 as D
+from recurrent_ppo4.episodes import lane_schedule
+from recurrent_ppo4.forward import FRAME_INPUTS, WHOLE_UNROLL_BYTES, to_device
+
+from . import head as H
+
+#: Device bytes the batches waiting ahead may hold together; a stream of larger batches waits fewer deep.
+STAGED_BYTES = 2 << 30
+
+
+def unroll_k(batch):
+    """`prepare_policy_targets`' thinking depth of every frame `[B, U]`: a decision the net answered
+    with a recorded depth thinks that long, any other decision once, any other frame not at all."""
+    decision, recorded = batch['is_decision'], batch['thinking_steps']
+    return torch.where(decision, torch.where((batch['source_kind'] == 0) & (recorded > 0), recorded, 1), 0)
+
+
+def input_bytes(batch):
+    """Bytes of a lane batch's net inputs."""
+    return sum(batch[name].numel() * batch[name].element_size() for name in FRAME_INPUTS)
+
+
+class Inputs:
+    """One lane batch's net inputs, thinking depths and `step_valid`, on the device.
+
+    `step(t)` gives frame t's; `hints[t]` is its `execution_hint` (candidate extent, pair extent,
+    deepest K: what the net's own device branch computes, here from the host masks); `covered[t]`
+    says whether any lane has a decision the move head covers. A batch over `WHOLE_UNROLL_BYTES`
+    is copied frame by frame instead.
+    """
+
+    def __init__(self, batch, device):
+        k = unroll_k(batch)
+        host = [batch[name] for name in FRAME_INPUTS] + [k, batch['step_valid']]
+        whole = sum(tensor.numel() * tensor.element_size() for tensor in host) <= WHOLE_UNROLL_BYTES
+        self.device = device
+        self.tensors = [(tensor, to_device(tensor, device) if whole else tensor) for tensor in host]
+        candidates, pairs = batch['cand_mask'].any(dim=0), batch['pair_mask'].any(dim=0)
+        self.hints = []
+        for t in range(k.shape[1]):
+            c, p = torch.nonzero(candidates[t]), torch.nonzero(pairs[t])
+            self.hints.append((int(c[-1, 0]) + 1 if c.numel() else 1, int(p[-1, 0]) + 1 if p.numel() else 1,
+                               int(k[:, t].max())))
+        decision = batch['is_decision'] & batch['step_valid']
+        self.covered = [bool(H.covered(batch['head'][:, t], decision[:, t], batch['cand_mask'][:, t],
+                                       batch['single_idx'][:, t]).any()) for t in range(k.shape[1])]
+
+    def step(self, t):
+        """Frame t's net inputs, its K and its `step_valid`."""
+        *values, k, valid = [moved[:, t].contiguous() if moved is not host else host[:, t].to(self.device)
+                             for host, moved in self.tensors]
+        return values, k, valid
+
+
+class Ahead:
+    """`make(item)` for each item of `source`, in order, up to `depth` made before they are asked for.
+
+    The first item is taken on the calling thread (a loader forks its workers there); a thread
+    takes and makes the rest, and closes `source` itself before the end or its error is handed
+    over, so nothing of the stream is alive once the last item is out or `close` returns.
+    """
+
+    def __init__(self, source, make, depth):
+        self.source, self.make = iter(source), make
+        self.queue = queue.Queue(max(1, depth))
+        self.stopped = threading.Event()
+        self.finished = False
+        try:
+            first = (next(self.source),)
+        except StopIteration:
+            first = ()
+        self.thread = threading.Thread(target=self._run, args=(first,), name='critic5-ahead', daemon=True)
+        self.thread.start()
+
+    def _put(self, entry):
+        while not self.stopped.is_set():
+            try:
+                self.queue.put(entry, timeout=.05)
+                return True
+            except queue.Full:
+                pass
+        return False
+
+    def _run(self, first):
+        outcome = ('end', None)
+        try:
+            if first and self._put(('item', self.make(first[0]))):
+                for item in self.source:
+                    if not self._put(('item', self.make(item))):
+                        break
+        except BaseException as error:  # handed to the reader
+            outcome = ('error', error)
+        finally:
+            try:
+                close = getattr(self.source, 'close', None)
+                if close is not None:
+                    close()
+            except BaseException as error:
+                if outcome[0] == 'end':
+                    outcome = ('error', error)
+            self._put(outcome)
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.finished:
+            raise StopIteration
+        kind, value = self.queue.get()
+        if kind == 'item':
+            return value
+        self.finished = True
+        self.thread.join()
+        if kind == 'error':
+            raise value
+        raise StopIteration
+
+    def close(self):
+        self.finished = True
+        self.stopped.set()
+        self.thread.join()
+        while True:
+            try:
+                self.queue.get_nowait()
+            except queue.Empty:
+                return
+
+
+class _Plain:
+    """`staged` without a thread: each batch's inputs are made when it is asked for."""
+
+    def __init__(self, batches, device):
+        self.batches, self.device = iter(batches), device
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        indices, batch = next(self.batches)
+        return indices, batch, Inputs(batch, self.device)
+
+    def close(self):
+        close = getattr(self.batches, 'close', None)
+        if close is not None:
+            close()
+
+
+def staged(batches, device, depth=0):
+    """`(indices, batch, Inputs)` for each `(indices, batch)` of `batches`, in order; with `depth` > 0
+    up to that many are on the device before the reader asks (fewer where they would hold more than
+    `STAGED_BYTES`). The result is closed (`close()`) by whoever stops reading early."""
+    if depth < 1:
+        return _Plain(batches, device)
+    limit = [None]
+
+    def make(item):
+        indices, batch = item
+        return indices, batch, Inputs(batch, device)
+
+    def bounded(source):
+        # The first batch sizes the queue: batches of one stream differ only by their trimmed padding.
+        for item in source:
+            if limit[0] is None:
+                limit[0] = max(1, min(depth, STAGED_BYTES // max(1, input_bytes(item[1]))))
+            yield item
+
+    source = bounded(batches)
+    first = next(source, None)
+    if first is None:
+        return _Plain(iter(()), device)
+
+    def chain():
+        try:
+            yield first
+            yield from source
+        finally:
+            source.close()
+            close = getattr(batches, 'close', None)
+            if close is not None:
+                close()
+
+    return Ahead(chain(), make, limit[0])
+
+
+class Steps:
+    """The lane batches of the optimizer steps `groups` (each a list of whole histories), from one
+    stream: `next_step()` gives the next group's `(indices, batch, Inputs)`, the same batches in the
+    same order as `collated_batches(mixture, lane_schedule(group, lanes))` gives that group alone."""
+
+    def __init__(self, mixture, groups, lanes, device, depth):
+        self.schedules = [lane_schedule(group, lanes) for group in groups]
+        self.stream = staged(D.collated_batches(mixture, [batch for schedule in self.schedules for batch in schedule]),
+                             device, depth)
+        self.step = 0
+
+    def next_step(self):
+        count = len(self.schedules[self.step])
+        self.step += 1
+        return islice(self.stream, count)
+
+    def close(self):
+        self.stream.close()

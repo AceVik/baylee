@@ -17,9 +17,12 @@ from recurrent_ppo4.episodes import lane_schedule
 
 from . import head as H
 from .data import DECISION
+from .feed import Inputs, staged
 from .pilots import HOUSE
 
 EPS = 1e-6
+FP32, BF16 = 'fp32', 'bf16'
+PRECISIONS = (FP32, BF16)
 
 
 def frame_k(batch, t, device):
@@ -41,30 +44,35 @@ class Outputs:
     advantage: list = field(default_factory=list)
 
 
-def critic_outputs(net, batch, memory, device, adv_head=None, force=None):
+def critic_outputs(net, batch, memory, device, adv_head=None, force=None, inputs=None):
     """`(Outputs, memory after)` of one lane batch from `memory`. Without `adv_head` the policy heads
     stay off: only the memory and the value are read. With it the candidate tokens are read too
     (the pointer head's logits are computed and dropped) at the steps with a covered decision and
-    at those `force` (a `[B, U]` bool array) marks."""
+    at those `force` (a `[B, U]` bool array) marks. `inputs` are the batch's `feed.Inputs` where a
+    stream made them ahead. A net marked `critic_precision = 'bf16'` runs its forward (and the
+    advantage head's) under bfloat16 autocast; the memory carried on, the readings and so every
+    loss stay float32, as the weights do."""
+    bf16 = getattr(net, 'critic_precision', FP32) == BF16
+    kind = torch.device(device).type
     net.clear_structure()
     net.prepare_structure((batch['entity_rules'], batch['cand_rules']))
+    inputs = Inputs(batch, device) if inputs is None else inputs
     values, seats, advantage = [], [], []
     heads = (False,) * 4 if adv_head is None else (True, False, False, False)
     for t in range(batch['step_valid'].shape[1]):
-        inputs = [batch[name][:, t].to(device) for name in M.INPUT_NAMES[:-2]]
+        frame, k, valid = inputs.step(t)
         # The candidate path runs only at steps where some lane has a covered decision.
-        wanted = adv_head is not None and bool(H.covered(
-            batch['head'][:, t], batch['is_decision'][:, t] & batch['step_valid'][:, t], batch['cand_mask'][:, t],
-            batch['single_idx'][:, t]).any()) or (adv_head is not None and force is not None and bool(force[:, t].any()))
+        wanted = adv_head is not None and (inputs.covered[t] or (force is not None and bool(force[:, t].any())))
         readouts = {} if wanted else None
-        output = net.forward_with_seat_logits(*inputs, memory, frame_k(batch, t, device),
-                                              policy_heads=heads if wanted else (False,) * 4, readouts=readouts)
-        valid = batch['step_valid'][:, t].to(device)
-        memory = torch.where(valid[:, None, None], output[0], memory)
+        with torch.autocast(kind, dtype=torch.bfloat16, enabled=bf16):
+            output = net.forward_with_seat_logits(*frame, memory, k, execution_hint=inputs.hints[t],
+                                                  policy_heads=heads if wanted else (False,) * 4, readouts=readouts)
+            read = adv_head(readouts['candidate_hidden'], readouts['g_ref']).float() if wanted else None
+        memory = torch.where(valid[:, None, None], output[0].float(), memory)
         values.append(output[4].float())
         seats.append(output[5].float())
         if adv_head is not None:
-            advantage.append(adv_head(readouts['candidate_hidden'], readouts['g_ref']) if wanted else None)
+            advantage.append(read)
     return Outputs(torch.stack(values, 1), torch.stack(seats, 1), advantage), memory
 
 
@@ -74,13 +82,18 @@ def critic_values(net, batch, memory, device):
     return outputs.values, memory
 
 
-def unrolled(net, mixture, histories, prefixes, device, lanes, adv_head=None, force=None):
+def unrolled(net, mixture, histories, prefixes, device, lanes, adv_head=None, force=None, chunks=None, prefetch=0):
     """`(indices, batch, outputs)` for each lane batch of `histories`, in order. The caller takes
     any gradient before the next batch: the rule cache is cleared after each. `force(indices, batch)`
-    returns the `[B, U]` frames whose candidates must be read whatever they are."""
+    returns the `[B, U]` frames whose candidates must be read whatever they are. `chunks` are the
+    histories' `(indices, batch, Inputs)` from a stream that runs on (`feed.Steps`); without them
+    this pass has its own stream, `prefetch` batches ahead on the device."""
     memory = previous = None
+    own = chunks is None
+    if own:
+        chunks = staged(D.collated_batches(mixture, lane_schedule(histories, lanes)), device, prefetch)
     try:
-        for indices, batch in D.collated_batches(mixture, lane_schedule(histories, lanes)):
+        for indices, batch, inputs in chunks:
             if memory is None:
                 memory = torch.zeros(len(indices), M.RECURRENT_SLOTS, net.cfg.d_model, device=device)
                 previous = [None] * len(indices)
@@ -94,11 +107,13 @@ def unrolled(net, mixture, histories, prefixes, device, lanes, adv_head=None, fo
             memory = torch.where(torch.tensor(reset, device=device)[:, None, None],
                                  torch.zeros_like(memory), memory.detach())
             outputs, memory = critic_outputs(net, batch, memory, device, adv_head,
-                                              None if force is None else force(indices, batch))
+                                              None if force is None else force(indices, batch), inputs)
             yield indices, batch, outputs
             net.clear_structure()
     finally:
         net.clear_structure()
+        if own:
+            chunks.close()
 
 
 @dataclass
@@ -300,10 +315,11 @@ def lane_losses(outputs, batch, info, heads, device, settings, mixture=None, ind
     return value, move, pairwise, (weight * (valid & usable)).sum(), covered
 
 
-def group_step(net, heads, optimizer, parameters, mixture, group, prefixes, device, lanes, weights, settings=None):
+def group_step(net, heads, optimizer, parameters, mixture, group, prefixes, device, lanes, weights, settings=None,
+               chunks=None):
     """One optimizer step over the complete histories of `group`. Returns the step's weighted value
     loss, move loss and pairwise loss (the means over their frames) and the gradient norm before
-    clipping."""
+    clipping. `chunks` are the group's lane batches from a stream over several steps (`feed.Steps`)."""
     settings = settings or Settings()
     total_weight = sum(weights.history(history) * mixture.frames(history) for history in group)
     total_decisions = sum(weights.history_decisions(history) for history in group)
@@ -311,7 +327,7 @@ def group_step(net, heads, optimizer, parameters, mixture, group, prefixes, devi
         raise ValueError('Empty critic step')
     optimizer.zero_grad(set_to_none=True)
     sums = np.zeros(3)
-    for indices, batch, outputs in unrolled(net, mixture, group, prefixes, device, lanes, heads.adv):
+    for indices, batch, outputs in unrolled(net, mixture, group, prefixes, device, lanes, heads.adv, chunks=chunks):
         info = weights.lanes(indices, device)
         value, move, pairwise, _, _ = lane_losses(outputs, batch, info, heads, device, settings, mixture, indices)
         loss = value / total_weight
@@ -328,11 +344,56 @@ def group_step(net, heads, optimizer, parameters, mixture, group, prefixes, devi
             float(norm))
 
 
+@torch.no_grad()
+def precision_gap(net, mixture, histories, prefixes, device, lanes, batches, adv_head=None):
+    """How far the bfloat16 forward reads from the float32 one, over the first `batches` lane
+    batches of `histories`: each precision carries its own memory through them, so the gap is the
+    one a whole history builds up. Per valid frame the absolute difference of the value and of the
+    seat win logits of present seats (and, with `adv_head`, of the candidates' advantage logits):
+    the largest and the mean."""
+    was = getattr(net, 'critic_precision', FP32)
+    chunks = staged(D.collated_batches(mixture, lane_schedule(histories, lanes)[:batches]), device)
+    memories, gaps = {}, dict(value=[], seat_logit=[], advantage=[])
+    frames = 0
+    try:
+        for indices, batch, inputs in chunks:
+            reset = torch.tensor([index < 0 or not prefixes[index] for index in indices], device=device)
+            read = {}
+            for precision in PRECISIONS:
+                net.critic_precision = precision
+                memory = memories.get(precision)
+                if memory is None:
+                    memory = torch.zeros(len(indices), M.RECURRENT_SLOTS, net.cfg.d_model, device=device)
+                memory = torch.where(reset[:, None, None], torch.zeros_like(memory), memory)
+                read[precision], memories[precision] = critic_outputs(net, batch, memory, device, adv_head,
+                                                                      inputs=inputs)
+            valid = batch['step_valid'].to(device)
+            present = batch['seat_feat'].to(device)[..., M.SEAT_FEAT_PRESENT] > .5
+            frames += int(valid.sum())
+            gaps['value'].append((read[BF16].values - read[FP32].values).abs()[valid])
+            gaps['seat_logit'].append((read[BF16].seat_logits - read[FP32].seat_logits).abs()[valid[..., None] & present])
+            for t, (half, full) in enumerate(zip(read[BF16].advantage, read[FP32].advantage)):
+                if full is not None:
+                    menu = batch['cand_mask'][:, t, :full.shape[1]].to(device) & valid[:, t, None]
+                    gaps['advantage'].append((half - full).abs()[menu])
+    finally:
+        net.critic_precision = was
+        net.clear_structure()
+        chunks.close()
+    report = dict(frames=frames, lane_batches=min(batches, len(lane_schedule(histories, lanes))))
+    for name, parts in gaps.items():
+        merged = torch.cat(parts) if parts else torch.zeros(0)
+        report[name] = dict(count=int(merged.numel()),
+                            abs_max=float(merged.max()) if merged.numel() else None,
+                            abs_mean=float(merged.mean()) if merged.numel() else None)
+    return report
+
+
 COLUMNS = ('value', 'outcome', 'segment', 'step', 'certified')
 
 
 @torch.no_grad()
-def collect(net, mixture, histories, prefixes, device, lanes, contract=None, heads=None, weights=None):
+def collect(net, mixture, histories, prefixes, device, lanes, contract=None, heads=None, weights=None, prefetch=0):
     """Every valid frame of `histories`: the head's value (no offset), the outcome, its place in
     its history (`position`, from 0) and the history's frames (`length`), and with `contract`
     whether it is a certified decision (`actor_mask`). None without histories.
@@ -360,7 +421,7 @@ def collect(net, mixture, histories, prefixes, device, lanes, contract=None, hea
     rows = {name: [] for name in names}
     net.eval()
     for indices, batch, outputs in unrolled(net, mixture, histories, prefixes, device, lanes,
-                                            heads.adv if move else None):
+                                            heads.adv if move else None, prefetch=prefetch):
         valid = batch['step_valid'].numpy()
         index = np.broadcast_to(np.asarray(indices)[:, None], valid.shape)
         step = np.broadcast_to(np.arange(valid.shape[1])[None], valid.shape)

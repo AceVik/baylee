@@ -1,5 +1,6 @@
 """`train_critic5.py`: fit a whole network as the critic `--critic-checkpoint` reads (see `critic5`)."""
 import argparse
+import hashlib
 import json
 import os
 import time
@@ -10,20 +11,24 @@ import numpy as np
 import torch
 
 import dataset4 as D
-from checkpoint4 import atomic_save
+from checkpoint4 import atomic_save, move_optimizer, restore_rng, rng_state
 from policy_training4.targets import probability_contract
 from recurrent_ppo4.checkpoint import load_policy
-from recurrent_ppo4.driver import host_budget, loader_workers
+from recurrent_ppo4.driver import COLLATED_FRAME_BYTES, host_budget, loader_workers
 from value_calibration4.checkpoint import file_digest
 from value_calibration4.model_identity import source_identity
 
 from . import crossfit, metrics, pilots, rates
 from .data import (SEATS, DECK_HOLD_OUT, GAME_HOLD_OUT, OTHER_FOLD, TRAIN, Mixture, assign_splits, held_out_decks, holdout_floor,
                    open_part, parse_spec, Spec)
-from .fit import Heads, LaneWeights, Settings, collect, group_step, parse_pilot_weights
+from .feed import Steps
+from .fit import (BF16, FP32, PRECISIONS, Heads, LaneWeights, Settings, collect, group_step, parse_pilot_weights,
+                  precision_gap)
 from .head import AdvantageHead
 
 KIND = 'critic5_whole_network_value_v2'
+RESUME_KIND = 'critic5_training_state_v1'
+BEFORE_KIND = 'critic5_before_frames_v1'
 HEADS_KEY = 'critic5_heads'
 THINKING = 'prepare_policy_targets: a net decision at its recorded depth, any other decision at 1'
 
@@ -119,6 +124,31 @@ def arguments(argv=None):
                          'them), although they may seat held-out decks; the report counts them')
     ap.add_argument('--loader-workers', type=int, default=-1,
                     help='Forked collation workers; -1 sizes them to the cores, /dev/shm and memory')
+    ap.add_argument('--torch-threads', type=int, default=0,
+                    help='Threads of this process\'s own tensor work; 0 takes OMP_NUM_THREADS, else 4 (or the cores, '
+                         'if fewer). The collation workers have the other cores')
+    ap.add_argument('--prefetch-chunks', type=int, default=2,
+                    help='Lane batches made ready on the device ahead of the net, by one loader that runs through '
+                         'all the steps of an epoch; 0 collates each step on its own, as before. The batches are '
+                         'the same either way')
+    ap.add_argument('--measure-lanes', type=int, default=64,
+                    help='Lanes of the forward-only passes (before, after, each epoch\'s hold-out, --measure-only)')
+    ap.add_argument('--before-cache', metavar='DIR',
+                    help='Where the frames of the "before" pass are kept, by the reference, the data, the splits and '
+                         'the settings that reach them, so that a run over the same ones reads them back '
+                         '(default: beside --out; `off` keeps none)')
+    ap.add_argument('--checkpoint-every', type=int, default=0, metavar='N',
+                    help='Every N optimizer steps write the whole training state to --checkpoint (0: never)')
+    ap.add_argument('--checkpoint', metavar='FILE', help='The training state\'s file (default: --out with .resume)')
+    ap.add_argument('--resume', metavar='FILE',
+                    help='Continue the run that wrote this training state, with the same --init, --data and settings')
+    ap.add_argument('--precision', choices=PRECISIONS, default=FP32,
+                    help='bf16 runs the net\'s forward under bfloat16 autocast, in training and in the measuring '
+                         'passes, and lets float32 matrix products use TF32; the weights, the memory carried on, '
+                         'the losses and the optimizer stay float32')
+    ap.add_argument('--precision-gap', type=int, default=0, metavar='BATCHES',
+                    help='Train nothing: read the first BATCHES lane batches (of --measure-lanes) of the game '
+                         'hold-out in float32 and in bfloat16 and report how far the values lie apart')
     ap.add_argument('--device', default='cuda')
     args = ap.parse_args(argv)
     if args.merge_probe:
@@ -137,7 +167,9 @@ def arguments(argv=None):
             or args.log_every < 1
             or not min(args.lr_lower, args.lr_upper, args.lr_heads) > 0 or args.weight_decay < 0
             or not args.intercept_lr > 0 or args.deck_hold_out_every < 0 or args.loader_workers < -1
-            or args.move_weight < 0 or args.search_weight < 0 or args.min_cell_frames < 1):
+            or args.move_weight < 0 or args.search_weight < 0 or args.min_cell_frames < 1
+            or args.torch_threads < 0 or args.prefetch_chunks < 0 or args.measure_lanes < 1
+            or args.checkpoint_every < 0 or args.precision_gap < 0):
         ap.error('Invalid critic training settings')
     if args.holdout_floor < 0:
         ap.error('--holdout-floor is not negative')
@@ -159,8 +191,10 @@ def arguments(argv=None):
             ap.error('--data is required')
         if not args.specs[0].hold:
             ap.error('The first --data is measured on its game hold-out: give it a HOLD above 0')
-        if not (args.out or args.measure_only):
+        if not (args.out or args.measure_only or args.precision_gap):
             ap.error('--out is required')
+    if (args.resume or args.checkpoint_every) and (args.rate_only or args.measure_only):
+        ap.error('--resume and --checkpoint-every belong to a training run')
     if args.measure_only and (args.rate_only or args.rate_out or not args.report or not args.fold):
         ap.error('--measure-only writes only --report, for the critic of a --fold run: give --report and --fold')
     if args.rate_out and not (args.fold or args.rate_only):
@@ -340,6 +374,106 @@ def gates_report(summaries, fit_frames, frames, reference, args, classes):
     return gates
 
 
+def _digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, default=_plain).encode()).hexdigest()
+
+
+def data_identity(args, parts):
+    """What decides the histories and their splits: the sets and the hold-out and fold settings."""
+    return dict(sets=[[part.dataset.fingerprint, part.spec.weight, part.spec.hold, part.spec.domain, part.spec.seats]
+                      for part in parts],
+                fold=args.fold, hold_by=args.hold_by, deck_hold_out_every=args.deck_hold_out_every,
+                hold_out_deck=sorted(args.hold_out_deck), keep_duplicates=args.keep_duplicates,
+                allow_games_without_decks=args.allow_games_without_decks, unroll=args.unroll, seed=args.seed,
+                advantage_head=not args.no_advantage_head, pilot_weight=args.pilot_weight,
+                format_balance=not args.no_format_balance, measure_lanes=args.measure_lanes,
+                precision=args.precision)
+
+
+def run_identity(args, init_sha, parts, training):
+    """What a training state belongs to: a run continues only with the same net, data, order and
+    settings of the fit. Its length (`--epochs`, `--max-steps`) may differ."""
+    return dict(kind=RESUME_KIND, init_sha256=init_sha, data=data_identity(args, parts), training=_digest(training),
+                histories_per_step=args.histories_per_step, lanes=args.lanes, lr_lower=args.lr_lower,
+                lr_upper=args.lr_upper, lr_heads=args.lr_heads, weight_decay=args.weight_decay,
+                intercept_lr=args.intercept_lr, tower=None if args.tower is None else list(args.tower),
+                move_weight=args.move_weight, search_advantage=args.search_advantage,
+                search_weight=args.search_weight)
+
+
+def check_resume(state, identity):
+    if state.get('kind') != RESUME_KIND:
+        raise ValueError('--resume is not a critic5 training state')
+    theirs = json.loads(json.dumps(state['identity'], default=_plain))
+    ours = json.loads(json.dumps(identity, default=_plain))
+    differing = sorted(key for key in set(theirs) | set(ours) if theirs.get(key) != ours.get(key))
+    if differing:
+        raise ValueError(f'--resume belongs to another run: {", ".join(differing)} differ')
+
+
+def training_state(identity, net, heads, optimizer, order_rng, before_frames, **progress):
+    """All a run needs to go on exactly where it is: the net, the heads beside it, the optimizer, the
+    random states, the epoch's order and place, what the report gathers, and the before frames."""
+    return dict(kind=RESUME_KIND, identity=identity,
+                net={key: value.detach().cpu() for key, value in net.state_dict().items()},
+                heads=[parameter.detach().cpu() for parameter in heads.parameters()],
+                optimizer=optimizer.state_dict(), rng=rng_state(), order_rng=order_rng.bit_generator.state,
+                before_frames=before_frames, **progress)
+
+
+def restore_training(state, net, heads, optimizer, order_rng, device):
+    net.load_state_dict(state['net'], strict=True)
+    own = list(heads.parameters())
+    if len(own) != len(state['heads']) or any(a.shape != b.shape for a, b in zip(own, state['heads'])):
+        raise ValueError('--resume carries other heads than this run builds')
+    with torch.no_grad():
+        for parameter, value in zip(own, state['heads']):
+            parameter.copy_(value.to(device))
+    optimizer.load_state_dict(state['optimizer'])
+    move_optimizer(optimizer, device)
+    restore_rng(state['rng'])
+    order_rng.bit_generator.state = state['order_rng']
+
+
+def before_cache(args, reference_sha, parts, measured, vocabulary, contract):
+    """The file of this run's "before" frames, or None with `--before-cache off`: named by all that
+    reaches them (the reference net, the sets and splits, the measured histories and their lane
+    schedule, the pilot vocabulary and whether decisions are certified)."""
+    if args.before_cache == 'off':
+        return None
+    key = _digest(dict(kind=BEFORE_KIND, reference_sha256=reference_sha, data=data_identity(args, parts),
+                       measured={name: _digest(measured[name]) for name in ('game_hold_out', 'deck_hold_out')},
+                       classes=list(vocabulary.classes), certified=contract is not None))
+    directory = Path(args.before_cache).expanduser() if args.before_cache else Path(args.out).expanduser().parent
+    return directory / f'critic5-before-{key[:24]}.npz'
+
+
+def read_frames(path):
+    """The frames `write_frames` wrote to `path`, or None where it wrote none."""
+    if not path.is_file():
+        return None
+    with np.load(path, allow_pickle=False) as stored:
+        if str(stored['kind']) != BEFORE_KIND:
+            return None
+        frames = {name: None for name in json.loads(str(stored['absent']))}
+        for key in stored.files:
+            name, _, column = key.partition('/')
+            if column:
+                frames.setdefault(name, {})[column] = stored[key]
+    return frames
+
+
+def write_frames(path, frames):
+    """Each named set's frame columns (None where a set has no histories), published whole."""
+    arrays = {f'{name}/{column}': values for name, columns in frames.items() if columns is not None
+              for column, values in columns.items()}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(path.name + '.partial.npz')
+    np.savez(partial, kind=np.array(BEFORE_KIND),
+             absent=np.array(json.dumps(sorted(name for name, columns in frames.items() if columns is None))), **arrays)
+    os.replace(partial, path)
+
+
 def main(argv=None):
     args = arguments(argv)
     if args.merge_probe:
@@ -350,7 +484,10 @@ def main(argv=None):
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
     torch.use_deterministic_algorithms(True)
     cores = len(os.sched_getaffinity(0))
-    torch.set_num_threads(int(os.environ.get('OMP_NUM_THREADS') or cores))
+    # This process issues the net's kernels and a few host masks; more threads only take the cores
+    # from the collation workers.
+    threads = args.torch_threads or int(os.environ.get('OMP_NUM_THREADS') or min(4, cores))
+    torch.set_num_threads(threads)
     torch.manual_seed(args.seed)
     device = torch.device(args.device)
     init = Path(args.init).expanduser()
@@ -358,9 +495,20 @@ def main(argv=None):
         init = init / 'net.pt'
     saved = torch.load(init, map_location='cpu', weights_only=False)
     net = load_policy(saved, device).eval()
+    net.critic_precision = args.precision
+    if args.precision == BF16 or args.precision_gap:
+        # What stays float32 beside the autocast forward may use TF32, as the other bf16 trainers do.
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
     shm, available = host_budget()
-    workers = loader_workers(args.loader_workers, cores, args.lanes, args.unroll, shm, available)
-    print(f'[loader] cores={cores} collation_workers={workers} shm_gib={shm / 2**30:.1f} '
+    # The widest lane batch sizes the workers; each batch waiting ahead holds its host tensors (in
+    # /dev/shm) and their page-locked copy besides.
+    widest = max(args.lanes, 1 if args.rate_only else args.measure_lanes)
+    ahead = args.prefetch_chunks * widest * args.unroll * COLLATED_FRAME_BYTES
+    workers = loader_workers(args.loader_workers, cores, widest, args.unroll, max(0, shm - ahead),
+                             max(0, available - 2 * ahead))
+    print(f'[loader] cores={cores} torch_threads={threads} collation_workers={workers} '
+          f'prefetch_chunks={args.prefetch_chunks} shm_gib={shm / 2**30:.1f} '
           f'available_gib={available / 2**30:.1f}', flush=True)
     with ExitStack() as resources:
         if args.rate_only:
@@ -416,16 +564,44 @@ def main(argv=None):
             """Annotated frames of a set of the newest collection (certified decisions marked), or of
             a hold-out of another; None without histories."""
             histories = measured[name] if part == 0 else mixture.histories(part, name)
-            return annotate(collect(model or net, mixture, histories, prefixes, device, args.lanes,
-                                    contract if part == 0 else None, heads=heads, weights=weights), mixture)
+            return annotate(collect(model or net, mixture, histories, prefixes, device, args.measure_lanes,
+                                    contract if part == 0 else None, heads=heads, weights=weights,
+                                    prefetch=args.prefetch_chunks), mixture)
 
+        if args.precision_gap:
+            gap = precision_gap(net, mixture, measured['game_hold_out'], prefixes, device, args.measure_lanes,
+                                args.precision_gap, heads.adv)
+            print('[critic5] precision gap (bf16 against fp32) ' + json.dumps(gap, sort_keys=True), flush=True)
+            if args.report:
+                Path(args.report).expanduser().write_text(json.dumps(dict(kind=KIND + '_precision_gap', **gap),
+                                                                     indent=1, sort_keys=True))
+            return gap
         if args.measure_only:
             return measure_only(args, init, read, vocabulary)
-        reference_net = net
-        if args.reference:
-            reference_saved = torch.load(Path(args.reference).expanduser(), map_location='cpu', weights_only=False)
-            reference_net = load_policy(reference_saved, device).eval()
-        before_frames = {name: read(name, model=reference_net) for name in ('game_hold_out', 'deck_hold_out')}
+        init_sha = file_digest(init)
+        identity = run_identity(args, init_sha, parts, training)
+        state = None
+        if args.resume:
+            state = torch.load(Path(args.resume).expanduser(), map_location='cpu', weights_only=False)
+            check_resume(state, identity)
+        if state is not None:
+            before_frames = state['before_frames']
+        else:
+            reference, reference_net = init, net
+            if args.reference:
+                reference = Path(args.reference).expanduser()
+                reference_saved = torch.load(reference, map_location='cpu', weights_only=False)
+                reference_net = load_policy(reference_saved, device).eval()
+                reference_net.critic_precision = args.precision
+            cache = before_cache(args, init_sha if reference == init else file_digest(reference), parts, measured,
+                                 vocabulary, contract)
+            before_frames = None if cache is None else read_frames(cache)
+            if before_frames is None:
+                before_frames = {name: read(name, model=reference_net) for name in ('game_hold_out', 'deck_hold_out')}
+                if cache is not None:
+                    write_frames(cache, before_frames)
+            else:
+                print(f'[critic5] before: read from {cache}', flush=True)
         before = {name: metrics.summary(frames) for name, frames in before_frames.items()}
         print('[critic5] before ' + json.dumps(before, sort_keys=True), flush=True)
         initial = {name: parameter.detach().cpu().clone() for name, parameter in net.named_parameters()}
@@ -433,29 +609,62 @@ def main(argv=None):
         parameters = [parameter for group in groups for parameter in group['params']]
         optimizer = torch.optim.AdamW(groups)
         order_rng, epochs, steps, touched = np.random.default_rng(args.seed), [], 0, set()
-        started = time.monotonic()
-        for epoch in range(1, args.epochs + 1):
-            if args.max_steps and steps >= args.max_steps:
+        first_epoch, elapsed = 1, 0.
+        if state is not None:
+            restore_training(state, net, heads, optimizer, order_rng, device)
+            epochs, steps, touched = list(state['epochs']), state['steps'], set(state['touched'])
+            first_epoch, elapsed = state['epoch'], state['elapsed']
+            print(f'[critic5] resumed at step={steps} epoch={first_epoch} from {args.resume}', flush=True)
+        checkpoint = None
+        if args.checkpoint_every:
+            checkpoint = Path(args.checkpoint or Path(args.out).with_suffix('.resume')).expanduser()
+            checkpoint.parent.mkdir(parents=True, exist_ok=True)
+        started = time.monotonic() - elapsed
+        for epoch in range(first_epoch, args.epochs + 1):
+            resumed = state is not None and epoch == first_epoch
+            # A resumed epoch is finished as it was begun, also where only its hold-out reading is left.
+            if not resumed and args.max_steps and steps >= args.max_steps:
                 break
-            order = order_rng.permutation(len(training))
-            losses, moves, pairs, norms = [], [], [], []
-            for start in range(0, len(order), args.histories_per_step):
-                if args.max_steps and steps >= args.max_steps:
-                    break
-                group = [training[index] for index in order[start:start + args.histories_per_step]]
-                loss, move, pairwise, norm = group_step(net, heads, optimizer, parameters, mixture, group, prefixes,
-                                                        device, args.lanes, weights, settings)
-                touched.update(name for name, parameter in net.named_parameters() if parameter.grad is not None)
-                losses.append(loss)
-                moves.append(move)
-                pairs.append(pairwise)
-                norms.append(norm)
-                steps += 1
-                if steps % args.log_every == 0:
-                    tail = slice(-args.log_every, None)
-                    print(f'[critic5] step={steps} epoch={epoch} seat_ce={np.mean(losses[tail]):.4f} '
-                          f'move_ce={np.mean(moves[tail]):.4f} grad_norm={np.mean(norms[tail]):.3f} '
-                          f'elapsed_s={time.monotonic() - started:.0f}', flush=True)
+            if resumed:
+                order, position = state['order'], state['position']
+                losses, moves, pairs, norms = (list(state[name]) for name in ('losses', 'moves', 'pairs', 'norms'))
+            else:
+                order, position = order_rng.permutation(len(training)), 0
+                losses, moves, pairs, norms = [], [], [], []
+            starts = list(range(position, len(order), args.histories_per_step))
+            if args.max_steps:
+                starts = starts[:max(0, args.max_steps - steps)]
+            step_groups = [[training[index] for index in order[start:start + args.histories_per_step]]
+                           for start in starts]
+            # One loader for the epoch's steps: its workers collate the next step while this one trains.
+            feed = (Steps(mixture, step_groups, args.lanes, device, args.prefetch_chunks)
+                    if args.prefetch_chunks and step_groups else None)
+            try:
+                for start, group in zip(starts, step_groups):
+                    loss, move, pairwise, norm = group_step(
+                        net, heads, optimizer, parameters, mixture, group, prefixes, device, args.lanes, weights,
+                        settings, chunks=None if feed is None else feed.next_step())
+                    touched.update(name for name, parameter in net.named_parameters() if parameter.grad is not None)
+                    losses.append(loss)
+                    moves.append(move)
+                    pairs.append(pairwise)
+                    norms.append(norm)
+                    steps += 1
+                    if steps % args.log_every == 0:
+                        tail = slice(-args.log_every, None)
+                        print(f'[critic5] step={steps} epoch={epoch} seat_ce={np.mean(losses[tail]):.4f} '
+                              f'move_ce={np.mean(moves[tail]):.4f} grad_norm={np.mean(norms[tail]):.3f} '
+                              f'elapsed_s={time.monotonic() - started:.0f}', flush=True)
+                    if checkpoint is not None and steps % args.checkpoint_every == 0:
+                        atomic_save(training_state(
+                            identity, net, heads, optimizer, order_rng, before_frames, epoch=epoch, order=order,
+                            position=start + args.histories_per_step, steps=steps, losses=losses, moves=moves,
+                            pairs=pairs, norms=norms, epochs=epochs, touched=sorted(touched),
+                            elapsed=time.monotonic() - started), checkpoint)
+                        print(f'[critic5] checkpoint step={steps} {checkpoint}', flush=True)
+            finally:
+                if feed is not None:
+                    feed.close()
             monitored = metrics.summary(read('game_hold_out'))
             epochs.append(dict(epoch=epoch, steps=len(losses), train_seat_cross_entropy_mean=float(np.mean(losses)),
                                train_move_cross_entropy_mean=float(np.mean(moves)),
@@ -500,10 +709,12 @@ def main(argv=None):
         gate1 = metrics._all([gates['step_a']['passed'], gates['decision_frames']['passed'],
                               gates['calibration_cells']['passed'], gates['prior']['passed']])
         report = dict(
-            kind=KIND, init=str(init), init_sha256=file_digest(init), sets=describe(mixture, unknown),
+            kind=KIND, init=str(init), init_sha256=init_sha, sets=describe(mixture, unknown),
             held_out_decks=held, named_decks_never_seated=sorted(set(args.hold_out_deck) - seated),
             fold=dict(fold=args.fold, deals=crossfit.fold_counts(parts), duplicates_dropped=duplicates),
             settings=dict(epochs=args.epochs, max_steps=args.max_steps, steps=steps, histories_per_step=args.histories_per_step, lanes=args.lanes,
+                          measure_lanes=args.measure_lanes, prefetch_chunks=args.prefetch_chunks,
+                          precision=args.precision,
                           unroll=args.unroll, lr_lower=args.lr_lower, lr_upper=args.lr_upper, lr_heads=args.lr_heads,
                           weight_decay=args.weight_decay, intercept_lr=args.intercept_lr, seed=args.seed,
                           deck_hold_out_every=args.deck_hold_out_every, collation_workers=workers,
