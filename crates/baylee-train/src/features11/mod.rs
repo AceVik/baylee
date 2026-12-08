@@ -158,7 +158,7 @@ fn printed_keywords(card: u32, face: u8) -> u128 {
     if card == UNKNOWN_CARD {
         return 0;
     }
-    let Some(def) = baylee_cards::by_index(CardIndex::new(card)) else {
+    let Some(def) = crate::card_revision::card(CardIndex::new(card)) else {
         return 0;
     };
     let face = def
@@ -393,7 +393,7 @@ fn priority_asking(
     if card == UNKNOWN_CARD {
         return None;
     }
-    let def = baylee_cards::by_index(CardIndex::new(card))?;
+    let def = crate::card_revision::card(CardIndex::new(card))?;
     let face = usize::from(*state.entity_face_ids.get(entity)?);
     let abilities = def.abilities_for_face(face);
     let (ability, id): (&AbilityDef, ObjectId) = match candidate.action.as_ref()? {
