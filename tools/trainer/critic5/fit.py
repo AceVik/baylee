@@ -50,9 +50,9 @@ def critic_outputs(net, batch, memory, device, adv_head=None, force=None, inputs
     (the pointer head's logits are computed and dropped) at the steps with a covered decision and
     at those `force` (a `[B, U]` bool array) marks. `inputs` are the batch's `feed.Inputs` where a
     stream made them ahead. A net marked `critic_board_chunk = N` has its trunk read N frames of every
-    lane at a time (`Inputs.boards`); the memory and the thinking still go frame by frame. A net marked `critic_precision = 'bf16'` runs its forward (and the
-    advantage head's) under bfloat16 autocast; the memory carried on, the readings and so every
-    loss stay float32, as the weights do."""
+    lane at a time (`Inputs.boards`); the memory and the thinking still go frame by frame. A net
+    marked `critic_precision = 'bf16'` runs its forward (and the advantage head's) under bfloat16
+    autocast; the memory carried on, the readings and so every loss stay float32, as the weights do."""
     bf16 = getattr(net, 'critic_precision', FP32) == BF16
     kind = torch.device(device).type
     chunk = getattr(net, 'critic_board_chunk', 0)
@@ -350,13 +350,15 @@ def group_step(net, heads, optimizer, parameters, mixture, group, prefixes, devi
 
 
 @torch.no_grad()
-def precision_gap(net, mixture, histories, prefixes, device, lanes, batches, adv_head=None):
+def precision_gap(net, mixture, histories, prefixes, device, lanes, batches, adv_head=None, allow_tf32=None):
     """How far the bfloat16 forward reads from the float32 one, over the first `batches` lane
     batches of `histories`: each precision carries its own memory through them, so the gap is the
     one a whole history builds up. Per valid frame the absolute difference of the value and of the
     seat win logits of present seats (and, with `adv_head`, of the candidates' advantage logits):
-    the largest and the mean."""
+    the largest and the mean. `allow_tf32(bool)` sets what `--precision` sets beside the autocast:
+    off for the float32 reading, on for the bfloat16 one."""
     was = getattr(net, 'critic_precision', FP32)
+    tf32 = torch.backends.cuda.matmul.allow_tf32
     chunks = staged(D.collated_batches(mixture, lane_schedule(histories, lanes)[:batches]), device)
     memories, gaps = {}, dict(value=[], seat_logit=[], advantage=[])
     frames = 0
@@ -366,6 +368,8 @@ def precision_gap(net, mixture, histories, prefixes, device, lanes, batches, adv
             read = {}
             for precision in PRECISIONS:
                 net.critic_precision = precision
+                if allow_tf32 is not None:
+                    allow_tf32(precision == BF16)
                 memory = memories.get(precision)
                 if memory is None:
                     memory = torch.zeros(len(indices), M.RECURRENT_SLOTS, net.cfg.d_model, device=device)
@@ -383,6 +387,8 @@ def precision_gap(net, mixture, histories, prefixes, device, lanes, batches, adv
                     gaps['advantage'].append((half - full).abs()[menu])
     finally:
         net.critic_precision = was
+        if allow_tf32 is not None:
+            allow_tf32(tf32)
         net.clear_structure()
         chunks.close()
     report = dict(frames=frames, lane_batches=min(batches, len(lane_schedule(histories, lanes))))

@@ -378,6 +378,11 @@ def gates_report(summaries, fit_frames, frames, reference, args, classes):
     return gates
 
 
+def allow_tf32(allowed):
+    torch.backends.cuda.matmul.allow_tf32 = allowed
+    torch.backends.cudnn.allow_tf32 = allowed
+
+
 def _digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=_plain).encode()).hexdigest()
 
@@ -501,19 +506,20 @@ def main(argv=None):
     net = load_policy(saved, device).eval()
     net.critic_precision = args.precision
     net.critic_board_chunk = args.board_chunk
-    if args.precision == BF16 or args.precision_gap:
-        # What stays float32 beside the autocast forward may use TF32, as the other bf16 trainers do.
-        torch.backends.cuda.matmul.allow_tf32 = True
-        torch.backends.cudnn.allow_tf32 = True
+    # What stays float32 beside the autocast forward may use TF32, as the other bf16 trainers do.
+    allow_tf32(args.precision == BF16)
     shm, available = host_budget()
-    # The widest lane batch sizes the workers; each batch waiting ahead holds its host tensors (in
-    # /dev/shm) and their page-locked copy besides.
-    widest = max(args.lanes, 1 if args.rate_only else args.measure_lanes)
-    ahead = args.prefetch_chunks * widest * args.unroll * COLLATED_FRAME_BYTES
-    workers = loader_workers(args.loader_workers, cores, widest, args.unroll, max(0, shm - ahead),
-                             max(0, available - 2 * ahead))
+
+    def sized(lanes):
+        # Each batch waiting ahead holds its host tensors (in /dev/shm) and their page-locked copy besides.
+        ahead = args.prefetch_chunks * lanes * args.unroll * COLLATED_FRAME_BYTES
+        return loader_workers(args.loader_workers, cores, lanes, args.unroll, max(0, shm - ahead),
+                              max(0, available - 2 * ahead))
+
+    # The steps' lane batches and the measuring passes' wider ones each size their own workers.
+    workers, measure_workers = sized(args.lanes), sized(args.measure_lanes)
     print(f'[loader] cores={cores} torch_threads={threads} collation_workers={workers} '
-          f'prefetch_chunks={args.prefetch_chunks} shm_gib={shm / 2**30:.1f} '
+          f'measure_workers={measure_workers} prefetch_chunks={args.prefetch_chunks} shm_gib={shm / 2**30:.1f} '
           f'available_gib={available / 2**30:.1f}', flush=True)
     with ExitStack() as resources:
         if args.rate_only:
@@ -569,13 +575,18 @@ def main(argv=None):
             """Annotated frames of a set of the newest collection (certified decisions marked), or of
             a hold-out of another; None without histories."""
             histories = measured[name] if part == 0 else mixture.histories(part, name)
-            return annotate(collect(model or net, mixture, histories, prefixes, device, args.measure_lanes,
-                                    contract if part == 0 else None, heads=heads, weights=weights,
-                                    prefetch=args.prefetch_chunks), mixture)
+            mixture.collate_workers = measure_workers
+            try:
+                return annotate(collect(model or net, mixture, histories, prefixes, device, args.measure_lanes,
+                                        contract if part == 0 else None, heads=heads, weights=weights,
+                                        prefetch=args.prefetch_chunks), mixture)
+            finally:
+                mixture.collate_workers = workers
 
         if args.precision_gap:
+            mixture.collate_workers = measure_workers
             gap = precision_gap(net, mixture, measured['game_hold_out'], prefixes, device, args.measure_lanes,
-                                args.precision_gap, heads.adv)
+                                args.precision_gap, heads.adv, allow_tf32)
             print('[critic5] precision gap (bf16 against fp32) ' + json.dumps(gap, sort_keys=True), flush=True)
             if args.report:
                 Path(args.report).expanduser().write_text(json.dumps(dict(kind=KIND + '_precision_gap', **gap),
