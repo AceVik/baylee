@@ -737,7 +737,7 @@ export const KEYS = [
   "llm.fallbackUnfit",
   "llm.badNumber",
   "llm.hint.fallback",
-  "llm.hint.fallbackCli",
+  "llm.cliRefused",
   "llm.gameUsd",
   "llm.hint.gameUsd",
   "llm.gameTokens",

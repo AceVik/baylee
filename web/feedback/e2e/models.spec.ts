@@ -13,6 +13,7 @@ interface Profile {
   id: string;
   label: string;
   vendor: string;
+  /** `cli` is what a seat agent older than 08.12.2026 may still report: refused, never played. */
   kind: "api" | "cli";
   model: string;
   state: string;
@@ -56,6 +57,7 @@ function profile(over: Partial<Profile>): Profile {
 
 /** The stand-in gateway: what it holds, and what it was asked. */
 async function standIn(page: Page) {
+  // `cc` is an older seat agent's agent-CLI profile: refused now, but still switched off and removed here.
   const hosts = [
     { name: "agent-1", local: true, capacity: 4, games: 2, connected_secs: 7_200, profiles: [profile({ games: 2 }), profile({ id: "cc", label: "Claude CLI", kind: "cli", model: "claude:opus", key: "none_needed", state: "needs_login", games: 0, max_games: 2, caps: null })] },
     {

@@ -50,6 +50,7 @@ function withDefinition(p: LlmProfile, over: Partial<LlmDefinition>): LlmProfile
   return { ...p, definition: { ...p.definition, ...over } };
 }
 
+// What a seat agent older than 08.12.2026 may still report: an agent CLI, refused now.
 const cliProfile = (): LlmProfile =>
   profile("cc", "Agent CLI", {
     kind: "cli",
@@ -483,7 +484,7 @@ describe("the profile editor", () => {
     expect(puts[1]).toEqual(puts[0]);
   });
 
-  test("an agent CLI's editor offers API fallbacks of its vendor and keeps its chain", async () => {
+  test("an older seat agent's CLI profile opens as refused, offers API fallbacks and keeps its chain", async () => {
     const { calls } = site(fleet(undefined, withDefinition(cliProfile(), { fallback: "backup" })));
     const user = userEvent.setup();
     render(<Admin lang="en" section="models" />);
@@ -491,8 +492,11 @@ describe("the profile editor", () => {
     const fallback = select(editor, "Fallback profile");
     expect(fallback.disabled).toBe(false);
     expect(fallback.value).toBe("backup");
-    expect(describedBy(fallback)).toBe(t("en", "llm.hint.fallbackCli"));
-    expect(describedBy(fallback)).toContain("same model behind an API first");
+    expect(describedBy(fallback)).toBe(t("en", "llm.hint.fallback"));
+    // The editor says plainly that the profile is refused, and offers no CLI provider or tool.
+    expect(within(editor).getByRole("alert").textContent).toBe(t("en", "llm.cliRefused"));
+    expect(within(editor).queryByRole("button", { name: "cli" })).toBeNull();
+    expect(within(editor).queryByRole("button", { name: "Claude Code" })).toBeNull();
 
     await ask(user, editor);
     await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Save" }));

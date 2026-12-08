@@ -291,16 +291,6 @@ export function chainOf(fallback: string | string[] | undefined): string[] {
   return typeof fallback === "string" ? [fallback] : [...fallback];
 }
 
-/** Whether the profile's JSON names an agent CLI, whose fallbacks play its model behind an API. */
-function playsCli(profile: string): boolean {
-  try {
-    const parsed: unknown = JSON.parse(profile);
-    return typeof parsed === "object" && parsed !== null && (parsed as Record<string, unknown>)["provider"] === "cli";
-  } catch {
-    return false;
-  }
-}
-
 /** One vendor, case and outer blanks aside, as the seat agent compares them. */
 const sameVendor = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -315,10 +305,9 @@ export function fallbackChoices(hosts: SeatHost[], host: string, id: string, ven
     .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
 }
 
-/** Known API and CLI models with human-readable labels and supported thinking/effort levels. */
+/** Known API models with human-readable labels and supported thinking/effort levels. */
 interface ModelPreset {
   provider: string;
-  tool?: string;
   id: string;
   label: string;
   efforts: readonly string[];
@@ -345,46 +334,7 @@ const MODEL_PRESETS: readonly ModelPreset[] = [
   // OpenAI-compatible (DeepSeek)
   { provider: "openai-compatible", id: "deepseek-reasoner", label: "DeepSeek Reasoner (R1)", efforts: [] },
   { provider: "openai-compatible", id: "deepseek-chat", label: "DeepSeek Chat (V3)", efforts: [] },
-  // Claude Code CLI
-  { provider: "cli", tool: "claude", id: "claude:claude-opus-4-7", label: "Claude Opus 4.7", efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "xhigh" },
-  { provider: "cli", tool: "claude", id: "claude:claude-sonnet-4-6", label: "Claude Sonnet 4.6", efforts: ["low", "medium", "high", "max"], defaultEffort: "high" },
-  { provider: "cli", tool: "claude", id: "claude:claude-opus-4-6", label: "Claude Opus 4.6", efforts: ["low", "medium", "high", "max"], defaultEffort: "high" },
-  { provider: "cli", tool: "claude", id: "claude:claude-haiku-4-5", label: "Claude Haiku 4.5", efforts: [] },
-  { provider: "cli", tool: "claude", id: "claude:opus", label: "Claude Opus (Alias)", efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "xhigh" },
-  { provider: "cli", tool: "claude", id: "claude:sonnet", label: "Claude Sonnet (Alias)", efforts: ["low", "medium", "high", "max"], defaultEffort: "high" },
-  // Antigravity CLI (agy)
-  { provider: "cli", tool: "agy", id: "agy:claude-opus-4-6-thinking", label: "Claude Opus 4.6 (Thinking)", efforts: ["low", "medium", "high", "max"], defaultEffort: "high" },
-  { provider: "cli", tool: "agy", id: "agy:claude-sonnet-4-6", label: "Claude Sonnet 4.6", efforts: ["low", "medium", "high", "max"], defaultEffort: "high" },
-  { provider: "cli", tool: "agy", id: "agy:gemini-3.1-pro-high", label: "Gemini 3.1 Pro (High)", efforts: [] },
-  { provider: "cli", tool: "agy", id: "agy:gemini-3.1-pro-low", label: "Gemini 3.1 Pro (Low)", efforts: [] },
-  { provider: "cli", tool: "agy", id: "agy:gemini-3-flash-agent", label: "Gemini 3 Flash (Agent)", efforts: ["minimal", "low", "medium", "high"], defaultEffort: "high" },
-  { provider: "cli", tool: "agy", id: "agy:gpt-oss-120b-medium", label: "GPT-OSS 120B (Medium)", efforts: [] },
-  // Codex CLI
-  { provider: "cli", tool: "codex", id: "codex:gpt-5.4", label: "GPT-5.4", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" },
-  { provider: "cli", tool: "codex", id: "codex:gpt-5.4-mini", label: "GPT-5.4 Mini", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" },
-  { provider: "cli", tool: "codex", id: "codex:gpt-5.3-codex", label: "GPT-5.3 Codex", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" },
-  { provider: "cli", tool: "codex", id: "codex:gpt-5.2-codex", label: "GPT-5.2 Codex", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" },
-  // Opencode CLI
-  { provider: "cli", tool: "opencode", id: "opencode:anthropic/claude-sonnet-4-6", label: "Claude Sonnet 4.6 (Anthropic)", efforts: ["low", "medium", "high", "max"], defaultEffort: "high" },
-  { provider: "cli", tool: "opencode", id: "opencode:anthropic/claude-opus-4-7", label: "Claude Opus 4.7 (Anthropic)", efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "xhigh" },
-  { provider: "cli", tool: "opencode", id: "opencode:openai/gpt-5.4", label: "GPT-5.4 (OpenAI)", efforts: ["none", "minimal", "low", "medium", "high", "xhigh"], defaultEffort: "medium" },
-  { provider: "cli", tool: "opencode", id: "opencode:google/gemini-3.1-pro-preview", label: "Gemini 3.1 Pro (Google)", efforts: ["low", "medium", "high"], defaultEffort: "high" },
-  { provider: "cli", tool: "opencode", id: "opencode", label: "opencode (Default)", efforts: ["minimal", "low", "medium", "high", "max"] },
-  // Junie CLI
-  { provider: "cli", tool: "junie", id: "junie:opus", label: "Claude Opus 4.6 (Junie)", efforts: [] },
-  { provider: "cli", tool: "junie", id: "junie:sonnet", label: "Claude Sonnet 4.6 (Junie)", efforts: [] },
-  { provider: "cli", tool: "junie", id: "junie:gpt", label: "GPT-5.4 (Junie)", efforts: [] },
-  { provider: "cli", tool: "junie", id: "junie:gemini-pro", label: "Gemini 3.1 Pro (Junie)", efforts: [] },
-  { provider: "cli", tool: "junie", id: "junie:gemini-flash", label: "Gemini 3 Flash (Junie)", efforts: [] },
 ];
-
-const CLI_TOOLS = [
-  { id: "claude", label: "Claude Code", defaultModel: "claude:claude-opus-4-7" },
-  { id: "agy", label: "agy (Antigravity)", defaultModel: "agy:claude-opus-4-6-thinking" },
-  { id: "codex", label: "Codex", defaultModel: "codex:gpt-5.4" },
-  { id: "opencode", label: "opencode", defaultModel: "opencode:anthropic/claude-sonnet-4-6" },
-  { id: "junie", label: "Junie", defaultModel: "junie:sonnet" },
-] as const;
 
 export function findModelPreset(modelId: string): ModelPreset | undefined {
   return MODEL_PRESETS.find((m) => m.id === modelId);
@@ -451,19 +401,12 @@ function Editor({
     first.current?.focus();
   }, []);
 
-  const cli = playsCli(profile);
   const parsedProfile = parseProfileObject(profile);
   const currentProvider = typeof parsedProfile?.["provider"] === "string" ? parsedProfile["provider"] : "";
   const currentModel = typeof parsedProfile?.["model"] === "string" ? parsedProfile["model"] : "";
   const currentEffort = typeof parsedProfile?.["effort"] === "string" ? parsedProfile["effort"] : "";
-  const currentCliTool =
-    currentProvider === "cli"
-      ? (CLI_TOOLS.find((tool) => currentModel === tool.id || currentModel.startsWith(`${tool.id}:`))?.id ?? "claude")
-      : null;
   const activePreset = findModelPreset(currentModel);
-  const providerPresets = MODEL_PRESETS.filter((m) =>
-    currentProvider === "cli" ? m.provider === "cli" && m.tool === currentCliTool : m.provider === currentProvider,
-  );
+  const providerPresets = MODEL_PRESETS.filter((m) => m.provider === currentProvider);
   const updateProfileJson = (mutate: (next: Record<string, unknown>) => void) => {
     const base = parseProfileObject(profile) ?? {};
     const next: Record<string, unknown> = { ...base };
@@ -709,7 +652,7 @@ function Editor({
                   );
                 })}
               </div>,
-              cli ? "llm.hint.fallbackCli" : "llm.hint.fallback",
+              "llm.hint.fallback",
             )}
           </div>
         </fieldset>
@@ -751,7 +694,7 @@ function Editor({
           {parsedProfile !== null && (
             <div className="llm-presets">
               <div className="row-actions">
-                {(["anthropic", "openai", "gemini", "openai-compatible", "cli"] as const).map((prov) => (
+                {(["anthropic", "openai", "gemini", "openai-compatible"] as const).map((prov) => (
                   <button
                     key={prov}
                     type="button"
@@ -770,24 +713,9 @@ function Editor({
                 ))}
               </div>
               {currentProvider === "cli" && (
-                <div className="row-actions">
-                  {CLI_TOOLS.map((tool) => (
-                    <button
-                      key={tool.id}
-                      type="button"
-                      className={currentCliTool === tool.id ? "primary" : "quiet"}
-                      onClick={() => {
-                        updateProfileJson((next) => {
-                          next["provider"] = "cli";
-                          next["model"] = tool.defaultModel;
-                          delete next["effort"];
-                        });
-                      }}
-                    >
-                      {tool.label}
-                    </button>
-                  ))}
-                </div>
+                <p className="muted llm-hint" role="alert">
+                  {t(lang, "llm.cliRefused")}
+                </p>
               )}
               {providerPresets.length > 0 && (
                 <div className="row-actions">

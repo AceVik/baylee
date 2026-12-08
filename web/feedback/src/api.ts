@@ -765,6 +765,7 @@ export interface LlmProfile {
   id: string;
   label: string;
   vendor: string;
+  /** `cli` is only what a seat agent older than 08.12.2026 may still report: refused, never played. */
   kind: "api" | "cli";
   model: string;
   state: LlmState;

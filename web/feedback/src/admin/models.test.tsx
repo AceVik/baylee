@@ -106,6 +106,8 @@ describe("the models page", () => {
     expect(within(profiles[0] as HTMLElement).getAllByTestId("llm-on")).toHaveLength(2);
     expect(within(profiles[0] as HTMLElement).getByText(/exhausted · until/)).toBeTruthy();
     expect(screen.getByText("program missing")).toBeTruthy();
+    // An older seat agent's CLI profile is shown as refused, not as a kind an admin can make.
+    expect(screen.getByText("CLI (refused)")).toBeTruthy();
     expect(await screen.findByText("key.set")).toBeTruthy();
     expect(screen.queryByText(/invite/)).toBeNull();
   });
