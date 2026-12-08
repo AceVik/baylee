@@ -482,19 +482,42 @@ pub fn grant_home(abilities: &'static [AbilityDef], grant: &Modifier) -> Option<
 /// above has no line for a static that grants a *triggered* ability (only
 /// the activated ones are placed, `LineShape::Grant`), so the line is read
 /// off the compiled English Oracle instead: the one sentence that says
-/// "ward" as a word.
+/// "ward" as a word, leaving out the face's own ward line, which the table
+/// does place (Bronze Guardian prints `Ward {2}` and gives other artifacts
+/// ward: two sentences say the word, and the second is the grant). Its own
+/// is a keyword (`AbilityDef::Ward`) or, for ward with a cost that is not
+/// mana ("Ward—Pay 2 life"), a printed trigger on `Trigger::Ward`.
 ///
 /// Claimed only where nothing else could be meant: the face grants ward and
 /// no other triggered ability (which of two granting sentences a trigger
 /// came from is not something a sentence's words say), and exactly one of
-/// its sentences says the word. Everything else is `None`, and a client then
-/// draws no sentence rather than a neighbour's. `ward_grants_name_their_one_sentence`
-/// holds the pool to it.
+/// its other sentences says the word. Everything else is `None`, and a
+/// client then draws no sentence rather than a neighbour's.
+/// `ward_grants_name_their_one_sentence` holds the pool to it and names the
+/// faces it refuses.
 #[must_use]
 pub fn ward_grant_line(card: CardIndex, face: usize) -> Option<AbilityLine> {
     let def = crate::by_index(card)?;
+    let abilities = def.abilities_for_face(face);
+    let own: Vec<u8> = abilities
+        .iter()
+        .enumerate()
+        .filter(|(_, ability)| {
+            matches!(
+                ability,
+                AbilityDef::Ward { .. }
+                    | AbilityDef::WardWaterbend { .. }
+                    | AbilityDef::Triggered {
+                        trigger: Trigger::Ward,
+                        ..
+                    }
+            )
+        })
+        .filter_map(|(index, _)| ability_line(card, face, u32::try_from(index).ok()?))
+        .map(|at| at.line)
+        .collect();
     let mut ward = false;
-    for ability in def.abilities_for_face(face) {
+    for ability in abilities {
         for (_, grant) in grants_matching(ability, &mut 0, grants_a_trigger) {
             if matches!(
                 grant,
@@ -514,9 +537,12 @@ pub fn ward_grant_line(card: CardIndex, face: usize) -> Option<AbilityLine> {
     }
     let oracle = crate::oracle::face(card, face)?;
     let of = u8::try_from(baylee_core::oracle::sentence_count(oracle)).ok()?;
-    let mut saying = baylee_core::oracle::sentences(oracle)
-        .enumerate()
-        .filter(|(_, sentence)| says_ward(sentence));
+    let mut saying =
+        baylee_core::oracle::sentences(oracle)
+            .enumerate()
+            .filter(|(line, sentence)| {
+                u8::try_from(*line).is_ok_and(|line| !own.contains(&line)) && says_ward(sentence)
+            });
     let (line, _) = saying.next()?;
     if saying.next().is_some() {
         return None;
@@ -834,10 +860,15 @@ mod tests {
     /// Swept over the pool because the answer is read off words: a card
     /// whose ward sentence also said "toward", or whose name said "Ward",
     /// would have two and answer nothing, and only the pool says whether one
-    /// does. The floor and ceiling are the faces this was written against
-    /// (46 cards grant ward, Sheltered by Ghosts among them), so a reader
-    /// that answered for nothing or for everything fails as loudly as one
-    /// that answered wrong.
+    /// does. Seven of the faces print ward as well as granting it (Bronze
+    /// Guardian, Giant Ankheg, Hexing Squelcher), which is why the face's
+    /// own keyword line is left out. The two refused grant another trigger
+    /// beside ward, so a granted trigger of theirs could be either: Combat
+    /// Research in a sentence of its own, Cultist of the Absolute in the
+    /// same one. They are named, so a third stops the test rather than
+    /// joining them. The floor and ceiling are the faces this was written
+    /// against (44 named), so a reader that answered for nothing or for
+    /// everything fails as loudly as one that answered wrong.
     #[test]
     fn ward_grants_name_their_one_sentence() {
         let mut named = 0usize;
@@ -877,14 +908,15 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-        assert!(
-            refused.is_empty(),
-            "faces that grant ward and name no sentence:\n{}",
-            refused.join("\n")
+        refused.sort();
+        assert_eq!(
+            refused,
+            ["Combat Research face 0", "Cultist of the Absolute face 0"],
+            "faces that grant ward and name no sentence"
         );
         assert!(
             (40..=60).contains(&named),
-            "{named} faces name the sentence that grants them ward; 46 did"
+            "{named} faces name the sentence that grants them ward; 44 did"
         );
         let sheltered = crate::all()
             .find(|def| def.name() == "Sheltered by Ghosts")

@@ -1975,8 +1975,9 @@ grantor's face, `text` its granting sentence where known
 (`baylee_cards::lines::ward_grant_line`: the grant table has no line for a
 static that grants a *triggered* ability, so a face that grants ward and no
 other trigger names the one sentence of its compiled English Oracle that says
-the word, swept over the pool by `ward_grants_name_their_one_sentence`), and
-`ability` stays the permanent's synthetic handle. The row then draws the
+the word, its own ward line aside, swept over the pool by
+`ward_grants_name_their_one_sentence`, which names the two faces it
+refuses), and `ability` stays the permanent's synthetic handle. The row then draws the
 grantor's name over its sentence, as the ability sheet does
 (`stack::sentence::grantor_name`: `rules` and `ability` naming two cards is
 what "granted" is on the wire), and the queued heading the sentence alone,

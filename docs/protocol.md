@@ -1875,9 +1875,9 @@ grantor (CR 113.10), so `rules` names the **grantor's** face and `text` the
 grantor's granting sentence where the host knows it
 (`baylee_cards::lines::ward_grant_line`: ward, read off the compiled English
 Oracle, the one sentence of a face granting ward and no other trigger that
-says the word); elsewhere `text` is absent. So `rules.card != ability.card`
-says "granted" and nothing else does: a copy's ability names the copied card
-in both. A grantor the seat may not know (face down) is named by nothing, and
+says the word, its own ward line aside); elsewhere `text` is absent. So
+`rules.card != ability.card` says "granted" and nothing else does: a copy's
+ability names the copied card in both. A grantor the seat may not know (face down) is named by nothing, and
 the entry then carries no `ability`, `rules` or `text` at all. A permanent
 that prints ward (`Ward {2}`) names its own face and its own keyword line, the
 ward trigger told apart from the permanent's other synthetic triggers by what
