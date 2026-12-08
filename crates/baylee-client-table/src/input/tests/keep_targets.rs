@@ -213,7 +213,7 @@ fn keep_for_all_copies_keeps_every_copy_of_the_storm_and_ends_with_it() {
     assert_eq!(arrives(&mut app, storm_asked(3, 3)), [keep()], "copy 3");
     let mut priority = storm_asked(3, 4);
     let me = priority.view.as_ref().expect("a view").seat;
-    priority.interaction = Some(Interaction::new(
+    priority.interaction = Some(baylee_client_core::interaction::Interaction::new(
         Pending::Priority {
             player: me,
             legal: Box::default(),
@@ -249,7 +249,7 @@ fn choosing_a_target_undoes_keep_for_all_copies() {
     app.world_mut().resource_mut::<crate::Duel>().take_outbox();
     // The second copy must change (min 1): it waits, and the player picks.
     let mut must = storm_asked(2, 2);
-    must.interaction = Some(Interaction::new(
+    must.interaction = Some(baylee_client_core::interaction::Interaction::new(
         Pending::ChooseTargets {
             player: must.view.as_ref().expect("a view").seat,
             options: vec![obj(9)],
