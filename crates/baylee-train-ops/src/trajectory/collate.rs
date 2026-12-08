@@ -1133,6 +1133,10 @@ fn fill_empty(lane: &mut LaneBuffers, t: usize, d: &Dims) {
 
 /// Read and decompress one frame from the frame file.
 fn read_frame(frames: &File, [offset, length]: [u64; 2]) -> Result<Vec<u8>> {
+    ensure!(
+        offset != super::pack::ABSENT,
+        "the pack holds no frame for this row: the run reads a history its plan did not"
+    );
     let mut compressed = vec![0; usize::try_from(length)?];
     frames
         .read_exact_at(&mut compressed, offset)

@@ -301,6 +301,134 @@ fn teacher_markers_are_refused_before_ppo_and_incomplete_contracts_never_build()
 }
 
 /// A BS4S shard holding one frame of [`frame`]'s key, `payload` its bytes.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_pack_holds_the_planned_frames_under_the_whole_index_and_fingerprint_of_its_set() -> Result<()>
+{
+    let directory = tempfile::tempdir()?;
+    let root = directory.path().join("set");
+    std::fs::create_dir_all(root.join("train"))?;
+    std::fs::create_dir_all(root.join("ready"))?;
+    std::fs::write(root.join("meta.json"), br#"{"train_shards":["a.gz"]}"#)?;
+    std::fs::write(root.join("ready/game-000007.json"), b"{}")?;
+    files::atomic_json(
+        &root.join("card_structure.json"),
+        &json!({"roots":{"public":11}}),
+    )?;
+    let mut gz = GzEncoder::new(
+        File::create(root.join("train/a.gz"))?,
+        Compression::default(),
+    );
+    for cursor in 0..3 {
+        let mut step = frame();
+        step["step_cursor"] = json!(cursor);
+        step["turn"] = json!(cursor + 2);
+        serde_json::to_writer(&mut gz, &step)?;
+        gz.write_all(b"\n")?;
+    }
+    gz.finish()?;
+    let full = cache::build(&root, "train", &[])?;
+    let rows: Vec<u8> = [0u64, 2].iter().flat_map(|row| row.to_le_bytes()).collect();
+    std::fs::write(directory.path().join("plan.set.rows"), rows)?;
+    std::fs::write(directory.path().join("kept.json"), b"{}")?;
+    let plan = directory.path().join("plan.json");
+    let write_plan = |fingerprint: &str| {
+        files::atomic_json(
+            &plan,
+            &json!({"kind":"critic5_plan_v1","run":{"steps":1},"cache":[directory.path().join("kept.json")],
+                    "sets":[{"name":"set","path":root,"fingerprint":fingerprint,"rows":"plan.set.rows"}]}),
+        )
+    };
+    write_plan("another")?;
+    let out = directory.path().join("pack");
+    assert!(pack::pack(&plan, &out).is_err());
+    assert_eq!(
+        std::fs::read_dir(directory.path())?.count(),
+        4,
+        "a failed pack leaves nothing"
+    );
+    write_plan(&full.fingerprint)?;
+    let manifest = pack::pack(&plan, &out)?;
+    assert_eq!(manifest["sets"][0]["kept"], 2);
+    assert_eq!(manifest["run"]["steps"], 1);
+    assert!(
+        pack::pack(&plan, &out).is_err(),
+        "a pack is never written over"
+    );
+    let packed = out.join("sets/set");
+    // The set's own small files are the pack's; its shards and their cache are not.
+    assert_eq!(
+        std::fs::read(packed.join("meta.json"))?,
+        std::fs::read(root.join("meta.json"))?
+    );
+    assert!(
+        packed.join("ready/game-000007.json").is_file() && out.join("cache/kept.json").is_file()
+    );
+    assert!(!packed.join("train").exists() && !packed.join(".trajectory-cache-v2").exists());
+    let receipt = cache::build(&packed, "train", &[])?;
+    assert!(receipt.packed && !full.packed);
+    assert_eq!(
+        (receipt.fingerprint.as_str(), receipt.records),
+        (full.fingerprint.as_str(), 3)
+    );
+    let (index, theirs) = (
+        std::fs::read(&receipt.index_path)?,
+        std::fs::read(&full.index_path)?,
+    );
+    let (data, frames) = (
+        std::fs::read(&receipt.data_path)?,
+        std::fs::read(&full.data_path)?,
+    );
+    for (row, (record, other)) in index
+        .as_chunks::<32>()
+        .0
+        .iter()
+        .zip(theirs.as_chunks::<32>().0)
+        .enumerate()
+    {
+        assert_eq!((&record[..16], &record[24..]), (&other[..16], &other[24..]));
+        let offset = u64::from_le_bytes(record[16..24].try_into()?);
+        if row == 1 {
+            assert_eq!(offset, pack::ABSENT);
+            continue;
+        }
+        let (at, from) = (
+            usize::try_from(offset)?,
+            usize::try_from(u64::from_le_bytes(other[16..24].try_into()?))?,
+        );
+        let length = u32::from_le_bytes(record[24..28].try_into()?) as usize;
+        assert_eq!(data[at..at + length], frames[from..from + length]);
+    }
+    // Everything small is in one archive, for stores that move many files slowly.
+    let mut names = Vec::new();
+    for entry in tar::Archive::new(File::open(out.join("small.tar"))?).entries()? {
+        names.push(entry?.path()?.to_string_lossy().into_owned());
+    }
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "cache/kept.json",
+            "pack.json",
+            "plan.json",
+            "sets/set/card_structure.json",
+            "sets/set/meta.json",
+            "sets/set/pack.json",
+            "sets/set/ready/game-000007.json"
+        ]
+    );
+    assert_eq!(pack::verify(&out, true)?["verified"][0]["kept"], 2);
+    let mut broken = data.clone();
+    broken[3] ^= 1;
+    std::fs::write(&receipt.data_path, broken)?;
+    assert!(pack::verify(&out, false).is_err());
+    std::fs::write(&receipt.data_path, &data[1..])?;
+    assert!(
+        cache::build(&packed, "train", &[]).is_err(),
+        "an unfinished copy does not open"
+    );
+    Ok(())
+}
 fn shard(payload: &[u8]) -> Result<Vec<u8>> {
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
     encoder.write_all(payload)?;
