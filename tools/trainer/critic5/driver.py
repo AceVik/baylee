@@ -550,6 +550,11 @@ def main(argv=None):
         mixture = Mixture(parts)
         resources.callback(mixture.close)
         mixture.threads, mixture.record = workers, args.collation_record
+        # Each set's long-menu rows are kept beside the "before" frames.
+        if args.before_cache:
+            mixture.long_cache = None if args.before_cache == 'off' else Path(args.before_cache).expanduser()
+        elif args.out:
+            mixture.long_cache = Path(args.out).expanduser().parent
         prefixes = mixture.prefixes()
         training = [history for number in range(len(parts)) for history in mixture.histories(number, TRAIN)]
         if not training:

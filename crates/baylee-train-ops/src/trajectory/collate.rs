@@ -24,7 +24,7 @@ use rustix::mm::{MapFlags, ProtFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     fs::{File, OpenOptions},
     io::{BufRead, Read, Write},
     os::unix::fs::FileExt,
@@ -1552,6 +1552,11 @@ pub fn serve(
     let collator = Collator::new(config, options.threads)?;
     let started = Instant::now();
     let mut totals = Totals::default();
+    // The batches a trainer that ended without reading them leaves behind.
+    let mut unread = Unread {
+        out,
+        paths: VecDeque::new(),
+    };
     loop {
         line.clear();
         if input.read_line(&mut line)? == 0 {
@@ -1575,6 +1580,7 @@ pub fn serve(
             totals.fill += descriptor["seconds"]["fill"].as_f64().unwrap_or(0.);
             totals.copy += descriptor["seconds"]["copy"].as_f64().unwrap_or(0.);
         } else {
+            unread.keep(path);
             serde_json::to_writer(&mut output, &descriptor)?;
             output.write_all(b"\n")?;
             output.flush()?;
@@ -1604,6 +1610,39 @@ pub fn serve(
         output.write_all(b"\n")?;
     }
     Ok(())
+}
+
+/// The newest batch files of a service. The trainer unlinks a batch as it
+/// maps it and removes the directory when it stops the service; one that was
+/// killed does neither, and its batches would stay in `/dev/shm` for good. So
+/// a service that ends (its input closed, or an error) removes those of its
+/// batches that still stand, and the directory if that empties it.
+struct Unread<'a> {
+    out: &'a Path,
+    paths: VecDeque<PathBuf>,
+}
+
+impl Unread<'_> {
+    /// More than a trainer asks for ahead of the batch it reads.
+    const KEPT: usize = 64;
+
+    fn keep(&mut self, path: PathBuf) {
+        if self.paths.len() == Self::KEPT {
+            self.paths.pop_front();
+        }
+        self.paths.push_back(path);
+    }
+}
+
+impl Drop for Unread<'_> {
+    fn drop(&mut self) {
+        for path in &self.paths {
+            let _ = std::fs::remove_file(path);
+        }
+        if !self.paths.is_empty() {
+            let _ = std::fs::remove_dir(self.out);
+        }
+    }
 }
 
 /// A frame file: a path, or an inherited descriptor as `/dev/fd/N`.

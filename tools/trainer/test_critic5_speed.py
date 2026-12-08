@@ -314,6 +314,42 @@ class Speed(unittest.TestCase):
             self.run_main('menus-none')
         self.assertTrue(seen and all(not those for _, those in seen))
 
+    def test_each_sets_long_menu_rows_are_scanned_once_and_kept_between_runs(self):
+        from critic5 import data as C
+        mixture, _ = self.dataset()
+        dataset = mixture.parts[0].dataset
+        histories = [list(history) for history in mixture.parts[0].histories]
+
+        def longest(history):
+            return max(dataset.store.read_header(int(row))[C.HEADER_CANDIDATES]
+                       for segment in history for row in dataset.segments[segment])
+
+        menus = [longest(history) for history in histories]
+        # The limit that parts the histories, where their longest menus differ.
+        limit = min(menus) if min(menus) < max(menus) else min(menus) - 1
+        expected = [history for history, menu in zip(histories, menus) if menu > limit]
+        self.assertTrue(expected)
+        cache = self.root / 'long-menus'
+        printed = io.StringIO()
+        with mock.patch.object(C, 'MENU_LIMIT', limit), mock.patch.object(C, 'MENU_SUSPECT_BYTES', 0), \
+                redirect_stdout(printed):
+            mixture.long_cache = cache
+            others, those = mixture.long_menus(histories)
+            self.assertEqual(those, expected)
+            self.assertEqual(others, [history for history in histories if history not in expected])
+            # Asked again, nothing is read; another run reads the kept rows, not the frames.
+            with mock.patch.object(type(dataset.store), 'read_header', side_effect=AssertionError('read again')):
+                self.assertEqual(mixture.long_menus(histories[:3])[1], [h for h in histories[:3] if h in expected])
+                again, _ = self.dataset()
+                again.long_cache = cache
+                self.assertEqual(again.long_menus(histories)[1], expected)
+            # Frames short on disk are never opened.
+            with mock.patch.object(C, 'MENU_SUSPECT_BYTES', 1 << 30):
+                self.assertEqual(self.dataset()[0].long_menus(histories)[1], [])
+        self.assertRegex(printed.getvalue(), r'long menus: \S+ frames=\d+ opened=\d+ rows=\d+ seconds=')
+        self.assertIn('read from', printed.getvalue())
+        self.assertIn('opened=0 rows=0', printed.getvalue())
+
     def test_a_steps_long_menu_histories_go_apart_in_few_lanes_and_train_the_same_up_to_rounding(self):
         from unittest import mock
         from critic5 import data as C
@@ -445,6 +481,8 @@ class RealData(unittest.TestCase):
             dataset = D.TrajectoryDataset4(Path(path), split='train', encoder_version=saved['encoder_version'],
                                            unroll_len=32, max_shards=0)
             self.addCleanup(dataset.store.close)
+            # Verified and mapped here, as a run has it before it scans the menus.
+            dataset.store.open_for_forked_workers()
             histories = [list(history) for history in dataset.trajectories]
             parts.append(Part(Spec(Path(path), seats='all'), dataset, histories, [], {}, 0))
             chosen.append([histories[number] for number in rng.choice(len(histories), min(count, len(histories)),
@@ -464,6 +502,16 @@ class RealData(unittest.TestCase):
         mixed = [history for part, histories in enumerate(chosen) for history in offset(part, histories)]
         mixed = [mixed[number] for number in rng.permutation(len(mixed))]
         named = [history for part, histories in enumerate(long) for history in offset(part, histories)]
+        # The one scan of each set parts the histories as their frames' headers do.
+        from critic5 import data as C
+        those = mixture.long_menus(mixed + named)[1]
+        self.assertEqual(those, [history for history in mixed + named if any(
+            parts[mixture.part_of(segment)].dataset.store.read_header(int(row))[C.HEADER_CANDIDATES] > C.MENU_LIMIT
+            for segment in history
+            for row in parts[mixture.part_of(segment)].dataset.segments[segment - mixture.offsets[mixture.part_of(segment)]])])
+        self.assertTrue(all(history in those for history in named))
+        if os.environ.get('CRITIC5_REAL_SCAN_ONLY'):
+            return
         cuda = torch.cuda.is_available()
         torch.use_deterministic_algorithms(True)
         self.addCleanup(torch.use_deterministic_algorithms, False)
