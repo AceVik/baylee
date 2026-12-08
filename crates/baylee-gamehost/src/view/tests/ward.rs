@@ -204,3 +204,80 @@ fn a_printed_ward_trigger_names_its_own_keyword_line() {
         );
     }
 }
+
+/// A granted trigger names its grantor only where the seat may know it.
+/// One granted by a card in a library (no seat is shown it) names no card
+/// at all, not even its holder's, so a client draws no sentence rather than
+/// the holder's own text; one granted by a permanent names that
+/// permanent's face, and no sentence where the face grants no ward.
+#[test]
+fn a_granted_trigger_names_its_grantor_only_where_the_seat_may_know_it() {
+    use baylee_engine::event::Cause;
+    use baylee_engine::object::{AbilityList, Rider};
+    use baylee_engine::zone::ZonePosition;
+    let mut state = GameState::from_preset(&mixed_print_preset(), &Registry).unwrap();
+    let me = PlayerId::new(0);
+    let library = state.zones.list(ZoneLocation::Library(me)).to_vec();
+    let hidden = state.source_identity(library[0]).expect("a library card");
+    let mut granted = stacked(
+        &mut state,
+        island(),
+        baylee_core::ids::AbilityRef::SYNTHETIC,
+        AbilityList::NONE,
+    );
+    granted.riders.push(Rider::GrantedSource(hidden));
+    for seat in [me, PlayerId::new(1)] {
+        let Some(baylee_view::StackItem::Ability {
+            ability,
+            rules,
+            text,
+            ..
+        }) = super::super::stack::stack_item_with_grants(&state, &granted, seat)
+        else {
+            panic!("a stack ability");
+        };
+        assert_eq!(
+            (ability, rules, text),
+            (None, None, None),
+            "seat {seat:?}: a grantor in a library is named by nothing"
+        );
+    }
+
+    let shown = state
+        .move_object(
+            library[1],
+            ZoneLocation::Battlefield,
+            ZonePosition::Top,
+            Cause::Effect,
+        )
+        .expect("onto the battlefield");
+    granted.riders = vec![Rider::GrantedSource(
+        state.source_identity(shown).expect("a permanent"),
+    )];
+    let Some(baylee_view::StackItem::Ability {
+        ability,
+        rules,
+        text,
+        ..
+    }) = super::super::stack::stack_item_with_grants(&state, &granted, PlayerId::new(1))
+    else {
+        panic!("a stack ability");
+    };
+    assert_eq!(
+        ability,
+        Some(baylee_core::ids::AbilityRef::new(
+            island(),
+            baylee_core::ids::AbilityRef::SYNTHETIC
+        )),
+        "the holder's handle"
+    );
+    assert_eq!(
+        rules,
+        Some(RulesFace {
+            card: island(),
+            face: 0
+        }),
+        "the grantor's face"
+    );
+    assert_eq!(text, None, "an Island grants no ward: no sentence");
+}
