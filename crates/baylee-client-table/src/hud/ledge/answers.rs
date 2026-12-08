@@ -396,6 +396,16 @@ pub(super) fn confirmation_row(duel: &Duel, lang: Lang) -> Vec<(Says, String)> {
             Phrase::KeepRemainingTargets.fill(lang, &[&left.to_string()]),
         ));
     }
+    // Keep this copy's targets and every later copy's of the same batch
+    // (#25): a storm's copies ask one at a time, each about its own targets.
+    if duel.view.as_ref().is_some_and(|v| {
+        baylee_client_core::keep_targets::KeepTargets::offered_for_copies(v, interaction.pending())
+    }) {
+        answers.push(say(
+            PromptAction::KeepCopies,
+            Phrase::KeepTargetsForAllCopies,
+        ));
+    }
     if matches!(
         interaction.pending(),
         Pending::ChooseNumber {

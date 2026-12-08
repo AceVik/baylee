@@ -1476,7 +1476,13 @@ fn requested_batch_answer(duel: &mut Duel) -> Option<PlayerAction> {
         }
     }
     if let Some(keep) = duel.keep_targets.as_mut() {
-        if !keep.accepts(view, interaction.pending()) {
+        // A whole batch of copies is the player's again the moment they
+        // choose a target themselves (#25): a copy's question that must
+        // change waits for them, and what they choose there is theirs.
+        let choosing = keep.is_batch()
+            && (interaction.selected().next().is_some()
+                || interaction.selected_players().next().is_some());
+        if choosing || !keep.accepts(view, interaction.pending()) {
             duel.keep_targets = None;
         } else if let Some(answer) = keep.answer(view, interaction.pending()) {
             return Some(answer);

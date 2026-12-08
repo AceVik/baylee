@@ -1409,6 +1409,7 @@ ChangeTarget = Ziel ändern
 RetargetKeepOrChange = Ziel { $position } von { $total }: behalten oder ein neues wählen
 RetargetMustChange = Ziel { $position } von { $total }: wähle ein neues
 KeepRemainingTargets = Alle übrigen behalten ({ $count })
+KeepTargetsForAllCopies = Für alle Kopien behalten
 ChooseExactlyOrNoTaps =
     { $count ->
         [one] Wähle genau { $count } Permanent zum Tappen oder keines

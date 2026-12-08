@@ -8242,6 +8242,33 @@ every later one of the run with the empty answer, and a question that must
 change waits for the player and does not end the run. A different question,
 a new turn or a run of another size ends it.
 
+**Every copy of a batch at once** (owner's QA 06.12.2026, #25). A storm
+trigger makes its copies one at a time, and each asks about its own targets:
+Brain Freeze after seven spells asked "Keep current target" seven times, one
+target each, so no copy's run was longer than one and "Keep all remaining"
+never stood. Beside it now stands "Keep for all copies"
+(`Phrase::KeepTargetsForAllCopies`, `PromptAction::KeepCopies`) wherever the
+question may be kept and is about a copy a trigger of the copied spell is
+making (`KeepTargets::offered_for_copies`): the top of the stack a spell with
+the rules of the question's source (`PlayerView::targeting`), over only more
+of them, over an ability of that source (storm, replicate, casualty). That is
+not a spell changing another's targets as it resolves, nor a single copy
+another spell makes (Twincast lies under its copy). The view does not say how
+many copies are still to come, so the button names no number. A press is a
+standing instruction for that batch alone (`KeepTargets::begin_copies`): it
+keeps this question and every later one whose source is the same and whose
+stack is the stack the batch began over with copies added on top
+(`Batch::place`), every target of every copy, once per question. Whatever is
+not that ends it: the priority round after the last copy, a copy that
+resolved, another trigger's batch over a stack that has moved, a new turn.
+A copy's target that must change is left to the player, and the batch ends
+once they have answered it; picking a target anywhere undoes it at once
+(`requested_batch_answer`, `KeepTargets::is_batch`). The engine still asks
+copy by copy, so a record and its replay hold the same answers the player
+would have given (`a_storm_asks_once_per_copy_from_one_source_with_each_copy_on_the_last`
+holds the view's half on a real storm). A language-model seat answers each
+copy's question as its own, as before.
+
 ### The creature type (08.10.2026)
 
 The owner's item 8. The type chooser in the sheet is three things over the

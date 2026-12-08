@@ -203,6 +203,9 @@ pub enum PromptAction {
     /// Keep this target of a copy and every later one that may be kept
     /// (report 10, `keep_targets`).
     KeepTargets,
+    /// Keep this copy's targets and those of every later copy of the same
+    /// batch (#25, `keep_targets::KeepTargets::begin_copies`).
+    KeepCopies,
     /// Declare no attackers, or no blockers.
     DeclareNothing,
     /// Aim the next declaration at the next defender (or attacker).
@@ -234,7 +237,7 @@ impl PromptAction {
     /// any of the quick values on the damage sheet.
     /// Listing them is what lets [`shortcut_for`] be tested over the whole
     /// enum rather than over the variants somebody remembered.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Yes,
         Self::YesBatch,
         Self::No,
@@ -244,6 +247,7 @@ impl PromptAction {
         Self::TargetBatch,
         Self::AutoDamage,
         Self::KeepTargets,
+        Self::KeepCopies,
         Self::DeclareNothing,
         Self::AimNext,
         Self::SkipTurn,
@@ -283,6 +287,7 @@ pub const fn shortcut_for(action: PromptAction) -> Option<Action> {
         | PromptAction::AutoDamage
         | PromptAction::DamageAmount(_)
         | PromptAction::KeepTargets
+        | PromptAction::KeepCopies
         | PromptAction::Step(_) => return None,
     })
 }
@@ -619,6 +624,7 @@ mod tests {
                     | PromptAction::AutoDamage
                     | PromptAction::DamageAmount(_)
                     | PromptAction::KeepTargets
+                    | PromptAction::KeepCopies
             ) {
                 continue;
             }

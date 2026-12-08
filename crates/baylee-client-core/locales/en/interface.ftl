@@ -3965,6 +3965,10 @@ RetargetMustChange = Target { $position } of { $total }: choose a new one
 # Arguments: count
 KeepRemainingTargets = Keep all remaining ({ $count })
 
+# Keep the current targets of this copy and of every later copy the same
+# trigger makes (storm, replicate): one press for the whole batch of copies.
+KeepTargetsForAllCopies = Keep for all copies
+
 # Optional payment permits only zero or the entire tap group.
 # Arguments: count
 ChooseExactlyOrNoTaps =
