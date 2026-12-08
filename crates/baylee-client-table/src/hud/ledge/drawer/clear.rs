@@ -46,8 +46,7 @@ type Panels<'w, 's> = Query<
 pub fn keep_the_asked_clear(
     duel: Res<Duel>,
     shown: Res<crate::table::ShownRig>,
-    windows: Query<&Window>,
-    ui: Option<Res<UiScale>>,
+    (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
     cards: Query<(&crate::table::CardVisual, &crate::table::CardRest)>,
     panels: Panels,
     pills: Query<(), With<SheetPill>>,
