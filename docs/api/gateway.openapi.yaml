@@ -8883,7 +8883,9 @@ components:
           description: The profile's id, which an order names.
         kind:
           type: string
-          description: How its seat agent runs it (`api`, or a CLI).
+          description: >-
+            How its seat agent runs it (`api`; a seat agent from before 08.12.2026 may
+            still say `cli`).
         label:
           type: string
           description: What players see it called.

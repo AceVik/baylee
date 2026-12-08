@@ -2,6 +2,7 @@
 //! gateway, what it refuses, and where a key goes.
 
 use super::*;
+use baylee_client_core::llmseat::CLI_REFUSED;
 use baylee_client_core::llmseat::keys::{KeyEntry, MemoryKeys};
 use launch::Running;
 use serde_json::json;
@@ -298,7 +299,7 @@ async fn checks_and_switches_show_in_the_state() {
     let (host, fake, _) = host("checks", 1);
     let _rx = host.attach();
     host.write("sonnet", sonnet(None, None)).unwrap();
-    *fake.probe.lock().unwrap() = Some(Probe::SignedOut("claude is not signed in".into()));
+    *fake.probe.lock().unwrap() = Some(Probe::SignedOut("the key is refused".into()));
     host.tick();
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert_eq!(reported(&host, "sonnet").state, State::NeedsLogin);
@@ -371,7 +372,8 @@ fn example(label: &str, model: &str, max_games: Option<u32>, fallback: Option<&s
     }
 }
 
-/// A profile that plays an agent CLI, which takes no fallback and is none.
+/// A profile that plays an agent CLI, as old files and consoles wrote one:
+/// refused since 08.12.2026.
 fn cli_definition() -> Definition {
     Definition {
         label: "Agent CLI".into(),
@@ -510,8 +512,7 @@ fn seconds_after(why: &str, lead: &str) -> i64 {
 /// A definition naming itself as its fallback, a fallback that is no
 /// profile's id, one named twice, and fallbacks written into the profile's
 /// own settings are each refused, with the sentence that says which; a valid
-/// pair, a chain, and a CLI with or without fallbacks are kept. (Before,
-/// a CLI took no fallback.)
+/// pair and a chain are kept.
 #[test]
 fn a_definition_whose_fallback_is_itself_malformed_or_named_twice_is_refused() {
     let own = definition_fault(PRIMARY, &example("Model A", "model-a", None, Some(PRIMARY)));
@@ -521,15 +522,6 @@ fn a_definition_whose_fallback_is_itself_malformed_or_named_twice_is_refused() {
             .unwrap_or_else(|| panic!("«{bad}» is no fallback"));
         assert!(fault.contains("a fallback is a profile's id"), "{fault}");
     }
-    let mut cli = cli_definition();
-    cli.fallback = Some(BACKUP.into());
-    assert_eq!(
-        definition_fault("agent-cli", &cli),
-        None,
-        "a subscription that runs out hands over too"
-    );
-    cli.fallback = None;
-    assert_eq!(definition_fault("agent-cli", &cli), None);
     let pair = example("Model A", "model-a", Some(2), Some(BACKUP));
     assert_eq!(definition_fault(PRIMARY, &pair), None);
     let mut chain = pair.clone();
@@ -544,20 +536,16 @@ fn a_definition_whose_fallback_is_itself_malformed_or_named_twice_is_refused() {
     assert!(inside.contains("in the definition's fallback"), "{inside}");
 }
 
-/// A set of definitions in which a profile's fallback plays an agent CLI, or
-/// names another vendor, is refused as a set; a fallback no definition has
+/// A set of definitions in which a profile's fallback names another vendor
+/// is refused as a set; a fallback no definition has
 /// yet, a fallback of the same vendor in other letters and blanks, and a pair
 /// that name each other are not faults.
 #[test]
-fn a_set_of_definitions_is_refused_when_a_fallback_plays_a_cli_or_names_another_vendor() {
+fn a_set_of_definitions_is_refused_when_a_fallback_names_another_vendor() {
     let primary = example("Model A", "model-a", None, Some(BACKUP));
     let set = |theirs: Definition| {
         BTreeMap::from([(PRIMARY.into(), primary.clone()), (BACKUP.into(), theirs)])
     };
-
-    let fault = definitions_fault(&set(cli_definition())).expect("a CLI is no fallback");
-    assert!(fault.contains("plays an agent CLI"), "{fault}");
-    assert!(fault.contains(PRIMARY) && fault.contains(BACKUP), "{fault}");
 
     let mut other = example("Model B", "model-b", None, None);
     other.vendor = "Other".into();
@@ -591,7 +579,7 @@ fn a_set_of_definitions_is_refused_when_a_fallback_plays_a_cli_or_names_another_
 /// Through the console's `ProfileWrite`: a profile may name a fallback that is
 /// not there yet, and the fallback written afterwards is refused when it
 /// plays a CLI or names another vendor, with nothing written and the profile
-/// not reported; written as an API of the same vendor it is kept.
+/// not reported (a CLI is refused for what it is); written as an API of the same vendor it is kept.
 #[tokio::test]
 async fn a_fallback_written_after_its_profile_is_refused_when_it_is_a_cli_or_another_vendor() {
     let (host, _fake, _) = host("late-fallback", 0);
@@ -622,7 +610,7 @@ async fn a_fallback_written_after_its_profile_is_refused_when_it_is_a_cli_or_ano
     };
     assert_eq!((request.as_str(), ok), ("r2", false));
     let error = error.expect("a sentence");
-    assert!(error.contains("plays an agent CLI"), "{error}");
+    assert!(error.contains(CLI_REFUSED), "{error}");
 
     let mut other = example("Model B", "model-b", None, None);
     other.vendor = "Other".into();
@@ -649,11 +637,12 @@ async fn a_fallback_written_after_its_profile_is_refused_when_it_is_a_cli_or_ano
     assert_eq!(reported(&host, BACKUP).kind, "api");
 }
 
-/// A profiles file that holds a profile whose fallback plays a CLI (written
-/// by hand) is not read, by `read_profiles` and so not by `Host::new`: the
-/// seat agent does not start on a pairing it would refuse to be told.
+/// A profiles file that holds a profile playing an agent CLI (written by
+/// hand, or by a release before 08.12.2026) is not read, by `read_profiles`
+/// and so not by `Host::new`: the seat agent does not start on a profile it
+/// would refuse to be told, and says why.
 #[test]
-fn a_profiles_file_whose_fallback_plays_a_cli_is_not_read() {
+fn a_profiles_file_that_holds_a_cli_is_not_read() {
     let dir = scratch("bad-file");
     let file = dir.join(PROFILES_FILE);
     let defs = BTreeMap::from([
@@ -664,8 +653,8 @@ fn a_profiles_file_whose_fallback_plays_a_cli_is_not_read() {
         ("agent-cli".to_string(), cli_definition()),
     ]);
     write_profiles(&file, &defs).unwrap();
-    let why = read_profiles(&file).expect_err("a CLI is no fallback");
-    assert!(why.contains("plays an agent CLI"), "{why}");
+    let why = read_profiles(&file).expect_err("a CLI is no profile");
+    assert!(why.contains(CLI_REFUSED), "{why}");
 
     let (fake, keys) = (Arc::new(Fake::default()), Arc::new(MemoryKeys::default()));
     let started = Host::new(Config {
@@ -691,7 +680,7 @@ fn a_profiles_file_whose_fallback_plays_a_cli_is_not_read() {
 }
 
 /// Why a fallback cannot be taken along, one reason each: no profile of that
-/// name here, itself, an agent CLI, another vendor, switched off; and the
+/// name here, itself, another vendor, switched off; and the
 /// profile that can be taken along is named.
 #[test]
 fn a_fallback_is_taken_along_only_when_it_is_a_usable_profile_of_the_seat_agent() {
@@ -717,10 +706,6 @@ fn a_fallback_is_taken_along_only_when_it_is_a_usable_profile_of_the_seat_agent(
 
     assert_eq!(with(Some(backup())), Some(Ok(BACKUP.to_string())));
     assert_eq!(with(None), Some(Err("it is not on this seat agent")));
-    assert_eq!(
-        with(Some(cli_definition())),
-        Some(Err("a fallback is a model behind an API"))
-    );
     let mut other = backup();
     other.vendor = "Other".into();
     assert_eq!(with(Some(other)), Some(Err("its vendor is another")));
@@ -1091,7 +1076,7 @@ async fn a_failing_profile_hands_new_games_to_its_fallback() {
     diverted_for(&host, &fake, &mut rx, "o1", "primary failing: no key").await;
 }
 
-/// A profile whose CLI-style check says it is signed out hands its new
+/// A profile whose check says it is signed out or its key refused hands its new
 /// games to its fallback. Before, the order was refused as `busy: the
 /// profile is needs_login`.
 #[tokio::test]
@@ -1428,22 +1413,14 @@ async fn a_limit_heard_of_a_fallback_holds_that_fallback_back() {
     );
 }
 
-/// A chain may stand behind an agent CLI: a subscription that runs out
-/// mid-game hands over as an API's quota does.
+/// A profile that plays an agent CLI is refused when it is written, with
+/// the sentence that says why, and nothing of it is kept.
 #[tokio::test]
-async fn an_agent_cli_takes_its_chain_along() {
-    let (host, fake, mut rx) = bare("cli-chain");
-    host.write(BACKUP, example("Model B", "model-b", None, None))
-        .unwrap();
-    let mut cli = cli_definition();
-    cli.fallback = Some(BACKUP.into());
-    host.write("agent-cli", cli).unwrap();
-    seat(&host, &mut rx, "o1", "agent-cli").await;
-    job(&fake, "o1", |j| {
-        assert_eq!(j.plays, "agent-cli");
-        assert_eq!(
-            j.fallbacks.first().map(|f| f.profile.as_str()),
-            Some(BACKUP)
-        );
-    });
+async fn an_agent_cli_profile_is_refused_when_written() {
+    let (host, _fake, _rx) = bare("cli-refused");
+    let why = host
+        .write("agent-cli", cli_definition())
+        .expect_err("an agent CLI is no profile");
+    assert!(why.contains(CLI_REFUSED), "{why}");
+    assert!(host.report().is_empty(), "nothing of it was kept");
 }

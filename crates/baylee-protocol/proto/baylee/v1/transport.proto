@@ -804,17 +804,18 @@ message SeatMind {
     KIND_SCRIPTED = 3;
     // A language model behind an API.
     KIND_LLM_API = 4;
-    // A language model behind an agent CLI.
+    // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+    // it stays so old records and replays still read.
     KIND_LLM_CLI = 5;
     // A seat managed through a paired MCP companion. No model or credential is declared.
     KIND_MCP = 6;
   }
   Kind kind = 1;
-  // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-  // `codex`, …). Empty for the other kinds.
+  // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+  // (`claude`, `codex`, …). Empty for the other kinds.
   string provider = 2;
-  // The exact model id asked for; empty for a CLI's own default and for the
-  // other kinds.
+  // The exact model id asked for; empty for an old CLI's own default and for
+  // the other kinds.
   string model = 3;
   // The effort or thinking level asked for, as the provider spells it;
   // empty when none was set.

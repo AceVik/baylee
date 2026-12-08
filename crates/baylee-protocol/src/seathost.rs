@@ -388,7 +388,7 @@ pub struct Definition {
     /// when the model playing is rate limited or fails, and the first
     /// available of which a new game starts on while this one is not
     /// available (at `max_games`, limited, failing, …): each a model behind
-    /// an API, this one behind an API or an agent CLI. `None` = none. A
+    /// an API, as this one is. `None` = none. A
     /// fallback's own fallbacks are not followed (`docs/protocol.md` §"A
     /// fallback profile").
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -467,7 +467,7 @@ const fn yes() -> bool {
 /// @description A profile's state: `available`, `busy` (at its games'
 /// bound, or its seat agent at capacity), `probing` (its check is running),
 /// `exhausted` (a spend cap is reached or the provider said it is limited),
-/// `needs_login` (a CLI's login check says signed out), `failing` (its
+/// `needs_login` (its check says signed out or the key refused), `failing` (its
 /// check failed) or `disabled` (switched off).
 /// @openapi
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -481,7 +481,7 @@ pub enum State {
     Probing,
     /// A cap reached or the provider limited.
     Exhausted,
-    /// A CLI signed out.
+    /// Signed out or the key refused.
     NeedsLogin,
     /// Its check failed.
     Failing,
@@ -508,7 +508,7 @@ impl State {
 /// Whether a key is kept for a profile; never the key.
 ///
 /// @description Whether a key is kept for a profile, never the key:
-/// `kept`, `absent`, `none_needed` (a CLI, or an endpoint that takes none)
+/// `kept`, `absent`, `none_needed` (an endpoint that takes no key)
 /// or `unavailable` (the seat agent has no key store).
 /// @openapi
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -563,11 +563,12 @@ pub struct Reported {
     pub label: String,
     /// @description Who the game data goes to.
     pub vendor: String,
-    /// @description `api` (a model behind an HTTP API and a key) or `cli`
-    /// (an agent CLI signed in on the seat agent's machine).
+    /// @description `api` (a model behind an HTTP API and a key). A seat
+    /// agent before 08.12.2026 also reported `cli` (an agent CLI signed in on
+    /// its machine); none does now.
     /// @openapi enum: [api, cli]
     /// @internal
-    /// `api` or `cli`.
+    /// `api`; `cli` only from an old seat agent.
     pub kind: String,
     /// @description The model, as the profile names it.
     pub model: String,

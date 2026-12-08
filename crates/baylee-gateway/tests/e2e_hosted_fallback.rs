@@ -16,6 +16,7 @@
 
 use crate::common;
 
+use baylee_client_core::llmseat::CLI_REFUSED;
 use baylee_client_core::llmseat::keys::MemoryKeys;
 use baylee_protocol::seathost::Definition;
 use baylee_seat::deck::Deck;
@@ -91,6 +92,7 @@ fn definition(label: &str, vendor: &str, max_games: u32, fallback: Option<&str>)
     }
 }
 
+/// A profile that plays an agent CLI, as old consoles wrote one.
 fn cli_definition() -> Definition {
     Definition {
         label: "Agent CLI".into(),
@@ -264,12 +266,10 @@ fn seat_of(port: u16, viewer: &str, game: &str) -> Value {
 }
 
 /// The console refuses a fallback that cannot stand by (the profile itself, a
-/// name that is no profile's, an agent CLI as the fallback, a vendor other
-/// than the profile's), each with the seat agent's own sentence as the body
-/// of a `400` and nothing kept; and a valid pair is written and shown with
-/// its fallback, as is an agent CLI that names one. (Before, the body was
-/// `unknown field fallback`, whatever it said, and a valid pair was refused
-/// too.)
+/// name that is no profile's, a vendor other than the profile's), each with
+/// the seat agent's own sentence as the body of a `400` and nothing kept;
+/// and a valid pair is written and shown with its fallback. A profile that
+/// plays an agent CLI is refused whatever it names, since 08.12.2026.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_console_refuses_a_fallback_that_cannot_stand_by_and_shows_one_that_can() {
     let (gw, admin_port) = spawn("fallbackconsole");
@@ -307,22 +307,11 @@ async fn the_console_refuses_a_fallback_that_cannot_stand_by_and_shows_one_that_
         error_of(&body).contains("a fallback is a profile's id"),
         "{body}"
     );
-    // A CLI that names a fallback is kept: a subscription that runs out
-    // hands over as an API's quota does.
-    let mut cli = cli_definition();
-    cli.fallback = Some("backup".into());
-    let (status, body) = put(admin_port, "agent-cli", &cli);
-    assert_eq!(status, 200, "{body}");
-    // A fallback that is a CLI the seat agent holds.
+    // A profile that plays an agent CLI is refused, with the sentence that
+    // says why, and nothing of it is kept.
     let (status, body) = put(admin_port, "agent-cli", &cli_definition());
-    assert_eq!(status, 200, "{body}");
-    let (status, body) = put(
-        admin_port,
-        "primary",
-        &definition("Model A", "Example", 1, Some("agent-cli")),
-    );
     assert_eq!(status, 400, "{body}");
-    assert!(error_of(&body).contains("plays an agent CLI"), "{body}");
+    assert!(error_of(&body).contains(CLI_REFUSED), "{body}");
     // A fallback of another vendor.
     let (status, body) = put(
         admin_port,
@@ -342,16 +331,20 @@ async fn the_console_refuses_a_fallback_that_cannot_stand_by_and_shows_one_that_
     let (status, body) = put(
         admin_port,
         "late-primary",
-        &definition("Model D", "Example", 1, Some("late-cli")),
+        &definition("Model D", "Example", 1, Some("late-other")),
     );
     assert_eq!(status, 200, "{body}");
-    let (status, body) = put(admin_port, "late-cli", &cli_definition());
+    let (status, body) = put(
+        admin_port,
+        "late-other",
+        &definition("Model E", "Other", 1, None),
+    );
     assert_eq!(status, 400, "{body}");
-    assert!(error_of(&body).contains("plays an agent CLI"), "{body}");
+    assert!(error_of(&body).contains("their vendors differ"), "{body}");
 
     // None of the refused writes was kept.
     assert_eq!(console_row(admin_port, "primary"), Value::Null);
-    assert_eq!(console_row(admin_port, "late-cli"), Value::Null);
+    assert_eq!(console_row(admin_port, "late-other"), Value::Null);
 
     // A valid pair: the fallback first, then the profile that names it.
     let (status, body) = put(

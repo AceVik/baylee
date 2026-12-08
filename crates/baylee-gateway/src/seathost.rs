@@ -150,7 +150,7 @@ pub(crate) struct HostedProfile {
     games: u32,
     /// @description The profile's id, which an order names.
     id: String,
-    /// @description How its seat agent runs it (`api`, or a CLI).
+    /// @description How its seat agent runs it (`api`; a seat agent from before 08.12.2026 may still say `cli`).
     kind: String,
     /// @description What players see it called.
     label: String,

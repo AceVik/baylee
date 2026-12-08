@@ -39,7 +39,7 @@ pub mod state;
 
 use baylee_client_core::llmseat::keys::{self, KeyState, KeyStore};
 use baylee_client_core::llmseat::ledger::{Book, Moment};
-use baylee_client_core::llmseat::{Caps, Profile, Provider, SeatSettings};
+use baylee_client_core::llmseat::{Caps, Profile, SeatSettings};
 use baylee_protocol::seathost::{
     ControlAction, Definition, Frame, KeyKept, Reported, SeatStatusKind, Spent, State, valid_label,
     valid_name,
@@ -196,16 +196,9 @@ pub fn definition_fault(id: &str, def: &Definition) -> Option<String> {
     None
 }
 
-/// Whether `def` plays an agent CLI.
-fn plays_cli(def: &Definition) -> bool {
-    serde_json::from_value::<Profile>(def.profile.clone())
-        .is_ok_and(|p| p.provider == Provider::Cli)
-}
-
 /// Why a set of definitions cannot be kept together, or `None`: a fallback
-/// that names a profile playing an agent CLI, or one of another vendor. A
-/// fallback no definition has is no fault (it may be written next); it is
-/// no fallback until it is.
+/// that names a profile of another vendor. A fallback no definition has is
+/// no fault (it may be written next); it is no fallback until it is.
 ///
 /// The vendor is what the room shows on the chair as where the game data
 /// goes, before anyone says ready; a fallback plays on in that chair, so it
@@ -215,12 +208,6 @@ pub fn definitions_fault(defs: &BTreeMap<String, Definition>) -> Option<String> 
     defs.iter().find_map(|(id, def)| {
         def.fallbacks().iter().find_map(|fallback| {
             let theirs = defs.get(fallback)?;
-            if plays_cli(theirs) {
-                return Some(format!(
-                    "profile «{id}» names «{fallback}» as its fallback, and «{fallback}» plays \
-                     an agent CLI: a fallback is a model behind an API"
-                ));
-            }
             (!same_vendor(def, theirs)).then(|| {
                 format!(
                     "profile «{id}» names «{fallback}» as its fallback, and their vendors differ \
@@ -241,8 +228,7 @@ fn same_vendor(a: &Definition, b: &Definition) -> bool {
 
 /// The fallbacks `id`'s definition names, in order, each `Ok` where a game
 /// may take it along (a profile of this seat agent, not `id` itself,
-/// behind an API, of the same vendor, switched on), else `Err` with why
-/// not. Their own fallbacks are never followed.
+/// of the same vendor, switched on), else `Err` with why not. Their own fallbacks are never followed.
 fn fallbacks_of<'a>(
     defs: &'a BTreeMap<String, Definition>,
     id: &str,
@@ -256,7 +242,6 @@ fn fallbacks_of<'a>(
             let usable = match defs.get(fallback) {
                 None => Err("it is not on this seat agent"),
                 Some(_) if fallback == id => Err("it is the profile itself"),
-                Some(theirs) if plays_cli(theirs) => Err("a fallback is a model behind an API"),
                 Some(theirs) if !same_vendor(def, theirs) => Err("its vendor is another"),
                 Some(theirs) if !theirs.enabled => Err("it is switched off"),
                 Some(_) => Ok(()),
@@ -535,10 +520,7 @@ impl Host {
                     id: id.clone(),
                     label: def.label.clone(),
                     vendor: def.vendor.clone(),
-                    kind: match profile.as_ref().map(|p| p.provider) {
-                        Some(Provider::Cli) => "cli".into(),
-                        _ => "api".into(),
-                    },
+                    kind: "api".into(),
                     model: profile.as_ref().map_or_default(|p| p.model.clone()),
                     state,
                     until_unix: until,

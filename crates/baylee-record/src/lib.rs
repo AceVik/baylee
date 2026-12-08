@@ -65,7 +65,8 @@ pub enum MindKind {
     Scripted,
     /// A language model behind an API.
     LlmApi,
-    /// A language model behind an agent CLI.
+    /// A language model behind an agent CLI. No seat declares it since
+    /// 08.12.2026; it stays so old records still read.
     LlmCli,
     /// A new socket answered the seat without saying what it is, after an
     /// earlier one had: what was declared before no longer holds.
@@ -81,7 +82,7 @@ pub enum MindKind {
 pub struct Mind {
     /// The kind.
     pub kind: MindKind,
-    /// An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`).
+    /// An API's protocol (`anthropic`, `openai`); an old record's CLI tool (`claude`).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub provider: String,
     /// The exact model id asked for; empty for a CLI's own default.

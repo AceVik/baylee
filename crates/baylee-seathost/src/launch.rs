@@ -214,9 +214,8 @@ pub struct ProcessLauncher {
     pub bridge: PathBuf,
     /// Where each run's settings file and deck are written (`0700`).
     pub work: PathBuf,
-    /// What of the seat agent's environment a bridge is given: its home
-    /// (a CLI's sign-in lives there), `PATH`, the key store's switch, the
-    /// locale and the log filter. Nothing else, and never a key.
+    /// What of the seat agent's environment a bridge is given: its home,
+    /// `PATH`, the key store's switch, the locale and the log filter. Nothing else, and never a key.
     pub env: Vec<(String, String)>,
 }
 
@@ -231,9 +230,6 @@ pub const PASSED_ON: &[&str] = &[
     "TZ",
     "RUST_LOG",
     "BAYLEE_KEY_STORE",
-    "CLAUDE_CONFIG_DIR",
-    "CODEX_HOME",
-    "JUNIE_HOME",
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",
     "XDG_STATE_HOME",
@@ -606,8 +602,8 @@ mod tests {
     fn a_checks_line_is_read_and_a_key_in_it_blanked() {
         assert_eq!(read_check("hello\n{\"ok\":true}\n"), Probe::Ok);
         assert_eq!(
-            read_check(r#"{"ok":false,"cause":"signed_out","error":"claude is not signed in"}"#),
-            Probe::SignedOut("claude is not signed in".into())
+            read_check(r#"{"ok":false,"cause":"signed_out","error":"the key is refused"}"#),
+            Probe::SignedOut("the key is refused".into())
         );
         let Probe::Failing(why) = read_check(
             r#"{"ok":false,"error":"refused key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123"}"#,

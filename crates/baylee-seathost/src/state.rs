@@ -11,7 +11,7 @@ use baylee_protocol::seathost::State;
 /// holds. A game that ends well starts it over.
 pub const BACKOFF_MINS: [i64; 5] = [5, 10, 20, 40, 60];
 
-/// How often a profile that failed its check, or whose CLI is signed out,
+/// How often a profile that failed its check, or whose key is refused,
 /// is checked again.
 pub const RECHECK_SECS: i64 = 3600;
 
@@ -20,7 +20,8 @@ pub const RECHECK_SECS: i64 = 3600;
 pub enum Probe {
     /// It can play.
     Ok,
-    /// A CLI is signed out: only its operator can fix that.
+    /// The key is refused or the account signed out: only its operator can
+    /// fix that.
     SignedOut(String),
     /// The provider says it is limited, for `lifts_secs` when it said.
     Limited {
@@ -44,7 +45,7 @@ pub struct Runtime {
     pub limited_until: Option<i64>,
     /// The next backoff step.
     pub backoff_step: usize,
-    /// A CLI signed out.
+    /// Signed out or the key refused.
     pub needs_login: bool,
     /// Its check failed, and why.
     pub failing: Option<String>,

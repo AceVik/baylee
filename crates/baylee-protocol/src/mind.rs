@@ -22,7 +22,8 @@ pub const MODEL_MAX: usize = 100;
 /// Why `mind` is not a declaration the record takes, or `None`.
 ///
 /// The kind must be said; a provider and a model belong to a language
-/// model (an API's model is required, a CLI may play its own default), a
+/// model (an API's model is required; a CLI's kind is only read from old
+/// declarations), a
 /// level to the house, and a person or a script carries none of them. Each
 /// field is at most [`WORD_MAX`] characters ([`MODEL_MAX`] for the model) of
 /// letters, digits and `-_.:/@`, holds no `://` and nothing
@@ -96,7 +97,7 @@ pub fn fault(mind: &SeatMind) -> Option<&'static str> {
 ///
 /// The one definition: the settings file and panel refuse by it
 /// (`baylee_client_core::llmseat` re-exports it), the seat bridge refuses
-/// to start a CLI whose environment holds such a value, and the engine
+/// to start on a value of this shape, and the engine
 /// refuses a declared mind that carries one ([`fault`]).
 #[must_use]
 pub fn shaped_like_a_key(text: &str) -> bool {

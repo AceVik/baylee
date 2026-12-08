@@ -841,17 +841,18 @@ channels:
                 KIND_SCRIPTED = 3;
                 // A language model behind an API.
                 KIND_LLM_API = 4;
-                // A language model behind an agent CLI.
+                // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+                // it stays so old records and replays still read.
                 KIND_LLM_CLI = 5;
                 // A seat managed through a paired MCP companion. No model or credential is declared.
                 KIND_MCP = 6;
               }
               Kind kind = 1;
-              // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-              // `codex`, …). Empty for the other kinds.
+              // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+              // (`claude`, `codex`, …). Empty for the other kinds.
               string provider = 2;
-              // The exact model id asked for; empty for a CLI's own default and for the
-              // other kinds.
+              // The exact model id asked for; empty for an old CLI's own default and for
+              // the other kinds.
               string model = 3;
               // The effort or thinking level asked for, as the provider spells it;
               // empty when none was set.
@@ -1722,17 +1723,18 @@ channels:
                 KIND_SCRIPTED = 3;
                 // A language model behind an API.
                 KIND_LLM_API = 4;
-                // A language model behind an agent CLI.
+                // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+                // it stays so old records and replays still read.
                 KIND_LLM_CLI = 5;
                 // A seat managed through a paired MCP companion. No model or credential is declared.
                 KIND_MCP = 6;
               }
               Kind kind = 1;
-              // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-              // `codex`, …). Empty for the other kinds.
+              // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+              // (`claude`, `codex`, …). Empty for the other kinds.
               string provider = 2;
-              // The exact model id asked for; empty for a CLI's own default and for the
-              // other kinds.
+              // The exact model id asked for; empty for an old CLI's own default and for
+              // the other kinds.
               string model = 3;
               // The effort or thinking level asked for, as the provider spells it;
               // empty when none was set.
@@ -2612,17 +2614,18 @@ channels:
                 KIND_SCRIPTED = 3;
                 // A language model behind an API.
                 KIND_LLM_API = 4;
-                // A language model behind an agent CLI.
+                // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+                // it stays so old records and replays still read.
                 KIND_LLM_CLI = 5;
                 // A seat managed through a paired MCP companion. No model or credential is declared.
                 KIND_MCP = 6;
               }
               Kind kind = 1;
-              // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-              // `codex`, …). Empty for the other kinds.
+              // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+              // (`claude`, `codex`, …). Empty for the other kinds.
               string provider = 2;
-              // The exact model id asked for; empty for a CLI's own default and for the
-              // other kinds.
+              // The exact model id asked for; empty for an old CLI's own default and for
+              // the other kinds.
               string model = 3;
               // The effort or thinking level asked for, as the provider spells it;
               // empty when none was set.
@@ -3444,17 +3447,18 @@ channels:
                 KIND_SCRIPTED = 3;
                 // A language model behind an API.
                 KIND_LLM_API = 4;
-                // A language model behind an agent CLI.
+                // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+                // it stays so old records and replays still read.
                 KIND_LLM_CLI = 5;
                 // A seat managed through a paired MCP companion. No model or credential is declared.
                 KIND_MCP = 6;
               }
               Kind kind = 1;
-              // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-              // `codex`, …). Empty for the other kinds.
+              // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+              // (`claude`, `codex`, …). Empty for the other kinds.
               string provider = 2;
-              // The exact model id asked for; empty for a CLI's own default and for the
-              // other kinds.
+              // The exact model id asked for; empty for an old CLI's own default and for
+              // the other kinds.
               string model = 3;
               // The effort or thinking level asked for, as the provider spells it;
               // empty when none was set.
@@ -4276,17 +4280,18 @@ channels:
                 KIND_SCRIPTED = 3;
                 // A language model behind an API.
                 KIND_LLM_API = 4;
-                // A language model behind an agent CLI.
+                // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+                // it stays so old records and replays still read.
                 KIND_LLM_CLI = 5;
                 // A seat managed through a paired MCP companion. No model or credential is declared.
                 KIND_MCP = 6;
               }
               Kind kind = 1;
-              // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-              // `codex`, …). Empty for the other kinds.
+              // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+              // (`claude`, `codex`, …). Empty for the other kinds.
               string provider = 2;
-              // The exact model id asked for; empty for a CLI's own default and for the
-              // other kinds.
+              // The exact model id asked for; empty for an old CLI's own default and for
+              // the other kinds.
               string model = 3;
               // The effort or thinking level asked for, as the provider spells it;
               // empty when none was set.
@@ -5112,17 +5117,18 @@ channels:
                 KIND_SCRIPTED = 3;
                 // A language model behind an API.
                 KIND_LLM_API = 4;
-                // A language model behind an agent CLI.
+                // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+                // it stays so old records and replays still read.
                 KIND_LLM_CLI = 5;
                 // A seat managed through a paired MCP companion. No model or credential is declared.
                 KIND_MCP = 6;
               }
               Kind kind = 1;
-              // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-              // `codex`, …). Empty for the other kinds.
+              // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+              // (`claude`, `codex`, …). Empty for the other kinds.
               string provider = 2;
-              // The exact model id asked for; empty for a CLI's own default and for the
-              // other kinds.
+              // The exact model id asked for; empty for an old CLI's own default and for
+              // the other kinds.
               string model = 3;
               // The effort or thinking level asked for, as the provider spells it;
               // empty when none was set.
@@ -5948,17 +5954,18 @@ channels:
                 KIND_SCRIPTED = 3;
                 // A language model behind an API.
                 KIND_LLM_API = 4;
-                // A language model behind an agent CLI.
+                // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+                // it stays so old records and replays still read.
                 KIND_LLM_CLI = 5;
                 // A seat managed through a paired MCP companion. No model or credential is declared.
                 KIND_MCP = 6;
               }
               Kind kind = 1;
-              // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-              // `codex`, …). Empty for the other kinds.
+              // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+              // (`claude`, `codex`, …). Empty for the other kinds.
               string provider = 2;
-              // The exact model id asked for; empty for a CLI's own default and for the
-              // other kinds.
+              // The exact model id asked for; empty for an old CLI's own default and for
+              // the other kinds.
               string model = 3;
               // The effort or thinking level asked for, as the provider spells it;
               // empty when none was set.
@@ -6839,17 +6846,18 @@ channels:
                 KIND_SCRIPTED = 3;
                 // A language model behind an API.
                 KIND_LLM_API = 4;
-                // A language model behind an agent CLI.
+                // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+                // it stays so old records and replays still read.
                 KIND_LLM_CLI = 5;
                 // A seat managed through a paired MCP companion. No model or credential is declared.
                 KIND_MCP = 6;
               }
               Kind kind = 1;
-              // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-              // `codex`, …). Empty for the other kinds.
+              // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+              // (`claude`, `codex`, …). Empty for the other kinds.
               string provider = 2;
-              // The exact model id asked for; empty for a CLI's own default and for the
-              // other kinds.
+              // The exact model id asked for; empty for an old CLI's own default and for
+              // the other kinds.
               string model = 3;
               // The effort or thinking level asked for, as the provider spells it;
               // empty when none was set.
@@ -7671,17 +7679,18 @@ channels:
                 KIND_SCRIPTED = 3;
                 // A language model behind an API.
                 KIND_LLM_API = 4;
-                // A language model behind an agent CLI.
+                // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+                // it stays so old records and replays still read.
                 KIND_LLM_CLI = 5;
                 // A seat managed through a paired MCP companion. No model or credential is declared.
                 KIND_MCP = 6;
               }
               Kind kind = 1;
-              // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-              // `codex`, …). Empty for the other kinds.
+              // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+              // (`claude`, `codex`, …). Empty for the other kinds.
               string provider = 2;
-              // The exact model id asked for; empty for a CLI's own default and for the
-              // other kinds.
+              // The exact model id asked for; empty for an old CLI's own default and for
+              // the other kinds.
               string model = 3;
               // The effort or thinking level asked for, as the provider spells it;
               // empty when none was set.
@@ -8503,17 +8512,18 @@ channels:
                 KIND_SCRIPTED = 3;
                 // A language model behind an API.
                 KIND_LLM_API = 4;
-                // A language model behind an agent CLI.
+                // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+                // it stays so old records and replays still read.
                 KIND_LLM_CLI = 5;
                 // A seat managed through a paired MCP companion. No model or credential is declared.
                 KIND_MCP = 6;
               }
               Kind kind = 1;
-              // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-              // `codex`, …). Empty for the other kinds.
+              // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+              // (`claude`, `codex`, …). Empty for the other kinds.
               string provider = 2;
-              // The exact model id asked for; empty for a CLI's own default and for the
-              // other kinds.
+              // The exact model id asked for; empty for an old CLI's own default and for
+              // the other kinds.
               string model = 3;
               // The effort or thinking level asked for, as the provider spells it;
               // empty when none was set.
@@ -9337,17 +9347,18 @@ channels:
                 KIND_SCRIPTED = 3;
                 // A language model behind an API.
                 KIND_LLM_API = 4;
-                // A language model behind an agent CLI.
+                // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+                // it stays so old records and replays still read.
                 KIND_LLM_CLI = 5;
                 // A seat managed through a paired MCP companion. No model or credential is declared.
                 KIND_MCP = 6;
               }
               Kind kind = 1;
-              // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-              // `codex`, …). Empty for the other kinds.
+              // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+              // (`claude`, `codex`, …). Empty for the other kinds.
               string provider = 2;
-              // The exact model id asked for; empty for a CLI's own default and for the
-              // other kinds.
+              // The exact model id asked for; empty for an old CLI's own default and for
+              // the other kinds.
               string model = 3;
               // The effort or thinking level asked for, as the provider spells it;
               // empty when none was set.
@@ -10777,17 +10788,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -11615,17 +11627,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -12447,17 +12460,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -13279,17 +13293,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -14111,17 +14126,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -14943,17 +14959,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -15775,17 +15792,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -16607,17 +16625,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -17445,17 +17464,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -18277,17 +18297,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -19109,17 +19130,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -19941,17 +19963,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -20773,17 +20796,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -21605,17 +21629,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -22437,17 +22462,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -23275,17 +23301,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -24107,17 +24134,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -24939,17 +24967,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -25777,17 +25806,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -26609,17 +26639,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -27441,17 +27472,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -28273,17 +28305,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -29105,17 +29138,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -29937,17 +29971,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -30769,17 +30804,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -31601,17 +31637,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -32433,17 +32470,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -33265,17 +33303,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -34097,17 +34136,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -34929,17 +34969,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -35761,17 +35802,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -36593,17 +36635,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -36611,7 +36654,7 @@ components:
             // The house's level (`steady`, …), for `KIND_HOUSE`.
             string level = 5;
           }
-      description: "Envelope case `seat_mind`: what answers this seat, as its own client declares it (a person, the house, a script, a paired MCP companion, or a language model by API or CLI), for the game's record only. Sent once on every socket before the seat's first answer and again when it changes; shown to no seat, and one that is malformed is dropped without a word."
+      description: "Envelope case `seat_mind`: what answers this seat, as its own client declares it (a person, the house, a script, a paired MCP companion, or a language model by API), for the game's record only. Sent once on every socket before the seat's first answer and again when it changes; shown to no seat, and one that is malformed is dropped without a word."
       x-protobuf-message: baylee.v1.Envelope
     SeatParticipationEnded:
       name: SeatParticipationEnded
@@ -37425,17 +37468,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -38257,17 +38301,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -39089,17 +39134,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -39921,17 +39967,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -40753,17 +40800,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -41585,17 +41633,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -42417,17 +42466,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -43249,17 +43299,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -44081,17 +44132,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -44913,17 +44965,18 @@ components:
               KIND_SCRIPTED = 3;
               // A language model behind an API.
               KIND_LLM_API = 4;
-              // A language model behind an agent CLI.
+              // A language model behind an agent CLI. No seat declares it since 08.12.2026;
+              // it stays so old records and replays still read.
               KIND_LLM_CLI = 5;
               // A seat managed through a paired MCP companion. No model or credential is declared.
               KIND_MCP = 6;
             }
             Kind kind = 1;
-            // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,
-            // `codex`, …). Empty for the other kinds.
+            // An API's protocol (`anthropic`, `openai`); an old record's CLI tool
+            // (`claude`, `codex`, …). Empty for the other kinds.
             string provider = 2;
-            // The exact model id asked for; empty for a CLI's own default and for the
-            // other kinds.
+            // The exact model id asked for; empty for an old CLI's own default and for
+            // the other kinds.
             string model = 3;
             // The effort or thinking level asked for, as the provider spells it;
             // empty when none was set.
@@ -45863,7 +45916,7 @@ components:
       - absent
       - none_needed
       - unavailable
-      description: "Whether a key is kept for a profile, never the key: `kept`, `absent`, `none_needed` (a CLI, or an endpoint that takes none) or `unavailable` (the seat agent has no key store)."
+      description: "Whether a key is kept for a profile, never the key: `kept`, `absent`, `none_needed` (an endpoint that takes no key) or `unavailable` (the seat agent has no key store)."
     LobbyChair:
       type: object
       properties:
@@ -46413,7 +46466,7 @@ components:
           description: Who the game data goes to.
         kind:
           type: string
-          description: "`api` (a model behind an HTTP API and a key) or `cli` (an agent CLI signed in on the seat agent's machine)."
+          description: "`api` (a model behind an HTTP API and a key). A seat agent before 08.12.2026 also reported `cli` (an agent CLI signed in on its machine); none does now."
           enum:
           - api
           - cli
@@ -46759,7 +46812,7 @@ components:
       - needs_login
       - failing
       - disabled
-      description: "A profile's state: `available`, `busy` (at its games' bound, or its seat agent at capacity), `probing` (its check is running), `exhausted` (a spend cap is reached or the provider said it is limited), `needs_login` (a CLI's login check says signed out), `failing` (its check failed) or `disabled` (switched off)."
+      description: "A profile's state: `available`, `busy` (at its games' bound, or its seat agent at capacity), `probing` (its check is running), `exhausted` (a spend cap is reached or the provider said it is limited), `needs_login` (its check says signed out or the key refused), `failing` (its check failed) or `disabled` (switched off)."
     Status:
       type: string
       enum:
