@@ -37,6 +37,7 @@ mod seats;
 mod shared_hand;
 mod spectator;
 mod votes;
+mod ward;
 
 #[derive(Clone, Copy)]
 struct Registry;

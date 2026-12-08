@@ -1863,8 +1863,27 @@ object took with it when it went on the stack (CR 608.2), which
 The field is absent — and the client falls back to the label it drew before —
 for an ability whose source is a token, a token copy or an emblem (there is no
 printed card to index into, CR 111.1 and CR 114.2), for one a continuous
-effect granted, and for a keyword ability that is printed as a word rather
-than as a sentence of its own.
+effect granted whose granting sentence is not known, and for a keyword ability
+that is printed as a word rather than as a sentence of its own.
+
+**A triggered ability a continuous effect granted** (Sheltered by Ghosts:
+"Enchanted creature … has lifelink and ward {2}", owner's QA 06.12.2026,
+#17) goes on the stack as a synthetic ability of the permanent that has it,
+and its `ability` is that permanent's card at `AbilityRef::SYNTHETIC`, the
+handle a standing answer is filed under. Its sentence is printed on the
+grantor (CR 113.10), so `rules` names the **grantor's** face and `text` the
+grantor's granting sentence where the host knows it
+(`baylee_cards::lines::ward_grant_line`: ward, read off the compiled English
+Oracle, the one sentence of a face granting ward and no other trigger that
+says the word); elsewhere `text` is absent. So `rules.card != ability.card`
+says "granted" and nothing else does: a copy's ability names the copied card
+in both. A grantor the seat may not know (face down) is named by nothing, and
+the entry then carries no `ability`, `rules` or `text` at all. A permanent
+that prints ward (`Ward {2}`) names its own face and its own keyword line, the
+ward trigger told apart from the permanent's other synthetic triggers by what
+it is about: the one spell or ability on the stack that targeted it. No field
+was added and `PROTOCOL_VERSION` is unchanged: a host from before this sends
+`rules` and `text` absent for both, as it did.
 
 ## The game log (view version 33, #262)
 
