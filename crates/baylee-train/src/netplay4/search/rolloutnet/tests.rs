@@ -174,7 +174,7 @@ fn the_judge_sees_the_frames_its_leaf_says() {
             playing,
             "{leaf:?}"
         );
-        assert!(player.leaf_value(ME).is_some());
+        assert!(player.leaf_value(ME).unwrap().is_some());
         assert_eq!(
             player.net().state.observations - before,
             judging,

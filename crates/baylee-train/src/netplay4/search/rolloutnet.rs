@@ -20,7 +20,10 @@ use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_view::PlayerView;
 use std::collections::BTreeMap;
 
-use super::{Answer4, NetPlayer4, PlayerSnapshot4, RootDecision4, SearchPlayer4, ViewContext4};
+use super::{
+    Answer4, NetPlayer4, PlayerSnapshot4, RootDecision4, SearchPlayer4, UnrepresentedRule,
+    ViewContext4,
+};
 use crate::features4::SourceKind4;
 
 /// How a rollout's leaf is scored when another net plays the rollout.
@@ -236,19 +239,24 @@ impl<N: SearchPlayer4> SearchPlayer4 for RolloutNet4<'_, N> {
             self.net().observed_value(seat)
         }
     }
-    fn leaf_value(&mut self, seat: PlayerId) -> Option<f32> {
+    fn leaf_value(&mut self, seat: PlayerId) -> anyhow::Result<Option<f32>> {
         if self.in_rollout && self.leaf == RolloutLeaf4::Jump {
             // The searching net sees the seat's last frame once, from its
             // memory at the root. Observing it again changes nothing.
             if let Some(view) = self.last_views.get(&seat.get()).cloned()
                 && let Err(error) = self.net_mut().observe(&view)
             {
+                // A rule the net cannot represent refuses the search, as at
+                // any observation in a rollout.
+                if error.downcast_ref::<UnrepresentedRule>().is_some() {
+                    return Err(error);
+                }
                 // As a failed rollout observation: the leaf has no value.
                 eprintln!("[search] the jump leaf could not be observed: {error:#}");
-                return None;
+                return Ok(None);
             }
         }
-        self.observed_value(seat)
+        Ok(self.observed_value(seat))
     }
     fn decide(
         &mut self,

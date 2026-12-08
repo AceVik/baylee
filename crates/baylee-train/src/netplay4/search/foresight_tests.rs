@@ -120,6 +120,7 @@ fn play(preset: &GamePreset, mut player: Mock, config: SearchConfig4) -> Played 
                 }
                 SearchOutcome4::Skipped(reason) => reason.key().to_owned(),
                 SearchOutcome4::Refused(refusal) => format!("refused {refusal:?}"),
+                SearchOutcome4::Unrepresented(rule) => format!("refused {rule:?}"),
             };
             (result.answer, how)
         };
