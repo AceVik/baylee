@@ -314,8 +314,39 @@ for ordering (`Engine::drop_triggers_without_target`), and asks the discard of a
 loot, a connive or "each player discards" as `ChoicePrompt::Discard` instead
 of `Generic` (the prompt is outside the hash, but the house AI chooses by it).
 Thieves' Tools and Stature, Size Shifter read their "can't be blocked" the
-way Tetsuko does. The revision is folded into the continuation hash only when
-non-zero.
+way Tetsuko does. Revision 1 also plays miracle as CR 702.94a writes it
+(report 01a2357a): see §"The two miracle questions" below. The revision is
+folded into the continuation hash only when non-zero.
+
+Every branch that keeps a revision's old behaviour carries a comment starting
+`COMPAT(rules_revision N):` that says what it keeps, so `rg 'COMPAT\('` finds
+what can go once no record below the revision is still learned from.
+
+### The two miracle questions (rules revision 1, view 116)
+
+From rules revision 1 a miracle card is revealed as it is drawn. The player
+whose first draw of the turn it is gets `YesNoPrompt::RevealForMiracle { card }`
+before the instruction's next card is drawn, privately: nobody else is told
+of the question (CR 702.94a). Yes reveals that card, which stays revealed
+until its trigger leaves the stack, and puts the triggered ability ("when you
+reveal this card this way, you may cast it by paying its miracle cost") on the
+stack like any other: it can be responded to, countered (Stifle) or copied. On
+the stack it is a `StackItem::Ability` whose `ability` is the card's
+`AbilityRef::MIRACLE` handle. As that trigger resolves, `YesNoPrompt::Miracle
+{ card }` asks whether to cast the card for the miracle cost it had when it
+was drawn; that is the only chance. A drawn card that is not revealed, or a
+second draw of the turn, is never asked again. A draw made while a spell or
+ability is being announced (CR 121.8) is asked about at once, and a reveal
+said yes to then waits, with its trigger, until the announcement is done.
+
+Below revision 1 neither the reveal question nor the trigger exists:
+`YesNoPrompt::Miracle` reveals and casts at once and is asked at the next
+priority round that ends on an empty stack, as every record from before the
+revision was played. `RevealForMiracle` is appended to `YesNoPrompt`, so
+`ChoiceRequest.pending` still encodes every older question as it did; it joins
+`VIEW_VERSION` 116, which no release has shipped yet. `PROTOCOL_VERSION`
+stays 70, and a Tower worker (layout 113) never meets the question, because
+the Tower plays revision 0.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

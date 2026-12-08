@@ -68,6 +68,47 @@ impl EffectPlay {
 }
 
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
+    /// Keep the resolving miracle ability on the stack while its optional
+    /// cast makes targets and pays costs (CR 608.2g, 702.94a).
+    pub(super) fn answer_miracle_cast(&mut self, player: PlayerId, answer: bool) -> bool {
+        let Some(AwaitingOp::Miracle { card, version }) = self
+            .resolution
+            .as_ref()
+            .and_then(|res| res.awaiting.as_ref())
+        else {
+            return false;
+        };
+        if !answer {
+            return false;
+        }
+        let (card, version) = (*card, *version);
+        let cost = self
+            .state
+            .miracle_reveals
+            .iter()
+            .find(|reveal| reveal.card.object == card && reveal.card.version == version)
+            .map(|reveal| reveal.cost);
+        let resolution = self
+            .resolution
+            .take()
+            .expect("miracle resolution is suspended");
+        self.effect_plays.push(EffectPlay {
+            resolution: Box::new(resolution),
+            control: None,
+            linked: None,
+            awaiting_land_entry: false,
+            offered: None,
+            play_attempt: None,
+        });
+        if cost.is_none_or(|cost| {
+            self.start_miracle_cast_with_cost(player, card, cost)
+                .is_err()
+        }) {
+            self.finish_nested_cast();
+        }
+        true
+    }
+
     /// Probe the same cast procedure that accepting a room offer will start.
     /// Otherwise an AI can repeatedly select an uncastable card without progress.
     pub(super) fn filter_dungeon_plays(&mut self) -> bool {

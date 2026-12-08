@@ -8,11 +8,23 @@ use baylee_view::RulesFace;
 /// trigger is resolving, but not whose, and not which of that permanent's
 /// abilities it is. The engine already tracks exactly that in
 /// `AbilityLoc`; this is where it reaches the client.
+///
+/// A revealed miracle's trigger (rules revision 1, `Rider::MiracleTrigger`)
+/// is a synthetic ability of the card in hand, and is named by that card's
+/// `AbilityRef::MIRACLE` handle, which is what tells it apart from the
+/// card's other synthetic triggers; whether the card prints miracle or was
+/// granted it, the keyword line is not the trigger's sentence (CR 702.94a).
 pub(crate) fn stack_item(obj: &GameObject) -> Option<baylee_view::StackItem> {
     use baylee_view::StackItem;
     match obj.kind {
         ObjectKind::Spell => Some(StackItem::Spell),
-        ObjectKind::AbilityOnStack => obj.ability.map(|loc| {
+        ObjectKind::AbilityOnStack => obj.ability.map(|mut loc| {
+            if obj
+                .riders
+                .contains(&baylee_engine::object::Rider::MiracleTrigger)
+            {
+                loc.index = baylee_core::ids::AbilityRef::MIRACLE;
+            }
             ability_item(
                 &obj.printed_ability_list(&crate::session::RegistryLookup),
                 loc,

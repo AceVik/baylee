@@ -20,6 +20,61 @@ use std::time::Duration;
 pub(crate) const ME: PlayerId = PlayerId::new(0);
 pub(crate) const THEM: PlayerId = PlayerId::new(1);
 
+/// From rules revision 1 a miracle is two questions (CR 702.94a): the reveal
+/// as the card is drawn, then the cast its trigger asks as it resolves.
+/// Below it the one cast question also reveals, and says so.
+#[test]
+fn the_miracle_menu_names_the_card_and_the_current_decision() {
+    use baylee_core::ids::AbilityRef;
+    use baylee_engine::choice::YesNoPrompt;
+    use baylee_view::StackItem;
+
+    let (mut view, log) = board();
+    let hand_card = in_hand(93, "Temporal Mastery");
+    let card = hand_card.id;
+    view.hand.push(hand_card);
+    let wake = |view: &PlayerView, prompt| {
+        let pending = Pending::YesNo {
+            player: ME,
+            prompt,
+            source: None,
+        };
+        let request = request(view.clone(), pending, log.clone());
+        Narrator::new(&request.context)
+            .wake(&request, &[], None)
+            .text
+    };
+
+    let revealing = wake(&view, YesNoPrompt::RevealForMiracle { card });
+    assert!(
+        revealing.contains("Reveal Temporal Mastery #93 for miracle?"),
+        "{revealing}"
+    );
+    let at_once = wake(&view, YesNoPrompt::Miracle { card });
+    assert!(
+        at_once.contains("Reveal Temporal Mastery #93 and cast it for its miracle cost?"),
+        "{at_once}"
+    );
+
+    let mut trigger = token(135, 0, "", 0, 0);
+    trigger.stack_item = Some(StackItem::Ability {
+        source: card,
+        ability: Some(AbilityRef::new(
+            identity("Temporal Mastery").index,
+            AbilityRef::MIRACLE,
+        )),
+        text: None,
+        rules: None,
+        token: None,
+    });
+    view.stack.push(trigger);
+    let casting = wake(&view, YesNoPrompt::Miracle { card });
+    assert!(
+        casting.contains("Cast Temporal Mastery #93 for its miracle cost?"),
+        "{casting}"
+    );
+}
+
 #[test]
 fn tower_potion_menu_names_its_charge_and_effect() {
     let (mut view, log) = board();

@@ -355,11 +355,33 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// so does anything queued outside a resolution. Returns `true` when a
     /// question was asked.
     pub(crate) fn offer_queued_draw(&mut self) -> bool {
-        let Some((player, source)) = self.state.next_draw_offer() else {
+        let defer_miracle = self.defer_miracle_reveal();
+        let Some((player, source)) = self.state.next_draw_offer_deferring(defer_miracle) else {
             return false;
         };
         self.ask_draw_skip(player, source);
         true
+    }
+
+    /// Whether a spell or ability is being announced or paid for, so that a
+    /// miracle reveal said yes to now waits, with its trigger, until the
+    /// cast or activation is complete or reversed (CR 121.8). The reveal
+    /// question itself is still asked as the card is drawn. Below rules
+    /// revision 1 nothing is ever deferred, because nothing is asked then.
+    pub(crate) fn defer_miracle_reveal(&self) -> bool {
+        self.cast_wizard.is_some()
+            || self.activation_payment.is_some()
+            || self.mana_window.as_ref().is_some_and(|window| {
+                matches!(
+                    window.suspended,
+                    super::super::PaymentContinuation::Activation(_)
+                        | super::super::PaymentContinuation::Miracle { .. }
+                        | super::super::PaymentContinuation::AssistMana(_)
+                        | super::super::PaymentContinuation::GrantedAction { .. }
+                        | super::super::PaymentContinuation::LandMana(_)
+                        | super::super::PaymentContinuation::Cast { .. }
+                )
+            })
     }
 
     /// Puts the question about the front waiting draw on the table.

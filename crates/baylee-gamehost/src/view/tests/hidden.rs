@@ -568,3 +568,112 @@ fn a_seat_asked_about_another_hand_is_shown_it() {
         "a seat not being asked was handed a list anyway"
     );
 }
+
+/// A miracle revealed as it is drawn (CR 702.94a, b; rules revision 1)
+/// shows the opponent that card and no other of the hand, and only from
+/// the yes: the question itself is the drawing player's alone. Declined, the
+/// card stays as hidden as the rest of the hand. The reveal ends with its
+/// trigger.
+#[test]
+fn a_miracle_reveal_shows_the_opponent_only_the_revealed_card() {
+    use baylee_core::generated::index::{CONCENTRATE, TEMPORAL_MASTERY};
+    use baylee_engine::choice::YesNoPrompt;
+    use baylee_engine::event::Cause;
+    use baylee_engine::zone::ZonePosition;
+
+    let (owner, opponent) = (PlayerId::new(0), PlayerId::new(1));
+    let entry = |card| DeckEntry {
+        card,
+        print: PrintRef::new(0),
+        rule_print: None,
+        choices: baylee_core::card_metadata::DeckChoices::default(),
+    };
+    for reveal in [false, true] {
+        let mut preset = mixed_print_preset();
+        preset.house_rules.starting_player = Some(owner.get());
+        preset.house_rules.rules_revision = baylee_core::preset::RULES_REVISION;
+        preset.seats[0].starting_hand = Some(vec![
+            entry(CONCENTRATE),
+            entry(TEMPORAL_MASTERY),
+            entry(island()),
+        ]);
+        let mut engine = Engine::new(&preset, Registry).expect("game starts");
+        settle(&mut engine, None);
+        let state = engine.dev_state_mut(owner).unwrap();
+        let hand_card = |card| {
+            state
+                .zones
+                .list(ZoneLocation::Hand(owner))
+                .iter()
+                .copied()
+                .find(|&id| {
+                    state
+                        .object(id)
+                        .and_then(|object| object.card)
+                        .is_some_and(|print| print.index == card)
+                })
+                .expect("in the opening hand")
+        };
+        let concentrate = hand_card(CONCENTRATE);
+        let miracle = hand_card(TEMPORAL_MASTERY);
+        let unrelated = hand_card(island());
+        state
+            .move_object(
+                miracle,
+                ZoneLocation::Library(owner),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
+            .unwrap();
+        state.players[0].mana_pool.add(ManaColor::Blue, 2);
+        state.players[0].mana_pool.add(ManaColor::Colorless, 2);
+        engine.refresh_offer();
+        engine
+            .apply(owner, PlayerAction::CastSpell { card: concentrate })
+            .unwrap();
+        for _ in 0..6 {
+            let Pending::Priority { player, .. } = *engine.pending() else {
+                break;
+            };
+            engine.apply(player, PlayerAction::PassPriority).unwrap();
+        }
+        assert!(matches!(engine.pending(), Pending::YesNo {
+            player,
+            prompt: YesNoPrompt::RevealForMiracle { card },
+            ..
+        } if *player == owner && *card == miracle));
+        assert!(engine.pending_for(opponent).is_none());
+        let hidden = seen_by(&engine, opponent);
+        assert!(hidden.shared_hands.is_empty(), "nothing is shown yet");
+        assert!(!ids_in(&hidden).contains(&miracle));
+
+        engine.apply(owner, PlayerAction::YesNo(reveal)).unwrap();
+        let other = seen_by(&engine, opponent);
+        let shown: Vec<_> = other
+            .shared_hands
+            .iter()
+            .flat_map(|hand| {
+                assert_eq!(hand.player, owner);
+                hand.cards.iter().map(|card| card.id)
+            })
+            .collect();
+        assert_eq!(shown, if reveal { vec![miracle] } else { vec![] });
+        assert!(!shown.contains(&unrelated));
+
+        // Played on to the trigger's question, declined: the reveal is over.
+        if reveal {
+            for _ in 0..6 {
+                let Pending::Priority { player, .. } = *engine.pending() else {
+                    break;
+                };
+                engine.apply(player, PlayerAction::PassPriority).unwrap();
+            }
+            assert!(matches!(engine.pending(), Pending::YesNo {
+                prompt: YesNoPrompt::Miracle { card },
+                ..
+            } if *card == miracle));
+            engine.apply(owner, PlayerAction::YesNo(false)).unwrap();
+            assert!(seen_by(&engine, opponent).shared_hands.is_empty());
+        }
+    }
+}

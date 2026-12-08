@@ -577,6 +577,9 @@ fn stack(table: &Table<'_>, out: &mut String) {
     }
 }
 
+/// What a revealed miracle's trigger does as it resolves (CR 702.94a).
+const MIRACLE_TRIGGER: &str = "Miracle. You may cast the revealed card for its miracle cost.";
+
 /// The printed sentence of an ability on the stack or going there, where a
 /// card prints one, or a token's verified text says it
 /// (`baylee_cards::tokens::ability_text`).
@@ -591,6 +594,13 @@ fn ability_sentence(item: StackItem) -> Option<&'static str> {
     else {
         return None;
     };
+    // A revealed miracle's trigger (CR 702.94a; from rules revision 1, the
+    // only games that put one on the stack): the card may print the keyword
+    // or have been granted it (Lorehold, the Historian), and neither prints
+    // the trigger as a sentence of its own.
+    if ability.is_some_and(|ability| ability.index == baylee_core::ids::AbilityRef::MIRACLE) {
+        return Some(MIRACLE_TRIGGER);
+    }
     let Some(rules) = rules else {
         return token
             .and_then(|token| baylee_cards::tokens::ability_text(token.token, token.index));

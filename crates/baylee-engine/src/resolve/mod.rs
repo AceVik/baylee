@@ -2831,13 +2831,18 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
 /// Preserve an instruction's own choice while CR 404.3 is answered. The
 /// program counter already names the next instruction when `next` is absent.
 /// The question about the first waiting draw Island Sanctuary could replace
-/// (`GameState::draws_to_offer`), once every draw ahead of it is made.
+/// (`GameState::draws_to_offer`), once every draw ahead of it is made, or
+/// about a drawn miracle card to reveal (`GameState::miracle_draws`, rules
+/// revision 1 on).
 ///
 /// Never while another question of this resolution is out, which would be
 /// overwritten, and never inside a mana ability, which asks nothing it does
 /// not print: the machine asks those (`Engine::offer_queued_draw`).
 fn ask_offered_draw(state: &mut GameState, res: &mut Resolution) -> Option<Pending> {
-    if res.awaiting.is_some() || res.mana_ability || state.draws_to_offer.is_empty() {
+    if res.awaiting.is_some()
+        || res.mana_ability
+        || (state.draws_to_offer.is_empty() && state.miracle_draws.is_empty())
+    {
         return None;
     }
     let (player, source) = state.next_draw_offer()?;

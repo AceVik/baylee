@@ -1840,6 +1840,15 @@ card pool can map it to text; the reserved indices (`SPELL`, `ENTERS`,
 all counting down from `u32::MAX`) name the questions that are not listed on
 the card, and `AbilityRef::is_listed_ability` separates the two.
 
+A revealed miracle's trigger (rules revision 1, CR 702.94a) is on the stack as
+the card's `MIRACLE` handle, whether the card prints the keyword or was
+granted it (Lorehold, the Historian). Neither keyword line is the trigger, so
+the row draws `Phrase::MiracleStackAbility` ("you may cast the revealed card
+for its miracle cost"), and the language-model seat reads the same sentence.
+Its two questions are `YesNoPrompt::RevealForMiracle`, asked of the drawing
+player as the card is drawn and headed with the card's name where the client
+knows it, and `YesNoPrompt::Miracle`, the cast, asked as the trigger resolves.
+
 The same handle addresses a seat's standing answers
 (`PlayerAction::SetAbilityPolicy`), which is why it deliberately says nothing
 about a particular game: the client keeps *"always say yes to Ondu Cleric's

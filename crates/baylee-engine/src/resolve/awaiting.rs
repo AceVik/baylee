@@ -1927,6 +1927,14 @@ pub enum AwaitingOp {
         /// Immediate follow-up rider executed when prevented > 0.
         then: baylee_cards_dsl::DamageRider,
     },
+    /// A revealed miracle's trigger resolving asks whether to cast the card
+    /// for its miracle cost (CR 702.94a, rules revision 1).
+    Miracle {
+        /// The revealed card.
+        card: ObjectId,
+        /// The hand incarnation that was revealed (CR 400.7).
+        version: u32,
+    },
 }
 
 /// Work to resume after an optional life payment.

@@ -449,7 +449,8 @@ impl GameState {
     }
 
     /// Whether an individual card in a hand is revealed by an effect on it
-    /// (e.g. Firestorm Phoenix) or by a whole-hand reveal.
+    /// (e.g. Firestorm Phoenix), by a miracle reveal (CR 702.94b) or by a
+    /// whole-hand reveal.
     #[must_use]
     pub fn hand_card_revealed(&self, card: ObjectId) -> bool {
         self.object(card).is_some_and(|o| {
@@ -459,8 +460,94 @@ impl GameState {
                     .contains(&crate::object::Rider::RevealedInHandCantPlayUntilTurn)
                     || o.riders
                         .contains(&crate::object::Rider::RevealedFromOpeningHand)
+                    || self.miracle_reveals.iter().any(|reveal| {
+                        reveal.revealed
+                            && reveal.card.object == card
+                            && reveal.card.version == o.version
+                    })
                     || o.zone_owner.is_some_and(|owner| self.hand_revealed(owner)))
         })
+    }
+
+    /// The miracle trigger `ability` has gone on the stack for the reveal of
+    /// `card`: the reveal now lasts as long as that trigger is there.
+    pub(crate) fn bind_miracle_trigger(
+        &mut self,
+        card: baylee_core::ids::DamageSourceRef,
+        ability: ObjectId,
+    ) {
+        if let Some(reveal) = self
+            .miracle_reveals
+            .iter_mut()
+            .find(|reveal| reveal.card == card && reveal.original_trigger.is_none())
+        {
+            reveal.original_trigger = Some(ability);
+            if let Some(object) = self.object_mut(ability) {
+                object.riders.push(crate::object::Rider::MiracleTrigger);
+            }
+        }
+    }
+
+    /// `ability` leaves the stack, resolved, countered or removed. The
+    /// original miracle trigger takes its reveal with it (CR 702.94b); a
+    /// copy of it may still resolve on the cost it captured, but keeps the
+    /// card revealed no longer.
+    pub(crate) fn miracle_trigger_leaves(&mut self, ability: ObjectId) {
+        if self.miracle_reveals.is_empty() {
+            return;
+        }
+        for reveal in &mut self.miracle_reveals {
+            if reveal.original_trigger == Some(ability) {
+                reveal.revealed = false;
+            }
+        }
+        self.prune_miracle_reveals(Some(ability));
+    }
+
+    /// Drops the reveals nothing holds any more: those no longer revealed
+    /// with no miracle trigger of theirs (or copy) on the stack but
+    /// `leaving`, and those for a card no longer in a hand as the
+    /// incarnation that was revealed (cast, or a hand that left the game
+    /// with its player).
+    fn prune_miracle_reveals(&mut self, leaving: Option<ObjectId>) {
+        let remaining: Vec<_> = self
+            .zones
+            .list(ZoneLocation::Stack)
+            .iter()
+            .copied()
+            .filter(|id| Some(*id) != leaving)
+            .filter_map(|id| {
+                let object = self.object(id)?;
+                if !object
+                    .riders
+                    .contains(&crate::object::Rider::MiracleTrigger)
+                {
+                    return None;
+                }
+                let source = object.ability?.source;
+                let version = object.riders.iter().find_map(|rider| match rider {
+                    crate::object::Rider::AbilitySourceVersion(version) => Some(*version),
+                    _ => None,
+                })?;
+                Some(baylee_core::ids::DamageSourceRef {
+                    object: source,
+                    version,
+                })
+            })
+            .collect();
+        let keep: Vec<bool> = self
+            .miracle_reveals
+            .iter()
+            .map(|reveal| {
+                let in_hand = self.object(reveal.card.object).is_some_and(|object| {
+                    object.zone == Zone::Hand && object.version == reveal.card.version
+                });
+                in_hand && (reveal.revealed || remaining.contains(&reveal.card))
+            })
+            .collect();
+        let mut keep = keep.into_iter();
+        self.miracle_reveals
+            .retain(|_| keep.next().unwrap_or(false));
     }
 
     /// Whether a continuous rule makes every player's hand public.
@@ -1665,6 +1752,12 @@ impl GameState {
         if let Some(previous) = previous_source {
             self.source_moved(previous);
         }
+        // A miracle card that leaves the hand is revealed no longer
+        // (CR 702.94b), and a later trigger of its finds nothing to cast.
+        if from_zone == Zone::Hand && !self.miracle_reveals.is_empty() {
+            self.miracle_reveals
+                .retain(|reveal| reveal.card.object != id);
+        }
         Ok(id)
     }
 
@@ -1749,6 +1842,57 @@ impl GameState {
         });
     }
 
+    /// Whether `player`'s next card drawn could be revealed for miracle as
+    /// it is drawn (CR 702.94a): their first draw this turn (the opening
+    /// hand is drawn before any turn, CR 103.5), with a card on top that
+    /// prints miracle or a miracle-granting effect around. Such a draw is
+    /// made card by card, so the reveal is asked before the next card is
+    /// drawn.
+    ///
+    /// COMPAT(rules_revision 1): always `false` below revision 1, where the
+    /// draw is made at once and the miracle offered later
+    /// ([`Self::pending_miracle`]), as every record from before it played.
+    pub(crate) fn next_draw_may_reveal_miracle(&self, player: PlayerId) -> bool {
+        if self.rules_revision < 1
+            || !self.players.iter().any(|p| p.turns_started > 0)
+            || self.per_turn.draws.get(usize::from(player.get())).copied() != Some(0)
+        {
+            return false;
+        }
+        let Some(card) = self
+            .zones
+            .list(ZoneLocation::Library(player))
+            .last()
+            .and_then(|id| self.object(*id))
+        else {
+            return false;
+        };
+        let printed = card
+            .card
+            .and_then(|card| self.bases.card(card.index))
+            .and_then(|def| def.faces.get(usize::from(card.face_index)))
+            .is_some_and(|face| face.miracle.is_some());
+        printed
+            || self.effects.iter().any(|effect| {
+                matches!(effect.modifier, baylee_cards_dsl::Modifier::GrantMiracle(_))
+            })
+    }
+
+    /// The miracle cost `card` has in `player`'s hand now: printed or
+    /// granted, the cheapest (`casting::effective_miracle_cost`).
+    fn miracle_cost_in_hand(
+        &self,
+        player: PlayerId,
+        card: ObjectId,
+    ) -> Option<baylee_core::mana::ManaCost> {
+        let object = self
+            .object(card)
+            .filter(|object| object.zone == Zone::Hand && object.zone_owner == Some(player))?;
+        let def = self.bases.card(object.card?.index)?;
+        let face = def.faces.get(usize::from(object.face_index))?;
+        crate::casting::effective_miracle_cost(self, object, face)
+    }
+
     /// `player` draws `n` cards: the one door every draw goes through.
     ///
     /// A draw a replacement could modify (`GameState::draw_may_be_replaced`:
@@ -1756,10 +1900,16 @@ impl GameState {
     /// or an Aladdin's Lamp's effect) is not made here: it waits in
     /// [`GameState::draws_to_offer`] to be asked about, one card at a time,
     /// and so does every draw behind one already waiting, so that the order
-    /// the instructions gave holds (CR 121.2c). Nothing is returned for a
+    /// the instructions gave holds (CR 121.2c). From rules revision 1 so does
+    /// a draw whose next card may be a miracle to reveal as it is drawn
+    /// ([`Self::next_draw_may_reveal_miracle`]). Nothing is returned for a
     /// draw that waits.
     pub fn draw_cards(&mut self, player: PlayerId, n: usize) -> Vec<ObjectId> {
-        if n > 0 && (!self.draws_to_offer.is_empty() || self.draw_may_be_replaced(player)) {
+        if n > 0
+            && (!self.draws_to_offer.is_empty()
+                || self.draw_may_be_replaced(player)
+                || self.next_draw_may_reveal_miracle(player))
+        {
             self.draws_to_offer
                 .push_back((player, u32::try_from(n).unwrap_or(u32::MAX)));
             return Vec::new();
@@ -1816,10 +1966,29 @@ impl GameState {
                 }
             }
         }
-        // Miracle (CR 702.94): the first card drawn this turn may be
-        // revealed and cast for its miracle cost — the engine offers it.
+        // Miracle (CR 702.94a): the first card drawn this turn may be
+        // revealed as it is drawn. From rules revision 1 its player is asked
+        // before anything else happens (`next_draw_offer`), with the cost
+        // the card has now, which its trigger keeps.
         if first_of_turn && let Some(&card) = drawn.first() {
-            self.pending_miracle.push_back((player, card));
+            if self.rules_revision >= 1 {
+                if let Some(cost) = self.miracle_cost_in_hand(player, card)
+                    && let Some(reference) = self.source_identity(card)
+                {
+                    self.miracle_draws.push_back(super::MiracleDraw {
+                        player,
+                        card: reference,
+                        cost,
+                        accepted: false,
+                    });
+                }
+            } else {
+                // COMPAT(rules_revision 1): every first draw of a turn waits
+                // for `Engine::offer_miracle`, which offers the reveal and the
+                // cast at once at the next priority round to end on an empty
+                // stack, as every record from before the revision played it.
+                self.pending_miracle.push_back((player, card));
+            }
         }
         if !drawn.is_empty() {
             let drawn_this_turn_after = already.saturating_add(drawn.len() as u32);

@@ -2493,17 +2493,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // resolution (Island Sanctuary): the answer settles that
                 // card, and the next waiting draw may be asked in turn.
                 if matches!(self.pending_plan, Some(PlanKind::SkipDraw { .. })) {
+                    let defer_miracle = self.defer_miracle_reveal();
                     let Some(PlanKind::SkipDraw { source }) = self.pending_plan.take() else {
                         unreachable!()
                     };
                     if let Some((next_player, next)) =
-                        self.state.draw_offer_answered(source, answer)
+                        self.state
+                            .draw_offer_answered(source, answer, defer_miracle)
                     {
                         self.ask_draw_skip(next_player, next);
                     }
                     return Ok(());
                 }
                 // Miracle offer: yes starts the miracle cast wizard.
+                // COMPAT(rules_revision 1): only `offer_miracle` asks this,
+                // below revision 1, reveal and cast in one question. From
+                // revision 1 the trigger's resolution asks the cast
+                // (`answer_miracle_cast` below).
                 if matches!(self.pending_plan, Some(PlanKind::Miracle { .. })) {
                     let Some(PlanKind::Miracle { card }) = self.pending_plan.take() else {
                         unreachable!()
@@ -2762,6 +2768,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     self.continue_cast_wizard();
                     return Ok(());
                 }
+                // A revealed miracle's trigger asks its cast (rules revision
+                // 1): a yes casts the card while the trigger resolves.
+                if self.answer_miracle_cast(player, answer) {
+                    return Ok(());
+                }
                 let mut res = self.resolution.take().expect("resolution suspended");
                 match resolve::resume_yes_no(&mut self.state, &mut res, answer) {
                     resolve::Flow::Enter => {
@@ -2801,11 +2812,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     return Ok(());
                 }
                 if matches!(self.pending_plan, Some(PlanKind::SkipDraw { .. })) {
+                    let defer_miracle = self.defer_miracle_reveal();
                     let Some(PlanKind::SkipDraw { source }) = self.pending_plan.take() else {
                         unreachable!()
                     };
                     if let Some((next_player, next)) =
-                        self.state.draw_choice_answered(source, &objects)
+                        self.state
+                            .draw_choice_answered(source, &objects, defer_miracle)
                     {
                         self.ask_draw_skip(next_player, next);
                     }

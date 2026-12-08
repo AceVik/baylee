@@ -78,18 +78,52 @@ fn metamorphosis_fanatic_returns_a_creature_wearing_a_lifelink_counter() {
 /// test pinned a cast that quietly failed because only floating mana counted.
 #[test]
 fn metamorphosis_fanatics_miracle_can_tap_its_sources_to_pay() {
+    fanatic_miracle_taps_its_sources(0);
+}
+
+/// The same from rules revision 1 (report 01a2357a): the Fanatic is
+/// revealed as it is drawn, and the cast is asked by the reveal's trigger as
+/// it resolves (CR 702.94a), with the same window to make its {1}{B}.
+#[test]
+fn a_revealed_metamorphosis_fanatic_is_cast_when_its_trigger_resolves() {
+    fanatic_miracle_taps_its_sources(baylee_core::preset::RULES_REVISION);
+}
+
+fn fanatic_miracle_taps_its_sources(rules_revision: u16) {
     let mut engine = Duel::new(41, metamorphosis_fanatic())
         .battlefield(0, &[sol_ring(), swamp()])
         .battlefield(1, &[sol_ring(), swamp()])
+        .house_rules(baylee_core::preset::HouseRules {
+            rules_revision,
+            ..baylee_core::preset::HouseRules::default()
+        })
         .start();
     keep_mulligans(&mut engine);
+    let mut revealed = None;
     for _ in 0..200 {
         match engine.pending().clone() {
+            Pending::YesNo {
+                player,
+                prompt: YesNoPrompt::RevealForMiracle { card },
+                ..
+            } => {
+                assert!(rules_revision >= 1, "asked from revision 1 only");
+                revealed = Some(card);
+                engine.apply(player, PlayerAction::YesNo(true)).unwrap();
+                assert!(engine.state().hand_card_revealed(card));
+            }
             Pending::YesNo {
                 player,
                 prompt: YesNoPrompt::Miracle { card },
                 ..
             } => {
+                if rules_revision >= 1 {
+                    assert_eq!(revealed, Some(card), "the reveal came first");
+                    assert!(
+                        !engine.state().zones.stack_is_empty(),
+                        "asked while its trigger resolves"
+                    );
+                }
                 engine
                     .apply(player, PlayerAction::YesNo(true))
                     .expect("an offered yes is an answer");

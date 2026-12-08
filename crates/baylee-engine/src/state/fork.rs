@@ -72,6 +72,8 @@ impl GameState {
             ltb_versions: _,
             damage_deaths: _,
             pending_miracle,
+            miracle_draws,
+            miracle_reveals,
             draws_to_offer,
             draw_front,
             // A count of replaced draws, each of which was public.
@@ -223,6 +225,8 @@ impl GameState {
             "counter_choices",
         )?;
         idle(&|| pending_miracle.is_empty(), "pending_miracle")?;
+        idle(&|| miracle_draws.is_empty(), "miracle_draws")?;
+        idle(&|| miracle_reveals.is_empty(), "miracle_reveals")?;
         idle(&|| draws_to_offer.is_empty(), "draws_to_offer")?;
         idle(&|| life_gains_to_offer.is_empty(), "life_gains_to_offer")?;
         idle(&|| *draw_front == super::FrontDraw::default(), "draw_front")?;

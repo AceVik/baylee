@@ -494,7 +494,8 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // `false` on the frozen version-113 layout; protocol 70 unchanged.
     // 116: `ManaPoolView::colorless_first` (`HouseRules::colorless_pays_generic_first`),
     // left out of and read as `false` on the frozen version-113 layout;
-    // protocol 70 unchanged.
+    // protocol 70 unchanged. Before 116 shipped it also took the imported
+    // engine prompt `YesNoPrompt::RevealForMiracle` (rules revision 1).
     const RECORDED: (u32, u64) = (116, 7_940_954_223_958_345_114);
 
     let samples = core_samples();

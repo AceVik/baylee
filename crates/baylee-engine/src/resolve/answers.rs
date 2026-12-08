@@ -595,6 +595,15 @@ pub(super) fn resume_cast_question(
         res.pc += 1;
         return Some(run(state, res));
     }
+    // A revealed miracle's trigger declined (rules revision 1): the card
+    // stays in hand, and the trigger has done its part (CR 702.94a). A yes
+    // never comes here: the engine starts that cast (`answer_miracle_cast`).
+    if matches!(res.awaiting, Some(AwaitingOp::Miracle { .. })) {
+        debug_assert!(!answer, "an accepted miracle cast is the engine's to start");
+        res.awaiting = None;
+        res.pc += 1;
+        return Some(run(state, res));
+    }
     if let Some(AwaitingOp::Madness { card, version }) = res.awaiting {
         res.awaiting = None;
         let still_exiled = state.object(card).is_some_and(|object| {
@@ -860,7 +869,8 @@ pub(super) fn resume_yes_no_inner(
         let Some(AwaitingOp::SkipDraw { source }) = res.awaiting.take() else {
             unreachable!("just matched")
         };
-        if let Some((player, next)) = state.draw_offer_answered(source, answer) {
+        // A mana ability resolves inside an announcement (CR 121.8).
+        if let Some((player, next)) = state.draw_offer_answered(source, answer, res.mana_ability) {
             res.awaiting = Some(AwaitingOp::SkipDraw { source: next });
             return Flow::Wait(state.draw_offer_question(player, next));
         }

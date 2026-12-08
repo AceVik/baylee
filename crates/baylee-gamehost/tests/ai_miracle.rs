@@ -21,7 +21,20 @@ fn entry(name: &str) -> DeckEntry {
 
 #[test]
 fn temporal_mastery_is_cast_for_miracle_with_no_floating_mana() {
+    plays_temporal_mastery_for_miracle(0);
+}
+
+/// From rules revision 1 the house reveals the card as it is drawn (CR
+/// 702.94a) and casts it when the reveal's trigger asks, paying in the same
+/// mana window.
+#[test]
+fn the_house_reveals_and_casts_temporal_mastery_at_rules_revision_1() {
+    plays_temporal_mastery_for_miracle(baylee_core::preset::RULES_REVISION);
+}
+
+fn plays_temporal_mastery_for_miracle(rules_revision: u16) {
     let mut preset = baylee_cards::decks::probe_preset(41, entry("Temporal Mastery").card).unwrap();
+    preset.house_rules.rules_revision = rules_revision;
     for seat in &mut preset.seats {
         seat.starting_hand = Some(vec![]);
         seat.starting_battlefield.clear();
@@ -30,6 +43,7 @@ fn temporal_mastery_is_cast_for_miracle_with_no_floating_mana() {
     let mut engine = Engine::new(&preset, RegistryLookup).unwrap();
     let agent = HeuristicAgent::new(AIProfile::EXPERT);
     let me = PlayerId::new(0);
+    let mut revealed = None;
     let mut miracle = None;
     let mut taps = 0;
     for seq in 0..400 {
@@ -62,11 +76,26 @@ fn temporal_mastery_is_cast_for_miracle_with_no_floating_mana() {
             _ => agent.act_with_context(&view, pending, &engine.decision_context()),
         };
         if let Pending::YesNo {
+            prompt: YesNoPrompt::RevealForMiracle { card },
+            ..
+        } = pending
+            && seat == me
+        {
+            assert!(rules_revision >= 1, "asked from revision 1 only");
+            assert_eq!(action, PlayerAction::YesNo(true), "the house reveals it");
+            revealed = Some(*card);
+        }
+        if let Pending::YesNo {
             prompt: YesNoPrompt::Miracle { card },
             ..
         } = pending
             && seat == me
         {
+            if rules_revision >= 1 {
+                assert_eq!(revealed, Some(*card), "the cast follows its reveal");
+            } else {
+                assert_eq!(revealed, None);
+            }
             assert_eq!(engine.state().players[0].mana_pool.total(), 0);
             assert_eq!(action, PlayerAction::YesNo(true));
             miracle = Some(*card);

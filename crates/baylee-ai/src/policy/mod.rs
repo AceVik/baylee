@@ -408,6 +408,17 @@ fn mix(mut n: u64) -> u64 {
 }
 
 impl HeuristicAgent {
+    /// Whether to reveal a drawn card for miracle (CR 702.94a, rules
+    /// revision 1): exactly where the house would cast it when its trigger
+    /// asks ([`Self::miracle`]), its printed miracle cost payable from the
+    /// board the seat sees. A reveal it would not follow with the cast only
+    /// shows the card. A granted miracle (Lorehold, the Historian's {2}) is
+    /// one the view carries no cost for, and the house casts none of those.
+    #[must_use]
+    pub fn reveal_for_miracle(view: &PlayerView, id: ObjectId) -> bool {
+        Self::miracle(view, id)
+    }
+
     pub(crate) fn miracle(view: &PlayerView, id: ObjectId) -> bool {
         let Some(cost) = identity(view, id).and_then(face).and_then(|f| f.miracle) else {
             return false;

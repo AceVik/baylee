@@ -253,17 +253,30 @@ pub(super) fn mask_non_priority_single_choice(
             }
         }
         Pending::YesNo { prompt, source, .. } => {
-            if let YesNoPrompt::RevealHandForGuess {
-                card,
-                face,
-                guessed_in_hand,
-                ..
-            } = prompt
-            {
-                let has_named = baylee_client_core::decision::hand(view)
-                    .iter()
-                    .any(|held| held.card.index == *card && held.card.face == *face);
-                let want_yes = has_named != *guessed_in_hand;
+            let answer = match prompt {
+                // The reveal at the draw (CR 702.94a) exists from rules
+                // revision 1 only, so no game the net learned from asks it.
+                // Revealed, the card is cast or not by its trigger's own
+                // question, which the net answers; whether that cast could
+                // be paid is the house's call here.
+                YesNoPrompt::RevealForMiracle { card } => Some(
+                    actor == view.seat
+                        && baylee_ai::HeuristicAgent::reveal_for_miracle(view, *card),
+                ),
+                YesNoPrompt::RevealHandForGuess {
+                    card,
+                    face,
+                    guessed_in_hand,
+                    ..
+                } => {
+                    let has_named = baylee_client_core::decision::hand(view)
+                        .iter()
+                        .any(|held| held.card.index == *card && held.card.face == *face);
+                    Some(has_named != *guessed_in_hand)
+                }
+                _ => None,
+            };
+            if let Some(want_yes) = answer {
                 let mut trial = masked_logits.to_vec();
                 for (i, c) in cands.candidates.iter().enumerate() {
                     if matches!(c.action, Some(PlayerAction::YesNo(v)) if v != want_yes) {

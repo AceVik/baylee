@@ -354,7 +354,11 @@ pub use turn::{DayNight, Phase, Step};
 /// Version 116 adds `ManaPoolView::colorless_first`: the engine spends that
 /// pool's colorless mana on a generic cost first
 /// (`HouseRules::colorless_pays_generic_first`). The frozen version-113
-/// layout leaves it out and reads it as `false`.
+/// layout leaves it out and reads it as `false`. Before any release shipped
+/// 116 it also took `YesNoPrompt::RevealForMiracle`, an imported engine
+/// prompt appended for the miracle reveal at the draw (CR 702.94a, rules
+/// revision 1), which a client must answer; a frozen version-113 worker
+/// plays revision 0 and never asks it.
 pub const VIEW_VERSION: u32 = 116;
 
 // ------------------------------------------------------------------- targets

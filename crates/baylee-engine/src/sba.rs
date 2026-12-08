@@ -1490,6 +1490,8 @@ pub fn exile_what_the_departed_control(state: &mut GameState) -> Vec<baylee_core
         })
         .collect();
     for id in ceased {
+        // A departed player's miracle trigger takes its reveal with it.
+        state.miracle_trigger_leaves(id);
         state.zones.remove(id, ZoneLocation::Stack);
         state.remember_damage_source(id);
         let _ = state.arena.remove(id);

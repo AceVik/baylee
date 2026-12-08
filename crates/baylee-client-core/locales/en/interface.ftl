@@ -4574,6 +4574,15 @@ PayPact = Pact: pay { $cost }. Make mana now? If you decline or finish without e
 # Cast it for its miracle cost?
 CastForMiracle = Cast it for its miracle cost?
 
+# A revealed miracle card's trigger on the stack, whether the card prints the keyword or was granted it.
+MiracleStackAbility = Miracle. You may cast the revealed card for its miracle cost.
+
+# The first card drawn this turn may be revealed as it is drawn; the cast is a later, separate question.
+RevealForMiracle = Reveal the drawn card for miracle? You choose whether to cast it later.
+
+# Arguments: card
+RevealNamedForMiracle = Reveal { $card } for miracle? You choose whether to cast it later.
+
 # Cast it for its madness cost, or put it into your graveyard?
 CastForMadness = Cast it for its madness cost, or put it into your graveyard?
 

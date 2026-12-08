@@ -1682,6 +1682,15 @@ fn yes_no_words(
         YesNoPrompt::ProliferatePlayer { player } => proliferate_words(*player),
         YesNoPrompt::PayLife { amount, permanent } => pay_life_words(table, *amount, *permanent),
         YesNoPrompt::Miracle { card } => miracle_words(table, *card),
+        YesNoPrompt::RevealForMiracle { card } => (
+            format!(
+                "Reveal {} for miracle? Revealing it puts a miracle trigger on the stack; \
+                 you choose whether to cast it for its miracle cost when that trigger resolves.",
+                table.named(*card)
+            ),
+            "reveal the drawn card".into(),
+            table.for_decider("keep it hidden in your hand"),
+        ),
         YesNoPrompt::Madness { card } => madness_words(table, *card),
         YesNoPrompt::DrawOffer { proposer } => (
             format!("{} offers a draw. Accept?", Table::player_id(*proposer)),
@@ -1890,12 +1899,31 @@ fn damage_clearing_words(table: &Table<'_>, permanent: ObjectId) -> (String, Str
     )
 }
 
+/// From rules revision 1 the card was revealed as it was drawn, and the cast
+/// is asked by its trigger, which is on the stack resolving (CR 702.94a).
+/// Below it, with no trigger anywhere, the one question reveals and casts.
 fn miracle_words(table: &Table<'_>, card: ObjectId) -> (String, String, String) {
-    (
+    let triggered = table.view.stack.iter().any(|object| {
+        matches!(object.stack_item, Some(baylee_view::StackItem::Ability {
+            source,
+            ability: Some(ability),
+            ..
+        }) if source == card && ability.index == AbilityRef::MIRACLE)
+    });
+    let question = if triggered {
+        format!(
+            "Cast {} for its miracle cost? Its miracle trigger is resolving; \
+             this is the only chance.",
+            table.named(card)
+        )
+    } else {
         format!(
             "Reveal {} and cast it for its miracle cost?",
             table.named(card)
-        ),
+        )
+    };
+    (
+        question,
         "cast it for its miracle cost".into(),
         table.for_decider("keep it in your hand"),
     )

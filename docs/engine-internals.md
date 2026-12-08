@@ -1026,6 +1026,57 @@ who tapped next has priority, and nothing went on the stack. One that asked
 a question would suspend like a colour-choice mana ability; none in the pool
 does.
 
+### Miracle is revealed as it is drawn (CR 702.94a, rules revision 1)
+
+Miracle is a static ability that lets a player reveal a card as they draw
+it, if it is the first card they drew this turn, and a triggered ability
+that lets them cast it for its miracle cost when they do. From rules
+revision 1 the engine plays it that way (report 01a2357a: an opponent's
+Metamorphosis Fanatic, drawn by a Timetwister, was cast for its miracle
+cost several spells later, when the stack was first empty):
+
+- **The draw.** `GameState::draw_cards` sends a draw whose next card could
+  be a miracle (`next_draw_may_reveal_miracle`: the drawer's first draw this
+  turn, and a printed or granted miracle on top) through `draws_to_offer`,
+  so it is made card by card. `draw_now` writes the first card drawn this
+  turn into `miracle_draws` with the exact hand incarnation and the miracle
+  cost it has then. `next_draw_offer` asks
+  `DrawReplacement::MiracleReveal` before anything else, which is
+  `YesNoPrompt::RevealForMiracle`, so the answer comes before the
+  instruction's next card is drawn. During an announcement (a cast or an
+  activation in progress, CR 121.8) a yes is kept in the queue and acted on
+  when the announcement is done (`Engine::defer_miracle_reveal`).
+- **The reveal.** A yes records the card in `miracle_reveals` (the card,
+  the captured cost, and whether it is still revealed) and pushes a
+  synthetic trigger, `Effect::MiracleTrigger`, onto `GameState::reflexive`.
+  A resolution's `finish_resolution` drains it with the resolution's own
+  reflexive triggers, and outside one `queue_new_triggers` takes it
+  (`collect_queued_miracles`). On the stack it carries
+  `Rider::MiracleTrigger`, and the gamehost names it by the card's
+  `AbilityRef::MIRACLE`. The card stays revealed (`hand_card_revealed`)
+  until that trigger leaves the stack, by resolving or being countered, or
+  the card leaves the hand.
+- **The cast.** Resolving, the trigger asks `YesNoPrompt::Miracle`
+  (`AwaitingOp::Miracle`) only for the hand incarnation it revealed, and
+  only when the spell could choose its targets. Yes starts the cast wizard
+  with the captured cost as a nested cast (`answer_miracle_cast`, the
+  `effect_plays` continuation), so the trigger is still on the stack while
+  the spell's targets are chosen and its cost paid (CR 608.2g). The cast
+  moves the card off the hand, which ends the reveal; a cast reversed leaves
+  it revealed until the trigger is done. A reveal whose card is no longer
+  in a hand as that incarnation is dropped whenever a miracle trigger leaves
+  the stack (also a departed player's, which a state-based action removes),
+  so `miracle_reveals` empties and a fork is not refused for it for good.
+
+Below revision 1 none of this happens: `draw_now` writes the card into
+`pending_miracle`, and `offer_miracle` asks `YesNoPrompt::Miracle` at the
+next priority round that ends on an empty stack (`PlanKind::Miracle`), as
+every record from before the revision was played. Each such branch is marked
+`COMPAT(rules_revision 1):`. The new fields are hashed only when they are not
+empty, so a game below the revision keeps every hash it recorded
+(`gamehost/tests/miracle_records.rs` replays revision-0 miracle games
+captured before the change).
+
 ### Miracle can make its mana after the cast choices
 
 Accepting Miracle no longer requires floating mana. After X and targets,
@@ -2980,7 +3031,9 @@ which the opening draws and each turn's first draw leave in
 `pending_miracle` until the engine has offered it (`offer_miracle`), so the
 upkeep of turn 1 is refused and a main phase is not, and a player's first
 draw in another's turn (their Brainstorm in my main phase) leaves it until
-everyone has passed on the empty stack (CR 702.94a)); a loop watch
+everyone has passed on the empty stack (CR 702.94a); from rules revision 1
+a drawn miracle waiting for its reveal (`miracle_draws`) or a reveal that
+stands (`miracle_reveals`) is refused the same way); a loop watch
 holding a signature (it hashes the real hidden cards) or breaking a loop;
 any face-down object (CR 708.2) and face-down exile (CR 406.3); a commander
 in a hidden zone; a hidden card with rules state of its own (counters, a

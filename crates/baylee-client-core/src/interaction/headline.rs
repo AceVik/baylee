@@ -1117,6 +1117,10 @@ fn yes_no_line(
         }
         YesNoPrompt::PayPact { cost } => Phrase::PayPact.fill(lang, &[&cost.to_string()]),
         YesNoPrompt::Miracle { .. } => Phrase::CastForMiracle.text(lang).to_string(),
+        YesNoPrompt::RevealForMiracle { card } => name(card).map_or_else(
+            || Phrase::RevealForMiracle.text(lang).to_string(),
+            |name| Phrase::RevealNamedForMiracle.fill(lang, &[&name]),
+        ),
         YesNoPrompt::Madness { .. } => Phrase::CastForMadness.text(lang).to_string(),
         YesNoPrompt::CastWithoutPaying { .. } => Phrase::CastWithoutPaying.text(lang).to_string(),
         YesNoPrompt::CastPaying { .. } => Phrase::CastPaying.text(lang).to_string(),

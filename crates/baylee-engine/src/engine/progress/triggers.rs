@@ -901,6 +901,28 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         });
     }
 
+    /// A miracle revealed outside a resolution (the draw step's draw, rules
+    /// revision 1) left its trigger in `reflexive` with no
+    /// `finish_resolution` to drain it: it triggers here, with this pass's
+    /// other triggers (CR 603.3b). Inside a resolution the resolution's end
+    /// takes it with its own reflexive triggers.
+    fn collect_queued_miracles(&mut self, found: &mut Vec<trigger::PendingTrigger>) {
+        if self.resolution.is_some() || self.state.reflexive.is_empty() {
+            return;
+        }
+        let waiting = std::mem::take(&mut self.state.reflexive);
+        for trigger in waiting {
+            if matches!(
+                trigger.synthetic_effects,
+                Some([baylee_cards_dsl::Effect::MiracleTrigger])
+            ) {
+                found.push(trigger);
+            } else {
+                self.state.reflexive.push(trigger);
+            }
+        }
+    }
+
     /// Remember event-time abilities before a state-based action removes them.
     pub(super) fn queue_new_triggers(&mut self) {
         if self.loop_control.is_breaking() {
@@ -937,6 +959,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
         }
         let mut found = trigger::collect(&self.state, &self.lookup, scan_from);
+        self.collect_queued_miracles(&mut found);
         self.collect_squad_and_offspring_triggers(scan_from, &mut found);
         self.collect_gift_etb_triggers(scan_from, &mut found);
         self.collect_impending_end_step_triggers(scan_from, &mut found);
@@ -1930,6 +1953,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .zones
                     .insert(id, ZoneLocation::Stack, ZonePosition::Top, false);
                 self.bind_top_trigger(&t);
+                if matches!(*synthetic, [baylee_cards_dsl::Effect::MiracleTrigger])
+                    && let Some(version) = t.source_version
+                {
+                    self.state.bind_miracle_trigger(
+                        baylee_core::ids::DamageSourceRef {
+                            object: t.source,
+                            version,
+                        },
+                        id,
+                    );
+                }
                 self.state.capture_linked_references(id, synthetic);
                 self.state.journal.record(GameEvent::AbilityTriggered {
                     object: id,
