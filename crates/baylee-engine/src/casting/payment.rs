@@ -1036,6 +1036,8 @@ pub(crate) fn colorless_first(
     let pays_a_color = ManaColor::ALL
         .into_iter()
         .any(|color| color != colorless && spending.permits(colorless, color));
+    // COMPAT(colorless_pays_generic_first): off, colorless mana is spent in
+    // no particular order, as before 06.12.2026.
     if state.colorless_pays_generic_first && !pays_a_color {
         let slot = &mut prefer[colorless.index()];
         *slot = (*slot).max(pool.available(colorless));

@@ -52,9 +52,11 @@ unofficial, non-commercial fan project.
 - **Old records replay exactly (owner, 07.12.2026).** The trained AI learns
   from recorded games, so a rule or card fix that changes how a game plays
   is written for a rules revision and a game below it plays as before, every
-  engine hash included; a new variant of a hashed enum goes at the end
-  (`docs/protocol.md` §"Rules revision", `docs/cards.md` §"A fix that changes
-  how a card plays", `docs/engine-internals.md`).
+  engine hash included; a new variant of a hashed enum goes at the end.
+  Every such old-behaviour branch is marked `COMPAT(rules_revision N)` or
+  `COMPAT(<switch>)` (owner, 08.12.2026) so all of them can be found and
+  removed together (`docs/protocol.md` §"Rules revision", `docs/cards.md`
+  §"A fix that changes how a card plays", `docs/engine-internals.md`).
 - **Hidden information is unrepresentable** in a view, and the gateway runs
   no rules (`docs/architecture.md`, `docs/protocol.md`).
 - **Security beats speed.** The protocol, the gateway and, through forwarding,

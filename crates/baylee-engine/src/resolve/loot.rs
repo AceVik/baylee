@@ -126,6 +126,7 @@ fn choose_or_finish(
         // prompt is no part of the snapshot hash, but the house AI chooses
         // by it, so a game below the revision (a challenge package, the
         // Tower) keeps the generic question it was certified with.
+        // COMPAT(rules_revision 1): below it, the generic discard question.
         let prompt = if state.rules_revision >= 1 {
             ChoicePrompt::Discard
         } else {

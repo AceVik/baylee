@@ -69,6 +69,8 @@ pub(crate) fn stack_item_with_grants(
     obj: &GameObject,
     seat: baylee_core::ids::PlayerId,
 ) -> Option<baylee_view::StackItem> {
+    // COMPAT(rules_revision 1): below it, a ward trigger is sent as before
+    // (no grantor, no sentence), so revision-0 views hash as recorded.
     if state.rules_revision >= 1
         && let Some(item) = granted_trigger(state, obj, seat).or_else(|| printed_ward(state, obj))
     {

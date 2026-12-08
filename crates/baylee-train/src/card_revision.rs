@@ -15,6 +15,9 @@
 //! played at it: every card the trainer reads is then the one that revision
 //! plays (owner, 08.12.2026: the training data stays fully usable). Unset,
 //! nothing changes. Live play never sets it.
+//!
+//! COMPAT(rules_revision 1): exists for records below the newest revision;
+//! it goes with `baylee_cards::legacy`.
 
 use baylee_cards_dsl::CardDef;
 use baylee_core::ids::CardIndex;

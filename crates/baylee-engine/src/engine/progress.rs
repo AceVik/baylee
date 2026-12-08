@@ -179,6 +179,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // What "let the stack resolve" lets through: the objects
                 // below the depth the seat named, as they stand now.
                 seat.hold_stack.clear();
+                // COMPAT(stack_hold_tracks_objects): off, the hold compares the
+                // stack depth alone, as before 06.12.2026.
                 if let PriorityHold::UntilStackEmpty { depth } = hold
                     && self.house_rules.stack_hold_tracks_objects
                 {
@@ -212,6 +214,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let stack_depth = stack.len();
         let top = stack.last().copied();
         let turn = self.state.turn.number;
+        // COMPAT(stack_hold_tracks_objects): off, a hold expires by depth alone.
         let tracks = self.house_rules.stack_hold_tracks_objects;
         for seat in &mut self.automation {
             let expired = match seat.hold {

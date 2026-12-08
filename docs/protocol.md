@@ -317,6 +317,15 @@ Thieves' Tools and Stature, Size Shifter read their "can't be blocked" the
 way Tetsuko does. The revision is folded into the continuation hash only when
 non-zero.
 
+Every branch that keeps the old behaviour for a game below a revision, or for
+a table with a compatibility switch off (`colorless_pays_generic_first`,
+`stack_hold_tracks_objects`), carries a comment starting
+`COMPAT(rules_revision N)` or `COMPAT(<switch>)` that says what it keeps
+(owner, 08.12.2026), so `rg 'COMPAT\('` lists every one, and they can go
+together once the records below that revision are retired. A revision that
+has not shipped yet (1 until the next release) may still take further fixes;
+one that has shipped is closed, and a later fix is written for the next.
+
 ## Class levels (protocol 65, view 108)
 
 `PublicObject.class_level` names a battlefield permanent's Class designation
