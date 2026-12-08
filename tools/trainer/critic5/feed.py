@@ -16,11 +16,14 @@ from itertools import islice
 import torch
 
 import dataset4 as D
+import model4 as M
 from recurrent_ppo4.episodes import lane_schedule
 from recurrent_ppo4.forward import FRAME_INPUTS, WHOLE_UNROLL_BYTES, to_device
 
 from . import head as H
 
+#: Where `encode_board`'s arguments stand among a frame's inputs.
+BOARD_INPUTS = (*range(8), FRAME_INPUTS.index('entity_rules'))
 #: Device bytes the batches waiting ahead may hold together; a stream of larger batches waits fewer deep.
 STAGED_BYTES = 2 << 30
 
@@ -51,6 +54,7 @@ class Inputs:
         host = [batch[name] for name in FRAME_INPUTS] + [k, batch['step_valid']]
         whole = sum(tensor.numel() * tensor.element_size() for tensor in host) <= WHOLE_UNROLL_BYTES
         self.device = device
+        self.whole = whole
         self.tensors = [(tensor, to_device(tensor, device) if whole else tensor) for tensor in host]
         candidates, pairs = batch['cand_mask'].any(dim=0), batch['pair_mask'].any(dim=0)
         self.hints = []
@@ -61,6 +65,28 @@ class Inputs:
         decision = batch['is_decision'] & batch['step_valid']
         self.covered = [bool(H.covered(batch['head'][:, t], decision[:, t], batch['cand_mask'][:, t],
                                        batch['single_idx'][:, t]).any()) for t in range(k.shape[1])]
+
+    def boards(self, net, chunk):
+        """Each frame's `(board, pad mask)`, the trunk run over `chunk` frames of every lane at a time
+        (`training4.execution.encode_boards`, from the tensors already on the device): frames do not
+        attend to each other, so only the batch axis is merged. None (the net encodes each frame
+        itself) with a chunk below 2 or a batch copied frame by frame."""
+        if chunk < 2 or not self.whole:
+            return None
+        lanes, unroll = self.tensors[-1][0].shape
+        budget = getattr(net, 'board_token_budget', 0)
+        if budget:
+            chunk = max(1, min(chunk, budget // (lanes * (M.RECURRENT_SLOTS + self.tensors[0][0].shape[2]))))
+        result = []
+        for start in range(0, unroll, chunk):
+            end = min(start + chunk, unroll)
+            merged = [self.tensors[index][1][:, start:end] for index in BOARD_INPUTS]
+            board, mask = net.encode_board(*(tensor.reshape(lanes * (end - start), *tensor.shape[2:])
+                                             for tensor in merged))
+            board = board.reshape(lanes, end - start, *board.shape[1:])
+            mask = mask.reshape(lanes, end - start, *mask.shape[1:])
+            result.extend((board[:, t], mask[:, t]) for t in range(end - start))
+        return result
 
     def step(self, t):
         """Frame t's net inputs, its K and its `step_valid`."""

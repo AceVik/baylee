@@ -49,16 +49,20 @@ def critic_outputs(net, batch, memory, device, adv_head=None, force=None, inputs
     stay off: only the memory and the value are read. With it the candidate tokens are read too
     (the pointer head's logits are computed and dropped) at the steps with a covered decision and
     at those `force` (a `[B, U]` bool array) marks. `inputs` are the batch's `feed.Inputs` where a
-    stream made them ahead. A net marked `critic_precision = 'bf16'` runs its forward (and the
+    stream made them ahead. A net marked `critic_board_chunk = N` has its trunk read N frames of every
+    lane at a time (`Inputs.boards`); the memory and the thinking still go frame by frame. A net marked `critic_precision = 'bf16'` runs its forward (and the
     advantage head's) under bfloat16 autocast; the memory carried on, the readings and so every
     loss stay float32, as the weights do."""
     bf16 = getattr(net, 'critic_precision', FP32) == BF16
     kind = torch.device(device).type
+    chunk = getattr(net, 'critic_board_chunk', 0)
     net.clear_structure()
     net.prepare_structure((batch['entity_rules'], batch['cand_rules']))
     inputs = Inputs(batch, device) if inputs is None else inputs
     values, seats, advantage = [], [], []
     heads = (False,) * 4 if adv_head is None else (True, False, False, False)
+    with torch.autocast(kind, dtype=torch.bfloat16, enabled=bf16):
+        boards = inputs.boards(net, chunk)
     for t in range(batch['step_valid'].shape[1]):
         frame, k, valid = inputs.step(t)
         # The candidate path runs only at steps where some lane has a covered decision.
@@ -66,6 +70,7 @@ def critic_outputs(net, batch, memory, device, adv_head=None, force=None, inputs
         readouts = {} if wanted else None
         with torch.autocast(kind, dtype=torch.bfloat16, enabled=bf16):
             output = net.forward_with_seat_logits(*frame, memory, k, execution_hint=inputs.hints[t],
+                                                  encoded_board=None if boards is None else boards[t],
                                                   policy_heads=heads if wanted else (False,) * 4, readouts=readouts)
             read = adv_head(readouts['candidate_hidden'], readouts['g_ref']).float() if wanted else None
         memory = torch.where(valid[:, None, None], output[0].float(), memory)
