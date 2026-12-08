@@ -245,6 +245,34 @@ class Speed(unittest.TestCase):
             self.assertAlmostEqual(ours['train_seat_cross_entropy_mean'], theirs['train_seat_cross_entropy_mean'],
                                    delta=2e-2)
 
+    def test_the_trunk_over_several_frames_at_a_time_reads_and_trains_the_same_up_to_rounding(self):
+        dataset, saved = self.dataset()
+        net = load_policy(saved, torch.device('cpu')).eval()
+        histories = [list(history) for history in dataset.trajectories][:2]
+        for _, batch in D.collated_batches(dataset, lane_schedule(histories, 2)):
+            memory = torch.zeros(batch['step_valid'].shape[0], M.RECURRENT_SLOTS, net.cfg.d_model)
+            with torch.no_grad():
+                net.critic_board_chunk = 0
+                alone, after = critic_outputs(net, batch, memory, torch.device('cpu'))
+                net.critic_board_chunk = 2
+                merged, after_merged = critic_outputs(net, batch, memory, torch.device('cpu'))
+            self.assertLess(float((alone.values - merged.values).abs().max()), 1e-5)
+            self.assertLess(float((alone.seat_logits - merged.seat_logits).abs().max()), 1e-4)
+            self.assertLess(float((after - after_merged).abs().max()), 1e-4)
+        chunked = self.run_main('chunked', '--board-chunk', '3')
+        self.assertEqual(chunked[0]['settings']['board_chunk'], 3)
+        for name in ('before', 'after'):
+            close(self, self.plain[0][name], chunked[0][name], 1e-4, name)
+        for ours, theirs in zip(chunked[0]['epochs'], self.plain[0]['epochs']):
+            self.assertAlmostEqual(ours['train_seat_cross_entropy_mean'], theirs['train_seat_cross_entropy_mean'],
+                                   delta=1e-5)
+            self.assertAlmostEqual(ours['grad_norm_mean'], theirs['grad_norm_mean'], delta=1e-4)
+        # Adam divides a gradient by its own size, so rounding in a near-zero gradient shows as a
+        # fraction of a step (two steps of 1e-3 here), never as more.
+        for key, value in self.plain[1]['state_dict'].items():
+            if value.is_floating_point():
+                self.assertLess(float((value - chunked[1]['state_dict'][key]).abs().max()), 5e-4, key)
+
     def test_this_process_takes_the_threads_it_is_given(self):
         self.assertEqual(torch.get_num_threads(), 1)
         self.assertIn('torch_threads=1', self.plain[2])

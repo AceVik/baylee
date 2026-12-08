@@ -146,6 +146,10 @@ def arguments(argv=None):
                     help='bf16 runs the net\'s forward under bfloat16 autocast, in training and in the measuring '
                          'passes, and lets float32 matrix products use TF32; the weights, the memory carried on, '
                          'the losses and the optimizer stay float32')
+    ap.add_argument('--board-chunk', type=int, default=0, metavar='FRAMES',
+                    help='Run the trunk over this many frames of every lane at a time (the memory and the thinking '
+                         'still go frame by frame): fewer, larger launches, the same numbers up to float rounding; '
+                         '0 or 1 encodes each frame on its own')
     ap.add_argument('--precision-gap', type=int, default=0, metavar='BATCHES',
                     help='Train nothing: read the first BATCHES lane batches (of --measure-lanes) of the game '
                          'hold-out in float32 and in bfloat16 and report how far the values lie apart')
@@ -169,7 +173,7 @@ def arguments(argv=None):
             or not args.intercept_lr > 0 or args.deck_hold_out_every < 0 or args.loader_workers < -1
             or args.move_weight < 0 or args.search_weight < 0 or args.min_cell_frames < 1
             or args.torch_threads < 0 or args.prefetch_chunks < 0 or args.measure_lanes < 1
-            or args.checkpoint_every < 0 or args.precision_gap < 0):
+            or args.checkpoint_every < 0 or args.precision_gap < 0 or args.board_chunk < 0):
         ap.error('Invalid critic training settings')
     if args.holdout_floor < 0:
         ap.error('--holdout-floor is not negative')
@@ -387,7 +391,7 @@ def data_identity(args, parts):
                 allow_games_without_decks=args.allow_games_without_decks, unroll=args.unroll, seed=args.seed,
                 advantage_head=not args.no_advantage_head, pilot_weight=args.pilot_weight,
                 format_balance=not args.no_format_balance, measure_lanes=args.measure_lanes,
-                precision=args.precision)
+                precision=args.precision, board_chunk=args.board_chunk)
 
 
 def run_identity(args, init_sha, parts, training):
@@ -496,6 +500,7 @@ def main(argv=None):
     saved = torch.load(init, map_location='cpu', weights_only=False)
     net = load_policy(saved, device).eval()
     net.critic_precision = args.precision
+    net.critic_board_chunk = args.board_chunk
     if args.precision == BF16 or args.precision_gap:
         # What stays float32 beside the autocast forward may use TF32, as the other bf16 trainers do.
         torch.backends.cuda.matmul.allow_tf32 = True
@@ -593,6 +598,7 @@ def main(argv=None):
                 reference_saved = torch.load(reference, map_location='cpu', weights_only=False)
                 reference_net = load_policy(reference_saved, device).eval()
                 reference_net.critic_precision = args.precision
+                reference_net.critic_board_chunk = args.board_chunk
             cache = before_cache(args, init_sha if reference == init else file_digest(reference), parts, measured,
                                  vocabulary, contract)
             before_frames = None if cache is None else read_frames(cache)
@@ -714,7 +720,7 @@ def main(argv=None):
             fold=dict(fold=args.fold, deals=crossfit.fold_counts(parts), duplicates_dropped=duplicates),
             settings=dict(epochs=args.epochs, max_steps=args.max_steps, steps=steps, histories_per_step=args.histories_per_step, lanes=args.lanes,
                           measure_lanes=args.measure_lanes, prefetch_chunks=args.prefetch_chunks,
-                          precision=args.precision,
+                          precision=args.precision, board_chunk=args.board_chunk,
                           unroll=args.unroll, lr_lower=args.lr_lower, lr_upper=args.lr_upper, lr_heads=args.lr_heads,
                           weight_decay=args.weight_decay, intercept_lr=args.intercept_lr, seed=args.seed,
                           deck_hold_out_every=args.deck_hold_out_every, collation_workers=workers,
