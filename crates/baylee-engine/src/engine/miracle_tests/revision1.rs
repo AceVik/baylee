@@ -1082,6 +1082,7 @@ fn below_revision_1_the_miracle_is_offered_at_the_next_empty_stack() {
 /// the Brainstorm to finish (its put-back included), and the cast it asks
 /// is paid in a mana window and resolves (Temporal Mastery's extra turn).
 #[test]
+#[allow(clippy::too_many_lines)] // scenario script — step-by-step readability
 fn a_reveal_inside_a_resolution_triggers_once_the_resolution_is_done() {
     let p0 = PlayerId::new(0);
     let mut table = preset(5, vec![brainstorm()], vec![island(), island(), island()]);
