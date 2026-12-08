@@ -26,6 +26,10 @@ pub struct Receipt {
     pub index_path: PathBuf,
     /// Number of indexed observations.
     pub records: u64,
+    /// The frames are a packed set's: a row the pack does not hold has the
+    /// offset `u64::MAX` (`trajectory::pack`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub packed: bool,
 }
 fn paths(root: &Path, split: &str, shards: &[String]) -> Result<Vec<PathBuf>> {
     ensure!(
@@ -117,6 +121,11 @@ fn named(meta: &Value, split: &str, shards: &[String]) -> Result<Vec<String>> {
 /// and a search-advantage split the metadata does not list.
 pub fn build(root: &Path, split: &str, shards: &[String]) -> Result<Receipt> {
     let root = root.canonicalize()?;
+    #[cfg(target_os = "linux")]
+    if super::pack::is_pack(&root) {
+        // A packed set was admitted and sealed where it was packed; it opens by its manifest.
+        return super::pack::receipt(&root, split);
+    }
     let meta = files::read_json(&root.join("meta.json"))?;
     contracts::validate(&root, &meta)?;
     let shards = &named(&meta, split, shards)?;
@@ -156,6 +165,43 @@ pub fn build(root: &Path, split: &str, shards: &[String]) -> Result<Receipt> {
         data_path,
         index_path,
         records: size / 32,
+        packed: false,
+    })
+}
+
+/// The published cache of a set's split as it stands, without hashing its
+/// shards or the cache again: for a reader that follows a verified open
+/// ([`build`]) of the same set, such as the packer after the plan.
+///
+/// # Errors
+/// No published cache for the set's present fingerprint.
+pub fn locate(root: &Path, split: &str) -> Result<Receipt> {
+    let root = root.canonicalize()?;
+    let meta = files::read_json(&root.join("meta.json"))?;
+    let shards = &named(&meta, split, &[])?;
+    let fingerprint = fingerprint(&root, split, shards)?;
+    let cache = root.join(".trajectory-cache-v2");
+    let stem = format!("{split}-{}", &fingerprint[..24]);
+    let (data_path, index_path) = (
+        cache.join(format!("{stem}.bin")),
+        cache.join(format!("{stem}.idx")),
+    );
+    let marker = files::read_json(&cache.join(format!("{stem}.json")))
+        .with_context(|| format!("{} has no published cache; open it first", root.display()))?;
+    let size = index_path.metadata()?.len();
+    ensure!(
+        size % 32 == 0
+            && marker["fingerprint"] == fingerprint
+            && marker["records"].as_u64() == Some(size / 32),
+        "Corrupt trajectory cache marker"
+    );
+    validate_index(&index_path, data_path.metadata()?.len())?;
+    Ok(Receipt {
+        fingerprint,
+        data_path,
+        index_path,
+        records: size / 32,
+        packed: false,
     })
 }
 fn source_digests(root: &Path, paths: &[PathBuf]) -> Result<BTreeMap<String, String>> {
