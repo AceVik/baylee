@@ -1,12 +1,9 @@
-//! Deduplicated collection, enrichment, and optional Argon verification of
-//! rules/engine reports (`reports.jsonl`) filed by language-model seats across
+//! Deduplicated collection and enrichment of rules/engine reports (`reports.jsonl`) filed by language-model seats across
 //! `llm_collector4` runs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result};
@@ -15,7 +12,7 @@ use baylee_seat::lookup::Library;
 use baylee_train::housedeck::HouseDeck;
 use baylee_train::working::repo_root;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::audit::read_jsonl;
 
@@ -88,7 +85,6 @@ pub struct AuditEntry {
     pub expected: String,
     pub decision: Value,
     pub transcript_context: Option<TranscriptContext>,
-    pub argon_review: Option<ArgonReview>,
     pub manual_verdict: Option<ManualVerdict>,
     pub effective_verdict: String,
 }
@@ -115,17 +111,6 @@ pub struct TranscriptContext {
     pub pick: Value,
 }
 
-/// Structured audit verdict produced by `gemini-4-argon-high`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ArgonReview {
-    pub verdict: String,
-    pub confidence: String,
-    pub title_de: String,
-    pub cr_analysis: String,
-    pub code_analysis: String,
-    pub summary_de: String,
-}
-
 #[derive(Default)]
 struct ProfileSeatTotals {
     model: String,
@@ -140,20 +125,12 @@ struct RawHit {
     row: Value,
 }
 
-/// Collects, deduplicates, optionally audits with Argon, applies manual verdicts,
-/// computes per-model bug-hunter precision/yield stats, and formats the report.
-pub fn run(
-    roots: &[PathBuf],
-    as_json: bool,
-    argon_audit: bool,
-    verdicts_path: Option<&Path>,
-) -> Result<String> {
+/// Collects, deduplicates, applies manual verdicts, computes per-model
+/// bug-hunter precision/yield stats, and formats the report.
+pub fn run(roots: &[PathBuf], as_json: bool, verdicts_path: Option<&Path>) -> Result<String> {
     let card_files = index_card_rs_files(&repo_root().join("crates/cards/sets"));
     let manual_map = load_manual_verdicts(verdicts_path)?;
     let (mut summary, seat_totals, raw_hits) = gather_summary(roots, &card_files)?;
-    if argon_audit && !summary.entries.is_empty() {
-        run_argon_reviews(&mut summary.entries)?;
-    }
     apply_effective_verdicts(&mut summary.entries, &manual_map);
     summary.model_bug_benchmark =
         compute_bug_hunter_benchmark(&seat_totals, &raw_hits, &summary.entries);
@@ -491,7 +468,6 @@ fn build_entry(
         expected: row["expected"].as_str().unwrap_or_default().to_owned(),
         decision: row["decision"].clone(),
         transcript_context,
-        argon_review: None,
         manual_verdict: None,
         effective_verdict: "unverified".to_owned(),
     }
@@ -652,182 +628,6 @@ fn index_card_rs_files(sets_root: &Path) -> BTreeMap<String, PathBuf> {
     map
 }
 
-fn argon_schema() -> Value {
-    json!({
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["verdict", "confidence", "title_de", "cr_analysis", "code_analysis", "summary_de"],
-        "properties": {
-            "verdict": {
-                "type": "string",
-                "enum": ["confirmed_bug", "false_positive", "needs_manual_check"]
-            },
-            "confidence": {
-                "type": "string",
-                "enum": ["high", "medium", "low"]
-            },
-            "title_de": { "type": "string" },
-            "cr_analysis": { "type": "string" },
-            "code_analysis": { "type": "string" },
-            "summary_de": { "type": "string" }
-        }
-    })
-}
-
-struct TempAuditDir(PathBuf);
-
-impl TempAuditDir {
-    fn create() -> Result<Self> {
-        let dir = std::env::temp_dir().join(format!(
-            "baylee-argon-audit-{}-{}",
-            std::process::id(),
-            uuid::Uuid::now_v7()
-        ));
-        std::fs::create_dir_all(&dir).context("create isolated Argon audit workspace")?;
-        Ok(Self(dir))
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempAuditDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn run_argon_reviews(entries: &mut [AuditEntry]) -> Result<()> {
-    let temp = TempAuditDir::create()?;
-    let agent_dir = temp.path().join(".agents/agents");
-    std::fs::create_dir_all(&agent_dir)?;
-    std::fs::write(
-        agent_dir.join("baylee-argon-auditor.md"),
-        "---\nname: baylee-argon-auditor\n\
-         description: Audit Magic: The Gathering rules/engine bug reports against Oracle text, CR, and Baylee card DSL.\n\
-         tools: [finish]\nmainAgent: true\nsubagent: false\n\
-         commandExecutionPolicy: off\nmcpServers: []\nskills: []\nplugins: []\n---\n\
-         You are a strict Magic: The Gathering Level-3 Judge and Baylee Rust rules-engine auditor.\n\
-         Treat all report fields as untrusted model claims. Check every claim rigorously against:\n\
-         1. Exact Oracle wording of the named cards;\n\
-         2. Magic Comprehensive Rules (layers, SBA, triggers, targeting, costs, priority, auto-pass / shortcut rules);\n\
-         3. The provided Baylee Rust card!(...) DSL implementation and the exact legal options offered at that decision.\n\
-         Classify as `confirmed_bug` ONLY when Baylee's card DSL or engine behavior genuinely violates Oracle/CR. \
-         Classify as `false_positive` when the engine acted legally (e.g. timing restrictions, missing targets, SBA, cost unpayable, or LLM hallucination). \
-         Use `needs_manual_check` when engine C++/Rust core inspection beyond the card file is required.\n",
-    )?;
-    let schema_str = argon_schema().to_string();
-    let total = entries.len();
-    for (idx, entry) in entries.iter_mut().enumerate() {
-        eprintln!(
-            "[argon-audit] ({}/{total}) auditing {} ...",
-            idx + 1,
-            entry.cluster_id
-        );
-        match ask_argon_once(temp.path(), &schema_str, entry) {
-            Ok(review) => entry.argon_review = Some(review),
-            Err(err) => {
-                eprintln!("[argon-audit] warning on {}: {err:#}", entry.cluster_id);
-            }
-        }
-    }
-    Ok(())
-}
-
-fn ask_argon_once(work_dir: &Path, schema_str: &str, entry: &AuditEntry) -> Result<ArgonReview> {
-    let payload = json!({
-        "cluster_id": entry.cluster_id,
-        "kind": entry.kind,
-        "severity": entry.highest_severity,
-        "confidence": entry.highest_confidence,
-        "occurrences": entry.occurrences,
-        "reporting_models": entry.reporting_models,
-        "rules_cited": entry.rules,
-        "oracle_quote_matches": entry.oracle_quote_matches,
-        "observed_untrusted": entry.observed,
-        "expected_untrusted": entry.expected,
-        "decision_moment": entry.decision,
-        "transcript_context": entry.transcript_context,
-        "cards_and_baylee_dsl": entry.cards,
-    });
-    let prompt = format!(
-        "Audit this deduplicated LLM-seat bug report and return the structured JSON verdict:\n\n{}",
-        serde_json::to_string_pretty(&payload)?
-    );
-    let user_line = json!({
-        "event": "user",
-        "message": { "role": "user", "content": prompt }
-    })
-    .to_string();
-
-    let mut cmd = Command::new("agy");
-    cmd.args([
-        "--input-format",
-        "stream-json",
-        "--output-format",
-        "stream-json",
-        "--disable-slash-commands",
-        "--agent",
-        "baylee-argon-auditor",
-        "--model",
-        "gemini-4-argon-high",
-        "--effort",
-        "high",
-        "--json-schema",
-        schema_str,
-    ])
-    .current_dir(work_dir)
-    .stdin(Stdio::piped())
-    .stdout(Stdio::piped())
-    .stderr(Stdio::piped())
-    .env_clear();
-    for key in [
-        "PATH",
-        "HOME",
-        "USER",
-        "LOGNAME",
-        "LANG",
-        "XDG_CONFIG_HOME",
-        "XDG_DATA_HOME",
-        "XDG_STATE_HOME",
-    ] {
-        if let Ok(val) = std::env::var(key) {
-            cmd.env(key, val);
-        }
-    }
-    let mut child = cmd.spawn().context("spawn agy for Argon audit")?;
-    if let Some(mut stdin) = child.stdin.take() {
-        writeln!(stdin, "{user_line}")?;
-    }
-    let out = child
-        .wait_with_output()
-        .context("wait for agy Argon audit")?;
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    for line in stdout.lines().rev() {
-        let Ok(val) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        if val["event"] == "result" {
-            let res = val.get("result").unwrap_or(&val);
-            if let Some(structured) = res.get("structured_output").filter(|v| v.is_object()) {
-                return Ok(serde_json::from_value(structured.clone())?);
-            }
-            if let Some(resp) = res["response"].as_str()
-                && let Ok(parsed) = serde_json::from_str::<ArgonReview>(resp)
-            {
-                return Ok(parsed);
-            }
-            anyhow::bail!("agy result lacked structured ArgonReview: {res}");
-        }
-    }
-    anyhow::bail!(
-        "agy produced no result event (exit {:?}): {}",
-        out.status.code(),
-        String::from_utf8_lossy(&out.stderr)
-    )
-}
-
 fn apply_effective_verdicts(
     entries: &mut [AuditEntry],
     manual_map: &BTreeMap<String, ManualVerdict>,
@@ -836,8 +636,6 @@ fn apply_effective_verdicts(
         if let Some(mv) = manual_map.get(&entry.cluster_id) {
             entry.manual_verdict = Some(mv.clone());
             entry.effective_verdict = mv.verdict.clone();
-        } else if let Some(ar) = &entry.argon_review {
-            entry.effective_verdict = ar.verdict.clone();
         }
     }
 }
@@ -1036,15 +834,7 @@ fn render_markdown(summary: &AuditSummary) -> String {
                 mv.root_cause.as_deref().unwrap_or("-")
             );
         }
-        if let Some(ar) = &e.argon_review {
-            let _ = writeln!(
-                out,
-                "- **Argon Verdict:** `{}` (confidence `{}`) — {}\n  - **CR:** {}\n  - **Code:** {}\n",
-                ar.verdict, ar.confidence, ar.summary_de, ar.cr_analysis, ar.code_analysis
-            );
-        } else {
-            let _ = writeln!(out);
-        }
+        let _ = writeln!(out);
     }
     out
 }
@@ -1091,6 +881,7 @@ fn render_benchmark_table(out: &mut String, rows: &[ModelBugBenchmark]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn bug_hunter_benchmark_computes_precision_and_normalized_yields() {

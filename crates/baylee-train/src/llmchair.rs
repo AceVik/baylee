@@ -98,10 +98,7 @@ impl LlmChair {
             .map_err(|e| anyhow!(e))?;
         let credentials = credentials_at(
             parsed.provider,
-            parsed
-                .provider
-                .default_key_env()
-                .context("the arena's chair plays an API model, not a CLI one")?,
+            parsed.provider.default_key_env(),
             Some(base),
             &|k| std::env::var(k).ok(),
         )

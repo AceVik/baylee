@@ -385,9 +385,8 @@ fn declared(
 
 /// The [`Chain`] of a pairing entry: the house's for `house:<level>`
 /// ([`house_chain`]), else `profile`'s in the profiles file, refused where
-/// a fallback is missing, is the profile itself or is named twice, plays an
-/// agent CLI (a fallback is a model behind an API), or names no explicit
-/// model, so that every fallback a request lists is one the bridge seats.
+/// a fallback is missing, is the profile itself or is named twice, or names
+/// no explicit model, so that every fallback a request lists is one the bridge seats.
 pub fn requested_chain(
     settings: Option<&baylee_seat::config::SeatSettings>,
     paths: &baylee_seat::config::Paths,
@@ -407,13 +406,8 @@ pub fn requested_chain(
             fallbacks.iter().all(|(named, _)| named != fallback),
             "Profile {profile} names its fallback {fallback} twice"
         );
-        let (theirs, mind) = declared(settings, paths, fallback)
+        let (_, mind) = declared(settings, paths, fallback)
             .with_context(|| format!("Fallback {fallback} of profile {profile}"))?;
-        ensure!(
-            theirs.settings.provider != baylee_seat::llm::Provider::Cli,
-            "Fallback {fallback} of profile {profile} plays an agent CLI; a fallback is a model \
-             behind an API"
-        );
         fallbacks.push((fallback.clone(), mind));
     }
     Ok(Chain { mind, fallbacks })
@@ -1425,10 +1419,9 @@ mod tests {
     fn profiles(dir: &Path) -> PathBuf {
         let path = dir.join("profiles.json");
         write_atomic_json(&path, &json!({"profiles": {
-            "argon-low": {"provider":"cli", "model":"agy:gemini-4-argon-low", "game_tokens":100_000},
-            "flash-low": {"provider":"cli", "model":"agy:gemini-3.8-flash-low", "game_tokens":100_000},
-            "terra": {"provider":"cli", "model":"codex:gpt-6.1-terra", "game_tokens":100_000},
-            "unspecified": {"provider":"cli", "model":"codex", "game_tokens":100_000}
+            "argon-low": {"provider":"openai", "model":"gemini-4-argon-low", "base_url":"https://api.example.invalid/v1", "game_tokens":100_000},
+            "flash-low": {"provider":"openai", "model":"gemini-3.8-flash-low", "base_url":"https://api.example.invalid/v1", "game_tokens":100_000},
+            "terra": {"provider":"openai", "model":"gpt-6.1-terra", "base_url":"https://api.example.invalid/v1", "game_tokens":100_000}
         }})).unwrap();
         path
     }
@@ -1586,8 +1579,8 @@ mod tests {
 
     /// A profile's fallbacks are frozen with it, in the order they take
     /// over, each with the mind it declares; a chain the bridge would not
-    /// seat whole (a fallback missing, the profile itself, one named twice,
-    /// an agent CLI) refuses the plan.
+    /// seat whole (a fallback missing, the profile itself, one named twice)
+    /// refuses the plan.
     #[test]
     fn pairing_plan_freezes_each_profile_s_fallback_chain() {
         let dir = TestDir::new("pairing-chains");
@@ -1598,13 +1591,11 @@ mod tests {
             write_atomic_json(
                 &config,
                 &json!({"profiles": {
-                    "terra": {"provider":"cli", "model":"codex:gpt-6.1-terra",
+                    "terra": {"provider":"openai", "model":"gpt-6.1-terra", "base_url":"https://api.example.invalid/v1",
                               "game_tokens":100_000, "fallback": fallback},
                     "api": {"provider":"openai", "model":"gpt-6.1-terra",
                             "base_url":"https://api.openai.com/v1", "game_tokens":100_000},
                     "ds": {"provider":"openai", "model":"deepseek-flash", "game_tokens":100_000},
-                    "flash": {"provider":"cli", "model":"agy:gemini-3.8-flash-low",
-                              "game_tokens":100_000},
                 }}),
             )
             .unwrap();
@@ -1616,23 +1607,42 @@ mod tests {
         assert_eq!(
             serde_json::to_value(chain.minds()).unwrap(),
             json!([
-                {"kind":"llm_cli", "provider":"codex", "model":"gpt-6.1-terra"},
+                {"kind":"llm_api", "provider":"openai", "model":"gpt-6.1-terra"},
                 {"kind":"llm_api", "provider":"openai", "model":"gpt-6.1-terra"},
                 {"kind":"llm_api", "provider":"openai", "model":"deepseek-flash"},
             ])
         );
-        for refused in [
-            json!(["missing"]),
-            json!(["terra"]),
-            json!(["api", "api"]),
-            json!(["flash"]),
-        ] {
+        for refused in [json!(["missing"]), json!(["terra"]), json!(["api", "api"])] {
             write(refused.clone());
             assert!(
                 PairingPlan::load(&config, Some(path.clone())).is_err(),
                 "{refused}"
             );
         }
+    }
+
+    /// A profiles file with a profile that plays an agent CLI is refused as a
+    /// whole, with the sentence that says why (since 08.12.2026).
+    #[test]
+    fn pairing_plan_refuses_a_profiles_file_that_holds_an_agent_cli() {
+        let dir = TestDir::new("pairing-cli");
+        let config = dir.path().join("profiles.json");
+        let path = dir.path().join("pairings.json");
+        write_atomic_json(&path, &json!([["terra", "terra"]])).unwrap();
+        write_atomic_json(
+            &config,
+            &json!({"profiles": {
+                "terra": {"provider":"cli", "model":"codex:gpt-6.1-terra", "game_tokens":100_000},
+            }}),
+        )
+        .unwrap();
+        let error = PairingPlan::load(&config, Some(path))
+            .err()
+            .expect("refused");
+        assert!(
+            format!("{error:#}").contains(baylee_client_core::llmseat::CLI_REFUSED),
+            "{error:#}"
+        );
     }
 
     /// `house:<level>` seats the house at that level, never looked up in
@@ -1849,7 +1859,6 @@ mod tests {
         for pairs in [
             json!([]),
             json!([["missing", "flash-low"]]),
-            json!([["unspecified", "flash-low"]]),
             json!([["flash-low"]]),
             json!([["flash-low", "flash-low"], ["flash-low", "flash-low"]]),
         ] {
@@ -1981,8 +1990,8 @@ mod tests {
         let manifest = dir.path().join("deck-manifest.json");
         write_atomic_json(&manifest, &json!({ "decks": deck_entries })).unwrap();
         write_atomic_json(&dir.path().join("profiles.json"), &json!({"profiles": {
-            "argon-low": {"provider":"cli", "model":"agy:gemini-4-argon-low", "game_tokens":100_000},
-            "flash-low": {"provider":"cli", "model":"agy:gemini-3.8-flash-low", "game_tokens":100_000}
+            "argon-low": {"provider":"openai", "model":"gemini-4-argon-low", "base_url":"https://api.example.invalid/v1", "game_tokens":100_000},
+            "flash-low": {"provider":"openai", "model":"gemini-3.8-flash-low", "base_url":"https://api.example.invalid/v1", "game_tokens":100_000}
         }})).unwrap();
         let train = dir.path().join("train-manifest.json");
         write_atomic_json(&train, &json!({"decks": [
@@ -2038,8 +2047,8 @@ mod tests {
         let manifest = dir.path().join("deck-manifest.json");
         write_atomic_json(&manifest, &json!({ "decks": deck_entries })).unwrap();
         write_atomic_json(&dir.path().join("profiles.json"), &json!({"profiles": {
-            "argon-low": {"provider":"cli", "model":"agy:gemini-4-argon-low", "game_tokens":100_000},
-            "flash-low": {"provider":"cli", "model":"agy:gemini-3.8-flash-low", "game_tokens":100_000}
+            "argon-low": {"provider":"openai", "model":"gemini-4-argon-low", "base_url":"https://api.example.invalid/v1", "game_tokens":100_000},
+            "flash-low": {"provider":"openai", "model":"gemini-3.8-flash-low", "base_url":"https://api.example.invalid/v1", "game_tokens":100_000}
         }})).unwrap();
         let mut sched = Scheduler::new(
             dir.path().to_path_buf(),

@@ -21,21 +21,27 @@ fn only_an_api_profile_names_the_one_key_its_seat_receives() {
     )
     .unwrap();
     let key = |profile| profile_key_env(&config, profile).unwrap();
-    assert_eq!(key("cli"), None);
+    assert!(
+        profile_key_env(&config, "cli")
+            .unwrap_err()
+            .to_string()
+            .contains(baylee_client_core::llmseat::CLI_REFUSED)
+    );
     assert_eq!(key("deepseek").as_deref(), Some("DEEPSEEK_API_KEY"));
     assert_eq!(key("plain").as_deref(), Some("BAYLEE_LLM_API_KEY"));
     assert_eq!(key("claude").as_deref(), Some("ANTHROPIC_API_KEY"));
     assert!(profile_key_env(&config, "missing").is_err());
 }
 
-/// A profiles file whose agent CLI profile `cc` names two fallbacks, the
-/// same model behind Anthropic's API first, then `DeepSeek`'s.
+/// A profiles file whose profile `cc` names two fallbacks, the same model
+/// behind Anthropic's API first, then `DeepSeek`'s.
 fn chained_profiles(dir: &Path) -> PathBuf {
     let config = dir.join("profiles.json");
     write_atomic_json(
         &config,
         &json!({"profiles": {
-            "cc": {"provider": "cli", "model": "codex:gpt-6.1-terra", "effort": "low",
+            "cc": {"provider": "openai", "model": "gpt-6.1-terra", "effort": "low",
+                   "base_url": "https://api.example.invalid/v1", "key_env": "CC_KEY",
                    "game_tokens": 100_000, "fallback": ["opus-api", "ds"]},
             "opus-api": {"provider": "anthropic", "model": "claude-opus-5-5",
                          "effort": "low", "game_usd": 1},
@@ -75,9 +81,15 @@ fn a_seat_is_started_with_its_chain_and_the_keys_of_that_chain_only() {
             send_reports: false,
         };
         let env = |name: &str| {
-            ["PATH", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY", "OTHER_KEY"]
-                .contains(&name)
-                .then(|| format!("value-of-{name}"))
+            [
+                "PATH",
+                "CC_KEY",
+                "ANTHROPIC_API_KEY",
+                "DEEPSEEK_API_KEY",
+                "OTHER_KEY",
+            ]
+            .contains(&name)
+            .then(|| format!("value-of-{name}"))
         };
         let command = launch.command(&env).unwrap();
         let args = command
@@ -105,19 +117,21 @@ fn a_seat_is_started_with_its_chain_and_the_keys_of_that_chain_only() {
         .collect();
     assert_eq!(named, ["opus-api", "ds"], "in the order they take over");
     assert!(!args.iter().any(|arg| arg.starts_with("--fallback-config")));
-    for key in ["ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY"] {
+    for key in ["CC_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY"] {
         assert_eq!(envs.get(key), Some(&format!("value-of-{key}")), "{key}");
     }
     assert!(!envs.contains_key("OTHER_KEY"), "no key of another profile");
     assert_eq!(
         chain_key_envs(&config, "cc", &fallbacks).unwrap(),
-        ["ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY"]
+        ["CC_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY"]
     );
     let (args, envs) = launch(&[]);
     assert!(!args.iter().any(|arg| arg == "--fallback-profile"));
     assert!(
-        !envs.keys().any(|name| name.ends_with("KEY")),
-        "a CLI alone reads no key: {envs:?}"
+        envs.keys()
+            .filter(|name| name.ends_with("KEY"))
+            .all(|name| name == "CC_KEY"),
+        "a profile alone reads its own key and no other: {envs:?}"
     );
 }
 
@@ -712,7 +726,7 @@ fn preopen_pins_reject_changes_and_model_mismatch() {
     write_atomic_json(
         &config,
         &json!({"profiles": {
-            "terra": {"provider":"cli", "model":"codex:gpt-6.1-terra", "effort":"low", "game_tokens":100_000}
+            "terra": {"provider":"openai", "model":"gpt-6.1-terra", "effort":"low", "base_url":"https://api.example.invalid/v1", "game_tokens":100_000}
         }}),
     )
     .unwrap();
@@ -725,8 +739,8 @@ fn preopen_pins_reject_changes_and_model_mismatch() {
     });
     let requested = validate_profile_pins(&config, &request, &profiles, &models).unwrap();
     let expected_minds = requested.minds();
-    assert_eq!(expected_minds[0], crate::audit::tests::codex_identity());
-    assert_eq!(expected_minds[1], crate::audit::tests::codex_identity());
+    assert_eq!(expected_minds[0], crate::audit::tests::terra_identity());
+    assert_eq!(expected_minds[1], crate::audit::tests::terra_identity());
     assert_eq!(
         requested.fallback_profiles(),
         [Vec::<String>::new(), Vec::new()]

@@ -167,9 +167,7 @@ fn validate_record(
             .all(|n| declarations.iter().any(|v| v["seat"] == *n))
             && declarations
                 .iter()
-                .all(|v| matches!(v["seat"].as_u64(), Some(0 | 1))
-                    && v["mind"]
-                        == json!({"kind":"llm_cli","provider":"agy","model":MODEL,"effort":"low"})),
+                .all(|v| matches!(v["seat"].as_u64(), Some(0 | 1)) && is_probe_mind(&v["mind"])),
         "record declarations differ"
     );
     let inputs: Vec<_> = record.iter().filter(|v| v["kind"] == "input").collect();
@@ -306,13 +304,24 @@ fn validate_request(config: &Value, request: &Value, technical: &Value) -> Resul
     for name in pair {
         let profile = &profiles["profiles"][name.as_str().context("profile name")?];
         ensure!(
-            profile["provider"] == "cli"
-                && profile["model"] == format!("agy:{MODEL}")
+            matches!(profile["provider"].as_str(), Some("anthropic" | "openai"))
+                && profile["model"] == MODEL
                 && profile["effort"] == "low",
             "probe model identity differs"
         );
     }
     Ok(())
+}
+
+/// Whether `mind` is the one the probe's seats declare: the probe's model
+/// at its effort behind an API. A mind behind an agent CLI is no probe's
+/// since 08.12.2026.
+fn is_probe_mind(mind: &Value) -> bool {
+    mind["kind"] == "llm_api"
+        && matches!(mind["provider"].as_str(), Some("anthropic" | "openai"))
+        && mind["model"] == MODEL
+        && mind["effort"] == "low"
+        && mind.as_object().is_some_and(|fields| fields.len() == 4)
 }
 
 fn validate_transcripts(

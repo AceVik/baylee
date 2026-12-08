@@ -21,7 +21,7 @@ pub(crate) fn fixture(root: &Path) -> Result<Value> {
     let pairings = root.join("pairings.json");
     files::atomic_json(
         &profiles,
-        &json!({"profiles":{"flash-low":{"provider":"cli","model":format!("agy:{MODEL}"),"effort":"low"}}}),
+        &json!({"profiles":{"flash-low":{"provider":"openai","model":MODEL,"effort":"low","base_url":"https://api.example.invalid/v1"}}}),
     )?;
     files::atomic_json(&pairings, &json!([["flash-low", "flash-low"]]))?;
     let seals = json!({profiles.to_str().context("path")?:files::sha256(&profiles)?,pairings.to_str().context("path")?:files::sha256(&pairings)?});
@@ -29,8 +29,8 @@ pub(crate) fn fixture(root: &Path) -> Result<Value> {
     let request = json!({"models":[MODEL,MODEL],"decks":[{"format":"Constructed"},{"format":"Constructed"}],"room_setup":setup,"profiles":["flash-low","flash-low"],"profiles_config":profiles,"profiles_config_sha256":files::sha256(&profiles)?,"pairings_file":pairings,"pairings_sha256":files::sha256(&pairings)?});
     let record = json!([
         {"kind":"header","preset":{"seats":[{"starting_life":20},{"starting_life":20}],"house_rules":{"free_mulligans":0,"mulligan_free_first":false},"format":"Constructed"}},
-        {"kind":"declared_mind","seat":0,"mind":{"kind":"llm_cli","provider":"agy","model":MODEL,"effort":"low"}},
-        {"kind":"declared_mind","seat":1,"mind":{"kind":"llm_cli","provider":"agy","model":MODEL,"effort":"low"}},
+        {"kind":"declared_mind","seat":0,"mind":{"kind":"llm_api","provider":"openai","model":MODEL,"effort":"low"}},
+        {"kind":"declared_mind","seat":1,"mind":{"kind":"llm_api","provider":"openai","model":MODEL,"effort":"low"}},
         {"kind":"input","n":1,"by":"seat","seat":0,"action":{"kind":"pass"}},
         {"kind":"input","n":2,"by":"seat","seat":1,"action":{"kind":"pass"}},
         {"kind":"end"}

@@ -29,10 +29,6 @@ mod cli {
             root: PathBuf,
             #[arg(long)]
             pid: u32,
-            #[arg(long)]
-            thread: String,
-            #[arg(long)]
-            watch_module: PathBuf,
         },
         Check {
             #[arg(long)]
@@ -69,12 +65,7 @@ mod cli {
                 "{}",
                 collector::repair::run(&state, &backup, &lock, &out, apply)?
             ),
-            Mode::Arm {
-                root,
-                pid,
-                thread,
-                watch_module,
-            } => println!("{}", collector::arm(&root, pid, &thread, &watch_module)?),
+            Mode::Arm { root, pid } => println!("{}", collector::arm(&root, pid)?),
             Mode::Check { root } => println!("{}", collector::monitor::check(&root)?),
             Mode::VerifyProbe { config } => {
                 let config = baylee_train_ops::files::read_json(&config)?;

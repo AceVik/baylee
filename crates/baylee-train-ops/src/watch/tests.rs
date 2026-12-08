@@ -4,7 +4,7 @@ use std::fs;
 fn setup() -> (tempfile::TempDir, Identity) {
     let temp = tempfile::tempdir().unwrap();
     let identity = process::identity(std::process::id()).unwrap();
-    let config = json!({"root":temp.path(),"thread":"019a18f5-1111-7111-8111-111111111111","controller":identity,"success_phases":["complete"],"artifacts":["paired.json"],"poll_seconds":30,"error_polls":3,"death_polls":2});
+    let config = json!({"root":temp.path(),"controller":identity,"success_phases":["complete"],"artifacts":["paired.json"],"poll_seconds":30,"error_polls":3,"death_polls":2});
     arm(temp.path(), &config).unwrap();
     files::atomic_json(
         &temp.path().join("status.json"),
@@ -15,33 +15,22 @@ fn setup() -> (tempfile::TempDir, Identity) {
 }
 
 #[test]
-fn success_is_durable_and_never_delivered_twice() {
+fn success_is_durable_and_recorded_once() {
     let (temp, id) = setup();
     let root = temp.path();
-    let mut calls = 0;
     files::atomic_json(&root.join("status.json"), &json!({"phase":"complete"})).unwrap();
     files::atomic_json(&root.join("paired.json"), &json!({})).unwrap();
     for time in [30.0, 60.0] {
         assert_eq!(
-            check_with(
-                root,
-                time,
-                |_| Some(id.clone()),
-                |thread, message| {
-                    calls += 1;
-                    assert!(thread.starts_with("019a"));
-                    assert!(message.contains("completed"));
-                    Ok("receipt".into())
-                }
-            )
-            .unwrap(),
-            "delivered"
+            check_with(root, time, |_| Some(id.clone())).unwrap(),
+            "found"
         );
     }
-    assert_eq!(calls, 1);
-    assert_eq!(
-        files::read_json(&root.join("watchdog/delivered.json")).unwrap()["queue_receipt"],
-        "receipt"
+    let finding = files::read_json(&root.join("watchdog/finding.json")).unwrap();
+    assert_eq!(finding["at"], 30.0, "the first finding stays the finding");
+    assert!(
+        finding["finding"].as_str().unwrap().contains("completed"),
+        "{finding}"
     );
 }
 
@@ -52,87 +41,67 @@ fn recycled_pid_requires_confirmation_and_artifact_completion() {
     let mut recycled = id.clone();
     recycled.start_ticks += 1;
     assert_eq!(
-        check_with(
-            root,
-            30.0,
-            |_| Some(recycled.clone()),
-            |_, _| panic!("too early")
-        )
-        .unwrap(),
+        check_with(root, 30.0, |_| Some(recycled.clone())).unwrap(),
         "confirming-exit"
     );
-    assert_eq!(
-        check_with(root, 31.0, |_| None, |_, _| panic!("throttled")).unwrap(),
-        "waiting"
-    );
+    assert_eq!(check_with(root, 31.0, |_| None).unwrap(), "waiting");
     files::atomic_json(&root.join("status.json"), &json!({"phase":"complete"})).unwrap();
-    let mut message = String::new();
     assert_eq!(
-        check_with(
-            root,
-            60.0,
-            |_| Some(recycled.clone()),
-            |_, m| {
-                message = m.to_owned();
-                Ok("ok".into())
-            }
-        )
-        .unwrap(),
-        "delivered"
+        check_with(root, 60.0, |_| Some(recycled.clone())).unwrap(),
+        "found"
     );
-    assert!(message.contains("incomplete terminal result"));
+    let finding = files::read_json(&root.join("watchdog/finding.json")).unwrap();
+    assert!(
+        finding["finding"]
+            .as_str()
+            .unwrap()
+            .contains("incomplete terminal result"),
+        "{finding}"
+    );
 }
 
 #[test]
-fn queue_retry_preserves_event_and_backoff() {
+fn a_watch_armed_with_a_thread_before_the_wake_was_removed_still_reads() {
+    let temp = tempfile::tempdir().unwrap();
+    let identity = process::identity(std::process::id()).unwrap();
+    let config = json!({"root":temp.path(),"thread":"019a18f5-1111-7111-8111-111111111111","controller":identity,"success_phases":["complete"],"artifacts":[],"poll_seconds":30,"error_polls":3,"death_polls":2});
+    arm(temp.path(), &config).unwrap();
+    files::atomic_json(&temp.path().join("status.json"), &json!({"phase":"failed"})).unwrap();
+    assert_eq!(
+        check_with(temp.path(), 30.0, |_| Some(identity.clone())).unwrap(),
+        "found"
+    );
+}
+
+#[test]
+fn a_record_left_by_the_old_wake_is_a_finding_already() {
     let (temp, id) = setup();
     let root = temp.path();
-    files::atomic_json(&root.join("status.json"), &json!({"phase":"failed"})).unwrap();
-    let mut first = String::new();
+    let mut state = files::read_json(&root.join("watchdog/state.json")).unwrap();
+    state["delivered"] = json!({"event_id":"old","at":1.0,"queue_receipt":"receipt"});
+    files::atomic_json(&root.join("watchdog/state.json"), &state).unwrap();
     assert_eq!(
-        check_with(
-            root,
-            30.0,
-            |_| Some(id.clone()),
-            |_, m| {
-                first = m.to_owned();
-                anyhow::bail!("test queue unavailable")
-            }
-        )
-        .unwrap(),
-        "queue-retry"
+        check_with(root, 30.0, |_| Some(id.clone())).unwrap(),
+        "found"
     );
     assert_eq!(
-        check_with(root, 60.0, |_| None, |_, _| panic!("backoff")).unwrap(),
-        "backoff"
-    );
-    assert_eq!(
-        check_with(
-            root,
-            90.0,
-            |_| None,
-            |_, m| {
-                assert_eq!(m, first);
-                Ok("ok".into())
-            }
-        )
-        .unwrap(),
-        "delivered"
+        files::read_json(&root.join("watchdog/finding.json")).unwrap()["queue_receipt"],
+        "receipt"
     );
 }
 
 #[test]
-fn corrupt_state_never_erases_delivery_history_and_busy_is_quiet() {
+fn corrupt_state_never_erases_the_finding_and_busy_is_quiet() {
     let (temp, id) = setup();
     let root = temp.path();
     let lock = files::lock(&root.join("watchdog/lock")).unwrap();
     assert_eq!(
-        check_with(root, 30.0, |_| Some(id.clone()), |_, _| panic!("busy")).unwrap(),
+        check_with(root, 30.0, |_| Some(id.clone())).unwrap(),
         "busy"
     );
     drop(lock);
     fs::write(root.join("watchdog/state.json"), b"{").unwrap();
-    assert!(check_with(root, 30.0, |_| Some(id.clone()), |_, _| panic!("corrupt")).is_err());
+    assert!(check_with(root, 30.0, |_| Some(id.clone())).is_err());
     assert_eq!(fs::read(root.join("watchdog/state.json")).unwrap(), b"{");
 }
 
@@ -143,34 +112,33 @@ fn status_errors_have_grace_and_recovery_resets_count() {
     fs::remove_file(root.join("status.json")).unwrap();
     for time in [30.0, 60.0] {
         assert_eq!(
-            check_with(root, time, |_| Some(id.clone()), |_, _| panic!("grace")).unwrap(),
+            check_with(root, time, |_| Some(id.clone())).unwrap(),
             "running"
         );
     }
     files::atomic_json(&root.join("status.json"), &json!({"phase":"training"})).unwrap();
     assert_eq!(
-        check_with(root, 90.0, |_| Some(id.clone()), |_, _| panic!("recovered")).unwrap(),
+        check_with(root, 90.0, |_| Some(id.clone())).unwrap(),
         "running"
     );
     fs::write(root.join("status.json"), b"[]").unwrap();
     for time in [120.0, 150.0] {
         assert_eq!(
-            check_with(root, time, |_| Some(id.clone()), |_, _| panic!("new grace")).unwrap(),
+            check_with(root, time, |_| Some(id.clone())).unwrap(),
             "running"
         );
     }
     assert_eq!(
-        check_with(
-            root,
-            180.0,
-            |_| Some(id.clone()),
-            |_, m| {
-                assert!(m.contains("persistent unreadable"));
-                Ok("ok".into())
-            }
-        )
-        .unwrap(),
-        "delivered"
+        check_with(root, 180.0, |_| Some(id.clone())).unwrap(),
+        "found"
+    );
+    let finding = files::read_json(&root.join("watchdog/finding.json")).unwrap();
+    assert!(
+        finding["finding"]
+            .as_str()
+            .unwrap()
+            .contains("persistent unreadable"),
+        "{finding}"
     );
 }
 

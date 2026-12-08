@@ -43,8 +43,10 @@ fn reset_seconds(error: &str) -> Option<u64> {
     (total > 0 && total <= MAX_RESET_SECONDS).then_some(total)
 }
 
-/// The words a CLI's own exhaustion message opens with: `agy`'s individual
-/// quota, Codex's usage limit (`Try again at …` or a plan hint follows).
+/// The words an agent CLI's own exhaustion message opens with, as the
+/// attempts recorded before 08.12.2026 hold them (no program starts a CLI
+/// now, so only old transcripts can carry one): an individual quota, a usage
+/// limit (`Try again at …` or a plan hint follows).
 const NATIVE_EXHAUSTION: [&str; 3] = [
     "Individual quota reached.",
     "You've hit your usage limit.",

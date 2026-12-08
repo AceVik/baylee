@@ -163,8 +163,8 @@ enum Commands {
         #[arg(required = true)]
         roots: Vec<PathBuf>,
     },
-    /// Deduplicate, enrich with Baylee card DSL & transcripts, and optionally
-    /// Argon-audit rules/engine reports (`reports.jsonl`) across collector roots.
+    /// Deduplicate and enrich with Baylee card DSL & transcripts the
+    /// rules/engine reports (`reports.jsonl`) across collector roots.
     Reports {
         /// Collector roots, each holding `attempts/`.
         #[arg(required = true)]
@@ -172,9 +172,6 @@ enum Commands {
         /// Emit structured JSON instead of Markdown.
         #[arg(long)]
         json: bool,
-        /// Ask `gemini-4-argon-high` via `agy` to audit each deduplicated report.
-        #[arg(long)]
-        argon_audit: bool,
         /// Optional JSON map of `cluster_id -> ManualVerdict` for code-verified verdicts.
         #[arg(long)]
         verdicts: Option<PathBuf>,
@@ -364,16 +361,9 @@ async fn main() -> anyhow::Result<()> {
         Commands::Reports {
             roots,
             json,
-            argon_audit,
             verdicts,
             out,
-        } => run_reports_cmd(
-            &roots,
-            json,
-            argon_audit,
-            verdicts.as_deref(),
-            out.as_deref(),
-        ),
+        } => run_reports_cmd(&roots, json, verdicts.as_deref(), out.as_deref()),
         Commands::Duplicate(args) => run_duplicate_cmd(args).await,
         Commands::Swiss(args) => run_swiss_cmd(args).await,
         Commands::SelfHosted(args) => run_self_hosted_cmd(&args).await,
@@ -405,11 +395,10 @@ async fn run_self_hosted_cmd(args: &SelfHostedCliArgs) -> anyhow::Result<()> {
 fn run_reports_cmd(
     roots: &[PathBuf],
     json: bool,
-    argon_audit: bool,
     verdicts: Option<&Path>,
     out: Option<&Path>,
 ) -> anyhow::Result<()> {
-    let rendered = reports_audit::run(roots, json, argon_audit, verdicts)?;
+    let rendered = reports_audit::run(roots, json, verdicts)?;
     if let Some(path) = out {
         std::fs::write(path, rendered).with_context(|| format!("writing {}", path.display()))?;
     } else {

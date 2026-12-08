@@ -1,10 +1,10 @@
-//! Quiet collector checks preserving existing event IDs and delivery ledgers.
+//! Quiet collector checks preserving existing event IDs and ledgers.
 use super::{attempts, json, pins, text};
-use crate::{files, guard, process};
+use crate::{files, process};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeSet, path::Path, time::Duration};
+use std::{collections::BTreeSet, path::Path};
 fn receipts(root: &Path) -> Result<Vec<Value>> {
     let corrections_path = root.join("quota-corrections.json");
     let corrections = if corrections_path.exists() {
@@ -179,24 +179,17 @@ fn findings(
     events.extend(controller_findings(root, config, state, status, live)?);
     Ok(events)
 }
-/// Perform one read-only collector check and queue only new actionable events.
+/// Perform one read-only collector check and record only new actionable
+/// events, each once, in the monitor's `recorded` ledger and in the answer.
+/// Nothing is sent anywhere: no Baylee program wakes a chat or calls an agent
+/// CLI since 08.12.2026.
 /// # Errors
-/// Refuses malformed config/ledger or changed pinned wake-helper bytes.
+/// Refuses a malformed config or ledger.
 pub fn check(root: &Path) -> Result<String> {
-    check_with(root, files::unix_time()?, |thread, message| {
-        guard::capture(
-            Path::new("/usr/local/bin/codex"),
-            &["queue", "--thread", thread, "--message", message],
-            Duration::from_secs(30),
-        )
-        .map(|_| ())
-    })
+    check_with(root, files::unix_time()?)
 }
-fn check_with(
-    root: &Path,
-    now: f64,
-    mut queue: impl FnMut(&str, &str) -> Result<()>,
-) -> Result<String> {
+
+fn check_with(root: &Path, now: f64) -> Result<String> {
     let root = root.canonicalize()?;
     let directory = root.join("monitor");
     if !directory.join("config.json").exists() {
@@ -206,11 +199,6 @@ fn check_with(
         return Ok("busy".into());
     };
     let config = json(directory.join("config.json"))?;
-    uuid::Uuid::parse_str(text(&config, "thread")?)?;
-    ensure!(
-        files::sha256(Path::new(text(&config, "watch_module")?))? == text(&config, "watch_sha256")?,
-        "pinned wake helper changed"
-    );
     let path = directory.join("state.json");
     let mut state = if path.exists() {
         json(&path)?
@@ -218,11 +206,11 @@ fn check_with(
         json!({})
     };
     ensure!(state.is_object(), "corrupt monitor ledger");
-    for name in ["delivered", "retry_after"] {
+    for name in ["delivered", "recorded"] {
         if state.get(name).is_none() {
             state[name] = json!({});
         }
-        ensure!(state[name].is_object(), "corrupt delivery ledger");
+        ensure!(state[name].is_object(), "corrupt findings ledger");
     }
     if now < state["next_check"].as_f64().unwrap_or(0.0) {
         return Ok("waiting".into());
@@ -259,37 +247,27 @@ fn check_with(
         }
     };
     files::atomic_json(&path, &state)?;
-    let mut delivered = false;
+    let mut said = Vec::new();
     for (key, message, evidence) in events {
         let id = files::hex(&Sha256::digest(
             format!("{}\n{key}", root.display()).as_bytes(),
         ))[..24]
             .to_owned();
-        if state["delivered"].get(&id).is_some()
-            || now < state["retry_after"][&id].as_f64().unwrap_or(0.0)
-        {
+        // A finding the old wake delivered (`delivered`) is recorded already.
+        if state["delivered"].get(&id).is_some() || state["recorded"].get(&id).is_some() {
             continue;
         }
-        let payload = json!({"event_id":id,"root":root,"finding":message,"evidence":evidence});
-        let message = format!(
-            "Collector actionable event {id}\n{}",
-            crate::watch::state::canonical(&payload)?
-        );
-        if queue(text(&config, "thread")?, &message).is_err() {
-            state["retry_after"][&id] = json!(now + 300.0);
-        } else {
-            let mut item = payload;
-            item["time"] = json!(now);
-            state["delivered"][&id] = item;
-            state["retry_after"]
-                .as_object_mut()
-                .context("retry ledger")?
-                .remove(&id);
-            delivered = true;
-        }
+        let mut item = json!({"event_id":id,"root":root,"finding":message,"evidence":evidence});
+        said.push(format!("{id}: {message}"));
+        item["time"] = json!(now);
+        state["recorded"][&id] = item;
         files::atomic_json(&path, &state)?;
     }
-    Ok(if delivered { "notified" } else { "quiet" }.into())
+    Ok(if said.is_empty() {
+        "quiet".into()
+    } else {
+        format!("recorded: {}", said.join("; "))
+    })
 }
 
 fn controller_findings(
@@ -373,38 +351,49 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn failed_delivery_retries_but_success_is_never_repeated() -> Result<()> {
+    fn a_finding_is_recorded_once_and_said_once() -> Result<()> {
         let root = tempfile::tempdir()?;
-        let helper = root.path().join("watch.py");
-        std::fs::write(&helper, "immutable historical helper")?;
         files::atomic_json(
             &root.path().join("monitor/config.json"),
-            &json!({"thread":uuid::Uuid::now_v7(),"watch_module":helper,"watch_sha256":files::sha256(&helper)?,"controller":{"pid":u32::MAX,"boot_id":"old","start_ticks":1}}),
+            &json!({"controller":{"pid":u32::MAX,"boot_id":"old","start_ticks":1}}),
         )?;
         files::atomic_json(&root.path().join("status.json"), &json!({"phase":"failed"}))?;
-        ensure!(check_with(root.path(), 1000.0, |_, _| anyhow::bail!("offline"))? == "quiet");
-        let mut calls = 0;
+        let said = check_with(root.path(), 1000.0)?;
+        ensure!(said.starts_with("recorded: "), "{said}");
         ensure!(
-            check_with(root.path(), 1031.0, |_, _| {
-                calls += 1;
-                Ok(())
-            })? == "quiet"
+            said.contains("Collection controller reports failure"),
+            "{said}"
         );
-        ensure!(calls == 0);
-        ensure!(
-            check_with(root.path(), 1301.0, |_, _| {
-                calls += 1;
-                Ok(())
-            })? == "notified"
-        );
-        ensure!(calls == 1);
-        ensure!(
-            check_with(root.path(), 1400.0, |_, _| {
-                calls += 1;
-                Ok(())
-            })? == "quiet"
-        );
-        ensure!(calls == 1);
+        let state = json(root.path().join("monitor/state.json"))?;
+        ensure!(state["recorded"].as_object().is_some_and(|r| r.len() == 1));
+        ensure!(check_with(root.path(), 1031.0)? == "quiet");
+        ensure!(check_with(root.path(), 1400.0)? == "quiet");
+        let state = json(root.path().join("monitor/state.json"))?;
+        ensure!(state["recorded"].as_object().is_some_and(|r| r.len() == 1));
+        Ok(())
+    }
+
+    #[test]
+    fn a_finding_the_old_wake_delivered_is_not_recorded_again() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        files::atomic_json(
+            &root.path().join("monitor/config.json"),
+            &json!({"thread":uuid::Uuid::now_v7(),"controller":{"pid":u32::MAX,"boot_id":"old","start_ticks":1}}),
+        )?;
+        files::atomic_json(&root.path().join("status.json"), &json!({"phase":"failed"}))?;
+        let root_path = root.path().canonicalize()?;
+        let identity = crate::watch::state::canonical(
+            &json!({"pid":u32::MAX,"boot_id":"old","start_ticks":1}),
+        )?;
+        let id = files::hex(&Sha256::digest(
+            format!("{}\ncontroller-failed:{identity}", root_path.display()).as_bytes(),
+        ))[..24]
+            .to_owned();
+        files::atomic_json(
+            &root.path().join("monitor/state.json"),
+            &json!({"delivered":{id:{"time":1.0}}}),
+        )?;
+        ensure!(check_with(root.path(), 1000.0)? == "quiet");
         Ok(())
     }
 }

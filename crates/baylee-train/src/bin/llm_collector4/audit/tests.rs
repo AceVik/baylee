@@ -32,6 +32,17 @@ pub fn codex_identity() -> baylee_gamehost::record::Mind {
     }
 }
 
+/// The mind a profile of `gpt-6.1-terra` behind an API declares.
+pub fn terra_identity() -> baylee_gamehost::record::Mind {
+    baylee_gamehost::record::Mind {
+        kind: baylee_gamehost::record::MindKind::LlmApi,
+        provider: "openai".into(),
+        model: "gpt-6.1-terra".into(),
+        effort: "low".into(),
+        level: String::new(),
+    }
+}
+
 pub fn write_identity_record(path: &Path, mind: &baylee_gamehost::record::Mind) {
     let rows = [
         json!({"kind":"header", "preset":{"seed":777,"seats":[{},{}]}}),

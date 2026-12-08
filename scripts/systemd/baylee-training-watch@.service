@@ -1,6 +1,7 @@
 [Unit]
-Description=Check Baylee training experiment %i and wake its Codex thread
+Description=Check Baylee training experiment %i and record its terminal finding
 ConditionPathExists=%h/baylee-data/v4/experiments/%i/watchdog/config.json
+ConditionPathExists=!%h/baylee-data/v4/experiments/%i/watchdog/finding.json
 ConditionPathExists=!%h/baylee-data/v4/experiments/%i/watchdog/delivered.json
 
 [Service]

@@ -6,7 +6,7 @@ mod cli {
     use serde_json::json;
     use std::{fs, path::PathBuf};
     #[derive(Parser)]
-    #[command(about = "Observe bounded experiments and wake their owning chat")]
+    #[command(about = "Observe bounded experiments and record their terminal finding")]
     struct Args {
         #[command(subcommand)]
         command: Task,
@@ -16,8 +16,6 @@ mod cli {
         Arm {
             #[arg(long)]
             root: PathBuf,
-            #[arg(long)]
-            thread: String,
             #[arg(long)]
             controller_pid: Option<u32>,
             #[arg(long, required = true)]
@@ -41,7 +39,6 @@ mod cli {
         match Args::parse().command {
             Task::Arm {
                 root,
-                thread,
                 controller_pid,
                 success_phase,
                 require_artifact,
@@ -58,7 +55,7 @@ mod cli {
                 };
                 let controller =
                     baylee_train_ops::process::identity(pid).context("controller is not live")?;
-                let config = json!({"root":root,"thread":thread,"controller":controller,"success_phases":success_phase,"artifacts":require_artifact,"poll_seconds":poll_seconds,"error_polls":error_polls,"death_polls":death_polls});
+                let config = json!({"root":root,"controller":controller,"success_phases":success_phase,"artifacts":require_artifact,"poll_seconds":poll_seconds,"error_polls":error_polls,"death_polls":death_polls});
                 baylee_train_ops::watch::arm(&root, &config)?;
                 println!("armed");
             }

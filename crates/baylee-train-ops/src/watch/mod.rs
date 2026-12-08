@@ -1,4 +1,4 @@
-//! Read-only experiment observation with durable at-least-once wake delivery.
+//! Read-only experiment observation that records one durable terminal finding.
 pub(crate) mod state;
 #[cfg(test)]
 mod tests;
@@ -7,19 +7,19 @@ use crate::{
     files,
     process::{self, Identity},
 };
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{
-    path::{Component, Path},
-    time::Duration,
-};
+use std::path::{Component, Path};
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Config {
     root: String,
-    thread: String,
+    /// The chat a watch armed before 08.12.2026 named: read so such a
+    /// configuration still parses, and used for nothing.
+    #[serde(default, rename = "thread", skip_serializing)]
+    _thread: Option<String>,
     controller: Identity,
     success_phases: Vec<String>,
     artifacts: Vec<String>,
@@ -29,7 +29,6 @@ struct Config {
 }
 
 fn validate(config: &Config, root: &Path) -> Result<()> {
-    uuid::Uuid::parse_str(&config.thread)?;
     ensure!(
         Path::new(&config.root).canonicalize()? == root.canonicalize()?,
         "watch root binding mismatch"
@@ -78,30 +77,17 @@ pub fn arm(root: &Path, config: &Value) -> Result<()> {
     files::atomic_json(&path, &config)
 }
 
-/// Inspect a run once and deliver a wake only after its terminal evidence is ready.
+/// Inspect a run once and record its finding, durably and once, after its
+/// terminal evidence is ready. No chat is woken and no agent CLI is called
+/// (owner, 08.12.2026): the finding is `watchdog/finding.json`, which a reader
+/// (or `monitor_ops4`) finds, and the one-shot unit stops on it.
 /// # Errors
-/// Rejects corrupt configuration/state; queue failures persist for a later retry.
+/// Rejects corrupt configuration/state.
 pub fn check(root: &Path) -> Result<String> {
-    check_with(
-        root,
-        files::unix_time()?,
-        process::identity,
-        |thread, message| {
-            crate::guard::capture(
-                Path::new("/usr/local/bin/codex"),
-                &["queue", "--thread", thread, "--message", message],
-                Duration::from_secs(30),
-            )
-        },
-    )
+    check_with(root, files::unix_time()?, process::identity)
 }
 
-fn check_with(
-    root: &Path,
-    now: f64,
-    identity: impl Fn(u32) -> Option<Identity>,
-    mut queue: impl FnMut(&str, &str) -> Result<String>,
-) -> Result<String> {
+fn check_with(root: &Path, now: f64, identity: impl Fn(u32) -> Option<Identity>) -> Result<String> {
     let directory = root.join("watchdog");
     let lock = files::lock(&directory.join("lock"));
     let _lock = match lock {
@@ -123,80 +109,56 @@ fn check_with(
     let mut state = files::read_json(&state_path)?;
     ensure!(
         state.is_object(),
-        "watcher state corrupted; preserve delivery history"
+        "watcher state corrupted; preserve the finding"
     );
-    if !state["delivered"].is_null() {
-        files::atomic_json(&directory.join("delivered.json"), &state["delivered"])?;
-        return Ok("delivered".into());
+    // A watch that delivered a wake before 08.12.2026 left its record under
+    // `delivered`: it is a finding already, and is kept as one.
+    for key in ["found", "delivered"] {
+        if !state[key].is_null() {
+            files::atomic_json(&directory.join("finding.json"), &state[key])?;
+            return Ok("found".into());
+        }
     }
-    if state["pending"].is_null() {
-        if now < state["next_check"].as_f64().unwrap_or(0.0) {
-            return Ok("waiting".into());
-        }
-        state["next_check"] = json!(now + config.poll_seconds);
-        let result = files::read_json(&root.join("status.json")).and_then(|v| {
-            ensure!(
-                v.is_object() && v["phase"].is_string(),
-                "status must have a string phase"
-            );
-            Ok(v)
-        });
-        let (status, error) = match result {
-            Ok(value) => {
-                state["status_errors"] = json!(0);
-                (value, None)
-            }
-            Err(error) => {
-                state["status_errors"] = json!(state["status_errors"].as_u64().unwrap_or(0) + 1);
-                (Value::Null, Some(error.to_string()))
-            }
-        };
-        let live = identity(config.controller.pid).as_ref() == Some(&config.controller);
-        state["dead_polls"] = json!(if live {
-            0
-        } else {
-            state["dead_polls"].as_u64().unwrap_or(0) + 1
-        });
-        let finding = state::finding(&config, &state, &status, error.as_deref());
-        if let Some(finding) = finding {
-            state["pending"] = json!({"event_id":state::event_id(&raw)?,"finding":finding,"status":status,"status_error":error});
-        }
-        files::atomic_json(&state_path, &state)?;
-        if state["pending"].is_null() {
-            return Ok(if live { "running" } else { "confirming-exit" }.into());
-        }
-    } else if now < state["retry_at"].as_f64().unwrap_or(0.0) {
-        return Ok("backoff".into());
+    if now < state["next_check"].as_f64().unwrap_or(0.0) {
+        return Ok("waiting".into());
     }
-    let pending = &state["pending"];
-    let event = pending["event_id"]
-        .as_str()
-        .context("missing pending event identity")?
-        .to_owned();
-    let message = format!(
-        "Experiment wake event {event} (at-least-once delivery; deduplicate this event ID). Run root: {}. Finding: {}. Exact observed status.json: {}. Status read error: {}. Review the actual results or failure and continue the authorized work. Recheck current status before acting, respect existing user authorization, and avoid duplicate starts if another controller is still running.",
-        config.root,
-        pending["finding"].as_str().context("missing finding")?,
-        pending["status"],
-        pending["status_error"]
-    );
-    state["retry_at"] = json!(now + 60.0);
-    files::atomic_json(&state_path, &state)?;
-    match queue(&config.thread, &message) {
-        Ok(receipt) => {
-            state["delivered"] = json!({"event_id":event,"at":now,"queue_receipt":receipt});
-            state
-                .as_object_mut()
-                .context("state object")?
-                .remove("queue_error");
-            files::atomic_json(&state_path, &state)?;
-            files::atomic_json(&directory.join("delivered.json"), &state["delivered"])?;
-            Ok("delivered".into())
+    state["next_check"] = json!(now + config.poll_seconds);
+    let result = files::read_json(&root.join("status.json")).and_then(|v| {
+        ensure!(
+            v.is_object() && v["phase"].is_string(),
+            "status must have a string phase"
+        );
+        Ok(v)
+    });
+    let (status, error) = match result {
+        Ok(value) => {
+            state["status_errors"] = json!(0);
+            (value, None)
         }
         Err(error) => {
-            state["queue_error"] = json!(error.to_string());
-            files::atomic_json(&state_path, &state)?;
-            Ok("queue-retry".into())
+            state["status_errors"] = json!(state["status_errors"].as_u64().unwrap_or(0) + 1);
+            (Value::Null, Some(error.to_string()))
         }
-    }
+    };
+    let live = identity(config.controller.pid).as_ref() == Some(&config.controller);
+    state["dead_polls"] = json!(if live {
+        0
+    } else {
+        state["dead_polls"].as_u64().unwrap_or(0) + 1
+    });
+    let Some(finding) = state::finding(&config, &state, &status, error.as_deref()) else {
+        files::atomic_json(&state_path, &state)?;
+        return Ok(if live { "running" } else { "confirming-exit" }.into());
+    };
+    state["found"] = json!({
+        "event_id": state::event_id(&raw)?,
+        "at": now,
+        "root": config.root,
+        "finding": finding,
+        "status": status,
+        "status_error": error,
+    });
+    files::atomic_json(&state_path, &state)?;
+    files::atomic_json(&directory.join("finding.json"), &state["found"])?;
+    Ok("found".into())
 }

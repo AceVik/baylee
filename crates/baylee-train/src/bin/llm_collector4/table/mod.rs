@@ -478,13 +478,17 @@ pub struct SeatProcessGroup {
     diag_task: Option<JoinHandle<()>>,
 }
 
-/// The variable an API profile reads its key from; `None` for an agent CLI,
-/// which signs in by itself.
+/// The variable an API profile reads its key from; `None` where it has no
+/// provider's default to fall back on. A profile that plays an agent CLI is
+/// refused, as everywhere since 08.12.2026.
 fn profile_key_env(profiles_config: &Path, profile: &str) -> anyhow::Result<Option<String>> {
     let config: Value = serde_json::from_slice(&std::fs::read(profiles_config)?)?;
     let entry = &config["profiles"][profile];
     let default = match entry["provider"].as_str() {
-        Some("cli") => return Ok(None),
+        Some("cli") => bail!(
+            "profile {profile}: {}",
+            baylee_client_core::llmseat::CLI_REFUSED
+        ),
         Some("openai") => "BAYLEE_LLM_API_KEY",
         Some("anthropic") => "ANTHROPIC_API_KEY",
         other => bail!("profile {profile} has no known provider: {other:?}"),
