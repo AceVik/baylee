@@ -93,6 +93,7 @@ impl MemberHead4 {
         let mut rows = Vec::new();
         let mut actions = Vec::new();
         for (id, action) in members {
+            #[allow(clippy::cast_precision_loss)] // a permanent's age in turns is small
             rows.extend([
                 knowledge.permanent_age_turns(id) as f32 / 30.0,
                 f32::from(u8::from(knowledge.entered_battlefield_this_turn(id))),
@@ -125,6 +126,7 @@ impl MemberHead4 {
     }
 }
 
+#[allow(clippy::float_cmp)] // a tie is an exactly equal score
 fn greedy_member(scores: &[f32]) -> anyhow::Result<(usize, bool)> {
     let index = scores
         .iter()

@@ -381,6 +381,7 @@ impl<B: Brain4> LiveSeat4<B> {
             Some("seat transport interrupted; recurrent history is incomplete".into());
     }
 
+    #[allow(clippy::too_many_lines)] // one frame's path, in the order the seat hears it
     fn hear_inner(&mut self, bytes: &[u8]) -> anyhow::Result<Vec<Envelope>> {
         self.last_decision = None;
         self.brain.validate_live_contract()?;
@@ -511,6 +512,7 @@ impl<B: Brain4> LiveSeat4<B> {
             .is_some_and(|view| view.awaiting == Some(self.seat))
     }
 
+    #[allow(clippy::too_many_lines)] // one settling pass, in the order its answers go out
     fn settle(&mut self) -> anyhow::Result<Vec<Envelope>> {
         let mut outgoing = Vec::new();
         if self.game_id.is_some() && self.memory.view().is_some() && !self.ready {

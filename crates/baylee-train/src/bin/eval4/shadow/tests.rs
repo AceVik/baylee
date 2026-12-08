@@ -119,6 +119,27 @@ impl EvaluationPlayer for FixturePolicy {
     }
 }
 
+/// A record's lines without `sealed`, the count of log lines sent when
+/// each was written. A table that keeps its frames for a watching model
+/// sends log lines a table that discards them does not, so that count is
+/// the one thing its record writes differently (gamehost `record`,
+/// e5e508502); the engine's inputs and hashes do not depend on it, and
+/// neither does anything the trainer reads (its observations hash the view,
+/// which carries no log).
+fn without_sealed(record: &[u8]) -> Vec<Value> {
+    record
+        .split(|&byte| byte == b'\n')
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            let mut value: Value = serde_json::from_slice(line).expect("a record line is JSON");
+            if let Some(fields) = value.as_object_mut() {
+                fields.remove("sealed");
+            }
+            value
+        })
+        .collect()
+}
+
 #[test]
 fn shadow_preserves_executed_record_and_binds_only_bc_labels() {
     let dir = Directory::new();
@@ -156,7 +177,8 @@ fn shadow_preserves_executed_record_and_binds_only_bc_labels() {
     assert!(!b.1, "fixture must finish, not cap");
     assert_eq!(a.0, b.0);
     assert_eq!(
-        a.7, b.7,
+        without_sealed(&a.7),
+        without_sealed(&b.7),
         "teacher query must not affect engine inputs/hashes"
     );
     assert_eq!(
@@ -616,7 +638,11 @@ fn a_watching_model_labels_from_its_own_answers_and_changes_nothing() {
     let a = play(&mut off, None);
     let b = play(&mut on, Some(&mut shadow));
     assert!(!b.1, "fixture must finish, not cap");
-    assert_eq!(a.7, b.7, "the watcher must not touch engine inputs/hashes");
+    assert_eq!(
+        without_sealed(&a.7),
+        without_sealed(&b.7),
+        "the watcher must not touch engine inputs/hashes"
+    );
     assert_eq!(
         serde_json::to_value(&a.9).unwrap(),
         serde_json::to_value(&b.9).unwrap(),
