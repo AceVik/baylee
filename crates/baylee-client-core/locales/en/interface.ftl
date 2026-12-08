@@ -8343,7 +8343,7 @@ ChairAbout = Choose in peace: nothing starts until you press Seat.
 ChairAboutSeated = A change takes effect once you press Apply.
 
 # The chair sheet with no adapter in the settings file yet.
-ChairEmpty = No language model is set up on this computer yet. Add an adapter here: programs found on this computer are offered first, then the APIs.
+ChairEmpty = No language model is set up on this computer yet. Add an API adapter here, or pair an agent over MCP (Pair an MCP agent).
 
 # The chair sheet when the settings file cannot be used. `$reason` why.
 # Arguments: reason
