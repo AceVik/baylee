@@ -434,6 +434,16 @@ fn koma_is_offered_beside_the_pool_the_halfling_and_the_arbor() {
         options.iter().any(|o| o.starts_with("Cast Koma")),
         "the pool, the Halfling's {{G}} and the Arbor's pay {{3}}{{G}}{{G}}{{U}}{{U}}: {options:#?}"
     );
+    // Taken, the option casts Koma: the Halfling's two mana are counted, and
+    // a count the table did not make would leave the board tapped and Koma
+    // in the hand.
+    let request = asked_with_note(&session);
+    let act = super::carbon::picked(&request, "Cast Koma");
+    send_paying(&mut session, act);
+    assert!(
+        session.observe_view(ME).stack.iter().any(|o| o.id == koma),
+        "Koma is on the stack"
+    );
 }
 
 /// The `QUESTION:` line of what seat 0 is asked now.

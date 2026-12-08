@@ -505,13 +505,26 @@ pub fn cost_place(
         asked(part).is_some_and(|(asks, _, _)| asks == prompt)
             || !baylee_engine::choice::cost_part_needs_choice(part)
     });
+    // The source pays for itself unless the cost already spends it the same
+    // way (the engine's `cost_wizard::menu`): Clock of Omens may tap itself
+    // for its "Tap two untapped artifacts", Selesnya Evangel's `{T}` keeps
+    // it off its creature's menu.
+    let spends_itself = parts.iter().any(|part| {
+        matches!(
+            (prompt, part),
+            (ChoicePrompt::CostTap, CostPart::TapSelf)
+                | (ChoicePrompt::CostSacrifice, CostPart::SacrificeSelf)
+                | (ChoicePrompt::CostReturn, CostPart::ReturnSelfToHand)
+                | (ChoicePrompt::CostExile, CostPart::ExileSelf)
+        )
+    });
     let me = decision::resource_player(view);
     let agent = HeuristicAgent::new(crate::AIProfile::default());
     let untapped_only = prompt == ChoicePrompt::CostTap;
     let matching: Vec<ObjectId> = view
         .battlefield
         .iter()
-        .filter(|o| o.controller == me && o.id != source)
+        .filter(|o| o.controller == me && !(spends_itself && o.id == source))
         .filter(|o| !untapped_only || !o.status.contains(ObjectStatus::TAPPED))
         .filter(|o| {
             agent.filter_matches(filter, view, o, ZoneRef::Battlefield, Some(source)) != Some(false)

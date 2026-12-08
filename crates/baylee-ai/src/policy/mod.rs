@@ -3365,7 +3365,8 @@ pub(crate) fn seat_sources_keeping(
 /// (`manaplan::Fodder`). Without them Urza and the Mox it alone could tap
 /// were two mana in a plan where they are one (report 01a23254).
 ///
-/// The seat's and the trained AI's readers only: the house reads its
+/// The seat's readers only (and through `crate::plan_for_spell` the
+/// trained AI's menu and the challenge solver): the house reads its
 /// sources through [`sources`] and plans as it was frozen
 /// (`docs/house-ai.md` §"The frozen reference"). A filter the view cannot
 /// read counts as matching, as [`cap_shared_sacrifices`] counts it: the

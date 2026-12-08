@@ -1491,6 +1491,39 @@ mod tests {
             Some(2),
             "the legendary mana and Kinnan's: {restricted:?}"
         );
+
+        // The join: with the engine naming the Halfling's legendary mana for
+        // Koma, the pool's {U}{U}{C}{C}{C}{C} and the Halfling's two greens
+        // pay {3}{G}{G}{U}{U}, the Halfling tapped for green.
+        let koma = ObjectId::new(10, 0);
+        let legal = LegalActions {
+            restricted_taps: vec![RestrictedTaps {
+                taps: vec![(id, 1)],
+                spends: vec![Spend::Cast(koma, CastModeKind::Normal)],
+            }],
+            ..legal
+        };
+        let pool = baylee_view::ManaPoolView {
+            blue: 2,
+            colorless: 4,
+            ..baylee_view::ManaPoolView::default()
+        };
+        let plan = plan_for_spell(
+            &mana_cost("{3}{G}{G}{U}{U}"),
+            &pool,
+            &view,
+            &legal,
+            koma,
+            CastModeKind::Normal,
+        )
+        .expect("the pool and the Halfling pay Koma");
+        assert_eq!(
+            plan.steps
+                .iter()
+                .map(|step| (step.source, step.tap, step.color))
+                .collect::<Vec<_>>(),
+            vec![(id, Tap::Ability(1), Some(ManaColor::Green))]
+        );
     }
 
     /// The owner's own game: General Tazri's `{W}{U}{B}{R}{G}` ability puts

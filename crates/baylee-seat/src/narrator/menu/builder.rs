@@ -1087,9 +1087,14 @@ impl Builder<'_, '_> {
     /// engine asks for each permanent of "return two Islands you control" on
     /// its own, and a question that said only "exactly 1" was read as Gush
     /// returning one Island (report 01a23835). The cost is the cast's, by
-    /// the route the note names, or the activated ability's; which one this
-    /// is, the board says (`baylee_ai::spend::cost_place`), and where it
-    /// cannot, the line says how many there are and no more.
+    /// the route the note names; which one this is, the board says
+    /// (`baylee_ai::spend::cost_place`), and where it cannot, the line says
+    /// how many there are and no more.
+    ///
+    /// A cast's alone: an activated ability's cost questions carry no note
+    /// naming the ability (the engine's decision context has no source for
+    /// them), so Clock of Omens' "Tap two untapped artifacts" still asks
+    /// "exactly 1" twice without saying which.
     fn cost_place(
         &self,
         prompt: baylee_engine::choice::ChoicePrompt,
@@ -1098,27 +1103,14 @@ impl Builder<'_, '_> {
         use baylee_engine::choice::{CastModeKind, ChoicePrompt};
         let view = self.table.view;
         let note = self.request.note.as_ref();
-        let casting = view
+        let spell = view
             .casting
-            .or_else(|| note.and_then(|note| note.cost.and(note.source)));
-        let (source, parts) = if let Some(spell) = casting {
-            let way = note
-                .and_then(|note| note.alternative_cost.or(note.cast_mode))
-                .unwrap_or(CastModeKind::Normal);
-            (spell, baylee_ai::spend::spell_cost_parts(view, spell, way)?)
-        } else {
-            let note = note?;
-            let source = note.source?;
-            let (AbilityDef::Activated { cost, .. }
-            | AbilityDef::ActivatedConditional { cost, .. }
-            | AbilityDef::ModalActivated { cost, .. }) =
-                ability_def(self.table, source, note.ability?)?
-            else {
-                return None;
-            };
-            (source, cost.parts.to_vec())
-        };
-        let place = baylee_ai::spend::cost_place(view, &parts, source, prompt, options)?;
+            .or_else(|| note.and_then(|note| note.cost.and(note.source)))?;
+        let way = note
+            .and_then(|note| note.alternative_cost.or(note.cast_mode))
+            .unwrap_or(CastModeKind::Normal);
+        let parts = baylee_ai::spend::spell_cost_parts(view, spell, way)?;
+        let place = baylee_ai::spend::cost_place(view, &parts, spell, prompt, options)?;
         let verb = match prompt {
             ChoicePrompt::CostReturn => "returns",
             ChoicePrompt::CostSacrifice => "sacrifices",
@@ -1129,7 +1121,7 @@ impl Builder<'_, '_> {
         let what = format!(
             "{} {}'s cost {verb}",
             describe_permanent_noun(place.filter, place.of),
-            self.table.named(source)
+            self.table.named(spell)
         );
         Some(match place.at {
             Some(1) => format!(

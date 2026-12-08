@@ -27,10 +27,11 @@
 //! plan through a converter keeps its order, which is the order the chain
 //! must be paid in.
 //!
-//! Who fills in the field decides who plans this way. The seat's and the
-//! trained AI's readers do (`baylee_ai::seat_mana_sources`,
-//! `baylee_ai::mana_sources`); the house's reading leaves it empty and plans
-//! as it was frozen; the client reads no mana ability whose cost asks a
+//! Who fills in the field decides who plans this way. The seat's readers do
+//! (`baylee_ai::seat_mana_sources`, `baylee_ai::mana_sources`), and through
+//! `baylee_ai::plan_for_spell` so do the trained AI's menu (`netplay4`) and
+//! the challenge solver; the house's reading leaves it empty and plans as
+//! it was frozen; the client reads no mana ability whose cost asks a
 //! question (`manasources.rs`), so Urza is never one of its sources.
 
 use std::collections::VecDeque;

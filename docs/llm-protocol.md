@@ -80,7 +80,9 @@ the card (`baylee_ai::spend::cost_place`), and the place off the board: an
 Island named for the first is not offered for the second. Where the board
 cannot say, the line names how many and not which. Each question said only
 "exactly 1", and the model read Gush as returning one Island (report
-01a23835).
+01a23835). A cast's cost only: an activated ability's cost questions carry
+no note naming the ability, so Clock of Omens' "Tap two untapped
+artifacts" still asks "exactly 1" twice.
 
 The list since the last decision marks the phase each run of lines happened
 in (`-- combat --`) and, in combat, each damage step
