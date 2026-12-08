@@ -475,7 +475,13 @@ exactly; nothing of a plan is ever guessed (`narrator::Stop`):
   without a call (`seatstate::follow_plan`). An option says what such a tap
   costs: "Lazotep Quarry #34 for {R} (its cost: {T}, Sacrifice a
   creature)". Until 12 Nov 2026 the sacrifice dropped the taps, and the
-  cast never came (Carbon c3);
+  cast never came (Carbon c3). A tap whose cost taps another permanent
+  (Urza, Lord High Artificer's "Tap an untapped artifact you control",
+  Springleaf Drum's creature) is planned only with one the plan's other
+  taps leave untapped, and is sent after them, so its question lists only
+  what is left (`manaplan/fodder.rs`, CR 118.3). Until 8 Dec 2026 Urza and
+  the Mox it alone could tap were two mana in a plan, and Hullbreacher was
+  offered off two mana (report 01a23254);
 - the targets named ahead are not legal now;
 - the attack step passed without the attack the plan names;
 - the table is back where it was earlier in this step (`Stop::PositionBack`,

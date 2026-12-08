@@ -3333,11 +3333,13 @@ pub(crate) fn sources_keeping(
     legal: &LegalActions,
     claims: &[ManaCost],
 ) -> Vec<Source> {
-    usable(
+    let mut sources = usable(
         view,
         legal,
         split_restricted(offers_claimed(view, legal, claims, false)).1,
-    )
+    );
+    feed(view, &mut sources);
+    sources
 }
 
 /// [`sources_keeping`] for a human or LLM seat menu, keeping painlands offered
@@ -3347,11 +3349,72 @@ pub(crate) fn seat_sources_keeping(
     legal: &LegalActions,
     claims: &[ManaCost],
 ) -> Vec<Source> {
-    usable(
+    let mut sources = usable(
         view,
         legal,
         split_restricted(offers_claimed(view, legal, claims, true)).1,
-    )
+    );
+    feed(view, &mut sources);
+    sources
+}
+
+/// Names, on each source whose mana ability taps another permanent as its
+/// cost (Urza, Lord High Artificer's "Tap an untapped artifact you control",
+/// Springleaf Drum's "Tap an untapped creature you control"), the untapped
+/// permanents that cost may tap, so a plan leaves it one
+/// (`manaplan::Fodder`). Without them Urza and the Mox it alone could tap
+/// were two mana in a plan where they are one (report 01a23254).
+///
+/// The seat's and the trained AI's readers only: the house reads its
+/// sources through [`sources`] and plans as it was frozen
+/// (`docs/house-ai.md` §"The frozen reference"). A filter the view cannot
+/// read counts as matching, as [`cap_shared_sacrifices`] counts it: the
+/// direction that may offer a plan the engine refuses, and never hides one
+/// it would take.
+fn feed(view: &PlayerView, sources: &mut [Source]) {
+    let me = resource_player(view);
+    let mut agent: Option<HeuristicAgent> = None;
+    for source in sources.iter_mut() {
+        let Tap::Ability(index) = source.tap else {
+            continue;
+        };
+        let Some(
+            AbilityDef::Activated { cost, .. } | AbilityDef::ActivatedConditional { cost, .. },
+        ) = crate::activate::printed(view, source.id, index)
+        else {
+            continue;
+        };
+        let Some(filter) = cost.parts.iter().find_map(|part| match part {
+            CostPart::TapOther(filter) => Some(*filter),
+            _ => None,
+        }) else {
+            continue;
+        };
+        let agent = agent.get_or_insert_with(|| HeuristicAgent::new(crate::AIProfile::default()));
+        let candidates = view
+            .battlefield
+            .iter()
+            .filter(|o| o.controller == me && o.id != source.id)
+            .filter(|o| {
+                !o.status.contains(baylee_view::ObjectStatus::TAPPED)
+                    && !o.status.contains(baylee_view::ObjectStatus::PHASED_OUT)
+            })
+            .filter(|o| {
+                agent.filter_matches(
+                    filter,
+                    view,
+                    o,
+                    baylee_cards_dsl::ZoneRef::Battlefield,
+                    Some(source.id),
+                ) != Some(false)
+            })
+            .map(|o| o.id)
+            .collect();
+        source.fodder = Some(manaplan::Fodder {
+            candidates,
+            taps_self: cost.parts.contains(&CostPart::TapSelf),
+        });
+    }
 }
 
 /// The restricted taps on offer as the planner reads what they make, one
@@ -3366,13 +3429,42 @@ pub(crate) fn restricted_sources(view: &PlayerView, legal: &LegalActions) -> Vec
         .collect()
 }
 
-/// [`restricted_sources`] for a human or LLM seat menu (`allow_lethal = true`).
+/// [`restricted_sources`] for a human or LLM seat menu (`allow_lethal = true`),
+/// with what a triggered mana ability adds to each ([`with_bonus`]).
 pub(crate) fn seat_restricted_sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
-    split_restricted(offers_claimed(view, legal, &[], true))
-        .0
-        .into_iter()
-        .map(|offer| offer.source)
-        .collect()
+    with_bonus(
+        view,
+        split_restricted(offers_claimed(view, legal, &[], true))
+            .0
+            .into_iter()
+            .map(|offer| offer.source)
+            .collect(),
+    )
+}
+
+/// `sources` with the mana a triggered mana ability adds whenever each is
+/// tapped (CR 605.1b), as [`usable`] adds it to the unrestricted ones:
+/// Kinnan, Bonder Prodigy's "add one mana of any type that permanent
+/// produced", Wild Growth's `{G}`.
+///
+/// A restricted tap without it was worth less than its permanent's
+/// unrestricted one, and `spend::beside` keeps the permanent's larger mode:
+/// under Kinnan, Delighted Halfling's `{C}` was two mana and its legendary
+/// mana of any colour one, so the `{C}{C}` stood in for the Halfling and
+/// Koma, Cosmos Serpent had one green where the Halfling and Dryad Arbor
+/// made two (report 01a23c32). Kinnan's mana is not restricted itself;
+/// earmarked beside the Halfling's for the one spell it pays, it is
+/// under-counted, which is `manaplan`'s third rule.
+///
+/// For the seat's readers; the house reads its restricted taps without it,
+/// as it was frozen.
+pub(crate) fn with_bonus(view: &PlayerView, mut sources: Vec<Source>) -> Vec<Source> {
+    for source in &mut sources {
+        if let Some(object) = view.object(source.id) {
+            apply_triggered_mana_bonus(view, object, source);
+        }
+    }
+    sources
 }
 
 /// The restricted taps and the rest. Moved out only when there are any: this
@@ -3500,6 +3592,7 @@ fn offers_claimed(
                     dear: None,
                     converter: None,
                     bonus: Vec::new(),
+                    fodder: None,
                 },
                 only_for,
             });

@@ -227,10 +227,12 @@ pub fn inputs_for(legal: &LegalActions, spend: Spend, mana: Mana<'_>) -> WindowM
 }
 
 /// The restricted taps on offer as this crate reads what they make (its
-/// `policy::offers`), for a caller with no reader of its own.
+/// `policy::offers`), with what a triggered mana ability adds to each
+/// (Kinnan's mana beside Delighted Halfling's, `policy::with_bonus`), for a
+/// caller with no reader of its own: the seat's payment window.
 #[must_use]
 pub fn restricted_sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
-    crate::policy::restricted_sources(view, legal)
+    crate::policy::with_bonus(view, crate::policy::restricted_sources(view, legal))
 }
 
 /// Whether this seat has any mana to plan with beyond what floats: an
@@ -437,6 +439,7 @@ mod tests {
             dear: None,
             converter: None,
             bonus: Vec::new(),
+            fodder: None,
         }
     }
 

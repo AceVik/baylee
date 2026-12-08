@@ -2372,6 +2372,7 @@ mod carbon_b5;
 mod carbon_b6;
 mod carbon_b7;
 mod carbon_b8;
+mod central_reports_1208;
 pub(crate) mod controlled;
 mod either_cost;
 mod event_object;

@@ -7052,6 +7052,16 @@ Ancient Ziggurats never lit Grizzly Bears, and a Cavern of Souls' green
 tapped by hand left the Elf it was tapped for dark. The engine still makes the
 final payment check.
 
+A restricted tap counts what a triggered mana ability adds to it, as an
+unrestricted one does (`baylee_ai::apply_triggered_mana_bonus`): the
+permanent is tapped once, one way, and `spend::beside` keeps whichever of
+its two modes makes more. Under Kinnan, Bonder Prodigy, Delighted
+Halfling's `{C}` read as two mana and its legendary mana as one, so the
+`{C}{C}` stood in for the Halfling, and Koma, Cosmos Serpent stayed dark
+beside a pool, the Halfling and Dryad Arbor that paid it (report
+01a23c32, 08.12.2026). The client, the seat's reach and its payment window
+read it so; the house reads its restricted taps as it was frozen.
+
 `BoardMana::colors` is a choice for an ordinary ability, but repeated entries in
 a host-projected fixed mixture are one bundle produced together, not independent
 color choices. Ice Cauldron uses this to offer its exact last noted mana. Its
