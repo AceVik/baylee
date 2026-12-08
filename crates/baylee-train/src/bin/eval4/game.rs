@@ -768,7 +768,7 @@ fn play_one_table(
                         research_stop!(pid, false, "engine_refusal", vh, None);
                     }
                     if logs.strict_raw {
-                        strict_stop!(pid, "engine_refusal", error.to_string());
+                        strict_stop!(pid, "engine_refusal", error.clone());
                     }
                     let fb = session
                         .house_action(pid)
