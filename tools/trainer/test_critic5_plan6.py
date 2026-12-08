@@ -310,6 +310,10 @@ class Metrics(unittest.TestCase):
         after = metrics.calibration_error(calibrated[here], frames['outcome'][here])
         self.assertGreater(before, .08)
         self.assertLess(after, .03)
+        # A frame's stage is its place in its history, bucketed.
+        staged = dict(frames, position=np.array([0, 24, 25, 799, 800, 5000] * (n // 6) + [0] * (n % 6)))
+        self.assertEqual(list(metrics.group_keys(staged, ('format', 'stage'))[:6]),
+                         ['commander|0', 'standard|0', 'commander|1', 'standard|5', 'commander|6', 'standard|6'])
         # A group under min_frames takes the next coarser level's fit.
         sparse = metrics.fit_calibration(frames, levels=(('format', 'kind'), ()), min_frames=n)
         self.assertEqual(sparse[0]['table'], {})

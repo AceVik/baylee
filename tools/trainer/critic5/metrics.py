@@ -268,9 +268,17 @@ def text_summary(report):
 
 
 # Value calibration (`--measure-only`): Platt scaling of `V` per group, fitted on the training
-# histories. The groups are what a deployed critic knows at the frame: the format, the seat count and
-# whether the frame is a decision. A history's third is not among them (it needs the game's length).
-CALIBRATION_LEVELS = (('format', 'seats', 'kind'), ('format', 'seats'), ('format',), ())
+# histories. The groups are what a deployed critic knows at the frame: the format, the seat count,
+# whether the frame is a decision and its `stage`, the frame's place in its history in buckets
+# (`STAGE_EDGES`). A history's third is not among them: it needs the game's length.
+STAGE_EDGES = (25, 50, 100, 200, 400, 800)
+CALIBRATION_LEVELS = (('format', 'seats', 'kind', 'stage'), ('format', 'seats', 'kind'), ('format', 'seats'),
+                      ('format',), ())
+
+
+def stage_of(position):
+    """The bucket of `STAGE_EDGES` a frame's place in its history (from 0) falls in."""
+    return np.searchsorted(np.asarray(STAGE_EDGES), np.asarray(position), side='right')
 
 
 def logit(value):
@@ -301,8 +309,11 @@ def group_keys(frames, fields):
     """Each frame's group under `fields` as one string (`seats` as a whole number)."""
     keys = np.full(len(frames['value']), '', dtype=object)
     for number, field in enumerate(fields):
-        column = np.asarray(frames[field])
-        text = np.rint(column).astype(np.int64).astype(str) if field == 'seats' else column.astype(str)
+        if field == 'stage':
+            text = stage_of(frames['position']).astype(str)
+        else:
+            column = np.asarray(frames[field])
+            text = np.rint(column).astype(np.int64).astype(str) if field == 'seats' else column.astype(str)
         keys = keys + ('|' if number else '') + text.astype(object)
     return keys
 
