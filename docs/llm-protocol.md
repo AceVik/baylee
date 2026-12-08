@@ -80,6 +80,15 @@ the stack that divides its damage says each target's share
 (`targets Grizzly Bears #64 (1 damage), Hill Giant #65 (2 damage)`, CR
 601.2d).
 
+A triggered ability a permanent was granted names its grantor and reads the
+grantor's sentence, and a ward trigger is about the spell it may counter,
+not aimed at it (CR 702.21a; owner's QA 06.12.2026, #17):
+`#112 your ability of Optimistic Scavenger #23, granted by Sheltered by
+Ghosts: "Enchanted creature gets +1/+0 and has lifelink and ward {2}." ·
+about Lightning Strike #77 (not a target)`. A permanent that prints ward
+reads its own `"Ward {2}"`. Before, the granted ward read no sentence and
+said it targeted the spell (`narrator::board::grantor_name`, `names_ward`).
+
 The designation of a face-up Class or any permanent with a higher level is
 written as `Class level N`. Level counters have their own count.
 

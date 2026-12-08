@@ -603,6 +603,74 @@ fn ability_sentence(item: StackItem) -> Option<&'static str> {
         })
 }
 
+/// The card a granted trigger's sentence is printed on, by name, where that
+/// is not the card of the permanent whose ability it is.
+///
+/// The host names the grantor's face as `rules` and keeps the synthetic
+/// handle of the permanent that has the ability as `ability`
+/// (`baylee_gamehost`'s `view::stack`), and nothing else makes the two name
+/// different cards: a copy's ability names the copied card in both.
+fn grantor_name(item: StackItem) -> Option<&'static str> {
+    let StackItem::Ability {
+        ability: Some(ability),
+        rules: Some(rules),
+        token: None,
+        ..
+    } = item
+    else {
+        return None;
+    };
+    if ability.card == rules.card {
+        return None;
+    }
+    baylee_cards::by_index(rules.card)?
+        .faces
+        .get(usize::from(rules.face))
+        .map(|face| face.name)
+}
+
+/// Whether the sentence the host names for a synthetic trigger is ward's
+/// (CR 702.21a): a granted ward's granting sentence
+/// ([`baylee_cards::lines::ward_grant_line`]), or the permanent's own
+/// `Ward {2}` line. Read off the host's line and nothing else, so a
+/// permanent's other synthetic triggers (prowess, a reflexive "when you
+/// do") are never taken for it.
+fn names_ward(
+    ability: baylee_core::ids::AbilityRef,
+    rules: Option<baylee_view::RulesFace>,
+    text: Option<baylee_view::StackText>,
+) -> bool {
+    use baylee_cards_dsl::AbilityDef;
+    let (Some(rules), Some(text)) = (rules, text) else {
+        return false;
+    };
+    let face = usize::from(rules.face);
+    // A grantor may be the permanent's own card too ("creatures you control
+    // have ward {1}" on a creature), so the granting sentence is asked
+    // whichever card `rules` is.
+    if baylee_cards::lines::ward_grant_line(rules.card, face).is_some_and(|at| at.line == text.line)
+    {
+        return true;
+    }
+    rules.card == ability.card
+        && baylee_cards::by_index(rules.card).is_some_and(|def| {
+            def.abilities_for_face(face)
+                .iter()
+                .enumerate()
+                .any(|(index, printed)| {
+                    matches!(
+                        printed,
+                        AbilityDef::Ward { .. } | AbilityDef::WardWaterbend { .. }
+                    ) && u32::try_from(index)
+                        .ok()
+                        .and_then(|index| {
+                            baylee_cards::lines::ability_line(rules.card, face, index)
+                        })
+                        .is_some_and(|at| at.line == text.line)
+                })
+        })
+}
+
 /// A triggered ability waiting for its place on the stack (CR 603.3b): whose
 /// it is, what it says and, for two of one card's, what tells them apart.
 /// `rows` is the whole question, for the ones that need no order against it.
@@ -680,6 +748,13 @@ pub(super) fn stack_line(table: &Table<'_>, object: &PublicObject) -> String {
             )
         };
         let mut line = format!("{} {owner} ability of {from}", tag(object.id));
+        // A granted trigger's sentence is its grantor's (Sheltered by
+        // Ghosts' "… has lifelink and ward {2}" on the creature it
+        // enchants, #17), and says "enchanted creature": the grantor's name
+        // says which permanent gave it.
+        if let Some(grantor) = grantor_name(item) {
+            let _ = write!(line, ", granted by {grantor}");
+        }
         if let Some(sentence) = ability_sentence(item) {
             let _ = write!(line, ": \"{sentence}\"");
         }
@@ -782,7 +857,7 @@ fn names_without_targeting(object: &PublicObject) -> bool {
         ability,
         rules,
         token,
-        ..
+        text,
     }) = object.stack_item
     else {
         return false;
@@ -801,10 +876,13 @@ fn names_without_targeting(object: &PublicObject) -> bool {
         return token.is_none() && rules.is_none() && objects().all(|id| id == Some(source));
     };
     if ability.index == baylee_core::ids::AbilityRef::SYNTHETIC {
-        // A rule's trigger about its own source. Granted and reflexive
-        // abilities are synthetic too and may target, so nothing else is
-        // read as untargeted here.
-        return objects().all(|id| id == Some(source));
+        // A rule's trigger about its own source, or ward's about the spell
+        // that targeted its permanent, which the host names by ward's own
+        // sentence (#17: it said "targets Lightning Strike"). Granted and
+        // reflexive abilities are synthetic too and may target, so nothing
+        // else is read as untargeted here.
+        return objects().all(|id| id == Some(source))
+            || (names_ward(ability, rules, text) && objects().all(|id| id.is_some()));
     }
     let face = rules
         .filter(|rules| rules.card == ability.card)

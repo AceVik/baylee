@@ -60,6 +60,58 @@ fn an_ability_about_its_event_object_does_not_say_it_targets() {
     assert!(pinger.contains(" · targets "), "{pinger}");
 }
 
+/// #17: a ward trigger on the stack, as the host sends it, about the spell
+/// that targeted its permanent (#77 here). Sheltered by Ghosts' granted ward
+/// on Optimistic Scavenger #23 reads the Aura's sentence and names the Aura,
+/// and Roaming Throne #24's printed ward reads its own "Ward {2}"; neither
+/// says it targets the spell (CR 702.21a: "counter that spell or ability"
+/// targets nothing), nor reads the Scavenger's Eerie as its text.
+#[test]
+fn a_ward_trigger_reads_its_own_sentence_and_does_not_target_the_spell() {
+    let scavenger = identity("Optimistic Scavenger").index;
+    let sheltered = identity("Sheltered by Ghosts").index;
+    let throne = identity("Roaming Throne").index;
+    let ward = |slot, source, ability, rules, text: (u8, u8)| {
+        let mut object = token(slot, 0, "", 0, 0);
+        object.stack_item = Some(StackItem::Ability {
+            source: id(source),
+            ability: Some(AbilityRef::new(ability, AbilityRef::SYNTHETIC)),
+            text: Some(baylee_view::StackText {
+                face: 0,
+                line: text.0,
+                of: text.1,
+            }),
+            rules: Some(RulesFace {
+                card: rules,
+                face: 0,
+            }),
+            token: None,
+        });
+        object.targets = vec![TargetRef::Object(DamageSourceRef {
+            object: id(77),
+            version: 0,
+        })];
+        object
+    };
+    let granted = stack_line(ward(135, 23, scavenger, sheltered, (2, 3)));
+    assert!(
+        granted.contains("granted by Sheltered by Ghosts"),
+        "{granted}"
+    );
+    assert!(
+        granted.contains("\"Enchanted creature gets +1/+0 and has lifelink and ward {2}.\""),
+        "{granted}"
+    );
+    let printed = stack_line(ward(136, 24, throne, throne, (0, 4)));
+    assert!(printed.contains(": \"Ward {2}\""), "{printed}");
+    assert!(!printed.contains("granted by"), "{printed}");
+    for line in [&granted, &printed] {
+        assert!(line.contains("(not a target)"), "{line}");
+        assert!(!line.contains("targets"), "{line}");
+        assert!(!line.contains("Eerie"), "{line}");
+    }
+}
+
 /// A token's own keyword trigger (a Monk token's prowess) reaches the view
 /// with no ability handle at all, because the token has no card to name. It
 /// is still the rule's trigger about its own source (CR 702.108a), and said
