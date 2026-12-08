@@ -1111,8 +1111,7 @@ The editor (add or edit a profile) has a box with a one-line hint for
 every value an admin sets, in four sections: the profile (label, vendor,
 enabled, canary); games and fallback (`max_games`, from which new games
 start on the fallback, and the fallback profile: none, or an API profile
-of the same seat agent and vendor; an agent CLI takes none,
-`docs/protocol.md` §"A fallback profile"); the budget per game
+of the same seat agent and vendor; `docs/protocol.md` §"A fallback profile"); the budget per game
 (`game_usd`, `game_tokens`, `game_calls`, the price in and out, which are
 fields of the profile and are written into it); and the four caps of the
 profile's spend book. The rest of the profile (provider, model, address,

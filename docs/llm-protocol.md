@@ -32,7 +32,7 @@ design (`measure.py`, `calibrate.py`, `formats.py`, `delta.py`,
 `requests.py`, `sim.py`, `sim_impl.py`). The minds in the corpus are
 DeepSeek through the OpenAI-compatible path (tools, provider cache),
 OpenAI-compatible endpoints without a cache (LM Studio), and `agy`
-(Gemini). No Anthropic game is in it: what is said of the Anthropic path
+(Gemini; an agent CLI no Baylee program starts any more, 08.12.2026). No Anthropic game is in it: what is said of the Anthropic path
 is a projection from the same message sizes at that API's prices.
 
 Tokens are counted with tiktoken `o200k_base`, offline. DeepSeek's own
@@ -114,7 +114,7 @@ tool), it is 35–60 output tokens against thousands of thinking, and its
 814 recorded answers used `pick`, and none of the six games that wrote a
 summary had an answer refused; a name alone is ambiguous (two Treasures).
 
-JSON API answers and CLI answers share the same decision reader. A missing,
+JSON API answers share one decision reader (agent-CLI answers did too, until 08.12.2026). A missing,
 null or blank `concede` field is no concession; an explicit reason carries
 the concession and its explanation. The tool-call form still uses the
 separate `concede` tool with its `reason` argument. Regression tests cover
@@ -129,7 +129,7 @@ dropping it causes HTTP 400 errors
 The trimmed text shown to a player is separate from those protocol bytes.
 JSON modes do not replay this extension. A new conversation carries a full
 board and saved notes; the shared prompt no longer promises a reset on
-every own turn, because CLI and managed API conversations span turns.
+every own turn, because managed API conversations span turns.
 
 ## The deck
 
@@ -138,7 +138,7 @@ two ways, chosen once a game from how the mind is reached
 (`narrator::DeckText`) so the prefix never changes bytes within a game:
 
 - **Full**, where a prompt cache serves the prefix back at a tenth of the
-  price: Anthropic, a remote OpenAI-compatible endpoint, an agent CLI.
+  price: Anthropic, a remote OpenAI-compatible endpoint.
   Every card's text, once.
 - **Names**, where every token of every call is read again: an
   OpenAI-compatible server on loopback (LM Studio, llama.cpp). The prefix
@@ -164,26 +164,21 @@ seats, the deck) carry `cache_control: {"type": "ephemeral", "ttl":
 "1h"}`, and the top-level automatic breakpoint on the growing tail stays
 at the default five minutes, after them, as the API requires
 (`llm::anthropic::long_cache`). Between two of a seat's turns the other
-players act, often past five minutes in a four-player game (the recorded
-`agy` games show the same miss: 30.8k and 32.7k uncached after a quiet
-stretch), and an expired entry is written again whole.
+players act, often past five minutes in a four-player game (recorded games of the old agent-CLI seat showed the same miss: 30.8k and
+32.7k uncached after a quiet stretch), and an expired entry is written again whole.
 
 An hour's write costs 2× the input price, a five minutes' 1.25×. The usage
 tells them apart (`cache_creation.ephemeral_1h_input_tokens`, read by
-`Usage::of_anthropic` for the API and Claude Code alike), `Price` carries
+`Usage::of_anthropic` for the API), `Price` carries
 `cache_write_hour`, and a call's worst case counts the dearer write as its
 input rate, so a reservation stays at or above the bill.
 
 Everything before the last breakpoint is byte-stable within a game, in
 render order: the tools (`decide`, `concede`) or `--json-schema`,
-`SYSTEM` (and `JSON_MODE`, `GAME_DATA` for a CLI), the prefix. The
+`SYSTEM`, the prefix. The
 per-message header (the clock, the stops) comes after it. A `SYSTEM`
 edit is a cache miss for every seat: they ship together, in one release.
-A CLI's first message starts with the prefix's bytes and nothing variable
-ahead of them; its process keeps the conversation, so the prefix goes once
-per process, and a process idle five minutes is ended (`docs/llm-seat.md`
-§"A CLI as the model"): the tool sets its own cache entries, and the hour's
-TTL is the API path's, set by the bridge.
+The hour's TTL is set by the bridge.
 
 For an OpenAI-compatible profile with `session_api: true`, the conversation
 continues across turns up to the configured size bound. The complete transcript
@@ -244,7 +239,7 @@ Your graveyard (2): Shock #60, Llanowar Elves #30
   difference: a model that reconciles a chain of differences attacks with
   creatures that died.
 - The board is told whole: at the first wake of a turn; in a new
-  conversation (a fresh API conversation, a CLI process begun again);
+  conversation (a fresh API conversation);
   when the model asked for it with `board: "full"` (for the next message);
   when something of the other side's is on the stack (a decision to read in
   full, not to reconcile); and when more than four lines in ten changed
@@ -425,7 +420,7 @@ A step that does not parse refuses the whole answer, with the reason,
 before anything is sent, as a bad `pick` does. `then` and the older
 `hold: "until_my_turn"` are still read.
 
-The seat (`llm::seatstate::Seat`, shared by the API and the CLI minds)
+The seat (`llm::seatstate::Seat`, shared by the minds)
 runs the plan one step a question, without a call, each step read against
 that question's own offer exactly as an answer of the model's is
 (`Menu::plan_decision`). While a plan has steps, every question of its turn
@@ -503,8 +498,7 @@ gains something changes the position and is never stopped; the engine is
 unchanged (an optional loop is the player's to run, CR 732.2).
 
 A draw offer always reaches the model as its own question: `P2 offers a
-draw. Accept?`, with `y` (accept the draw) and `n` (play on). Both API and
-CLI seats answer through `decide` / the JSON answer's `pick`, not `concede`.
+draw. Accept?`, with `y` (accept the draw) and `n` (play on). Every seat answers through `decide` / the JSON answer's `pick`, not `concede`.
 An offer cancels an in-flight older question; a late answer to that older
 question cannot answer the offer. Passing orders do not suppress it, and
 a queued card decision cannot supply consent. Agreement ends the game in
@@ -577,8 +571,7 @@ model after real games, and the worked example in `SYSTEM` is the first
 lever if it is low. The fetchland main phase the owner described (01a10d40
 turn 5: play Verdant Catacombs, crack it, find a Swamp, cast Deathrite
 Shaman) took four calls; with a plan it takes one, which
-`llm::tests::plan::a_fetchland_turn_is_one_call` and
-`tests/cli_mind.rs` hold.
+`llm::tests::plan::a_fetchland_turn_is_one_call` holds.
 
 ## A decision for a controlled player
 
@@ -724,15 +717,12 @@ Projected per path, the parts multiplied (design, 2026-10-06):
 | path | before | after |
 |---|---|---|
 | no-cache endpoint, tokens per turn | 5.2 calls × 9.6k context = 50k | 2.5 × 4.6k ≈ 12k (−75 %) |
-| CLI, one conversation | the conversation grows ≈ 850 tokens + the reply a call | ≈ 480 + the reply, half the calls: about a quarter of the rate |
+| agent CLI (gone since 08.12.2026), one conversation | the conversation grows ≈ 850 tokens + the reply a call | ≈ 480 + the reply, half the calls: about a quarter of the rate |
 | cached API, the bill | ≈ 84 % output, 8 % uncached in, 8 % cache | half the calls (output follows calls), −37 % uncached in, no re-writes after a quiet stretch: −45–50 % |
 | a fetchland main phase | 4 calls | 1 call |
 
 ## Accounting
 
-`agy` reports a process's running totals in each result's `usage`, not the
-call's (in every recorded `agy` transcript the numbers grow within a
-process and reset with a new one). The seat books the difference from the
-process's last reading (`Dialect::usage_is_cumulative`), and a new
-process's first reading whole. Claude Code's `usage` is read as the
-call's own.
+The agent-CLI dialects' usage rules (agy's running totals booked as
+differences, Claude Code's per-call usage) went with the CLI seat on
+08.12.2026; the API's own usage fields are booked as sent.

@@ -210,7 +210,7 @@ out deletes it, and the client deletes its local chat folder and keys.
 A room's host may seat a language model the operator runs (`docs/llm-seat.md`
 §"A hosted seat"), and a player may sit their own model with `baylee-seat`
 on their own device. Either bridge sends the profile's provider, with every
-provider (an API or an agent CLI), the same: its own seat's view as text
+provider, the same: its own seat's view as text
 (the board, its own hand, the counts of the others' hands and libraries,
 the log lines its seat is told, the question), its deck's cards, and the
 Oracle text of cards it sees. No bridge names a player (owner, 13.10.2026;
@@ -221,9 +221,7 @@ Cards the others play face up are part of the game. The request carries no
 other identifier either: no OpenAI `user` or Anthropic `metadata` field, no
 header but the content type, the API version, the key and (for a managed
 session) the session id the endpoint issued, whose label is a random UUID
-and the seat number; an agent CLI runs in a directory named by the seat
-number and a random UUID, never the game's id (`docs/llm-seat.md` §"A CLI
-as the model"). The room shows the vendor on the chair before anyone says
+and the seat number; no agent CLI is started. The room shows the vendor on the chair before anyone says
 ready. A hosted profile may name a fallback profile that plays on when its
 model is rate limited, or plays a new game whole while the profile is not available
 (`docs/protocol.md` §"A fallback profile"): another model, possibly another

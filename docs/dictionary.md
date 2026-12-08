@@ -310,10 +310,12 @@ Two models below this team's own tier are available to **every** session, not
 only to the card lane. The ids are read from `crates/baylee-tools/src/llm/deepseek.rs` and `llm/gemini.rs` and
 never from memory:
 
-- **Gemini 3.8 Flash (high)** — `gemini-3.8-flash-high`, reached as
-  `agy -p <prompt> --model <model> --print-timeout <N>m`.
+- **Gemini 3.8 Flash (high)** — `gemini-3.8-flash-high`. It was reached through
+  the `agy` CLI; no Baylee program starts an agent CLI any more (owner,
+  08.12.2026), so a session reaches it only through its own connection.
 - **DeepSeek Flash (max)** — `deepseek-flash[1m]`, reached over HTTP with
-  `DEEPSEEK_API_KEY`, or an opencode login.
+  `DEEPSEEK_API_KEY` (an opencode login was the other way, history since
+  08.12.2026).
 
 **They are scarce in different units, and that is what plans them.** DeepSeek
 costs money per token and is cheap, so it is planned in *items*. Gemini costs

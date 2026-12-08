@@ -6,6 +6,13 @@ the two lanes in use now are remote and cheap, which changes the constraint
 from "one at a time" to "what is each one actually good at". Maintained by
 the orchestrator; entries dated, newest first.
 
+**History note (08.12.2026).** Entries that describe driving `agy`, Codex,
+Claude Code, opencode or Junie as a lane's model (their flags, quotas, sign-ins
+and transcripts) record how things were done until the owner's rule of
+08.12.2026: no Baylee program starts an agent CLI any more; agents connect
+over MCP (`docs/llm-seat.md` §"An agent over MCP"). What they learned about
+cards, readers and review stays valid.
+
 ## 2026-12-04 — Aggregate amount drain
 
 - Read the whole generated body before admitting a newly readable card.

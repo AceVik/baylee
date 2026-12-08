@@ -153,6 +153,11 @@ low-effort agy records remain supported. Model answers become BC targets only af
 technical replay/provenance validation; standing and fallback answers are not
 external-model policy targets, and none of these records are PPO behavior data.
 
+Those `codex` and `agy` records were played by the agent-CLI seat, which no
+Baylee program starts any more (owner, 08.12.2026): they stay readable and
+valid as records, and the collector now schedules only API profiles
+(`docs/llm-seat.md` §"An agent over MCP").
+
 Training deck tools admit fully read Implemented and Generated cards from the
 compiled catalog. Separate deck-family holdouts and replay and action
 provenance checks still apply to teaching games.
@@ -2614,46 +2619,14 @@ For example: `ssh -N -L 28766:127.0.0.1:28766 user@linux-host`. Gateway and clie
 must speak the same protocol; this does not require running the model on the
 client's device.
 
-The native `watch_run4` binary provides an optional local completion wake-up for
-long experiments. It reads `status.json` and checks the controller's Linux boot
-ID and process start ticks; PID reuse cannot make a dead run look live. A
-30-second user timer checks the entire experiment, including comparisons.
-Unchanged running state makes no model call. A declared failure wakes immediately
-on the next check; unexpected controller exit needs two checks, unreadable status
-three. Successful terminal phases require the explicitly listed result artifacts
-(JSON files must parse). Existing per-job timeouts remain responsible for live
-but stuck jobs. The watcher never stops or starts training.
-
-Build with `cargo build --release -p baylee-train-ops --bin watch_run4`, install
-the binary in `~/.local/bin/`, and install both
-`scripts/systemd/baylee-training-watch@.*` units in `~/.config/systemd/user/`.
-Arm a live run before enabling its timer, using the **exact** destination thread
-UUID and the controller's actual terminal phase:
-
-```sh
-watch_run4 arm \
-  --root "$RUN_ROOT" --thread "$THREAD_UUID" \
-  --success-phase depth-pilot-and-comparisons-complete \
-  --require-artifact evaluation/paired-depth12-k4-vs-k1-commander.json
-systemctl --user daemon-reload
-systemctl --user enable --now baylee-training-watch@depth12-20261024.timer
-```
-
-The unit instance is the directory name below `~/baylee-data/v4/experiments/`;
-adjust paths for another layout. The installed binary uses `/usr/local/bin/codex
-queue --thread UUID --message TEXT`, the supported
-[existing-session queue](https://learn.chatgpt.com/docs/developer-commands#codex-queue).
-This is a local user timer, not a cloud scheduled task. It needs the computer and
-user manager running and a usable local Codex session. No linger setting changes;
-after a reboot checks resume at the next user-manager start. Queue failures retry
-after 60 seconds. `watchdog/state.json` records intent and the CLI queue receipt;
-`watchdog/delivered.json` suppresses further checks after accepted delivery.
-Acceptance by the queue is not proof that the model has processed the message.
-An ambiguous crash/timeout around enqueue can repeat a wake: the prompt carries
-a stable event ID for deduplication. Stop an old timer with
-`systemctl --user disable --now baylee-training-watch@depth12-20261024.timer`.
-Use a fresh experiment directory for a fresh run; arming is idempotent and refuses
-to overwrite a different controller/thread configuration.
+The `watch_run4` completion wake-up through `codex queue` is gone (owner,
+08.12.2026: no Baylee program calls an agent CLI). A long experiment is
+observed by reading its `status.json` and the controller's Linux boot ID and
+process start ticks (PID reuse cannot make a dead run look live), by hand or
+with `monitor_ops4 --check` (`docs/training-runbook.md`); the
+`scripts/systemd/baylee-training-watch@.*` units no longer wake a thread. The
+dated design of the old watcher is in the
+[depth-pilot plan](history/trained-ai-v4-depth-pilot-2026-10-24.md).
 
 `deepen4.py --model SOURCE --out NEW --layers 12` grows the eight-layer v4
 trunk without discarding its learned behavior. Existing layers retain their

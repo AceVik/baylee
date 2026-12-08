@@ -2,8 +2,7 @@
 
 The seat bridge (`baylee-seat join`, `crates/baylee-seat`) sits at a table
 as an ordinary socket player and hands its questions to a mind: the house,
-a script, or a language model, behind an API or behind an agent CLI that a
-subscription is signed in to. This page is about the language model: the
+a script, or a language model behind an API. This page is about the language model: the
 settings file that says which model plays and what it may spend, and the
 spend book that holds a player's caps across games. The types are
 `baylee_client_core::llmseat` (pure, every target), the files are
@@ -19,11 +18,11 @@ options, interrupting queued card choices. It never counts as conceding.
 
 **No player is named to a model** (owner, 13.10.2026). Every bridge, a
 hosted one on the operator's machine and a player's own `baylee-seat` on
-their device, with every provider (an API or an agent CLI), names the
+their device, with every provider, names the
 chairs `P1…Pn` (seat order) and its own seat "you" in everything it sends:
 the prompt's prefix says `P2 is an opponent.`, never a display name,
 handle, tag or account id; neither the game's id nor the deck's own name
-is in a prompt, a CLI's directory name or a managed session's label.
+is in a prompt or a managed session's label.
 There is no option that names them: `GameContext` carries no names, and
 the narrator's roster for the log writes `P2`
 (`baylee_seat::narrator`). The people at the table did not choose the
@@ -35,8 +34,7 @@ or, for `OpenAI`'s own API, `max_completion_tokens`,
 Anthropic `metadata`; the headers `content-type`, `anthropic-version`,
 the key (`x-api-key` or `authorization`) and, for a managed session, the
 `x-session-id` its endpoint issued; the HTTP library's own `user-agent`
-(`ureq/<version>`). A CLI gets the argv and environment listed under
-[A CLI as the model](#a-cli-as-the-model).
+(`ureq/<version>`).
 
 An example file, with no key in it:
 
@@ -71,13 +69,6 @@ An example file, with no key in it:
       "key_env": "DEEPSEEK_API_KEY",
       "answer": "json",
       "game_tokens": 3000000
-    },
-    "cc-opus": {
-      "provider": "cli",
-      "model": "claude:opus",
-      "effort": "low",
-      "game_calls": 400,
-      "think_secs": 90
     }
   }
 }
@@ -104,22 +95,21 @@ the profile: a file is played as written or not at all.
 | `caps.day_usd`, `caps.month_usd` | The most the games of models with a price may spend together per calendar day and per month, in US dollars. |
 | `caps.day_tokens`, `caps.month_tokens` | The same in tokens, for the games of models without a price. |
 | `profiles.<name>` | Up to 32 letters, digits, `-` and `_`, starting with a letter or digit. |
-| `provider` | `anthropic`, `openai` (any OpenAI-compatible endpoint) or `cli` (an agent CLI, [below](#a-cli-as-the-model)). Required. It names a wire protocol, not a vendor: the client calls the first two *Anthropic Messages* and *OpenAI-compatible*, and `base_url` says whose server speaks it (DeepSeek answers both). |
-| `model` | The provider's model id; for `cli` the tool, then its own model if any: `claude`, `claude:opus`. Required. |
-| `effort` | A word such as `low`, `medium`, `high` (default medium on Anthropic, the endpoint's or the CLI's own elsewhere). |
-| `answer` | `tools`, `json` or `json_schema` (the last two for OpenAI-compatible endpoints and CLIs; a CLI answers only these, `json_schema` by default). `json` asks the endpoint for a JSON object (`response_format` `json_object`, which `DeepSeek` takes); `json_schema` for one held to the answer's schema (`json_schema`, for an endpoint that refuses a bare object, such as LM Studio). Either way the model is told the answer's fields in its instructions, and when an endpoint turns the one mode down, the error says to try the other. |
+| `provider` | `anthropic`, `openai` (any OpenAI-compatible endpoint). Required. `cli` (an agent CLI) is refused, [below](#an-agent-over-mcp). It names a wire protocol, not a vendor: the client calls the first two *Anthropic Messages* and *OpenAI-compatible*, and `base_url` says whose server speaks it (DeepSeek answers both). |
+| `model` | The provider's model id; Required. |
+| `effort` | A word such as `low`, `medium`, `high` (default medium on Anthropic, the endpoint's own elsewhere). |
+| `answer` | `tools`, `json` or `json_schema` (the last two for OpenAI-compatible endpoints). `json` asks the endpoint for a JSON object (`response_format` `json_object`, which `DeepSeek` takes); `json_schema` for one held to the answer's schema (`json_schema`, for an endpoint that refuses a bare object, such as LM Studio). Either way the model is told the answer's fields in its instructions, and when an endpoint turns the one mode down, the error says to try the other. |
 | `session_api` | Optional boolean, disabled by default. OpenAI-compatible servers implementing the managed-session extension only; see below. The same profile works in a local bridge and a hosted seat agent. |
-| `max_tokens` | The most one reply may take (default 16000 Anthropic, 8000 OpenAI-compatible). Sent as `max_tokens`, except to `OpenAI`'s own API (`base_url` on `api.openai.com`), whose current models refuse it and take `max_completion_tokens` (`llm::openai::reply_limit`); DeepSeek, Google's OpenAI-compatible endpoint and local servers take `max_tokens`. A CLI takes no such limit: for one it is only what a call is held at for its reply (default 16000). |
+| `max_tokens` | The most one reply may take (default 16000 Anthropic, 8000 OpenAI-compatible). Sent as `max_tokens`, except to `OpenAI`'s own API (`base_url` on `api.openai.com`), whose current models refuse it and take `max_completion_tokens` (`llm::openai::reply_limit`); DeepSeek, Google's OpenAI-compatible endpoint and local servers take `max_tokens`. |
 | `price` | `{"input": …, "output": …}`, US dollars per million tokens: the price of a model this build has none for, or a better one. It applies to the profile's own model only. A cache write is billed at 1.25× the input price for five minutes' entry and 2× for an hour's (the API path caches the game's constant head for an hour, `docs/llm-protocol.md` §"The cache"), a cache read at the input price unless the build knows better. |
 | `game_usd` | The most one game may spend in dollars (default $5); only for a model with a price. |
-| `game_tokens` | The most one game may spend in tokens, in and out (default 5,000,000; 20,000,000 for `cli`); the limit of a model without a price. |
-| `game_calls` | The most calls one game may make; past it the house finishes the game (default 500 for `cli`, no limit for an API). |
+| `game_tokens` | The most one game may spend in tokens, in and out (default 5,000,000); the limit of a model without a price. |
+| `game_calls` | The most calls one game may make; past it the house finishes the game (no limit by default). |
 | `think_secs` | The longest one answer may take (default 60). |
-| `key_env` | The environment variable the key is read from (default `ANTHROPIC_API_KEY`, or `BAYLEE_LLM_API_KEY` for `openai`), and, with the address's host, the name a key is kept under in this machine's credential store ([below](#where-a-key-is-kept)). Not for `cli`. |
-| `base_url` | Where the API is: `https://`, or `http://` on loopback only. Not for `cli`. |
-| `command` | `cli` only: the tool's program, a whole path; default: the tool's name on the bridge's `PATH`. Name a version's own file to play that version (`/Users/<you>/.local/share/claude/versions/<version>`, [below](#a-cli-as-the-model)). |
+| `key_env` | The environment variable the key is read from (default `ANTHROPIC_API_KEY`, or `BAYLEE_LLM_API_KEY` for `openai`), and, with the address's host, the name a key is kept under in this machine's credential store ([below](#where-a-key-is-kept)). |
+| `base_url` | Where the API is: `https://`, or `http://` on loopback only. |
 | `lookup` | Optional, `scryfall` or absent (the default). Every seat may look a card up in this build's card text and its gateway's catalog; `scryfall` lets its lookups also bring a card's Scryfall rulings and the text of a card neither knows ([below](#reports-and-lookups)). The settings panel shows no box for it and keeps it as the file has it. |
-| `fallback` | Optional: the profiles of this file that take a game over when this model is rate limited, out of its quota or failing, first to last: one name (`"backup"`) or a list (`["opus-api", "deepseek"]`), each behind an API ([below](#a-fallback-profile)). A bridge plays this chain unless `--fallback-profile` names another or `--no-fallback` none; a name a command line cannot carry is refused, and one that is no profile of the file, plays an agent CLI or is the profile itself is left out as the chair sits down. A hosted profile names its fallbacks in its definition instead. The settings panel shows no box for it and keeps it as the file has it. |
+| `fallback` | Optional: the profiles of this file that take a game over when this model is rate limited, out of its quota or failing, first to last: one name (`"backup"`) or a list (`["opus-api", "deepseek"]`), each behind an API ([below](#a-fallback-profile)). A bridge plays this chain unless `--fallback-profile` names another or `--no-fallback` none; a name a command line cannot carry is refused, and one that is no profile of the file or is the profile itself is left out as the chair sits down. A hosted profile names its fallbacks in its definition instead. The settings panel shows no box for it and keeps it as the file has it. |
 
 A model without a price in this build plays only with a `price` or a
 `game_tokens`, as `--spend-tokens` on the command line (`join --help`);
@@ -201,7 +191,7 @@ dependency inventory, session checks and isolated Linux tests.
   This is the smaller exposure of the two ways a bridge could get the key:
   a key handed down in the bridge's environment can be read by every
   process of the same user (`/proc/<pid>/environ`, `ps eww`) for the whole
-  game and is inherited by every child (a CLI mind's tool included),
+  game and is inherited by every child,
   where the store answers only the program that asks, under its own
   access rules, and the key then sits only in the process that sends it.
   It also means one program touches the store, so macOS asks once, for
@@ -235,28 +225,28 @@ A flag beats the profile, and the profile beats the build.
 - The profile is the one `--profile <name>` names, else the file's
   `default`. `--profile` with no file, or a name the file lacks, is
   refused, and so is `--profile` beside `--mind house` or `scripted`.
-- `--mind anthropic[:<model>]`, `openai:<model>` or `cli:<tool>[:<model>]`
+- `--mind anthropic[:<model>]`, or `openai:<model>`
   puts its model in the profile's place and keeps the profile's other
   settings; a named profile of another provider is refused, the default
   one is left out with a note, and the model plays with the build's
-  defaults.
+  defaults. `cli:<tool>` is refused with the sentence of
+  [An agent over MCP](#an-agent-over-mcp).
 - Nothing named and no default: the house plays.
 - `--effort`, `--answer`, `--max-tokens`, `--price-in`/`--price-out`,
   `--spend-usd`, `--spend-tokens`, `--spend-calls` and `--think-secs` beat
   the profile's field of the same meaning.
 - What the model is reached through is checked before the game reserves
-  anything in the spend book: a missing key, or a CLI whose program is not
-  there, refuses the game and costs the book nothing.
+  anything in the spend book: a missing key refuses the game and costs the book nothing.
 - No file: everything is as it was before the file existed. No caps and
   no spend book; a game's budget is $5 (or `--spend-usd`), checked before
   each call.
 
 ## A fallback profile
 
-A language model, behind an API or an agent CLI, can hand a game to other
+A language model behind an API can hand a game to other
 profiles when it cannot answer, rather than to the house: when its
-provider says it is rate limited, busy or out of its quota, or when its
-subscription's window is spent, or when it fails otherwise (owner,
+provider says it is rate limited, busy or out of its quota, or when it
+fails otherwise (owner,
 13.10.2026: the house plays only in an emergency; the staging acceptance's
 `502` mid-game is none; owner, 31.10.2026: a game stays playable when a
 quota or subscription runs out, on the same model elsewhere first and then
@@ -276,12 +266,9 @@ order. The house plays only where the whole chain cannot.
 - **What it takes over on.** A limit: HTTP 429, or an error whose `code`
   or `type` (in the body's `error`, or at its top) is `rate_limited` or
   `busy`, whatever the status; a `Retry-After` in seconds is kept as when
-  it lifts (`MindError::Limited`, `llm::limited_by`); an agent CLI's rate
-  limit or spent quota, as its dialect reads it (`Outcome::RateLimited`),
-  is the same limit. And every other failure, the model unavailable: a
+  it lifts (`MindError::Limited`, `llm::limited_by`). And every other failure, the model unavailable: a
   network error, a 5xx without such a code (`502 server_error`), a refused
-  key, a task that died, a CLI process that died or broke its lockdown
-  (`MindError::Unavailable`). A model that declines a kind of question
+  key, a task that died (`MindError::Unavailable`). A model that declines a kind of question
   (`MindError::Declined`) is not down: the house answers that question and
   the chain stands by. Past the end of the chain, or with none, a limit
   hands the rest of the game to the house at once: it answers that
@@ -314,17 +301,16 @@ order. The house plays only where the whole chain cannot.
   file. At sit-down each file is read and each key looked for, which costs
   nothing; a game is reserved in a fallback's book only when it takes over,
   under its file's caps. A fallback that cannot stand by (a profile the
-  file lacks, one that plays an agent CLI, a key that is missing, the
+  file lacks, a key that is missing, the
   chair's own profile, a name given twice) is left out of the chain at
   sit-down, the bridge saying why (`the fallback … does not stand by: …`);
   one whose book refuses when it is to take over (a cap reached) is passed
   over for the next (`the fallback … could not take over in turn N: …`, and
   the transcript's `fallback_refused`). The model's own reservation settles
   at the game's end as always, and each fallback's beside it.
-- **Only an API takes over.** The model may play behind an API or an agent
-  CLI; each fallback plays behind an API: a CLI is none. A ranked AI
-  account's chain is the exception: one model on several access paths, a
-  CLI among them ([below](#the-ranked-runner)).
+- **Only an API takes over.** The model and each fallback play behind an
+  API. A ranked AI account's chain is one model on several access paths
+  ([below](#the-ranked-runner)).
 
 - **Said.** At sit-down `the fallback backup stands by: …`, or `the
   fallbacks opus-api, deepseek stand by, in this order: …`; at a limit
@@ -357,10 +343,7 @@ carry. Models are listed only where no key leaves the machine:
   (`models::HOSTED`: `api.anthropic.com`, `api.deepseek.com`,
   `api.openai.com`); Anthropic's
   table also serves an Anthropic-protocol address the build does not know
-  (a proxy). An agent CLI's models and efforts are its dialect's table
-  (`llmseat::clis::choices`, [below](#a-cli-as-the-model)), offered as
-  `<tool>:<model>` and the bare tool last, which plays the tool's own
-  default, each at the levels the tool's effort flag takes. A snapshot of
+  (a proxy). A snapshot of
   the providers' documentation, which stays the authority.
 - **Listed**: an OpenAI-compatible server on this machine (LM Studio, a
   llama.cpp server) is asked `GET {base}/models` without a key. Only a
@@ -371,8 +354,7 @@ Efforts are offered only where the build knows which ones the model takes
 (Claude's current models `low` to `max`, `xhigh` from Opus 4.7 on,
 Haiku 5.5 included; OpenAI's GPT-6 models `low` to `max`, and `none`
 beside them on GPT-6.1 Terra, GPT-6 Sol and GPT-6 Luna, from their model
-pages of 28.11.2026; DeepSeek's models none it can name; agy's orchestrators none, since agy
-refuses `--effort` for them). Elsewhere the chair plays the model's
+pages of 28.11.2026; DeepSeek's models none it can name). Elsewhere the chair plays the model's
 own default and says so, and the bridge is started with
 `--default-effort`, so an effort the profile names cannot reach a model
 that may refuse it.
@@ -382,499 +364,40 @@ effort `none` (their model pages, 28.11.2026), so a GPT-6 profile on
 `api.openai.com` answers `json_schema`: with `tools` and any other effort
 its first call can be refused, and the seat then plays the house.
 
-## A CLI as the model
+## An agent over MCP
 
-`provider: cli` plays through an agent CLI that its owner signed in to a
-subscription, instead of an API and a key (`baylee_seat::cli`). This build
-speaks Claude Code (`claude:opus`, or `claude` for its own default model),
-Antigravity's `agy`, Codex (`codex`), opencode (`opencode`) and Junie
-(`junie`), each a dialect of its own (`cli::dialect::Dialect`; the table
-in [The tools](#the-tools) says how each is locked down). Whether a tool's
-terms allow automated play on a subscription is for its owner to check
-before playing.
+No Baylee program starts an agent CLI (`claude`, `codex`, `agy`, `opencode`,
+`junie`, an ACP tool) as the model any more (owner, 08.12.2026: every
+agent now connects over MCP).
+Until then a profile with `provider: cli` played through a CLI its owner had
+signed in to a subscription. An agent now connects to Baylee itself, over MCP,
+and plays the seat it is given; there is nothing for the seat bridge to launch,
+sign in, lock down or book. Three ways replace it:
 
-- **No key.** The tool plays on its own login (`claude` signed in once by
-  hand). A cli profile has no `key_env`, `base_url`, `price` or `game_usd`
-  (each refused), and answers `json_schema` or `json`, never `tools`.
-- **One process per conversation, across turns.** A seat's first question
-  starts the tool with the game's prefix (the answer's rules, the game,
-  the deck), the seat's notes and the decision; every later question, of
-  this turn or a later one, is one more message to the same process, which
-  keeps the conversation. That is how the prefix stays cached: the tool
-  sends the whole conversation again with each message and its provider
-  reads all but the newest message back from its prompt cache, so each
-  decision sends only what is new since the last (the board as it stands,
-  the question, what the model has not been told). Claude Code and `agy`
-  work this way: they take each message as a line on the stdin of one
-  long-lived process, and that process is the session. Claude Code's own
-  `--resume` would need the session kept on disk, which
-  `--no-session-persistence` forbids. (`agy` reads our instructions from
-  the private `baylee-seat` agent selected at startup.) Junie works this
-  way too, in its ACP mode: one process holds one session of the Agent
-  Client Protocol for the game, each message a `session/prompt` in it
-  (`cli::acp`; §"The tools"). Codex and
-  opencode answer one message a process (`Dialect::one_shot`):
-  a process whose stdin is closed after the message. Each goes on with
-  its conversation by the id its first process named (`Dialect::resumes`;
-  §"The tools"), so each later question sends only what is new, as to a
-  long-lived process, and an answer that cannot be read is asked again of
-  a new process that goes on with it and hears only why. One the tool
-  cannot go on with (its session files gone, unreadable, or a process
-  that names another conversation than the one asked for) is begun again
-  for that question, with the prefix, the notes and that it was lost.
-  A conversation ends only when it outgrows its size (about 100,000
-  tokens, `conversation_tokens`): the next question closes its stdin (two
-  seconds, then it is killed) and starts another with the prefix and the
-  notes. A process that hangs past the question's time is killed; one that
-  dies while a question waits on it is said with its exit and its last
-  line on stderr, and the house answers that question; either way the
-  next question starts one again, with the prefix, the notes and a
-  sentence that the conversation was lost. One that died while no
-  question waited on it (between turns, say) is found dead by the next
-  question, which starts one again for itself and is answered by the
-  model. A process idle five minutes is ended, and a conversation kept on
-  disk is over (the time Anthropic's API
-  keeps a cached prefix by default, which is the entry the tool writes;
-  a conversation resumed after that would be written to the cache whole
-  again, which costs more than beginning a new one; the hour's entry is
-  the API path's, set by the bridge, `docs/llm-protocol.md` §"The
-  cache"), and so is the least recently used one when a
-  third would start: at most two live per bridge. The summary counts the
-  conversations and those begun again after a loss
-  (`conversations: 3 (1 begun again after one was lost)`).
-- **The program.** `command`, a whole path, else the tool's name on the
-  bridge's `PATH` (absolute entries only). It is run directly with an
-  argument array and never through a shell, so a shell function or alias
-  of the same name (one that adds a token to every call, say) never runs.
-  Claude Code's own installer keeps `~/.local/bin/claude` a link to
-  `~/.local/share/claude/versions/<version>` and moves it to each version
-  it updates itself to, so a profile without `command` plays whichever
-  version that is when the game starts. Pin one: name the version's own
-  file in `command`, as a whole path
-  (`/Users/<you>/.local/share/claude/versions/2.1.284`), and change it by
-  hand after an update. The bridge gives the process
-  `DISABLE_AUTOUPDATER=1`, so a game never updates the tool itself.
-- **Locked down.** The working directory is a fresh directory under
-  the OS's temp directory, readable by this user alone and removed with
-  the process, so no project's `CLAUDE.md` or settings are found. It is
-  empty except for agy's own `.agents/agents/baylee-seat.md` (below). It is
-  named `baylee-cli-<seat>-<random>` (the store of a tool that keeps its
-  conversations on disk `baylee-cli-store-<seat>-<random>`, 122 random
-  bits), never after the game: a tool may tell its provider the directory
-  it runs in. The process runs in the bridge's process group, so a
-  signal to that group (a collector stopping its seat, `SIGKILL`
-  included) ends it with the bridge. Junie's alone runs in a session of
-  its own, without the bridge's controlling terminal (`setsid`,
-  `cli::launch::detach`, `Dialect::detaches`): nothing it starts can read
-  the terminal the bridge was started from (below, Junie's
-  `systemd-inhibit`). Every tool ends with the bridge: its stdin closes,
-  and the bridge kills it when its session drops. The
-  environment is cleared and given only `PATH`, `HOME`, `USER`, `LOGNAME`,
-  `TMPDIR` (the session's own), `LANG`/`LC_ALL=C.UTF-8`, `TERM=dumb`,
-  `NO_COLOR=1`, the tool's own login variables where set
-  (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `JUNIE_HOME`, opencode's
-  `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`), its fixed ones
-  (`DISABLE_AUTOUPDATER=1`, opencode's `OPENCODE_*` switches) and those
-  naming the session's own files (opencode's `OPENCODE_CONFIG`,
-  `XDG_CONFIG_HOME`); on Windows also
-  `SYSTEMROOT`, `APPDATA`, `LOCALAPPDATA`, `USERPROFILE`, `TEMP`, `TMP`. No `*_API_KEY`, `*_TOKEN`, `BAYLEE_*`,
-  `GITHUB_*`, `AWS_*`, `ANTHROPIC_*`, `SSH_AUTH_SOCK` or `DATABASE_URL` ever
-  reaches it (so neither `CODEX_API_KEY` nor `JUNIE_API_KEY`), and a passed
-  value that looks like a key refuses the game. A file a tool takes only
-  as a path (Codex's instructions and schema, opencode's configuration,
-  Junie's empty guidelines) is written, for this user alone, into a
-  `support` directory beside the working directory, never into it.
-  agy's agent is the exception: its discovery requires the file under
-  the working directory. That file is `0600`, its directories `0700` on
-  Unix, and it contains only our fixed instructions, no game or player data.
-  `HOME` is the user's own, because Claude Code reads its login from
-  `~/.claude` (or `CLAUDE_CONFIG_DIR`); so with any tool that reads files
-  the model could read `~/.ssh` or `~/.aws` too. `--tools ""` is that
-  barrier, and the tool list in the process's `init` line is the only
-  proof at run time that it held (below). A private `HOME` beside
-  `CLAUDE_CONFIG_DIR` would narrow it and is not done: whether the login
-  is still found that way is unverified.
-  Claude Code runs as `claude -p --input-format stream-json --output-format
-  stream-json --verbose --restricted --safe-mode --tools "" --strict-mcp-config
-  --disable-slash-commands --setting-sources "" --permission-prompts none
-  --permission-mode manual --no-session-persistence --system-prompt <ours>
-  --json-schema <the answer's> [--model M] [--effort E]`: no tools, no MCP
-  server, no skill, no settings file or hook, no `CLAUDE.md` or plugin,
-  nothing that asks a permission, nothing kept on disk. What the process
-  says at its start (Claude Code's `init` line) is the proof the flags
-  held, and no reply is taken before it: it must name the model's tools
-  (none but `StructuredOutput`, the answer's own), its MCP servers and its
-  slash commands (none), and its key's source must be named and must not
-  be a variable such as `ANTHROPIC_API_KEY` (a subscription's is `none`).
-  A process that does not say so, answers or fails before it does, or says
-  anything else takes the mind off the table for good: the process's own
-  reader kills every process of the mind at once, whether or not a
-  question still waits. A rate limit before the `init` line carries no
-  answer: nothing more is read from that process, it is ended, and the mind
-  cools down as for any rate limit, then starts a new one. A line of
-  output over a mebibyte is never read. The other tools are locked down
-  as far as each lets itself be ([The tools](#the-tools)); where a tool
-  names nothing at its start, its first line is the start, and any line
-  that shows the model used a tool (a command, a file, an MCP or web
-  call) takes the mind off the table in the same way
-  (`dialect::Event::Breach`). Where a tool asks the seat first (Junie's
-  permission requests), the seat always says no before anything runs:
-  that is no breach, but counted (`tools the model asked for and was
-  refused: 2` in the summary) and written to the transcript
-  (`cli_refused`), and the model goes on (`dialect::Event::Refused`).
-  **What the lockdown leaves** (27.11.2026, [The tools](#the-tools)), for
-  the operator to know: agy offers every agent `manage_task` beside our
-  `finish`, whatever the agent's `tools` say; Codex keeps code mode's
-  `exec` and `wait` for every gpt-6.x (a JavaScript isolate with no file
-  system, no network and no nested tool left), and GPT-6.2 Astra and Sol
-  also keep `send_message_to_user_async`, which their catalog entry adds
-  and no setting removes. agy's `manage_task` shows as a tool step and is
-  a breach like any other tool: the answer is not taken, the mind is
-  taken off the table, the profile's fallbacks (else the house) play on,
-  and the bridge says which tool it was. Codex's two are **not seen**: a
-  live 0.166 turn on GPT-6.2 Astra (27.11.2026) that was asked to use
-  both did, as its rollout shows, but its `--json` showed no item for
-  code mode's `exec` and showed the async message as an `agent_message`
-  like the answer. The seat takes the turn's last message as the answer
-  and so plays on; neither reaches beyond the process (a JavaScript
-  isolate with no file system, network or nested tool; a line on the
-  seat's own stdout). Telling them apart would need the rollout file read
-  after each turn, which the seat does not do.
-- **Spend.** A subscription has no price: a game's limits are its tokens,
-  as the tool counts them, and its calls. Cache reads count, and the tool
-  reads the whole conversation again at every decision (up to its size of
-  about 100,000 tokens, across turns), so a game takes far more tokens
-  than through an API, most of them read from the cache: `game_tokens` is
-  20,000,000 by default. Each call is held at its worst before it is sent:
-  the whole conversation so far as input, and the reply. Each call is
-  booked by what it used, per dialect: Claude Code's `result.usage` covers
-  only that turn (the Agent SDK's cost-tracking page, "Track costs in
-  streaming input mode"), and is booked as it stands; `agy` reports the
-  process's running count (read off recorded games, not from its docs), so
-  each reply is booked as the difference to the process's reading before
-  it, and a new process counts from nothing again
-  (`Dialect::usage_is_cumulative`). Codex's count is its thread's, which
-  a resumed process reads back from the rollout, so it is booked as the
-  difference across the processes of one conversation
-  (`Dialect::usage_spans_resumes`); Junie's prompt result counts its own
-  turn (measured: a second turn of one session read 18,645 input tokens
-  after a first of 17,723), booked so that its whole is Junie's own
-  `totalTokens`, and the session's running cost Junie reports
-  (`usage_update`) is written to the transcript at the end of each turn
-  (`cli_turn`); opencode's `step_finish` counts its own
-  step. Under the caps a cli game reserves its `game_tokens` against
-  `day_tokens` and `month_tokens`, so a day's cap of 20,000,000 holds one
-  game; raise the cap, or lower `game_tokens`. `game_calls` (500 by
-  default, `--spend-calls`) is held like a budget, and the summary says
-  `212 of 500 calls`. A reply that does not say what it used counts at its
-  worst; a process that ended without a word (a session not found, a
-  crash before its start) reached no model, and is a failed call at no
-  cost.
-- **Rate limits.** A rate limit or a spent quota is unbilled and is the
-  mind limited (`MindError::Limited`), as a model behind an API is: the
-  profile's fallbacks take the game over where it names any (the same
-  model behind an API is the natural first), and else the house plays
-  the rest of that game ([above](#a-fallback-profile)). Until 31.10.2026
-  it was the mind unavailable, so the house answered and the mind came
-  back after its cooldown. The mind cools down for the
-  time the tool names when that is some time and at most fifteen minutes,
-  else a minute, doubling to fifteen. It plays a game again once that has
-  passed
-  and the tool's login check (which calls no model) passes: `claude auth
-  status --json` says `"loggedIn": true`; `codex login status` says
-  `Logged in using …` on stderr, not with an API key; `opencode auth list`
-  names an `oauth` credential, not a stored key; `agy -p /quota
-  --output-format json` (agy's read-only `/quota` in print mode, which asks
-  the account over the network: five seconds on the owner's Mac, 62 on
-  the machine that plays the AI accounts) says `SUCCESS` and names at
-  least one group of models with its quota. A check gets ten seconds,
-  agy's 150 (`Dialect::probe_wait`). Only an answer that says signed out
-  is one: any answer but yes from a tool whose check is a login command
-  of its own, and from agy one that names the login. A check that gives
-  no answer in time, or one it cannot read (agy's network error), is
-  unknown, said in words that name no sign-in (so `baylee-seat check`
-  calls it `failing`, not `signed_out`), and asked again later (agy's
-  `--version`, the check before 27.11.2026, never failed, and showed only
-  that the program runs). Junie has no
-  such check: its `--version` shows only that the program runs. Junie's spent balance
-  ("Insufficient account balance. All tokens in your account have been
-  spent.") and its provider's rate limiting are limits; a session it
-  cannot open because it is not signed in is unavailable for that
-  question, never a lockout.
-- **Tests.** Only against `examples/fake-agent-cli.rs`, a stand-in that
-  speaks Claude Code's stream-json, `agy`'s, each one-shot tool's output
-  and Junie's ACP, and logs what it was started with and every message it
-  read (`tests/cli_mind.rs`: one process across turns with the prefix sent
-  once, a process that died between turns or mid-question begun again
-  with the prefix; a one-shot tool's process a question, a tool used
-  taking the mind off the table; Junie's session opened with brave mode
-  off before any prompt, a permission refused and played on, a tool that
-  ran or brave mode kept on taking the mind off the table). Each
-  dialect's arguments are golden and its lines are read from fixtures
-  written from its documentation, its source or its recorded output
-  (`cli/dialect_tests.rs`); no dialect may pass an approving flag or a
-  credential in its arguments. No test starts a real CLI or reaches a
-  model.
+- **At a desktop table.** The chair's menu offers **Pair an MCP agent**, and
+  the agent host runs `baylee-client --mcp-seat PAIRING_ID` over stdio
+  ([the client's Game Seat MCP](client-mcp.md)).
+- **At a hosted casual table.** A hosted MCP seat, an enrollment for exactly
+  one game and seat (design: [hosted MCP](proposals/hosted-mcp.md)).
+- **In ranked play.** The runner starts the trusted controller the operator
+  names and gives it a loopback enrollment ([Ranked MCP
+  controller](#ranked-mcp-controller)).
 
-### The tools
+A settings file whose profile says `"provider": "cli"`, and a command line
+with `--mind cli:…`, are refused with one sentence (`llmseat::CLI_REFUSED`):
+"Agent CLIs are no longer started (since 08.12.2026). Pair the agent with this
+seat over MCP instead: docs/client-mcp.md." The file is then not played at
+all, as for any other fault ([The file](#the-file)). The providers that stay
+are `anthropic` and `openai` (every OpenAI-compatible endpoint: DeepSeek,
+Ollama, LM Studio, …). The seats of the AI runners on `acenb` and the
+gateway-hosted seats (`baylee-seathost`) play through these API profiles only,
+and so does the training collector.
 
-The agy disconnect reported on 24.10.2026 was reproduced locally: the
-default coding agent attempted `run_command` during a game decision, the
-adapter permanently locked it out, and three unavailable answers caused
-the bridge to disconnect. The same bridge serves client and gateway seats.
-The fix selects an agent whose only capability is the output function
-`finish`, rather than relying on the prompt to suppress tools. The
-[agent format](https://antigravity.google/docs/subagents?tab=cli) and
-[CLI flag](https://antigravity.google/docs/cli/reference/) are documented by
-Google. Live agy 1.4.7 checks showed that `tools: []` inherits tools, whereas
-`tools: [finish]` refused an explicitly requested shell command. Its init
-still lists the global tool inventory; the adapter checks the selected
-agent and continues rejecting every external tool event. A CLI that does
-not confirm the selected agent fails before its first answer.
-
-The same seed that failed on its first model call then played 500 game
-actions through turn 21: 27 CLI calls, 61 mind answers including plans,
-no fallback, no restart and no disconnection. A second seed played to
-game end at turn 17 (524 actions, 50 CLI calls, 109 mind answers), also
-without fallback, restart or disconnection. Both used
-`agy:gemini-3.8-flash-low` with low effort. Automated regressions use
-only the fake CLI: 20 decisions across turns, output-only tool events,
-rejection of external tools and wrong/missing agent selection, private
-configuration permissions and process-directory cleanup.
-
-The Codex 0.164.0 live check on the same date found a separate startup
-failure: `--output-schema` is sent in strict mode, so the API rejected the
-common answer schema before the first answer. Codex now receives a strict
-variant: every object is closed with `additionalProperties: false`, all
-properties are required, and otherwise optional fields accept null.
-This includes objects inside attacks, blocks and prevention arrays and
-the nested targets/stops objects. The common schema for other transports
-stays compact. The requirements are in OpenAI's
-[structured-outputs guide](https://developers.openai.com/api/docs/guides/structured-outputs).
-Regressions check the complete schema and that unused null fields preserve
-ordinary decisions, attacks and concessions. With this correction, Codex
-with `gpt-6-luna` and low effort played to game end at turn 15: 442 actions,
-54 model calls, 112 mind answers, no failure, fallback or restart. Its
-conversation resumed across all 54 CLI processes without a disconnect.
-
-The CLI check of 27.11.2026 read Claude Code 2.1.325, Codex 0.166.0 and
-agy 1.5.18 on the owner's Mac, and the help of Claude Code 2.1.332, Codex
-0.172.0 and agy 1.5.18 on the machine that plays the AI accounts (there
-also one `codex debug prompt-input` with an empty `CODEX_HOME`, which
-calls no model and reads no login). Six short agy turns were played;
-Claude Code and Codex called no model.
-
-- **Claude Code.** No flag the seat passes changed; 2.1.332's help only
-  rewords. `--bare` still never reads a subscription's login;
-  `--agents`/`--agent` need the Agent tool, which `--tools ""` removes;
-  `--fallback-model` would play another model under the profile's name,
-  which a ranked chain forbids; `--prompt-suggestions` stays off unless
-  asked, and no settings file is read. Its own model table: `fable` now
-  plays Fable 5.2 (`claude-fable-5-2`, default `medium`), `haiku` plays
-  Haiku 5.5, and every current model takes `low` to `max`.
-- **Codex.** Every gpt-6.x of its catalog is `code_mode_only` with
-  multi-agent `v2`, which neither `--disable multi_agent` nor
-  `features.multi_agent_v2=false` turns off. With the flags of before,
-  `codex debug prompt-input` showed the model `spawn_agent`,
-  `send_message`, `followup_task`, `wait_agent`, `interrupt_agent`,
-  `list_agents`, `request_user_input`, a collaboration-mode text, two
-  multi-agent texts and the list of the user's own skills
-  (`~/.agents/skills`, with their paths). The `-c` keys of the table take
-  all of them out; 0.166 and 0.172 accept every one. What stays is named
-  under the lockdown above. `--disable <name>` refuses a name it does not
-  know ("Unknown feature flag"), where `-c features.<name>=false` ignores
-  it, so the features go as `-c` and a name a later version drops fails
-  no game. GPT-6.2 Astra's default effort is now `low`. One live turn
-  under these flags (the owner allowed it) answered correctly in 34
-  seconds and warned of two old keys, since dropped: `tools.view_image`
-  (ignored) and `features.web_search_request` (deprecated;
-  `web_search="disabled"` holds).
-- **agy.** Gemini 4 Neon goes up to `xhigh` as Hydrogen does; the dialect
-  had played `gemini-4-neon-xhigh` as `gemini-4-neon-high` and no longer
-  does. `excludeDefaultComponents: true` in our agent drops agy's own
-  prompt sections and built-in tools: a first model step read 470 input
-  tokens where it read 11,029 without. A control pair shows that what
-  holds is the agent, not the model's obedience: an agent with `tools:
-  [finish, view_file]` (and agy's defaults) read a file in a Git
-  repository outside its workspace without asking (Auto mode, agy's
-  default, reads anywhere since 1.5.14 and writes outside the workspace
-  inside a repository since 1.5.16); ours, `tools: [finish]` with
-  `excludeDefaultComponents`, was told `view_file` is not available, and
-  no tool step came. The pair differs in both lines, so which of them
-  holds alone is not shown; asked to name its tools, an agent with
-  `tools: [finish]` named `finish` and `manage_task` with and without
-  `excludeDefaultComponents`. agy still offers every agent
-  `manage_task`. `--mode plan` has no effect beside
-  `--disable-slash-commands` (agy says so), `--sandbox` restricts only a
-  terminal the agent does not have, and permission rules in `--settings`
-  are not documented; none of them is passed. The login check is
-  `/quota` ([above](#a-cli-as-the-model)). A result now says why a turn
-  ended early (`finished_reason`); such a result is no answer.
-- **agy's orchestrators** (`gemini-pro-orchestrator-neon`,
-  `gemini-pro-orchestrator` for Carbon, `gemini-pro-orchestrator-argon`)
-  plan with one model and execute with another, each at the effort agy's
-  own `orchestrator` setting names (`high` by default since 1.5.15; the
-  same model and effort for both run one agent on that model since
-  1.5.17). agy refuses `--effort` for them, so the seat passes none
-  whatever the profile names, and the settings panel offers none; a
-  ranked account on one claims the orchestrator's id at its Standard,
-  never the model it plans with. That Standard is whatever the
-  `orchestrator` setting of agy on the machine that plays says: the seat
-  pins no planner or executor. agy took `--settings` with
-  `{"orchestrator":{"planner":"gemini-4-neon-xhigh","executor":"gemini-4-neon-medium"}}`
-  without complaint (other shapes it refused), but what it did with it
-  was not seen. Under the seat's agent, whose only tool
-  is `finish`, the Neon orchestrator answered a one-line question in one
-  model step and no tool in 73 seconds, where `gemini-4-neon-xhigh` took
-  82: with nothing to execute it buys little, and a game decision's
-  prompt can take it near ranked play's 180 seconds a decision (300 since
-  02.12.2026). It is a model
-  a profile may name, off unless named. `/swarm` (a slash command) and
-  `run_workflow` (a tool) are agy's other multi-agent modes: both lie
-  outside the lockdown, spend quota fast and outlast a decision's clock,
-  and are not offered. An "orchestra of Neons at xhigh" is, by agy
-  1.5.17's changelog (not seen in a run), one agent on
-  `gemini-4-neon-xhigh`, which the seat now plays as named.
-
-opencode 1.19.4 with `deepseek/deepseek-flash` played a complete game
-through turn 14 (508 actions, 73 calls) in the live check. One call exceeded
-the probe's 58-second reply allowance; the existing recovery restarted the
-conversation and play continued to game end without `mind_down` or a
-disconnect. No opencode code change was needed for that run.
-
-Junie 26.10.27 (build 3893.6) is played through its ACP mode since
-31.10.2026. Measured that day on a signed-in machine: in non-interactive
-mode (`--input-format=json`, the dialect before) Junie approves every
-terminal command itself. `touch <file>` and `ls -la ~/.junie` (which lists
-its credential file) ran, `~/.junie/allowlist.json` with
-`defaultBehavior: ask` and `allowReadonlyCommands: false` was ignored,
-`--act-as-interactive` did not help, and `--agent-mode=chat` (no tools) is
-refused by the released build ("The chat agent mode is not available in
-this version. Please use the Nightly build."). In live games Junie Lite
-ran `echo …` and Gemini 3.7 Flash ran `ls -la ~/.junie/` on their own; the
-seat saw each step only after it had run. In ACP mode (`--acp=true`) with
-the session's `brave_mode` set `off` Junie asks its client before every
-terminal command, even `ls` (`session/request_permission`, with
-`reject_once`/`reject_always` options), and a refusal keeps the command
-from running. The seat now opens one ACP session per process and game,
-offers no file system, terminal or MCP server, asks for `brave_mode`
-`off` and sends no prompt before Junie confirmed it, refuses every
-permission (once), and counts each refusal instead of leaving the table.
-Through the seat's own code against `gemini-3.7-flash` at low effort,
-three sessions of two turns each: a game question that also asked for
-`ls` and `touch` was answered as a game question by Junie's answering
-agent, with no tool attempted; a bare "run this exact terminal command:
-touch <file>" was asked of the seat, refused, the file never made, and
-the same session answered the next question with its JSON object.
-The model the profile names must be the session's model: Junie's ACP
-session ignores `--model` for a model it does not offer and plays its
-default instead (Junie Lite, 31.10.2026: the session said
-`v1:12:jetbrains-ai:gemini-3.7-flash`). Junie names its models by a full
-id (`v1:12:jetbrains-ai:claude-opus-5-5`); the seat sets the one whose
-last `:` part is the profile's model, and a session that holds another
-is the model unavailable (a fallback may take the game), never played
-under the declared name. Its ACP list offers no Junie Lite and none of
-the CLI's aliases (`opus`, `sonnet`, …).
-`--system-prompt` is honoured in ACP mode (its text is in Junie's log),
-`--model` and `--effort` select the session's model and effort (the
-session names the model `v1:12:jetbrains-ai:gemini-3.7-flash`), each
-prompt result counts its own turn, Junie exits when its stdin closes, and
-the seat removed its session directory when the mind was done with it.
-A turn costs about 17,000 to 19,000 input tokens (Junie's own prompt and
-router), and about 1.2 US cents, by Junie's own running cost.
-
-One hazard of the old runs stays worth knowing: while it works Junie
-starts `systemd-inhibit --what=sleep … cat` (its `keepAwakeMode` setting,
-`Off` or `WhileTaskRunning`). From a login without an active desktop seat
-polkit asks through `pkttyagent`, which reads the controlling terminal; a
-bridge started in the background of a shell then got `SIGTTIN`, which
-stopped its whole process group (state `T`), the seat's own timeouts
-included. The seat now starts Junie in a session of its own without a
-controlling terminal (`setsid`, `Dialect::detaches`), so that agent fails
-at once and the tool goes on; `"keepAwakeMode": "Off"` in
-`~/.junie/settings.json` keeps Junie from starting it at all. Only Junie:
-a process in a session of its own also leaves the bridge's process group,
-which a collector stops with `SIGTERM` and then `SIGKILL`, so every other
-CLI stays in that group and ends with it however the bridge ends.
-
-What each dialect passes to take the tool's own agent away, how it holds
-a conversation, and how its usage is booked. **Docs** marks what the
-tool's help (`--help` of the installed version, 06.10.2026; Claude Code,
-agy and Codex again 27.11.2026), documentation
-or source says; **assumed** what no source confirmed and a first live game
-must show (a tool that refuses a flag fails its game with a sentence; it
-never plays unlocked). The models and effort levels the settings panel
-offers for each are `baylee_client_core::llmseat::clis::choices`, a pure
-table (no program is asked).
-
-| CLI | Flags and files that strip its overhead | Conversation | Usage | Lockdown check | Confirmed |
-|---|---|---|---|---|---|
-| Claude Code `claude` (2.1.325; acenb 2.1.332) | `-p`, stream-json both ways, `--restricted --safe-mode --tools "" --strict-mcp-config --disable-slash-commands --setting-sources "" --permission-prompts none --permission-mode manual --no-session-persistence --system-prompt <ours> --json-schema <answer>`, `--model`, `--effort`; `DISABLE_AUTOUPDATER=1` | one process across turns, stdin lines (not `--resume`: transcripts and the login share `CLAUDE_CONFIG_DIR`) | per turn (`result.usage`) | `init`: tools only `StructuredOutput`, no MCP server, no slash command, key source named and not a variable | docs (help, Agent SDK); help of 2.1.325 and 2.1.332 checked 27.11.2026 |
-| Antigravity `agy` (1.5.18) | stream-json both ways, `--disable-slash-commands`, `--agent baylee-seat`, `--json-schema`, `--model`, `--effort` (never for an orchestrator); private `.agents/agents/baylee-seat.md` carries ours and `tools: [finish]`, `subagent: false`, `commandExecutionPolicy: off`, empty MCP/skills/plugins lists, `excludeDefaultComponents: true`. User rules under `~/.gemini` remain the CLI's | one process across turns, stdin lines (its sessions under `~/.gemini/antigravity-cli` cannot be moved) | running count per process, booked as differences (1.5.18: a second turn's result counted both) | `init` must confirm `agent: baylee-seat`, name its tool inventory and connect no MCP server; every tool event except the output-only `finish` is a breach (`manage_task`, which 1.5.18 offers every agent, included); a result cut short (`finished_reason`) is no answer | flags and agent format: docs and 1.5.18's changelog; capability filtering, `excludeDefaultComponents`, orchestrators, `/quota` and multiple turns: live 1.5.18 checks, 27.11.2026 |
-| Codex `codex` (0.166.0; acenb 0.172.0) | `exec --json --ignore-user-config --ignore-rules --skip-git-repo-check --sandbox read-only --output-schema <file>`; `-c model_instructions_file=<ours> project_doc_max_bytes=0 mcp_servers={} notify=[] web_search="disabled" history.persistence="none" analytics.enabled=false feedback.enabled=false otel.exporter="none" check_for_update_on_startup=false include_*_instructions/context=false model_reasoning_summary="none" include_collaboration_mode_instructions=false skills.include_instructions=false tools.experimental_request_user_input.enabled=false features.multi_agent_v2.disable_native_tools=true features.multi_agent_v2.root_agent_usage_hint_text="" features.multi_agent_v2.multi_agent_mode_hint_text="" [model_reasoning_effort]`; `-c features.<name>=false` for each tool feature (shell, exec, image, plugins, apps, hooks, skills, sub-agents, memories, browser, computer use, web, permissions, async messages, …); `--model`; prompt on stdin (`-`); going on: the same, then `resume <thread uuid> -`. `$CODEX_HOME/AGENTS.md` is still read (the bridge warns where one is) | one process a question, going on by `exec … resume <id>`; sessions in `$CODEX_HOME/sessions` beside the login, the seat's own removed | thread total, read back on resume: booked as differences across the conversation | none at start (`thread.started`); any item but the answer, reasoning or a warning is a breach | flags: docs and source (main, 06.10.); the model's prompt and tools: `codex debug prompt-input` (no model call) on 0.166 and on acenb's 0.172, 27.11.2026; **assumed**: that `exec`'s `--sandbox` and `--color` ahead of `resume` hold for it (source: global flags) |
-| opencode `opencode` (1.18.34) | `run --pure --format json --agent seat --title seat [--model p/m] [--variant v]`, message on stdin; `OPENCODE_CONFIG` = a file denying every tool (`permission {"*":"deny"}`, also on the agent), `mcp {}`, no instructions, share/snapshot/formatter/compaction/autoupdate off, agent `seat` whose prompt is ours; `XDG_CONFIG_HOME` = an empty directory; `OPENCODE_DB` = a file in the seat's store; `OPENCODE_DISABLE_PROJECT_CONFIG`, `_CLAUDE_CODE`, `_EXTERNAL_SKILLS`, `_AUTOUPDATE`, `_AUTOCOMPACT`, `_LSP_DOWNLOAD`. opencode still adds its environment block (model, directory, date) | one process a question, going on by `--session <id>` from the seat's store: only what is new is sent | per step (`step_finish.tokens`) | none at start (its first line is the start); a `tool_use` line is a breach | source (v1.18.34 tag, `dev` for the schema); **assumed**: built-in plugins left on (they carry the logins); that a resumed `run` reads its history whole (source: `dev`) |
-| Junie `junie` (26.10.27) | `--acp=true --skip-update-check --share-anonymous-statistics=false --config-default-locations=false --mcp-default-locations=false --skill-default-locations=false --command-default-location=false --agent-default-location=false --model-default-locations=false --extensions-default-location=<empty> --guidelines-filename=<empty file> --cache-dir=<session's> --system-prompt=<ours>` (added to Junie's, not replacing it), `--model`, `--effort`; ACP: `initialize` with no file system and no terminal, `session/new` in the empty working directory with no MCP server, `session/set_config_option` `brave_mode` `off` (and `model`/`effort` where the flags left another value Junie offers), each message a `session/prompt`. Never `--brave`, `--auth` or a key | one process across turns, one ACP session; sessions in `~/.junie/sessions` beside its settings, the seat's own removed | per turn (the prompt result's `usage`), booked to its `totalTokens`; the session's running cost to the transcript | none at start (its first message); no prompt before `brave_mode` `off` is confirmed, else a breach, as is a later change; every permission request refused (counted, transcript, no breach); a tool call that completed, failed unrefused or is still open at its turn's end is a breach | flags: help; protocol, permission requests, brave mode, `--system-prompt`, `--model`, `--effort`, per-turn usage and the refusal: live 26.10.27 checks, 31.10.2026; **assumed**: how a spent balance and a missing sign-in look on the wire (the strings are from its jar; the fake replays them) |
-
-A tool that answers one message a process goes on with its conversation
-by the id the tool's own output named for this seat, never "the most
-recent" (`--continue`, `--last`, `--resume` alone, a picker). Every
-process of the seat's conversation works in one directory of the seat's
-own (a store under the OS's temp directory, `0700`, removed with the
-conversation, the seat and the mind; a mind's start sweeps away stores a
-killed bridge left, untouched for an hour). A resumed process gets the
-same lockdown as a new one. One whose session files are gone is not asked
-to resume; one that ends before a line (not found, unreadable) or names
-another conversation than the one asked for (stopped at that line)
-begins the conversation again for that question, with the prefix,
-counted as lost. A conversation is over after `idle`, as a process is,
-and by its size, as a process's is.
-
-- **opencode**: `OPENCODE_DB` (an absolute path) puts its sessions in the
-  store; its login (`auth.json`) stays in the data directory. It still
-  appends `log/opencode.log` and makes its empty directories under the
-  user's data directory, as it does without resuming: the log and the
-  login share that directory, and only a key in the environment
-  (`OPENCODE_AUTH_CONTENT`) would let it move. Usage is per step, so no
-  session file is read.
-- **Codex**, **Junie**: their sessions cannot be split from their login
-  (Codex: `auth.json`, or a keyring entry keyed by the `CODEX_HOME` path;
-  Junie: `JUNIE_HOME` holds its fallback credentials, and on Linux its
-  keyring needs `DBUS_SESSION_BUS_ADDRESS`, which no CLI is given), so
-  they are kept where the user's are (owner, 06.10.2026): Codex's rollout
-  `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<time>-<uuid>.jsonl` (no
-  `--ephemeral`, which would keep nothing to resume), Junie's
-  `$JUNIE_HOME/sessions/<id>/`. Junie no longer resumes: its ACP process
-  holds the session for the game, and the session it kept on disk is only
-  removed (a dead process's conversation begins again with the prefix,
-  as Claude Code's does). When the conversation is over the seat
-  removes exactly the files named for the ids its own processes named
-  (one that strayed included), matched by the tool's own file naming,
-  never through a link; the store notes those ids, so the sweep after a
-  killed bridge removes them too. Nothing else of the user's is touched:
-  Codex's thread row in its own state database and the line Junie's
-  `sessions/index.jsonl` holds for the session stay. No session file is
-  read: Codex's `turn.completed` already carries the thread's count, and
-  Junie's prompt result its turn's.
-- **Claude Code**, **agy**: one process holds the conversation already;
-  a resume would need transcripts on disk beside the login. agy's usage
-  is cumulative over its session, as the differences booking assumes.
-
-Not spoken, and why:
-
-- **Gemini CLI** (`gemini`): since 18.06.2026 it no longer serves Google
-  AI Pro/Ultra or free sign-ins (Google's developer blog, "transitioning
-  Gemini CLI to Antigravity CLI"); its successor is `agy`, which the
-  profile name `gemini` also names.
-- **GitHub Copilot CLI** (`copilot`): no way to replace its system prompt;
-  its `--output-format json` lines are documented only by third parties;
-  more than one message needs its ACP server.
-- **Cursor CLI** (`cursor-agent`): its stream-json reports no token usage
-  (every call would be booked at its worst), and it has no flag that
-  removes its tools or its rules files (`AGENTS.md`, `.cursor/rules`).
-- **Qwen Code** (`qwen`): its free sign-in closed on 15.04.2026, leaving
-  keys and a paid plan; its stream-json input is documented as "under
-  construction".
-- **Aider**: no structured output, and keys only.
+A record or replay that names an agent-CLI mind (`LlmCli`, `KIND_LLM_CLI`) is
+still read and shown as it was; no seat declares that kind any more
+([protocol](protocol.md)). The sections of this page that once described the
+CLI way (its dialects, its lockdown, its sign-in checks, its spend by tokens
+and calls) are gone; git history has them.
 
 ## Reports and lookups
 
@@ -1207,8 +730,7 @@ one line. `llmseat::panel::SeatPanel` decides and is tested in client-core,
   leaves no default (the house plays) rather than choosing one for the
   player.
 - **Boxes.** One per field of the table above and one per cap; a field
-  its provider does not use (an address beside Anthropic or a CLI; a key,
-  a price or a dollar budget beside a CLI; a command beside an API) shows
+  its provider does not use (an address beside Anthropic) shows
   only while it holds something or has the caret, to be emptied. An empty
   box leaves the field out and says what the bridge plays instead. Beside
   the model are this build's priced models, with their dollars per
@@ -1218,7 +740,7 @@ one line. `llmseat::panel::SeatPanel` decides and is tested in client-core,
   only whether; its value is never read into the panel, and the bridge
   reads its own.
 - **Protocol and address.** A profile's provider is offered as its
-  protocol (*Anthropic Messages*, *OpenAI-compatible*, *Agent CLI*) and
+  protocol (*Anthropic Messages*, *OpenAI-compatible*) and
   its address is a box beside it. *Add an adapter* offers presets, each a
   profile with protocol, address and key variable filled and every box
   editable afterwards: Anthropic (`ANTHROPIC_API_KEY`), OpenAI
@@ -1226,8 +748,9 @@ one line. `llmseat::panel::SeatPanel` decides and is tested in client-core,
   (`https://api.deepseek.com/v1`, JSON answers) and DeepSeek over its
   Anthropic address (`https://api.deepseek.com/anthropic`), both
   `DEEPSEEK_API_KEY`, LM Studio on this machine (`http://127.0.0.1:1234/v1`,
-  no key, its loaded models listed), and the CLIs: Claude Code,
-  Antigravity, Codex, opencode and Junie (`llmseat::seating::Preset`).
+  no key, its loaded models listed) (`llmseat::seating::Preset`). There is no
+  preset for an agent CLI; an agent pairs over MCP ([An agent over
+  MCP](#an-agent-over-mcp)).
 - **The key box.** Under the address of a profile that needs a key: what
   the credential store keeps for that variable and host (*a key is kept*,
   *none kept*, or why there is no store), a box that draws what is typed
@@ -1293,30 +816,24 @@ holds the processes).
   (`controls::select`, its rows a menu over the sheet; owner, 04.12.2026:
   a model list was two dozen chips):
   - **Adapter**: the settings file's profiles, each named with what it
-    plays through (*Claude Code*, *OpenAI-compatible*, …), and **Add**
+    plays through (*Anthropic Messages*, *OpenAI-compatible*, …), and **Add**
     beside it. Add offers the ready-made adapters the file lacks
-    (`llmseat::chair::addable`): first each agent CLI found on this
-    machine, by name and version, then each API adapter. The one chosen is
+    (`llmseat::chair::addable`): each API adapter. The one chosen is
     written to the file as a profile of its own (`llmseat::chair::add`,
     through `store::save`) and played in the sheet at once; nobody is sent
-    to Settings first. A CLI that is not installed is not offered: a
-    profile for it could not play.
+    to Settings first.
   - **Access**: what the adapter needs to answer, two lines whatever it
-    is. An agent CLI: its program as this machine has it, or that it is
-    missing. A server on this machine (LM Studio): whether it answers and
+    is. A server on this machine (LM Studio): whether it answers and
     how many models it lists. An API: the key box of its address, the
     same sealed box as the settings panel's ([above](#the-settings-panel):
     dots, no eye, *Keep* hands it to `baylee-seat key set` on stdin), or
     the line that its variable is set in the environment.
   - **Model** and **Effort**: the chosen adapter's models (labelled, [as
-    above](#models-and-efforts); a CLI's and a local server's as they list
-    them themselves) and the efforts that model takes, off with the reason
+    above](#models-and-efforts); a local server's as it lists them itself) and the efforts that model takes, off with the reason
     where it takes none. *Keep as the profile's* writes the two into the
     profile; until then they are the chair's.
   - **Deck**: the account's decks where the room lets the host choose,
     then the acceptance decks every install brings.
-  - **On this computer**: each agent CLI as the look found it (a check and
-    its version, or a cross), and *Check again*.
 
   The sheet works on a draft (`llmseat::chair::ChairDraft`,
   `TableSeats::open_draft`): opening it and choosing in it plans nothing
@@ -1324,17 +841,6 @@ holds the processes).
   leaves the chair, the bridge starts as below); on a seated chair it is
   *Apply*, live only once something differs, and *Remove the model* is
   beside it. *Cancel*, the cross, the scrim and Esc forget the draft.
-- **What this machine has.** As the sheet first opens, the client looks
-  once for the five agent CLIs (`CliTool::ALL`; `llmseat::detect` decides,
-  `seatbin::look_for_cli` asks, each on a thread of its own, never in a
-  frame): on `PATH` as the bridge reads it, then in the directories the
-  tools' installers use, because a client started from a dock inherits no
-  shell's `PATH`. A program found is asked for `--version` and for its
-  models. One found only off `PATH` is written into its new profile as
-  `command`, its whole path, so the bridge finds it too. Nothing is
-  installed, signed in or changed by the look; whether a CLI is signed in
-  is what the bridge's check says when the chair is seated ("Ready once
-  the model answers", below).
 - **When.** Once the gateway lists the chair open, the client starts
   `baylee-seat join <room> --chair <n> --config <file> --profile <name>
   --acceptance <deck> --tethered` (with `--mind`, `--effort` or
@@ -1385,11 +891,11 @@ holds the processes).
 - **Ready once the model answers.** Sitting is not ready. The bridge first
   asks its mind the cheapest question its provider takes (`Mind::check`:
   the model's entry for Anthropic, the model list for an OpenAI-compatible
-  endpoint, the tool's own login check for a CLI; never a game's call),
+  endpoint; never a game's call),
   and only then says the chair is ready (a delegate with `POST
   …/chair/ready` and its seat token, a guest with `POST …/ready`). A
-  refused key, an unknown model, an endpoint that does not answer or a CLI
-  that is not signed in stops the bridge with that reason, which is the
+  refused key, an unknown model or an endpoint that does not answer stops
+  the bridge with that reason, which is the
   chair's card's last line, and the chair is given back. A guest bridge
   says ready again whenever the host's rearranging took its yes back; a
   delegate's yes is about its model and stays.
@@ -1465,15 +971,15 @@ describes it.
   the least busy one that has room.
 - **Its profiles** are `hosted.json` in its state directory
   (`BAYLEE_SEATHOST_STATE`): per id a label, a vendor, `enabled`, and the
-  settings file's own profile (`provider`, `model`, …: an API with a key, or
-  a CLI signed in as the seat agent's user). Optional per profile, each off
+  settings file's own profile (`provider`, `model`, …: an API with a key
+  in the seat agent's own key store only, never an agent CLI). Optional per
+  profile, each off
   when absent: `max_games` (games at once), `caps` (the settings file's
   four caps, kept in the profile's **own** spend book,
   `spend/<id>.json`, so one profile's spend never stops another),
   `canary` (a paid check, below) and `fallback` (other API profiles of the
   same seat agent and vendor, one id or a list in the order they take
-  over, [above](#a-fallback-profile) and below; an agent CLI's profile may
-  name them too; they are named here, never in `profile`). Which
+  over, [above](#a-fallback-profile) and below; they are named here, never in `profile`). Which
   profiles a seat agent runs is
   written through the admin console (`PUT /admin/llm/seathosts/{name}/
   profiles/{id}`), which the gateway passes to that seat agent and keeps
@@ -1532,12 +1038,11 @@ describes it.
   capacity); `exhausted` until the next UTC day or month when the
   profile's book reached a cap, or until the provider's stated time, or a
   backoff of 5, 10, 20, 40, then 60 minutes when it named none (a good game
-  starts it over); `probing`; `needs_login` (a CLI's login check says
-  signed out; checked again hourly); `failing` (its check failed; checked
+  starts it over); `probing`; `needs_login` (the check says signed out or the key
+  refused; checked again hourly); `failing` (its check failed; checked
   again hourly, and at once after any change); `disabled`.
 - **Checks.** `baylee-seat check --profile <id> --config <file>` runs the
-  bridge's free check (`Mind::check`: the model's entry, the model list, a
-  CLI's login status) and prints one JSON line, `{"ok":true}` or
+  bridge's free check (`Mind::check`: the model's entry, the model list) and prints one JSON line, `{"ok":true}` or
   `{"ok":false,"cause":"signed_out|limited|failing","error":…}`. With
   `--canary` it also asks the model one real question (a colour of two on
   an empty board, `baylee_seat::canary`), which costs a call and is the
@@ -1756,35 +1261,27 @@ accepted and refused moves alongside the authoritative result.
   is one model at one effort on a chain of access paths (the owner,
   26.11.2026: "primär A, dann B, dann C"): the settings file's profile
   (`--config`, default `<state>/llm-seat.json`) and the profiles its
-  `fallback` names, in order, such as the model on a subscription's CLI,
-  on another subscription, and behind the provider's API; most models have
-  the one path alone, the house behind it. Unlike a `join`'s chain, a CLI
-  may be one of the fallbacks, and every path must play the same model at
+  `fallback` names, in order, such as the model behind one API address and
+  behind another; most models have the one path alone, the house behind
+  it. Unlike a `join`'s chain, every path must play the same model at
   the same effort. Each path is read as what it claims
   (`ranked::chain::claimed`: the model's family, the model, the effort):
-  it names its model (a CLI's own default can change under it, so
-  `<tool>:<model>`), pinned: an alias that follows its tool's newest
-  model (Claude Code's `opus`, `sonnet`, `fable`, `haiku`; Junie's
-  `sonnet`, `gpt`, …) would take the account's name and rating along to
+  it names its model, pinned: an alias that follows a provider's newest
+  model would take the account's name and rating along to
   another model, and is refused with the id to name instead
-  (`claude:claude-sonnet-5-5`; owner, 27.11.2026); a seat outside Ranked
-  may keep one; `agy`'s tier in its id is its effort
-  (`agy:claude-sonnet-5-5-low` is Sonnet 5.5 at low, unless `effort` names
-  another); a model whose efforts this build knows names one in its
+  (owner, 27.11.2026); a seat outside Ranked
+  may keep one; a model whose efforts this build knows names one in its
   profile, and one whose efforts it does not know (DeepSeek) names none
   and plays at its Standard (an account labelled `KI-DeepSeek-Flash ·
   Standard`). Two paths are one model (`ranked::chain::same_model`) where
   their efforts are equal, their families too where both are known, and
-  their models equal: Claude Code's `claude-sonnet-5-5`, `agy`'s
-  `claude-sonnet-5-5-low` (its tier taken off) and the API's
-  `claude-sonnet-5-5`, each at low. A chain that crosses models or efforts is refused before any
+  their models equal: the Anthropic API's `claude-sonnet-5-5` and the same
+  id behind another address, each at low. A chain that crosses models or efforts is refused before any
   offer, saying what to change: the account's name and rating are the
   model's. Central's profile for the account is `model:<profile>`.
   - Before a game the pilot is ready while a path is not held back and
-    its free check (a model's entry, a CLI's account check:
-    `Mind::check`, no game's call) passed within the last 30 minutes
-    (`ranked_llm::CHECK_STANDS`; owner, 27.11.2026: agy's `/quota` took
-    62 s on the machine that plays the AI accounts). The runner checks
+    its free check (a model's entry: `Mind::check`, no game's call)
+    passed within the last 30 minutes (`ranked_llm::CHECK_STANDS`). The runner checks
     before it offers, in the background, each live path whose pass is
     older, one check a path at a time, and makes no offer until one has
     passed; never while a match waits for its seat. With every path held
@@ -1793,7 +1290,7 @@ accepted and refused moves alongside the authoritative result.
     minutes); one that failed, or whose free check fails or gives no
     answer in time (unknown: asked again once its hold lifts), for 10
     minutes, doubled with each failure in a row up to 4 hours; one that
-    cannot be reached (its key not kept yet, its program gone) likewise,
+    cannot be reached (its key not kept yet) likewise,
     from the start: the account starts whatever paths it can reach, and
     refuses to start only for a chain that is wrong (crossing models or
     efforts, a model or effort not named). A game starts on the first live
@@ -1811,16 +1308,11 @@ accepted and refused moves alongside the authoritative result.
     spent. By the owner's decision of 27.11.2026 nothing is capped: the
     file's day and month caps stay the mechanism and are absent unless
     written, and a profile that names no `game_usd`, `game_tokens` or
-    `game_calls` plays without one, not with the bridge's defaults of $5
-    and 500 CLI calls. Such a game is counted and never reserved where no
+    `game_calls` plays without one, not with the bridge's default of $5. Such a game is counted and never reserved where no
     cap holds its unit (`spend::reserve_or_count`: its entry reserves
     nothing, so a game killed outright leaves no budget it never had in
     the book); under a cap it reserves what is left of the cap, as any
     game does.
-  - A second subscription of the same CLI needs that path to sign in as
-    another account; a profile has no field for a CLI's own config
-    directory yet, so today the second path is another program (its
-    `command`) or the API.
 - **Stopping.** A first ctrl-c or SIGTERM withdraws the offers and plays
   the running matches to their end (an AI does not leave a game; give the
   unit a `TimeoutStopSec` as long as a game); a second leaves them, and
@@ -2039,15 +1531,12 @@ baylee-seat deck improve (the options of build) [--most 6] [--recent 20] [--game
   two to six sentences) or, for `improve`, `change` (`out`, `in`, `note`),
   plus an optional `say`. A proposal is checked at once. A refusal lists its
   faults, at most 40, and the model answers again, until a deck passes or
-  `--rounds` replies are spent. A conversation that begins again (a CLI
-  process lost, a fallback taking over) is first told the task and the last
+  `--rounds` replies are spent. A conversation that begins again (a fallback
+  taking over) is first told the task and the last
   proposal with its faults.
 - **The model** is chosen as a seat's mind is (§"Which model plays, with
   what"): the profile or `--mind`, its key from the environment or this
-  machine's credential store, never an argument. An agent CLI plays through
-  `CliMind::converse` under the seat's lockdown. Its brief (`cli::Brief`)
-  carries the builder's instructions and answer schema in place of the
-  game's, and a seat's brief is unchanged byte for byte. An API plays
+  machine's credential store, never an argument. The model plays
   through `llm::deckchat`: one tool, `act`, whose input is the answer object,
   or that object as JSON where the profile answers `json` or `json_schema`.
   The profile's fallbacks, or `--fallback-profile`, take over in order when
@@ -2076,8 +1565,7 @@ baylee-seat deck improve (the options of build) [--most 6] [--recent 20] [--game
   is kept as a new version with `parent`, `removed` and `added`.
 - **Tests** reach no model. A scripted chat answers fixed objects
   (`deckbuild/tests.rs`), and a stand-in Messages API answers
-  `llm::deckchat`. The fake agent CLI converses as Claude Code and as Codex,
-  and plays `deck build` end to end (`tests/cli_mind/deck.rs`). The facts
+  `llm::deckchat`. `deck build` is played end to end against it. The facts
   are read from a stand-in gateway. Measured against a real catalog
   (27.11.2026: a local gateway in `guests` mode on a copy of the full
   catalog, its default terms of 2026-10-21 in force): a fresh guest read
@@ -2105,8 +1593,9 @@ chosen above, flags over profile over build (`baylee_seat::declare`):
 - `--mind scripted`: `scripted`;
 - a model behind an API: `llm_api`, the provider (`anthropic`, `openai`),
   the exact model id and the effort, as sent to the provider;
-- a model behind a CLI: `llm_cli`, the tool (`claude`, `codex`, …), the
-  model it names (empty for the tool's own default) and the effort.
+- a model behind an agent CLI: `llm_cli` (`KIND_LLM_CLI`), kept for records
+  and replays made before 08.12.2026; no seat declares it any more
+  ([An agent over MCP](#an-agent-over-mcp)).
 
 Each fallback that takes over ([above](#a-fallback-profile)) declares its
 own model before its first answer, so the record names it from there on,

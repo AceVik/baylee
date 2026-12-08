@@ -12,7 +12,9 @@
 # and in that file:
 #   BAYLEE_SEATHOST_TOKEN=<the gateway's BAYLEE_SEATHOST_TOKEN>
 #   BAYLEE_SEATHOST_CAPACITY=4
-# A CLI is signed in as that user: sudo -u baylee-llm-main -H claude login
+# Hosted seats play through API profiles only (hosted.json), with their keys in
+# this seat agent's own key store (`baylee-seat key set`, run as that user);
+# no agent CLI is started or signed in (owner, 08.12.2026).
 [Unit]
 Description=Baylee: seat agent %i (hosted language-model seats)
 After=network-online.target baylee-gateway.service
@@ -50,7 +52,6 @@ ProtectKernelModules=yes
 ProtectControlGroups=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 LockPersonality=yes
-# No MemoryDenyWriteExecute: a CLI on node needs its JIT.
 RestrictRealtime=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service

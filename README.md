@@ -576,8 +576,7 @@ provider charges.
 
 1. **Set up a profile.** Open **Settings → Language models** and choose
    *Add an adapter*: Anthropic, OpenAI, DeepSeek, LM Studio on this
-   computer, or an agent CLI you are signed in to (Claude Code, for
-   example). A profile says which provider and model play and how hard the
+   computer. A profile says which provider and model play and how hard the
    model thinks.
 2. **Give it a key.** Paste the key into the key box and press *Keep*. The
    key goes into your system's keychain (macOS Keychain, Windows Credential

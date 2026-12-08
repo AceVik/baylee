@@ -5199,14 +5199,13 @@ model`), on a desktop at a gateway only: offline the house plays alone, and a
 browser or phone starts no process. The press opens the chair's sheet
 (`lobby/room/chair.rs`; owner, 04.12.2026), a form like the Create-table
 sheet's (`lobby::form`): the adapter with *Add* beside it, its access (the
-CLI found on this machine, the local server answering, or the key box of an
-API's address), the model, the effort, the deck, and what this computer has.
+local server answering, or the key box of an API's address), the model, the
+effort and the deck.
 Each choice is one dropdown (`controls::select`; its rows are a menu drawn
 over the sheet by `menus::draw_select`, as wide as the select, scrolling
 past ten rows, the chosen row lit and in view), where the chair's card used
-to carry a chip per profile, model and effort. The client looks for the
-agent CLIs itself (`client-core::llmseat::detect`, `seatbin::look_for_cli`,
-off the frame) and offers the ones it found to add; an adapter is added and
+to carry a chip per profile, model and effort. The client starts no agent CLI and looks for none (owner, 08.12.2026): an
+agent pairs over MCP instead (`docs/client-mcp.md`). An adapter is added and
 its key kept in the sheet, without a visit to Settings. The sheet chooses on
 a draft (`client-core::llmseat::chair::ChairDraft`): nothing is planned and
 no process starts until *Seat*, and Cancel, the cross, the scrim or `Esc`

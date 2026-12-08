@@ -2281,9 +2281,9 @@ training reader knows which model made which action (the owner, 06.10.).
 
 - **Kinds.** `human` (the client, `crates/baylee-client-table/src/net.rs`),
   `house` with its `level`, `scripted`, `llm_api` (`provider` `anthropic`
-  or `openai`, the exact `model` id, `effort`) and `llm_cli` (`provider`
-  the tool, `claude`, `codex`, …; `model` the one it names, empty for the
-  tool's default; `effort`). Built by `baylee_seat::declare` from what the
+  or `openai`, the exact `model` id, `effort`) and `llm_cli` (`provider` the tool, `model`, `effort`), which stays on the wire
+  only so that records and replays made before 08.12.2026 are read: no seat
+  declares it any more. Built by `baylee_seat::declare` from what the
   bridge plays. A paired MCP companion sends `mcp` with all four text fields
   empty. The record identifies the controller transport. Ranked model
   eligibility is established separately.
@@ -4106,17 +4106,17 @@ the bridge as its first stdin line, never an argument, and logs it nowhere.
  "definition": { "…": "the profile_write definition" }}
 ```
 
-- `kind`: `api` (a model behind an HTTP API and a key) or `cli` (an agent
-  CLI signed in on the seat agent's machine).
+- `kind`: `api` (a model behind an HTTP API and a key). A seat agent older than
+  08.12.2026 may still report `cli`; such a profile is refused and never plays
+  (`docs/llm-seat.md` §"An agent over MCP").
 - `state`: `available`; `busy` (`games` = `max_games`, or the seat agent at
   its capacity); `exhausted` (a cap of the profile's spend book is reached,
   or the provider said it is limited; `until_unix` when it is known when
-  that ends); `probing` (its check is running); `needs_login` (a CLI's
-  login check says signed out); `failing` (its check failed: no key, the
+  that ends); `probing` (its check is running); `needs_login` (the
+  check says signed out); `failing` (its check failed: no key, the
   endpoint refused, the program is missing; `last_error` says which);
   `disabled` (switched off).
-- `key`: `kept`, `absent`, `none_needed` (a CLI, or an endpoint that takes
-  none), or `unavailable` (the seat agent has no key store). Never the key.
+- `key`: `kept`, `absent`, `none_needed` (an endpoint that takes none), or `unavailable` (the seat agent has no key store). Never the key.
 - `caps`, `max_games`: absent = none. `spent` is the profile's own spend
   book for the current (UTC) day and month.
 - `diverts`: the fallback a new game of this profile starts on now, the
@@ -4207,7 +4207,7 @@ In the room's listing a chair carries
 taken or ordered again). A hosted bridge, like every bridge, plays
 **pseudonymised**: its prompts name seats `P1…Pn`, never a display name,
 handle, tag, account or game id (`docs/llm-seat.md`). Its
-record line says `llm_api`/`llm_cli` as any bridge's does
+record line says `llm_api` as any bridge's does
 (§"Who answers a seat, as it says").
 
 ### Who may seat which model
@@ -4293,15 +4293,15 @@ runs out, on the same model elsewhere first and then on the next most
 suitable one. A profile's definition may name **fallbacks**, other
 profiles of the same seat agent: one id (`"fallback": "sonnet-backup"`,
 as it always could) or a list in the order they take over (`"fallback":
-["opus-api", "sonnet-api"]`). The profile plays a model behind an API or
-an agent CLI; each fallback plays a model behind an API, and names the
+["opus-api", "sonnet-api"]`). The profile and each fallback play a model behind an API (no hosted seat
+starts an agent CLI, owner, 08.12.2026), and each names the
 same `vendor` (case aside), because the room shows the ordered profile's
 vendor as where the game data goes, and a fallback plays on in that chair.
 
 - **Checked by the seat agent** at every write and at start
   (`definition_fault`, `definitions_fault`), answered `400` with its
   sentence: valid ids, not the profile itself, none named twice, none
-  that plays an agent CLI, none of another vendor, and none written into
+  of another vendor, and none written into
   the profile's own settings (`profile.fallback`; the definition names
   them). A fallback no profile of the seat agent has yet is accepted (it
   may be written next) and is no fallback until it is; at a game a
@@ -4312,9 +4312,9 @@ vendor as where the game data goes, and a fallback plays on in that chair.
   `--fallback-profile` each, in order, each with its own settings file and
   spend book): when the model playing cannot answer, because its provider
   says it is rate limited, busy or out of its quota (HTTP 429, the error
-  code `rate_limited` or `busy`, an agent CLI's spent subscription) or
+  code `rate_limited` or `busy`) or
   because it failed otherwise (a 5xx such as `502 server_error`, the
-  network, a CLI process that died), the question is asked of the next
+  network), the question is asked of the next
   fallback at once and that fallback plays on, reserved under its own caps
   and declared to the table (§"Who answers a seat, as it says"), until it
   cannot answer either and the next one takes over. It never hands back. A

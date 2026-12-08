@@ -660,7 +660,7 @@ CLIs directly. New one-off operational logic must also be maintainable Rust.
 | `eval4 --house-as-seat` | The house chairs answer as the ladder's `house:<level>` does (`baylee-seat --mind house`): from a socket's view, the note beside the question and the seat's own deck list (`baylee_ai::noted::answer_as_seated`), which since 10.11.2026 gives the in-process chair's answers; before, from the view alone. The opponent of a `ladder4` house rung, in the evaluator; the summary's `against` reads `seat:<level>`, so it never pairs with the in-process house. Numbers only, `--no-baseline` |
 | `rating4 --spec SPEC --out TABLE.json` | One Bradley-Terry/Elo scale (`400 log10` odds) for every player: `eval4` summaries and `ladder4` roots (clean games), each input's two players named in a JSON spec with the anchor held (`sharp-2026-11` = 1000), the unfair players listed, an input's `assumption` and `first_of` candidates (the first that exists is read: a main-runtime run replaces its stand-in, never adds to it; two inputs of one pair with the same game — seed, table, side and decks — are refused, so a rerun counts once and another deck pool from the same first seed counts as its own games); one table per format, a team game counted once however many of its seats eval4 rowed. Per player a rating, 95 % bootstrap intervals by deal and by deck, the games behind it, the games that link it to the anchor (thin under `--thin-link-games`, default 200), the players every path runs through and the assumptions it rests on; per pair the observed score against the implied one. Writes JSON and markdown (`docs/trained-ai.md` §"One rating scale"); the campaign's spec and tables are `v6t-campaign/rating/spec.json` and `rating.{json,md}` |
 | `eval4 --memory-reset decision\|turn`, `--decision-trace` | A measurement of the recurrent memory H: the seat under test forgets it before every view's observation update (`decision`) or before each turn's first view (`turn`); the explicit observation ledger stays. Evaluation only; `run.json` and the summary name it, `phase_a4 table` pools only runs that forget alike, `convert4` refuses the records. `--decision-trace` writes `RECORD_OUT/decisions.jsonl` for `phase_a4 diverge` |
-| `watch_run4`, `monitor_ops4` | Durable terminal-event observation and delivery; neither starts a controller |
+| `watch_run4`, `monitor_ops4` | Durable terminal-event observation; neither starts a controller. `watch_run4` no longer delivers a wake to a chat (its `codex queue` helper is gone, owner, 08.12.2026) |
 | `stop_job4` | Identity-bound stop of a native guard supervisor and verification that owned descendants exited |
 | `seat4`, `publish_live_model4`, `live_play_maintenance4` | Live preview, verified development-model selection and completed official-record import; separate from training |
 
@@ -701,7 +701,7 @@ recognized by architecture or value range; retain its external provenance and
 re-export from the original checkpoint into a fresh directory when needed.
 Never relabel a frozen graph or treat a successful export as live promotion.
 
-Native `train_ops`, `watch_run4` and `stop_job4` syntax below was checked against
+Native `train_ops` and `stop_job4` syntax below was checked against
 release `--help` and source. Evaluator/converter and PyTorch options were checked
 against their CLI definitions. Use the frozen run's binaries and worker tree
 for actual continuation; current `target/` contents can differ from them.
@@ -1236,31 +1236,20 @@ receipt or expired stop deadline needs ownership investigation, not `pkill -f`.
 
 ## Monitor and transfer to another agent
 
-Arm a watcher only after the actual controller starts; for a pipeline supply
-its PID explicitly, since `pipeline` writes `controller.json`, not
-`controller.pid`:
+Observe the run only after the actual controller starts; a pipeline writes
+`controller.json`, not `controller.pid`. The one-shot check reads the
+run's state and never starts or repairs a trainer:
 
 ```text
-/absolute/pinned/watch_run4 arm --root /absolute/RUN/execution --thread CHAT-UUID --controller-pid PID --success-phase complete --require-artifact result.json
-/absolute/pinned/watch_run4 check --root /absolute/RUN/execution
 /absolute/pinned/monitor_ops4 --root /home/ace/baylee-data/v5/ops-codex-20261028 --check
 ```
 
-The checks are one-shot; an existing user timer supplies cadence. Watcher
-configuration/delivery state is durable and immutable once armed. Its
-at-least-once event IDs must be deduplicated. A wake requests review; it does
-not authorize a restart, promotion or quota bypass. Neither tool repairs a
-trainer. `watch_run4 check` can enqueue a wake to the configured owning chat;
-use it only in the established authorized monitoring workflow.
-
-If this agent's weekly quota expires, leave the live controller running within
-its existing bounds and transfer the pointer and ownership information. Another
-agent reads the same repository/run artifacts and continues the authorized
-bounded work; it does not need to replay an old chat or restart a healthy job.
-The watcher is bound to a chat UUID, not to whichever model still has quota.
-If that chat cannot act, another agent must inspect the run directly; automatic
-cross-chat reassignment is not implemented. Do not rewrite an armed watch in
-place or erase its delivery ledger to force a second wake.
+The `watch_run4 arm/check` wake to an owning chat was removed on 08.12.2026,
+when no Baylee program was left to call an agent CLI. If this agent's weekly
+quota expires, leave the live controller running within its existing bounds
+and transfer the pointer and ownership information. Another agent reads the
+same repository and run artifacts and continues the authorized bounded work;
+it does not need to replay an old chat or restart a healthy job.
 
 Paste this concise template into the handover and store its operational pointer
 in `next-actions.json` after reviewing actual state:

@@ -610,9 +610,8 @@ Das geht im Desktop-Client, auf jedem Gateway, und kostet, was dein Anbieter
 berechnet.
 
 1. **Ein Profil anlegen.** Öffne **Einstellungen → Sprachmodelle** und wähle
-   eine Vorlage: Anthropic, OpenAI, DeepSeek, LM Studio auf diesem Rechner
-   oder ein Agenten-Kommandozeilenprogramm, bei dem du angemeldet bist (zum
-   Beispiel Claude Code). Ein Profil sagt, welcher Anbieter und welches
+   eine Vorlage: Anthropic, OpenAI, DeepSeek, LM Studio auf diesem Rechner.
+   Ein Profil sagt, welcher Anbieter und welches
    Modell spielen und wie gründlich das Modell nachdenkt.
 2. **Einen Schlüssel geben.** Füge den Schlüssel ins Schlüsselfeld ein und
    drücke *Behalten*. Er landet im Schlüsselbund deines Systems
