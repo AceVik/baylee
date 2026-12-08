@@ -459,3 +459,96 @@ fn a_creature_type_is_answered_from_the_decks_quick_list() {
         "the press answered Elf: {sent:?}"
     );
 }
+
+/// QA 06.12.2026, #16 through the real click: Demonic Consultation's name
+/// chooser drawn by the real drawer, "forest" in its box, and the row the
+/// drawer drew for Forest pressed through the real `pointer` system — its
+/// `decision_id` guard included. The press names the card at once, and the
+/// line under the box said beforehand that a click would.
+#[test]
+fn a_click_on_a_drawn_name_row_names_the_card() {
+    use bevy::camera::NormalizedRenderTarget;
+    use bevy::picking::backend::HitData;
+    use bevy::picking::pointer::{Location, PointerButton, PointerId};
+    use bevy::window::WindowRef;
+    let me = PlayerId::new(0);
+    let pending = Pending::ChooseCardName {
+        types: baylee_core::types::TypeSet::EMPTY,
+        excluded_types: baylee_core::types::TypeSet::EMPTY,
+        excluded_supertypes: baylee_core::types::SupertypeSet::EMPTY,
+        player: me,
+    };
+    let mut duel = Duel {
+        interaction: Some(baylee_client_core::Interaction::new(pending, me)),
+        view: Some(baylee_client_core::test_support::ViewBuilder::new(2).build()),
+        statics: Some(baylee_client_core::test_support::statics(4)),
+        ..Duel::default()
+    };
+    duel.naming.search.field.insert("forest");
+    crate::rebuild_board(&mut duel);
+    let forest = {
+        let i = duel.interaction.as_ref().expect("the question");
+        crate::choices::options(
+            &i.prompt(),
+            Lang::En,
+            None,
+            "forest",
+            crate::choices::FaceNames::default(),
+        )
+        .expect("a chooser")
+        .into_iter()
+        .find(|row| row.label == "Forest")
+        .expect("a Forest row")
+        .index
+    };
+    let mut app = bar_of(duel);
+    app.init_resource::<crate::table::CameraRig>()
+        .init_resource::<crate::input::TrayGlide>()
+        .add_message::<bevy::picking::events::PointerClick>()
+        .add_systems(Update, crate::input::pointer);
+    app.update();
+    let hint: Vec<String> = app
+        .world_mut()
+        .query_filtered::<&Text, With<ledge::drawer::NamingHint>>()
+        .iter(app.world())
+        .map(|t| t.0.clone())
+        .collect();
+    assert_eq!(hint, ["Type a name, then click it or press Enter."]);
+    let row = {
+        let world = app.world_mut();
+        world
+            .query::<(Entity, &ChoiceButton)>()
+            .iter(world)
+            .find(|(_, b)| b.index == forest)
+            .map(|(e, _)| e)
+            .expect("the drawer draws the Forest row")
+    };
+    app.world_mut().write_message(crate::test_pointer::aim(
+        PointerId::Mouse,
+        Location {
+            target: NormalizedRenderTarget::Window(
+                WindowRef::Primary
+                    .normalize(Some(Entity::PLACEHOLDER))
+                    .expect("a window is a render target"),
+            ),
+            position: Vec2::ZERO,
+        },
+        crate::test_pointer::Click {
+            button: PointerButton::Primary,
+            hit: HitData::new(row, 0.0, None, None),
+            duration: std::time::Duration::from_millis(10),
+            count: 1,
+        },
+        row,
+    ));
+    app.update();
+    let duel = app.world().resource::<Duel>();
+    assert!(
+        matches!(
+            duel.outbox(),
+            [baylee_engine::choice::PlayerAction::ChooseCardName { .. }]
+        ),
+        "the press on the row named the card: {:?}",
+        duel.outbox()
+    );
+}

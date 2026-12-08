@@ -278,8 +278,16 @@ fn pose_facing(
     // density probe and the tiny-overview fallback — describe one rectangle.
     if matches!(panel, Panel::Identity) {
         let top = hand_top(duel, lens);
-        return plate_on(layout, lens, player, |p| plate_lines(duel, p), (step, top))
-            .map(|(at, tilt, scale)| (at, tilt, scale, false));
+        let stack = crate::hud::stack::open_room(duel, lens.window());
+        return plate_clear_of(
+            layout,
+            lens,
+            player,
+            |p| plate_lines(duel, p),
+            (step, top),
+            stack,
+        )
+        .map(|(at, tilt, scale)| (at, tilt, scale, false));
     }
     if let Panel::Emblems { width, height } = panel {
         let top = hand_top(duel, lens);
@@ -328,12 +336,13 @@ pub fn emblems_on(
     // `edge.right` side.
     let gap = 12.0 * scale;
     let mut left_bound = 0.0f32;
-    if let Some((plate_at, plate_tilt, plate_scale)) = plate_on(
+    if let Some((plate_at, plate_tilt, plate_scale)) = plate_clear_of(
         layout,
         lens,
         player,
         |p| plate_lines(duel, p),
         (step, hand_top),
+        crate::hud::stack::open_room(duel, lens.window()),
     ) {
         let quad = drawn_quad(
             plate_at,
@@ -419,22 +428,49 @@ pub fn plate_on(
     lines_of: impl Fn(PlayerId) -> u8,
     (step, hand_top): (f32, f32),
 ) -> Option<(Vec2, f32, f32)> {
+    plate_clear_of(layout, lens, player, lines_of, (step, hand_top), None)
+}
+
+/// [`plate_on`], kept off `keep_off` as well: the room an open stack panel
+/// takes (`stack::open_room`). The plate slides along its edge away from it
+/// as it does from the HUD's corners, so the stack never covers a seat's
+/// life (QA 06.12.2026, #7: the opponent's 37 stood under the stack).
+pub fn plate_clear_of(
+    layout: &baylee_client_core::layout::TableLayout,
+    lens: &crate::table::Lens,
+    player: PlayerId,
+    lines_of: impl Fn(PlayerId) -> u8,
+    (step, hand_top): (f32, f32),
+    keep_off: Option<Rect>,
+) -> Option<(Vec2, f32, f32)> {
     // Seat by seat in the table's order, each plate kept off the ones placed
     // before it: two mats whose edges face across a narrow hearth (a duel's)
     // set their plates at opposite ends instead of on each other. A fixed
     // array, because this runs for every plate on every frame.
     let mut placed = [[Vec2::ZERO; 4]; 8];
     let mut count = 0;
+    // The room to keep off goes first, so a plate with nowhere clear of it
+    // can still be tried against the others alone: a plate the stack covers
+    // a corner of is better than a seat with no life drawn at all.
+    let mut kept_off = 0;
+    if let Some(rect) = keep_off {
+        placed[0] = rect_quad(rect);
+        count = 1;
+        kept_off = 1;
+    }
     for slot in layout.on_felt() {
         let pose = lens.corners(slot.ledge_corners()).and_then(|corners| {
             let size = plate_size(lines_of(slot.player));
-            plate_at(
-                layout,
-                (slot, lens, corners),
-                size,
-                (step, hand_top),
-                &placed[..count],
-            )
+            let clear_of = |from: usize| {
+                plate_at(
+                    layout,
+                    (slot, lens, corners),
+                    size,
+                    (step, hand_top),
+                    &placed[from..count],
+                )
+            };
+            clear_of(0).or_else(|| (kept_off > 0).then(|| clear_of(kept_off)).flatten())
         });
         if slot.player == player {
             return pose.map(|(at, tilt, scale, _)| (at, tilt, scale));

@@ -3996,6 +3996,13 @@ ChooseCardType = Choose a card type
 # Choose a card name (Pithing Needle)
 ChooseCardName = Choose a card name
 
+# Under the name chooser's box while no name is chosen.
+NameChooserHint = Type a name, then click it or press Enter.
+
+# Under the name chooser's box: which name is chosen, and how it is sent.
+# Arguments: name
+NameChosenHint = “{ $name }” is chosen: press Enter, or click it, to name it.
+
 # Choose a colour
 ChooseColour = Choose a colour
 
@@ -5688,6 +5695,11 @@ BrowseTallyExact = { $count } of { $max } chosen
 
 # Sends the answer the dialog has assembled.
 BrowseConfirm = Confirm
+
+# The footer's word on its keys: `$tick` ticks the focused row, `$send`
+# sends what is ticked; each the player's own key.
+# Arguments: tick, send
+BrowseKeysHint = { $tick } ticks a row · { $send } confirms
 
 # The gear inside a search box, and the heading over what it opens.
 FilterBuild = Set up the filter

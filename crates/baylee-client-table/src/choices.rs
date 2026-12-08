@@ -1029,6 +1029,23 @@ pub fn card_name_at(index: usize) -> Option<(CardIndex, u8)> {
     card_names().get(index).map(|row| (row.card, row.face))
 }
 
+/// What the name chooser says under its box: which name is chosen and how
+/// it is sent, or how to choose one. A name the box had picked stood in
+/// the list with nothing saying that Enter, or a press on it, names it (QA
+/// 06.12.2026, #16: Demonic Consultation, "Forest" typed and clicked, and
+/// the chooser looked as if it had not heard).
+#[must_use]
+pub fn naming_hint(interaction: &Interaction, lang: Lang) -> String {
+    interaction
+        .chosen_card_name()
+        .and_then(|(card, face)| card_name_row(card, face))
+        .and_then(|row| card_names().get(row))
+        .map_or_else(
+            || Phrase::NameChooserHint.text(lang).to_string(),
+            |row| Phrase::NameChosenHint.fill(lang, &[row.name]),
+        )
+}
+
 /// The row that names face `face` of `card`.
 fn card_name_row(card: CardIndex, face: u8) -> Option<usize> {
     card_names()

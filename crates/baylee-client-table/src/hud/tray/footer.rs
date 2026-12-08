@@ -20,6 +20,7 @@ pub(super) fn spawn_footer(
     lang: Lang,
     interaction: Option<&baylee_client_core::Interaction>,
     view: &PlayerView,
+    keys: Option<&str>,
 ) -> Option<Entity> {
     let it = interaction?;
     let (min, max) = it.bounds()?;
@@ -46,6 +47,14 @@ pub(super) fn spawn_footer(
             Pickable::IGNORE,
         ))
         .id();
+    // Which key ticks and which sends (`tray::keys_hint`, #4), first in the
+    // footer, where the answer it is about is. Not on an ordering, where
+    // `Space` takes a card up rather than ticking it (`docs/keyboard-map.md`).
+    if let Some(keys) = keys.filter(|_| !it.is_ordering()) {
+        let said = dialog_label(commands, fonts, keys, 12.0, palette::DIALOG_INK);
+        commands.entity(said).insert((FooterKeys, Pickable::IGNORE));
+        commands.entity(foot).add_child(said);
+    }
 
     // Lit only when the answer is complete. An unlit Confirm carries no
     // `Button` and no `Feel`, so it never lights under the pointer to promise
@@ -483,3 +492,7 @@ pub(super) fn spawn_control<C: Component>(
     commands.entity(button).add_child(text);
     button
 }
+
+/// Marker on the footer's line that names the keys (`tray::keys_hint`).
+#[derive(Component)]
+pub struct FooterKeys;

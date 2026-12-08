@@ -45,6 +45,8 @@ use baylee_engine::choice::Pending;
 
 mod attack;
 mod block;
+mod clear;
+pub use clear::keep_the_asked_clear;
 mod damage;
 
 /// Combat's two named lists, the attack and the block declaration; at most
@@ -224,6 +226,11 @@ pub struct DrawerRevision {
     stack_clear: i32,
 }
 
+/// The line under the name chooser's box that says which name is chosen and
+/// how it is sent.
+#[derive(Component)]
+pub struct NamingHint;
+
 /// The name chooser's search as the drawer draws it.
 #[derive(Clone, Debug, PartialEq)]
 struct Naming {
@@ -238,6 +245,8 @@ struct Naming {
     /// What to say when the box asks what only a gateway answers, while this
     /// client has not got it.
     lacking: Option<Phrase>,
+    /// Which name is chosen and how it is sent (`choices::naming_hint`).
+    hint: String,
     /// Whether the `?` syntax help sheet is open under the box.
     syntax_open: bool,
 }
@@ -1176,6 +1185,7 @@ fn reading(
                     &duel.naming.search.parsed(),
                     naming_surface(duel.pool_facts.as_deref(), duel.list_shelf.as_deref()),
                 ),
+                hint: crate::choices::naming_hint(i, lang),
                 syntax_open: false,
             }),
             _ => None,
@@ -1623,6 +1633,16 @@ fn name_search(
     }
     commands.entity(line).add_children(&[field, help, gear]);
     commands.entity(column).add_child(line);
+    let hint = commands
+        .spawn((
+            NamingHint,
+            Text::new(naming.hint.clone()),
+            tf(fonts, HINT_PT),
+            TextColor(palette::DOCK_INK.with_alpha(0.9)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(column).add_child(hint);
     if let Some(fixed) = &naming.restriction {
         let words = commands
             .spawn((
@@ -2787,6 +2807,7 @@ mod targeting_tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)] // one click, from the `?` to the text it inserts
     fn name_search_syntax_help_inserts_into_naming_field() {
         use crate::ui_button::UiButton;
         use bevy::camera::NormalizedRenderTarget;
@@ -2805,6 +2826,7 @@ mod targeting_tests {
             lists: None,
             lacking: None,
             syntax_open: false,
+            hint: String::new(),
         };
         let col = {
             let mut queue = bevy::ecs::world::CommandQueue::default();
