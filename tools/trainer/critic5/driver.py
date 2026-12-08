@@ -84,6 +84,10 @@ def arguments(argv=None):
                     help='What to rate (default: the other fold of --data); net or all histories')
     ap.add_argument('--rate-only', action='store_true',
                     help='Train nothing: --init is a critic5 checkpoint (a --fold one) and --rate-out rates --rate-data')
+    ap.add_argument('--measure-only', action='store_true',
+                    help='Train nothing: --init is the critic5 checkpoint of a --fold run on the same --data; '
+                         'measure it on that run\'s splits and write to --report the gates before and after a value '
+                         'calibration fitted on the fit split (per format, seat count and kind)')
     ap.add_argument('--reference', help='A checkpoint whose value head the decision gate must beat (default: --init)')
     ap.add_argument('--teacher-class', default='llm:gpt-6.1-terra@low', help='The pilot class whose moves gate 3b ranks')
     ap.add_argument('--min-cell-frames', type=int, default=metrics.MIN_CELL_FRAMES,
@@ -155,8 +159,10 @@ def arguments(argv=None):
             ap.error('--data is required')
         if not args.specs[0].hold:
             ap.error('The first --data is measured on its game hold-out: give it a HOLD above 0')
-        if not args.out:
+        if not (args.out or args.measure_only):
             ap.error('--out is required')
+    if args.measure_only and (args.rate_only or args.rate_out or not args.report or not args.fold):
+        ap.error('--measure-only writes only --report, for the critic of a --fold run: give --report and --fold')
     if args.rate_out and not (args.fold or args.rate_only):
         ap.error('--rate-out rates the other fold: train with --fold A or B')
     if args.critic_train_layers:
@@ -392,6 +398,11 @@ def main(argv=None):
         tower = None if args.tower is None else tower_freeze(net, *args.tower)
         heads = build_heads(vocabulary, max(spec.domain for spec in args.specs) + 1, net.cfg.d_model, device,
                             not args.no_advantage_head)
+        if args.measure_only:
+            if HEADS_KEY not in saved or saved[HEADS_KEY].get('fold') != args.fold:
+                raise ValueError(f'--measure-only needs the critic5 checkpoint of a --fold {args.fold} run')
+            heads = load_heads(saved, heads, vocabulary, device)
+            heads.domain.data.copy_(saved[HEADS_KEY]['domain'].to(device))
         weights = LaneWeights(mixture, vocabulary, args.pilot_weights, not args.no_format_balance)
         search = None
         if args.search_advantage:
@@ -408,6 +419,8 @@ def main(argv=None):
             return annotate(collect(model or net, mixture, histories, prefixes, device, args.lanes,
                                     contract if part == 0 else None, heads=heads, weights=weights), mixture)
 
+        if args.measure_only:
+            return measure_only(args, init, read, vocabulary)
         reference_net = net
         if args.reference:
             reference_saved = torch.load(Path(args.reference).expanduser(), map_location='cpu', weights_only=False)
@@ -554,6 +567,38 @@ def write_rates(args, saved, net, heads, mixture, prefixes, weights, device, sha
     rates.write(out, arrays, meta)
     return dict(path=str(out), frames=int(len(arrays['v'])), histories=len(histories),
                 fold_rated='B' if fold == 'A' else 'A')
+
+
+def measure_only(args, init, read, vocabulary):
+    """`--measure-only`: a trained critic's gates on its own run's splits, as read (`raw`) and after a
+    value calibration fitted on the fit split (`calibrated`, see `metrics.fit_calibration`). The
+    decision gates' reference is the uncalibrated critic itself, not terra11."""
+    raw = {name: read(name) for name in ('fit', 'game_hold_out', 'deck_hold_out')}
+    tables = metrics.fit_calibration(raw['fit'], min_frames=args.min_cell_frames)
+    calibrated = {name: None if frames is None else dict(frames, value=metrics.apply_calibration(tables, frames))
+                  for name, frames in raw.items()}
+    holdout_raw = join(raw['game_hold_out'], raw['deck_hold_out'])
+    report = dict(kind=KIND + '_measure', init=str(init), init_sha256=file_digest(init), fold=args.fold,
+                  calibration=tables, reference='the uncalibrated critic (--measure-only reads no terra11)')
+    for label, sets in (('raw', raw), ('calibrated', calibrated)):
+        summaries = {name: metrics.summary(frames) for name, frames in sets.items()}
+        holdout = join(sets['game_hold_out'], sets['deck_hold_out'])
+        gates = gates_report(summaries, sets['fit'], holdout, holdout_raw['value'], args, vocabulary.classes)
+        gates['per_format'] = {name: metrics.summary(subset(holdout, holdout['format'] == name))
+                               for name in sorted(set(holdout['format']))}
+        gate1 = metrics._all([gates['step_a']['passed'], gates['decision_frames']['passed'],
+                              gates['calibration_cells']['passed'], gates['prior']['passed']])
+        report[label] = dict(summaries=summaries, gates=gates, gate1_passed=gate1, gate2_passed=gates['drift']['passed'])
+        print(f'[critic5] measure {label} ' + json.dumps(dict(gate1=gate1, hold_out=summaries['game_hold_out']),
+                                                          sort_keys=True), flush=True)
+    ranks = metrics.teacher_ranks(holdout_raw, vocabulary.classes)
+    report['teacher_rank'] = dict(by_class=ranks, **metrics.teacher_gate(ranks, args.teacher_class))
+    path = Path(args.report).expanduser()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, indent=1, sort_keys=True, default=_plain))
+    path.with_suffix('.txt').write_text(''.join(f'[{label}]\n{metrics.text_summary(report[label])}\n'
+                                                for label in ('raw', 'calibrated')))
+    return report
 
 
 def rate_only(args, saved, net, init, workers, resources, device):

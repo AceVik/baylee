@@ -265,3 +265,68 @@ def text_summary(report):
     lines.append(f'gate 1 (calibration and separation): {report.get("gate1_passed")}')
     lines.append(f'gate 2 (drift, needed for lambda below 1): {report.get("gate2_passed")}')
     return '\n'.join(lines)
+
+
+# Value calibration (`--measure-only`): Platt scaling of `V` per group, fitted on the training
+# histories. The groups are what a deployed critic knows at the frame: the format, the seat count and
+# whether the frame is a decision. A history's third is not among them (it needs the game's length).
+CALIBRATION_LEVELS = (('format', 'seats', 'kind'), ('format', 'seats'), ('format',), ())
+
+
+def logit(value):
+    value = np.clip(np.asarray(value, dtype=np.float64), 1e-6, 1 - 1e-6)
+    return np.log(value) - np.log1p(-value)
+
+
+def fit_platt(value, outcome, iterations=50):
+    """`(a, b)` of the logistic fit `y ~ sigmoid(a * logit(V) + b)` (Newton's method on the
+    cross-entropy); `(1, 0)`, the identity, where the fit does not converge."""
+    x, y = logit(value), np.clip(np.asarray(outcome, dtype=np.float64), 0., 1.)
+    a, b = 1., 0.
+    for _ in range(iterations):
+        p = 1 / (1 + np.exp(-(a * x + b)))
+        w = p * (1 - p)
+        grad = np.array([((p - y) * x).sum(), (p - y).sum()])
+        hess = np.array([[(w * x * x).sum(), (w * x).sum()], [(w * x).sum(), w.sum()]]) + 1e-9 * np.eye(2)
+        step = np.linalg.solve(hess, grad)
+        a, b = a - step[0], b - step[1]
+        if not np.isfinite([a, b]).all():
+            return 1., 0.
+        if np.abs(step).max() < 1e-10:
+            break
+    return float(a), float(b)
+
+
+def group_keys(frames, fields):
+    """Each frame's group under `fields` as one string (`seats` as a whole number)."""
+    keys = np.full(len(frames['value']), '', dtype=object)
+    for number, field in enumerate(fields):
+        column = np.asarray(frames[field])
+        text = np.rint(column).astype(np.int64).astype(str) if field == 'seats' else column.astype(str)
+        keys = keys + ('|' if number else '') + text.astype(object)
+    return keys
+
+
+def fit_calibration(frames, levels=CALIBRATION_LEVELS, min_frames=MIN_CELL_FRAMES):
+    """Platt fits per group of `frames` (the training histories) at each level of `levels`, finest
+    first: a group needs `min_frames` frames, the last level (no fields: all frames) always fits."""
+    tables = []
+    for fields in levels:
+        keys, table = group_keys(frames, fields), {}
+        for key in np.unique(keys):
+            mask = keys == key
+            if not fields or mask.sum() >= min_frames:
+                table[str(key)] = fit_platt(frames['value'][mask], frames['outcome'][mask])
+        tables.append(dict(fields=list(fields), table=table))
+    return tables
+
+
+def apply_calibration(tables, frames):
+    """`V` calibrated by the finest fitted group each frame belongs to (see `fit_calibration`)."""
+    x, out = logit(frames['value']), np.full(len(frames['value']), np.nan)
+    for level in tables:
+        keys = group_keys(frames, level['fields'])
+        for key, (a, b) in level['table'].items():
+            mask = np.isnan(out) & (keys == key)
+            out[mask] = 1 / (1 + np.exp(-(a * x[mask] + b)))
+    return out
