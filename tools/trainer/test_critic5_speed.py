@@ -205,6 +205,27 @@ class Speed(unittest.TestCase):
         for name in ('before', 'after'):
             close(self, self.plain[0][name], narrow[0][name], 1e-5, name)
 
+    def test_histories_with_a_long_menu_are_measured_in_the_steps_lanes_with_the_same_summaries(self):
+        from unittest import mock
+        from critic5 import data as C
+        seen = []
+        split = C.Mixture.long_menus
+
+        def watched(mixture, histories):
+            seen.append(split(mixture, histories))
+            return seen[-1]
+
+        with mock.patch.object(C, 'MENU_LIMIT', 2), mock.patch.object(C, 'MENU_SUSPECT_BYTES', 0), \
+                mock.patch.object(C.Mixture, 'long_menus', watched):
+            narrow = self.run_main('menus')
+        self.assertTrue(any(those for _, those in seen))
+        for name in ('before', 'after'):
+            close(self, self.plain[0][name], narrow[0][name], 1e-5, name)
+        with mock.patch.object(C.Mixture, 'long_menus', watched):
+            del seen[:]
+            self.run_main('menus-none')
+        self.assertTrue(seen and all(not those for _, those in seen))
+
     def test_the_before_frames_are_read_back_by_a_run_over_the_same_reference_and_data(self):
         cache = self.root / 'cache'
         first = self.run_main('cached', '--before-cache', str(cache))

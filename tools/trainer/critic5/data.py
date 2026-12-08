@@ -17,6 +17,12 @@ NET, HOUSE = 0, 1
 DECISION = 1
 SEATS = ('net', 'all')
 TRAIN, GAME_HOLD_OUT, DECK_HOLD_OUT = 'train', 'game_hold_out', 'deck_hold_out'
+# A frame's candidate count in its BST4 header; a menu longer than `MENU_LIMIT` keeps its history out
+# of wide lane batches (`Mixture.long_menus`). Only frames longer on disk (compressed) than
+# `MENU_SUSPECT_BYTES` are opened to count: 513 candidate rows are over 100 kB before compression.
+HEADER_CANDIDATES = 28
+MENU_LIMIT = 512
+MENU_SUSPECT_BYTES = 1024
 # The other cross-fit fold's histories: neither trained on nor measured, only rated.
 OTHER_FOLD = 'other_fold'
 
@@ -309,6 +315,20 @@ class Mixture(torch.utils.data.Dataset):
                 for place, segment in enumerate(history):
                     prefixes[segment] = tuple(history[:place])
         return prefixes
+
+    def long_menus(self, histories):
+        """`(others, those)` of `histories`: those have a frame with more than `MENU_LIMIT` candidates. A
+        lane batch pads every frame to its longest menu, so one such frame (naming any card offers
+        thousands) makes a batch of many lanes many gigabytes. Only frames long on disk are opened."""
+        others, those = [], []
+        for history in histories:
+            part = self.part_of(history[0])
+            dataset, offset = self.parts[part].dataset, self.offsets[part]
+            rows = np.concatenate([dataset.segments[segment - offset] for segment in history])
+            suspects = rows[np.asarray(dataset.store.index['length'][rows]) > MENU_SUSPECT_BYTES]
+            long = any(dataset.store.read_header(int(row))[HEADER_CANDIDATES] > MENU_LIMIT for row in suspects)
+            (those if long else others).append(history)
+        return others, those
 
     def segment_frames(self, segment):
         part = self.part_of(segment)
