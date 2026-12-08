@@ -135,7 +135,7 @@ pub fn owner_name(owner: &str) -> Option<String> {
     let kind = parts.next()?;
     let id: u32 = parts.next()?.parse().ok()?;
     match kind {
-        "card" => baylee_cards::by_index(baylee_core::ids::CardIndex::new(id))
+        "card" => crate::card_revision::card(baylee_core::ids::CardIndex::new(id))
             .map(|card| card.name().to_owned()),
         "token" => baylee_cards::tokens::by_token_id(u16::try_from(id).ok()?)
             .map(|token| token.name.to_owned()),

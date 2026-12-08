@@ -395,7 +395,7 @@ pub fn encode_candidates4(
         Pending::ChooseSubtype { options, .. } => {
             let mut prioritized: Vec<baylee_core::ids::SubtypeId> = Vec::new();
             for h_obj in &view.hand {
-                if let Some(def) = baylee_cards::by_index(h_obj.card.index) {
+                if let Some(def) = crate::card_revision::card(h_obj.card.index) {
                     for face in def.faces {
                         for &st in face.subtypes {
                             if options.contains(&st) && !prioritized.contains(&st) {
@@ -419,7 +419,7 @@ pub fn encode_candidates4(
                     }
                 }
                 if let Some(ci) = obj.card
-                    && let Some(def) = baylee_cards::by_index(ci.index)
+                    && let Some(def) = crate::card_revision::card(ci.index)
                 {
                     for face in def.faces {
                         for &st in face.subtypes {
@@ -488,7 +488,7 @@ pub fn encode_candidates4(
             // Naming is a choice over the public registry, not just the cards
             // currently visible plus one arbitrary fallback. Structural card
             // features distinguish candidates with no board entity pointer.
-            for def in baylee_cards::all() {
+            for def in baylee_cards::all().filter_map(|def| crate::card_revision::card(def.index)) {
                 for (face_idx, face) in def.faces.iter().enumerate() {
                     if (!types.is_empty() && !face.types.intersects(*types))
                         || face.types.intersects(*excluded_types)
@@ -813,7 +813,7 @@ pub fn bounded_scalar_max(
             let total_mana = pool_total.saturating_add(untapped_mana);
             if let Some(id) = view.casting {
                 if let Some(h) = view.hand.iter().find(|h| h.id == id)
-                    && let Some(def) = baylee_cards::by_index(h.card.index)
+                    && let Some(def) = crate::card_revision::card(h.card.index)
                     && let Some(mx) = bound_x_for_card_def(
                         view,
                         actor,
@@ -844,7 +844,7 @@ pub fn bounded_scalar_max(
             let mut spell_candidates = Vec::new();
             if actor == view.seat {
                 for h in &view.hand {
-                    if let Some(def) = baylee_cards::by_index(h.card.index)
+                    if let Some(def) = crate::card_revision::card(h.card.index)
                         && let Some(mx) = bound_x_for_card_def(
                             view,
                             actor,
@@ -922,7 +922,7 @@ fn bound_x_for_public_object(
             face: c.face,
         })
     })?;
-    let def = baylee_cards::by_index(rf.card)?;
+    let def = crate::card_revision::card(rf.card)?;
     let self_mana = single_object_mana_production(obj);
     bound_x_for_card_def(
         view,
@@ -1023,7 +1023,7 @@ fn bound_x_for_card_def(
                                 face: c.face,
                             })
                         })?;
-                        let d = baylee_cards::by_index(rf.card)?;
+                        let d = crate::card_revision::card(rf.card)?;
                         let f = d.faces.get(usize::from(rf.face))?;
                         Some(f.mana_cost.cmc())
                     })
@@ -1129,7 +1129,7 @@ fn single_object_mana_production(obj: &PublicObject) -> u32 {
         })
     });
     if let Some(rf) = rf
-        && let Some(def) = baylee_cards::by_index(rf.card)
+        && let Some(def) = crate::card_revision::card(rf.card)
     {
         for ab in def.abilities_for_face(usize::from(rf.face)) {
             if let baylee_cards_dsl::AbilityDef::Activated {
@@ -1291,7 +1291,7 @@ fn populate_cand_ability_dsl(
     let cid = state.entity_card_ids[entity_idx];
     let fid = state.entity_face_ids[entity_idx] as usize;
     if cid != UNKNOWN_CARD
-        && let Some(def) = baylee_cards::by_index(CardIndex::new(cid))
+        && let Some(def) = crate::card_revision::card(CardIndex::new(cid))
         && let Some(ab) = def.abilities_for_face(fid).get(ab_idx)
     {
         let row = encode_ability_def(ab);

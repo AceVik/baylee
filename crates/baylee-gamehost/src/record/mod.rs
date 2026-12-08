@@ -397,6 +397,18 @@ pub fn loop_policy(record: &[u8]) -> Result<baylee_core::preset::LoopPolicy, Rep
         .loop_policy)
 }
 
+/// Reads the rules revision the record's game played at
+/// (`HouseRules::rules_revision`).
+///
+/// # Errors
+/// A missing, unreadable or unsupported record header.
+pub fn rules_revision(record: &[u8]) -> Result<u16, ReplayError> {
+    Ok(header_of(&mut lines_of(record))?
+        .preset
+        .house_rules
+        .rules_revision)
+}
+
 /// Plays a record again on a fresh engine, checking it after every input.
 ///
 /// On the build that played it (its header names [`this_build`]) every

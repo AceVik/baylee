@@ -684,7 +684,7 @@ fn summarize_deck(cards: &[(u32, u8)]) -> [f32; 24] {
     let mut out = [0.0_f32; 24];
     let mut total = 0.0_f32;
     for &(card_id, count) in cards {
-        let Some(def) = baylee_cards::by_index(CardIndex::new(card_id)) else {
+        let Some(def) = crate::card_revision::card(CardIndex::new(card_id)) else {
             continue;
         };
         let n = f32::from(count);

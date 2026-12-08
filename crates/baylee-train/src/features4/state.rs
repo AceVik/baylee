@@ -169,7 +169,7 @@ impl EncodedState4 {
             .unwrap_or(UNKNOWN_CARD);
         let face_id = self.entity_face_ids.get(idx).copied().unwrap_or(0) as usize;
         if card_id != UNKNOWN_CARD
-            && let Some(def) = baylee_cards::by_index(CardIndex::new(card_id))
+            && let Some(def) = crate::card_revision::card(CardIndex::new(card_id))
         {
             return encode_card_face(def, face_id).summary;
         }
@@ -646,7 +646,7 @@ fn push_hand_object(
     f[42] = f32::from(u8::from(h_obj.commander));
     f[45] = unit(h_obj.mana_value as f32, 12.0);
 
-    if let Some(def) = baylee_cards::by_index(h_obj.card.index)
+    if let Some(def) = crate::card_revision::card(h_obj.card.index)
         && let Some(face) = def
             .faces
             .get(h_obj.card.face as usize)
@@ -703,7 +703,7 @@ fn push_remembered_card(
     let rel_own = rel_seat(viewer, Some(PlayerId::new(mem.owner_seat)), seat_count);
     f[13] = unit(rel_own as f32, 8.0);
     f[15] = unit(rel_own as f32, 8.0);
-    if let Some(def) = baylee_cards::by_index(CardIndex::new(mem.card_index))
+    if let Some(def) = crate::card_revision::card(CardIndex::new(mem.card_index))
         && let Some(face) = def.faces.first()
     {
         f[45] = unit(face.mana_cost.cmc() as f32, 12.0);

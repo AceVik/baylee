@@ -406,17 +406,34 @@ fn encode_subtypes_into(subtypes: &[baylee_core::ids::SubtypeId], dst: &mut [f32
     }
 }
 
+/// The definition a card table reads for `card_id`: the one rules revision
+/// `revision` plays ([`crate::by_index_at`]), or the current one.
+fn table_definition(card_id: u32, revision: Option<u16>) -> Option<&'static CardDef> {
+    let index = CardIndex::new(card_id);
+    match revision {
+        Some(revision) => crate::by_index_at(index, revision),
+        None => crate::by_index(index),
+    }
+}
+
 /// Builds a flat `N * CARD_DSL_WIDTH` table of front-face card summaries for a
 /// vocabulary slice of `CardIndex` values (`cards[0]` is typically `0` =
 /// unknown/hidden card, which stays all zeros).
 #[must_use]
 pub fn card_summary_table(cards: &[u32]) -> Vec<f32> {
+    card_summary_table_at(cards, None)
+}
+
+/// [`card_summary_table`] of the definitions rules revision `revision` plays
+/// (`HouseRules::rules_revision`), or of the current ones.
+#[must_use]
+pub fn card_summary_table_at(cards: &[u32], revision: Option<u16>) -> Vec<f32> {
     let mut out = vec![0.0_f32; cards.len() * CARD_DSL_WIDTH];
     for (row, &card_id) in cards.iter().enumerate() {
         if card_id == UNKNOWN_CARD {
             continue;
         }
-        let Some(def) = crate::by_index(CardIndex::new(card_id)) else {
+        let Some(def) = table_definition(card_id, revision) else {
             continue;
         };
         let encoded = encode_card_face(def, 0);
@@ -431,12 +448,19 @@ pub fn card_summary_table(cards: &[u32]) -> Vec<f32> {
 /// zeros; single-faced cards mirror `encode_card_face(def, 1)`).
 #[must_use]
 pub fn card_back_summary_table(cards: &[u32]) -> Vec<f32> {
+    card_back_summary_table_at(cards, None)
+}
+
+/// [`card_back_summary_table`] of the definitions rules revision `revision`
+/// plays, or of the current ones.
+#[must_use]
+pub fn card_back_summary_table_at(cards: &[u32], revision: Option<u16>) -> Vec<f32> {
     let mut out = vec![0.0_f32; cards.len() * CARD_DSL_WIDTH];
     for (row, &card_id) in cards.iter().enumerate() {
         if card_id == UNKNOWN_CARD {
             continue;
         }
-        let Some(def) = crate::by_index(CardIndex::new(card_id)) else {
+        let Some(def) = table_definition(card_id, revision) else {
             continue;
         };
         let encoded = encode_card_face(def, 1);
@@ -465,13 +489,20 @@ pub fn token_summary_table() -> Vec<f32> {
 /// per-ability features for a vocabulary slice of `CardIndex` values.
 #[must_use]
 pub fn card_ability_table(cards: &[u32]) -> Vec<f32> {
+    card_ability_table_at(cards, None)
+}
+
+/// [`card_ability_table`] of the definitions rules revision `revision` plays,
+/// or of the current ones.
+#[must_use]
+pub fn card_ability_table_at(cards: &[u32], revision: Option<u16>) -> Vec<f32> {
     let stride = MAX_ABILITIES * ABILITY_DSL_WIDTH;
     let mut out = vec![0.0_f32; cards.len() * stride];
     for (row, &card_id) in cards.iter().enumerate() {
         if card_id == UNKNOWN_CARD {
             continue;
         }
-        let Some(def) = crate::by_index(CardIndex::new(card_id)) else {
+        let Some(def) = table_definition(card_id, revision) else {
             continue;
         };
         let encoded = encode_card_face(def, 0);

@@ -78,7 +78,7 @@ fn named_before(view: &PlayerView, card: baylee_core::ids::ObjectId) -> bool {
         .and_then(|object| object.card);
     in_hand
         .or(in_command)
-        .and_then(|identity| baylee_cards::by_index(identity.index))
+        .and_then(|identity| crate::card_revision::card(identity.index))
         .is_some_and(baylee_engine::casting::has_priced_ways)
 }
 
@@ -99,7 +99,7 @@ pub(super) fn reads_several_twobrids(view: &PlayerView, pending: &Pending) -> bo
                 .map(|held| held.card)
                 .or_else(|| view.object(*card).and_then(|object| object.card))
         })
-        .filter_map(|identity| baylee_cards::by_index(identity.index))
+        .filter_map(|identity| crate::card_revision::card(identity.index))
         .any(|def| {
             def.faces.iter().any(|face| {
                 face.mana_cost

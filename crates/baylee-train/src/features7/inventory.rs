@@ -98,7 +98,7 @@ impl RegisteredDeck7 {
         for (section, entries) in sections {
             for entry in entries {
                 ensure!(
-                    baylee_cards::by_index(entry.card).is_some(),
+                    crate::card_revision::card(entry.card).is_some(),
                     "registered card has no catalog identity"
                 );
                 ensure!(entry.choices.is_valid(), "invalid registered card choices");

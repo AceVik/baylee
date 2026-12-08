@@ -379,7 +379,7 @@ pub fn labels(forest: &mut Forest, cards: &[u32]) -> anyhow::Result<Labels> {
     let catalog_sha256 = super::digest(forest)?;
     let mut raw = Vec::new();
     for &cid in cards {
-        let def: &CardDef = baylee_cards::by_index(baylee_core::ids::CardIndex::new(cid))
+        let def: &CardDef = crate::card_revision::card(baylee_core::ids::CardIndex::new(cid))
             .ok_or_else(|| anyhow::anyhow!("missing card definition {cid}"))?;
         for face in 0..def.faces.len() {
             raw.push(read_face(forest, def, face)?);

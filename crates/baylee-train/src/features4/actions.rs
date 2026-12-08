@@ -256,7 +256,7 @@ impl Candidate4 {
         if self.card_id == UNKNOWN_CARD {
             return [0.0; CARD_DSL_WIDTH];
         }
-        baylee_cards::by_index(CardIndex::new(self.card_id)).map_or([0.0; CARD_DSL_WIDTH], |def| {
+        crate::card_revision::card(CardIndex::new(self.card_id)).map_or([0.0; CARD_DSL_WIDTH], |def| {
             encode_card_face(def, if face == 255 { 0 } else { face as usize }).summary
         })
     }

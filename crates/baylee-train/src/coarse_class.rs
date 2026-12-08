@@ -27,7 +27,7 @@ pub const NO_CLASS: u8 = 255;
 /// The abilities of a permanent or token, as the view shows it.
 fn abilities_of(object: &PublicObject) -> Option<&'static [AbilityDef]> {
     if let Some(face) = object.rules.or_else(|| object.card.map(RulesFace::from)) {
-        return baylee_cards::by_index(face.card)
+        return crate::card_revision::card(face.card)
             .map(|def| def.abilities_for_face(usize::from(face.face)));
     }
     object
