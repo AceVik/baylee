@@ -638,11 +638,12 @@ async fn a_fallback_written_after_its_profile_is_refused_when_it_is_a_cli_or_ano
 }
 
 /// A profiles file that holds a profile playing an agent CLI (written by
-/// hand, or by a release before 08.12.2026) is not read, by `read_profiles`
-/// and so not by `Host::new`: the seat agent does not start on a profile it
-/// would refuse to be told, and says why.
+/// hand, or by a release before 08.12.2026) is read without it: the other
+/// profiles play, and an order for the left-out one is refused with the
+/// sentence that says why, not as an unknown profile. Its next write is
+/// without it.
 #[test]
-fn a_profiles_file_that_holds_a_cli_is_not_read() {
+fn a_profiles_file_that_holds_a_cli_is_read_without_it() {
     let dir = scratch("bad-file");
     let file = dir.join(PROFILES_FILE);
     let defs = BTreeMap::from([
@@ -653,21 +654,43 @@ fn a_profiles_file_that_holds_a_cli_is_not_read() {
         ("agent-cli".to_string(), cli_definition()),
     ]);
     write_profiles(&file, &defs).unwrap();
-    let why = read_profiles(&file).expect_err("a CLI is no profile");
-    assert!(why.contains(CLI_REFUSED), "{why}");
+    let (kept, dropped) = read_kept(&file).expect("the rest is read");
+    assert_eq!(kept.keys().collect::<Vec<_>>(), [PRIMARY]);
+    assert_eq!(dropped, ["agent-cli"]);
 
     let (fake, keys) = (Arc::new(Fake::default()), Arc::new(MemoryKeys::default()));
-    let started = Host::new(Config {
+    let host = Host::new(Config {
         name: "test".into(),
         gateway: "http://127.0.0.1:1".into(),
         token: "t".into(),
-        capacity: 0,
-        state_dir: dir,
+        capacity: 1,
+        state_dir: dir.clone(),
         bridge_gateway: None,
         keys,
         launcher: Arc::new(fake),
-    });
-    assert!(started.is_err(), "the seat agent does not start on it");
+    })
+    .expect("the seat agent starts on the profiles that are left");
+    assert_eq!(
+        host.report()
+            .iter()
+            .map(|p| p.id.as_str())
+            .collect::<Vec<_>>(),
+        [PRIMARY]
+    );
+    let why = host
+        .place("agent-cli")
+        .expect_err("an agent CLI plays no game");
+    assert!(
+        why.contains(CLI_REFUSED) && why.contains("agent-cli"),
+        "{why}"
+    );
+    let other = host.place("stranger").expect_err("no such profile");
+    assert!(!other.contains(CLI_REFUSED), "{other}");
+    host.write(BACKUP, example("Model B", "model-b", None, None))
+        .expect("another profile is written");
+    let (kept, dropped) = read_kept(&file).unwrap();
+    assert_eq!(kept.keys().collect::<Vec<_>>(), [BACKUP, PRIMARY]);
+    assert!(dropped.is_empty(), "the file no longer holds it");
 
     let own = BTreeMap::from([(
         PRIMARY.to_string(),

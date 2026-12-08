@@ -2399,6 +2399,7 @@ SeatEmpty = Noch keine Einstellungsdatei: Die Seat-Bridge spielt mit ihren einge
 SeatNoProfiles = Keine Profile: Ohne --mind oder --profile spielt die Bridge die Haus-KI.
 SeatFileRefused = Die Einstellungsdatei ist nicht verwendbar und bleibt, wie sie ist: { $error }. Korrigiere sie von Hand; dieser Bereich liest sie neu, sobald sie sich ändert.
 SeatChangedOnDisk = Die Datei hat sich auf der Festplatte geändert, seit sie gelesen wurde. Speichern überschreibt sie; Änderungen verwerfen zeigt sie.
+SeatCliRemoved = Entfernt, weil diese Profile eine Agent-CLI spielten, die Baylee nicht mehr startet: { $names }. Deine anderen Profile bleiben, und die Datei verliert diese beim Speichern. Einen Agenten bindest du per MCP an (MCP-Agenten koppeln, an einem Stuhl).
 SeatAdd = Profil hinzufügen
 SeatDuplicate = Duplizieren
 SeatRemove = Entfernen

@@ -122,6 +122,10 @@ pub(super) fn sheet(
         };
         body.push(form::status(commands, kit, tone, &words));
     }
+    if let Some(names) = llm.file_removed() {
+        let words = Phrase::SeatCliRemoved.fill(lang, &[names.as_str()]);
+        body.push(form::status(commands, kit, Tone::Warn, &words));
+    }
     body.push(rows::adapter(commands, ctx, &mut hung));
     // The key kept, the server answering.
     let access = access::access(commands, state, m, kit, index);

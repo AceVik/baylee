@@ -255,6 +255,53 @@ fn a_profile_s_price_is_its_own_then_the_build_s() {
     );
 }
 
+/// A file written before 08.12.2026 holds an agent CLI beside API profiles
+/// (one the default, another's fallback, with fields this build no longer
+/// has): the file still reads, with every API profile whole. The CLI one is
+/// dropped and its name kept, the fallback that named it is struck out and
+/// the default cleared, and what is written back no longer holds it, and
+/// reads back equal.
+#[test]
+fn a_file_with_an_agent_cli_reads_without_it() {
+    let text = r#"{
+      "default": "cc",
+      "caps": {"day_usd": 10},
+      "profiles": {
+        "cc": {"provider": "cli", "model": "claude:opus", "command": "claude", "args": ["-p"]},
+        "sonnet": {"provider": "anthropic", "model": "claude-sonnet-5-5",
+                   "fallback": ["cc", "deepseek"]},
+        "deepseek": {"provider": "openai", "model": "deepseek-chat", "fallback": "cc"}
+      }
+    }"#;
+    let read = SeatSettings::parse(text).expect("the file reads");
+    assert_eq!(
+        read.profiles.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["deepseek", "sonnet"]
+    );
+    assert_eq!(read.dropped, ["cc"]);
+    assert_eq!(read.dropped_names().as_deref(), Some("«cc»"));
+    assert_eq!(read.default, None, "the default named it");
+    assert_eq!(read.profiles["sonnet"].fallback, ["deepseek"]);
+    assert!(read.profiles["deepseek"].fallback.is_empty());
+    assert_eq!(read.caps.day_usd, Some(10.0));
+    let why = read.refusal("cc").expect("refused where asked for");
+    assert!(why.contains(CLI_REFUSED), "{why}");
+
+    let written = read.to_json();
+    assert!(
+        !written.contains("cli") && !written.contains("\"cc\""),
+        "{written}"
+    );
+    let again = SeatSettings::parse(&written).expect("what is written reads");
+    assert_eq!(again, read, "equal, though it dropped nothing this time");
+    assert!(again.dropped.is_empty());
+
+    // A fault elsewhere in the file still refuses it, with a dropped one beside.
+    let broken = r#"{"profiles": {"cc": {"provider": "cli", "model": "m"},
+                    "x": {"provider": "anthropic", "model": "m", "game_usd": -1}}}"#;
+    assert!(SeatSettings::parse(broken).is_err());
+}
+
 /// An agent CLI is no provider any more (08.12.2026): the word `cli` is
 /// refused, in a file and by name, with the one sentence that says where to
 /// go instead, and any other unknown word is refused as unknown.
@@ -268,10 +315,15 @@ fn an_agent_cli_is_refused_as_a_provider() {
             .unwrap_err()
             .contains("not a provider")
     );
+    // A file with only such a profile reads, empty, with its name kept.
     let file = r#"{"profiles": {"cc": {"provider": "cli", "model": "claude:opus"}}}"#;
-    let why = SeatSettings::parse(file).unwrap_err();
-    assert!(why.contains(CLI_REFUSED), "{why}");
+    let read = SeatSettings::parse(file).expect("the file reads without it");
+    assert!(read.profiles.is_empty());
+    assert_eq!(read.dropped, ["cc"]);
+    let why = read.refusal("cc").expect("asked for, it is refused");
+    assert!(why.contains(CLI_REFUSED) && why.contains("«cc»"), "{why}");
     assert!(why.contains("docs/client-mcp.md"), "{why}");
+    assert_eq!(read.refusal("other"), None);
     let unknown = r#"{"profiles": {"x": {"provider": "vim", "model": "m"}}}"#;
     assert!(
         !SeatSettings::parse(unknown)

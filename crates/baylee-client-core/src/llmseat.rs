@@ -1000,7 +1000,10 @@ impl Caps {
 }
 
 /// The settings file.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+///
+/// Equal when the file they make is: [`Self::dropped`] is what was left
+/// out in reading, not part of it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SeatSettings {
     /// The profile the bridge plays when told neither a mind nor a profile.
@@ -1012,10 +1015,26 @@ pub struct SeatSettings {
     /// The ways to play, by name.
     #[serde(default)]
     pub profiles: BTreeMap<String, Profile>,
+    /// The names of the profiles [`Self::parse`] dropped because they
+    /// played an agent CLI (`"provider": "cli"`), which no Baylee program
+    /// starts any more (owner, 08.12.2026): a file from before that holds
+    /// them, and the rest of it is read. Never written, never compared.
+    #[serde(skip)]
+    pub dropped: Vec<String>,
+}
+
+impl PartialEq for SeatSettings {
+    fn eq(&self, other: &Self) -> bool {
+        self.default == other.default && self.caps == other.caps && self.profiles == other.profiles
+    }
 }
 
 impl SeatSettings {
-    /// Reads the file's text.
+    /// Reads the file's text. A profile that plays an agent CLI is dropped,
+    /// not refused: the file's other profiles are read, a `fallback` that
+    /// names a dropped profile is struck out, and a `default` that names
+    /// one is cleared ([`Self::dropped`] says which went). Asking for such
+    /// a profile is refused where it is asked ([`Self::refusal`]).
     ///
     /// # Errors
     /// In one sentence: for text that is not the file's JSON, a field it
@@ -1023,13 +1042,52 @@ impl SeatSettings {
     /// a key or a name or value shaped like one (said without the value),
     /// and for what [`Self::check`] refuses.
     pub fn parse(text: &str) -> Result<Self, String> {
-        let value: Value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
+        let mut value: Value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
+        let dropped = drop_cli_profiles(&mut value);
         if let Some(fault) = keys_in(&value).into_iter().next() {
             return Err(fault.sentence);
         }
-        let settings: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        let mut settings: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        for profile in settings.profiles.values_mut() {
+            profile.fallback.retain(|name| !dropped.contains(name));
+        }
+        if settings
+            .default
+            .as_ref()
+            .is_some_and(|name| dropped.contains(name))
+        {
+            settings.default = None;
+        }
+        settings.dropped = dropped;
         settings.check()?;
         Ok(settings)
+    }
+
+    /// The profiles [`Self::parse`] dropped, as a sentence's list
+    /// («a», «b»); `None` where it dropped none.
+    #[must_use]
+    pub fn dropped_names(&self) -> Option<String> {
+        (!self.dropped.is_empty()).then(|| {
+            let names: Vec<String> = self
+                .dropped
+                .iter()
+                .map(|n| format!("«{}»", clip(n)))
+                .collect();
+            names.join(", ")
+        })
+    }
+
+    /// Why `name` cannot be played, when it is a profile [`Self::parse`]
+    /// dropped: [`CLI_REFUSED`], naming it. `None` for any other name.
+    #[must_use]
+    pub fn refusal(&self, name: &str) -> Option<String> {
+        self.dropped.iter().any(|dropped| dropped == name).then(|| {
+            format!(
+                "the profile «{}» played an agent CLI and was dropped from the settings: \
+                 {CLI_REFUSED}",
+                clip(name)
+            )
+        })
     }
 
     /// The file's text: JSON, two-space indented, fields left out where
@@ -1124,6 +1182,26 @@ impl SeatSettings {
             format!(": it has {}", names.join(", "))
         }
     }
+}
+
+/// Takes every profile out of the file's JSON whose provider is `cli`, and
+/// says which, sorted. A profile is read as the file's own only after, so
+/// that one written before 08.12.2026, with fields this build no longer
+/// has, does not refuse the whole file.
+fn drop_cli_profiles(value: &mut Value) -> Vec<String> {
+    let Some(profiles) = value.get_mut("profiles").and_then(Value::as_object_mut) else {
+        return Vec::new();
+    };
+    let mut dropped: Vec<String> = profiles
+        .iter()
+        .filter(|(_, profile)| profile.get("provider").and_then(Value::as_str) == Some("cli"))
+        .map(|(name, _)| name.clone())
+        .collect();
+    for name in &dropped {
+        profiles.remove(name);
+    }
+    dropped.sort();
+    dropped
 }
 
 /// What a sentence about keys in the file ends with.

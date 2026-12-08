@@ -1091,10 +1091,14 @@ fn key_entry(key: &KeyArgs, env: &dyn Fn(&str) -> Option<String>) -> anyhow::Res
         .as_ref()
         .and_then(|file| file.profile(name))
         .with_context(|| {
-            format!(
-                "the settings file {} has no profile «{name}»",
-                paths.named_file()
-            )
+            file.as_ref()
+                .and_then(|file| file.refusal(name))
+                .unwrap_or_else(|| {
+                    format!(
+                        "the settings file {} has no profile «{name}»",
+                        paths.named_file()
+                    )
+                })
         })?;
     let env_base = env(profile.provider.base_env());
     llmseat_keys::entry(profile, env_base.as_deref()).with_context(|| {
@@ -1729,7 +1733,13 @@ impl OrderReader {
                     .as_ref()
                     .and_then(|file| file.profile(profile))
                     .map(|found| found.provider)
-                    .with_context(|| format!("the settings file has no profile «{profile}»"))?;
+                    .with_context(|| {
+                        file.as_ref()
+                            .and_then(|file| file.refusal(profile))
+                            .unwrap_or_else(|| {
+                                format!("the settings file has no profile «{profile}»")
+                            })
+                    })?;
                 let mind = order
                     .mind(provider)
                     .map(|mind| MindKind::parse(&mind))

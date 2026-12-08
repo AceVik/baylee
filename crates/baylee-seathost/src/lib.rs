@@ -39,7 +39,7 @@ pub mod state;
 
 use baylee_client_core::llmseat::keys::{self, KeyState, KeyStore};
 use baylee_client_core::llmseat::ledger::{Book, Moment};
-use baylee_client_core::llmseat::{Caps, Profile, SeatSettings};
+use baylee_client_core::llmseat::{CLI_REFUSED, Caps, Profile, SeatSettings};
 use baylee_protocol::seathost::{
     ControlAction, Definition, Frame, KeyKept, Reported, SeatStatusKind, Spent, State, valid_label,
     valid_name,
@@ -122,6 +122,21 @@ struct Inner {
     rt: BTreeMap<String, Runtime>,
     orders: HashMap<String, Order>,
     draining: bool,
+    /// The ids the profiles file held that play an agent CLI, left out of
+    /// `defs` ([`read_kept`]): asked for, they are refused with the reason.
+    dropped: Vec<String>,
+}
+
+impl Inner {
+    /// Why `id` is no profile here: it played an agent CLI and was left out
+    /// of the profiles file ([`CLI_REFUSED`]), or there is none of the name.
+    fn no_such_profile(&self, id: &str) -> String {
+        if self.dropped.iter().any(|dropped| dropped == id) {
+            format!("the profile «{id}» played an agent CLI and was left out: {CLI_REFUSED}")
+        } else {
+            "this seat agent has no such profile".into()
+        }
+    }
 }
 
 /// A running seat agent.
@@ -289,6 +304,7 @@ pub fn settings_of(id: &str, def: &Definition) -> Result<SeatSettings, String> {
         default: Some(id.to_string()),
         caps,
         profiles: BTreeMap::from([(id.to_string(), profile)]),
+        dropped: Vec::new(),
     };
     settings.check()?;
     Ok(settings)
@@ -301,7 +317,13 @@ impl Host {
     /// A profiles file that is there and not readable, or holds a profile
     /// the settings file would refuse.
     pub fn new(config: Config) -> Result<Arc<Self>, String> {
-        let defs = read_profiles(&config.state_dir.join(PROFILES_FILE))?;
+        let (defs, dropped) = read_kept(&config.state_dir.join(PROFILES_FILE))?;
+        if !dropped.is_empty() {
+            tracing::warn!(
+                profiles = ?dropped,
+                "profiles that play an agent CLI are left out: {CLI_REFUSED}"
+            );
+        }
         let at = now();
         let rt = defs
             .keys()
@@ -312,6 +334,7 @@ impl Host {
             inner: Mutex::new(Inner {
                 defs,
                 rt,
+                dropped,
                 ..Inner::default()
             }),
             out: Mutex::new(None),
@@ -453,7 +476,7 @@ impl Host {
         let at = now();
         let inner = self.inner();
         if !inner.defs.contains_key(id) {
-            return Err("this seat agent has no such profile".into());
+            return Err(inner.no_such_profile(id));
         }
         if inner.draining {
             return Err("draining".into());
@@ -752,12 +775,7 @@ impl Host {
     /// order, the chair named after the profile `ordered`.
     fn prepare(&self, job: &mut SeatJob, placement: &Placement) -> Result<(), String> {
         let inner = self.inner();
-        let def_of = |id: &str| {
-            inner
-                .defs
-                .get(id)
-                .ok_or_else(|| "this seat agent has no such profile".to_string())
-        };
+        let def_of = |id: &str| inner.defs.get(id).ok_or_else(|| inner.no_such_profile(id));
         let ordered = def_of(&job.profile)?;
         job.name = baylee_protocol::seathost::chair_name(&ordered.label, &job.profile);
         job.settings = settings_of(&placement.plays, def_of(&placement.plays)?)?.to_json();
@@ -1108,19 +1126,41 @@ impl Host {
     }
 }
 
-/// Reads the profiles file; none there is none kept.
+/// The profiles [`read_kept`] keeps, without the ids it left out.
+///
+/// # Errors
+/// What [`read_kept`] refuses.
+pub fn read_profiles(path: &Path) -> Result<BTreeMap<String, Definition>, String> {
+    read_kept(path).map(|(defs, _)| defs)
+}
+
+/// Reads the profiles file as the seat agent starts on it: a profile that
+/// plays an agent CLI is left out (not refused, so that the others still
+/// play: since 08.12.2026 no Baylee program starts one), and its id is
+/// returned beside the profiles that were kept, sorted. The next write of
+/// the file leaves it out.
 ///
 /// # Errors
 /// A file that is there and is not the profiles' JSON, or holds a profile
 /// [`definition_fault`] refuses.
-pub fn read_profiles(path: &Path) -> Result<BTreeMap<String, Definition>, String> {
+pub fn read_kept(path: &Path) -> Result<(BTreeMap<String, Definition>, Vec<String>), String> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok((BTreeMap::new(), Vec::new()));
+        }
         Err(e) => return Err(format!("{}: {e}", path.display())),
     };
-    let defs: BTreeMap<String, Definition> =
+    let mut defs: BTreeMap<String, Definition> =
         serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let dropped: Vec<String> = defs
+        .iter()
+        .filter(|(_, def)| def.profile.get("provider").and_then(|p| p.as_str()) == Some("cli"))
+        .map(|(id, _)| id.clone())
+        .collect();
+    for id in &dropped {
+        defs.remove(id);
+    }
     for (id, def) in &defs {
         if let Some(why) = definition_fault(id, def) {
             return Err(format!("{}: profile «{id}»: {why}", path.display()));
@@ -1129,7 +1169,7 @@ pub fn read_profiles(path: &Path) -> Result<BTreeMap<String, Definition>, String
     if let Some(why) = definitions_fault(&defs) {
         return Err(format!("{}: {why}", path.display()));
     }
-    Ok(defs)
+    Ok((defs, dropped))
 }
 
 /// Writes the profiles file whole, `0600`, through a temp file.

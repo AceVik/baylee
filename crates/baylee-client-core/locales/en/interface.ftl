@@ -7087,6 +7087,10 @@ SeatFileRefused = The settings file cannot be used and is left as it is: { $erro
 # The file changed while there were edits here.
 SeatChangedOnDisk = The file changed on disk since it was read. Saving writes over it; Discard changes shows it.
 
+# The file held profiles that played an agent CLI, which no Baylee program starts any more (08.12.2026). `$names` the profiles, comma separated.
+# Arguments: names
+SeatCliRemoved = Removed because these profiles played an agent CLI, which Baylee no longer starts: { $names }. Your other profiles are untouched, and the file loses these when you save. To play an agent, pair it over MCP (Pair an MCP agent, on a chair).
+
 # Adds a profile.
 SeatAdd = Add a profile
 

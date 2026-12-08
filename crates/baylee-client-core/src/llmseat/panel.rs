@@ -630,6 +630,17 @@ impl SeatPanel {
         &self.disk
     }
 
+    /// The profiles the file holds that played an agent CLI, as a list for a
+    /// sentence, until the panel saves: they were left out of the panel
+    /// ([`SeatSettings::parse`]), and saving writes the file without them.
+    #[must_use]
+    pub fn removed(&self) -> Option<String> {
+        match &self.disk {
+            Disk::Read(settings) => settings.dropped_names(),
+            Disk::Missing | Disk::Refused(_) => None,
+        }
+    }
+
     /// Whether the panel may be edited: not while the file on disk cannot
     /// be used, which would be written over with less than it holds.
     #[must_use]
@@ -972,6 +983,7 @@ impl SeatPanel {
             default,
             caps,
             profiles,
+            dropped: Vec::new(),
         };
         for fault in settings.faults() {
             let spot = match &fault.place {

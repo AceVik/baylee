@@ -259,6 +259,9 @@ fn pick<'a>(
         }
         (Some(name), Some(file)) => {
             let Some(profile) = file.profile(name) else {
+                if let Some(refused) = file.refusal(name) {
+                    return Err(refused);
+                }
                 return Err(format!(
                     "the settings file {} has no profile «{name}»{}",
                     paths.named_file(),

@@ -755,6 +755,13 @@ pub(crate) fn draw(
         }
         Disk::Read(_) | Disk::Missing => {}
     }
+    if let Some(names) = panel.removed() {
+        out.line(
+            column,
+            &Phrase::SeatCliRemoved.fill(lang, &[names.as_str()]),
+            palette::ACCENT,
+        );
+    }
     if panel.newer_on_disk() {
         out.line(
             column,

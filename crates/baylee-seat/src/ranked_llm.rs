@@ -199,10 +199,10 @@ impl LlmPilot {
             .load()
             .map_err(anyhow::Error::msg)?
             .context("a language model's account plays from a settings file (--config)")?;
-        let profile = file
-            .profiles
-            .get(&setup.profile)
-            .with_context(|| format!("the settings file has no profile «{}»", setup.profile))?;
+        let profile = file.profiles.get(&setup.profile).with_context(|| {
+            file.refusal(&setup.profile)
+                .unwrap_or_else(|| format!("the settings file has no profile «{}»", setup.profile))
+        })?;
         let key = format!("model:{}", setup.profile);
         if !baylee_account::ranked::ai::ranked_profile(&key) {
             bail!(
@@ -217,10 +217,10 @@ impl LlmPilot {
         let mut paths: Vec<Path> = Vec::with_capacity(names.len());
         let mut unreachable = Vec::new();
         for (at, name) in names.iter().enumerate() {
-            let own = file
-                .profiles
-                .get(name)
-                .with_context(|| format!("the settings file has no profile «{name}»"))?;
+            let own = file.profiles.get(name).with_context(|| {
+                file.refusal(name)
+                    .unwrap_or_else(|| format!("the settings file has no profile «{name}»"))
+            })?;
             let plain = if at == 0 {
                 base.clone()
             } else {

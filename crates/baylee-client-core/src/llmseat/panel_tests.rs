@@ -128,6 +128,32 @@ fn a_refused_file_is_shown_and_never_written_over() {
     assert_eq!(panel.len(), 3);
 }
 
+/// A file that still holds an agent CLI (08.12.2026) shows its API profiles
+/// and says once which profile went; a save writes the file without it, and
+/// the notice goes with it.
+#[test]
+fn a_file_with_an_agent_cli_shows_its_api_profiles_and_the_notice() {
+    let mut read = three();
+    read.dropped = vec!["cc".into()];
+    let mut panel = SeatPanel::new(Disk::Read(read));
+    assert!(panel.editable());
+    assert_eq!(panel.len(), 3);
+    assert_eq!(panel.removed().as_deref(), Some("«cc»"));
+    let said = Phrase::SeatCliRemoved.fill(Lang::En, &["«cc»"]);
+    assert!(said.contains("«cc»") && said.contains("MCP"), "{said}");
+    let said = Phrase::SeatCliRemoved.fill(Lang::De, &["«cc»"]);
+    assert!(said.contains("«cc»") && said.contains("MCP"), "{said}");
+    type_into(
+        &mut panel,
+        Spot::Profile(0, Slot::Model),
+        "claude-haiku-5-5",
+    );
+    let saved = panel.to_save().expect("saves");
+    assert!(saved.dropped.is_empty());
+    panel.saved(saved);
+    assert_eq!(panel.removed(), None, "the file no longer holds it");
+}
+
 /// Every refusal the settings file has appears beside the field it is
 /// about, and Save waits while any stands.
 #[test]
@@ -782,6 +808,40 @@ mod on_disk {
         assert_eq!(written.profiles["sonnet"].model, "claude-opus-5-5");
         assert!(!std::fs::read_to_string(&path).unwrap().contains("AAAABBBB"));
         assert!(!desk.poll(NOW), "its own write is no change on disk");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The desk over a file with an agent CLI beside API profiles keeps the
+    /// API profiles, and what it saves holds no CLI profile.
+    #[test]
+    fn the_desk_keeps_the_api_profiles_of_a_file_with_an_agent_cli() {
+        let dir = scratch("cli");
+        let path = dir.join(FILE);
+        std::fs::write(
+            &path,
+            r#"{"default": "cc", "profiles": {
+              "cc": {"provider": "cli", "model": "claude:opus"},
+              "sonnet": {"provider": "anthropic", "model": "claude-sonnet-5-5", "fallback": "cc"},
+              "local": {"provider": "openai", "model": "qwen-local"}}}"#,
+        )
+        .unwrap();
+        let mut desk = Desk::open(path.clone(), NOW);
+        assert!(desk.panel().editable());
+        assert_eq!(desk.panel().len(), 2);
+        assert_eq!(desk.panel().removed().as_deref(), Some("«cc»"));
+        desk.act(Act::Focus(Spot::Profile(0, Slot::Model)));
+        desk.panel_mut().edit(|buffer| {
+            buffer.select_all();
+            buffer.insert("qwen-other");
+        });
+        desk.act(Act::Save);
+        assert_eq!(desk.panel().last_save(), Some(&Saved::Written));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("cli") && !text.contains("\"cc\""), "{text}");
+        let written = store::load(&path).unwrap().unwrap();
+        assert!(written.dropped.is_empty());
+        assert_eq!(written.profiles.len(), 2);
+        assert_eq!(desk.panel().removed(), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -364,6 +364,15 @@ impl TableSeats {
         }
     }
 
+    /// The file's profiles that played an agent CLI and were left out, as a
+    /// list for a sentence: the chair sheet says so once.
+    pub(crate) fn file_removed(&self) -> Option<String> {
+        match self.file.as_ref().map(|f| &f.settings) {
+            Some(Ok(Some(settings))) => settings.dropped_names(),
+            _ => None,
+        }
+    }
+
     fn profile(&self, name: &str) -> Option<&Profile> {
         self.profiles()
             .into_iter()

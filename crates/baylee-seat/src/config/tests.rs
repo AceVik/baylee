@@ -372,11 +372,49 @@ fn a_flag_that_is_not_a_value_is_refused() {
 /// and a `--mind cli:` are refused with the one sentence that says why.
 #[test]
 fn an_agent_cli_is_refused_in_a_profile_and_on_the_command_line() {
-    let why =
-        SeatSettings::parse(r#"{"profiles": {"cc": {"provider": "cli", "model": "claude:opus"}}}"#)
-            .unwrap_err();
+    let file = SeatSettings::parse(
+        r#"{"default": "cc", "profiles": {
+          "cc": {"provider": "cli", "model": "claude:opus"},
+          "local": {"provider": "openai", "model": "qwen-local", "game_tokens": 100000}}}"#,
+    )
+    .expect("the API profile of the file reads");
+    // Named, the dropped profile is refused as what it is; unnamed, the
+    // default it was no longer is, and the house plays.
+    let why = plan(
+        None,
+        Some(&file),
+        &paths(),
+        Some("cc"),
+        &Overrides::default(),
+    )
+    .expect_err("refused");
     assert!(why.contains("Agent CLIs are no longer started"), "{why}");
-    assert!(why.contains("docs/client-mcp.md"), "{why}");
+    assert!(
+        why.contains("docs/client-mcp.md") && why.contains("«cc»"),
+        "{why}"
+    );
+    assert!(
+        plan(None, Some(&file), &paths(), None, &Overrides::default())
+            .unwrap()
+            .is_none()
+    );
+    let other = plan(
+        None,
+        Some(&file),
+        &paths(),
+        Some("nope"),
+        &Overrides::default(),
+    )
+    .expect_err("no such profile");
+    assert!(!other.contains("no longer started"), "{other}");
+    let kept = plan(
+        None,
+        Some(&file),
+        &paths(),
+        Some("local"),
+        &Overrides::default(),
+    );
+    assert!(kept.unwrap().is_some());
     for mind in ["cli:claude:opus", "cli"] {
         let why = Spec::parse(mind).expect("a model").unwrap_err();
         assert_eq!(why, baylee_client_core::llmseat::CLI_REFUSED, "{mind}");
@@ -469,7 +507,7 @@ fn a_named_file_must_exist_and_a_default_one_may_not() {
 
     let good = scratch_file(
         "good",
-        r#"{"default": "local", "profiles": {"local": {"provider": "openai", "model": "qwen-local"}}}"#,
+        r#"{"default": "local", "profiles": {"local": {"provider": "openai", "model": "qwen-local", "game_tokens": 100000}}}"#,
     );
     let loaded = Paths::resolve(Some(&good), None, &|_| None).load().unwrap();
     assert_eq!(loaded.unwrap().default.as_deref(), Some("local"));
