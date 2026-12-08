@@ -87,6 +87,20 @@ struct Manifest {
     source: PathBuf,
 }
 
+/// A row's offset into the frames.
+fn row_offset(record: &[u8; 32]) -> u64 {
+    let mut bytes = [0; 8];
+    bytes.copy_from_slice(&record[16..24]);
+    u64::from_le_bytes(bytes)
+}
+
+/// A row's compressed length.
+fn row_length(record: &[u8; 32]) -> u32 {
+    let mut bytes = [0; 4];
+    bytes.copy_from_slice(&record[24..28]);
+    u32::from_le_bytes(bytes)
+}
+
 fn manifest(root: &Path) -> Result<Manifest> {
     let manifest: Manifest = serde_json::from_value(files::read_json(&root.join(MANIFEST))?)
         .with_context(|| format!("{} is no pack manifest", root.join(MANIFEST).display()))?;
@@ -137,8 +151,10 @@ fn rows(path: &Path, records: u64) -> Result<Vec<u64>> {
         path.display()
     );
     let rows: Vec<u64> = bytes
-        .chunks_exact(8)
-        .map(|chunk| u64::from_le_bytes(chunk.try_into().expect("eight bytes")))
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|chunk| u64::from_le_bytes(*chunk))
         .collect();
     ensure!(
         rows.windows(2).all(|pair| pair[0] < pair[1])
@@ -227,12 +243,12 @@ fn pack_set(set: &PlanSet, plan_directory: &Path, target: &Path) -> Result<Manif
     ));
     let mut next = keep.iter().copied().peekable();
     let mut blob = Vec::new();
-    for (row, record) in index.chunks_exact(32).enumerate() {
-        let mut record: [u8; 32] = record.try_into().expect("a 32-byte row");
+    for (row, record) in index.as_chunks::<32>().0.iter().enumerate() {
+        let mut record = *record;
         let offset = if next.peek() == Some(&(row as u64)) {
             next.next();
-            let from = u64::from_le_bytes(record[16..24].try_into().expect("eight bytes"));
-            let length = u32::from_le_bytes(record[24..28].try_into().expect("four bytes"));
+            let from = row_offset(&record);
+            let length = row_length(&record);
             blob.resize(length as usize, 0);
             frames.read_exact_at(&mut blob, from).with_context(|| {
                 format!("{}: row {row} lies outside the frames", set.path.display())
@@ -373,26 +389,25 @@ fn same_as_source(root: &Path, manifest: &Manifest, index: &[u8]) -> Result<()> 
     let (packed, frames) = (File::open(root.join(DATA))?, File::open(&source.data_path)?);
     let (mut ours, mut original) = (Vec::new(), Vec::new());
     for (row, (record, other)) in index
-        .chunks_exact(32)
-        .zip(theirs.chunks_exact(32))
+        .as_chunks::<32>()
+        .0
+        .iter()
+        .zip(theirs.as_chunks::<32>().0)
         .enumerate()
     {
         ensure!(
             record[..16] == other[..16] && record[24..] == other[24..],
             "row {row} is another frame than the set's"
         );
-        let offset = u64::from_le_bytes(record[16..24].try_into().expect("eight bytes"));
+        let offset = row_offset(record);
         if offset == ABSENT {
             continue;
         }
-        let length = u32::from_le_bytes(record[24..28].try_into().expect("four bytes")) as usize;
+        let length = row_length(record) as usize;
         ours.resize(length, 0);
         original.resize(length, 0);
         packed.read_exact_at(&mut ours, offset)?;
-        frames.read_exact_at(
-            &mut original,
-            u64::from_le_bytes(other[16..24].try_into().expect("eight bytes")),
-        )?;
+        frames.read_exact_at(&mut original, row_offset(other))?;
         ensure!(
             ours == original,
             "row {row}: the packed frame is not the set's"
@@ -437,11 +452,9 @@ pub fn verify(out: &Path, sources: bool) -> Result<Value> {
         let mut index = Vec::new();
         File::open(root.join(INDEX))?.read_to_end(&mut index)?;
         let mut kept = 0;
-        for record in index.chunks_exact(32) {
-            let offset = u64::from_le_bytes(record[16..24].try_into().expect("eight bytes"));
-            let length = u64::from(u32::from_le_bytes(
-                record[24..28].try_into().expect("four bytes"),
-            ));
+        for record in index.as_chunks::<32>().0 {
+            let offset = row_offset(record);
+            let length = u64::from(row_length(record));
             if offset != ABSENT {
                 ensure!(
                     offset
