@@ -141,8 +141,11 @@ def long_menu_rows(dataset, cache=None, name=''):
     path = None
     if cache is not None:
         path = Path(cache) / f'critic5-long-menus-{dataset.fingerprint[:24]}-{MENU_LIMIT}-{MENU_SUSPECT_BYTES}.json'
-        if path.is_file():
+        try:
             kept = json.loads(path.read_text())
+        except (OSError, ValueError):   # not there, or not whole: scan again
+            kept = None
+        if isinstance(kept, dict) and isinstance(kept.get('rows'), list):
             if kept.get('kind') == LONG_MENU_KIND and kept.get('fingerprint') == dataset.fingerprint:
                 print(f'[critic5] long menus: {name} rows={len(kept["rows"])} read from {path}', flush=True)
                 return np.asarray(kept['rows'], dtype=np.int64)
@@ -154,7 +157,8 @@ def long_menu_rows(dataset, cache=None, name=''):
           f'seconds={time.monotonic() - started:.1f}', flush=True)
     if path is not None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        partial = path.with_name(path.name + '.partial')
+        # Two runs over the same sets (the folds) may write it at once: each its own file, then renamed.
+        partial = path.with_name(f'{path.name}.{os.getpid()}.partial')
         partial.write_text(json.dumps(dict(kind=LONG_MENU_KIND, fingerprint=dataset.fingerprint,
                                            menu_limit=MENU_LIMIT, suspect_bytes=MENU_SUSPECT_BYTES,
                                            rows=rows.tolist())))
