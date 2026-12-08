@@ -77,15 +77,17 @@ fn brain_freeze_after_three_spells() -> (ObjectId, Vec<Asked>, Pending) {
     engine
         .apply(me, PlayerAction::CastSpell { card: freeze })
         .expect("Brain Freeze's mana is floating");
+    // "Target player": asked as a player to choose, or as targets.
+    let aim = match engine.pending() {
+        Pending::ChoosePlayer { .. } => PlayerAction::ChoosePlayer(them),
+        _ => PlayerAction::ChooseTargets {
+            objects: Vec::new(),
+            players: vec![them],
+        },
+    };
     engine
-        .apply(
-            me,
-            PlayerAction::ChooseTargets {
-                objects: Vec::new(),
-                players: vec![them],
-            },
-        )
-        .expect("seat 1 is a legal target");
+        .apply(me, aim)
+        .unwrap_or_else(|e| panic!("seat 1 is a legal target: {e:?} at {:?}", engine.pending()));
 
     let mut asked = Vec::new();
     for _ in 0..40 {
