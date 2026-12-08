@@ -360,8 +360,22 @@ fn expected_subtypes(def: &CardDef, face: &FaceDef) -> SubtypeSet {
 /// was wrong for the entry sweep: nothing about a resting characteristic is a
 /// replacement effect, and a placement is the only way to get a card costing
 /// eight mana onto a first-turn battlefield at all.
+///
+/// Played at the current rules revision, because the sweep reads the
+/// definitions `baylee_cards::all()` hands it, and only that revision plays
+/// them. Below it a fixed card is its legacy copy (`RevisedLookup`): Tetsuko
+/// Umezawa at revision 0 grants itself `UNBLOCKABLE` through a static the
+/// current card no longer has, so its own keywords were compared without the
+/// shield its played text earns.
 fn alone(cards: &[CardIndex]) -> Result<Engine<RegistryLookup>, String> {
-    let mut engine = Duel::new(11, basic_forest()).battlefield(0, cards).start();
+    let rules = baylee_core::preset::HouseRules {
+        rules_revision: baylee_core::preset::RULES_REVISION,
+        ..baylee_core::preset::HouseRules::default()
+    };
+    let mut engine = Duel::new(11, basic_forest())
+        .house_rules(rules)
+        .battlefield(0, cards)
+        .start();
     settle(&mut engine)?;
     Ok(engine)
 }
