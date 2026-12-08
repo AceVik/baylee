@@ -290,6 +290,32 @@ class Metrics(unittest.TestCase):
         self.assertFalse(up['passed'])
         self.assertIsNone(metrics.drift(flat, min_frames=10 ** 6)['passed'])
 
+    def test_calibration_fits_each_group_and_takes_off_a_groups_offset(self):
+        rng = np.random.default_rng(5)
+        n = 40000
+        value = rng.uniform(.05, .95, n)
+        fmt = np.where(np.arange(n) % 2 == 0, 'commander', 'standard')
+        # Commander's outcomes run below its V (a logit offset of -.6), standard's match it.
+        truth = 1 / (1 + np.exp(-(metrics.logit(value) - np.where(fmt == 'commander', .6, 0.))))
+        frames = dict(value=value.astype(np.float32), outcome=(rng.uniform(size=n) < truth).astype(np.float32),
+                      format=fmt, seats=np.full(n, 4.), kind=np.where(np.arange(n) % 3 == 0, 'decision', 'passive'))
+        tables = metrics.fit_calibration(frames, levels=(('format',), ()), min_frames=1000)
+        a, b = tables[0]['table']['commander']
+        self.assertAlmostEqual(a, 1., delta=.1)
+        self.assertAlmostEqual(b, -.6, delta=.1)
+        self.assertEqual(set(tables[1]['table']), {''})
+        calibrated = metrics.apply_calibration(tables, frames)
+        here = fmt == 'commander'
+        before = metrics.calibration_error(value[here], frames['outcome'][here])
+        after = metrics.calibration_error(calibrated[here], frames['outcome'][here])
+        self.assertGreater(before, .08)
+        self.assertLess(after, .03)
+        # A group under min_frames takes the next coarser level's fit.
+        sparse = metrics.fit_calibration(frames, levels=(('format', 'kind'), ()), min_frames=n)
+        self.assertEqual(sparse[0]['table'], {})
+        np.testing.assert_allclose(metrics.apply_calibration(sparse, frames),
+                                   metrics.apply_calibration([sparse[1]], frames))
+
     def test_teacher_ranks_are_by_class_at_covered_decisions_with_three_or_more_candidates(self):
         frames = self.frames()
         frames['own'] = np.where(frames['group'] % 3 == 0, 1., 0.)
@@ -456,6 +482,20 @@ class Driver(unittest.TestCase):
         with redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'trained with --fold'):
             main(['--init', str(self.source), '--rate-only', '--rate-out', str(again), '--rate-data', str(self.newest),
                   '--device', 'cpu'])
+
+    def test_measure_only_reads_the_runs_own_splits_again_and_reports_a_calibrated_reading(self):
+        path = self.root / 'measure.json'
+        with redirect_stdout(io.StringIO()):
+            report = main(self.arguments + ['--init', str(self.out), '--measure-only', '--report', str(path)])
+        again = report['raw']['summaries']['game_hold_out']
+        for name in ('frames', 'brier', 'explained_variance', 'calibration_error_10_bins'):
+            self.assertAlmostEqual(again[name], self.report['after']['game_hold_out'][name], places=5, msg=name)
+        self.assertEqual(report['calibration'][-1]['fields'], [])
+        self.assertIn('gate1_passed', report['calibrated'])
+        self.assertEqual(json.loads(path.read_text())['fold'], self.fold)
+        self.assertIn('[calibrated]', path.with_suffix('.txt').read_text())
+        with redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'checkpoint of a --fold'):
+            main(self.arguments[:-1] + [self.rated_fold, '--init', str(self.out), '--measure-only', '--report', str(path)])
 
     def test_the_two_folds_are_disjoint_and_cover_every_deal(self):
         parts = []
