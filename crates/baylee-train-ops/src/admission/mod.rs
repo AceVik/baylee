@@ -257,10 +257,9 @@ pub fn seal_dataset_files(root: &Path, meta: &Value) -> Result<BTreeMap<String, 
 /// Shards decoded at once by [`admit`]: their rows are held until observed.
 const DECODED_SHARDS: usize = 64;
 
-fn collection_roles(
-    collection: &Collection,
-    source_sha: &str,
-) -> Result<BTreeMap<(u32, u8), Seat>> {
+/// The collection's declared contract: a raw, float32, on-policy training
+/// collection collected from `source_sha`.
+fn check_contract(collection: &Collection, source_sha: &str) -> Result<()> {
     ensure!(
         collection.version == 1
             && collection.purpose == "on_policy_training"
@@ -275,9 +274,11 @@ fn collection_roles(
         collection.source_checkpoint_sha256 == source_sha,
         "collection policy differs from source checkpoint"
     );
-    let mut games = BTreeSet::new();
-    let mut source_games = BTreeSet::new();
-    let mut roles = BTreeMap::new();
+    Ok(())
+}
+
+/// Every excluded game is well formed and not also a kept game.
+fn check_excluded(collection: &Collection) -> Result<()> {
     for excluded in &collection.excluded_games {
         let (Some(run), Some(key), Some(reason)) = (
             excluded["source_run_sha256"].as_str(),
@@ -298,78 +299,111 @@ fn collection_roles(
             "excluded game {key} is also a kept game"
         );
     }
-    for game in &collection.games {
+    Ok(())
+}
+
+/// A lowercase hexadecimal SHA-256 digest.
+fn is_sha256_hex(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+/// One seat of a game: its role and, for a learner or a neural opponent, the
+/// checkpoint identity it played. Returns whether the seat is the learner.
+fn check_seat(seat: &Seat, source_sha: &str) -> Result<bool> {
+    ensure!(
+        matches!(
+            seat.role.as_str(),
+            "learner" | "historical" | "self_play" | "house"
+        ),
+        "unknown actor role"
+    );
+    if seat.role == "learner" {
         ensure!(
-            !game.source_game.is_empty()
-                && [&game.source_run_sha256, &game.record_sha256]
-                    .iter()
-                    .all(|s| s.len() == 64
-                        && s.bytes()
-                            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())),
-            "missing original collection/record identity"
+            seat.checkpoint_sha256.as_deref() == Some(source_sha)
+                && seat.thinking_steps == Some(2)
+                && seat.temperature.is_some_and(|t| (t - 0.7).abs() < 1e-6),
+            "learner source/depth/temperature mismatch"
         );
+    } else if seat.role != "house" {
         ensure!(
-            source_games.insert((&game.source_run_sha256, &game.source_game)),
-            "duplicate original source game"
+            seat.checkpoint_sha256.as_deref().is_some_and(is_sha256_hex),
+            "missing neural opponent identity"
         );
+    }
+    Ok(seat.role == "learner")
+}
+
+/// Identities seen so far across a collection's kept games.
+#[derive(Default)]
+struct Seen<'a> {
+    games: BTreeSet<u32>,
+    source_games: BTreeSet<(&'a String, &'a String)>,
+    roles: BTreeMap<(u32, u8), Seat>,
+}
+
+/// One kept game: identity, completeness, seats and behaviour mixture.
+fn check_game<'a>(game: &'a Game, source_sha: &str, seen: &mut Seen<'a>) -> Result<()> {
+    ensure!(
+        !game.source_game.is_empty()
+            && [&game.source_run_sha256, &game.record_sha256]
+                .iter()
+                .all(|s| is_sha256_hex(s)),
+        "missing original collection/record identity"
+    );
+    ensure!(
+        seen.source_games
+            .insert((&game.source_run_sha256, &game.source_game)),
+        "duplicate original source game"
+    );
+    ensure!(
+        seen.games.insert(game.game_id)
+            && game.complete
+            && !game.capped
+            && game.fallback_answers == 0
+            && game.refused_answers == 0
+            && game.unencoded_decisions == 0,
+        "duplicate, incomplete, refused, capped or fallback game {}",
+        game.game_id
+    );
+    ensure!((2..=8).contains(&game.seats.len()), "invalid seat count");
+    let mut learner = false;
+    for seat in &game.seats {
         ensure!(
-            games.insert(game.game_id)
-                && game.complete
-                && !game.capped
-                && game.fallback_answers == 0
-                && game.refused_answers == 0
-                && game.unencoded_decisions == 0,
-            "duplicate, incomplete, refused, capped or fallback game {}",
+            usize::from(seat.seat) < game.seats.len()
+                && seen
+                    .roles
+                    .insert((game.game_id, seat.seat), seat.clone())
+                    .is_none(),
+            "invalid or duplicate seat"
+        );
+        learner |= check_seat(seat, source_sha)?;
+    }
+    ensure!(learner, "game has no learner");
+    if let Some(mixture) = &game.behavior_mixture {
+        ensure!(
+            mixture.contract == crate::exploration::CONTRACT,
+            "unknown behaviour mixture contract in game {}",
             game.game_id
         );
-        ensure!((2..=8).contains(&game.seats.len()), "invalid seat count");
-        let mut learner = false;
-        for seat in &game.seats {
-            ensure!(
-                usize::from(seat.seat) < game.seats.len()
-                    && roles
-                        .insert((game.game_id, seat.seat), seat.clone())
-                        .is_none(),
-                "invalid or duplicate seat"
-            );
-            ensure!(
-                matches!(
-                    seat.role.as_str(),
-                    "learner" | "historical" | "self_play" | "house"
-                ),
-                "unknown actor role"
-            );
-            if seat.role == "learner" {
-                learner = true;
-                ensure!(
-                    seat.checkpoint_sha256.as_deref() == Some(source_sha)
-                        && seat.thinking_steps == Some(2)
-                        && seat.temperature.is_some_and(|t| (t - 0.7).abs() < 1e-6),
-                    "learner source/depth/temperature mismatch"
-                );
-            } else if seat.role != "house" {
-                ensure!(
-                    seat.checkpoint_sha256
-                        .as_ref()
-                        .is_some_and(|s| s.len() == 64
-                            && s.bytes()
-                                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())),
-                    "missing neural opponent identity"
-                );
-            }
-        }
-        ensure!(learner, "game has no learner");
-        if let Some(mixture) = &game.behavior_mixture {
-            ensure!(
-                mixture.contract == crate::exploration::CONTRACT,
-                "unknown behaviour mixture contract in game {}",
-                game.game_id
-            );
-            crate::exploration::validate_epsilon(mixture.epsilon)?;
-        }
+        crate::exploration::validate_epsilon(mixture.epsilon)?;
     }
-    ensure!(!games.is_empty(), "empty collection");
-    Ok(roles)
+    Ok(())
+}
+
+fn collection_roles(
+    collection: &Collection,
+    source_sha: &str,
+) -> Result<BTreeMap<(u32, u8), Seat>> {
+    check_contract(collection, source_sha)?;
+    check_excluded(collection)?;
+    let mut seen = Seen::default();
+    for game in &collection.games {
+        check_game(game, source_sha, &mut seen)?;
+    }
+    ensure!(!seen.games.is_empty(), "empty collection");
+    Ok(seen.roles)
 }
 
 /// The dataset's exploration: each exploring game's mixture and the

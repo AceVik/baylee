@@ -130,8 +130,14 @@ fn flag(on: bool) -> f32 {
     f32::from(u8::from(on))
 }
 
+/// Whether a 0 or 1 feature flag is set; the flags are written as exactly 0 or 1.
+fn flag_set(flag: f32) -> bool {
+    flag > 0.5
+}
+
 fn counted(n: usize) -> f32 {
-    (n as f32 / COUNT_CAP).clamp(0.0, 1.0)
+    // Saturating: any count past `u16::MAX` is far beyond `COUNT_CAP` and clamps to 1.
+    (f32::from(u16::try_from(n).unwrap_or(u16::MAX)) / COUNT_CAP).clamp(0.0, 1.0)
 }
 
 /// Where an object stands against the viewing seat.
@@ -146,7 +152,7 @@ fn standing_of(state: &EncodedState4, view: &PlayerView, seat: PlayerId) -> Stan
     let rel = rel_seat(view.seat, Some(seat), view.seats.len().clamp(1, MAX_SEATS));
     if rel == 0 {
         Standing::Own
-    } else if state.seat_feat.get(rel).is_some_and(|f| f[2] == 1.0) {
+    } else if state.seat_feat.get(rel).is_some_and(|f| flag_set(f[2])) {
         Standing::Teammate
     } else {
         Standing::Opponent
@@ -228,7 +234,7 @@ pub fn encode_state11(
 }
 
 fn teammate_row(seat_feat: &[Vec<f32>], rel: usize) -> bool {
-    rel < MAX_SEATS && rel != 0 && seat_feat.get(rel).is_some_and(|f| f[2] == 1.0)
+    rel < MAX_SEATS && rel != 0 && seat_feat.get(rel).is_some_and(|f| flag_set(f[2]))
 }
 
 /// What a spell or ability with a target asks for, read off its card.
@@ -278,6 +284,10 @@ fn asking(abilities: &'static [AbilityDef], ability: &AbilityDef) -> Option<Aski
 /// count against a target; a filter beyond [`public_object_matches_basic_filter`]
 /// matches everything.
 mod legal {
+    #[allow(
+        clippy::wildcard_imports,
+        reason = "the parent module's whole vocabulary"
+    )]
     use super::*;
 
     #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -303,8 +313,8 @@ mod legal {
 
     fn reachable(object: &PublicObject, standing: Standing, source: &Source) -> bool {
         !shielded(object.keywords, standing)
-            && !(object.keywords & KeywordSet::PROTECTION_BLACK.bits() != 0
-                && source.colors.contains(Color::Black))
+            && (object.keywords & KeywordSet::PROTECTION_BLACK.bits() == 0
+                || !source.colors.contains(Color::Black))
             && !object.status.contains(ObjectStatus::PHASED_OUT)
     }
 
