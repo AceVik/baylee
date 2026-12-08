@@ -383,6 +383,76 @@ fn copied_vesuvan_upkeep_uses_complete_source_oracle_without_a_mapped_line() {
     assert!(stack_sentence(&unknown, &faces).is_none());
 }
 
+/// Owner's QA 06.12.2026, #17: Sheltered by Ghosts' ward on the Optimistic
+/// Scavenger it enchants, on the stack against a Lightning Strike, as the
+/// host now sends it: the Scavenger's synthetic handle, the Aura's face and
+/// the Aura's sentence. The row draws the Aura's name over that sentence,
+/// which says "ward {2}", and never the Scavenger's own Eerie trigger, which
+/// is what it drew. A queued row is headed by the sentence alone, the picture
+/// beside it being the Scavenger's.
+#[test]
+fn a_granted_ward_trigger_draws_its_grantors_name_and_sentence() {
+    use baylee_client_core::board::Openings;
+    use baylee_client_core::test_support::{ViewBuilder, printed};
+    let scavenger = crate::cardtext::fixture::card("Optimistic Scavenger");
+    let sheltered = crate::cardtext::fixture::card("Sheltered by Ghosts");
+    let mut ward = printed(30, 0, "Optimistic Scavenger", 1);
+    ward.card = None;
+    ward.rules = None;
+    ward.stack_item = Some(baylee_view::StackItem::Ability {
+        source: ObjectId::new(7, 0),
+        ability: Some(baylee_core::ids::AbilityRef::new(
+            scavenger,
+            baylee_core::ids::AbilityRef::SYNTHETIC,
+        )),
+        rules: Some(baylee_view::RulesFace {
+            card: sheltered,
+            face: 0,
+        }),
+        text: Some(baylee_view::StackText {
+            face: 0,
+            line: 2,
+            of: 3,
+        }),
+        token: None,
+    });
+    let view = ViewBuilder::new(2).with_stack(vec![ward]).build();
+    let board = baylee_client_core::BoardModel::from_view(
+        &view,
+        Openings::none(),
+        &[],
+        crate::cardart::registry(),
+    );
+    let texts = crate::cardtext::CardTexts::default();
+    let mode = crate::face::FaceMode::default();
+    let settings = crate::settings::ClientSettings::default();
+    let faces = FaceCtx {
+        texts: &texts,
+        mode: &mode,
+        settings: &settings,
+        view: Some(&view),
+        widths: crate::face::Widths::of(None),
+    };
+    let blocks = stack_sentence(&board.stack[0], &faces).expect("the ward has words");
+    assert_eq!(
+        crate::cardtext::join_rules(&blocks[..1]),
+        "Sheltered by Ghosts",
+        "the grantor is named first: {blocks:?}"
+    );
+    assert_eq!(
+        crate::cardtext::join_rules(&blocks[1..]),
+        "Enchanted creature gets +1/+0 and has lifelink and ward {2}.",
+    );
+    assert!(
+        !crate::cardtext::join_rules(&blocks).contains("Eerie"),
+        "never the Scavenger's own trigger: {blocks:?}"
+    );
+    assert_eq!(
+        queued_ability_line(&board.stack[0], &faces).as_deref(),
+        Some("Enchanted creature gets +1/+0 and has lifelink and ward {2}."),
+    );
+}
+
 #[test]
 fn a_food_ability_draws_its_sentence_without_a_source_or_card_text() {
     let (mut board, view) = a_stack_of(&[None]);

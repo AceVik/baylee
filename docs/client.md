@@ -1959,6 +1959,34 @@ not a row at all: `abilities::pour_out` turns it into pips, which draw a
 colour and no words, so the Lantern's sentence is read on a land only where
 the view could not reduce the grant to colours.
 
+**A granted trigger on the stack is its grantor's sentence too** (owner's QA
+06.12.2026, #17). Sheltered by Ghosts gives the creature it enchants "ward
+{2}", and when a Lightning Strike targeted that Optimistic Scavenger the row
+read "Ability · Optimistic Scavenger" over the Scavenger's own Eerie trigger.
+The engine puts a granted trigger (and every keyword trigger it synthesises:
+ward, prowess, storm) on the stack as `AbilityRef::SYNTHETIC` of the permanent
+that has it; the host sent no `rules` and no `text` for it, and
+`stack::sentence::ability_sentence`'s fallback for a synthetic trigger, meant
+for a card's own madness or miracle line, drew the source's whole Oracle when
+it found neither. The host now names the grantor
+(`gamehost::view::stack::granted_trigger`, from the stack object's
+`Rider::GrantedSource`, the incarnation that granted it): `rules` is the
+grantor's face, `text` its granting sentence where known
+(`baylee_cards::lines::ward_grant_line`: the grant table has no line for a
+static that grants a *triggered* ability, so a face that grants ward and no
+other trigger names the one sentence of its compiled English Oracle that says
+the word, swept over the pool by `ward_grants_name_their_one_sentence`), and
+`ability` stays the permanent's synthetic handle. The row then draws the
+grantor's name over its sentence, as the ability sheet does
+(`stack::sentence::grantor_name`: `rules` and `ability` naming two cards is
+what "granted" is on the wire), and the queued heading the sentence alone,
+beside the permanent's picture. A grantor the seat may not know names nothing,
+and the row its source's name alone. A permanent that prints ward names its
+own `Ward {2}` line (`printed_ward`: the synthetic trigger about the one spell
+or ability on the stack that targeted it), not its whole card. A host from
+before this still sends the old shape, and its rows still fall to the source's
+Oracle.
+
 This replaced seventeen `Phrase::Cost*` wordings of `CostPart` (`Sacrifice
 this`, where the card prints `Sacrifice this artifact`) and a cut at the first
 `: ` under 48 bytes, which drew Gemstone Mine's fifty-byte German cost as an
