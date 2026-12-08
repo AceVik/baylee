@@ -36,6 +36,7 @@ mod revealed;
 mod seats;
 mod shared_hand;
 mod spectator;
+mod storm;
 mod votes;
 mod ward;
 
