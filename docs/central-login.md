@@ -145,9 +145,11 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-The MCP integration pins Central at `5e8f11ab81fad28ec6982595f477321f61b83c23`.
-Its `central-crypto` directory has the same Git tree as the weekly dependency
-pin below. The shipping gate verifies the exact OPAQUE suite's reverse graph.
+Since 08.12.2026 Baylee pins Central's `main` at
+`7f4834c81420e4c2172de99401f1c480c816df43`: Central's MCP pull requests 144
+to 146 (public reads and operator telemetry, the model runner's seat handoff,
+consented account reads) and #148. Its `central-crypto` directory has the same
+Git tree as the weekly dependency pin below. The shipping gate verifies the exact OPAQUE suite's reverse graph.
 
 The dependency pin of 07.12.2026 moves Central to its `main` at
 `707253e17355cd6d39d7d885eece588b9e285f42`: pull requests 139 to 142, the
