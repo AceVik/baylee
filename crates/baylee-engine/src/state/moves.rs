@@ -1847,12 +1847,11 @@ impl GameState {
     /// hand is drawn before any turn, CR 103.5), with a card on top that
     /// prints miracle or a miracle-granting effect around. Such a draw is
     /// made card by card, so the reveal is asked before the next card is
-    /// drawn.
-    ///
-    /// COMPAT(rules_revision 1): always `false` below revision 1, where the
-    /// draw is made at once and the miracle offered later
-    /// ([`Self::pending_miracle`]), as every record from before it played.
+    /// drawn. Rules revision 1 on.
     pub(crate) fn next_draw_may_reveal_miracle(&self, player: PlayerId) -> bool {
+        // COMPAT(rules_revision 1): always `false` below revision 1, where
+        // the draw is made at once and the miracle offered later
+        // (`pending_miracle`), as every record from before it played.
         if self.rules_revision < 1
             || !self.players.iter().any(|p| p.turns_started > 0)
             || self.per_turn.draws.get(usize::from(player.get())).copied() != Some(0)

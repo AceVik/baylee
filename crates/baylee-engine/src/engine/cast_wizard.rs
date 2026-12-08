@@ -1060,12 +1060,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     /// Starts a miracle cast (CR 702.94): timing-free, at the miracle
-    /// cost; targets and other choices still run through the wizard.
-    ///
-    /// COMPAT(rules_revision 1): the cast `offer_miracle`'s yes starts below
-    /// revision 1, at the cost the card has now. From revision 1 the
-    /// trigger casts at the cost captured at the draw
-    /// ([`Self::start_miracle_cast_with_cost`]).
+    /// cost; targets and other choices still run through the wizard. From
+    /// rules revision 1 the trigger casts at the cost captured at the draw
+    /// instead ([`Self::start_miracle_cast_with_cost`]).
+    // COMPAT(rules_revision 1): the cast `offer_miracle`'s yes starts below
+    // revision 1, at the cost the card has now.
     pub(crate) fn start_miracle_cast(
         &mut self,
         player: PlayerId,

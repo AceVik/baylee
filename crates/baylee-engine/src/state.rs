@@ -577,13 +577,13 @@ pub struct GameState {
     pub ltb_versions: Vec<(ObjectId, u32)>,
     /// Death-time information for damage-history triggers, until collection.
     pub(crate) damage_deaths: Vec<crate::damage_history::DamageDeath>,
-    /// First-of-turn drawn cards awaiting a miracle offer (CR 702.94).
-    ///
-    /// COMPAT(rules_revision 1): below revision 1 every first draw of a turn
-    /// waits here and is offered at the next priority round that ends on an
-    /// empty stack (`Engine::offer_miracle`), as every record from before
-    /// the revision was played. From revision 1 it stays empty, and the draw
+    /// First-of-turn drawn cards awaiting a miracle offer (CR 702.94), below
+    /// rules revision 1 only. From revision 1 it stays empty, and the draw
     /// is asked about as it is made ([`Self::miracle_draws`]).
+    // COMPAT(rules_revision 1): below revision 1 every first draw of a turn
+    // waits here and is offered at the next priority round that ends on an
+    // empty stack (`Engine::offer_miracle`), as every record from before the
+    // revision was played.
     pub pending_miracle: std::collections::VecDeque<(PlayerId, ObjectId)>,
     /// First draws of the turn waiting for their player to say whether to
     /// reveal them for miracle (CR 702.94a, 121.8; rules revision 1 on),

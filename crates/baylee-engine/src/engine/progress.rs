@@ -765,13 +765,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     /// Offers the next pending miracle cast (first-of-turn draws with
     /// miracle still in hand). Returns `true` when a choice was produced.
-    ///
-    /// COMPAT(rules_revision 1): only a game below revision 1 fills
-    /// `pending_miracle`, and this offers its reveal and cast as one
-    /// question at the next priority round to end on an empty stack, as
-    /// every record from before the revision was played. From revision 1
-    /// the card is revealed as it is drawn and its trigger asks the cast
-    /// (`GameState::miracle_draws`, `Effect::MiracleTrigger`).
+    /// From rules revision 1 the card is revealed as it is drawn and its
+    /// trigger asks the cast (`GameState::miracle_draws`,
+    /// `Effect::MiracleTrigger`), and this finds nothing.
+    // COMPAT(rules_revision 1): only a game below revision 1 fills
+    // `pending_miracle`, and this offers its reveal and cast as one question
+    // at the next priority round to end on an empty stack, as every record
+    // from before the revision was played.
     pub(crate) fn offer_miracle(&mut self) -> bool {
         while let Some((player, card)) = self.state.pending_miracle.pop_front() {
             let Some(obj) = self.state.object(card) else {
