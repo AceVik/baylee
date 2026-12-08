@@ -13,6 +13,7 @@ use baylee_cards_pool as _;
 mod common;
 
 mod closed_room;
+mod deck_lend;
 mod reconnect_window;
 mod refused_chair;
 mod seated_house;

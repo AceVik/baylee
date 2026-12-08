@@ -757,3 +757,146 @@ async fn hosted_profiles_are_aggregated_balanced_guarded_and_play_a_whole_game()
         "the key reached the gateway's log"
     );
 }
+
+/// The process path: the real seat agent's `ProcessLauncher` starts the
+/// real `baylee-seat` binary on an API profile whose address is the
+/// stand-in provider of `e2e_seat_llm` (no model, no network), on a chair a
+/// registered host ordered; the bridge reads its key from the seat agent's
+/// key store (`BAYLEE_KEY_STORE=file:<dir>`), sits on the gateway's ticket,
+/// says ready, and the game is played to its end, the stand-in answering
+/// the model's questions.
+///
+/// Needs the binary beside the gateway's: `cargo build -p baylee-seat
+/// --bins` first.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs baylee-seat built: cargo build -p baylee-seat --bins"]
+#[allow(clippy::too_many_lines)] // e2e scenario script
+async fn hosted_seat_processes() {
+    use crate::e2e_seat_llm::{KEY as STAND_IN_KEY, stand_in};
+    use baylee_client_core::llmseat::Profile;
+    use baylee_client_core::llmseat::keys::{self, FILE_STORE_PREFIX, FileKeys};
+
+    let bin_dir = std::path::Path::new(env!("CARGO_BIN_EXE_baylee-gateway"))
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let bridge_bin = bin_dir.join("baylee-seat");
+    assert!(
+        bridge_bin.exists(),
+        "build it first: cargo build -p baylee-seat --bins"
+    );
+    let id = std::process::id();
+    let socket = std::env::temp_dir().join(format!("baylee-gw-hostedp-{id}.sock"));
+    let admin_port_file = std::env::temp_dir().join(format!("baylee-gw-hostedp-{id}.admin"));
+    let gw = spawn("hostedp", &socket, &admin_port_file);
+    let port = gw.port;
+    let admin_port: u16 = std::fs::read_to_string(&admin_port_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    open_to_registered(admin_port, &["sonnet"]);
+    let _agent = attach_agent(&gw).await;
+    let http_base = format!("http://127.0.0.1:{port}");
+    let (provider, books) = stand_in().await;
+
+    // The bridge's home, and the key store it shares with the seat agent.
+    let home = std::env::temp_dir().join(format!("baylee-e2e-hostedp-{id}"));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join("empty-path")).unwrap();
+    let key_dir = home.join("keys");
+    let mut api = definition("Sonnet", 1, None);
+    api.profile = json!({
+        "provider": "anthropic", "model": "claude-sonnet-5-5", "base_url": provider,
+        "game_usd": 1000.0, "game_tokens": 100_000_000_u64
+    });
+    let parsed: Profile = serde_json::from_value(api.profile.clone()).unwrap();
+    let entry = keys::entry(&parsed, None).expect("an address that takes a key");
+    let store = Arc::new(FileKeys::new(&key_dir));
+    store.set(&entry, STAND_IN_KEY).expect("the key is kept");
+    let state_dir = home.join("state");
+    write_profiles(
+        &state_dir.join(baylee_seathost::PROFILES_FILE),
+        &BTreeMap::from([("sonnet".into(), api)]),
+    )
+    .unwrap();
+    let launcher = baylee_seathost::launch::ProcessLauncher {
+        bridge: bridge_bin,
+        work: state_dir.join("run"),
+        env: vec![
+            ("HOME".into(), home.display().to_string()),
+            ("PATH".into(), home.join("empty-path").display().to_string()),
+            (
+                "BAYLEE_KEY_STORE".into(),
+                format!("{FILE_STORE_PREFIX}{}", key_dir.display()),
+            ),
+        ],
+    };
+    let seat_agent = Host::new(Config {
+        name: "proc".into(),
+        gateway: format!("unix:{}", socket.display()),
+        token: SEATHOST_TOKEN.into(),
+        capacity: 0,
+        state_dir,
+        bridge_gateway: Some(http_base.clone()),
+        keys: store,
+        launcher: Arc::new(launcher),
+    })
+    .unwrap();
+    tokio::spawn(seat_agent.clone().serve());
+
+    let host = login(port, "hostp", "TEST-host");
+    until("the profile is checked and offered", || {
+        profile(port, &host, "sonnet")["state"] == "available"
+    })
+    .await;
+    let lobby = Lobby::new(&http_base);
+    let session = Session::from_token(host.clone());
+    let chair = room(&lobby, &session).await;
+    let (status, body) = order(port, &host, &chair.game_id, "sonnet");
+    assert_eq!(status, 202, "{body}");
+    until("the bridge process sits and is ready", || {
+        row(port, &host, &chair.game_id)["seats"][1]["hosted"]["state"] == "ready"
+    })
+    .await;
+    let listed = row(port, &host, &chair.game_id);
+    assert_eq!(listed["seats"][1]["player"], "LLM-Sonnet", "{listed}");
+    lobby.ready(&session, &chair.game_id).await.unwrap();
+    lobby.start(&session, &chair.game_id).await.unwrap();
+    let scripted: Arc<dyn Mind> = Arc::new(ScriptedMind::idle());
+    let core = SeatCore::new(
+        BridgeConfig::default(),
+        Deck::acceptance("Allytifact").unwrap().list,
+        scripted.disclosure(),
+    );
+    let mut link = SeatLink::new(lobby.clone(), chair.clone(), Some(session.clone()));
+    let options = PlayOptions {
+        min_think: Duration::ZERO,
+        ..PlayOptions::default()
+    };
+    let mine = tokio::time::timeout(
+        GAME_BUDGET,
+        bridge::play(
+            &mut link,
+            core,
+            scripted,
+            &mut Transcript::memory(),
+            &options,
+        ),
+    )
+    .await
+    .expect("the game ends in time")
+    .expect("the host's chair plays");
+    assert!(mine.result.is_some(), "{mine:?}");
+    until("the bridge process ends and the profile is free", || {
+        profile(port, &host, "sonnet")["games"] == 0
+    })
+    .await;
+    let books = books
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    assert!(books.calls() > 0, "the bridge asked the stand-in provider");
+    assert!(books.faults().is_empty(), "{:?}", books.faults());
+    let _ = std::fs::remove_dir_all(&home);
+}

@@ -87,11 +87,11 @@ const QUIET: Duration = Duration::from_secs(10);
 
 /// Shaped like an Anthropic key so the scrubber would know it; not a key
 /// anywhere.
-const KEY: &str = "sk-ant-TEST-0123456789abcdefghijklmn";
+pub(crate) const KEY: &str = "sk-ant-TEST-0123456789abcdefghijklmn";
 
 /// What the stand-in saw and said.
 #[derive(Default)]
-struct Books {
+pub(crate) struct Books {
     calls: u64,
     /// Every content the stand-in answered with: an assistant turn in a
     /// later request must be one of these, unchanged.
@@ -112,7 +112,19 @@ struct Books {
     first_bytes: Option<usize>,
 }
 
-type Shared = Arc<Mutex<Books>>;
+impl Books {
+    /// How many requests the stand-in answered.
+    pub(crate) fn calls(&self) -> u64 {
+        self.calls
+    }
+
+    /// Requests that broke the API's rules, and why.
+    pub(crate) fn faults(&self) -> &[String] {
+        &self.faults
+    }
+}
+
+pub(crate) type Shared = Arc<Mutex<Books>>;
 
 fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
@@ -260,7 +272,7 @@ fn stalled(seats: &[&Arc<Mutex<Watched>>], started: Instant) -> Option<String> {
 }
 
 /// A stand-in provider on a free loopback port.
-async fn stand_in() -> (String, Shared) {
+pub(crate) async fn stand_in() -> (String, Shared) {
     let books = Shared::default();
     let app = Router::new()
         .route("/v1/messages", post(messages))
