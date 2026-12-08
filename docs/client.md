@@ -1986,7 +1986,9 @@ and the row its source's name alone. A permanent that prints ward names its
 own `Ward {2}` line (`printed_ward`: the synthetic trigger about the one spell
 or ability on the stack that targeted it), not its whole card. A host from
 before this still sends the old shape, and its rows still fall to the source's
-Oracle.
+Oracle. So does a game below rules revision 1 (Tower, the Daily and Weekly
+packages, training and evaluation): the host keeps the old shape there so the
+trained AI sees those games byte for byte as recorded (owner, 08.12.2026).
 
 This replaced seventeen `Phrase::Cost*` wordings of `CostPart` (`Sacrifice
 this`, where the card prints `Sacrifice this artifact`) and a cut at the first

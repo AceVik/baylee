@@ -88,6 +88,8 @@ Ghosts: "Enchanted creature gets +1/+0 and has lifelink and ward {2}." ·
 about Lightning Strike #77 (not a target)`. A permanent that prints ward
 reads its own `"Ward {2}"`. Before, the granted ward read no sentence and
 said it targeted the spell (`narrator::board::grantor_name`, `names_ward`).
+Below rules revision 1 the host still sends the old shape (`docs/protocol.md`
+§"What an ability on the stack says it does (view version 17)"), and the line reads as before.
 
 The designation of a face-up Class or any permanent with a higher level is
 written as `Class level N`. Level counters have their own count.

@@ -20,10 +20,16 @@ fn entry(name: &str) -> DeckEntry {
     }
 }
 
-/// A two-seat table: seat 0 with `hand` and `field`, seat 1 with two
-/// Mountains and a Lightning Strike.
+/// A two-seat table at the current rules revision: seat 0 with `hand` and
+/// `field`, seat 1 with two Mountains and a Lightning Strike.
 fn table(hand: &[&str], field: &[&str]) -> Engine<Registry> {
+    table_at(baylee_core::preset::RULES_REVISION, hand, field)
+}
+
+/// [`table`] at rules revision `revision`.
+fn table_at(revision: u16, hand: &[&str], field: &[&str]) -> Engine<Registry> {
     let mut preset = mixed_print_preset();
+    preset.house_rules.rules_revision = revision;
     for seat in &mut preset.seats {
         seat.starting_hand = Some(Vec::new());
         seat.starting_battlefield.clear();
@@ -115,7 +121,89 @@ fn ability_of(
 #[test]
 fn a_granted_ward_trigger_names_the_auras_sentence_and_not_the_creatures() {
     let me = PlayerId::new(0);
-    let mut engine = table(
+    let (engine, scavenger) = sheltered_scavenger_struck(baylee_core::preset::RULES_REVISION);
+
+    let sheltered = baylee_cards::decks::by_name("Sheltered by Ghosts").unwrap();
+    let optimistic = baylee_cards::decks::by_name("Optimistic Scavenger").unwrap();
+    for seat in [me, PlayerId::new(1)] {
+        let (ability, text, rules) = ability_of(&engine, seat, scavenger);
+        assert_eq!(
+            ability,
+            Some(baylee_core::ids::AbilityRef::new(
+                optimistic,
+                baylee_core::ids::AbilityRef::SYNTHETIC
+            )),
+            "the handle is the Scavenger's synthetic one"
+        );
+        assert_eq!(
+            rules,
+            Some(RulesFace {
+                card: sheltered,
+                face: 0
+            }),
+            "seat {seat:?}: the sentence is printed on the Aura"
+        );
+        let text = text.expect("the Aura's ward sentence is named");
+        assert_eq!((text.face, text.of), (0, 3));
+        assert_eq!(
+            baylee_cards::oracle::sentence(sheltered, 0, text.line),
+            Some("Enchanted creature gets +1/+0 and has lifelink and ward {2}."),
+        );
+    }
+}
+
+/// Below rules revision 1 a ward trigger is drawn as every build before
+/// drew it, granted or printed: the trained AI hashes each observation over
+/// the whole view, so a game of revision 0 (training, evaluation, Tower, the
+/// Daily and Weekly packages, every record played before the revision) must
+/// be seen byte for byte as when it was recorded (owner, 08.12.2026).
+#[test]
+fn below_revision_one_a_ward_trigger_is_drawn_as_before() {
+    let (engine, scavenger) = sheltered_scavenger_struck(0);
+    let optimistic = baylee_cards::decks::by_name("Optimistic Scavenger").unwrap();
+    for seat in [PlayerId::new(0), PlayerId::new(1)] {
+        assert_eq!(
+            ability_of(&engine, seat, scavenger),
+            (
+                Some(baylee_core::ids::AbilityRef::new(
+                    optimistic,
+                    baylee_core::ids::AbilityRef::SYNTHETIC
+                )),
+                None,
+                None
+            ),
+            "seat {seat:?}: the granted ward names neither the Aura nor a sentence"
+        );
+    }
+
+    let mut engine = table_at(0, &[], &["Roaming Throne"]);
+    let view = settle(&mut engine, None);
+    let throne = mine(&view, "Roaming Throne")[0];
+    strike_at(&mut engine, throne);
+    let card = baylee_cards::decks::by_name("Roaming Throne").unwrap();
+    for seat in [PlayerId::new(0), PlayerId::new(1)] {
+        assert_eq!(
+            ability_of(&engine, seat, throne),
+            (
+                Some(baylee_core::ids::AbilityRef::new(
+                    card,
+                    baylee_core::ids::AbilityRef::SYNTHETIC
+                )),
+                None,
+                None
+            ),
+            "seat {seat:?}: the printed ward names no line"
+        );
+    }
+}
+
+/// Seat 0's Optimistic Scavenger enchanted by Sheltered by Ghosts, at rules
+/// revision `revision`, with seat 1's Lightning Strike aimed at it: its ward
+/// trigger is on the stack.
+fn sheltered_scavenger_struck(revision: u16) -> (Engine<Registry>, ObjectId) {
+    let me = PlayerId::new(0);
+    let mut engine = table_at(
+        revision,
         &["Sheltered by Ghosts"],
         &["Optimistic Scavenger", "Plains", "Plains"],
     );
@@ -146,34 +234,7 @@ fn a_granted_ward_trigger_names_the_auras_sentence_and_not_the_creatures() {
         "the Aura enchants the Scavenger"
     );
     strike_at(&mut engine, scavenger);
-
-    let sheltered = baylee_cards::decks::by_name("Sheltered by Ghosts").unwrap();
-    let optimistic = baylee_cards::decks::by_name("Optimistic Scavenger").unwrap();
-    for seat in [me, PlayerId::new(1)] {
-        let (ability, text, rules) = ability_of(&engine, seat, scavenger);
-        assert_eq!(
-            ability,
-            Some(baylee_core::ids::AbilityRef::new(
-                optimistic,
-                baylee_core::ids::AbilityRef::SYNTHETIC
-            )),
-            "the handle is the Scavenger's synthetic one"
-        );
-        assert_eq!(
-            rules,
-            Some(RulesFace {
-                card: sheltered,
-                face: 0
-            }),
-            "seat {seat:?}: the sentence is printed on the Aura"
-        );
-        let text = text.expect("the Aura's ward sentence is named");
-        assert_eq!((text.face, text.of), (0, 3));
-        assert_eq!(
-            baylee_cards::oracle::sentence(sheltered, 0, text.line),
-            Some("Enchanted creature gets +1/+0 and has lifelink and ward {2}."),
-        );
-    }
+    (engine, scavenger)
 }
 
 /// A permanent that prints ward names its own keyword line, "Ward {2}", and
@@ -216,6 +277,7 @@ fn a_granted_trigger_names_its_grantor_only_where_the_seat_may_know_it() {
     use baylee_engine::object::{AbilityList, Rider};
     use baylee_engine::zone::ZonePosition;
     let mut state = GameState::from_preset(&mixed_print_preset(), &Registry).unwrap();
+    state.rules_revision = baylee_core::preset::RULES_REVISION;
     let me = PlayerId::new(0);
     let library = state.zones.list(ZoneLocation::Library(me)).clone();
     let hidden = state.source_identity(library[0]).expect("a library card");

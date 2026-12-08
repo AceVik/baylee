@@ -1883,7 +1883,11 @@ that prints ward (`Ward {2}`) names its own face and its own keyword line, the
 ward trigger told apart from the permanent's other synthetic triggers by what
 it is about: the one spell or ability on the stack that targeted it. No field
 was added and `PROTOCOL_VERSION` is unchanged: a host from before this sends
-`rules` and `text` absent for both, as it did.
+`rules` and `text` absent for both, as it did. So does this host for a game
+below rules revision 1 (`HouseRules::rules_revision`: training, evaluation,
+Tower, the Daily and Weekly packages, every record played before it), because
+the trained AI hashes each observation over the whole view and such a game
+must be seen byte for byte as when it was recorded (owner, 08.12.2026).
 
 ## The game log (view version 33, #262)
 

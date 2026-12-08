@@ -55,12 +55,23 @@ pub(crate) fn ability_item(list: &AbilityList, loc: AbilityLoc) -> baylee_view::
 ///
 /// `seat` is the viewer the object is drawn for: a granted trigger names its
 /// grantor's card only where that seat may know it ([`granted_trigger`]).
+///
+/// A ward trigger's own sentence ([`granted_trigger`], [`printed_ward`]) is
+/// drawn from rules revision 1 on (`HouseRules::rules_revision`). Below it
+/// the entry stays as every build before showed it: the trained AI hashes
+/// each observation over the whole view, stack included
+/// (`features4::board_observation_hash`), so a game of revision 0 (every
+/// training and evaluation game, Tower, the Daily and Weekly packages, and
+/// every record played before the revision) is seen byte for byte as when
+/// it was recorded (owner, 08.12.2026: the training data comes first).
 pub(crate) fn stack_item_with_grants(
     state: &baylee_engine::state::GameState,
     obj: &GameObject,
     seat: baylee_core::ids::PlayerId,
 ) -> Option<baylee_view::StackItem> {
-    if let Some(item) = granted_trigger(state, obj, seat).or_else(|| printed_ward(state, obj)) {
+    if state.rules_revision >= 1
+        && let Some(item) = granted_trigger(state, obj, seat).or_else(|| printed_ward(state, obj))
+    {
         return Some(item);
     }
     if let Some(loc) = obj.ability
