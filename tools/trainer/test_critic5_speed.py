@@ -273,6 +273,12 @@ class Speed(unittest.TestCase):
             if value.is_floating_point():
                 self.assertLess(float((value - chunked[1]['state_dict'][key]).abs().max()), 5e-4, key)
 
+    def test_kept_activations_give_the_gradients_of_recomputed_ones(self):
+        kept = self.run_main('kept', '--activation-checkpointing', 'off')
+        self.assertEqual(kept[0]['settings']['activation_checkpointing'], 'off')
+        self.assertEqual(self.plain[0]['settings']['activation_checkpointing'], 'on')
+        self.same_critic(self.plain, kept)
+
     def test_this_process_takes_the_threads_it_is_given(self):
         self.assertEqual(torch.get_num_threads(), 1)
         self.assertIn('torch_threads=1', self.plain[2])
