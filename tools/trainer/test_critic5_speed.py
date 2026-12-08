@@ -543,3 +543,82 @@ class RealData(unittest.TestCase):
                                           python_frames_per_cpu_second=seen['frames'] / seen['python_seconds'],
                                           padded_bytes_per_frame=seen['padded_bytes'] / seen['frames'],
                                           host_bytes_per_frame=seen['host_bytes'] / seen['frames']), sort_keys=True))
+
+    @unittest.skipUnless(os.environ.get('CRITIC5_REAL_FEED'), 'CRITIC5_REAL_FEED is not set')
+    def test_feed_rate_and_device_memory_of_the_native_stream_against_the_forked_loader(self):
+        """No assertion on speed: prints the frames a second each path stages on the device (8 lanes,
+        `CRITIC5_REAL_FEED` histories of the first collection, 5 workers or threads, two batches
+        ahead), their CPU seconds with their children's, and the device memory one batch's inputs
+        take compact and padded. Run it under `taskset` to give both the same cores."""
+        import resource
+        import time
+        from critic5.data import Part
+        from recurrent_ppo4.forward import FRAME_INPUTS, to_device
+        from trajectory_store4.collation import Batch
+        saved = torch.load(Path(os.environ['CRITIC5_REAL_INIT']).expanduser(), map_location='cpu', weights_only=False)
+        path = Path(os.environ['CRITIC5_REAL_DATA'].split(':')[0])
+        dataset = D.TrajectoryDataset4(path, split='train', encoder_version=saved['encoder_version'],
+                                       unroll_len=32, max_shards=0)
+        self.addCleanup(dataset.store.close)
+        dataset.store.open_for_forked_workers()
+        histories = [list(history) for history in dataset.trajectories]
+        rng = np.random.default_rng(11)
+        chosen = [histories[number] for number in rng.choice(len(histories), int(os.environ['CRITIC5_REAL_FEED']),
+                                                             replace=False)]
+        mixture = Mixture([Part(Spec(path, seats='all'), dataset, histories, [], {}, 0)])
+        self.addCleanup(mixture.close)
+        mixture.threads = 5
+        chosen = mixture.long_menus(chosen)[0]
+        schedule = lane_schedule(chosen, 8)
+        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+
+        def cpu_seconds():
+            own, children = resource.getrusage(resource.RUSAGE_SELF), resource.getrusage(resource.RUSAGE_CHILDREN)
+            return own.ru_utime + own.ru_stime + children.ru_utime + children.ru_stime
+
+        def old():
+            dataset.collate_workers = 5
+            for indices, batch in D.collated_batches(dataset, schedule):
+                moved = [to_device(batch[name], device) for name in FRAME_INPUTS]
+                yield int(batch['step_valid'].sum()), moved
+
+        def new():
+            stream = feed.staged(mixture.batches(schedule), device, 2)
+            try:
+                for indices, batch, inputs in stream:
+                    yield int(batch['step_valid'].sum()), inputs
+            finally:
+                stream.close()
+                mixture.close()
+
+        result = {}
+        for name, run in (('forked_loader', old), ('native_stream', new), ('forked_loader_again', old),
+                          ('native_stream_again', new)):
+            started, cpu, frames = time.monotonic(), cpu_seconds(), 0
+            for count, _ in run():
+                frames += count
+            if device.type == 'cuda':
+                torch.cuda.synchronize()
+            wall, cpu = time.monotonic() - started, cpu_seconds() - cpu
+            result[name] = dict(frames=frames, batches=len(schedule), wall_seconds=round(wall, 2),
+                                cpu_seconds=round(cpu, 2), frames_per_second=round(frames / wall),
+                                frames_per_cpu_second=round(frames / cpu))
+        if device.type == 'cuda':
+            peaks = dict(compact=0, padded=0, compact_frame_by_frame=0)
+            for indices, batch in mixture.batches(schedule[:12]):
+                dense = Batch(padded_batch(batch))
+                for kind, source, limit in (('compact', batch, feed.WHOLE_UNROLL_BYTES),
+                                            ('padded', dense, feed.WHOLE_UNROLL_BYTES),
+                                            ('compact_frame_by_frame', batch, 0)):
+                    torch.cuda.synchronize()
+                    torch.cuda.reset_peak_memory_stats()
+                    base = torch.cuda.memory_allocated()
+                    with mock.patch.object(feed, 'WHOLE_UNROLL_BYTES', limit):
+                        inputs = feed.Inputs(source, device)
+                    for t in range(batch['step_valid'].shape[1] if not limit else 0):
+                        inputs.step(t)
+                    torch.cuda.synchronize()
+                    peaks[kind] = max(peaks[kind], torch.cuda.max_memory_allocated() - base)
+                    del inputs
+            result['device_peak_bytes_of_one_batch'] = peaks
+        print('[feed] ' + json.dumps(result, sort_keys=True))
