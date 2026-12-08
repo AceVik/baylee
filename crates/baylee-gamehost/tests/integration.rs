@@ -28,6 +28,7 @@ mod ai_wave28_combat_survival;
 mod fair_house;
 mod generation_pins;
 mod house_table;
+mod miracle_records;
 mod question_note;
 mod reference_profile;
 mod stall_guard;
