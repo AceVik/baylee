@@ -147,9 +147,10 @@ def arguments(argv=None):
                          'passes, and lets float32 matrix products use TF32; the weights, the memory carried on, '
                          'the losses and the optimizer stay float32')
     ap.add_argument('--board-chunk', type=int, default=0, metavar='FRAMES',
-                    help='Run the trunk over this many frames of every lane at a time (the memory and the thinking '
-                         'still go frame by frame): fewer, larger launches, the same numbers up to float rounding; '
-                         '0 or 1 encodes each frame on its own')
+                    help='Run the trunk over this many frames of every one of the --lanes at a time (the memory and '
+                         'the thinking still go frame by frame): fewer, larger launches, the same numbers up to '
+                         'float rounding; 0 or 1 encodes each frame on its own. A wider measuring batch keeps to '
+                         'the same frames per launch')
     ap.add_argument('--activation-checkpointing', choices=('on', 'off'), default='on',
                     help='off keeps every trained layer\'s activations for the backward pass instead of computing '
                          'them again: the same gradients, faster, with more device memory')
@@ -508,7 +509,8 @@ def main(argv=None):
     saved = torch.load(init, map_location='cpu', weights_only=False)
     net = load_policy(saved, device).eval()
     net.critic_precision = args.precision
-    net.critic_board_chunk = args.board_chunk
+    # The trunk's launch is sized by the steps' lanes; a wider measuring batch merges fewer frames.
+    net.critic_board_rows = args.board_chunk * args.lanes
     if args.activation_checkpointing == 'off':
         net.cfg.activation_checkpointing = False
     # What stays float32 beside the autocast forward may use TF32, as the other bf16 trainers do.
@@ -623,7 +625,7 @@ def main(argv=None):
                 reference_saved = torch.load(reference, map_location='cpu', weights_only=False)
                 reference_net = load_policy(reference_saved, device).eval()
                 reference_net.critic_precision = args.precision
-                reference_net.critic_board_chunk = args.board_chunk
+                reference_net.critic_board_rows = net.critic_board_rows
             cache = before_cache(args, init_sha if reference == init else file_digest(reference), parts, measured,
                                  vocabulary, contract)
             before_frames = None if cache is None else read_frames(cache)

@@ -273,9 +273,9 @@ class Speed(unittest.TestCase):
         for _, batch in D.collated_batches(dataset, lane_schedule(histories, 2)):
             memory = torch.zeros(batch['step_valid'].shape[0], M.RECURRENT_SLOTS, net.cfg.d_model)
             with torch.no_grad():
-                net.critic_board_chunk = 0
+                net.critic_board_rows = 0
                 alone, after = critic_outputs(net, batch, memory, torch.device('cpu'))
-                net.critic_board_chunk = 2
+                net.critic_board_rows = 4
                 merged, after_merged = critic_outputs(net, batch, memory, torch.device('cpu'))
             self.assertLess(float((alone.values - merged.values).abs().max()), 1e-5)
             self.assertLess(float((alone.seat_logits - merged.seat_logits).abs().max()), 1e-4)

@@ -66,14 +66,16 @@ class Inputs:
         self.covered = [bool(H.covered(batch['head'][:, t], decision[:, t], batch['cand_mask'][:, t],
                                        batch['single_idx'][:, t]).any()) for t in range(k.shape[1])]
 
-    def boards(self, net, chunk):
-        """Each frame's `(board, pad mask)`, the trunk run over `chunk` frames of every lane at a time
-        (`training4.execution.encode_boards`, from the tensors already on the device): frames do not
-        attend to each other, so only the batch axis is merged. None (the net encodes each frame
-        itself) with a chunk below 2 or a batch copied frame by frame."""
+    def boards(self, net, rows):
+        """Each frame's `(board, pad mask)`, the trunk run over up to `rows` frames at a time: as many
+        frames of every lane as fit (`training4.execution.encode_boards`, from the tensors already on
+        the device). Frames do not attend to each other, so only the batch axis is merged. None (the
+        net encodes each frame itself) where fewer than two frames of every lane fit, or with a
+        batch copied frame by frame."""
+        lanes, unroll = self.tensors[-1][0].shape
+        chunk = rows // lanes
         if chunk < 2 or not self.whole:
             return None
-        lanes, unroll = self.tensors[-1][0].shape
         budget = getattr(net, 'board_token_budget', 0)
         if budget:
             chunk = max(1, min(chunk, budget // (lanes * (M.RECURRENT_SLOTS + self.tensors[0][0].shape[2]))))
