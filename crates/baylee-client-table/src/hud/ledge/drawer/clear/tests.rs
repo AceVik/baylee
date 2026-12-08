@@ -69,6 +69,7 @@ fn the_sheet_stays_inside_its_room_and_covers_the_fewest_when_none_is_clear() {
 /// them picked. After the slide, the sheet covers neither, so a click on
 /// either reaches the card.
 #[test]
+#[allow(clippy::too_many_lines)] // one table, built, measured and slid, in two windows
 fn the_open_attack_sheet_leaves_both_attackers_uncovered() {
     for (width, height) in [(1708, 1032), (2560, 1440)] {
         let mut app = App::new();

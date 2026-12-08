@@ -2807,6 +2807,7 @@ mod targeting_tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)] // one click, from the `?` to the text it inserts
     fn name_search_syntax_help_inserts_into_naming_field() {
         use crate::ui_button::UiButton;
         use bevy::camera::NormalizedRenderTarget;
