@@ -97,7 +97,7 @@ impl<S> Probe<'_, S> {
             return Ok(Vec::new());
         }
         let Some((pending, view)) =
-            target_question(player, &mut world, seat).map_err(Stop::Failed)?
+            target_question(player, &mut world, seat).map_err(Stop::failed)?
         else {
             return Ok(Vec::new());
         };

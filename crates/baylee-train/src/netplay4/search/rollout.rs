@@ -12,8 +12,8 @@ use super::macros::{Playing, ScriptWitness};
 use super::{
     Answer4, Candidate4, ForkRefusal, ForkSource4, LeafCounts4, LeafEnd4, Pending, PlayerAction,
     PlayerId, PlayerView, ROLLOUT, RootDecision4, Script4, SearchConfig4, SearchPlayer4,
-    SearchReport4, SimulationSession, SourceKind4, ViewContext4, derive, terminal_utility,
-    world_seed,
+    SearchReport4, SimulationSession, SourceKind4, UnrepresentedRule, ViewContext4, derive,
+    terminal_utility, world_seed,
 };
 
 /// The most actions, every chair's, one rollout takes before it stops: a
@@ -201,7 +201,7 @@ fn rollout<P: SearchPlayer4>(
     let from_house = |answer: &Answer4| answer.provenance.source == SourceKind4::House;
     let value = |player: &mut P, steps, decisions, kind| -> anyhow::Result<Leaf> {
         let score = player
-            .leaf_value(seat)
+            .leaf_value(seat)?
             .context("the searching seat has no observed value")?;
         Ok(Leaf {
             score,
@@ -250,7 +250,7 @@ fn rollout<P: SearchPlayer4>(
             });
         }
         if fork.state().has_left(seat) {
-            let base = player.leaf_value(seat).unwrap_or(0.5);
+            let base = player.leaf_value(seat)?.unwrap_or(0.5);
             return Ok(Leaf {
                 score: (base - crate::features4::TEAM_WIN_ELIMINATED_PENALTY).clamp(0.0, 1.0),
                 steps,
@@ -285,7 +285,7 @@ fn rollout<P: SearchPlayer4>(
                 && fork.snapshot_hash() == h
         });
         if cast_cancelled || reversed_to_root {
-            let base = player.leaf_value(seat).unwrap_or(0.5);
+            let base = player.leaf_value(seat)?.unwrap_or(0.5);
             return Ok(Leaf {
                 score: (base - 0.02).clamp(0.0, 1.0),
                 steps,
@@ -532,8 +532,23 @@ fn world_with_opponent<T: ForkSource4>(
 pub(super) enum Stop {
     /// The table refused to fork.
     Refused(ForkRefusal),
+    /// A world showed the player a rule its model cannot represent: the
+    /// search is refused at its root, as a table that will not fork.
+    Unrepresented(UnrepresentedRule),
     /// The player failed in a rollout.
     Failed(anyhow::Error),
+}
+
+impl Stop {
+    /// The stop for `error`, the player's failure in a world: a rule its
+    /// model cannot represent ([`Self::Unrepresented`]) wherever the
+    /// player met it, any other failure as it is.
+    pub(super) fn failed(error: anyhow::Error) -> Self {
+        match error.downcast::<UnrepresentedRule>() {
+            Ok(rule) => Self::Unrepresented(rule),
+            Err(error) => Self::Failed(error),
+        }
+    }
 }
 
 /// One searched decision's candidates and what each world starts from.
@@ -870,7 +885,7 @@ impl<S> Rounds<'_, S> {
             player.restore(self.root);
             let leaf = start
                 .roll_out(player, world, job.candidate, job.seed)
-                .map_err(Stop::Failed)?;
+                .map_err(Stop::failed)?;
             if !tally.add(leaf) {
                 break;
             }
@@ -964,7 +979,7 @@ impl<S> Rounds<'_, S> {
                 );
                 while let Some(outcome) = waiting.remove(&counted) {
                     counted += 1;
-                    if !tally.add(outcome.map_err(Stop::Failed)?) {
+                    if !tally.add(outcome.map_err(Stop::failed)?) {
                         return Ok(());
                     }
                 }
