@@ -1,14 +1,15 @@
-//! Reports language-model seats filed in Baylee Central, each played again
-//! on a real engine (08.12.2026): Urza and the Mox it alone could tap
+//! Four reports language-model seats filed in Baylee Central, each played
+//! again on a real engine (08.12.2026): Urza and the Mox it alone could tap
 //! counted as two mana (01a23254), Dramatic Reversal beside a Phyrexian
-//! Metamorph copying Talisman of Curiosity under Kinnan (01a223d8), and Koma
-//! beside a floating pool and Delighted Halfling (01a23c32).
+//! Metamorph copying Talisman of Curiosity under Kinnan (01a223d8), Koma
+//! beside a floating pool and Delighted Halfling (01a23c32), and Gush's two
+//! Islands asked as two questions that each said "exactly 1" (01a23835).
 
-use super::carbon_b4::asked_with_note;
+use super::carbon_b4::{asked_with_note, told};
 use super::*;
 use crate::wake::tests::played::position;
 use baylee_core::mana::{ManaColor, ManaCost};
-use baylee_engine::choice::{CastModeKind, Pending, PlayerAction};
+use baylee_engine::choice::{CastModeKind, ChoicePrompt, Pending, PlayerAction};
 use baylee_gamehost::Session;
 
 /// Seat 0's first permanent named `name`.
@@ -432,5 +433,81 @@ fn koma_is_offered_beside_the_pool_the_halfling_and_the_arbor() {
     assert!(
         options.iter().any(|o| o.starts_with("Cast Koma")),
         "the pool, the Halfling's {{G}} and the Arbor's pay {{3}}{{G}}{{G}}{{U}}{{U}}: {options:#?}"
+    );
+}
+
+/// The `QUESTION:` line of what seat 0 is asked now.
+fn question(session: &Session) -> String {
+    let text = told(&asked_with_note(session));
+    text.lines()
+        .find(|line| line.starts_with("QUESTION:"))
+        .unwrap_or_else(|| panic!("no question: {text}"))
+        .to_owned()
+}
+
+/// Report 01a23835 (q227, turn 15): Gush's alternative cost returns two
+/// Islands, and the engine asks for them one at a time (CR 601.2h: every
+/// question before anything is paid), each question "exactly 1". The model
+/// read the first as Gush returning one Island. Each question now says which
+/// of the two it is; the second lists the Islands but the one chosen.
+#[test]
+fn gushs_two_islands_are_asked_as_the_first_and_the_second_of_two() {
+    let (mut session, _, _) = position(&["Island", "Island", "Island"], &["Gush"], &[]);
+    let gush = held(&session, "Gush");
+    session
+        .act_slice(ME, PlayerAction::CastSpell { card: gush }, 0)
+        .expect("Gush is cast");
+    // With no mana floating the Islands are the only way, and the table
+    // takes it without asking; with a choice, it is chosen.
+    if let Pending::ChooseCastMode { options, .. } = session.pending().clone() {
+        let islands = options
+            .iter()
+            .find(|o| o.kind == CastModeKind::Alternative(0))
+            .expect("the Islands are offered")
+            .index;
+        session
+            .act_slice(
+                ME,
+                PlayerAction::ChooseMode(usize::try_from(islands).expect("a small index")),
+                0,
+            )
+            .expect("the Islands are chosen");
+    }
+    let Pending::ChooseCards {
+        options: first,
+        prompt: ChoicePrompt::CostReturn,
+        ..
+    } = session.pending().clone()
+    else {
+        panic!("Gush asks for an Island: {:?}", session.pending());
+    };
+    assert_eq!(first.len(), 3);
+    let line = question(&session);
+    assert!(
+        line.contains("the first of the 2 Islands"),
+        "the first question says it is the first of two: {line}"
+    );
+    session
+        .act_slice(
+            ME,
+            PlayerAction::ChooseObjects {
+                objects: vec![first[0]],
+            },
+            0,
+        )
+        .expect("the first Island");
+    let Pending::ChooseCards {
+        options: second,
+        prompt: ChoicePrompt::CostReturn,
+        ..
+    } = session.pending().clone()
+    else {
+        panic!("Gush asks for the second Island: {:?}", session.pending());
+    };
+    assert_eq!(second.len(), 2, "the first Island is not offered again");
+    let line = question(&session);
+    assert!(
+        line.contains("the second of the 2 Islands"),
+        "the second question says it is the second of two: {line}"
     );
 }

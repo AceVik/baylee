@@ -295,6 +295,22 @@ impl Builder<'_, '_> {
                         self.table
                             .for_decider(&words::band_prompt_with_one_unbanded())
                     }
+                    // One of several questions of one cost part's kind:
+                    // Gush's two Islands are asked one at a time, and
+                    // "exactly 1" alone read as one Island (report
+                    // 01a23835).
+                    cost @ (baylee_engine::choice::ChoicePrompt::CostReturn
+                    | baylee_engine::choice::ChoicePrompt::CostSacrifice
+                    | baylee_engine::choice::ChoicePrompt::CostExile
+                    | baylee_engine::choice::ChoicePrompt::CostTap)
+                        if *min == 1 && *max == 1 =>
+                    {
+                        let asked = self.table.for_decider(&words::choice_prompt(*cost));
+                        match self.cost_place(*cost, options) {
+                            Some(place) => format!("{asked}: {place}"),
+                            None => asked,
+                        }
+                    }
                     _ => self.table.for_decider(&words::choice_prompt(*prompt)),
                 };
                 self.line(format!("QUESTION: {question}."));
@@ -1063,6 +1079,74 @@ impl Builder<'_, '_> {
         let sentence = ability_sentence(self.table, step.source, index)?;
         let (cost, _) = sentence.split_once(':')?;
         Some(cost.trim())
+    }
+
+    /// Which of several questions a cost asks of one kind this one is, where
+    /// it asks more than one: "the first of the 2 Islands Gush #12's cost
+    /// returns, asked one at a time (the next is asked after this one)". The
+    /// engine asks for each permanent of "return two Islands you control" on
+    /// its own, and a question that said only "exactly 1" was read as Gush
+    /// returning one Island (report 01a23835). The cost is the cast's, by
+    /// the route the note names, or the activated ability's; which one this
+    /// is, the board says (`baylee_ai::spend::cost_place`), and where it
+    /// cannot, the line says how many there are and no more.
+    fn cost_place(
+        &self,
+        prompt: baylee_engine::choice::ChoicePrompt,
+        options: &[ObjectId],
+    ) -> Option<String> {
+        use baylee_engine::choice::{CastModeKind, ChoicePrompt};
+        let view = self.table.view;
+        let note = self.request.note.as_ref();
+        let casting = view
+            .casting
+            .or_else(|| note.and_then(|note| note.cost.and(note.source)));
+        let (source, parts) = if let Some(spell) = casting {
+            let way = note
+                .and_then(|note| note.alternative_cost.or(note.cast_mode))
+                .unwrap_or(CastModeKind::Normal);
+            (spell, baylee_ai::spend::spell_cost_parts(view, spell, way)?)
+        } else {
+            let note = note?;
+            let source = note.source?;
+            let (AbilityDef::Activated { cost, .. }
+            | AbilityDef::ActivatedConditional { cost, .. }
+            | AbilityDef::ModalActivated { cost, .. }) =
+                ability_def(self.table, source, note.ability?)?
+            else {
+                return None;
+            };
+            (source, cost.parts.to_vec())
+        };
+        let place = baylee_ai::spend::cost_place(view, &parts, source, prompt, options)?;
+        let verb = match prompt {
+            ChoicePrompt::CostReturn => "returns",
+            ChoicePrompt::CostSacrifice => "sacrifices",
+            ChoicePrompt::CostExile => "exiles",
+            ChoicePrompt::CostTap => "taps",
+            _ => return None,
+        };
+        let what = format!(
+            "{} {}'s cost {verb}",
+            describe_permanent_noun(place.filter, place.of),
+            self.table.named(source)
+        );
+        Some(match place.at {
+            Some(1) => format!(
+                "the first of the {what}, asked one at a time (the next is asked after this one)"
+            ),
+            Some(at) if at == place.of => format!(
+                "the {} of the {what}, asked one at a time (the ones before it are already \
+                 chosen, and are not offered again)",
+                ordinal_word(at)
+            ),
+            Some(at) => format!(
+                "the {} of the {what}, asked one at a time (the ones before it are already \
+                 chosen; the next is asked after this one)",
+                ordinal_word(at)
+            ),
+            None => format!("one of the {what}, asked one at a time"),
+        })
     }
 
     pub(super) fn reach_label(&self, reach: &Reach) -> String {
@@ -3053,5 +3137,18 @@ fn priority_pool_note(pool: &baylee_view::ManaPoolView) -> &'static str {
             "Mana is in your pool (see your seat line); unspent mana empties at the end of \
              this step (CR 500.5)."
         }
+    }
+}
+
+/// "first", "second", …: a question's place among the questions of one cost
+/// part's kind ([`Builder::cost_place`]).
+fn ordinal_word(n: usize) -> String {
+    match n {
+        1 => "first".into(),
+        2 => "second".into(),
+        3 => "third".into(),
+        4 => "fourth".into(),
+        5 => "fifth".into(),
+        n => format!("{n}th"),
     }
 }

@@ -71,6 +71,17 @@ colours' letters for ids, and a plan's `color B` answers it. A price that
 nothing untapped reaches ("Pay {21}?" beside seven Swamps) offers only the
 no, and says why (CR 118.3, 608.2d).
 
+A cost that names several permanents of one kind is asked one question a
+permanent, every one before anything is paid (CR 601.2h), and each says
+which it is: Gush's alternative cost asks "the first of the 2 Islands Gush
+#12's cost returns, asked one at a time (the next is asked after this
+one)", then "the second of ...". The cost is read off the note's route and
+the card (`baylee_ai::spend::cost_place`), and the place off the board: an
+Island named for the first is not offered for the second. Where the board
+cannot say, the line names how many and not which. Each question said only
+"exactly 1", and the model read Gush as returning one Island (report
+01a23835).
+
 The list since the last decision marks the phase each run of lines happened
 in (`-- combat --`) and, in combat, each damage step
 (`-- first-strike combat damage step --`, `-- combat damage step --`), from
