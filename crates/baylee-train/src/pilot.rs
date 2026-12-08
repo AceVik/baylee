@@ -134,7 +134,8 @@ fn declared_class(kind: MindKind, model: &str, effort: &str) -> Option<String> {
         MindKind::Human => Some(HUMAN.to_owned()),
         MindKind::House => Some(HOUSE.to_owned()),
         MindKind::LlmApi | MindKind::LlmCli => Some(llm_class(model, effort)),
-        MindKind::Scripted => Some(UNKNOWN.to_owned()),
+        // An MCP-paired controller declares no model of its own: not a known class.
+        MindKind::Scripted | MindKind::Mcp => Some(UNKNOWN.to_owned()),
         MindKind::Undeclared => None,
     }
 }
