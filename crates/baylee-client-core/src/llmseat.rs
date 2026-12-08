@@ -1021,6 +1021,13 @@ pub struct SeatSettings {
     /// them, and the rest of it is read. Never written, never compared.
     #[serde(skip)]
     pub dropped: Vec<String>,
+    /// The `default` [`Self::parse`] cleared because it named one of
+    /// [`Self::dropped`]: a bridge told neither a mind nor a profile is
+    /// refused with [`Self::refusal`] for it, rather than handing the
+    /// player's chosen agent to the house unasked. Never written, never
+    /// compared.
+    #[serde(skip)]
+    pub dropped_default: Option<String>,
 }
 
 impl PartialEq for SeatSettings {
@@ -1033,8 +1040,9 @@ impl SeatSettings {
     /// Reads the file's text. A profile that plays an agent CLI is dropped,
     /// not refused: the file's other profiles are read, a `fallback` that
     /// names a dropped profile is struck out, and a `default` that names
-    /// one is cleared ([`Self::dropped`] says which went). Asking for such
-    /// a profile is refused where it is asked ([`Self::refusal`]).
+    /// one is cleared into [`Self::dropped_default`] ([`Self::dropped`] says
+    /// which went). Asking for such a profile is refused where it is asked
+    /// ([`Self::refusal`]).
     ///
     /// # Errors
     /// In one sentence: for text that is not the file's JSON, a field it
@@ -1051,13 +1059,7 @@ impl SeatSettings {
         for profile in settings.profiles.values_mut() {
             profile.fallback.retain(|name| !dropped.contains(name));
         }
-        if settings
-            .default
-            .as_ref()
-            .is_some_and(|name| dropped.contains(name))
-        {
-            settings.default = None;
-        }
+        settings.dropped_default = settings.default.take_if(|name| dropped.contains(name));
         settings.dropped = dropped;
         settings.check()?;
         Ok(settings)

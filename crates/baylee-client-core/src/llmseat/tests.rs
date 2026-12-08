@@ -281,6 +281,7 @@ fn a_file_with_an_agent_cli_reads_without_it() {
     assert_eq!(read.dropped, ["cc"]);
     assert_eq!(read.dropped_names().as_deref(), Some("«cc»"));
     assert_eq!(read.default, None, "the default named it");
+    assert_eq!(read.dropped_default.as_deref(), Some("cc"));
     assert_eq!(read.profiles["sonnet"].fallback, ["deepseek"]);
     assert!(read.profiles["deepseek"].fallback.is_empty());
     assert_eq!(read.caps.day_usd, Some(10.0));

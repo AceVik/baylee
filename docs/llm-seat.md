@@ -386,8 +386,12 @@ sign in, lock down or book. Three ways replace it:
 A settings file whose profile says `"provider": "cli"`, and a command line
 with `--mind cli:…`, are refused with one sentence (`llmseat::CLI_REFUSED`):
 "Agent CLIs are no longer started (since 08.12.2026). Pair the agent with this
-seat over MCP instead: docs/client-mcp.md." The file is then not played at
-all, as for any other fault ([The file](#the-file)). The providers that stay
+seat over MCP instead: docs/client-mcp.md." The rest of the file is still read:
+such a profile is dropped from it (and from every `fallback`), and it is
+refused, naming it, where it is asked for: by `--profile`, or as the
+`default` it was when nothing is named (the house does not take the agent's
+seat unasked). The client's seat panel and chair sheet say which profiles
+went, and the file loses them when it is saved. The providers that stay
 are `anthropic` and `openai` (every OpenAI-compatible endpoint: DeepSeek,
 Ollama, LM Studio, …). The seats of the AI runners on `acenb` and the
 gateway-hosted seats (`baylee-seathost`) play through these API profiles only,

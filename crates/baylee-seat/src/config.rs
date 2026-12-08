@@ -274,13 +274,22 @@ fn pick<'a>(
                 named: true,
             })
         }
-        (None, Some(file)) => file.default.as_deref().and_then(|name| {
-            file.profile(name).map(|profile| Chosen {
-                name,
-                profile,
-                named: false,
+        (None, Some(file)) => {
+            if let Some(refused) = file
+                .dropped_default
+                .as_deref()
+                .and_then(|name| file.refusal(name))
+            {
+                return Err(refused);
+            }
+            file.default.as_deref().and_then(|name| {
+                file.profile(name).map(|profile| Chosen {
+                    name,
+                    profile,
+                    named: false,
+                })
             })
-        }),
+        }
         (None, None) => None,
     })
 }

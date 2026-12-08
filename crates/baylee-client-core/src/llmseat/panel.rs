@@ -984,6 +984,7 @@ impl SeatPanel {
             caps,
             profiles,
             dropped: Vec::new(),
+            dropped_default: None,
         };
         for fault in settings.faults() {
             let spot = match &fault.place {

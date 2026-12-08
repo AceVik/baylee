@@ -378,26 +378,18 @@ fn an_agent_cli_is_refused_in_a_profile_and_on_the_command_line() {
           "local": {"provider": "openai", "model": "qwen-local", "game_tokens": 100000}}}"#,
     )
     .expect("the API profile of the file reads");
-    // Named, the dropped profile is refused as what it is; unnamed, the
-    // default it was no longer is, and the house plays.
-    let why = plan(
-        None,
-        Some(&file),
-        &paths(),
-        Some("cc"),
-        &Overrides::default(),
-    )
-    .expect_err("refused");
-    assert!(why.contains("Agent CLIs are no longer started"), "{why}");
-    assert!(
-        why.contains("docs/client-mcp.md") && why.contains("«cc»"),
-        "{why}"
-    );
-    assert!(
-        plan(None, Some(&file), &paths(), None, &Overrides::default())
-            .unwrap()
-            .is_none()
-    );
+    // Named, and unnamed as the default it was, the dropped profile is
+    // refused as what it is: the house does not take the agent's seat
+    // unasked.
+    for named in [Some("cc"), None] {
+        let why =
+            plan(None, Some(&file), &paths(), named, &Overrides::default()).expect_err("refused");
+        assert!(why.contains("Agent CLIs are no longer started"), "{why}");
+        assert!(
+            why.contains("docs/client-mcp.md") && why.contains("«cc»"),
+            "{why}"
+        );
+    }
     let other = plan(
         None,
         Some(&file),

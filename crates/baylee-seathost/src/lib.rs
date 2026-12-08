@@ -305,6 +305,7 @@ pub fn settings_of(id: &str, def: &Definition) -> Result<SeatSettings, String> {
         caps,
         profiles: BTreeMap::from([(id.to_string(), profile)]),
         dropped: Vec::new(),
+        dropped_default: None,
     };
     settings.check()?;
     Ok(settings)
