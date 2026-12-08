@@ -33,7 +33,7 @@ pub struct ValueCut {
 pub(super) struct Cut {
     /// The record up to, not including, the diverging input.
     pub prefix: Vec<u8>,
-    pub cut: ValueCut,
+    pub at: ValueCut,
     /// The recorded winners.
     pub winners: Vec<u8>,
     /// The turn the game ended in.
@@ -48,7 +48,7 @@ pub(super) struct Cut {
 pub fn decision_inputs(record: &[u8]) -> u64 {
     lines(record)
         .filter_map(|line| serde_json::from_slice::<Line>(line).ok())
-        .filter(|line| is_decision(line))
+        .filter(is_decision)
         .count() as u64
 }
 
@@ -102,7 +102,7 @@ pub(super) fn cut_at(record: &[u8], diverged_at: u64, reason: &str) -> Result<Cu
     }
     Ok(Cut {
         prefix,
-        cut: ValueCut {
+        at: ValueCut {
             kept_decisions: kept,
             total_decisions: total,
             reason: reason.to_owned(),

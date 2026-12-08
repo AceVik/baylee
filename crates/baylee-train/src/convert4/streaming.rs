@@ -832,7 +832,7 @@ pub fn stream_game4_asking(
         unencoded_decisions: replay.unencoded_decisions,
         replay_check,
         seat_outcomes: targets.seat_outcomes(),
-        cut: cut.map(|c| c.cut),
+        cut: cut.map(|c| c.at),
     })
 }
 
