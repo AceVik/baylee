@@ -19,10 +19,13 @@ SEATS = ('net', 'all')
 TRAIN, GAME_HOLD_OUT, DECK_HOLD_OUT = 'train', 'game_hold_out', 'deck_hold_out'
 # A frame's candidate count in its BST4 header; a menu longer than `MENU_LIMIT` keeps its history out
 # of wide lane batches (`Mixture.long_menus`). Only frames longer on disk (compressed) than
-# `MENU_SUSPECT_BYTES` are opened to count: 513 candidate rows are over 100 kB before compression.
+# `MENU_SUSPECT_BYTES` are opened to count. On the collections of December 2026 menus are either
+# short (at most 377 candidates, in frames up to some 12 kB) or name any card (over 16,000, in
+# frames of 257 kB and more); a menu of a few thousand in a smaller frame would pass uncounted and
+# cost a wide batch a few gigabytes, not tens.
 HEADER_CANDIDATES = 28
 MENU_LIMIT = 512
-MENU_SUSPECT_BYTES = 1024
+MENU_SUSPECT_BYTES = 64 * 1024
 # The other cross-fit fold's histories: neither trained on nor measured, only rated.
 OTHER_FOLD = 'other_fold'
 

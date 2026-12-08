@@ -228,20 +228,22 @@ def staged(batches, device, depth=0):
 
 
 class Steps:
-    """The lane batches of the optimizer steps `groups` (each a list of whole histories), from one
-    stream: `next_step()` gives the next group's `(indices, batch, Inputs)`, the same batches in the
-    same order as `collated_batches(mixture, lane_schedule(group, lanes))` gives that group alone."""
+    """The lane batches of the optimizer steps `groups`, from one stream. A group is its parts, each
+    `(whole histories, lanes)` (`fit.step_parts`); `next_step()` gives the next group's
+    `(indices, batch, Inputs)` part by part, the same batches in the same order as
+    `collated_batches(mixture, lane_schedule(histories, lanes))` gives each part alone."""
 
-    def __init__(self, mixture, groups, lanes, device, depth):
-        self.schedules = [lane_schedule(group, lanes) for group in groups]
-        self.stream = staged(D.collated_batches(mixture, [batch for schedule in self.schedules for batch in schedule]),
-                             device, depth)
+    def __init__(self, mixture, groups, device, depth):
+        self.schedules = [[lane_schedule(histories, lanes) for histories, lanes in group] for group in groups]
+        self.stream = staged(D.collated_batches(mixture, [batch for group in self.schedules for schedule in group
+                                                          for batch in schedule]), device, depth)
         self.step = 0
 
     def next_step(self):
-        count = len(self.schedules[self.step])
+        """The next group's parts, to be read in order."""
+        counts = [len(schedule) for schedule in self.schedules[self.step]]
         self.step += 1
-        return islice(self.stream, count)
+        return [islice(self.stream, count) for count in counts]
 
     def close(self):
         self.stream.close()

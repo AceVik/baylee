@@ -104,11 +104,14 @@ class Speed(unittest.TestCase):
             groups = [histories[start:start + 3] for start in range(0, len(histories), 3)]
             self.assertGreater(len(groups), 1)
             for depth in (0, 1, 3):
-                steps = feed.Steps(dataset, groups, 2, torch.device('cpu'), depth)
+                # Each step's last history goes apart, in one lane.
+                steps = feed.Steps(dataset, [[(group[:-1], 2), (group[-1:], 1)] for group in groups],
+                                   torch.device('cpu'), depth)
                 try:
                     for group in groups:
-                        alone = list(D.collated_batches(dataset, lane_schedule(group, 2)))
-                        ahead = list(steps.next_step())
+                        alone = (list(D.collated_batches(dataset, lane_schedule(group[:-1], 2)))
+                                 + list(D.collated_batches(dataset, lane_schedule(group[-1:], 1))))
+                        ahead = [chunk for part in steps.next_step() for chunk in part]
                         self.assertEqual(len(alone), len(ahead))
                         for (indices, batch), (staged_indices, staged, inputs) in zip(alone, ahead):
                             self.assertEqual(list(indices), list(staged_indices))
@@ -225,6 +228,33 @@ class Speed(unittest.TestCase):
             del seen[:]
             self.run_main('menus-none')
         self.assertTrue(seen and all(not those for _, those in seen))
+
+    def test_a_steps_long_menu_histories_go_apart_in_few_lanes_and_train_the_same_up_to_rounding(self):
+        from unittest import mock
+        from critic5 import data as C
+        from critic5 import fit as F
+        self.assertEqual(F.step_parts([[1, 2], [3], [4, 5]], 8), [([[1, 2], [3], [4, 5]], 8)])
+        self.assertEqual(F.step_parts([[1, 2], [3], [4, 5]], 8, {3}), [([[1, 2], [4, 5]], 8), ([[3]], 2)])
+        self.assertEqual(F.step_parts([[1, 2], [3]], 1, {1, 3}), [([[1, 2], [3]], 1)])
+        # Every history counts as long here and goes alone: the steps' sums are the same.
+        with mock.patch.object(C, 'MENU_LIMIT', 2), mock.patch.object(C, 'MENU_SUSPECT_BYTES', 0), \
+                mock.patch.object(F, 'LONG_MENU_LANES', 1):
+            apart = self.run_main('apart')
+            workers = self.run_main('apart-workers', '--loader-workers', '2')
+        self.assertIn('long menus: ', apart[2])
+        self.assertNotIn('long menus: 0 of', apart[2])
+        self.assertIn('long menus: 0 of', self.plain[2])
+        self.same_critic(apart, workers)
+        for ours, theirs in zip(apart[0]['epochs'], self.plain[0]['epochs']):
+            self.assertAlmostEqual(ours['train_seat_cross_entropy_mean'], theirs['train_seat_cross_entropy_mean'],
+                                   delta=1e-5)
+            self.assertAlmostEqual(ours['grad_norm_mean'], theirs['grad_norm_mean'], delta=1e-4)
+        # Adam turns rounding in a gradient near zero into a fraction of a step: here the value head's
+        # last bias, which the seat distribution barely feels. Every other parameter stays close.
+        for key, value in self.plain[1]['state_dict'].items():
+            if value.is_floating_point():
+                self.assertLess(float((value - apart[1]['state_dict'][key]).abs().max()),
+                                2e-3 if key == 'seat_value_head.2.bias' else 1e-4, key)
 
     def test_the_before_frames_are_read_back_by_a_run_over_the_same_reference_and_data(self):
         cache = self.root / 'cache'

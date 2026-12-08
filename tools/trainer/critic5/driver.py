@@ -22,8 +22,8 @@ from . import crossfit, metrics, pilots, rates
 from .data import (SEATS, DECK_HOLD_OUT, GAME_HOLD_OUT, OTHER_FOLD, TRAIN, Mixture, assign_splits, held_out_decks, holdout_floor,
                    open_part, parse_spec, Spec)
 from .feed import Steps
-from .fit import (BF16, FP32, PRECISIONS, Heads, LaneWeights, Settings, collect, group_step, parse_pilot_weights,
-                  precision_gap)
+from .fit import (BF16, FP32, LONG_MENU_LANES, PRECISIONS, Heads, LaneWeights, Settings, collect, group_step, parse_pilot_weights,
+                  precision_gap, step_parts)
 from .head import AdvantageHead
 
 KIND = 'critic5_whole_network_value_v2'
@@ -615,6 +615,10 @@ def main(argv=None):
         if args.measure_only:
             return measure_only(args, init, read, vocabulary)
         init_sha = file_digest(init)
+        # A step reads its histories with a very long menu apart, in few lanes (`fit.step_parts`).
+        long = {history[0] for history in mixture.long_menus(training)[1]}
+        print(f'[critic5] long menus: {len(long)} of {len(training)} training histories go in {LONG_MENU_LANES} lanes',
+              flush=True)
         identity = run_identity(args, init_sha, parts, training)
         state = None
         if args.resume:
@@ -673,14 +677,15 @@ def main(argv=None):
                 starts = starts[:max(0, args.max_steps - steps)]
             step_groups = [[training[index] for index in order[start:start + args.histories_per_step]]
                            for start in starts]
+            step_lanes = [step_parts(group, args.lanes, long) for group in step_groups]
             # One loader for the epoch's steps: its workers collate the next step while this one trains.
-            feed = (Steps(mixture, step_groups, args.lanes, device, args.prefetch_chunks)
+            feed = (Steps(mixture, step_lanes, device, args.prefetch_chunks)
                     if args.prefetch_chunks and step_groups else None)
             try:
-                for start, group in zip(starts, step_groups):
+                for start, group, lane_parts in zip(starts, step_groups, step_lanes):
                     loss, move, pairwise, norm = group_step(
                         net, heads, optimizer, parameters, mixture, group, prefixes, device, args.lanes, weights,
-                        settings, chunks=None if feed is None else feed.next_step())
+                        settings, chunks=None if feed is None else feed.next_step(), parts=lane_parts)
                     touched.update(name for name, parameter in net.named_parameters() if parameter.grad is not None)
                     losses.append(loss)
                     moves.append(move)
