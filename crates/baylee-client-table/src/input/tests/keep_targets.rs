@@ -205,7 +205,9 @@ fn keep_for_all_copies_keeps_every_copy_of_the_storm_and_ends_with_it() {
         let duel = app.world().resource::<crate::Duel>();
         assert_eq!(duel.outbox(), [keep()], "the first copy is kept");
         assert!(
-            duel.keep_targets.as_ref().is_some_and(|k| k.is_batch()),
+            duel.keep_targets
+                .as_ref()
+                .is_some_and(baylee_client_core::keep_targets::KeepTargets::is_batch),
             "the batch is held for the copies after it"
         );
     }

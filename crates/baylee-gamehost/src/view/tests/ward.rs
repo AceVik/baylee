@@ -217,7 +217,7 @@ fn a_granted_trigger_names_its_grantor_only_where_the_seat_may_know_it() {
     use baylee_engine::zone::ZonePosition;
     let mut state = GameState::from_preset(&mixed_print_preset(), &Registry).unwrap();
     let me = PlayerId::new(0);
-    let library = state.zones.list(ZoneLocation::Library(me)).to_vec();
+    let library = state.zones.list(ZoneLocation::Library(me)).clone();
     let hidden = state.source_identity(library[0]).expect("a library card");
     let mut granted = stacked(
         &mut state,
