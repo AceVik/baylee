@@ -7,9 +7,8 @@
 //! can try an adapter, a model and an effort without a bridge being started
 //! again at every choice.
 
-use super::detect::Found;
-use super::seating::{ChairModel, Planned, Preset, endpoint};
-use super::{CliTool, Profile, Provider, SeatSettings};
+use super::seating::{ChairModel, Planned, Preset};
+use super::{Profile, SeatSettings};
 
 /// The deck the sheet chose for the chair.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,61 +103,27 @@ pub fn first_profile(settings: &SeatSettings) -> Option<(&str, &Profile)> {
         .map(|(name, profile)| (name.as_str(), profile))
 }
 
-/// The CLI tool `profile` plays through, for a `cli` profile.
-#[must_use]
-pub fn tool_of(profile: &Profile) -> Option<CliTool> {
-    (profile.provider == Provider::Cli)
-        .then(|| endpoint(profile, None).tool)
-        .flatten()
-}
-
 /// The ready-made adapters the sheet offers to add, in the order offered:
-/// first each agent CLI `found` on this machine that no profile of the file
-/// plays through yet, then each API adapter the file has no profile for
-/// (the same protocol at the same address). A CLI that is not installed is
-/// not offered: a profile for it could not play.
+/// each one the file has no profile for (the same protocol at the same
+/// address).
 #[must_use]
-pub fn addable(settings: Option<&SeatSettings>, found: &dyn Fn(CliTool) -> bool) -> Vec<Preset> {
-    let has = |wanted: &dyn Fn(&Profile) -> bool| {
-        settings.is_some_and(|s| s.profiles.values().any(wanted))
-    };
-    let mut out: Vec<Preset> = Preset::ALL
+pub fn addable(settings: Option<&SeatSettings>) -> Vec<Preset> {
+    Preset::ALL
         .into_iter()
         .filter(|preset| {
-            preset
-                .tool()
-                .is_some_and(|tool| found(tool) && !has(&|p| tool_of(p) == Some(tool)))
+            let made = preset.profile();
+            !settings.is_some_and(|s| {
+                s.profiles
+                    .values()
+                    .any(|p| p.provider == made.provider && p.base_url == made.base_url)
+            })
         })
-        .collect();
-    out.extend(Preset::ALL.into_iter().filter(|preset| {
-        if preset.tool().is_some() {
-            return false;
-        }
-        let made = preset.profile();
-        !has(&|p| p.provider == made.provider && p.base_url == made.base_url)
-    }));
-    out
-}
-
-/// Adds `preset`'s profile to `settings` ([`Preset::add_to`]), naming the
-/// program of a CLI that was `found` off `PATH` so the bridge runs that
-/// one ([`Found::command`]); the profile's name.
-pub fn add(preset: Preset, settings: &mut SeatSettings, found: Option<&Found>) -> String {
-    let name = preset.add_to(settings);
-    if let (Some(command), Some(profile)) = (
-        found.and_then(Found::command),
-        settings.profiles.get_mut(&name),
-    ) && profile.provider == Provider::Cli
-    {
-        profile.command = Some(command);
-    }
-    name
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     fn settings(json: &str) -> SeatSettings {
         serde_json::from_str(json).unwrap()
@@ -167,7 +132,7 @@ mod tests {
     fn two() -> SeatSettings {
         settings(
             r#"{"default": "sonnet",
-                "profiles": {"claude-code": {"provider": "cli", "model": "claude:opus"},
+                "profiles": {"opus": {"provider": "anthropic", "model": "claude-opus-5-5"},
                              "sonnet": {"provider": "anthropic",
                                         "model": "claude-sonnet-5-5", "effort": "high"}}}"#,
         )
@@ -186,7 +151,7 @@ mod tests {
         let mut no_default = file;
         no_default.default = None;
         let draft = ChairDraft::open(2, None, Some(&no_default));
-        assert_eq!(draft.model.unwrap().profile, "claude-code");
+        assert_eq!(draft.model.unwrap().profile, "opus");
     }
 
     /// A chair a model already plays opens on what it plays, whatever the
@@ -197,8 +162,8 @@ mod tests {
         let file = two();
         let planned = Planned {
             model: ChairModel {
-                profile: "claude-code".into(),
-                model: "claude:sonnet".into(),
+                profile: "opus".into(),
+                model: "claude-sonnet-5-5".into(),
                 effort: None,
             },
             deck: "Allytifact".into(),
@@ -214,8 +179,8 @@ mod tests {
         assert!(draft.changes(Some(&planned)), "another profile is one");
         // Picking the profile it already plays keeps the model chosen over it.
         let mut same = ChairDraft::open(1, Some(&planned), Some(&file));
-        same.pick("claude-code", &file.profiles["claude-code"]);
-        assert_eq!(same.model.unwrap().model, "claude:sonnet");
+        same.pick("opus", &file.profiles["opus"]);
+        assert_eq!(same.model.unwrap().model, "claude-sonnet-5-5");
     }
 
     /// No file, or a file without profiles: the sheet has nothing to play
@@ -227,7 +192,7 @@ mod tests {
         assert!(!draft.changes(None));
         let mut file = SeatSettings::default();
         assert!(!draft.refit(Some(&file)), "still nothing to play");
-        let name = add(Preset::Anthropic, &mut file, None);
+        let name = Preset::Anthropic.add_to(&mut file);
         assert!(draft.refit(Some(&file)));
         assert_eq!(draft.model.as_ref().unwrap().profile, name);
         assert!(draft.changes(None));
@@ -242,24 +207,19 @@ mod tests {
         assert!(!draft.refit(Some(&file)), "nothing changed on disk");
         file.profiles.remove("sonnet");
         assert!(draft.refit(Some(&file)));
-        assert_eq!(draft.model.as_ref().unwrap().profile, "claude-code");
+        assert_eq!(draft.model.as_ref().unwrap().profile, "opus");
         file.profiles.clear();
         assert!(draft.refit(Some(&file)));
         assert_eq!(draft.model, None);
     }
 
-    /// The sheet offers the CLIs this machine has and the file does not
-    /// play yet, before the API adapters it has no profile for.
+    /// The sheet offers each API adapter the file has no profile for.
     #[test]
-    fn only_installed_clis_and_missing_adapters_are_offered() {
-        let file = two();
-        let found = |tool: CliTool| matches!(tool, CliTool::Claude | CliTool::Codex);
-        let offered = addable(Some(&file), &found);
+    fn only_missing_adapters_are_offered() {
+        let offered = addable(Some(&two()));
         assert_eq!(
             offered,
             [
-                // Claude Code is installed, and the file already plays it.
-                Preset::Codex,
                 // Anthropic at Anthropic's own address is the file's sonnet.
                 Preset::OpenAi,
                 Preset::DeepSeek,
@@ -267,36 +227,14 @@ mod tests {
                 Preset::LmStudio,
             ]
         );
-        // An empty machine and no file: every API adapter, no CLI.
-        let none = addable(None, &|_| false);
-        assert!(none.iter().all(|preset| preset.tool().is_none()));
-        assert_eq!(none.len(), 5);
+        assert_eq!(addable(None).len(), 5);
     }
 
-    /// A CLI found off `PATH` is added with its whole path as the profile's
-    /// program, since the bridge would not find it; one on `PATH` and an
-    /// API adapter name none.
+    /// What an added adapter wrote is a file the bridge reads.
     #[test]
-    fn a_cli_found_off_path_is_added_with_its_program() {
+    fn an_added_adapter_is_a_file_the_bridge_reads() {
         let mut file = SeatSettings::default();
-        let off = Found {
-            program: PathBuf::from("/opt/homebrew/bin/codex"),
-            on_path: false,
-        };
-        let name = add(Preset::Codex, &mut file, Some(&off));
-        assert_eq!(
-            file.profiles[&name].command.as_deref(),
-            Some("/opt/homebrew/bin/codex")
-        );
-        let on = Found {
-            program: PathBuf::from("/usr/local/bin/claude"),
-            on_path: true,
-        };
-        let name = add(Preset::ClaudeCode, &mut file, Some(&on));
-        assert_eq!(file.profiles[&name].command, None);
-        let name = add(Preset::OpenAi, &mut file, Some(&off));
-        assert_eq!(file.profiles[&name].command, None, "an API has no program");
-        // What was written is a file the bridge reads.
+        Preset::OpenAi.add_to(&mut file);
         let text = serde_json::to_string(&file).unwrap();
         assert!(SeatSettings::parse(&text).is_ok(), "{text}");
     }

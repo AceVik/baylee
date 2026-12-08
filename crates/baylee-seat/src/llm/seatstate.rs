@@ -1,8 +1,6 @@
-//! What a language model's seat keeps between decisions, whoever holds
-//! the conversation: the API mind ([`super::ApiMind`]) keeps the messages
-//! itself, a CLI ([`crate::cli::CliMind`]) keeps them in its own process.
-//! Both tell the same decision the same way and act on an answer the same
-//! way: a plan's steps, an option's taps and a hint's targets go out
+//! What a language model's seat keeps between decisions: the API mind
+//! ([`super::ApiMind`]) keeps the messages itself. It tells each decision
+//! and acts on an answer in one way: a plan's steps, an option's taps and a hint's targets go out
 //! without a call, a cast the table took back is said, a refusal and a
 //! late answer are noted for the next message, and the model's own `say`
 //! lines are carried into the next turn as its notes.
@@ -219,8 +217,7 @@ impl<'a> Making<'a> {
     }
 }
 
-/// What holds a seat between decisions with its conversation: the API's
-/// and a CLI's.
+/// What holds a seat between decisions with its conversation.
 pub(crate) trait Holds: Send {
     /// The seat.
     fn seat(&mut self) -> &mut Seat;

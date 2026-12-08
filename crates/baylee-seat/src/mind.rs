@@ -108,8 +108,7 @@ pub trait Mind: Send + Sync {
     /// Whether the mind can play at all, asked once after the bridge sat
     /// down and before its chair says ready, so a room never starts a game
     /// with a chair whose model cannot answer: the cheapest question its
-    /// provider takes (a model's entry or the model list, a CLI's login
-    /// check), never a game's call. `Err` says why, in a sentence for the
+    /// provider takes (a model's entry or the model list), never a game's call. `Err` says why, in a sentence for the
     /// chair's card, never with a key in it. By default [`Mind::ready`].
     fn check(&self) -> Checked<'_> {
         Box::pin(async move {

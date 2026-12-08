@@ -4,8 +4,8 @@
 //!
 //! A language-model AI account is one model at one effort, reached on a
 //! chain of access paths: the settings file's profile (`--profile`) first,
-//! then the profiles its `fallback` names, in order: a subscription's CLI,
-//! another subscription, the provider's API. Every path must play the same
+//! then the profiles its `fallback` names, in order: the same model through
+//! another API path. Every path must play the same
 //! model at the same effort ([`same_model`]): a chain that would cross to
 //! another model is refused before the runner offers anything, since the
 //! account's name and rating are the model's.
@@ -32,13 +32,13 @@ use super::{Fallen, Join, Reachable, fallback_join, reach, standing_by};
 use anyhow::{Context as _, anyhow, bail};
 use baylee_account::ranked::ai::AiKind;
 use baylee_ai::AIProfile;
-use baylee_client_core::llmseat::Provider;
 use baylee_client_core::llmseat::keys::KeyStore;
 use baylee_client_core::llmseat::models::{self, Endpoint};
 use baylee_client_core::say;
 use baylee_protocol::v1::SeatMind;
 use baylee_seat::bridge;
 use baylee_seat::config::Paths;
+use baylee_seat::llm;
 use baylee_seat::ranked::chain::{
     Claimed, FAILED_HOLD, Held, claimed, hold_back, holding, house_at_the_end, same_model,
 };
@@ -89,10 +89,9 @@ struct Path {
     unbudgeted: bool,
 }
 
-/// How long a path's passed free check stands (owner, 27.11.2026): a CLI's
-/// account check can take a minute (agy's `/quota` took 62 s on the machine
-/// that plays the AI accounts), so it is not asked before every game, and
-/// never while a match waits for its seat.
+/// How long a path's passed free check stands (owner, 27.11.2026): a check
+/// can take a while, so it is not asked before every game, and never while
+/// a match waits for its seat.
 pub const CHECK_STANDS: Duration = Duration::from_mins(30);
 
 /// A path's free check: whether one runs now, and when one last passed.
@@ -105,8 +104,8 @@ struct Check {
 /// What a free check's future is.
 type CheckRun = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
 
-/// A path's free check, run apart from any game (a model's entry, a CLI's
-/// account check: `Mind::check`, no game's call), from its settings line
+/// A path's free check, run apart from any game (a model's entry:
+/// `Mind::check`, no game's call), from its settings line
 /// and the key store.
 type Checker = Arc<dyn Fn(Join, Arc<dyn KeyStore>) -> CheckRun + Send + Sync>;
 
@@ -114,10 +113,12 @@ type Checker = Arc<dyn Fn(Join, Arc<dyn KeyStore>) -> CheckRun + Send + Sync>;
 /// nothing reserved, and asked [`Mind::check`].
 fn free_check(join: Join, keys: Arc<dyn KeyStore>) -> CheckRun {
     Box::pin(async move {
-        let Reachable { plan, access, .. } = reach(&join, None, &[], &env, &*keys)
+        let Reachable {
+            plan, credentials, ..
+        } = reach(&join, None, &[], &env, &*keys)
             .map_err(|e| format!("{e:#}"))?
             .ok_or_else(|| "the settings file names no such profile".to_owned())?;
-        let built = access.build(&plan);
+        let built = llm::built(credentials, &plan);
         built.mind.check().await
     })
 }
@@ -331,8 +332,7 @@ impl LlmPilot {
     /// Starts, in the background, the free check of each of `live` whose
     /// last pass is older than [`CHECK_STANDS`] and that none runs for:
     /// before the account offers, never in a game. One that passes stands
-    /// for [`CHECK_STANDS`]; one that fails or gives no answer in time (a
-    /// CLI's account check whose answer is unknown) holds the path back as
+    /// for [`CHECK_STANDS`]; one that fails or gives no answer in time holds the path back as
     /// [`Self::failed`] does. Outside a runtime (a test's plain thread)
     /// nothing is started.
     fn check_stale(&self, live: &[&Path], now: Instant) {
@@ -414,11 +414,7 @@ fn claim_of(
     own: &baylee_client_core::llmseat::Profile,
     declared: &SeatMind,
 ) -> anyhow::Result<Claimed> {
-    let endpoint = if own.provider == Provider::Cli {
-        Endpoint::cli(&own.model)
-    } else {
-        Endpoint::new(own.provider, own.base_url.as_deref())
-    };
+    let endpoint = Endpoint::new(own.provider, own.base_url.as_deref());
     let known = !models::resolve(endpoint, &own.model, &[])
         .efforts
         .is_empty();
@@ -430,8 +426,8 @@ fn claim_of(
     })
 }
 
-/// `join`'s plan from the settings file alone: what it plays, its key and
-/// program not looked for.
+/// `join`'s plan from the settings file alone: what it plays, its key not
+/// looked for.
 fn plan_of(join: &Join) -> anyhow::Result<Option<baylee_seat::config::Plan>> {
     let paths = Paths::resolve(join.config.as_deref(), join.ledger.as_deref(), &env);
     let file = paths.load().map_err(anyhow::Error::msg)?;
@@ -493,7 +489,7 @@ struct Started {
 fn start(path: &Path, keys: &dyn KeyStore) -> Result<Started, String> {
     let Reachable {
         mut plan,
-        access,
+        credentials,
         book,
         caps,
     } = reach(&path.join, None, &[], &env, keys)
@@ -515,7 +511,7 @@ fn start(path: &Path, keys: &dyn KeyStore) -> Result<Started, String> {
         say!("{}", booked.sat_down());
     }
     let declared = declare::llm(&plan.settings);
-    let built = access.build(&plan);
+    let built = llm::built(credentials, &plan);
     if let Some(booked) = &mut booked {
         booked.watch(Arc::clone(&built.tally));
     }
@@ -558,7 +554,7 @@ impl Pilot for LlmPilot {
             } else {
                 Err(
                     "no access path's free check has passed in the last 30 min: it is running \
-                     before the account offers (a CLI's account check can take minutes)"
+                     before the account offers"
                         .to_owned(),
                 )
             };

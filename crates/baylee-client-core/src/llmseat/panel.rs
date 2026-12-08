@@ -25,9 +25,8 @@ use super::keys::{self, KeyEntry};
 use super::ledger::{Ledger, Moment, Spent};
 use super::seating::Preset;
 use super::{
-    AnswerMode, CapField, Caps, DEFAULT_ANTHROPIC_MODEL, DEFAULT_CLI_CALLS,
-    DEFAULT_CLI_SPEND_TOKENS, Field, GivenPrice, LookupSource, PRICED, Period, Place, Price,
-    Profile, Provider, SeatSettings, Why, cli_model, price, shaped_like_a_key,
+    AnswerMode, CapField, Caps, DEFAULT_ANTHROPIC_MODEL, Field, GivenPrice, LookupSource, PRICED,
+    Period, Place, Price, Profile, Provider, SeatSettings, Why, price, shaped_like_a_key,
 };
 use crate::i18n::{Lang, Phrase};
 use crate::textbuf::TextBuffer;
@@ -90,13 +89,11 @@ pub enum Slot {
     KeyEnv,
     /// Where the API is.
     BaseUrl,
-    /// The program a CLI profile runs.
-    Command,
 }
 
 impl Slot {
     /// The boxes typed into, in the order Tab walks them.
-    pub const TYPED: [Self; 13] = [
+    pub const TYPED: [Self; 12] = [
         Self::Name,
         Self::Model,
         Self::Effort,
@@ -109,7 +106,6 @@ impl Slot {
         Self::ThinkSecs,
         Self::KeyEnv,
         Self::BaseUrl,
-        Self::Command,
     ];
 
     /// The box or choice that shows `field`; `None` for a field the panel
@@ -132,7 +128,6 @@ impl Slot {
             Field::ThinkSecs => Self::ThinkSecs,
             Field::KeyEnv => Self::KeyEnv,
             Field::BaseUrl => Self::BaseUrl,
-            Field::Command => Self::Command,
             Field::Lookup | Field::Fallback => return None,
         })
     }
@@ -156,7 +151,6 @@ impl Slot {
             Self::ThinkSecs => Phrase::SeatThinkSecs,
             Self::KeyEnv => Phrase::SeatKeyEnv,
             Self::BaseUrl => Phrase::SeatBaseUrl,
-            Self::Command => Phrase::SeatCommand,
         }
     }
 }
@@ -230,8 +224,6 @@ pub enum Act {
     Default(usize),
     /// Set a profile's provider.
     Provider(usize, Provider),
-    /// Switch a CLI profile to the given CLI tool and its default model.
-    PickCliTool(usize, super::CliTool),
     /// Pick a model from [`SeatPanel::offered_models`] by index.
     PickModel(usize, usize),
     /// Pick a reasoning/thinking effort level (`None` for the model's default).
@@ -292,7 +284,6 @@ struct Draft {
     think_secs: TextBuffer,
     key_env: TextBuffer,
     base_url: TextBuffer,
-    command: TextBuffer,
     /// Kept as the file has it: the panel shows no box for it.
     lookup: Option<LookupSource>,
     /// Kept as the file has it: the panel shows no box for it.
@@ -328,7 +319,6 @@ impl Draft {
             think_secs: number(profile.think_secs),
             key_env: text(profile.key_env.as_deref()),
             base_url: text(profile.base_url.as_deref()),
-            command: text(profile.command.as_deref()),
             lookup: profile.lookup,
             fallback: profile.fallback.clone(),
         }
@@ -348,7 +338,6 @@ impl Draft {
             Slot::ThinkSecs => &self.think_secs,
             Slot::KeyEnv => &self.key_env,
             Slot::BaseUrl => &self.base_url,
-            Slot::Command => &self.command,
             Slot::Provider | Slot::Answer | Slot::SessionApi => return None,
         })
     }
@@ -367,7 +356,6 @@ impl Draft {
             Slot::ThinkSecs => &mut self.think_secs,
             Slot::KeyEnv => &mut self.key_env,
             Slot::BaseUrl => &mut self.base_url,
-            Slot::Command => &mut self.command,
             Slot::Provider | Slot::Answer | Slot::SessionApi => return None,
         })
     }
@@ -422,7 +410,6 @@ impl Draft {
             think_secs: noted(Slot::ThinkSecs, whole(&self.think_secs), &mut problems),
             key_env: word(&self.key_env),
             base_url: word(&self.base_url),
-            command: word(&self.command),
             lookup: self.lookup,
             fallback: self.fallback.clone(),
         };
@@ -528,8 +515,7 @@ pub struct SeatPanel {
     book: Option<Result<Ledger, String>>,
     /// The moment the spend is shown at.
     now: Option<Moment>,
-    /// Dynamically discovered models by listing key (`http://.../v1/models`
-    /// or `cli:<tool>`).
+    /// Dynamically discovered models by listing key (`http://.../v1/models`).
     listed: BTreeMap<String, Vec<String>>,
 }
 
@@ -748,9 +734,7 @@ impl SeatPanel {
 
     /// Whether the box at `spot` is drawn. Every box is, but the ones a
     /// profile's provider does not take: an address is an OpenAI-compatible
-    /// endpoint's; a key's variable and the dollars are an API's, which a
-    /// CLI on a subscription has neither of; and the program to run is a
-    /// CLI's. One the file fills stays in view, and so does the box with
+    /// endpoint's. One the file fills stays in view, and so does the box with
     /// the caret, so nothing is kept or typed unseen.
     #[must_use]
     pub fn shows(&self, spot: Spot) -> bool {
@@ -760,14 +744,7 @@ impl SeatPanel {
         let Some(provider) = self.provider(at) else {
             return false;
         };
-        let taken = match slot {
-            Slot::BaseUrl => provider == Provider::OpenAi,
-            Slot::KeyEnv | Slot::PriceIn | Slot::PriceOut | Slot::GameUsd => {
-                provider != Provider::Cli
-            }
-            Slot::Command => provider == Provider::Cli,
-            _ => true,
-        };
+        let taken = slot != Slot::BaseUrl || provider == Provider::OpenAi;
         self.holds(spot)
             && (taken
                 || self.focus == Some(spot)
@@ -864,31 +841,6 @@ impl SeatPanel {
             }
             Act::Provider(at, provider) if at < self.drafts.len() => {
                 self.drafts[at].provider = provider;
-            }
-            Act::PickCliTool(at, tool) if at < self.drafts.len() => {
-                self.drafts[at].provider = Provider::Cli;
-                let choices = super::clis::choices(tool);
-                let listed = self
-                    .listed
-                    .get(&format!("cli:{}", tool.name()))
-                    .map_or(&[][..], Vec::as_slice);
-                let first_listed = listed
-                    .first()
-                    .and_then(|entry| super::models::decode_cli_listed(tool, entry))
-                    .map(|r| r.id);
-                let model_id = choices.models.first().map_or_else(
-                    || first_listed.unwrap_or_else(|| tool.name().to_string()),
-                    |m| format!("{}:{m}", tool.name()),
-                );
-                self.drafts[at].model = TextBuffer::new(&model_id);
-                let current_effort = self.drafts[at].effort.text().trim().to_string();
-                if !current_effort.is_empty()
-                    && self
-                        .resolved_model(at)
-                        .is_some_and(|r| !r.efforts.is_empty() && !r.takes(&current_effort))
-                {
-                    self.drafts[at].effort = TextBuffer::new("");
-                }
             }
             Act::PickModel(at, index) if at < self.drafts.len() => {
                 let offered = self.offered_models(at);
@@ -1134,8 +1086,8 @@ impl SeatPanel {
         self.saved.as_ref()
     }
 
-    /// Records dynamically discovered models under `key` (`http://.../v1/models`
-    /// or `cli:<tool>`). Returns `true` if the stored list changed.
+    /// Records dynamically discovered models under `key` (`http://.../v1/models`).
+    /// Returns `true` if the stored list changed.
     pub fn set_listed(&mut self, key: impl Into<String>, models: Vec<String>) -> bool {
         let key = key.into();
         if self.listed.get(&key) == Some(&models) {
@@ -1145,27 +1097,10 @@ impl SeatPanel {
         true
     }
 
-    /// The CLI tool named by the profile at `at`, if its provider is [`Provider::Cli`].
-    #[must_use]
-    pub fn cli_tool(&self, at: usize) -> Option<super::CliTool> {
-        let draft = self.drafts.get(at)?;
-        if draft.provider != Provider::Cli {
-            return None;
-        }
-        let model = draft.model.text().trim();
-        model.split(':').next().and_then(super::CliTool::named)
-    }
-
     fn listed_for(&self, at: usize) -> &[String] {
         let Some(draft) = self.drafts.get(at) else {
             return &[];
         };
-        if draft.provider == Provider::Cli {
-            return self
-                .cli_tool(at)
-                .and_then(|tool| self.listed.get(&format!("cli:{}", tool.name())))
-                .map_or(&[], Vec::as_slice);
-        }
         let base = draft.base_url.text().trim();
         let endpoint =
             super::models::Endpoint::new(draft.provider, (!base.is_empty()).then_some(base));
@@ -1174,19 +1109,16 @@ impl SeatPanel {
             .map_or(&[], Vec::as_slice)
     }
 
-    /// The models this build and any local server or CLI tool offer for the
+    /// The models this build and any local server offer for the
     /// profile at `at`.
     #[must_use]
     pub fn offered_models(&self, at: usize) -> Vec<super::models::Resolved> {
         let Some(draft) = self.drafts.get(at) else {
             return Vec::new();
         };
-        let endpoint = if draft.provider == Provider::Cli {
-            super::models::Endpoint::cli(draft.model.text().trim())
-        } else {
-            let base = draft.base_url.text().trim();
-            super::models::Endpoint::new(draft.provider, (!base.is_empty()).then_some(base))
-        };
+        let base = draft.base_url.text().trim();
+        let endpoint =
+            super::models::Endpoint::new(draft.provider, (!base.is_empty()).then_some(base));
         super::models::offered(endpoint, self.listed_for(at))
     }
 
@@ -1199,12 +1131,9 @@ impl SeatPanel {
         if model.is_empty() {
             return None;
         }
-        let endpoint = if draft.provider == Provider::Cli {
-            super::models::Endpoint::cli(model)
-        } else {
-            let base = draft.base_url.text().trim();
-            super::models::Endpoint::new(draft.provider, (!base.is_empty()).then_some(base))
-        };
+        let base = draft.base_url.text().trim();
+        let endpoint =
+            super::models::Endpoint::new(draft.provider, (!base.is_empty()).then_some(base));
         Some(super::models::resolve(endpoint, model, self.listed_for(at)))
     }
 
@@ -1262,13 +1191,13 @@ impl SeatPanel {
             .iter()
             .any(|fault| fault.field == Field::KeyEnv)
             || profile.key_env.as_deref().is_some_and(shaped_like_a_key);
-        profile.key_env().filter(|_| !faulty).map(str::to_string)
+        (!faulty).then(|| profile.key_env().to_string())
     }
 
     /// Where the profile at `at` keeps its key in the OS credential store,
     /// as its boxes say now (`super::keys`), with the provider's address
-    /// variable read by `env`: `None` for a CLI, or while the key's
-    /// variable or the address is not one yet.
+    /// variable read by `env`: `None` while the key's variable or the
+    /// address is not one yet.
     #[must_use]
     pub fn key_entry(&self, at: usize, env: &dyn Fn(&str) -> Option<String>) -> Option<KeyEntry> {
         let name = self.key_variable(at)?;
@@ -1280,12 +1209,12 @@ impl SeatPanel {
         {
             return None;
         }
-        let env_base = profile.provider.base_env().and_then(env);
+        let env_base = env(profile.provider.base_env());
         let base = keys::address(
             profile.provider,
             profile.base_url.as_deref(),
             env_base.as_deref(),
-        )?;
+        );
         KeyEntry::new(&name, &base)
     }
 
@@ -1348,10 +1277,8 @@ impl SeatPanel {
             return None;
         };
         let provider = self.provider(at)?;
-        let cli = provider == Provider::Cli;
         let by_default = |value: &str| Phrase::SeatByDefault.fill(lang, &[value]);
         Some(match slot {
-            Slot::Effort if cli => Phrase::SeatEffortCli.text(lang).to_string(),
             Slot::Effort => provider.default_effort().map_or_else(
                 || Phrase::SeatEffortEndpoint.text(lang).to_string(),
                 by_default,
@@ -1364,39 +1291,22 @@ impl SeatPanel {
                 self.drafts.get(at)?.read().0.price()?;
                 by_default(&usd_text(super::DEFAULT_SPEND_USD))
             }
-            Slot::GameTokens if cli => by_default(&DEFAULT_CLI_SPEND_TOKENS.to_string()),
             Slot::GameTokens => by_default(&super::DEFAULT_SPEND_TOKENS.to_string()),
-            Slot::GameCalls if cli => by_default(&DEFAULT_CLI_CALLS.to_string()),
             Slot::GameCalls => Phrase::SeatNoCallLimit.text(lang).to_string(),
             Slot::ThinkSecs => by_default(&super::DEFAULT_THINK_SECS.to_string()),
-            Slot::KeyEnv => by_default(provider.default_key_env()?),
+            Slot::KeyEnv => by_default(provider.default_key_env()),
             Slot::BaseUrl => Phrase::SeatBaseByDefault
-                .fill(lang, &[provider.base_env()?, provider.default_base()?]),
-            Slot::Command => {
-                let draft = self.drafts.get(at)?;
-                let tool = cli_model(draft.model.text().trim()).ok()?.0;
-                Phrase::SeatCommandByDefault.fill(lang, &[tool.name()])
-            }
+                .fill(lang, &[provider.base_env(), provider.default_base()]),
             Slot::Name | Slot::Provider | Slot::Model | Slot::Answer | Slot::SessionApi => {
                 return None;
             }
         })
     }
 
-    /// How a CLI profile names its model, as a line under the model's box;
-    /// `None` for an API's, whose priced models are offered there instead.
-    #[must_use]
-    pub fn model_note(&self, at: usize, lang: Lang) -> Option<String> {
-        (self.provider(at)? == Provider::Cli).then(|| Phrase::SeatCliModel.text(lang).to_string())
-    }
-
     /// What this build knows of a profile's model's price, as a line under
-    /// its price boxes; for a CLI, that a subscription has none.
+    /// its price boxes.
     #[must_use]
     pub fn price_note(&self, at: usize, lang: Lang) -> String {
-        if self.provider(at) == Some(Provider::Cli) {
-            return Phrase::SeatCliNoPrice.text(lang).to_string();
-        }
         self.build_price(at).map_or_else(
             || Phrase::SeatNoBuildPrice.text(lang).to_string(),
             |price| {
@@ -1498,17 +1408,9 @@ impl SeatPanel {
                 Why::NoSuchProfile => Phrase::SeatFaultNoDefault,
                 Why::NotAName => Phrase::SeatFaultName,
                 Why::NotAModelId => Phrase::SeatFaultModel,
-                Why::NoSuchTool => Phrase::SeatFaultTool,
                 Why::NotAWord => Phrase::SeatFaultEffort,
                 Why::JsonNeedsOpenAi => Phrase::SeatFaultJson,
                 Why::SessionNeedsOpenAi => Phrase::SeatFaultSessionApi,
-                Why::NotForCli => match fault.spot {
-                    Spot::Profile(_, Slot::Answer) => Phrase::SeatFaultCliAnswer,
-                    Spot::Profile(_, Slot::KeyEnv | Slot::BaseUrl) => Phrase::SeatFaultCliKey,
-                    _ => Phrase::SeatFaultCliPrice,
-                },
-                Why::CliOnly => Phrase::SeatFaultCliOnly,
-                Why::NotAbsolute => Phrase::SeatFaultCommand,
                 Why::Zero => match fault.spot {
                     Spot::Profile(_, Slot::ThinkSecs) => Phrase::SeatFaultThinkSecs,
                     Spot::Profile(_, Slot::GameCalls) => Phrase::SeatFaultGameCalls,
@@ -1521,9 +1423,7 @@ impl SeatPanel {
                         Spot::Profile(at, _) => self.provider(at),
                         _ => None,
                     };
-                    let example = provider
-                        .and_then(Provider::default_key_env)
-                        .unwrap_or("ANTHROPIC_API_KEY");
+                    let example = provider.map_or("ANTHROPIC_API_KEY", Provider::default_key_env);
                     return Phrase::SeatFaultKeyEnv.fill(lang, &[example]);
                 }
                 Why::NotSecure => Phrase::SeatFaultAddress,

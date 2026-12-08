@@ -50,55 +50,42 @@ fn claim(kind: seat_mind::Kind, tool: &str, model: &str, named: Option<&str>) ->
 }
 
 #[test]
-fn every_dialect_s_id_for_one_model_at_one_effort_is_the_same_claim() {
+fn every_api_path_s_id_for_one_model_at_one_effort_is_the_same_claim() {
     use seat_mind::Kind::{LlmApi, LlmCli};
-    // Sonnet 5.5 at low: Claude Code's pinned id, agy's tiered id, the
-    // API's id.
-    let claude = claim(LlmCli, "claude", "claude-sonnet-5-5", Some("low"));
-    let agy = claim(LlmCli, "agy", "claude-sonnet-5-5-low", None);
+    // Sonnet 5.5 at low, on the API and behind a proxy that speaks the same
+    // protocol: one claim.
     let api = claim(LlmApi, "anthropic", "claude-sonnet-5-5", Some("low"));
-    assert_eq!(agy.model, "claude-sonnet-5-5", "agy's tier is its effort");
-    assert_eq!(agy.effort, "low");
-    for (a, b) in [
-        (&claude, &agy),
-        (&claude, &api),
-        (&agy, &api),
-        (&api, &claude),
-    ] {
-        assert_eq!(same_model(a, b), Ok(()), "{a:?} {b:?}");
-    }
-    // A named effort is what agy plays, whatever tier its id names.
-    let named = claim(LlmCli, "agy", "claude-sonnet-5-5-low", Some("high"));
-    assert_eq!(named.effort, "high");
-    assert!(same_model(&claude, &named).is_err(), "high is not low");
-    // Gemini on agy and behind an API; a GPT on Codex and behind an API.
+    let proxy = claim(LlmApi, "anthropic", "claude-sonnet-5-5", Some("low"));
+    assert_eq!(same_model(&api, &proxy), Ok(()));
+    // A GPT behind an OpenAI-compatible API is a gpt, whoever serves it.
     assert_eq!(
         same_model(
-            &claim(LlmCli, "agy", "gemini-3.8-flash-high", None),
-            &claim(LlmApi, "openai", "gemini-3.8-flash", Some("high"))
-        ),
-        Ok(())
-    );
-    assert_eq!(
-        same_model(
-            &claim(LlmCli, "codex", "gpt-6-astra", Some("high")),
+            &claim(LlmApi, "openai", "gpt-6-astra", Some("high")),
             &claim(LlmApi, "openai", "gpt-6-astra", Some("high"))
         ),
         Ok(())
     );
-    // Another model, or another family under a shared word, is not one.
+    // Another model, effort or family is not one.
     for other in [
         claim(LlmApi, "anthropic", "claude-opus-5-5", Some("low")),
-        claim(LlmCli, "agy", "gemini-4-argon-low", None),
-        claim(LlmCli, "codex", "sonnet", Some("low")),
+        claim(LlmApi, "anthropic", "claude-sonnet-5-5", Some("high")),
+        claim(LlmApi, "openai", "gemini-4-argon", Some("low")),
     ] {
-        assert!(same_model(&claude, &other).is_err(), "{other:?}");
+        assert!(same_model(&api, &other).is_err(), "{other:?}");
     }
+    // An agent CLI is no path any more (08.12.2026): only old records hold one.
+    let why = claimed(
+        &mind(LlmCli, "claude", "claude-sonnet-5-5", ""),
+        Some("low"),
+        true,
+    )
+    .unwrap_err();
+    assert!(why.contains("no ranked path any more"), "{why}");
 }
 
 #[test]
 fn a_model_names_its_effort_where_the_build_knows_them_and_plays_standard_where_not() {
-    use seat_mind::Kind::{LlmApi, LlmCli};
+    use seat_mind::Kind::LlmApi;
     let deepseek = mind(LlmApi, "openai", "deepseek-flash", "");
     let standard = claimed(&deepseek, None, false).unwrap();
     assert_eq!(standard.effort, STANDARD);
@@ -111,7 +98,7 @@ fn a_model_names_its_effort_where_the_build_knows_them_and_plays_standard_where_
     let sonnet = mind(LlmApi, "anthropic", "claude-sonnet-5-5", "medium");
     let why = claimed(&sonnet, None, true).unwrap_err();
     assert!(why.contains("names no effort"), "{why}");
-    let why = claimed(&mind(LlmCli, "claude", "", ""), Some("high"), true).unwrap_err();
+    let why = claimed(&mind(LlmApi, "anthropic", "", ""), Some("high"), true).unwrap_err();
     assert!(why.contains("names no model"), "{why}");
     let house = SeatMind {
         kind: seat_mind::Kind::House as i32,
@@ -120,12 +107,11 @@ fn a_model_names_its_effort_where_the_build_knows_them_and_plays_standard_where_
     assert!(claimed(&house, Some("low"), true).is_err());
 }
 
-/// A settings file: Sonnet 5.5 at low on Claude Code, on agy (its tier in
-/// its id) and behind the API; a chain that crosses to Opus, one that
-/// crosses efforts; `DeepSeek`, whose efforts this build does not know, on
-/// two keys; and profiles that name too little or too much.
+/// A settings file: Sonnet 5.5 at low on the API, behind a proxy and on the
+/// API again; a chain that crosses to Opus, one that crosses efforts;
+/// `DeepSeek`, whose efforts this build does not know, on two keys; and
+/// profiles that name too little or too much.
 fn settings(dir: &std::path::Path) -> PathBuf {
-    let program = std::env::current_exe().unwrap();
     let path = dir.join("llm-seat.json");
     let deepseek = |effort: Option<&str>| {
         let mut profile = serde_json::json!({
@@ -137,54 +123,40 @@ fn settings(dir: &std::path::Path) -> PathBuf {
         }
         profile
     };
+    let sonnet = |effort: &str, fallback: &[&str]| {
+        serde_json::json!({
+            "provider": "anthropic", "model": "claude-sonnet-5-5", "effort": effort,
+            "key_env": "TEST_RANKED_KEY", "fallback": fallback
+        })
+    };
     let mut flash = deepseek(None);
     flash["fallback"] = serde_json::json!(["deepseek-spare"]);
     let file = serde_json::json!({
         "profiles": {
-            "sonnet-low": {
-                "provider": "cli", "model": "claude:claude-sonnet-5-5", "effort": "low",
-                "command": program, "fallback": ["sonnet-agy", "sonnet-api"]
-            },
-            "sonnet-agy": {
-                "provider": "cli", "model": "agy:claude-sonnet-5-5-low", "command": program
-            },
-            "sonnet-api": {
+            "sonnet-low": sonnet("low", &["sonnet-proxy", "sonnet-api"]),
+            "sonnet-proxy": {
                 "provider": "anthropic", "model": "claude-sonnet-5-5", "effort": "low",
-                "key_env": "TEST_RANKED_KEY"
+                "key_env": "TEST_PROXY_KEY", "base_url": "https://proxy.example.org"
             },
-            "crossing": {
-                "provider": "cli", "model": "claude:claude-sonnet-5-5", "effort": "low",
-                "command": program, "fallback": ["opus-api"]
-            },
+            "sonnet-api": sonnet("low", &[]),
+            "crossing": sonnet("low", &["opus-api"]),
             "opus-api": {
                 "provider": "anthropic", "model": "claude-opus-5-5", "effort": "low",
                 "key_env": "TEST_RANKED_KEY"
             },
-            "tiers": {
-                "provider": "cli", "model": "claude:claude-sonnet-5-5", "effort": "low",
-                "command": program, "fallback": ["agy-high"]
-            },
-            "agy-high": {
-                "provider": "cli", "model": "agy:claude-sonnet-5-5-high", "command": program
+            "tiers": sonnet("low", &["proxy-high"]),
+            "proxy-high": {
+                "provider": "anthropic", "model": "claude-sonnet-5-5", "effort": "high",
+                "key_env": "TEST_PROXY_KEY", "base_url": "https://proxy.example.org"
             },
             "deepseek-flash": flash,
             "deepseek-spare": deepseek(None),
             "deepseek-high": deepseek(Some("high")),
-            "no-model": {
-                "provider": "cli", "model": "claude", "effort": "high", "command": program
-            },
             "no-effort": {
                 "provider": "anthropic", "model": "claude-sonnet-5-5",
                 "key_env": "TEST_RANKED_KEY"
             },
-            "Upper": {
-                "provider": "cli", "model": "claude:claude-sonnet-5-5", "effort": "low",
-                "command": program
-            },
-            "alias": {
-                "provider": "cli", "model": "claude:sonnet", "effort": "low",
-                "command": program
-            }
+            "Upper": sonnet("low", &[])
         }
     });
     std::fs::write(&path, file.to_string()).unwrap();
@@ -195,6 +167,7 @@ fn keys() -> Arc<dyn KeyStore> {
     let keys = MemoryKeys::default();
     for (name, host) in [
         ("TEST_RANKED_KEY", "https://api.anthropic.com"),
+        ("TEST_PROXY_KEY", "https://proxy.example.org"),
         ("TEST_DS_KEY", "https://api.deepseek.com"),
     ] {
         keys.set(
@@ -223,7 +196,7 @@ fn a_model_account_flies_its_chain_and_refuses_one_that_crosses_models() {
     assert_eq!(pilot.kind(), AiKind::Model);
     assert_eq!(pilot.profile(), "model:sonnet-low");
     let names: Vec<&str> = pilot.paths.iter().map(|p| p.profile.as_str()).collect();
-    assert_eq!(names, ["sonnet-low", "sonnet-agy", "sonnet-api"]);
+    assert_eq!(names, ["sonnet-low", "sonnet-proxy", "sonnet-api"]);
     assert_eq!(pilot.declared().model, "claude-sonnet-5-5");
     assert_eq!(pilot.declared().effort, "low");
     // No per-game budget named: none held, by the owner's decision.
@@ -235,8 +208,6 @@ fn a_model_account_flies_its_chain_and_refuses_one_that_crosses_models() {
         ("crossing", "another model"),
         ("tiers", "effort «high» is not «low»"),
         ("Upper", "model:<profile>"),
-        // A moving alias: the pinned id to name instead.
-        ("alias", "`claude:claude-sonnet-5-5`"),
     ] {
         let refused = format!(
             "{:#}",
@@ -246,16 +217,25 @@ fn a_model_account_flies_its_chain_and_refuses_one_that_crosses_models() {
     }
     // A path whose key is not kept yet cannot be reached: the account still
     // starts, that path held back as a failing check is, and retried.
-    let pilot = LlmPilot::new(&setup(&dir, "sonnet-low"), Arc::new(MemoryKeys::default())).unwrap();
+    let only_the_proxys = MemoryKeys::default();
+    only_the_proxys
+        .set(
+            &KeyEntry::new("TEST_PROXY_KEY", "https://proxy.example.org").unwrap(),
+            "TEST-ranked-0123456789abcdef",
+        )
+        .unwrap();
+    let pilot = LlmPilot::new(&setup(&dir, "sonnet-low"), Arc::new(only_the_proxys)).unwrap();
     let live: Vec<&str> = pilot
         .live(Instant::now())
         .iter()
         .map(|p| p.profile.as_str())
         .collect();
-    assert_eq!(live, ["sonnet-low", "sonnet-agy"]);
-    pass(&pilot, "sonnet-low");
+    assert_eq!(live, ["sonnet-proxy"]);
+    pass(&pilot, "sonnet-proxy");
     assert_eq!(pilot.ready(), Ok(()));
-    assert!(pilot.held.lock().unwrap().contains_key("sonnet-api"));
+    let held = pilot.held.lock().unwrap();
+    assert!(held.contains_key("sonnet-low") && held.contains_key("sonnet-api"));
+    drop(held);
     // With no path reachable at all, it starts and offers nothing.
     let pilot = LlmPilot::new(&setup(&dir, "sonnet-api"), Arc::new(MemoryKeys::default())).unwrap();
     assert!(pilot.ready().is_err());
@@ -285,16 +265,15 @@ fn a_held_back_path_sits_out_new_games_and_all_held_makes_no_offer() {
     pass(&pilot, "sonnet-low");
     assert_eq!(pilot.ready(), Ok(()));
     assert_eq!(pilot.live(now).len(), 3);
-    // The first subscription is rate limited: the next game starts on the
-    // second, the API behind it.
+    // The first path is rate limited: the next game starts on the second.
     pilot.hold("sonnet-low", Duration::from_mins(5), "rate limited");
     let live: Vec<&str> = pilot
         .live(Instant::now())
         .iter()
         .map(|p| p.profile.as_str())
         .collect();
-    assert_eq!(live, ["sonnet-agy", "sonnet-api"]);
-    pilot.hold("sonnet-agy", Duration::from_mins(5), "rate limited");
+    assert_eq!(live, ["sonnet-proxy", "sonnet-api"]);
+    pilot.hold("sonnet-proxy", Duration::from_mins(5), "rate limited");
     pilot.hold("sonnet-api", Duration::from_mins(5), "failed");
     let why = pilot.ready().unwrap_err();
     assert!(why.contains("every access path"), "{why}");
@@ -342,13 +321,13 @@ fn a_path_that_could_not_answer_is_held_back_as_the_next_takes_over() {
         why: "502".into(),
         lifts_in: None,
         failed: true,
-        by: Some("sonnet-agy".into()),
+        by: Some("sonnet-proxy".into()),
     };
     let swap = (house.arm)(&failed).expect("the house always takes over");
     let declared = swap.declared.expect("the house declares itself");
     assert_eq!(declared.kind, seat_mind::Kind::House as i32);
     assert_eq!(declared.level, "expert");
-    assert!(held.lock().unwrap().contains_key("sonnet-agy"));
+    assert!(held.lock().unwrap().contains_key("sonnet-proxy"));
 }
 
 #[test]
@@ -390,20 +369,15 @@ fn a_model_with_one_access_path_starts_with_the_house_behind_it() {
 }
 
 /// The account's name and rating claim one model at one effort: a path
-/// that names no model (a CLI's own default) or no effort is refused, alone
-/// as in a chain, saying what to add.
+/// that names no effort is refused, alone as in a chain, saying what to
+/// add.
 #[test]
 fn a_lone_path_that_names_no_model_or_no_effort_is_refused() {
     let dir = Scratch::new("unnamed");
-    for (profile, missing) in [
-        ("no-model", "names no model"),
-        ("no-effort", "names no effort"),
-    ] {
-        let why = LlmPilot::new(&setup(&dir, profile), keys()).unwrap_err();
-        let why = format!("{why:#}");
-        assert!(why.contains(missing), "{why}");
-        assert!(why.contains("in the settings file"), "{why}");
-    }
+    let why = LlmPilot::new(&setup(&dir, "no-effort"), keys()).unwrap_err();
+    let why = format!("{why:#}");
+    assert!(why.contains("names no effort"), "{why}");
+    assert!(why.contains("in the settings file"), "{why}");
 }
 
 /// A stand-in for the free check: counts its runs per path, takes `wait`,
@@ -421,8 +395,8 @@ fn stand_in(
             tokio::time::sleep(wait).await;
             if failing.contains(&profile.as_str()) {
                 Err(format!(
-                    "agy gave its account check no answer within 150s; whether it can play is \
-                     unknown, and it is asked again later ({profile})"
+                    "the check gave no answer within 150s; whether it can play is unknown, \
+                     and it is asked again later ({profile})"
                 ))
             } else {
                 Ok(())
@@ -516,7 +490,7 @@ async fn an_unanswered_check_holds_the_path_back_and_the_next_one_plays() {
     assert_eq!(pilot.failures.lock().unwrap()["sonnet-low"], 1);
     let live = pilot.live(Instant::now());
     let (started, _) = pilot.first(&live).expect("the next path");
-    assert_eq!(started.profile, "sonnet-agy");
+    assert_eq!(started.profile, "sonnet-proxy");
     // Held back, it is not asked again meanwhile.
     for _ in 0..3 {
         assert_eq!(pilot.ready(), Ok(()));

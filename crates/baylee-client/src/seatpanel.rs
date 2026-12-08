@@ -60,7 +60,7 @@ pub(crate) struct SeatDesk {
     /// A paste into the key box the clipboard has not answered.
     #[cfg(not(target_arch = "wasm32"))]
     key_paste: Option<bevy::clipboard::ClipboardRead>,
-    /// CLI tools and local `/v1/models` endpoints already queried.
+    /// Local `/v1/models` endpoints already queried.
     #[cfg(not(target_arch = "wasm32"))]
     asked_listings: std::collections::BTreeSet<String>,
     /// Completed model listings waiting to be applied to [`SeatPanel`].
@@ -243,18 +243,10 @@ impl SeatDesk {
                 }
             }
             if crate::settings::store_is_open() {
-                let (cli_reqs, url_reqs) = if let Some(panel) = self.panel() {
-                    let mut cli_reqs = Vec::new();
+                let url_reqs = if let Some(panel) = self.panel() {
                     let mut url_reqs = Vec::new();
                     for at in 0..panel.len() {
-                        if let Some(tool) = panel.cli_tool(at) {
-                            let key = format!("cli:{}", tool.name());
-                            let cmd = panel
-                                .buffer(Spot::Profile(at, Slot::Command))
-                                .map(|b| b.text().trim().to_string())
-                                .filter(|s| !s.is_empty());
-                            cli_reqs.push((key, tool, cmd));
-                        } else if panel.provider(at) == Some(Provider::OpenAi) {
+                        if panel.provider(at) == Some(Provider::OpenAi) {
                             let base = panel
                                 .buffer(Spot::Profile(at, Slot::BaseUrl))
                                 .map(|b| b.text().trim())
@@ -269,22 +261,10 @@ impl SeatDesk {
                             }
                         }
                     }
-                    (cli_reqs, url_reqs)
+                    url_reqs
                 } else {
-                    (Vec::new(), Vec::new())
+                    Vec::new()
                 };
-                for (key, tool, cmd) in cli_reqs {
-                    if self.asked_listings.insert(key.clone()) {
-                        let answers = std::sync::Arc::clone(&self.listing_answers);
-                        std::thread::spawn(move || {
-                            let ids = crate::seatbin::discover_cli_models(tool, cmd.as_deref());
-                            answers
-                                .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                .push((key, ids));
-                        });
-                    }
-                }
                 for url in url_reqs {
                     if self.asked_listings.insert(url.clone()) {
                         let answers = std::sync::Arc::clone(&self.listing_answers);
@@ -905,7 +885,7 @@ pub(crate) fn sheet(
 }
 
 /// The fields behind a sheet's Advanced.
-const ADVANCED: [Slot; 11] = [
+const ADVANCED: [Slot; 10] = [
     Slot::Provider,
     Slot::Answer,
     Slot::MaxTokens,
@@ -916,7 +896,6 @@ const ADVANCED: [Slot; 11] = [
     Slot::GameTokens,
     Slot::GameCalls,
     Slot::BaseUrl,
-    Slot::Command,
 ];
 
 /// Where the panel's controls stand in the kit's tab order: items of one
@@ -1214,8 +1193,7 @@ impl Drawn<'_, '_, '_> {
             .add_children(&[open, default, copy, remove]);
     }
 
-    /// The sheet's first fields: the name, the model (with CLI tool chips,
-    /// priced suggestions, and discovered model chips), the key's variable
+    /// The sheet's first fields: the name, the model (with priced suggestions, and discovered model chips), the key's variable
     /// and its sealed box, and the thinking effort (with clickable effort chips).
     #[allow(clippy::too_many_lines)] // one profile editor form laid out top-to-bottom
     fn basic(&mut self, parent: Entity, at: usize) {
@@ -1232,27 +1210,6 @@ impl Drawn<'_, '_, '_> {
             && resolved.label != resolved.id
         {
             self.line(cell, &resolved.caption(), palette::ACCENT);
-        }
-        if self.panel.provider(at) == Some(Provider::Cli) {
-            let active_tool = self.panel.cli_tool(at);
-            let tool_line = row(self.commands, self.metrics, true);
-            self.commands
-                .entity(tool_line)
-                .entry::<Node>()
-                .and_modify(|mut node| node.flex_wrap = FlexWrap::Wrap);
-            self.commands.entity(cell).add_child(tool_line);
-            for tool in baylee_client_core::llmseat::CliTool::ALL {
-                let id = chip(
-                    self.commands,
-                    self.fonts,
-                    self.metrics,
-                    baylee_client_core::llmseat::models::tool_label(tool),
-                    Press::Settings(SettingsPress::Seat(Act::PickCliTool(at, tool))),
-                    active_tool == Some(tool),
-                );
-                self.tab(id);
-                self.commands.entity(tool_line).add_child(id);
-            }
         }
         let offered = self.panel.suggestions(at);
         if offered.is_empty() {
@@ -1299,9 +1256,6 @@ impl Drawn<'_, '_, '_> {
                 self.commands.entity(line).add_child(id);
             }
             self.line(cell, Phrase::SeatPricedAbout.text(lang), palette::MUTED);
-        }
-        if let Some(note) = self.panel.model_note(at, lang) {
-            self.line(cell, &note, palette::MUTED);
         }
         let reach = self.cells(parent);
         if self.panel.shows(spot(Slot::KeyEnv)) {
@@ -1362,7 +1316,7 @@ impl Drawn<'_, '_, '_> {
         let spot = |slot| Spot::Profile(at, slot);
         let provider = self.panel.provider(at).unwrap_or(Provider::Anthropic);
         let first = self.cells(parent);
-        let protocols = [Provider::Anthropic, Provider::OpenAi, Provider::Cli].map(|p| {
+        let protocols = [Provider::Anthropic, Provider::OpenAi].map(|p| {
             (
                 protocol_label(p),
                 Press::Settings(SettingsPress::Seat(Act::Provider(at, p))),
@@ -1408,10 +1362,8 @@ impl Drawn<'_, '_, '_> {
             self.faults_at(sessions, spot(Slot::SessionApi));
         }
         let reach = self.cells(parent);
-        for slot in [Slot::BaseUrl, Slot::Command] {
-            if self.panel.shows(spot(slot)) {
-                self.field(reach, spot(slot), slot.label().text(lang));
-            }
+        if self.panel.shows(spot(Slot::BaseUrl)) {
+            self.field(reach, spot(Slot::BaseUrl), Slot::BaseUrl.label().text(lang));
         }
         let play = self.cells(parent);
         for slot in [Slot::MaxTokens, Slot::ThinkSecs] {

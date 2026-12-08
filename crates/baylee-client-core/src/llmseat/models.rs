@@ -8,8 +8,7 @@
 //!
 //! - **Known**: this build's tables, for hosted providers whose listing
 //!   would need the key ([`HOSTED`], by host, whichever protocol reaches
-//!   it), and for the agent CLIs this build speaks, whose models are their
-//!   own aliases ([`cli_models`]). A snapshot: the provider's
+//!   it). A snapshot: the provider's
 //!   documentation is the authority, and a model missing here is still
 //!   played when its id is typed into the settings panel.
 //! - **Listed**: an OpenAI-compatible server on this machine (LM Studio, a
@@ -23,7 +22,7 @@
 //! default, and the chair says so rather than offering a word the model
 //! might refuse. Pure data, for every target.
 
-use super::{CliTool, Provider, is_loopback, model_fault};
+use super::{Provider, is_loopback, model_fault};
 
 /// The efforts Claude's current models take: Fable 5 and 5.1, Opus 5.5, 5,
 /// 4.8 and 4.7, Sonnet 5.5 and 5 (Anthropic's model and Claude Code's
@@ -40,8 +39,7 @@ const NONE: &[&str] = &[];
 /// A model this build knows, under its provider.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KnownModel {
-    /// Its id exactly as a profile's `model` writes it: for a CLI the tool
-    /// first (`claude:opus`).
+    /// Its id exactly as a profile's `model` writes it.
     pub id: &'static str,
     /// What a player reads.
     pub label: &'static str,
@@ -189,139 +187,16 @@ pub const HOSTED: &[(&str, &[KnownModel])] = &[
     ("api.deepseek.com", DEEPSEEK),
 ];
 
-/// What a player reads for an agent CLI.
-#[must_use]
-pub const fn tool_label(tool: CliTool) -> &'static str {
-    match tool {
-        CliTool::Claude => "Claude Code",
-        CliTool::Agy => "agy",
-        CliTool::Codex => "Codex",
-        CliTool::Opencode => "opencode",
-        CliTool::Junie => "Junie",
-    }
-}
-
-/// The models a chair offers for an agent CLI, in order: each one the
-/// tool's table names ([`super::clis::choices`], the one place a CLI's
-/// models and efforts are read from), then the bare tool, which plays the
-/// tool's own default. Each takes the efforts its [`super::clis::CliModelSpec`]
-/// names.
-#[must_use]
-pub fn cli_models(tool: CliTool) -> Vec<Resolved> {
-    let choices = super::clis::choices(tool);
-    let label = tool_label(tool);
-    let mut out: Vec<Resolved> = choices
-        .model_specs
-        .iter()
-        .map(|spec| Resolved {
-            id: format!("{}:{}", tool.name(), spec.id),
-            label: spec.label.to_string(),
-            efforts: spec.efforts,
-            default_effort: spec.default_effort,
-            source: Source::Known,
-        })
-        .collect();
-    out.push(Resolved {
-        id: tool.name().to_string(),
-        label: choices.default_model.map_or_else(
-            || format!("{label}'s default model"),
-            |model| {
-                let model_name = choices
-                    .model_specs
-                    .iter()
-                    .find(|s| s.id == model)
-                    .map_or(model, |s| s.label);
-                format!("{model_name} ({label}'s default)")
-            },
-        ),
-        efforts: choices.efforts,
-        default_effort: None,
-        source: Source::Known,
-    });
-    out
-}
-
-/// Decodes a `listed` entry for a CLI tool (`<tool>:<id>\t<label>\t<efforts>\t<default>`
-/// or a plain model id) into a [`Resolved`] with [`Source::Listed`].
-#[must_use]
-pub fn decode_cli_listed(tool: CliTool, entry: &str) -> Option<Resolved> {
-    let prefix = format!("{}:", tool.name());
-    let mut cols = entry.split('\t');
-    let first = cols.next()?.trim();
-    let own_id = if let Some(stripped) = first.strip_prefix(&prefix) {
-        stripped
-    } else if !first.contains(':') {
-        first
-    } else {
-        return None;
-    };
-    if model_fault(own_id).is_some() {
-        return None;
-    }
-    let full_id = format!("{}:{own_id}", tool.name());
-    let label = cols
-        .next()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map_or_else(
-            || format!("{own_id} ({})", tool_label(tool)),
-            str::to_string,
-        );
-    let efforts = if let Some(csv) = cols.next() {
-        let parts: Vec<&str> = csv
-            .split(',')
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .collect();
-        super::clis::intern_efforts(&parts)
-    } else {
-        super::clis::choices(tool).efforts
-    };
-    let default_effort = cols
-        .next()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .and_then(super::clis::intern_effort)
-        .filter(|d| efforts.contains(d));
-    Some(Resolved {
-        id: full_id,
-        label,
-        efforts,
-        default_effort,
-        source: Source::Listed,
-    })
-}
-
-/// Resolves a human-readable display label for any model string (`claude-opus-5-5`,
-/// `claude:opus`, `codex:gpt-6-astra`, `agy:gemini-4-argon-high`, `deepseek-v4-pro`),
-/// without needing an explicit endpoint. Used by hosted gateway seat cards and the
-/// profile list.
+/// Resolves a human-readable display label for any model string
+/// (`claude-opus-5-5`, `deepseek-v4-pro`), without needing an explicit
+/// endpoint. Used by hosted gateway seat cards and the profile list.
 #[must_use]
 pub fn pretty_model_label(model_id: &str) -> String {
     let trimmed = model_id.trim();
-    let stripped = trimmed.strip_prefix("cli:").unwrap_or(trimmed);
-    if let Ok((tool, _)) = super::cli_model(stripped) {
-        let resolved = resolve(Endpoint::cli(stripped), stripped, &[]);
-        if resolved.label != resolved.id {
-            return format!("{} ({})", resolved.label, tool_label(tool));
-        }
-        return format!("{} · {}", tool_label(tool), stripped);
-    }
-    for (_, table) in HOSTED {
-        if let Some(m) = table.iter().find(|m| m.id == stripped) {
-            return m.label.to_string();
-        }
-    }
-    for tool in CliTool::ALL {
-        if let Some(spec) = super::clis::choices(tool)
-            .model_specs
-            .iter()
-            .find(|s| s.id == stripped)
-        {
-            return spec.label.to_string();
-        }
-    }
-    trimmed.to_string()
+    HOSTED
+        .iter()
+        .find_map(|(_, table)| table.iter().find(|m| m.id == trimmed))
+        .map_or_else(|| trimmed.to_string(), |m| m.label.to_string())
 }
 
 /// Whom a profile plays through: what [`known`] and [`resolve`] look up.
@@ -329,12 +204,9 @@ pub fn pretty_model_label(model_id: &str) -> String {
 pub struct Endpoint<'a> {
     /// The provider.
     pub provider: Provider,
-    /// Its address, for an API: the profile's `base_url`, else the
-    /// provider's variable, else its default ([`Provider::default_base`]).
+    /// Its address: the profile's `base_url`, else the provider's variable,
+    /// else its default ([`Provider::default_base`]).
     pub base: Option<&'a str>,
-    /// For a CLI, the tool its model names: a profile keeps to its tool,
-    /// whose program its `command` may name.
-    pub tool: Option<CliTool>,
 }
 
 impl<'a> Endpoint<'a> {
@@ -344,18 +216,7 @@ impl<'a> Endpoint<'a> {
     pub fn new(provider: Provider, base: Option<&'a str>) -> Self {
         Self {
             provider,
-            base: base.or_else(|| provider.default_base()),
-            tool: None,
-        }
-    }
-
-    /// A CLI's endpoint, for the tool `model` names (`claude:opus`).
-    #[must_use]
-    pub fn cli(model: &str) -> Self {
-        Self {
-            provider: Provider::Cli,
-            base: None,
-            tool: model.split(':').next().and_then(CliTool::named),
+            base: base.or(Some(provider.default_base())),
         }
     }
 
@@ -378,13 +239,9 @@ fn host(base: &str) -> &str {
 
 /// The models this build knows of an API at `endpoint`, in the order
 /// offered: by its host ([`HOSTED`]), and Anthropic's at any other address
-/// that speaks its protocol (a proxy serves the same ids). A CLI's are
-/// [`cli_models`].
+/// that speaks its protocol (a proxy serves the same ids).
 #[must_use]
 pub fn known(endpoint: Endpoint<'_>) -> &'static [KnownModel] {
-    if endpoint.provider == Provider::Cli {
-        return NONE_MODELS;
-    }
     let at = endpoint.base.map(host);
     HOSTED
         .iter()
@@ -397,25 +254,8 @@ pub fn known(endpoint: Endpoint<'_>) -> &'static [KnownModel] {
 /// No model.
 const NONE_MODELS: &[KnownModel] = &[];
 
-/// The known model `id` at `endpoint`; for a CLI, among the models of the
-/// tool its id names, and a Claude Code full model id read as Anthropic's
-/// (`claude:claude-opus-5-5`).
+/// The known model `id` at `endpoint`.
 fn find(endpoint: Endpoint<'_>, id: &str) -> Option<Resolved> {
-    if endpoint.provider == Provider::Cli {
-        let tool = id.split(':').next().and_then(CliTool::named)?;
-        if let Some(found) = cli_models(tool).into_iter().find(|m| m.id == id) {
-            return Some(found);
-        }
-        let own = id.split_once(':').map(|(_, own)| own)?;
-        return ANTHROPIC
-            .iter()
-            .find(|m| m.id == own)
-            .filter(|_| tool == CliTool::Claude)
-            .map(|m| Resolved {
-                id: id.to_string(),
-                ..Resolved::from(*m)
-            });
-    }
     known(endpoint)
         .iter()
         .find(|m| m.id == id)
@@ -481,26 +321,12 @@ impl From<KnownModel> for Resolved {
     }
 }
 
-/// `model` at `endpoint`, labelled: known, else one the server or CLI on
+/// `model` at `endpoint`, labelled: known, else one the server on
 /// this machine `listed`, else as typed.
 #[must_use]
 pub fn resolve(endpoint: Endpoint<'_>, model: &str, listed: &[String]) -> Resolved {
     if let Some(known) = find(endpoint, model) {
         return known;
-    }
-    if endpoint.provider == Provider::Cli {
-        let tool = endpoint
-            .tool
-            .or_else(|| model.split(':').next().and_then(CliTool::named));
-        if let Some(tool) = tool {
-            for entry in listed {
-                if let Some(decoded) = decode_cli_listed(tool, entry)
-                    && decoded.id == model
-                {
-                    return decoded;
-                }
-            }
-        }
     }
     let source = if listed.iter().any(|id| id == model) {
         Source::Listed
@@ -517,30 +343,9 @@ pub fn resolve(endpoint: Endpoint<'_>, model: &str, listed: &[String]) -> Resolv
 }
 
 /// Every model a chair offers at `endpoint`: this build's for it, then
-/// what the server or CLI tool on this machine `listed` that is not among them.
+/// what the server on this machine `listed` that is not among them.
 #[must_use]
 pub fn offered(endpoint: Endpoint<'_>, listed: &[String]) -> Vec<Resolved> {
-    if endpoint.provider == Provider::Cli {
-        let Some(tool) = endpoint.tool else {
-            return Vec::new();
-        };
-        let mut out = cli_models(tool);
-        if !listed.is_empty() {
-            // Keep the bare tool (`"claude"`, `"opencode"`, …) at the end.
-            let bare = out.pop();
-            for entry in listed {
-                if let Some(decoded) = decode_cli_listed(tool, entry)
-                    && !out.iter().any(|m| m.id == decoded.id)
-                {
-                    out.push(decoded);
-                }
-            }
-            if let Some(bare) = bare {
-                out.push(bare);
-            }
-        }
-        return out;
-    }
     let mut out: Vec<Resolved> = known(endpoint).iter().copied().map(Into::into).collect();
     if endpoint.on_this_machine() {
         for id in listed {
@@ -624,29 +429,6 @@ mod tests {
                 );
             }
         }
-        // A CLI model's tool is one this build speaks, and its own; each
-        // id once, each effort among the tool's own (`clis::choices`).
-        for tool in CliTool::ALL {
-            let models = cli_models(tool);
-            let tool_efforts = super::super::clis::choices(tool).efforts;
-            for (at, m) in models.iter().enumerate() {
-                let named = super::super::cli_model(&m.id).map(|(t, _)| t);
-                assert_eq!(named, Ok(tool), "{}", m.id);
-                assert!(!models[..at].iter().any(|o| o.id == m.id), "{} twice", m.id);
-                assert!(
-                    m.efforts.iter().all(|e| tool_efforts.contains(e)),
-                    "{}: {:?}",
-                    m.id,
-                    m.efforts
-                );
-                assert_eq!(m.source, Source::Known);
-            }
-            assert_eq!(
-                models.last().map(|m| m.id.as_str()),
-                Some(tool.name()),
-                "the bare tool, its own default, comes last"
-            );
-        }
     }
 
     /// The models are the host's whichever protocol a profile speaks there:
@@ -702,7 +484,7 @@ mod tests {
     }
 
     /// Only the efforts a model takes are offered: no `xhigh` on the 4.6
-    /// generation, none on Haiku 4.5, none on a model this build does not know.
+    /// generation, none on a model this build does not know.
     #[test]
     fn only_the_efforts_a_model_takes_are_offered() {
         let sonnet46 = resolve(anthropic(), "claude-sonnet-4-6", &[]);
@@ -710,76 +492,6 @@ mod tests {
         let opus = resolve(anthropic(), "claude-opus-5-5", &[]);
         assert!(opus.takes("xhigh"));
         assert_eq!(opus.efforts, CLAUDE_EFFORTS);
-        let cli = Endpoint::cli("claude:opus");
-        // Claude Code's `haiku` plays Haiku 5.5 (2.1.325), which takes all
-        // five; Haiku 4.5, which takes none, is a model this build does not
-        // offer.
-        assert_eq!(resolve(cli, "claude:haiku", &[]).efforts, CLAUDE_EFFORTS);
-        assert!(
-            resolve(cli, "claude:claude-haiku-4-5", &[])
-                .efforts
-                .is_empty()
-        );
-        // agy's orchestrators take no `--effort`: none is offered, so a
-        // ranked AI on one plays at its Standard.
-        let agy_cli = Endpoint::cli("agy");
-        assert!(
-            resolve(agy_cli, "agy:gemini-pro-orchestrator-neon", &[])
-                .efforts
-                .is_empty()
-        );
-        assert!(resolve(cli, "claude:opus", &[]).takes("max"));
-        // A Claude Code full id reads as Anthropic's model.
-        let full = resolve(cli, "claude:claude-sonnet-4-6", &[]);
-        assert_eq!(full.label, "Claude Sonnet 4.6");
-        assert_eq!(full.id, "claude:claude-sonnet-4-6");
-        assert!(!full.takes("xhigh"));
-        // agy's bare tool is its default model; its effort flag's levels
-        // stand beside each model.
-        let agy = Endpoint::cli("agy");
-        assert_eq!(resolve(agy, "agy", &[]).source, Source::Known);
-        assert!(resolve(agy, "agy:gemini-3.8-flash-high", &[]).takes("high"));
-        assert_eq!(
-            resolve(agy, "agy:gemini-4-argon-high", &[]).label,
-            "Gemini 4 Argon (High)"
-        );
-        // A CLI profile is offered its own tool's models only.
-        assert!(offered(cli, &[]).iter().all(|m| m.id.starts_with("claude")));
-        assert!(offered(agy, &[]).iter().all(|m| m.id.starts_with("agy")));
-        // Codex models reflect per-model reasoning levels: Astra and Sol
-        // take `ultra`, while Luna stops at `max`.
-        let codex = Endpoint::cli("codex");
-        assert!(resolve(codex, "codex:gpt-6-astra", &[]).takes("ultra"));
-        assert!(resolve(codex, "codex:gpt-6.1-sol", &[]).takes("ultra"));
-        assert!(resolve(codex, "codex:gpt-6-luna", &[]).takes("max"));
-        assert!(!resolve(codex, "codex:gpt-6-luna", &[]).takes("ultra"));
-        // GPT-6.2 Astra and Sol take Codex's levels up to `ultra`, and agy's
-        // Gemini 4 Neon its four tiers up to `xhigh`, so a ranked AI on
-        // them names an effort rather than playing at its Standard.
-        assert!(resolve(codex, "codex:gpt-6.2-astra", &[]).takes("ultra"));
-        assert!(resolve(codex, "codex:gpt-6.2-sol", &[]).takes("ultra"));
-        let neon = resolve(agy, "agy:gemini-4-neon-medium", &[]);
-        assert_eq!(neon.label, "Gemini 4 Neon (Medium)");
-        assert!(neon.takes("xhigh") && !neon.takes("max"));
-        let opencode = offered(Endpoint::cli("opencode"), &[]);
-        assert_eq!(
-            opencode.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
-            ["opencode"]
-        );
-        // When opencode models are discovered at runtime, they are offered
-        // before the bare `opencode` default with their exact variant efforts.
-        let live_opencode = vec![
-            "opencode:openai/gpt-6-astra\tGPT-6 Astra (openai)\tlow,medium,high,xhigh,max\t"
-                .to_string(),
-        ];
-        let with_live = offered(Endpoint::cli("opencode"), &live_opencode);
-        assert_eq!(with_live.len(), 2);
-        assert_eq!(with_live[0].id, "opencode:openai/gpt-6-astra");
-        assert_eq!(with_live[0].label, "GPT-6 Astra (openai)");
-        assert_eq!(with_live[0].source, Source::Listed);
-        assert!(with_live[0].takes("xhigh") && !with_live[0].takes("ultra"));
-        assert_eq!(with_live[1].id, "opencode");
-        assert!(resolve(Endpoint::cli("junie"), "junie:opus", &[]).takes("high"));
         // Unknown: labelled with itself, no effort offered.
         let typed = resolve(anthropic(), "claude-next-9", &[]);
         assert_eq!(typed.label, "claude-next-9");
@@ -823,9 +535,8 @@ mod tests {
                 .iter()
                 .all(|m| m.source == Source::Known)
         );
-        // Anthropic and a CLI are never listed via HTTP URL.
+        // Anthropic is never listed via HTTP URL.
         assert_eq!(listing_url(anthropic()), None);
-        assert_eq!(listing_url(Endpoint::cli("claude")), None);
     }
 
     #[test]

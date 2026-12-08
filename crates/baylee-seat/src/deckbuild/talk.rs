@@ -1,13 +1,11 @@
 //! Whom the deck builder talks to: a model behind an API
-//! ([`crate::llm::deckchat::DeckChat`]) or an agent CLI
-//! ([`crate::cli::CliMind::converse`]), each as a [`Chat`], and a profile's
+//! ([`crate::llm::deckchat::DeckChat`]) as a [`Chat`], and a profile's
 //! fallbacks after it ([`Chain`], `docs/llm-seat.md` §"A fallback
 //! profile"): when one is rate limited, out of its quota or failing, the
 //! next takes the same message over, told the work so far.
 
-use crate::cli::{CliMind, Said};
 use crate::llm::Tally;
-use crate::llm::deckchat::DeckChat;
+use crate::llm::deckchat::{DeckChat, Said};
 use crate::mind::MindError;
 use std::future::Future;
 use std::pin::Pin;
@@ -35,7 +33,7 @@ pub trait Chat: Send + Sync {
 /// Which model a chat talks to.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Who {
-    /// The model's id (`claude-opus-5-5`, `claude:opus`).
+    /// The model's id (`claude-opus-5-5`).
     pub model: String,
     /// The profile it runs under.
     pub profile: Option<String>,
@@ -59,46 +57,6 @@ impl Chat for DeckChat {
 
     fn tally(&self) -> Arc<Mutex<Tally>> {
         DeckChat::tally(self)
-    }
-}
-
-/// An agent CLI's conversation, held by its own process.
-pub struct CliChat {
-    mind: CliMind,
-    conversation: String,
-}
-
-impl CliChat {
-    /// A conversation with `mind`, which was made with the builder's brief
-    /// ([`crate::cli::CliMind::with_brief`]).
-    #[must_use]
-    pub fn new(mind: CliMind) -> Self {
-        Self {
-            mind,
-            conversation: format!("deckbuild-{}", uuid::Uuid::now_v7()),
-        }
-    }
-}
-
-impl Chat for CliChat {
-    fn send<'a>(&'a self, opening: &'a str, message: &'a str, budget: Duration) -> Replying<'a> {
-        Box::pin(
-            self.mind
-                .converse(&self.conversation, opening, message, budget),
-        )
-    }
-
-    fn who(&self) -> Who {
-        let settings = self.mind.settings();
-        Who {
-            model: settings.model.clone(),
-            profile: settings.profile.clone(),
-            effort: settings.effort.clone(),
-        }
-    }
-
-    fn tally(&self) -> Arc<Mutex<Tally>> {
-        self.mind.tally()
     }
 }
 

@@ -11,10 +11,8 @@
 
 use anyhow::{Context as _, anyhow, bail};
 use baylee_account::ranked::Format;
-use baylee_client_core::llmseat::Provider;
 use baylee_client_core::llmseat::keys::{self as llmseat_keys, KeyStore};
 use baylee_client_core::say;
-use baylee_seat::cli::{Brief, CliMind, Limits};
 use baylee_seat::config::{self, Overrides, Paths, Plan};
 use baylee_seat::deckbuild::brief::{self, Job};
 use baylee_seat::deckbuild::check::{self, Checker, Rows};
@@ -24,7 +22,7 @@ use baylee_seat::deckbuild::file;
 use baylee_seat::deckbuild::history::{self, Record, Spend};
 use baylee_seat::deckbuild::lend;
 use baylee_seat::deckbuild::pool::Pool;
-use baylee_seat::deckbuild::talk::{Chain, Chat, CliChat};
+use baylee_seat::deckbuild::talk::{Chain, Chat};
 use baylee_seat::deckbuild::work::{self, Base, Task};
 use baylee_seat::keys;
 use baylee_seat::llm::deckchat::DeckChat;
@@ -412,7 +410,7 @@ fn chain_of(
 }
 
 /// `plan`'s model, reached (its key from the environment or this
-/// machine's store, its CLI's program found) and its work reserved.
+/// machine's store) and its work reserved.
 fn reach(
     mut plan: Plan,
     system: &str,
@@ -421,20 +419,13 @@ fn reach(
     env: &dyn Fn(&str) -> Option<String>,
     keys: &dyn KeyStore,
 ) -> anyhow::Result<Reached> {
-    let stored = plan.key_env.as_deref().and_then(|key_env| {
-        let provider = plan.settings.provider;
-        let env_base = provider.base_env().and_then(env);
-        let base = llmseat_keys::address(provider, plan.base_url.as_deref(), env_base.as_deref())?;
-        keys::stored_key(keys, key_env, &base, env)
-    });
-    let env = |name: &str| {
-        env(name).or_else(|| {
-            (plan.key_env.as_deref() == Some(name))
-                .then(|| stored.clone())
-                .flatten()
-        })
-    };
-    let access = llm::check(&plan, &env).map_err(anyhow::Error::msg)?;
+    let provider = plan.settings.provider;
+    let env_base = env(provider.base_env());
+    let base = llmseat_keys::address(provider, plan.base_url.as_deref(), env_base.as_deref());
+    let stored = keys::stored_key(keys, &plan.key_env, &base, env);
+    let env =
+        |name: &str| env(name).or_else(|| (plan.key_env == name).then(|| stored.clone()).flatten());
+    let credentials = llm::check(&plan, &env).map_err(anyhow::Error::msg)?;
     let booked = book
         .map(|book| {
             spend::reserve(
@@ -448,42 +439,18 @@ fn reach(
         .transpose()
         .map_err(anyhow::Error::msg)?;
     let schema = brief::schema();
-    let chat: Box<dyn Chat> = match access {
-        llm::Access::Api(credentials) => {
-            let answer = match plan.settings.answer {
-                AnswerMode::Tools => {
-                    "\n\nAnswer every reply by calling the tool `act` with that object."
-                }
-                AnswerMode::Json | AnswerMode::JsonSchema => {
-                    "\n\nAnswer every reply with that one JSON object and nothing else."
-                }
-            };
-            Box::new(DeckChat::new(
-                plan.settings.clone(),
-                credentials,
-                format!("{system}{answer}"),
-                schema,
-            ))
-        }
-        llm::Access::Cli(launch) => {
-            debug_assert_eq!(plan.settings.provider, Provider::Cli);
-            let brief = Brief {
-                system: format!(
-                    "{system}\n\nYou have no tools. Answer every reply with that one JSON \
-                     object and nothing else."
-                ),
-                schema,
-                task: "Baylee deck building",
-                answer: "the action JSON",
-            };
-            Box::new(CliChat::new(CliMind::with_brief(
-                plan.settings.clone(),
-                launch,
-                Limits::default(),
-                brief,
-            )))
+    let answer = match plan.settings.answer {
+        AnswerMode::Tools => "\n\nAnswer every reply by calling the tool `act` with that object.",
+        AnswerMode::Json | AnswerMode::JsonSchema => {
+            "\n\nAnswer every reply with that one JSON object and nothing else."
         }
     };
+    let chat: Box<dyn Chat> = Box::new(DeckChat::new(
+        plan.settings.clone(),
+        credentials,
+        format!("{system}{answer}"),
+        schema,
+    ));
     Ok(Reached { chat, booked })
 }
 

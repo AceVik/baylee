@@ -33,7 +33,7 @@
 //! An answer that asks for a card's text (`lookup`, [`crate::lookup`]) is
 //! answered with it, and the question asked again, without counting as a
 //! try; a `report` beside any answer is filed ([`crate::reports`]). Both
-//! are [`seatstate::report_and_look_up`], which the CLI mind shares.
+//! are [`seatstate::report_and_look_up`].
 //!
 //! An answer the menu cannot read is sent back once with the reason, if the
 //! time allows; after that, and for a model that refuses, the house answers
@@ -90,8 +90,8 @@ use std::time::{Duration, Instant};
 /// The model's price and the build's defaults live beside the settings
 /// file's types, so the client's panel shows what the bridge plays with.
 pub use baylee_client_core::llmseat::{
-    AnswerMode, CliTool, DEFAULT_ANTHROPIC_MODEL, DEFAULT_CLI_CALLS, DEFAULT_CLI_SPEND_TOKENS,
-    DEFAULT_SPEND_TOKENS, DEFAULT_SPEND_USD, LookupSource, Price, Provider, cli_model, price,
+    AnswerMode, CLI_REFUSED, DEFAULT_ANTHROPIC_MODEL, DEFAULT_SPEND_TOKENS, DEFAULT_SPEND_USD,
+    LookupSource, Price, Provider, price,
 };
 
 /// The least time worth a second call after an unreadable answer.
@@ -105,8 +105,8 @@ pub(crate) const MARGIN: Duration = Duration::from_secs(1);
 pub(crate) const SAYS: usize = 8;
 
 /// A model, as `--mind` names it: `anthropic`, `anthropic:<model>`,
-/// `openai:<model>`, or an agent CLI, `cli:<tool>[:<model>]`, whose model
-/// is then `<tool>[:<model>]` ([`cli_model`]).
+/// or `openai:<model>`. An agent CLI (`cli:…`) is refused
+/// ([`baylee_client_core::llmseat::CLI_REFUSED`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Spec {
     /// The API.
@@ -116,13 +116,12 @@ pub struct Spec {
 }
 
 impl Spec {
-    /// Reads `anthropic[:<model>]`, `openai:<model>` or
-    /// `cli:<tool>[:<model>]`; `None` for anything else (the other minds).
+    /// Reads `anthropic[:<model>]` or `openai:<model>`; `None` for anything
+    /// else (the other minds).
     ///
     /// # Errors
-    /// For `openai` without a model, `cli` without a tool or with one this
-    /// build does not speak, or a model id with characters no provider
-    /// uses.
+    /// For `openai` without a model, for `cli:…` (no agent CLI is started
+    /// any more), or a model id with characters no provider uses.
     pub fn parse(text: &str) -> Option<Result<Self, String>> {
         let (provider, model) = match text.split_once(':') {
             Some((provider, model)) => (provider, Some(model)),
@@ -131,7 +130,7 @@ impl Spec {
         let provider = match provider {
             "anthropic" => Provider::Anthropic,
             "openai" => Provider::OpenAi,
-            "cli" => Provider::Cli,
+            "cli" => return Some(Err(CLI_REFUSED.into())),
             _ => return None,
         };
         let model = match (provider, model) {
@@ -139,18 +138,9 @@ impl Spec {
             (Provider::OpenAi, None) => {
                 return Some(Err("name the model: openai:<model>".into()));
             }
-            (Provider::Cli, None) => {
-                return Some(Err(
-                    "name the CLI: cli:<tool>[:<model>], such as cli:claude:opus".into(),
-                ));
-            }
             (_, Some(model)) => model.trim().to_string(),
         };
-        let fault = match provider {
-            Provider::Cli => cli_model(&model).err(),
-            Provider::Anthropic | Provider::OpenAi => model_fault(&model),
-        };
-        if let Some(why) = fault {
+        if let Some(why) = model_fault(&model) {
             return Some(Err(why));
         }
         Some(Ok(Self { provider, model }))
@@ -158,56 +148,40 @@ impl Spec {
 
     /// The name a chair it plays sits under, after `LLM-`: the model's id
     /// without `claude-`, in the characters a seat name allows, at most
-    /// twelve. A CLI's is its tool's name and its model's (`claude-opus`)
-    /// where both fit, else its model's alone, else the tool's.
+    /// twelve.
     #[must_use]
     pub fn tag(&self) -> String {
-        if self.provider == Provider::Cli
-            && let Ok((tool, own)) = cli_model(&self.model)
-        {
-            let Some(own) = own else {
-                return tag_of(tool.name());
-            };
-            let own = tag_of(own);
-            let both = format!("{}-{own}", tool.name());
-            return if both.len() <= 12 { both } else { own };
-        }
-        tag_of(&self.model)
-    }
-}
-
-/// A model id as a chair's name ([`Spec::tag`]).
-fn tag_of(model: &str) -> String {
-    let bare = model.strip_prefix("claude-").unwrap_or(model);
-    let bare = bare.rsplit('/').next().unwrap_or(bare);
-    let mut tag: String = bare
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '-'
+        let model = &self.model;
+        let bare = model.strip_prefix("claude-").unwrap_or(model);
+        let bare = bare.rsplit('/').next().unwrap_or(bare);
+        let mut tag: String = bare
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        if tag.len() > 12 {
+            // Cut at a word where one is near: `deepseek`, not `deepseek-cha`.
+            tag.truncate(12);
+            if let Some(at) = tag.rfind(['-', '_']).filter(|at| *at >= 3) {
+                tag.truncate(at);
             }
-        })
-        .collect();
-    if tag.len() > 12 {
-        // Cut at a word where one is near: `deepseek`, not `deepseek-cha`.
-        tag.truncate(12);
-        if let Some(at) = tag.rfind(['-', '_']).filter(|at| *at >= 3) {
-            tag.truncate(at);
         }
+        while tag.ends_with(['-', '_']) {
+            tag.pop();
+        }
+        if tag.len() < 3 {
+            tag = "model".into();
+        }
+        tag
     }
-    while tag.ends_with(['-', '_']) {
-        tag.pop();
-    }
-    if tag.len() < 3 {
-        tag = "model".into();
-    }
-    tag
 }
 
-/// How a language model plays, behind an API ([`ApiMind`]) or an agent
-/// CLI ([`crate::cli::CliMind`]).
+/// How a language model plays, behind an API ([`ApiMind`]).
 #[derive(Clone, Debug)]
 pub struct Settings {
     /// The API.
@@ -231,14 +205,12 @@ pub struct Settings {
     pub spend_usd: Option<f64>,
     /// The game's budget in tokens, input and output together.
     pub spend_tokens: u64,
-    /// The most calls the game may make, where that is a limit: a CLI's
-    /// subscription has no price, and its calls are what it counts.
+    /// The most calls the game may make, where that is a limit.
     pub spend_calls: Option<u64>,
     /// How long a conversation may grow, in estimated tokens, before the
-    /// next question starts a new one with the notes carried over: a turn's
-    /// through an API, a whole game's through a CLI ([`crate::cli`]), which
-    /// keeps one across turns. Neither outgrows the model's context, nor
-    /// has every call send more than this again.
+    /// next question starts a new one with the notes carried over: a
+    /// turn's. It never outgrows the model's context, nor has every call
+    /// send more than this again.
     pub conversation_tokens: usize,
     /// A directory for the mind's own transcript: every message it sent and
     /// every reply, one JSON line each.
@@ -269,16 +241,10 @@ pub struct Settings {
 impl Settings {
     /// The defaults for `spec`: medium effort on Anthropic, the provider's
     /// own default elsewhere; tools; five million tokens a game, and five
-    /// dollars where this build knows the model's price. A CLI answers with
-    /// one JSON object held to the answer's schema, and plays on a
-    /// subscription, which has no price: twenty million tokens a game
-    /// ([`DEFAULT_CLI_SPEND_TOKENS`]), its whole context read again at
-    /// every decision counted among them, and 500 calls
-    /// ([`DEFAULT_CLI_CALLS`]).
+    /// dollars where this build knows the model's price.
     #[must_use]
     pub fn new(spec: &Spec) -> Self {
-        let cli = spec.provider == Provider::Cli;
-        let price = if cli { None } else { price(&spec.model) };
+        let price = price(&spec.model);
         Self {
             provider: spec.provider,
             model: spec.model.clone(),
@@ -288,12 +254,8 @@ impl Settings {
             max_tokens: spec.provider.default_max_tokens(),
             price,
             spend_usd: price.map(|_| DEFAULT_SPEND_USD),
-            spend_tokens: if cli {
-                DEFAULT_CLI_SPEND_TOKENS
-            } else {
-                DEFAULT_SPEND_TOKENS
-            },
-            spend_calls: cli.then_some(DEFAULT_CLI_CALLS),
+            spend_tokens: DEFAULT_SPEND_TOKENS,
+            spend_calls: None,
             conversation_tokens: 100_000,
             transcripts: None,
             reports: None,
@@ -314,13 +276,12 @@ impl Settings {
 
     /// How its seats' messages are told: the answer's shape spelt out on
     /// every question only for a model whose answer no schema or tool
-    /// holds (an API's plain JSON mode; a CLI is always handed the
-    /// schema); the deck's full text in the prefix, which a mind reached
+    /// holds (an API's plain JSON mode); the deck's full text in the prefix, which a mind reached
     /// through an endpoint that keeps no cache changes ([`ApiMind::new`]).
     #[must_use]
     pub fn style(&self) -> narrator::Style {
         narrator::Style {
-            spell_answer: self.answer == AnswerMode::Json && self.provider != Provider::Cli,
+            spell_answer: self.answer == AnswerMode::Json,
             deck: narrator::DeckText::Full,
         }
     }
@@ -346,31 +307,13 @@ impl Settings {
     /// # Errors
     /// A dollar budget cannot be held without a price, so a model that has
     /// none sits down only with a token budget stated as its limit, and
-    /// never with a dollar budget. A CLI's subscription has no price, so it
-    /// takes neither a price nor a dollar budget, and its token budget is
-    /// its own default where none is given.
+    /// never with a dollar budget.
     pub fn budget(
         &mut self,
         price: Option<Price>,
         spend_usd: Option<f64>,
         spend_tokens: Option<u64>,
     ) -> Result<(), String> {
-        if self.provider == Provider::Cli {
-            if price.is_some() || spend_usd.is_some() {
-                return Err(
-                    "a CLI plays on a subscription, which has no price: a price and a \
-                            dollar budget are for an API, and a CLI's limits are its tokens \
-                            and its calls (--spend-tokens, --spend-calls)"
-                        .into(),
-                );
-            }
-            self.price = None;
-            self.spend_usd = None;
-            if let Some(tokens) = spend_tokens {
-                self.spend_tokens = tokens;
-            }
-            return Ok(());
-        }
         if price.is_some() {
             self.price = price;
         }
@@ -399,8 +342,7 @@ impl Settings {
     }
 }
 
-/// The two APIs an [`ApiMind`] speaks; a CLI ([`crate::cli::CliMind`]) is
-/// none of them.
+/// The two APIs an [`ApiMind`] speaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Api {
     Anthropic,
@@ -408,11 +350,10 @@ enum Api {
 }
 
 impl Api {
-    const fn of(provider: Provider) -> Option<Self> {
+    const fn of(provider: Provider) -> Self {
         match provider {
-            Provider::Anthropic => Some(Self::Anthropic),
-            Provider::OpenAi => Some(Self::OpenAi),
-            Provider::Cli => None,
+            Provider::Anthropic => Self::Anthropic,
+            Provider::OpenAi => Self::OpenAi,
         }
     }
 }
@@ -425,10 +366,6 @@ pub struct Credentials {
     base: String,
 }
 
-/// Why a CLI has no credentials.
-const NOT_AN_API: &str = "a CLI is a program on this machine, not an API: it reads no key and \
-                          has no address";
-
 /// The key and address for `provider`, read by `env` (the process
 /// environment in the binary, a table in tests): `ANTHROPIC_API_KEY` and
 /// `ANTHROPIC_BASE_URL`, or `BAYLEE_LLM_API_KEY` and `BAYLEE_LLM_BASE_URL`.
@@ -440,8 +377,7 @@ pub fn credentials(
     provider: Provider,
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Credentials, String> {
-    let key_env = provider.default_key_env().ok_or(NOT_AN_API)?;
-    credentials_at(provider, key_env, None, env)
+    credentials_at(provider, provider.default_key_env(), None, env)
 }
 
 /// The key in the environment variable `key_env`, for the address `base`
@@ -451,20 +387,16 @@ pub fn credentials(
 /// `base_url` wins over the variable.
 ///
 /// # Errors
-/// As [`credentials`], and for a CLI, which is no API.
+/// As [`credentials`].
 pub fn credentials_at(
     provider: Provider,
     key_env: &str,
     base: Option<&str>,
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Credentials, String> {
-    let (Some(api), Some(base_env), Some(default_base)) = (
-        Api::of(provider),
-        provider.base_env(),
-        provider.default_base(),
-    ) else {
-        return Err(NOT_AN_API.into());
-    };
+    let api = Api::of(provider);
+    let base_env = provider.base_env();
+    let default_base = provider.default_base();
     let key = env(key_env).as_deref().and_then(Secret::new);
     let tidy = |b: &str| b.trim().trim_end_matches('/').to_string();
     let (base, named) = match base {
@@ -489,17 +421,6 @@ pub fn credentials_at(
     Ok(Credentials { api, key, base })
 }
 
-/// What a plan's mind is reached through, checked before the game reserves
-/// anything in the spend book: an API's address and key, or a CLI's
-/// program and the variables it is given.
-#[derive(Debug)]
-pub enum Access {
-    /// An API.
-    Api(Credentials),
-    /// An agent CLI.
-    Cli(crate::cli::Launch),
-}
-
 /// A language model's mind, built from a plan ([`build`]).
 pub struct Built {
     /// The mind.
@@ -510,67 +431,36 @@ pub struct Built {
     pub label: String,
 }
 
-/// What `plan`'s mind is reached through, read by `env` (the process
-/// environment in the binary, a table in tests): for an API its key and
-/// address ([`credentials_at`]), for a CLI its program and the variables
-/// it is given ([`crate::cli::Launch::new`]).
+/// What `plan`'s mind is reached through, checked before the game reserves
+/// anything in the spend book: its key and address ([`credentials_at`]),
+/// read by `env` (the process environment in the binary, a table in tests).
 ///
 /// # Errors
-/// A sentence: no key, an address that would carry it in the clear, a CLI
-/// whose program is not there or whose environment holds a key.
-pub fn check(plan: &Plan, env: &dyn Fn(&str) -> Option<String>) -> Result<Access, String> {
+/// A sentence: no key, or an address that would carry it in the clear.
+pub fn check(plan: &Plan, env: &dyn Fn(&str) -> Option<String>) -> Result<Credentials, String> {
     let provider = plan.settings.provider;
-    if provider == Provider::Cli {
-        return crate::cli::Launch::new(&plan.settings, plan.command.as_deref(), env)
-            .map(Access::Cli);
-    }
-    let key_env = plan
-        .key_env
-        .as_deref()
-        .or(provider.default_key_env())
-        .ok_or(NOT_AN_API)?;
-    credentials_at(provider, key_env, plan.base_url.as_deref(), env).map(Access::Api)
+    credentials_at(provider, &plan.key_env, plan.base_url.as_deref(), env)
 }
 
-/// `plan`'s mind: [`ApiMind`] for an API, [`crate::cli::CliMind`] for a
-/// CLI, as [`check`] finds it.
+/// `plan`'s mind, as [`check`] finds it.
 ///
 /// # Errors
 /// As [`check`].
 pub fn build(plan: &Plan, env: &dyn Fn(&str) -> Option<String>) -> Result<Built, String> {
-    Ok(check(plan, env)?.build(plan))
+    Ok(built(check(plan, env)?, plan))
 }
 
-impl Access {
-    /// The mind that plays `plan` through what was checked; the plan's
-    /// settings as they are now, a reservation's hard limit included.
-    #[must_use]
-    pub fn build(self, plan: &Plan) -> Built {
-        let label = plan.spec.tag();
-        match self {
-            Self::Api(credentials) => {
-                let mind = ApiMind::new(plan.settings.clone(), credentials);
-                let tally = mind.tally();
-                Built {
-                    mind: Arc::new(mind),
-                    tally,
-                    label,
-                }
-            }
-            Self::Cli(launch) => {
-                let mind = crate::cli::CliMind::new(
-                    plan.settings.clone(),
-                    launch,
-                    crate::cli::Limits::default(),
-                );
-                let tally = mind.tally();
-                Built {
-                    mind: Arc::new(mind),
-                    tally,
-                    label,
-                }
-            }
-        }
+/// The mind that plays `plan` through the `credentials` that were checked;
+/// the plan's settings as they are now, a reservation's hard limit
+/// included.
+#[must_use]
+pub fn built(credentials: Credentials, plan: &Plan) -> Built {
+    let mind = ApiMind::new(plan.settings.clone(), credentials);
+    let tally = mind.tally();
+    Built {
+        mind: Arc::new(mind),
+        tally,
+        label: plan.spec.tag(),
     }
 }
 
@@ -672,17 +562,6 @@ pub struct Tally {
     /// The most calls a game may make, where that is a limit
     /// ([`Settings::spend_calls`]), for the summary.
     pub calls_cap: Option<u64>,
-    /// The conversations a CLI's processes held ([`crate::cli`]): one a
-    /// seat, kept across turns, and another each time one outgrew its
-    /// size or was lost.
-    pub sessions: u64,
-    /// Of them, the ones begun again because the one before was lost: its
-    /// process died, hung or sat idle, and the prefix was sent again.
-    pub restarts: u64,
-    /// The tools a CLI's model asked for and the seat refused before they
-    /// ran (a permission the tool asked for, [`crate::cli`]): none ran, but
-    /// each cost the model a round trip.
-    pub tools_refused: u64,
 }
 
 /// The most calls can cost: tokens, and dollars where the price is known.
@@ -813,16 +692,6 @@ impl Tally {
                 }
             }
         }
-    }
-
-    /// Takes back what [`Self::hold`] held for a call that came back
-    /// answered without saying what it cost: it counts at its worst, though
-    /// it did not fail.
-    pub(crate) fn back_at_worst(&mut self, worst: Worst) {
-        self.held.sub(worst);
-        self.out = self.out.saturating_sub(1);
-        self.calls += 1;
-        self.unsure.add(worst);
     }
 
     fn add(&mut self, usage: Usage, price: Option<Price>) {
@@ -1318,7 +1187,7 @@ pub(crate) fn time_left(request: &Request, started: Instant) -> Duration {
 
 /// The card named `name` in `library`, with its Scryfall rulings where
 /// `settings` let lookups reach Scryfall, on a blocking thread: what the
-/// API and the CLI minds look up alike.
+/// the seat's mind looks up.
 pub(crate) async fn look_up(
     library: &Arc<Library>,
     settings: &Settings,

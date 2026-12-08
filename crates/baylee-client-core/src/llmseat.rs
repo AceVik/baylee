@@ -23,10 +23,8 @@
 //! ([`ledger::Moment`]).
 
 pub mod chair;
-pub mod clis;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod desk;
-pub mod detect;
 pub mod door;
 pub mod keys;
 pub mod ledger;
@@ -57,19 +55,11 @@ pub const DEFAULT_SPEND_TOKENS: u64 = 5_000_000;
 /// The longest one answer may take when nothing says otherwise, in seconds.
 pub const DEFAULT_THINK_SECS: u64 = 60;
 
-/// A CLI's game budget in tokens when none is given. Cache reads count as
-/// every other token does, and a CLI that keeps its conversation across
-/// turns sends all of it again with each decision, which it reports as read
-/// from the cache: a conversation of ten decisions counts its first one ten
-/// times.
-pub const DEFAULT_CLI_SPEND_TOKENS: u64 = 20_000_000;
-
-/// The most calls a CLI's game makes when nothing says otherwise: past it
-/// the house finishes the game.
-pub const DEFAULT_CLI_CALLS: u64 = 500;
-
 /// Which API a model is behind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// A settings file that names the provider `cli` is refused with
+/// [`CLI_REFUSED`]: no Baylee program starts an agent CLI any more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Provider {
     /// The Anthropic Messages API.
     #[serde(rename = "anthropic")]
@@ -78,174 +68,100 @@ pub enum Provider {
     /// this machine).
     #[serde(rename = "openai")]
     OpenAi,
-    /// An agent CLI on this machine that the player is signed in to (Claude
-    /// Code), run as a program that holds a seat's conversation across
-    /// turns ([`CliTool`]): a subscription, with no key, no address and no
-    /// price.
-    #[serde(rename = "cli")]
-    Cli,
+}
+
+/// The sentence that refuses an agent CLI, in a settings file or on the
+/// command line (owner, 08.12.2026).
+pub const CLI_REFUSED: &str = "Agent CLIs are no longer started (since 08.12.2026). Pair the \
+                               agent with this seat over MCP instead: docs/client-mcp.md.";
+
+impl<'de> Deserialize<'de> for Provider {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        Self::named(&name).map_err(serde::de::Error::custom)
+    }
 }
 
 impl Provider {
+    /// The provider `name` spells, as `--mind` and the file spell it.
+    ///
+    /// # Errors
+    /// [`CLI_REFUSED`] for `cli`, else a sentence naming the providers there are.
+    pub fn named(name: &str) -> Result<Self, String> {
+        match name {
+            "anthropic" => Ok(Self::Anthropic),
+            "openai" => Ok(Self::OpenAi),
+            "cli" => Err(CLI_REFUSED.into()),
+            _ => Err(format!(
+                "«{}» is not a provider: anthropic or openai",
+                blank_key_shapes(name).chars().take(40).collect::<String>()
+            )),
+        }
+    }
+
     /// The name `--mind` and the file spell it with.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Anthropic => "anthropic",
             Self::OpenAi => "openai",
-            Self::Cli => "cli",
         }
     }
 
     /// The environment variable its key is read from unless a profile names
-    /// another; `None` for a CLI, which reads no key.
+    /// another.
     #[must_use]
-    pub const fn default_key_env(self) -> Option<&'static str> {
+    pub const fn default_key_env(self) -> &'static str {
         match self {
-            Self::Anthropic => Some("ANTHROPIC_API_KEY"),
-            Self::OpenAi => Some("BAYLEE_LLM_API_KEY"),
-            Self::Cli => None,
+            Self::Anthropic => "ANTHROPIC_API_KEY",
+            Self::OpenAi => "BAYLEE_LLM_API_KEY",
         }
     }
 
     /// The environment variable its address is read from unless a profile
-    /// names one; `None` for a CLI, which is a program, not an address.
+    /// names one.
     #[must_use]
-    pub const fn base_env(self) -> Option<&'static str> {
+    pub const fn base_env(self) -> &'static str {
         match self {
-            Self::Anthropic => Some("ANTHROPIC_BASE_URL"),
-            Self::OpenAi => Some("BAYLEE_LLM_BASE_URL"),
-            Self::Cli => None,
+            Self::Anthropic => "ANTHROPIC_BASE_URL",
+            Self::OpenAi => "BAYLEE_LLM_BASE_URL",
         }
     }
 
-    /// Its address when neither a profile nor the environment names one;
-    /// `None` for a CLI.
+    /// Its address when neither a profile nor the environment names one.
     #[must_use]
-    pub const fn default_base(self) -> Option<&'static str> {
+    pub const fn default_base(self) -> &'static str {
         match self {
-            Self::Anthropic => Some("https://api.anthropic.com"),
-            Self::OpenAi => Some("https://api.openai.com/v1"),
-            Self::Cli => None,
+            Self::Anthropic => "https://api.anthropic.com",
+            Self::OpenAi => "https://api.openai.com/v1",
         }
     }
 
     /// The most tokens one reply may take, thinking included, when nothing
-    /// says otherwise. No CLI takes such a limit: for one, it is only the
-    /// allowance for a reply that a call is held to at its worst.
+    /// says otherwise.
     #[must_use]
     pub const fn default_max_tokens(self) -> u32 {
         match self {
-            Self::Anthropic | Self::Cli => 16_000,
+            Self::Anthropic => 16_000,
             Self::OpenAi => 8_000,
         }
     }
 
     /// How hard its models think when nothing says otherwise: medium on
-    /// Anthropic, the endpoint's or the CLI's own default elsewhere.
+    /// Anthropic, the endpoint's own default elsewhere.
     #[must_use]
     pub const fn default_effort(self) -> Option<&'static str> {
         match self {
             Self::Anthropic => Some("medium"),
-            Self::OpenAi | Self::Cli => None,
+            Self::OpenAi => None,
         }
     }
 
-    /// How it answers when nothing says otherwise: by calling a tool, or for
-    /// a CLI, which has none, with one JSON object held to the answer's
-    /// schema.
+    /// How it answers when nothing says otherwise: by calling a tool.
     #[must_use]
     pub const fn default_answer(self) -> AnswerMode {
-        match self {
-            Self::Anthropic | Self::OpenAi => AnswerMode::Tools,
-            Self::Cli => AnswerMode::JsonSchema,
-        }
+        AnswerMode::Tools
     }
-}
-
-/// The model a Gemini CLI (Antigravity) profile plays when none is named.
-pub const DEFAULT_AGY_MODEL: &str = "gemini-3.8-flash-high";
-
-/// An agent CLI a `cli` profile plays through, named first in its model
-/// (`claude:opus`, `agy:gemini-3.8-flash-high`). Only the tools whose dialect
-/// this build speaks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum CliTool {
-    /// Claude Code, `claude`.
-    Claude,
-    /// Gemini CLI (Antigravity), `agy`.
-    Agy,
-    /// The Codex CLI of `OpenAI`, `codex`.
-    Codex,
-    /// opencode, `opencode`.
-    Opencode,
-    /// The Junie CLI of `JetBrains`, `junie`.
-    Junie,
-}
-
-impl CliTool {
-    /// Every tool this build speaks.
-    pub const ALL: [Self; 5] = [
-        Self::Claude,
-        Self::Agy,
-        Self::Codex,
-        Self::Opencode,
-        Self::Junie,
-    ];
-
-    /// Its name, which is also the program's name on `PATH`.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Agy => "agy",
-            Self::Codex => "codex",
-            Self::Opencode => "opencode",
-            Self::Junie => "junie",
-        }
-    }
-
-    /// The tool called `name`.
-    #[must_use]
-    pub fn named(name: &str) -> Option<Self> {
-        match name {
-            "claude" => Some(Self::Claude),
-            "agy" | "gemini" => Some(Self::Agy),
-            "codex" => Some(Self::Codex),
-            "opencode" => Some(Self::Opencode),
-            "junie" => Some(Self::Junie),
-            _ => None,
-        }
-    }
-}
-
-/// A CLI's model as a profile or `--mind cli:` names it: the tool, and the
-/// tool's own model id where one is named (`claude:opus`), else the tool's
-/// default (`claude`).
-///
-/// # Errors
-/// A sentence, for a tool this build does not speak or a model id with
-/// characters no provider uses.
-pub fn cli_model(model: &str) -> Result<(CliTool, Option<&str>), String> {
-    let (tool, own) = match model.split_once(':') {
-        Some((tool, own)) => (tool, Some(own)),
-        None => (model, None),
-    };
-    let tools: Vec<&str> = CliTool::ALL.iter().map(|t| t.name()).collect();
-    let Some(tool) = CliTool::named(tool) else {
-        return Err(format!(
-            "«{}» is not a CLI this build plays: name the tool first, {} (claude:opus names \
-             its model too)",
-            blank_key_shapes(model).chars().take(40).collect::<String>(),
-            tools.join(", ")
-        ));
-    };
-    if let Some(own) = own
-        && let Some(why) = model_fault(own)
-    {
-        return Err(why);
-    }
-    Ok((tool, own))
 }
 
 /// How the model answers.
@@ -480,8 +396,7 @@ pub struct Profile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
     /// How it answers [default: [`Provider::default_answer`]]; JSON
-    /// (`json`, `json_schema`) only on an OpenAI-compatible endpoint or a
-    /// CLI, and a CLI only in JSON.
+    /// (`json`, `json_schema`) only on an OpenAI-compatible endpoint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer: Option<AnswerMode>,
     /// Opt into the endpoint's session lifecycle extension. Disabled by default;
@@ -500,12 +415,10 @@ pub struct Profile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game_usd: Option<f64>,
     /// The most tokens a game may spend, in and out together [default:
-    /// [`DEFAULT_SPEND_TOKENS`], [`DEFAULT_CLI_SPEND_TOKENS`] for a CLI];
-    /// the only limit of a model with no price.
+    /// [`DEFAULT_SPEND_TOKENS`]]; the only limit of a model with no price.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game_tokens: Option<u64>,
-    /// The most calls a game may make [default: [`DEFAULT_CLI_CALLS`] for a
-    /// CLI, no limit for an API]; past it the house finishes the game.
+    /// The most calls a game may make [default: no limit]; past it the house finishes the game.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game_calls: Option<u64>,
     /// The longest one answer may take, in seconds [default:
@@ -523,11 +436,6 @@ pub struct Profile {
     /// machine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_url: Option<String>,
-    /// The program a CLI profile runs, as an absolute path [default: the
-    /// tool's name found on `PATH`]. It is run directly, never through a
-    /// shell, so a shell function or alias of the same name is not.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command: Option<String>,
     /// Where the seat's card lookups may also go: `scryfall` for a card's
     /// rulings and for a card neither this build nor the gateway knows
     /// [default: none; the card text of this build and the gateway only].
@@ -602,35 +510,26 @@ impl Profile {
             think_secs: None,
             key_env: None,
             base_url: None,
-            command: None,
             lookup: None,
             fallback: Vec::new(),
         }
     }
 
     /// What the model costs: the profile's price, else this build's; `None`
-    /// when neither is known, and then no dollar can be counted for it. A
-    /// CLI plays on a subscription and has none.
+    /// when neither is known, and then no dollar can be counted for it.
     #[must_use]
     pub fn price(&self) -> Option<Price> {
-        if self.provider == Provider::Cli {
-            return None;
-        }
         self.price
             .map(|given| Price::per_million(given.input, given.output))
             .or_else(|| price(&self.model))
     }
 
-    /// The environment variable its key is read from; `None` for a CLI,
-    /// which reads no key.
+    /// The environment variable its key is read from.
     #[must_use]
-    pub fn key_env(&self) -> Option<&str> {
-        if self.provider == Provider::Cli {
-            return None;
-        }
+    pub fn key_env(&self) -> &str {
         self.key_env
             .as_deref()
-            .or_else(|| self.provider.default_key_env())
+            .unwrap_or_else(|| self.provider.default_key_env())
     }
 
     /// What is wrong with it, in one sentence, or `None`: the first of
@@ -652,12 +551,7 @@ impl Profile {
                 sentence,
             });
         };
-        let cli = self.provider == Provider::Cli;
-        if cli {
-            if let Err(sentence) = cli_model(&self.model) {
-                say(Field::Model, Why::NoSuchTool, sentence);
-            }
-        } else if let Some(sentence) = model_fault(&self.model) {
+        if let Some(sentence) = model_fault(&self.model) {
             say(Field::Model, Why::NotAModelId, sentence);
         }
         if let Some(effort) = &self.effort
@@ -686,11 +580,7 @@ impl Profile {
                 "max_tokens is the most one reply may take: at least 1".into(),
             );
         }
-        if cli {
-            self.cli_faults(&mut say);
-        } else {
-            self.money_faults(&mut say);
-        }
+        self.money_faults(&mut say);
         if self.game_calls == Some(0) {
             say(
                 Field::GameCalls,
@@ -705,7 +595,7 @@ impl Profile {
                 "think_secs is the longest one answer may take: at least 1".into(),
             );
         }
-        if let Some(name) = self.key_env.as_ref().filter(|_| !cli)
+        if let Some(name) = self.key_env.as_ref()
             && !env_name_is_a_name(name)
         {
             say(
@@ -713,22 +603,16 @@ impl Profile {
                 Why::NotAVariable,
                 format!(
                     "key_env names an environment variable, such as {}, and never holds the key",
-                    self.provider
-                        .default_key_env()
-                        .unwrap_or("ANTHROPIC_API_KEY")
+                    self.provider.default_key_env()
                 ),
             );
         }
         if let Some(sentence) = self
             .base_url
             .as_deref()
-            .filter(|_| !cli)
             .and_then(|base| address_fault(base, "base_url"))
         {
             say(Field::BaseUrl, Why::NotSecure, sentence);
-        }
-        if let Some((why, sentence)) = self.command_fault() {
-            say(Field::Command, why, sentence);
         }
         if let Some(sentence) = self.fallback_fault() {
             say(Field::Fallback, Why::NotAName, sentence);
@@ -793,90 +677,20 @@ impl Profile {
     }
 
     /// Why it cannot answer the way it says, or `None`: JSON (`json`,
-    /// `json_schema`) is an OpenAI-compatible endpoint's or a CLI's, and a
-    /// CLI answers only in JSON.
+    /// `json_schema`) is an OpenAI-compatible endpoint's.
     fn answer_fault(&self) -> Option<(Why, String)> {
         let answer = self.answer?;
-        match (self.provider, answer.is_json()) {
-            (Provider::Anthropic, true) => Some((
+        (self.provider == Provider::Anthropic && answer.is_json()).then(|| {
+            (
                 Why::JsonNeedsOpenAi,
                 format!(
-                    "answer {} is for an OpenAI-compatible endpoint or a CLI; Anthropic's models \
-                     answer with tools",
+                    "answer {} is for an OpenAI-compatible endpoint; Anthropic's models answer \
+                     with tools",
                     answer.name()
                 ),
-            )),
-            (Provider::Cli, false) => Some((
-                Why::NotForCli,
-                "a CLI has no tools of ours and answers in JSON: answer json_schema, or json"
-                    .into(),
-            )),
-            _ => None,
-        }
-    }
-
-    /// What a CLI profile holds that a CLI does not take: a key, an
-    /// address, a price in dollars. A subscription has no price, and a CLI
-    /// reads no key: it plays as the player is signed in to it.
-    fn cli_faults(&self, say: &mut impl FnMut(Field, Why, String)) {
-        let price = "a CLI plays on a subscription, which has no price: its games are limited \
-                     in game_tokens and game_calls";
-        if self.price.is_some() {
-            say(Field::PriceInput, Why::NotForCli, price.into());
-        }
-        if self.game_usd.is_some() {
-            say(Field::GameUsd, Why::NotForCli, price.into());
-        }
-        if self.key_env.is_some() {
-            say(
-                Field::KeyEnv,
-                Why::NotForCli,
-                "a CLI reads no key: it plays as the player is signed in to it, so a cli \
-                 profile has no key_env"
-                    .into(),
-            );
-        }
-        if self.base_url.is_some() {
-            say(
-                Field::BaseUrl,
-                Why::NotForCli,
-                "a CLI is a program on this machine, not an address: a cli profile has no \
-                 base_url"
-                    .into(),
-            );
-        }
-    }
-
-    /// Why its `command` cannot be run, or `None`: only a CLI profile runs
-    /// a program, named by its absolute path.
-    fn command_fault(&self) -> Option<(Why, String)> {
-        let command = self.command.as_deref()?;
-        if self.provider != Provider::Cli {
-            return Some((
-                Why::CliOnly,
-                "command is the program a cli profile runs; an API's profile runs none".into(),
-            ));
-        }
-        (!is_absolute_path(command)).then(|| {
-            (
-                Why::NotAbsolute,
-                "command is the program's absolute path, such as /opt/homebrew/bin/claude".into(),
             )
         })
     }
-}
-
-/// Whether `path` is absolute on any system a bridge runs on: `/…` on unix,
-/// `C:\…`, `C:/…` or `\\server\…` on Windows. Read as text, so the panel in
-/// a browser says what the bridge on the player's machine would.
-#[must_use]
-pub fn is_absolute_path(path: &str) -> bool {
-    let bytes = path.as_bytes();
-    let drive = bytes.len() >= 3
-        && bytes[0].is_ascii_alphabetic()
-        && bytes[1] == b':'
-        && matches!(bytes[2], b'\\' | b'/');
-    path.starts_with('/') || path.starts_with("\\\\") || drive
 }
 
 /// A field of a profile, as the file spells it.
@@ -910,8 +724,6 @@ pub enum Field {
     KeyEnv,
     /// `base_url`.
     BaseUrl,
-    /// `command`.
-    Command,
     /// `lookup`.
     Lookup,
     /// `fallback`.
@@ -920,7 +732,7 @@ pub enum Field {
 
 impl Field {
     /// Every field, in the order a profile writes them.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 16] = [
         Self::Provider,
         Self::Model,
         Self::Effort,
@@ -935,7 +747,6 @@ impl Field {
         Self::ThinkSecs,
         Self::KeyEnv,
         Self::BaseUrl,
-        Self::Command,
         Self::Lookup,
         Self::Fallback,
     ];
@@ -959,7 +770,6 @@ impl Field {
             Self::ThinkSecs => &["think_secs"],
             Self::KeyEnv => &["key_env"],
             Self::BaseUrl => &["base_url"],
-            Self::Command => &["command"],
             Self::Lookup => &["lookup"],
             Self::Fallback => &["fallback"],
         }
@@ -1070,21 +880,12 @@ pub enum Why {
     NotAName,
     /// A model id no provider writes.
     NotAModelId,
-    /// A CLI's model that names no tool this build plays.
-    NoSuchTool,
     /// An effort that is not one word.
     NotAWord,
     /// JSON answers (`json`, `json_schema`) asked of Anthropic's models.
     JsonNeedsOpenAi,
     /// Managed sessions require an OpenAI-compatible endpoint.
     SessionNeedsOpenAi,
-    /// What a CLI does not take: a key, an address, a price, answers by
-    /// tool.
-    NotForCli,
-    /// A program to run named on a profile that is not a CLI's.
-    CliOnly,
-    /// A program named by a path that is not absolute.
-    NotAbsolute,
     /// A most of zero: `max_tokens`, `game_calls` or `think_secs`.
     Zero,
     /// Dollars that are not an amount: below zero, or not finite.
@@ -1328,7 +1129,7 @@ impl SeatSettings {
 /// What a sentence about keys in the file ends with.
 const KEYS_GO: &str = "a key never goes in the settings file: set it in the environment and name \
                        the variable with key_env (ANTHROPIC_API_KEY by default, \
-                       BAYLEE_LLM_API_KEY for openai; a cli profile reads none)";
+                       BAYLEE_LLM_API_KEY for openai)";
 
 /// Field names someone writes a key under. Exact names only, and names
 /// ending in `api_key`: the file's own fields (`game_tokens`, `max_tokens`,

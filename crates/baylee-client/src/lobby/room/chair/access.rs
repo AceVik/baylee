@@ -1,73 +1,13 @@
 //! The access row of the chair's sheet: what the chosen adapter needs to
-//! answer. An agent CLI as this machine has it, a server on this machine
-//! as it answers, an API with the key box of its address.
+//! answer. A server on this machine as it answers, an API with the key box
+//! of its address.
 
 #[allow(clippy::wildcard_imports)] // the sheet's vocabulary
 use super::*;
 
-/// The access of an adapter that plays through the agent CLI `tool`: the
-/// program as this machine has it, or the one the profile names itself.
-fn cli_access(
-    commands: &mut Commands,
-    state: &LobbyState,
-    kit: Kit,
-    tool: CliTool,
-    profile: &Profile,
-) -> Vec<Entity> {
-    let lang = state.lobby.lang();
-    let llm = &state.llm;
-    let name = tool_label(tool);
-    let seen = llm.cli(tool);
-    // A program the profile names itself is what the bridge runs.
-    let own = profile.command.as_deref();
-    match (seen.and_then(|seen| seen.found.as_ref()), own) {
-        (Some(found), _) => {
-            let version = seen.and_then(|seen| seen.version.as_deref());
-            let label = version.map_or_else(|| name.to_string(), |v| format!("{name} {v}"));
-            let path = own.map_or_else(|| found.program.display().to_string(), str::to_string);
-            vec![
-                form::said(
-                    commands,
-                    kit,
-                    Tone::Good,
-                    &Phrase::ChairCliReady.fill(lang, &[&label]),
-                ),
-                form::status(commands, kit, Tone::Plain, &path_end(&path)),
-            ]
-        }
-        (None, Some(own)) => vec![
-            form::said(
-                commands,
-                kit,
-                Tone::Plain,
-                &Phrase::ChairCliCommand.fill(lang, &[name]),
-            ),
-            form::status(commands, kit, Tone::Plain, &path_end(own)),
-        ],
-        (None, None) if llm.cli_look() == CliLook::Asking && seen.is_none() => vec![
-            form::said(commands, kit, Tone::Plain, Phrase::ChairLooking.text(lang)),
-            form::status(commands, kit, Tone::Plain, ""),
-        ],
-        (None, None) => vec![
-            form::said(
-                commands,
-                kit,
-                Tone::Warn,
-                &Phrase::ChairCliMissing.fill(lang, &[name]),
-            ),
-            form::status(
-                commands,
-                kit,
-                Tone::Plain,
-                Phrase::ChairCliInstall.text(lang),
-            ),
-        ],
-    }
-}
-
-/// The access row of the draft's adapter, two lines high whatever it is: an
-/// agent CLI as this machine has it, a server on this machine as it
-/// answers, an API with the key box of its address.
+/// The access row of the draft's adapter, two lines high whatever it is: a
+/// server on this machine as it answers, an API with the key box of its
+/// address.
 pub(super) fn access(
     commands: &mut Commands,
     state: &LobbyState,
@@ -77,14 +17,11 @@ pub(super) fn access(
 ) -> Vec<Entity> {
     let lang = state.lobby.lang();
     let llm = &state.llm;
-    let Some((_, profile)) = llm.draft_profile() else {
+    if llm.draft_profile().is_none() {
         return vec![
             form::said(commands, kit, Tone::Plain, "\u{2013}"),
             form::status(commands, kit, Tone::Plain, ""),
         ];
-    };
-    if let Some(tool) = llm.draft_tool() {
-        return cli_access(commands, state, kit, tool, profile);
     }
     if let Some((url, listing)) = llm.draft_server() {
         let (tone, words) = match listing {

@@ -204,13 +204,13 @@ fn a_reservation_settles_once_and_only_once() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A CLI plays on a subscription: no price, so tokens are reserved, the
-/// grant is a hard limit in tokens, and the book never learns a dollar.
+/// A model with no price: tokens are reserved, the grant is a hard limit in
+/// tokens, and the book never learns a dollar.
 #[test]
-fn a_cli_reserves_tokens_and_the_book_never_sees_a_dollar() {
-    let dir = scratch("cli");
+fn an_unpriced_model_reserves_tokens_and_the_book_never_sees_a_dollar() {
+    let dir = scratch("unpriced");
     let book = Book::new(dir.join("llm-spend.json"));
-    let mut settings = Settings::new(&Spec::parse("cli:claude:opus").unwrap().unwrap());
+    let mut settings = Settings::new(&Spec::parse("openai:TEST-unpriced").unwrap().unwrap());
     let asked = settings.spend_tokens;
     let caps = Caps {
         day_tokens: Some(asked / 2),

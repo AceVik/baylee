@@ -8,8 +8,6 @@
 use crate::bridge::{Limit, Standby, Swap};
 use crate::mind::Mind;
 use baylee_ai::AIProfile;
-use baylee_client_core::llmseat::CliTool;
-use baylee_client_core::llmseat::clis::moving_alias;
 use baylee_client_core::say;
 use baylee_protocol::v1::{SeatMind, seat_mind};
 use std::collections::BTreeMap;
@@ -20,7 +18,7 @@ use std::time::{Duration, Instant};
 /// did not say when the limit lifts.
 pub const LIMIT_HOLD: Duration = Duration::from_mins(30);
 
-/// How long a path that failed (a 5xx, the network, a CLI that died) stays
+/// How long a path that failed (a 5xx, the network) stays
 /// out of new games.
 pub const FAILED_HOLD: Duration = Duration::from_mins(10);
 
@@ -32,12 +30,11 @@ pub type Held = Arc<Mutex<BTreeMap<String, Instant>>>;
 /// where it can be told), the model, and its effort.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Claimed {
-    /// The model's family, where it can be told from its id or its tool.
+    /// The model's family, where it can be told from its id.
     pub family: Option<String>,
-    /// The model, as its path names it, without an effort tier in its id.
+    /// The model, as its path names it.
     pub model: String,
-    /// The effort it plays at: named, written in its id (`agy`), or
-    /// [`STANDARD`] for a model this build knows no efforts for.
+    /// The effort it plays at: named, or [`STANDARD`] for a model this build knows no efforts for.
     pub effort: String,
 }
 
@@ -46,66 +43,35 @@ pub struct Claimed {
 /// Standard`).
 pub const STANDARD: &str = "standard";
 
-/// The effort tiers `agy` writes into a model id
-/// (`claude-sonnet-5-5-low`, `gemini-4-hydrogen-xhigh`), the longest first.
-const AGY_TIERS: [&str; 4] = ["xhigh", "medium", "high", "low"];
-
 /// What `mind` (as `declare::llm` says it) claims to play, its profile
 /// naming the effort `named`, where this build knows the model's efforts
-/// (`known`) or not. A model whose efforts the build knows must name one
-/// (in `agy`'s id, its tier is one); one whose efforts it does not know
-/// must name none, and plays at its [`STANDARD`].
+/// (`known`) or not. A model whose efforts the build knows must name one;
+/// one whose efforts it does not know must name none, and plays at its
+/// [`STANDARD`].
 ///
 /// # Errors
-/// No language model, no model named (a CLI's own default can change under
-/// it), an alias that follows the tool's newest model ([`moving_alias`]),
+/// No language model behind an API (a mind of kind `LlmCli` is only read
+/// from old records: no seat declares it since 08.12.2026), no model named,
 /// no effort where one must be named, or one where none may be.
 pub fn claimed(mind: &SeatMind, named: Option<&str>, known: bool) -> Result<Claimed, String> {
-    let cli = mind.kind == seat_mind::Kind::LlmCli as i32;
-    if !cli && mind.kind != seat_mind::Kind::LlmApi as i32 {
-        return Err("an access path is a language model behind a CLI or an API".into());
+    if mind.kind == seat_mind::Kind::LlmCli as i32 {
+        return Err(
+            "an agent CLI is no ranked path any more (no Baylee program starts one since \
+             08.12.2026): use an API profile, or pair an agent over MCP"
+                .into(),
+        );
+    }
+    if mind.kind != seat_mind::Kind::LlmApi as i32 {
+        return Err("an access path is a language model behind an API".into());
     }
     if mind.model.is_empty() {
         return Err(format!(
-            "the {} path names no model: a CLI's own default can change under it; name it as \
-             `{}:<model>`",
-            mind.provider, mind.provider
+            "the {} path names no model; name it in the profile",
+            mind.provider
         ));
     }
-    // An alias plays whatever its tool calls newest: the account's name and
-    // rating would follow it to another model. Outside ranked play a seat
-    // may keep one.
-    if cli
-        && let Some(tool) = CliTool::named(&mind.provider)
-        && let Some(pinned) = moving_alias(tool, &mind.model)
-    {
-        let (tool, alias) = (&mind.provider, &mind.model);
-        let instead = pinned.map_or_else(
-            || "its full id".to_owned(),
-            |pinned| format!("`{tool}:{pinned}`, the model it plays now"),
-        );
-        return Err(format!(
-            "«{tool}:{alias}» is an alias that plays whatever {tool} calls its newest model, and \
-             the account's name and rating would follow it: name the model pinned, {instead}"
-        ));
-    }
-    let mut model = mind.model.clone();
+    let model = mind.model.clone();
     let mut effort = named.unwrap_or_default().to_owned();
-    if cli
-        && mind.provider == "agy"
-        && let Some((stem, tier)) = AGY_TIERS.iter().find_map(|tier| {
-            model
-                .strip_suffix(&format!("-{tier}"))
-                .map(|stem| (stem.to_owned(), *tier))
-        })
-    {
-        // `agy` plays `<stem>-<effort>` where an effort is named, else the
-        // tier its id names (`cli::agy`).
-        if effort.is_empty() {
-            tier.clone_into(&mut effort);
-        }
-        model = stem;
-    }
     if known {
         if effort.is_empty() {
             return Err(format!(
@@ -121,7 +87,7 @@ pub fn claimed(mind: &SeatMind, named: Option<&str>, known: bool) -> Result<Clai
         }
         STANDARD.clone_into(&mut effort);
     }
-    let family = family_of(&model, cli.then_some(mind.provider.as_str()));
+    let family = family_of(&model);
     Ok(Claimed {
         family,
         model,
@@ -129,30 +95,22 @@ pub fn claimed(mind: &SeatMind, named: Option<&str>, known: bool) -> Result<Clai
     })
 }
 
-/// The family a model id's first word names, else its CLI tool's own.
-fn family_of(model: &str, tool: Option<&str>) -> Option<String> {
+/// The family a model id's first word names.
+fn family_of(model: &str) -> Option<String> {
     let first = model.split(['-', '.', '_', '/', ':']).next()?;
     let family = match first {
         "claude" => "claude",
-        // Claude Code's own aliases, on Claude Code or an API only.
-        "opus" | "sonnet" | "haiku" | "fable" if matches!(tool, None | Some("claude")) => "claude",
         "gemini" => "gemini",
         "gpt" => "gpt",
         "deepseek" => "deepseek",
-        _ => match tool {
-            Some("claude") => "claude",
-            Some("codex") => "gpt",
-            _ => return None,
-        },
+        _ => return None,
     };
     Some(family.to_owned())
 }
 
 /// Whether `path` plays what `first` plays ([`claimed`]), in a sentence
 /// where it does not. The same model is reached on different paths under
-/// one pinned id: an API's (`claude-sonnet-5-5`), a CLI's
-/// (`claude:claude-sonnet-5-5`), `agy`'s with its tier taken off (`agy`'s
-/// `claude-sonnet-5-5-low`). So the efforts must be equal, the families too
+/// one pinned id (`claude-sonnet-5-5`). So the efforts must be equal, the families too
 /// where both can be told, and the models equal: an alias (`sonnet`) is
 /// never taken for the id it plays today, nor for one it played before.
 ///
@@ -243,50 +201,6 @@ pub fn house_at_the_end(level: String, house: AIProfile) -> Standby {
 mod tests {
     use super::*;
 
-    fn agy(model: &str) -> SeatMind {
-        SeatMind {
-            kind: seat_mind::Kind::LlmCli as i32,
-            provider: "agy".into(),
-            model: model.into(),
-            effort: String::new(),
-            level: String::new(),
-        }
-    }
-
-    /// agy's orchestrators (1.5.18) are models of their own: an account on
-    /// one claims (gemini, the orchestrator's id, Standard), never the
-    /// model it plans with, and none is another. They take no effort
-    /// (`llmseat::clis` offers none, agy refuses `--effort`), so a profile
-    /// that names one is refused in the runner's own sentence.
-    #[test]
-    fn an_agy_orchestrator_is_its_own_model_at_its_standard() {
-        let neon = claimed(&agy("gemini-4-neon-xhigh"), None, true).unwrap();
-        assert_eq!(
-            (neon.model.as_str(), neon.effort.as_str()),
-            ("gemini-4-neon", "xhigh")
-        );
-        let orchestras: Vec<Claimed> = [
-            "gemini-pro-orchestrator-neon",
-            "gemini-pro-orchestrator",
-            "gemini-pro-orchestrator-argon",
-        ]
-        .iter()
-        .map(|id| claimed(&agy(id), None, false).unwrap())
-        .collect();
-        for (i, orchestra) in orchestras.iter().enumerate() {
-            assert_eq!(orchestra.family.as_deref(), Some("gemini"));
-            assert!(orchestra.model.starts_with("gemini-pro-orchestrator"));
-            assert_eq!(orchestra.effort, STANDARD);
-            assert!(same_model(&neon, orchestra).is_err(), "{orchestra:?}");
-            assert!(same_model(orchestra, &neon).is_err(), "{orchestra:?}");
-            for (j, other) in orchestras.iter().enumerate() {
-                assert_eq!(same_model(orchestra, other).is_ok(), i == j);
-            }
-        }
-        let why = claimed(&agy("gemini-pro-orchestrator-neon"), Some("xhigh"), false).unwrap_err();
-        assert!(why.contains("knows no efforts"), "{why}");
-    }
-
     fn on(kind: seat_mind::Kind, tool: &str, model: &str) -> SeatMind {
         SeatMind {
             kind: kind as i32,
@@ -304,50 +218,26 @@ mod tests {
         assert!(claimed(&mind, None, false).is_err());
     }
 
-    /// A CLI's alias follows its tool's newest model, so a ranked path never
-    /// names one: it is refused with the pinned id to name instead (where
-    /// this build knows it), and the pinned id is the claim.
+    /// An agent CLI is no ranked path any more: a mind of kind `LlmCli`,
+    /// which only old records hold, is refused with the reason.
     #[test]
-    fn a_ranked_path_names_a_pinned_model_never_a_moving_alias() {
-        use seat_mind::Kind::{LlmApi, LlmCli};
-        for (alias, pinned) in [
-            ("opus", "claude-opus-5-5"),
-            ("sonnet", "claude-sonnet-5-5"),
-            ("fable", "claude-fable-5-2"),
-            ("haiku", "claude-haiku-5-5"),
-        ] {
-            let why = claimed(&on(LlmCli, "claude", alias), Some("low"), true).unwrap_err();
-            assert!(
-                why.contains(&format!("«claude:{alias}» is an alias")),
-                "{why}"
-            );
-            assert!(why.contains(&format!("`claude:{pinned}`")), "{why}");
-            let pinned = claimed(&on(LlmCli, "claude", pinned), Some("low"), true).unwrap();
-            assert_eq!(pinned.family.as_deref(), Some("claude"));
+    fn an_agent_cli_is_no_ranked_path() {
+        for tool in ["claude", "codex", "agy", "opencode", "junie"] {
+            let why = claimed(
+                &on(seat_mind::Kind::LlmCli, tool, "claude-sonnet-5-5"),
+                Some("low"),
+                true,
+            )
+            .unwrap_err();
+            assert!(why.contains("no ranked path any more"), "{why}");
         }
-        let why = claimed(&on(LlmCli, "junie", "gpt"), Some("high"), true).unwrap_err();
-        assert!(
-            why.contains("«junie:gpt» is an alias") && why.contains("its full id"),
-            "{why}"
-        );
-        // The same word on a tool that has no such alias is that tool's id.
-        assert!(claimed(&on(LlmCli, "codex", "sonnet"), None, false).is_ok());
-        // Pinned on every path: one claim.
-        let cli = claimed(
-            &on(LlmCli, "claude", "claude-sonnet-5-5"),
-            Some("low"),
-            true,
-        )
-        .unwrap();
         let api = claimed(
-            &on(LlmApi, "anthropic", "claude-sonnet-5-5"),
+            &on(seat_mind::Kind::LlmApi, "anthropic", "claude-sonnet-5-5"),
             Some("low"),
             true,
         )
         .unwrap();
-        let agy = claimed(&on(LlmCli, "agy", "claude-sonnet-5-5-low"), None, true).unwrap();
-        assert_eq!(same_model(&cli, &api), Ok(()));
-        assert_eq!(same_model(&agy, &cli), Ok(()));
+        assert_eq!(api.family.as_deref(), Some("claude"));
     }
 
     /// An alias is never one model with a pinned id, neither the one it

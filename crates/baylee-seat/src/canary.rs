@@ -1,8 +1,8 @@
 //! A paid canary: one real question to a mind, outside any game
 //! (`baylee-seat check --canary`, `docs/llm-seat.md` §"A hosted seat").
 //!
-//! A model's free check (its entry, the model list, a CLI's login) cannot
-//! see a spent credit or an exhausted subscription window; only a call can.
+//! A model's free check (its entry, the model list) cannot
+//! see a spent credit; only a call can.
 //! The canary asks the cheapest question a seat is ever asked, a colour of
 //! two, on an empty board, and takes any legal answer as proof the mind
 //! plays. It costs one call, so a seat agent asks it only for a profile

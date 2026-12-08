@@ -7121,12 +7121,6 @@ SeatProviderAnthropic = Anthropic
 # Any OpenAI-compatible endpoint.
 SeatProviderOpenAi = OpenAI-compatible
 
-# An agent CLI on this machine, played on the player's subscription.
-SeatProviderCli = Agent CLI (subscription)
-
-# Under a CLI profile's model box.
-SeatCliModel = A CLI's model is its tool, then the tool's own model if you name one: claude, or claude:opus.
-
 # A profile's model.
 SeatModel = Model
 
@@ -7256,24 +7250,11 @@ SeatBaseByDefault = { $variable }, else { $url }
 # An effort left to an OpenAI-compatible endpoint.
 SeatEffortEndpoint = the endpoint's own
 
-# An effort left to a CLI.
-SeatEffortCli = the CLI's own
-
 # The most calls a game may make.
 SeatGameCalls = Per game (calls)
 
 # No call limit for an API's games.
 SeatNoCallLimit = no limit
-
-# The program a CLI profile runs.
-SeatCommand = Program
-
-# The program when left empty. `$tool` the tool's name.
-# Arguments: tool
-SeatCommandByDefault = { $tool }, found on PATH
-
-# A CLI's games have no price.
-SeatCliNoPrice = A CLI plays on your subscription, which has no price: its games are limited in tokens and calls, and count under the token caps.
 
 # The caps' heading.
 SeatCaps = Caps across all games
@@ -7382,24 +7363,6 @@ SeatFaultName = A name is up to 32 letters, digits, - and _, starting with a let
 
 # Not a model id.
 SeatFaultModel = A model id is up to 100 letters, digits and - _ . : / @.
-
-# A CLI's model that names no tool this build plays.
-SeatFaultTool = Name the tool first: claude, or claude:<model>.
-
-# A CLI asked to answer with tools.
-SeatFaultCliAnswer = A CLI has none of our tools: it answers with JSON or a JSON schema.
-
-# A key or an address on a CLI profile.
-SeatFaultCliKey = A CLI reads no key and has no address: it plays as you are signed in to it.
-
-# A price on a CLI profile.
-SeatFaultCliPrice = A subscription has no price: limit a CLI's games in tokens and calls.
-
-# A program on a profile that is not a CLI's.
-SeatFaultCliOnly = Only a CLI profile runs a program.
-
-# A program named by a path that is not absolute.
-SeatFaultCommand = The program's absolute path, such as /opt/homebrew/bin/claude.
 
 # No calls at all.
 SeatFaultGameCalls = The most calls a game may make: at least 1.
@@ -8397,38 +8360,12 @@ ChairAdd = Add
 # Why Add is off: nothing is left to add.
 ChairAddAll = Every adapter this build knows is already set up.
 
-# An adapter to add whose program was found. `$name` the program, `$version` its version.
-# Arguments: name, version
-ChairAddFound = { $name } · found, version { $version }
-
-# An adapter to add whose program was found without a version. `$name` the program.
-# Arguments: name
-ChairAddFoundPlain = { $name } · found on this computer
-
 # An adapter to add that plays through an API. `$name` the provider.
 # Arguments: name
 ChairAddApi = { $name } · API, needs a key
 
 # The chair sheet's second row: how the adapter gets in.
 ChairAccess = Access
-
-# An adapter's program was found. `$name` the program and its version.
-# Arguments: name
-ChairCliReady = { $name } found. It plays on its own sign-in, no key needed.
-
-# An adapter's program was not found. `$name` the program.
-# Arguments: name
-ChairCliMissing = { $name } was not found on this computer.
-
-# Under a program that was not found.
-ChairCliInstall = Install it and sign in there, then check again.
-
-# An adapter whose program the settings file names itself. `$name` the program.
-# Arguments: name
-ChairCliCommand = { $name }, by the program the settings file names:
-
-# While this computer is searched for programs.
-ChairLooking = Looking for installed programs…
 
 # An adapter that plays through a server on this computer.
 ChairLocalReady = A server on this computer, no key needed.
@@ -8473,12 +8410,6 @@ ChairDeck = Deck
 # A deck every install brings. `$name` its name.
 # Arguments: name
 ChairDeckBuiltIn = { $name } · built in
-
-# Over what was found on this computer.
-ChairOnThisComputer = On this computer
-
-# Looks for installed programs again.
-ChairRecheck = Check again
 
 # Why Seat is off: no adapter.
 ChairSeatNoAdapter = Add an adapter first: a program found on this computer, or an API with its key.

@@ -39,7 +39,6 @@ use baylee_cards_pool as _;
 
 pub mod bridge;
 pub mod canary;
-pub mod cli;
 pub mod config;
 pub mod deck;
 pub mod deckbuild;

@@ -12,7 +12,6 @@ use baylee_cards_pool as _;
 
 mod common;
 
-mod cli_mind;
 mod closed_room;
 mod reconnect_window;
 mod refused_chair;

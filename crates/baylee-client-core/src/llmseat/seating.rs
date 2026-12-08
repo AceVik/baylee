@@ -19,8 +19,8 @@
 
 use super::models::{Endpoint, Resolved, offered, resolve};
 use super::{
-    AnswerMode, CliTool, DEFAULT_ANTHROPIC_MODEL, Profile, Provider, SeatSettings,
-    effort_is_a_word, model_fault, profile_name_is_a_name, shaped_like_a_key,
+    AnswerMode, DEFAULT_ANTHROPIC_MODEL, Profile, Provider, SeatSettings, effort_is_a_word,
+    model_fault, profile_name_is_a_name, shaped_like_a_key,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -56,20 +56,10 @@ impl ChairModel {
     }
 
     /// Plays `model` instead, keeping the effort only where the new model
-    /// takes it ([`Resolved::takes`]) and where a tier-suffixed `agy:` model
-    /// does not name another effort tier in its own id.
+    /// takes it ([`Resolved::takes`]).
     pub fn choose_model(&mut self, model: &Resolved) {
         self.model.clone_from(&model.id);
-        let tier_mismatch = model
-            .id
-            .strip_prefix("agy:")
-            .and_then(|own| {
-                ["low", "medium", "high"]
-                    .into_iter()
-                    .find(|tier| own.ends_with(&format!("-{tier}")))
-            })
-            .is_some_and(|tier| self.effort.as_deref().is_some_and(|e| e != tier));
-        if tier_mismatch || self.effort.as_deref().is_some_and(|e| !model.takes(e)) {
+        if self.effort.as_deref().is_some_and(|e| !model.takes(e)) {
             self.effort = None;
         }
     }
@@ -97,10 +87,7 @@ impl ChairModel {
 /// the shell), for an API profile that names none.
 #[must_use]
 pub fn endpoint<'a>(profile: &'a Profile, env_base: Option<&'a str>) -> Endpoint<'a> {
-    match profile.provider {
-        Provider::Cli => Endpoint::cli(&profile.model),
-        provider => Endpoint::new(provider, profile.base_url.as_deref().or(env_base)),
-    }
+    Endpoint::new(profile.provider, profile.base_url.as_deref().or(env_base))
 }
 
 /// The models a chair playing `profile` is offered: [`offered`], and the
@@ -278,8 +265,7 @@ impl Order {
                 if !profile_name_is_a_name(profile) {
                     return Err("an order names a profile of the settings file".into());
                 }
-                let own = model.split_once(':').map_or(model.as_str(), |(_, own)| own);
-                if let Some(why) = model_fault(own) {
+                if let Some(why) = model_fault(model) {
                     return Err(why);
                 }
                 if effort.as_deref().is_some_and(|e| !effort_is_a_word(e)) {
@@ -292,7 +278,7 @@ impl Order {
     }
 
     /// `--mind`'s spelling of its model over `provider`'s profile
-    /// (`anthropic:claude-opus-5-5`, `cli:claude:opus`); `None` for the
+    /// (`anthropic:claude-opus-5-5`); `None` for the
     /// house.
     #[must_use]
     pub fn mind(&self, provider: Provider) -> Option<String> {
@@ -516,7 +502,6 @@ pub const fn protocol_label(provider: Provider) -> &'static str {
     match provider {
         Provider::Anthropic => "Anthropic Messages",
         Provider::OpenAi => "OpenAI-compatible",
-        Provider::Cli => "Agent CLI",
     }
 }
 
@@ -538,31 +523,16 @@ pub enum Preset {
     /// OpenAI-compatible at LM Studio's address on this machine: no key
     /// needed, its models listed.
     LmStudio,
-    /// Claude Code, on its own login.
-    ClaudeCode,
-    /// Gemini CLI (Antigravity), on its own login.
-    Agy,
-    /// The Codex CLI, on its own login.
-    Codex,
-    /// opencode, on its own providers' logins.
-    Opencode,
-    /// The Junie CLI, on its own login.
-    Junie,
 }
 
 impl Preset {
     /// Every one, in the order offered.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 5] = [
         Self::Anthropic,
         Self::OpenAi,
         Self::DeepSeek,
         Self::DeepSeekAnthropic,
         Self::LmStudio,
-        Self::ClaudeCode,
-        Self::Agy,
-        Self::Codex,
-        Self::Opencode,
-        Self::Junie,
     ];
 
     /// What a player reads: whose address, and which protocol.
@@ -574,28 +544,6 @@ impl Preset {
             Self::DeepSeek => "DeepSeek",
             Self::DeepSeekAnthropic => "DeepSeek (Anthropic protocol)",
             Self::LmStudio => "LM Studio (this machine)",
-            Self::ClaudeCode => "Claude Code",
-            Self::Agy => "Antigravity (agy)",
-            Self::Codex => "Codex",
-            Self::Opencode => "opencode",
-            Self::Junie => "Junie",
-        }
-    }
-
-    /// The agent CLI its profile plays through; `None` for an API adapter.
-    #[must_use]
-    pub const fn tool(self) -> Option<CliTool> {
-        match self {
-            Self::ClaudeCode => Some(CliTool::Claude),
-            Self::Agy => Some(CliTool::Agy),
-            Self::Codex => Some(CliTool::Codex),
-            Self::Opencode => Some(CliTool::Opencode),
-            Self::Junie => Some(CliTool::Junie),
-            Self::Anthropic
-            | Self::OpenAi
-            | Self::DeepSeek
-            | Self::DeepSeekAnthropic
-            | Self::LmStudio => None,
         }
     }
 
@@ -608,11 +556,6 @@ impl Preset {
             Self::DeepSeek => "deepseek",
             Self::DeepSeekAnthropic => "deepseek-anthropic",
             Self::LmStudio => "lmstudio",
-            Self::ClaudeCode => "claude-code",
-            Self::Agy => "agy",
-            Self::Codex => "codex",
-            Self::Opencode => "opencode",
-            Self::Junie => "junie",
         }
     }
 
@@ -650,11 +593,6 @@ impl Preset {
                 game_tokens: Some(super::DEFAULT_SPEND_TOKENS),
                 ..Profile::new(Provider::OpenAi, "local-model")
             },
-            Self::ClaudeCode => Profile::new(Provider::Cli, "claude:opus"),
-            Self::Agy => Profile::new(Provider::Cli, CliTool::Agy.name()),
-            Self::Codex => Profile::new(Provider::Cli, CliTool::Codex.name()),
-            Self::Opencode => Profile::new(Provider::Cli, CliTool::Opencode.name()),
-            Self::Junie => Profile::new(Provider::Cli, CliTool::Junie.name()),
         }
     }
 
@@ -676,15 +614,12 @@ impl Preset {
 
 /// Points `profile` at `base` (an adapter's address the player typed),
 /// trimmed and without a trailing slash; `None` puts it back to the
-/// protocol's own. A CLI has no address.
+/// protocol's own.
 ///
 /// # Errors
-/// A sentence, for a CLI or an address that would carry a key in the clear
+/// A sentence, for an address that would carry a key in the clear
 /// ([`super::address_fault`]); the profile is then unchanged.
 pub fn set_address(profile: &mut Profile, base: Option<&str>) -> Result<(), String> {
-    if profile.provider == Provider::Cli {
-        return Err("a CLI is a program on this machine and has no address".into());
-    }
     let base = base
         .map(|b| b.trim().trim_end_matches('/').to_string())
         .filter(|b| !b.is_empty());

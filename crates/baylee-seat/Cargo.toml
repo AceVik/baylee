@@ -68,7 +68,7 @@ url.workspace = true
 # The account's password, wiped when dropped.
 zeroize.workspace = true
 # A session directory's name, unguessable and random (v4: no clock, no game
-# id), for an agent CLI's process (`cli`), and a managed session's label.
+# id), for a managed session's label.
 uuid = { workspace = true, features = ["v4"] }
 # The player's clock for the spend book: the day a game counts in is the
 # player's own, where the platform says what its offset is (the client's
@@ -79,12 +79,6 @@ time = { workspace = true, features = ["local-offset"] }
 # and naming `ring` here keeps `aws-lc-rs` (a C build) out of the tree.
 tokio-tungstenite = { workspace = true, features = ["rustls-tls-webpki-roots"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
-
-[target.'cfg(unix)'.dependencies]
-# An agent CLI's process in a session of its own, without the bridge's
-# controlling terminal (`cli::launch::detach`): setsid(2), for which `std`
-# has no stable word. Already in the tree (the gateway's metrics use it).
-rustix = { workspace = true, features = ["process"] }
 
 [dev-dependencies]
 flate2.workspace = true
@@ -113,14 +107,6 @@ astra-admission = ["serde_json/arbitrary_precision"]
 [[bin]]
 name = "baylee-seat"
 path = "src/main.rs"
-
-# The stand-in for an agent CLI that the CLI mind's tests run
-# (`tests/cli_mind.rs`). Without the test harness, so it keeps its own `main`
-# where `--all-targets` builds examples as tests; run as a test it has none.
-# Shipped nowhere.
-[[example]]
-name = "fake-agent-cli"
-harness = false
 
 # Replays an Astra attempt exactly (`docs/trained-ai.md`); only with
 # `--features astra-admission`.

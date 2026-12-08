@@ -2619,7 +2619,6 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "prost",
- "rustix 1.1.6",
  "rustls",
  "serde",
  "serde_json",

@@ -33,8 +33,7 @@
 //! order): other profiles, the first of which takes the seat over when its
 //! mind cannot answer: the provider says it is rate limited, busy or out of
 //! its quota ([`MindError::Limited`]), or the mind failed otherwise
-//! ([`MindError::Unavailable`]: a 5xx, the network, a task or a CLI's
-//! process that died). The owner's rule is that the house plays only in an
+//! ([`MindError::Unavailable`]: a 5xx, the network, a task that died). The owner's rule is that the house plays only in an
 //! emergency (13.10.2026), and a provider's `502` mid-game is none; a
 //! quota spent mid-game is none either (owner, 31.10.2026: the same model
 //! elsewhere first, then the next most suitable). The question the mind

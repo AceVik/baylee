@@ -6,14 +6,24 @@
 //! that object as JSON ([`AnswerMode::Json`], [`AnswerMode::JsonSchema`]).
 
 use super::{
-    AnswerMode, Api, Credentials, MARGIN, Settings, Tally, ToolResult, anthropic, call,
+    AnswerMode, Api, Credentials, MARGIN, Settings, Tally, ToolResult, Usage, anthropic, call,
     is_loopback, json_object, lock, openai, scrub,
 };
-use crate::cli::Said;
 use crate::mind::MindError;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+/// What the model answered to one message.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Said {
+    /// The answer object, where the reply held one.
+    pub value: Option<Value>,
+    /// What it wrote beside it.
+    pub text: String,
+    /// What the call used, where the provider said.
+    pub usage: Option<Usage>,
+}
 
 /// The tool the model answers with.
 pub const TOOL: &str = "act";

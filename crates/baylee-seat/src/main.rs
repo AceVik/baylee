@@ -102,7 +102,7 @@ enum Command {
     /// or say whether one is kept (never what).
     Key(KeyArgs),
     /// Whether a profile can play now, without a game: its free check (a
-    /// model's entry, the model list, a CLI's login), and with `--canary`
+    /// model's entry, the model list), and with `--canary`
     /// one paid answer besides. Prints one JSON line (`docs/llm-seat.md`
     /// §"A hosted seat").
     Check(CheckArgs),
@@ -193,10 +193,9 @@ struct Join {
     gateway: Option<String>,
     /// What decides: `house`, `scripted`, `anthropic[:<model>]` (key in
     /// `ANTHROPIC_API_KEY`), `openai:<model>` (key and address in
-    /// `BAYLEE_LLM_API_KEY` and `BAYLEE_LLM_BASE_URL`), or an agent CLI
-    /// signed in to a subscription, `cli:<tool>[:<model>]` (`cli:claude`,
-    /// `cli:claude:opus`; no key) [default: the settings file's default
-    /// profile, else house].
+    /// `BAYLEE_LLM_API_KEY` and `BAYLEE_LLM_BASE_URL`) [default: the
+    /// settings file's default profile, else house]. An agent CLI
+    /// (`cli:…`) is no longer started: pair it over MCP instead.
     #[arg(long, value_parser = MindKind::parse)]
     mind: Option<MindKind>,
     /// A profile of the settings file to play: its model, its limits and
@@ -225,9 +224,8 @@ struct Join {
     default_effort: bool,
     /// How an OpenAI-compatible model answers: by calling a tool, or with a
     /// JSON object, for a server without tools; `json-schema` asks for the
-    /// object by its schema, for a server that refuses a bare `json`. A CLI
-    /// answers `json-schema` or `json` [default: tools; json-schema for a
-    /// CLI].
+    /// object by its schema, for a server that refuses a bare `json`
+    /// [default: tools].
     #[arg(long, value_enum)]
     answer: Option<Answering>,
     /// The most tokens one reply may take, thinking included [default:
@@ -241,14 +239,12 @@ struct Join {
     #[arg(long, value_parser = usd)]
     spend_usd: Option<f64>,
     /// The most tokens a language model may spend on one game, in and out
-    /// together [default: 5000000; 20000000 for a CLI, whose cache reads
-    /// count]; the only limit, and required, for a model this build has no
+    /// together [default: 5000000]; the only limit, and required, for a model this build has no
     /// price for and none is given.
     #[arg(long)]
     spend_tokens: Option<u64>,
     /// The most calls a language model may make in one game; past it the
-    /// house finishes the game [default: 500 for a CLI, no limit for an
-    /// API].
+    /// house finishes the game [default: no limit].
     #[arg(long)]
     spend_calls: Option<u64>,
     /// The model's input price in US dollars per million tokens, with
@@ -493,7 +489,7 @@ fn choose(
     };
     let Reachable {
         mut plan,
-        access,
+        credentials,
         book,
         caps,
     } = reachable;
@@ -510,7 +506,7 @@ fn choose(
         .transpose()
         .map_err(anyhow::Error::msg)?;
     let declared = declare::llm(&plan.settings);
-    let built = access.build(&plan);
+    let built = llm::built(credentials, &plan);
     if let Some(booked) = &mut booked {
         booked.watch(Arc::clone(&built.tally));
     }
@@ -534,14 +530,14 @@ fn choose(
 /// and builds from, and what a fallback holds until it takes over.
 struct Reachable {
     plan: config::Plan,
-    access: llm::Access,
+    credentials: llm::Credentials,
     book: Option<Book>,
     caps: Caps,
 }
 
 /// The language model `join` names (`spec`, its profile, the settings
 /// file's default), checked as far as it can be before a game reserves
-/// anything: its key or program found (env first, then `keys`), no key on
+/// anything: its key found (env first, then `keys`), no key on
 /// the command line. `None` when nothing names a model.
 fn reach(
     join: &Join,
@@ -566,30 +562,23 @@ fn reach(
     // A key the environment does not hold may be kept in the OS credential
     // store for the address it goes to (`keys`); it is read as if it were
     // in its variable, and nowhere else.
-    let stored = plan.key_env.as_deref().and_then(|key_env| {
-        let provider = plan.settings.provider;
-        let env_base = provider.base_env().and_then(env);
-        let base = llmseat_keys::address(provider, plan.base_url.as_deref(), env_base.as_deref())?;
-        keys::stored_key(keys, key_env, &base, env)
-    });
-    let env = |name: &str| {
-        env(name).or_else(|| {
-            (plan.key_env.as_deref() == Some(name))
-                .then(|| stored.clone())
-                .flatten()
-        })
-    };
-    no_key_in(args, &env, plan.key_env.as_deref().as_slice())?;
+    let provider = plan.settings.provider;
+    let env_base = env(provider.base_env());
+    let base = llmseat_keys::address(provider, plan.base_url.as_deref(), env_base.as_deref());
+    let stored = keys::stored_key(keys, &plan.key_env, &base, env);
+    let env =
+        |name: &str| env(name).or_else(|| (plan.key_env == name).then(|| stored.clone()).flatten());
+    no_key_in(args, &env, &[plan.key_env.as_str()])?;
     // What the mind is reached through is checked before the game reserves
-    // anything: a missing key or program refuses the game, not the book.
-    let access = llm::check(&plan, &env).map_err(anyhow::Error::msg)?;
+    // anything: a missing key refuses the game, not the book.
+    let credentials = llm::check(&plan, &env).map_err(anyhow::Error::msg)?;
     plan.settings.transcripts.clone_from(&join.transcripts);
     plan.settings.reports = paths.reports(join.reports_dir.as_deref(), join.transcripts.as_deref());
     Ok(Some(Reachable {
         caps: file.as_ref().map_or_default(|file| file.caps),
         book: paths.book(file.is_some()),
         plan,
-        access,
+        credentials,
     }))
 }
 
@@ -668,15 +657,11 @@ struct FallbackSpend {
 type Fallen = Arc<Mutex<Vec<FallbackSpend>>>;
 
 /// Why no fallback may take over from what `primary` declared, or `None`:
-/// one takes over from a language model, behind an API or an agent CLI,
-/// whose quota or provider may give out mid-game; the house and a script
-/// have nothing to hand over.
+/// one takes over from a language model behind an API, whose quota or
+/// provider may give out mid-game; the house and a script have nothing to
+/// hand over.
 fn no_fallback_behind(primary: &SeatMind) -> Option<&'static str> {
-    let model = [
-        seat_mind::Kind::LlmApi as i32,
-        seat_mind::Kind::LlmCli as i32,
-    ];
-    (!model.contains(&primary.kind))
+    (primary.kind != seat_mind::Kind::LlmApi as i32)
         .then_some("a fallback takes over from a language model, and this chair plays none")
 }
 
@@ -697,18 +682,12 @@ fn standby(
     let reachable = reach(&fallback, None, args, env, keys)
         .map_err(|e| format!("{e:#}"))?
         .ok_or_else(|| format!("the settings file names no profile «{profile}»"))?;
-    if reachable.plan.settings.provider == llm::Provider::Cli {
-        return Err(format!(
-            "profile «{profile}» plays an agent CLI, and a fallback is a model behind an API"
-        ));
-    }
     Ok(standing_by(profile, reachable, fallen, false))
 }
 
 /// The fallback `profile`, reached as `reachable`, ready to take over: its
-/// game reserved in its own book only when it takes over. Behind an API
-/// or an agent CLI alike: a ranked account's chain is one model on several
-/// access paths, a subscription's CLI among them (`ranked_llm`).
+/// game reserved in its own book only when it takes over. A ranked
+/// account's chain is one model on several access paths (`ranked_llm`).
 fn standing_by(
     profile: &str,
     reachable: Reachable,
@@ -717,7 +696,7 @@ fn standing_by(
 ) -> bridge::Standby {
     let Reachable {
         mut plan,
-        access,
+        credentials,
         book,
         caps,
     } = reachable;
@@ -755,7 +734,7 @@ fn standing_by(
             say!("{}", booked.sat_down());
         }
         let declared = declare::llm(&plan.settings);
-        let built = access.build(&plan);
+        let built = llm::built(credentials, &plan);
         if let Some(booked) = &mut booked {
             booked.watch(Arc::clone(&built.tally));
         }
@@ -854,8 +833,7 @@ impl MindKind {
             other => match Spec::parse(other) {
                 Some(spec) => spec.map(Self::Llm),
                 None => Err(format!(
-                    "«{}» is not a mind: house, scripted, anthropic[:<model>], openai:<model> or \
-                     cli:<tool>[:<model>]",
+                    "«{}» is not a mind: house, scripted, anthropic[:<model>], or openai:<model>",
                     scrub(other, None)
                 )),
             },
@@ -1016,7 +994,7 @@ async fn check_command(
 }
 
 /// Which kind of failure `why` is, read from the sentence the provider's
-/// classification wrote (`llm::anthropic`, the CLI dialects): a seat agent
+/// classification wrote (`llm::anthropic`): a seat agent
 /// waits out a limit, asks for a sign-in, and calls anything else failing.
 fn cause_of(why: &str) -> &'static str {
     let lower = why.to_ascii_lowercase();
@@ -1064,19 +1042,12 @@ async fn checked(
         &Overrides::default(),
     )?
     .ok_or_else(|| format!("no profile «{}» in the settings file", check.profile))?;
-    let stored = plan.key_env.as_deref().and_then(|key_env| {
-        let provider = plan.settings.provider;
-        let env_base = provider.base_env().and_then(env);
-        let base = llmseat_keys::address(provider, plan.base_url.as_deref(), env_base.as_deref())?;
-        keys::stored_key(keys, key_env, &base, env)
-    });
-    let env = |name: &str| {
-        env(name).or_else(|| {
-            (plan.key_env.as_deref() == Some(name))
-                .then(|| stored.clone())
-                .flatten()
-        })
-    };
+    let provider = plan.settings.provider;
+    let env_base = env(provider.base_env());
+    let base = llmseat_keys::address(provider, plan.base_url.as_deref(), env_base.as_deref());
+    let stored = keys::stored_key(keys, &plan.key_env, &base, env);
+    let env =
+        |name: &str| env(name).or_else(|| (plan.key_env == name).then(|| stored.clone()).flatten());
     let built = llm::build(&plan, &env)?;
     match tokio::time::timeout(CHECK_WAIT, built.mind.check()).await {
         Ok(Ok(())) => {}
@@ -1125,9 +1096,10 @@ fn key_entry(key: &KeyArgs, env: &dyn Fn(&str) -> Option<String>) -> anyhow::Res
                 paths.named_file()
             )
         })?;
-    let env_base = profile.provider.base_env().and_then(env);
-    llmseat_keys::entry(profile, env_base.as_deref())
-        .with_context(|| format!("the profile «{name}» plays a CLI, which reads no key"))
+    let env_base = env(profile.provider.base_env());
+    llmseat_keys::entry(profile, env_base.as_deref()).with_context(|| {
+        format!("the profile «{name}» names a key variable or an address no key can be kept for")
+    })
 }
 
 /// What `key` does to `store`, the key (for `set`) read as one line from

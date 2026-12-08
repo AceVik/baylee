@@ -6,7 +6,6 @@
 //! `baylee_protocol::mind::fault`, so each one built here is held to it.
 
 use crate::llm::Settings;
-use baylee_client_core::llmseat::{Provider, cli_model};
 use baylee_protocol::v1::{SeatMind, seat_mind::Kind};
 
 /// The house heuristic at `level` (`--level`).
@@ -29,35 +28,15 @@ pub fn scripted() -> SeatMind {
 }
 
 /// A language model as `settings` plays it: an API's provider (`anthropic`,
-/// `openai`) and model id, or a CLI's tool and the model it names (empty
-/// for the tool's own default), with the effort asked for.
+/// `openai`) and model id, with the effort asked for.
 #[must_use]
 pub fn llm(settings: &Settings) -> SeatMind {
-    let effort = settings.effort.clone().unwrap_or_default();
-    match settings.provider {
-        Provider::Cli => {
-            let (tool, model) = cli_model(&settings.model).map_or_default(|(tool, own)| {
-                (tool.name().to_owned(), own.unwrap_or_default().to_owned())
-            });
-            SeatMind {
-                kind: Kind::LlmCli as i32,
-                provider: tool,
-                model,
-                effort,
-                level: String::new(),
-            }
-        }
-        Provider::Anthropic | Provider::OpenAi => SeatMind {
-            kind: Kind::LlmApi as i32,
-            provider: match settings.provider {
-                Provider::Anthropic => "anthropic",
-                _ => "openai",
-            }
-            .to_owned(),
-            model: settings.model.clone(),
-            effort,
-            level: String::new(),
-        },
+    SeatMind {
+        kind: Kind::LlmApi as i32,
+        provider: settings.provider.name().to_owned(),
+        model: settings.model.clone(),
+        effort: settings.effort.clone().unwrap_or_default(),
+        level: String::new(),
     }
 }
 
@@ -93,19 +72,7 @@ mod tests {
             (open.provider.as_str(), open.model.as_str()),
             ("openai", "deepseek-chat")
         );
-        let cli = llm(&settings("cli:claude:opus", Some("low")));
-        assert_eq!(cli.kind, Kind::LlmCli as i32);
-        assert_eq!(
-            (
-                cli.provider.as_str(),
-                cli.model.as_str(),
-                cli.effort.as_str()
-            ),
-            ("claude", "opus", "low")
-        );
-        let bare = llm(&settings("cli:codex", None));
-        assert_eq!((bare.provider.as_str(), bare.model.as_str()), ("codex", ""));
-        for declared in [api, open, cli, bare, house("steady"), scripted()] {
+        for declared in [api, open, house("steady"), scripted()] {
             assert_eq!(fault(&declared), None, "{declared:?}");
         }
     }

@@ -362,17 +362,14 @@ pub(super) fn foot(commands: &mut Commands, ctx: Drawn, draft: &ChairDraft) -> V
     footer
 }
 
-/// What the list of adapters to add says of `preset`: an agent CLI as it
-/// was found here, an API with what it needs.
+/// What the list of adapters to add says of `preset`: an API with what it
+/// needs.
 fn add_label(state: &LobbyState, preset: Preset) -> String {
     let lang = state.lobby.lang();
     let name = crate::seatpanel::preset_label(preset, lang);
-    match preset.tool() {
-        Some(tool) => match state.llm.cli(tool).and_then(|seen| seen.version.as_deref()) {
-            Some(version) => Phrase::ChairAddFound.fill(lang, &[name, version]),
-            None => Phrase::ChairAddFoundPlain.fill(lang, &[name]),
-        },
-        None if preset.profile().key_env.is_some() => Phrase::ChairAddApi.fill(lang, &[name]),
-        None => name.to_string(),
+    if preset.profile().key_env.is_some() {
+        Phrase::ChairAddApi.fill(lang, &[name])
+    } else {
+        name.to_string()
     }
 }

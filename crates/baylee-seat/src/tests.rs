@@ -406,63 +406,33 @@ fn under_a_settings_file_a_game_reserves_before_it_sits_down() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// An agent CLI sits under its tool's and model's name and reads no
-/// key; its program is checked before the game reserves anything, so a
-/// CLI that is not there costs the book nothing. The program here is
-/// the test itself: found, and never started.
+/// No agent CLI is started any more (08.12.2026): a settings file whose
+/// profile is one, and a `--mind cli:…`, are refused with the one sentence
+/// that says why, and nothing is reserved.
 #[test]
-fn a_cli_sits_with_no_key_and_is_checked_before_it_reserves() {
+fn an_agent_cli_is_refused_with_the_sentence_that_says_why() {
     let dir = scratch("cli");
     let config = dir.join("llm-seat.json");
-    let program = std::env::current_exe().unwrap();
     let file = serde_json::json!({
         "default": "cc",
-        "caps": {"day_tokens": 50_000_000},
-        "profiles": {
-            "cc": {"provider": "cli", "model": "claude:opus", "game_calls": 200,
-                   "command": program},
-            "gone": {"provider": "cli", "model": "claude",
-                     "command": dir.join("nowhere").join("claude")}
-        }
+        "profiles": {"cc": {"provider": "cli", "model": "claude:opus"}}
     });
     std::fs::write(&config, file.to_string()).unwrap();
-    let empty = dir.join("empty");
-    std::fs::create_dir_all(&empty).unwrap();
-    let env = |name: &str| (name == "PATH").then(|| empty.display().to_string());
     let path = config.to_str().unwrap();
-    let cc = join_args(&["--config", path]).unwrap();
-    let chosen_cc = chosen(&cc, &env).unwrap();
-    assert_eq!(chosen_cc.label, "claude-opus");
-    let mind = &*chosen_cc.mind;
-    assert_eq!(
-        display_name(None, &chosen_cc.label, mind).unwrap(),
-        "LLM-claude-opus"
+    let join = join_args(&["--config", path]).unwrap();
+    let refused = chosen(&join, &placeholder).map(|_| ()).unwrap_err();
+    let refused = format!("{refused:#}");
+    assert!(
+        refused.contains("Agent CLIs are no longer started"),
+        "{refused}"
     );
-    assert_eq!(mind.disclosure(), Disclosure::Llm);
-    assert_eq!(
-        chosen_cc.booked.as_ref().unwrap().grant().budget,
-        Budget::Tokens(20_000_000)
-    );
-    let tally = chosen_cc.tally.as_ref().unwrap();
-    assert_eq!(tally.lock().unwrap().calls_cap, Some(200));
-    drop(chosen_cc);
-    for (join, said) in [
-        (
-            join_args(&["--config", path, "--profile", "gone"]).unwrap(),
-            "is not a program this user may run",
-        ),
-        // With no profile to name it, the tool is looked for on PATH.
-        (join("cli:claude"), "claude is not on PATH"),
-    ] {
-        let refused = chosen(&join, &env).map(|_| ()).unwrap_err().to_string();
-        assert!(refused.contains(said), "{refused}");
-    }
-    let games = Book::beside(&config).read().unwrap().games.len();
-    assert_eq!(games, 1, "a CLI that is not there reserved nothing");
-    // The flag over the profile's cap.
-    let flagged = join_args(&["--config", path, "--spend-calls", "7"]).unwrap();
-    let tally = chosen(&flagged, &env).unwrap().tally.unwrap();
-    assert_eq!(tally.lock().unwrap().calls_cap, Some(7));
+    assert!(refused.contains("docs/client-mcp.md"), "{refused}");
+    let flag = join_with("cli:claude", &[])
+        .map(|_| ())
+        .unwrap_err()
+        .to_string();
+    assert!(flag.contains("Agent CLIs are no longer started"), "{flag}");
+    assert!(!dir.join("llm-spend.json").exists(), "nothing was reserved");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -998,7 +968,6 @@ fn fallback_files_in(dir: &Path) -> (PathBuf, PathBuf) {
     let apart = dir.join("fallback");
     std::fs::create_dir_all(&apart).unwrap();
     let fallback = apart.join("llm-seat.json");
-    let program = std::env::current_exe().unwrap();
     let file = serde_json::json!({
         "caps": {"day_usd": 3},
         "profiles": {
@@ -1012,7 +981,6 @@ fn fallback_files_in(dir: &Path) -> (PathBuf, PathBuf) {
                 "base_url": "https://api.example.invalid/v1", "key_env": "TEST_FB_KEY",
                 "price": {"input": 0.3, "output": 1.1}, "game_usd": 0.5, "think_secs": 15
             },
-            "cli": {"provider": "cli", "model": "claude", "command": program},
             "keyless": {
                 "provider": "openai", "model": "model-b",
                 "base_url": "https://api.example.invalid/v1", "key_env": "TEST_FB_MISSING",
@@ -1103,10 +1071,10 @@ fn without_a_fallback_profile_nothing_stands_by() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A fallback takes over from a language model, behind an API or an agent
-/// CLI (whose subscription may run out mid-game as an API's quota does),
-/// and from nothing else: the house and a script have nothing to hand
-/// over, so the chair plays without one and says why.
+/// A fallback takes over from a language model behind an API, and from
+/// nothing else (an agent CLI's old record included): the house and a
+/// script have nothing to hand over, so the chair plays without one and
+/// says why.
 #[test]
 fn a_fallback_stands_by_behind_a_language_model_only() {
     let dir = scratch("standby-primary");
@@ -1126,22 +1094,19 @@ fn a_fallback_stands_by_behind_a_language_model_only() {
         model: "opus".into(),
         ..SeatMind::default()
     };
-    for primary in [declare::house("steady"), declare::scripted()] {
+    for primary in [declare::house("steady"), declare::scripted(), cli] {
         let refused = no_fallback_behind(&primary).expect("refused");
         assert!(refused.contains("a language model"), "{refused}");
         assert!(chain_behind(&join, &primary, &fallback_key).is_empty());
     }
-    for primary in [api_model(), cli] {
-        assert_eq!(no_fallback_behind(&primary), None);
-        assert_eq!(chain_behind(&join, &primary, &fallback_key), ["backup"]);
-    }
+    let primary = api_model();
+    assert_eq!(no_fallback_behind(&primary), None);
+    assert_eq!(chain_behind(&join, &primary, &fallback_key), ["backup"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A fallback profile that is an agent CLI is refused with the sentence
-/// that says why (its program is found first, so a program that is there
-/// is what this reaches), and a profile the file lacks, or whose key is
-/// missing, leaves no fallback either; none of them reserves anything.
+/// A fallback profile the file lacks, or whose key is missing, leaves no
+/// fallback; neither reserves anything.
 #[test]
 fn a_fallback_that_cannot_play_is_refused_when_the_chair_sits_down() {
     let dir = scratch("standby-refused");
@@ -1159,12 +1124,6 @@ fn a_fallback_that_cannot_play_is_refused_when_the_chair_sits_down() {
         .unwrap();
         standing_by(&join, env).map(|_| ()).unwrap_err()
     };
-    let cli = refused("cli", &fallback_key);
-    assert!(
-        cli.contains("plays an agent CLI, and a fallback is a model behind an API"),
-        "{cli}"
-    );
-    assert!(cli.contains("«cli»"), "{cli}");
     let unknown = refused("nope", &fallback_key);
     assert!(unknown.contains("no profile «nope»"), "{unknown}");
     let keyless = refused("keyless", &fallback_key);
@@ -1177,7 +1136,7 @@ fn a_fallback_that_cannot_play_is_refused_when_the_chair_sits_down() {
 }
 
 /// A chain stands by in the order it is given, and a fallback that cannot
-/// play (an agent CLI, a profile the file lacks, one whose key is gone)
+/// play (a profile the file lacks, one whose key is gone)
 /// is left out of it at sit-down, as is a name given twice and the
 /// chair's own profile; the rest stand by, nothing reserved.
 #[test]
@@ -1185,7 +1144,7 @@ fn a_chain_stands_by_in_its_order_without_what_cannot_play() {
     let dir = scratch("standby-chain");
     let (model, fallback) = fallback_files_in(&dir);
     let mut args = vec!["--config", model.to_str().unwrap()];
-    for profile in ["spare", "cli", "nope", "keyless", "backup", "spare"] {
+    for profile in ["spare", "nope", "keyless", "backup", "spare"] {
         args.extend(["--fallback-profile", profile]);
     }
     args.extend(["--fallback-config", fallback.to_str().unwrap()]);
@@ -1207,20 +1166,20 @@ fn a_chain_stands_by_in_its_order_without_what_cannot_play() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// An agent CLI's profile may name its fallbacks itself, and a bridge
-/// given no `--fallback-profile` plays that chain: the same model behind
-/// an API first, then the next. `--no-fallback` plays none of it, and a
+/// A profile may name its fallbacks itself, and a bridge given no
+/// `--fallback-profile` plays that chain: the same model behind another API
+/// first, then the next. `--no-fallback` plays none of it, and a
 /// `--fallback-profile` replaces it.
 #[test]
-fn a_cli_profile_s_own_chain_stands_by_unless_the_command_line_says_otherwise() {
-    let dir = scratch("standby-cli-chain");
+fn a_profile_s_own_chain_stands_by_unless_the_command_line_says_otherwise() {
+    let dir = scratch("standby-own-chain");
     let config = dir.join("llm-seat.json");
-    let program = std::env::current_exe().unwrap();
     let file = serde_json::json!({
         "default": "cc",
         "caps": {"day_usd": 3, "day_tokens": 50_000_000},
         "profiles": {
-            "cc": {"provider": "cli", "model": "claude:opus", "command": program,
+            "cc": {"provider": "anthropic", "model": "claude-opus-5-5",
+                   "key_env": "TEST_FB_KEY", "game_usd": 1,
                    "fallback": ["opus-api", "sonnet-api"]},
             "opus-api": {"provider": "anthropic", "model": "claude-opus-5-5",
                          "key_env": "TEST_FB_KEY", "game_usd": 1},
@@ -1231,8 +1190,8 @@ fn a_cli_profile_s_own_chain_stands_by_unless_the_command_line_says_otherwise() 
     std::fs::write(&config, file.to_string()).unwrap();
     let path = config.to_str().unwrap();
     let standing = |join: &Join| {
-        let chosen = chosen(join, &fallback_key).expect("the CLI sits down");
-        assert_eq!(chosen.declared.kind, seat_mind::Kind::LlmCli as i32);
+        let chosen = chosen(join, &fallback_key).expect("the chair sits down");
+        assert_eq!(chosen.declared.kind, seat_mind::Kind::LlmApi as i32);
         stand_by(
             join,
             &chosen.declared,
@@ -1255,7 +1214,7 @@ fn a_cli_profile_s_own_chain_stands_by_unless_the_command_line_says_otherwise() 
     assert_eq!(
         Book::beside(&config).read().unwrap().games.len(),
         3,
-        "the CLI's own three games; no fallback reserved one"
+        "the chair's own three games; no fallback reserved one"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

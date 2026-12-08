@@ -334,53 +334,28 @@ fn a_chair_without_an_adapter_adds_one_in_its_own_sheet() {
     assert_eq!(state.chair_sheet, Some(3));
 }
 
-/// The client looks for the agent CLIs itself: one it found is offered
-/// first, by name and version, and one this machine lacks is not offered
-/// at all (a profile for it could not play).
+/// The list of adapters to add offers the APIs the file has no profile for,
+/// and no agent CLI at all.
 #[test]
-fn a_cli_this_machine_has_is_offered_to_add() {
-    use baylee_client_core::llmseat::CliTool;
-    use baylee_client_core::llmseat::detect::Found;
+fn only_api_adapters_are_offered_to_add() {
     use baylee_client_core::llmseat::seating::Preset;
     let mut app = hosting_with(crate::tableseats::Offer::Ready);
     machine_file(&mut app, None);
-    {
-        let mut state = app.world_mut().resource_mut::<LobbyState>();
-        state.llm.seen_in_test(crate::tableseats::CliSeen {
-            tool: CliTool::Claude,
-            found: Some(Found {
-                program: "/opt/tools/claude".into(),
-                on_path: true,
-            }),
-            version: Some("2.1.0".into()),
-            models: Vec::new(),
-        });
-        state.llm.seen_in_test(crate::tableseats::CliSeen {
-            tool: CliTool::Codex,
-            found: None,
-            version: None,
-            models: Vec::new(),
-        });
-    }
     press(&mut app, Press::Room(RoomPress::OpenChair(0, 3)));
     press(&mut app, opens_menu(ShellMenu::ChairAdd));
     let drawn = presses(&mut app);
     assert!(
-        drawn.contains(&chair_press(ChairPress::Add(Preset::ClaudeCode))),
-        "the CLI found"
-    );
-    assert!(
-        !drawn.contains(&chair_press(ChairPress::Add(Preset::Codex))),
-        "the CLI this machine lacks"
-    );
-    assert!(
         drawn.contains(&chair_press(ChairPress::Add(Preset::Anthropic))),
-        "an API adapter needs no program"
+        "an API adapter is offered"
     );
-    let found = Phrase::ChairAddFound.fill(Lang::En, &[Preset::ClaudeCode.label(), "2.1.0"]);
-    assert!(
-        labels(&mut app).contains(&found),
-        "named with its version: {found}"
+    let offered = drawn
+        .iter()
+        .filter(|press| matches!(press, Press::Room(RoomPress::Chair(_, ChairPress::Add(_)))))
+        .count();
+    assert_eq!(
+        offered,
+        Preset::ALL.len(),
+        "every ready-made adapter is an API"
     );
 }
 

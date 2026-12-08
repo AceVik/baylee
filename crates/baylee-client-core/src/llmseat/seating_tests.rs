@@ -57,9 +57,9 @@ fn a_chair_is_offered_its_profiles_models_and_what_it_plays() {
         .collect();
     // The listed model, and the profile's own placeholder after it.
     assert_eq!(ids, ["qwen3-8b", "local-model"]);
-    let claude = Preset::ClaudeCode.profile();
+    let claude = Preset::Anthropic.profile();
     let offered = models_for(&claude, None, &[]);
-    assert!(offered.iter().any(|m| m.id == "claude:sonnet"));
+    assert!(offered.iter().any(|m| m.id == "claude-sonnet-5-5"));
     assert!(offered.iter().all(|m| m.id.starts_with("claude")));
     // The environment's address counts for a profile that names none.
     let bare = Profile::new(Provider::OpenAi, "x-1");
@@ -109,15 +109,6 @@ fn the_bridge_is_told_the_chair_the_file_and_only_what_the_profile_does_not_say(
         tail,
         ["--mind", "anthropic:claude-sonnet-5-5", "--effort", "low"]
     );
-    // A CLI's model is the tool's, after `cli:`.
-    let cli = Preset::ClaudeCode.profile();
-    let mut on_cli = ChairModel::of("claude-code", &cli);
-    on_cli.model = "claude:sonnet".into();
-    let args = bridge_args(&launch(), &on_cli, &cli);
-    assert!(
-        args.windows(2)
-            .any(|w| w == ["--mind", "cli:claude:sonnet"])
-    );
     // The default effort over a profile that names one says so: the
     // profile's would stand otherwise.
     let own = ChairModel {
@@ -142,8 +133,8 @@ fn an_order_reads_back_and_refuses_what_is_not_one() {
             level: "sharp".into(),
         },
         Order::Model {
-            profile: "claude-code".into(),
-            model: "claude:opus".into(),
+            profile: "opus".into(),
+            model: "claude-opus-5-5".into(),
             effort: Some("max".into()),
         },
         Order::Model {
@@ -157,11 +148,11 @@ fn an_order_reads_back_and_refuses_what_is_not_one() {
         assert_eq!(Order::parse(&line), Ok(order));
     }
     assert_eq!(
-        Order::parse(r#"{"mind":"model","profile":"p","model":"claude:opus"}"#)
+        Order::parse(r#"{"mind":"model","profile":"p","model":"claude-opus-5-5"}"#)
             .unwrap()
-            .mind(Provider::Cli)
+            .mind(Provider::Anthropic)
             .as_deref(),
-        Some("cli:claude:opus")
+        Some("anthropic:claude-opus-5-5")
     );
     let key = format!(
         r#"{{"mind":"house","level":"sk-ant-api03-{}"}}"#,
@@ -294,9 +285,7 @@ fn a_preset_makes_a_profile_the_file_takes_under_a_free_name() {
     // a token budget, and no key is in any of them.
     for (name, profile) in &settings.profiles {
         assert!(
-            profile.price().is_some()
-                || profile.game_tokens.is_some()
-                || profile.provider == Provider::Cli,
+            profile.price().is_some() || profile.game_tokens.is_some(),
             "{name}"
         );
     }
@@ -347,6 +336,4 @@ fn an_adapter_is_a_protocol_and_an_address_the_player_may_change() {
     );
     assert_eq!(set_address(&mut edited, None), Ok(()));
     assert_eq!(edited.base_url, None);
-    let mut cli = Preset::ClaudeCode.profile();
-    assert!(set_address(&mut cli, Some("https://api.anthropic.com")).is_err());
 }

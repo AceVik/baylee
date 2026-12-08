@@ -132,11 +132,7 @@ fn an_object_is_found_in_prose_and_nothing_else_is_taken_for_one() {
 
 #[test]
 fn a_model_is_named_by_characters_a_model_id_has() {
-    for good in [
-        "anthropic:claude-x",
-        "openai:org/model-1.0:free",
-        "cli:claude",
-    ] {
+    for good in ["anthropic:claude-x", "openai:org/model-1.0:free"] {
         assert!(Spec::parse(good).expect("a mind's").is_ok(), "{good}");
     }
     for bad in [
@@ -146,6 +142,7 @@ fn a_model_is_named_by_characters_a_model_id_has() {
         "cli",
         "cli:",
         "cli:nothing",
+        "cli:claude",
         "openai:a b",
         "openai:a\nb",
         "openai:a\"b",
@@ -168,8 +165,6 @@ fn a_chair_is_named_by_at_most_twelve_characters_a_seat_name_allows() {
         "openai:a/b/c",
         "openai:..",
         "openai:-x-",
-        "cli:claude:opus",
-        "cli:codex:gpt-6.1-sol",
     ] {
         let tag = Spec::parse(model).unwrap().unwrap().tag();
         let name = format!("LLM-{tag}");
@@ -234,7 +229,7 @@ fn a_call_that_may_have_been_billed_is_held_until_it_is_known() {
     assert_eq!(tally.spend_tokens(), 60);
     assert!(tally.spent_under(&settings).is_none());
     assert!(tally.hold(worst(1), &settings).is_ok());
-    tally.back_at_worst(worst(1));
+    tally.back(worst(1), Err(true), None);
     assert_eq!((tally.calls, tally.out), (4, 0));
     let why = tally.hold(worst(1), &settings).expect_err("four calls");
     assert!(why.contains("calls"), "{why}");

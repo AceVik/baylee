@@ -106,27 +106,23 @@ fn authority(base: &str) -> Option<String> {
 
 /// The address a key for `provider` goes to: the profile's `base_url`,
 /// else the provider's variable (`env_base`), else the provider's own, as
-/// the bridge resolves it. `None` for a CLI.
+/// the bridge resolves it.
 #[must_use]
-pub fn address(
-    provider: Provider,
-    base_url: Option<&str>,
-    env_base: Option<&str>,
-) -> Option<String> {
+pub fn address(provider: Provider, base_url: Option<&str>, env_base: Option<&str>) -> String {
     let tidy = |b: &str| b.trim().trim_end_matches('/').to_string();
     base_url
         .map(tidy)
         .or_else(|| env_base.map(tidy).filter(|b| !b.is_empty()))
-        .or_else(|| provider.default_base().map(str::to_string))
+        .unwrap_or_else(|| provider.default_base().to_string())
 }
 
 /// The entry `profile`'s key is kept under, with the provider's address
-/// variable read as `env_base`; `None` for a CLI, which reads no key.
+/// variable read as `env_base`; `None` for a name or address no entry can
+/// carry.
 #[must_use]
 pub fn entry(profile: &Profile, env_base: Option<&str>) -> Option<KeyEntry> {
-    let key_env = profile.key_env()?;
-    let base = address(profile.provider, profile.base_url.as_deref(), env_base)?;
-    KeyEntry::new(key_env, &base)
+    let base = address(profile.provider, profile.base_url.as_deref(), env_base);
+    KeyEntry::new(profile.key_env(), &base)
 }
 
 /// Whether a profile at `base` needs a key at all: a server on this machine
@@ -719,7 +715,6 @@ mod tests {
             entry(&bare, Some("http://127.0.0.1:4000/")).unwrap().host(),
             "127.0.0.1:4000"
         );
-        assert_eq!(entry(&Preset::ClaudeCode.profile(), None), None, "a CLI");
         // Named by its parts, as the client hands them to the bridge.
         let named = KeyEntry::named("DEEPSEEK_API_KEY", "api.deepseek.com").unwrap();
         assert_eq!(Some(named), entry(&deepseek, None));

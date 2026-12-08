@@ -30,7 +30,7 @@ pub struct HostedProfile {
     pub label: String,
     /// Who the game data goes to.
     pub vendor: String,
-    /// `api` or `cli`.
+    /// `api`: the gateway hosts no other kind.
     #[serde(default)]
     pub kind: String,
     /// The model.
@@ -125,7 +125,7 @@ pub struct OfferRow {
     pub words: String,
     /// Resolved human-readable model caption (`Claude Opus 5.5 · claude-opus-5-5`).
     pub model_caption: Option<String>,
-    /// `"API"` or `"CLI"`, if known.
+    /// `"API"`, if known.
     pub kind: Option<String>,
     /// Whether a press orders it.
     pub available: bool,
@@ -187,7 +187,6 @@ impl Lobby {
                 words: format!("{} · {}", p.label, p.vendor),
                 model_caption: format_hosted_model(&p.model),
                 kind: match p.kind.trim().to_ascii_lowercase().as_str() {
-                    "cli" => Some("CLI".to_string()),
                     "api" => Some("API".to_string()),
                     _ => None,
                 },

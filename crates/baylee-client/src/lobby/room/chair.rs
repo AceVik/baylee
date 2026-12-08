@@ -1,30 +1,25 @@
 //! The chair's sheet (`docs/llm-seat.md` §"A language model at your
 //! table"): a form of four selects (adapter, model, effort, deck) over a
-//! draft, with the adapter's access beside it and what this machine has at
-//! its foot.
+//! draft, with the adapter's access beside it.
 //!
 //! Nothing here starts or stops a bridge. Every select changes the sheet's
 //! draft (`tableseats::ChairDraft`); only *Seat* makes it the chair's plan.
 //! An adapter is set up where it is chosen: one added from the list of
-//! ready-made ones is written to the settings file at once, an agent CLI
-//! found on this machine with its program, an API with the key box of its
-//! address right in the sheet. The way to Settings is not needed for any
+//! ready-made ones is written to the settings file at once, an API with the
+//! key box of its address right in the sheet. The way to Settings is not needed for any
 //! of it.
 
 mod access;
-mod found;
 mod rows;
 
 use super::form::{self, Tone};
 #[allow(clippy::wildcard_imports)] // the room's UI vocabulary
 use super::*;
-use crate::tableseats::{ChairDraft, ChairPress, CliLook, DraftDeck, Listing, Preset};
+use crate::tableseats::{ChairDraft, ChairPress, DraftDeck, Listing, Preset};
+use baylee_client_core::llmseat::Profile;
 use baylee_client_core::llmseat::keys::{KeyEntry, KeyState};
 use baylee_client_core::llmseat::seating::{DECKS, protocol_label};
-use baylee_client_core::llmseat::{CliTool, Profile, Provider};
 
-/// Font Awesome's terminal: an agent CLI.
-const TERMINAL: char = '\u{f120}';
 /// Font Awesome's cloud: an API elsewhere.
 const CLOUD: char = '\u{f0c2}';
 /// Font Awesome's server: a server on this machine.
@@ -36,52 +31,23 @@ const GAUGE: char = '\u{f625}';
 /// Font Awesome's bookmark: kept as the adapter's own.
 const BOOKMARK: char = '\u{f02e}';
 
-/// The label of the agent CLI `tool`, as its ready-made adapter is called.
-fn tool_label(tool: CliTool) -> &'static str {
-    Preset::ALL
-        .into_iter()
-        .find(|preset| preset.tool() == Some(tool))
-        .map_or(tool.name(), Preset::label)
-}
-
 /// What kind of adapter `profile` is, for its glyph and the word after its
-/// name: the agent CLI it plays through, else its wire protocol.
+/// name: a server on this machine or an API elsewhere, with its wire
+/// protocol.
 fn kind_of(profile: &Profile, local: bool) -> (char, &'static str) {
-    match baylee_client_core::llmseat::chair::tool_of(profile) {
-        Some(tool) => (TERMINAL, tool_label(tool)),
-        None if local => (SERVER, protocol_label(profile.provider)),
-        None => (CLOUD, protocol_label(profile.provider)),
-    }
+    let glyph = if local { SERVER } else { CLOUD };
+    (glyph, protocol_label(profile.provider))
 }
 
 /// Whether `profile` plays through a server on this machine, by its
 /// address alone (`models::listing_url`'s test, without the environment's
 /// address: a caption, not a decision).
 fn on_this_machine(profile: &Profile) -> bool {
-    profile.provider != Provider::Cli
-        && baylee_client_core::llmseat::models::Endpoint::new(
-            profile.provider,
-            profile.base_url.as_deref(),
-        )
-        .on_this_machine()
-}
-
-/// The end of a path, when the whole of it is longer than a line under a
-/// control holds: its last folders and the program, behind an ellipsis.
-fn path_end(path: &str) -> String {
-    /// What a small line beside the captions' column holds of a path.
-    const HOLDS: usize = 52;
-    let count = path.chars().count();
-    if count <= HOLDS {
-        return path.to_string();
-    }
-    let tail: String = path.chars().skip(count - (HOLDS - 1)).collect();
-    // From a separator on, so no folder's name stands cut in half.
-    let from = tail
-        .char_indices()
-        .find(|(_, c)| matches!(c, '/' | '\\'))
-        .map_or(0, |(at, _)| at);
-    format!("\u{2026}{}", &tail[from..])
+    baylee_client_core::llmseat::models::Endpoint::new(
+        profile.provider,
+        profile.base_url.as_deref(),
+    )
+    .on_this_machine()
 }
 
 /// The open select of the sheet: its menu's anchor, rows and lit row.
@@ -157,7 +123,7 @@ pub(super) fn sheet(
         body.push(form::status(commands, kit, tone, &words));
     }
     body.push(rows::adapter(commands, ctx, &mut hung));
-    // The program found, the key kept, the server answering.
+    // The key kept, the server answering.
     let access = access::access(commands, state, m, kit, index);
     body.push(form::row(
         commands,
@@ -168,7 +134,6 @@ pub(super) fn sheet(
     body.push(rows::model(commands, ctx, &mut hung));
     body.push(rows::effort(commands, ctx, draft, &mut hung));
     body.push(rows::deck(commands, ctx, draft, game, &mut hung));
-    body.push(found::found(commands, state, kit, index));
 
     // What the last press came to, or what the chair's bridge says.
     let (tone, note) = llm.draft_said().map_or_else(
@@ -290,50 +255,5 @@ pub(super) fn press(state: &mut LobbyState, mailbox: &Mailbox, index: usize, pre
             }
         }
         other => state.llm.draft_press(other),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::path_end;
-
-    /// A path a line holds is said whole; a longer one keeps its end, from
-    /// a separator on, so the program's name is never what is cut.
-    #[test]
-    fn a_long_path_keeps_its_end_from_a_separator_on() {
-        let short = "/usr/local/bin/claude";
-        assert_eq!(path_end(short), short);
-
-        let long = "/Users/somebody/Library/Application Support/tools/node/versions/22/bin/claude";
-        let said = path_end(long);
-        assert!(said.starts_with("\u{2026}/"), "{said}");
-        assert!(said.ends_with("/bin/claude"), "{said}");
-        assert!(said.chars().count() <= 52, "{said}");
-        assert!(
-            long.ends_with(&said["\u{2026}".len()..]),
-            "only cut: {said}"
-        );
-    }
-
-    /// Letters of more than one byte are counted as letters, on Windows'
-    /// separators too: no cut falls inside one.
-    #[test]
-    fn a_path_of_wide_letters_is_cut_between_letters() {
-        let long =
-            r"C:\Users\Jörg Müßig\AppData\Roaming\npm\größere\Werkzeuge\für\Modelle\claude.cmd";
-        let said = path_end(long);
-        assert!(said.starts_with("\u{2026}\\"), "{said}");
-        assert!(said.ends_with(r"\claude.cmd"), "{said}");
-        assert!(said.chars().count() <= 52, "{said}");
-    }
-
-    /// One name longer than the line, with no separator in reach, is cut
-    /// from its front rather than dropped.
-    #[test]
-    fn a_name_longer_than_the_line_is_cut_from_its_front() {
-        let long = "a".repeat(80);
-        let said = path_end(&long);
-        assert_eq!(said.chars().count(), 52);
-        assert!(said.starts_with('\u{2026}'));
     }
 }

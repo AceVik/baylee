@@ -154,14 +154,10 @@ pub struct Plan {
     pub settings: Settings,
     /// The longest one answer may take, in seconds.
     pub think_secs: u64,
-    /// The environment variable its key is read from; `None` for a CLI,
-    /// which reads none.
-    pub key_env: Option<String>,
+    /// The environment variable its key is read from.
+    pub key_env: String,
     /// Where the API is, when a profile names it.
     pub base_url: Option<String>,
-    /// A CLI's program, when a profile names it: an absolute path. `None`
-    /// finds the tool's name on `PATH`.
-    pub command: Option<String>,
     /// The profile it plays, if one.
     pub profile: Option<String>,
     /// The fallbacks that profile names, in the order they take over
@@ -236,9 +232,8 @@ pub fn plan(
     Ok(Some(Plan {
         key_env: profile
             .map_or_else(|| spec.provider.default_key_env(), Profile::key_env)
-            .map(str::to_string),
+            .to_string(),
         base_url: profile.and_then(|p| p.base_url.clone()),
-        command: profile.and_then(|p| p.command.clone()),
         fallback: profile.map_or_default(|p| p.fallback.clone()),
         profile: chosen.map(|c| c.name.to_string()),
         spec,
@@ -314,22 +309,12 @@ fn tune(spec: &Spec, chosen: Option<&Chosen>, flags: &Overrides) -> Result<Setti
     if let Some(answer) = flags.answer {
         settings.answer = answer;
     }
-    match (spec.provider, settings.answer) {
-        (Provider::Anthropic, AnswerMode::Json | AnswerMode::JsonSchema) => {
-            return Err(format!(
-                "--answer {} is for an OpenAI-compatible endpoint or a CLI; Anthropic's models \
-                 answer with tools",
-                settings.answer.name().replace('_', "-")
-            ));
-        }
-        (Provider::Cli, AnswerMode::Tools) => {
-            return Err(
-                "--answer tools is for an API: a CLI plays with no tools, and answers \
-                        json-schema or json"
-                    .into(),
-            );
-        }
-        _ => {}
+    if spec.provider == Provider::Anthropic && settings.answer.is_json() {
+        return Err(format!(
+            "--answer {} is for an OpenAI-compatible endpoint; Anthropic's models answer with \
+             tools",
+            settings.answer.name().replace('_', "-")
+        ));
     }
     if let Some(max_tokens) = flags.max_tokens {
         if max_tokens == 0 {
@@ -348,11 +333,11 @@ fn tune(spec: &Spec, chosen: Option<&Chosen>, flags: &Overrides) -> Result<Setti
     settings
         .budget(flags.price.or(own_price), spend_usd, spend_tokens)
         .map_err(|why| match chosen {
-            Some(chosen) if spec.provider != Provider::Cli => format!(
+            Some(chosen) => format!(
                 "{why}; in the settings file, profile «{}» takes a price, or game_tokens",
                 chosen.name
             ),
-            _ => why,
+            None => why,
         })?;
     if let Some(calls) = flags.spend_calls.or(profile.and_then(|p| p.game_calls)) {
         if calls == 0 {

@@ -262,13 +262,9 @@ fn every_refusal_has_a_place_and_words() {
         Why::NoSuchProfile,
         Why::NotAName,
         Why::NotAModelId,
-        Why::NoSuchTool,
         Why::NotAWord,
         Why::JsonNeedsOpenAi,
         Why::SessionNeedsOpenAi,
-        Why::NotForCli,
-        Why::CliOnly,
-        Why::NotAbsolute,
         Why::Zero,
         Why::NotAnAmount,
         Why::Unpriced,
@@ -281,12 +277,10 @@ fn every_refusal_has_a_place_and_words() {
         let spot = match why {
             Why::KeyNamed | Why::KeyShaped | Why::NotAName => Spot::Profile(0, Slot::Name),
             Why::NoSuchProfile => Spot::Default,
-            Why::NotAModelId | Why::NoSuchTool => Spot::Profile(0, Slot::Model),
+            Why::NotAModelId => Spot::Profile(0, Slot::Model),
             Why::NotAWord => Spot::Profile(0, Slot::Effort),
             Why::SessionNeedsOpenAi => Spot::Profile(0, Slot::SessionApi),
             Why::JsonNeedsOpenAi => Spot::Profile(0, Slot::Answer),
-            Why::NotForCli => Spot::Profile(0, Slot::PriceIn),
-            Why::CliOnly | Why::NotAbsolute => Spot::Profile(0, Slot::Command),
             Why::Zero => Spot::Profile(0, Slot::MaxTokens),
             Why::NotAnAmount => Spot::Cap(CapField::DayUsd),
             Why::Unpriced => Spot::Profile(0, Slot::GameUsd),
@@ -314,7 +308,7 @@ fn a_key_typed_anywhere_is_never_saved() {
         .map(|slot| Spot::Profile(2, *slot))
         .collect();
     spots.extend(CapField::ALL.iter().map(|cap| Spot::Cap(*cap)));
-    assert_eq!(spots.len(), 17, "every box on the panel");
+    assert_eq!(spots.len(), 16, "every box on the panel");
     for pasted in [KEY, "Bearer abcdef", "x-api-key: 12345"] {
         for spot in &spots {
             let mut panel = panel();
@@ -588,78 +582,16 @@ fn tab_walks_the_shown_profile_then_the_caps() {
     assert!(panel.shows(Spot::Profile(2, Slot::BaseUrl)));
 }
 
-/// A CLI profile shows the boxes a CLI takes and hides an API's, says
-/// how its model and program are named and what it plays with when they
-/// are left empty, and refuses beside each box what a CLI does not take.
+/// A calls limit of zero is refused beside its box, in words, and an API's
+/// profile has no limit by default.
 #[test]
-fn a_cli_profile_shows_a_cli_s_boxes_and_refuses_an_api_s() {
+fn a_calls_limit_of_zero_is_refused_beside_its_box() {
     let mut panel = panel();
-    panel.act(Act::Provider(0, Provider::Cli));
     let spot = |slot| Spot::Profile(0, slot);
     assert_eq!(
-        fault_at(&panel, spot(Slot::Model)),
-        Some(Problem::Refused(Why::NoSuchTool)),
-        "claude-opus-5-5 names no tool"
-    );
-    type_into(&mut panel, spot(Slot::Model), "claude:opus");
-    panel.blur();
-    assert_eq!(panel.faults(), []);
-    for (slot, shown) in [
-        (Slot::Model, true),
-        (Slot::Effort, true),
-        (Slot::GameTokens, true),
-        (Slot::GameCalls, true),
-        (Slot::Command, true),
-        (Slot::KeyEnv, false),
-        (Slot::BaseUrl, false),
-        (Slot::PriceIn, false),
-        (Slot::PriceOut, false),
-        (Slot::GameUsd, false),
-    ] {
-        assert_eq!(panel.shows(spot(slot)), shown, "{slot:?}");
-    }
-    assert!(panel.shows(Spot::Profile(1, Slot::KeyEnv)), "an API's");
-    assert!(!panel.shows(Spot::Profile(1, Slot::Command)), "an API's");
-    let hint = |panel: &SeatPanel, slot| panel.hint(spot(slot), Lang::En);
-    assert_eq!(
-        hint(&panel, Slot::Command).as_deref(),
-        Some("claude, found on PATH")
-    );
-    assert_eq!(
-        hint(&panel, Slot::GameTokens).as_deref(),
-        Some("20000000 by default")
-    );
-    assert_eq!(
-        hint(&panel, Slot::GameCalls).as_deref(),
-        Some("500 by default")
-    );
-    assert_eq!(hint(&panel, Slot::Effort).as_deref(), Some("the CLI's own"));
-    assert_eq!(hint(&panel, Slot::KeyEnv), None);
-    assert_eq!(
-        panel
-            .hint(Spot::Profile(1, Slot::GameCalls), Lang::En)
-            .as_deref(),
+        panel.hint(spot(Slot::GameCalls), Lang::En).as_deref(),
         Some("no limit")
     );
-    assert!(
-        panel
-            .model_note(0, Lang::En)
-            .unwrap()
-            .contains("claude:opus")
-    );
-    assert_eq!(panel.model_note(1, Lang::En), None);
-    assert!(panel.price_note(0, Lang::En).contains("no price"));
-    assert_eq!(panel.key_variable(0), None, "a CLI reads no key");
-    assert_eq!(panel.key_line(0, &|_| true, Lang::En), None);
-    assert!(panel.suggestions(0).is_empty());
-
-    // A program is named by its absolute path, and only a CLI runs one.
-    type_into(&mut panel, spot(Slot::Command), "claude");
-    assert_eq!(
-        fault_at(&panel, spot(Slot::Command)),
-        Some(Problem::Refused(Why::NotAbsolute))
-    );
-    type_into(&mut panel, spot(Slot::Command), "/opt/homebrew/bin/claude");
     type_into(&mut panel, spot(Slot::GameCalls), "0");
     assert_eq!(
         fault_at(&panel, spot(Slot::GameCalls)),
@@ -671,40 +603,10 @@ fn a_cli_profile_shows_a_cli_s_boxes_and_refuses_an_api_s() {
     };
     assert!(panel.say(&fault, Lang::En).contains("calls"));
     type_into(&mut panel, spot(Slot::GameCalls), "300");
-    panel.act(Act::Answer(0, Some(AnswerMode::Tools)));
-    assert_eq!(
-        fault_at(&panel, spot(Slot::Answer)),
-        Some(Problem::Refused(Why::NotForCli))
-    );
-    panel.act(Act::Answer(0, None));
-    type_into(&mut panel, Spot::Profile(1, Slot::Command), "/usr/bin/x");
-    assert_eq!(
-        fault_at(&panel, Spot::Profile(1, Slot::Command)),
-        Some(Problem::Refused(Why::CliOnly))
-    );
-    type_into(&mut panel, Spot::Profile(1, Slot::Command), "");
     assert_eq!(panel.faults(), []);
-    let saved = panel.to_save().expect("a CLI profile with nothing wrong");
-    let cli = &saved.profiles["a"];
-    assert_eq!(cli.provider, Provider::Cli);
-    assert_eq!(cli.model, "claude:opus");
-    assert_eq!(cli.command.as_deref(), Some("/opt/homebrew/bin/claude"));
-    assert_eq!(cli.game_calls, Some(300));
+    let saved = panel.to_save().expect("a profile with nothing wrong");
+    assert_eq!(saved.profiles["a"].game_calls, Some(300));
     assert_eq!(SeatSettings::parse(&saved.to_json()), Ok(saved.clone()));
-}
-
-/// What an API's profile holds that a CLI does not take stays in view
-/// when it becomes one, refused beside its box: here b's dollars a game.
-#[test]
-fn a_profile_made_a_cli_keeps_what_it_held_in_view_refused() {
-    let mut panel = panel();
-    panel.act(Act::Provider(1, Provider::Cli));
-    type_into(&mut panel, Spot::Profile(1, Slot::Model), "claude");
-    assert!(panel.shows(Spot::Profile(1, Slot::GameUsd)));
-    assert_eq!(
-        fault_at(&panel, Spot::Profile(1, Slot::GameUsd)),
-        Some(Problem::Refused(Why::NotForCli))
-    );
 }
 
 #[test]
@@ -930,7 +832,7 @@ mod on_disk {
 
 /// A preset adds an adapter's profile, protocol and address and key
 /// variable filled and every box still editable; the key's entry follows
-/// the boxes as typed, and there is none for a CLI or a faulty address.
+/// the boxes as typed, and there is none for a faulty address.
 #[test]
 fn a_preset_fills_an_adapter_and_the_key_follows_its_address() {
     let mut panel = SeatPanel::new(Disk::Missing);
@@ -957,10 +859,8 @@ fn a_preset_fills_an_adapter_and_the_key_follows_its_address() {
         "http://llm.example.org",
     );
     assert_eq!(panel.key_entry(0, &none), None, "an address in the clear");
-    panel.act(Act::AddPreset(Preset::ClaudeCode));
-    assert_eq!(panel.key_entry(1, &none), None, "a CLI reads no key");
     panel.act(Act::AddPreset(Preset::DeepSeekAnthropic));
-    assert_eq!(panel.name(2), Some("deepseek-anthropic-2"));
+    assert_eq!(panel.name(1), Some("deepseek-anthropic-2"));
 }
 
 #[test]
@@ -986,31 +886,28 @@ fn managed_sessions_are_explicit_preserved_and_validate_the_provider() {
 }
 
 #[test]
-fn cli_tools_models_and_efforts_can_be_picked_and_clear_incompatible_efforts() {
-    use crate::llmseat::CliTool;
-
+fn models_and_efforts_can_be_picked_and_clear_incompatible_efforts() {
     let mut panel = SeatPanel::new(Disk::Missing);
-    panel.act(Act::AddPreset(Preset::Codex));
-    assert_eq!(panel.cli_tool(0), Some(CliTool::Codex));
-    panel.act(Act::PickEffort(0, Some("ultra")));
+    panel.act(Act::AddPreset(Preset::OpenAi));
+    panel.act(Act::PickEffort(0, Some("none")));
     assert_eq!(
         panel
             .buffer(Spot::Profile(0, Slot::Effort))
             .map(TextBuffer::text),
-        Some("ultra")
+        Some("none")
     );
-    // Picking Luna (which only takes up to `max`) clears `ultra`.
-    let luna_idx = panel
+    // Picking Astra (which does not take `none`) clears it.
+    let astra = panel
         .offered_models(0)
         .iter()
-        .position(|m| m.id == "codex:gpt-6-luna")
-        .expect("luna offered");
-    panel.act(Act::PickModel(0, luna_idx));
+        .position(|m| m.id == "gpt-6-astra")
+        .expect("astra offered");
+    panel.act(Act::PickModel(0, astra));
     assert_eq!(
         panel
             .buffer(Spot::Profile(0, Slot::Model))
             .map(TextBuffer::text),
-        Some("codex:gpt-6-luna")
+        Some("gpt-6-astra")
     );
     assert_eq!(
         panel
@@ -1019,27 +916,27 @@ fn cli_tools_models_and_efforts_can_be_picked_and_clear_incompatible_efforts() {
         Some("")
     );
 
-    // Live-discovered opencode models appear in offered_models without dirtying the form.
-    panel.act(Act::PickCliTool(0, CliTool::Opencode));
-    let saved = panel.to_save().expect("valid opencode profile");
+    // A model a local server lists appears in offered_models without
+    // dirtying the form.
+    let saved = panel.to_save().expect("valid profile");
     panel.saved(saved);
     assert!(!panel.changed());
+    type_into(
+        &mut panel,
+        Spot::Profile(0, Slot::BaseUrl),
+        "http://127.0.0.1:1234/v1",
+    );
+    panel.saved(panel.to_save().expect("valid profile"));
     assert!(panel.set_listed(
-        "cli:opencode",
-        vec![
-            "opencode:openai/gpt-6-astra\tGPT-6 Astra (openai)\tlow,medium,high,xhigh,max\t"
-                .to_string()
-        ]
+        "http://127.0.0.1:1234/v1/models",
+        vec!["qwen3-8b".to_string()]
     ));
     assert!(!panel.changed(), "live discovery does not dirty the form");
     let offered = panel.offered_models(0);
-    assert_eq!(offered[0].id, "opencode:openai/gpt-6-astra");
+    assert_eq!(offered[0].id, "qwen3-8b");
     panel.act(Act::PickModel(0, 0));
     panel.act(Act::PickEffort(0, Some("high")));
-    assert_eq!(
-        panel.profile_summary(0),
-        "GPT-6 Astra (openai) \u{b7} opencode:openai/gpt-6-astra \u{b7} high"
-    );
+    assert_eq!(panel.profile_summary(0), "qwen3-8b \u{b7} high");
 }
 
 /// The panel shows no box for `lookup`, and an edit elsewhere writes the
