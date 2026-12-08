@@ -120,12 +120,23 @@ fn choose_or_finish(
         let n = u8::try_from(left).unwrap_or(u8::MAX);
         let player = loot.player;
         res.awaiting = Some(AwaitingOp::Loot(loot));
+        // The cards chosen are discarded, and from rules revision 1 the
+        // question says so: "Choose 2 cards" after Faithless Looting's draw
+        // never said what for (owner's QA, BUGS.md #14, 07.12.2026). The
+        // prompt is no part of the snapshot hash, but the house AI chooses
+        // by it, so a game below the revision (a challenge package, the
+        // Tower) keeps the generic question it was certified with.
+        let prompt = if state.rules_revision >= 1 {
+            ChoicePrompt::Discard
+        } else {
+            ChoicePrompt::Generic
+        };
         return Some(Pending::ChooseCards {
             player,
             options,
             min: n,
             max: n,
-            prompt: ChoicePrompt::Generic,
+            prompt,
             total: None,
         });
     }

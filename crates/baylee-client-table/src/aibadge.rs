@@ -165,8 +165,13 @@ pub fn named(
             TextColor(tokens::INK),
             TextLayout::no_wrap(),
             baylee_client_kit::elide::ElideText::new(name),
+            // The name gives way and is cut at its own edge, and the badge
+            // keeps its room: a long model name ran on under the purple
+            // badge on the result card at 150 % (QA 07.12.2026).
             Node {
                 min_width: px_fixed(0.0),
+                flex_shrink: 1.0,
+                overflow: Overflow::clip(),
                 ..default()
             },
             Pickable::IGNORE,
@@ -179,6 +184,10 @@ pub fn named(
         (size * 0.82).max(kit.m.small * 0.9),
         hinted,
     );
+    commands
+        .entity(chip)
+        .entry::<Node>()
+        .and_modify(|mut node| node.flex_shrink = 0.0);
     commands.entity(line).add_children(&[words, chip]);
     commands.entity(parent).add_child(line);
     line

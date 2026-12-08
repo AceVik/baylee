@@ -469,3 +469,39 @@ fn a_new_paste_starts_a_new_review_and_closing_takes_the_caret_back() {
         b.buffer(BuildField::Search).text()
     );
 }
+
+/// QA 07.12.2026: the import said "Every card here is playable" and the
+/// deck check then counted eight cards that are not fully implemented, and
+/// neither named them. Both read the same status now — anything short of
+/// `Implemented` — and name the same cards.
+#[test]
+fn the_review_and_the_deck_check_name_the_same_cards_short_of_implemented() {
+    let mut partial_pool = pool();
+    partial_pool[2].coverage = Coverage::Partial; // Lightning Helix
+    partial_pool[7].coverage = Coverage::Generated; // Chain Lightning
+    let mut b = DeckBuilder::new();
+    b.set_pool(partial_pool, true);
+    b.open_import();
+    b.import_paste("4 Lightning Helix\n4 Chain Lightning\n4 Lightning Bolt\n24 Forest\n");
+    let (names, copies) = review(&b).shaky(&b);
+    assert_eq!(names, ["Lightning Helix", "Chain Lightning"]);
+    assert_eq!(copies, 8);
+    b.import_show(Shown::Stubs);
+    assert!(
+        review(&b).sections(&b).is_empty(),
+        "no placeholder: the filter's own rows stay empty"
+    );
+    assert!(b.import_take(Lang::En));
+    assert_eq!(b.shaky_names(), ["Lightning Helix", "Chain Lightning"]);
+    let said: Vec<String> = b
+        .problems(Lang::En)
+        .into_iter()
+        .map(|p| p.message)
+        .collect();
+    assert!(
+        said.iter()
+            .any(|m| m.contains("8 cards are not fully implemented")
+                && m.contains("Lightning Helix, Chain Lightning")),
+        "{said:?}"
+    );
+}

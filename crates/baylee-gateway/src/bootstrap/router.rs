@@ -54,20 +54,13 @@ pub(super) fn build(state: &Shared) -> Router {
         .route("/lobby/games/{id}/host", post(hand_over))
         .route("/lobby/games/{id}/leave", post(leave_game))
         .route("/lobby/games/{id}/rematch", post(rematch))
-        .route("/lobby/games/{id}/chairs/{seat}/ticket", post(chair::mint))
-        .route(
-            "/lobby/games/{id}/chairs/{seat}/redeem",
-            post(chair::redeem),
-        )
+        .merge(chair_routes())
         .route(
             "/lobby/games/{id}/chairs/{seat}/hosted",
             post(seathost::order).delete(seathost::cancel),
         )
         .route("/lobby/llm-profiles", get(seathost::profiles))
         .route("/seathost/ws", get(seathost::socket))
-        .route("/lobby/games/{id}/chair", get(chair::status))
-        .route("/lobby/games/{id}/chair/leave", post(chair::leave))
-        .route("/lobby/games/{id}/chair/ready", post(chair::ready))
         .route("/ws-ticket", post(ws_ticket))
         .route("/lobby/ws", get(lobby_ws))
         .route("/games/{id}/ws", get(game_ws))
@@ -118,6 +111,9 @@ pub(super) fn build(state: &Shared) -> Router {
             central::barrier,
         ))
         .merge(central::router())
+        // A managed worker calls the public chair endpoints back. It acquires
+        // the Central barrier on those requests, never on a proxy request.
+        .merge(crate::hosted_mcp::routes())
         // Outside the barrier: a body still on its way holds nothing.
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -130,4 +126,28 @@ pub(super) fn build(state: &Shared) -> Router {
         ))
         .layer(axum::middleware::from_fn(cors))
         .with_state(state.clone())
+}
+
+fn chair_routes() -> Router<Shared> {
+    Router::new()
+        .route("/lobby/games/{id}/chairs/{seat}/ticket", post(chair::mint))
+        .route(
+            "/lobby/games/{id}/chairs/{seat}/mcp",
+            post(chair::reserve_mcp),
+        )
+        .route(
+            "/lobby/games/{id}/chairs/{seat}/redeem",
+            post(chair::redeem),
+        )
+        .route("/lobby/games/{id}/chair", get(chair::status))
+        .route("/lobby/games/{id}/chair/leave", post(chair::leave))
+        .route("/lobby/games/{id}/chair/ready", post(chair::ready))
+        .route(
+            "/lobby/games/{id}/chair/mcp-deck",
+            put(chair::mcp_deck).layer(axum::extract::DefaultBodyLimit::max(256 * 1024)),
+        )
+        .route(
+            "/lobby/games/{id}/chair/mcp-profile",
+            put(chair::mcp_profile).layer(axum::extract::DefaultBodyLimit::max(512)),
+        )
 }

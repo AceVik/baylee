@@ -988,6 +988,7 @@ impl<'a> Table<'a> {
             source,
             token,
             rules,
+            ability,
             ..
         } = item
         else {
@@ -1006,12 +1007,16 @@ impl<'a> Table<'a> {
                 })
             })
             .or_else(|| {
-                rules.and_then(|rules| {
-                    baylee_cards::by_index(rules.card)?
-                        .faces
-                        .get(usize::from(rules.face))
-                        .map(|face| face.name.to_string())
-                })
+                // A granted trigger's `rules` is its grantor's card, which is
+                // not its source (its handle names the source's card).
+                rules
+                    .filter(|rules| ability.is_none_or(|ability| ability.card == rules.card))
+                    .and_then(|rules| {
+                        baylee_cards::by_index(rules.card)?
+                            .faces
+                            .get(usize::from(rules.face))
+                            .map(|face| face.name.to_string())
+                    })
             })
     }
 

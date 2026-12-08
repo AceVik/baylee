@@ -1026,6 +1026,9 @@ impl External {
             seen.ended.contains("GameResult"),
             "the AI seat saw the game's end"
         );
+        if self.args.iter().any(|arg| arg == "--mcp-profile") {
+            seen.check_mcp();
+        }
     }
 }
 
@@ -1046,6 +1049,8 @@ struct Seen {
     instant: usize,
     house: usize,
     fallback: usize,
+    handed_over: bool,
+    accepted: u64,
 }
 
 impl Seen {
@@ -1060,20 +1065,21 @@ impl Seen {
             instant: 0,
             house: 0,
             fallback: 0,
+            handed_over: false,
+            accepted: 0,
         };
-        let mut handed_over = false;
         for line in text.lines() {
             let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
                 continue;
             };
-            handed_over |= value.get("handed_over").is_some();
+            seen.handed_over |= value.get("handed_over").is_some();
             match (value["event"].as_str(), value["by"].as_str()) {
                 (Some("over"), _) => value["result"]
                     .as_str()
                     .unwrap_or_default()
                     .clone_into(&mut seen.ended),
                 (Some("standing"), _) => seen.instant += 1,
-                (Some("answered"), _) if handed_over => seen.house += 1,
+                (Some("answered"), _) if seen.handed_over => seen.house += 1,
                 (Some("answered"), Some("mind")) => {
                     seen.decided.push(value["model_ms"].as_u64().unwrap_or(0));
                 }
@@ -1085,10 +1091,17 @@ impl Seen {
                 seen.expired = summary["fallbacks"]["expired"]
                     .as_u64()
                     .unwrap_or(seen.expired);
+                seen.accepted = summary["answered"]["mind"].as_u64().unwrap_or(0);
             }
         }
         seen.decided.sort_unstable();
         seen
+    }
+
+    fn check_mcp(&self) {
+        assert!(!self.handed_over, "the MCP controller finished the match");
+        assert!(self.accepted > 0, "the engine accepted an MCP action");
+        println!("Ranked MCP accepted {} guarded actions.", self.accepted);
     }
 
     /// The summary line: from the AI's side (it plays `ai_seat`), how the

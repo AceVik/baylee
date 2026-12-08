@@ -398,9 +398,9 @@ impl Fingerprint {
 #[allow(clippy::struct_excessive_bools)]
 pub struct Engine<L: CardLookup, D: LoopDetection = DetectLoops> {
     #[cfg(feature = "test-support")]
-    pub lookup: L,
+    pub lookup: crate::state::RevisedLookup<L>,
     #[cfg(not(feature = "test-support"))]
-    lookup: L,
+    lookup: crate::state::RevisedLookup<L>,
     #[cfg(feature = "test-support")]
     pub state: GameState,
     #[cfg(not(feature = "test-support"))]
@@ -1264,6 +1264,11 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         if !D::supports(preset.house_rules.loop_policy) {
             return Err(EngineError::UnsupportedLoopPolicy);
         }
+        // Every card the game reads is the one its rules revision names.
+        let lookup = crate::state::RevisedLookup {
+            inner: lookup,
+            revision: preset.house_rules.rules_revision,
+        };
         let state = GameState::from_preset(preset, &lookup)?;
         let trigger_scan_seq = state.journal.last_seq();
         let mut engine = Self {
@@ -1995,6 +2000,14 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             extra = extra
                 .wrapping_mul(31)
                 .wrapping_add(u64::from(seat.priority_paused));
+            // Only under the rule, which alone fills it: a record without
+            // the rule keeps every hash it holds.
+            for id in &seat.hold_stack {
+                extra = extra
+                    .wrapping_mul(31)
+                    .wrapping_add(u64::from(id.slot()))
+                    .wrapping_add(u64::from(id.generation()));
+            }
             extra = extra
                 .wrapping_mul(31)
                 .wrapping_add(seat.yielded_abilities().count() as u64);
@@ -2026,6 +2039,21 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         // And so does this one.
         if self.house_rules.divide_trample {
             extra = extra.wrapping_mul(31).wrapping_add(3);
+        }
+        // This one asks nothing, but leaves a different pool after a
+        // payment from an otherwise identical board.
+        if self.house_rules.colorless_pays_generic_first {
+            extra = extra.wrapping_mul(31).wrapping_add(4);
+        }
+        // And this one changes which priorities are passed for a seat.
+        if self.house_rules.stack_hold_tracks_objects {
+            extra = extra.wrapping_mul(31).wrapping_add(5);
+        }
+        // And the rules revision, when the game names one.
+        if self.house_rules.rules_revision != 0 {
+            extra = extra
+                .wrapping_mul(31)
+                .wrapping_add(0x100 + u64::from(self.house_rules.rules_revision));
         }
         // Opening rules alter future redraws even with an identical board.
         // Old games omit them and retain their recorded continuation hashes.
@@ -2620,6 +2648,8 @@ mod chosen_tests;
 mod claim_tests;
 #[cfg(test)]
 mod cleanup_tests;
+#[cfg(test)]
+mod colorless_first_tests;
 #[cfg(test)]
 mod combat_choice_tests;
 #[cfg(test)]

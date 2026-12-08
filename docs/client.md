@@ -1959,6 +1959,37 @@ not a row at all: `abilities::pour_out` turns it into pips, which draw a
 colour and no words, so the Lantern's sentence is read on a land only where
 the view could not reduce the grant to colours.
 
+**A granted trigger on the stack is its grantor's sentence too** (owner's QA
+06.12.2026, #17). Sheltered by Ghosts gives the creature it enchants "ward
+{2}", and when a Lightning Strike targeted that Optimistic Scavenger the row
+read "Ability · Optimistic Scavenger" over the Scavenger's own Eerie trigger.
+The engine puts a granted trigger (and every keyword trigger it synthesises:
+ward, prowess, storm) on the stack as `AbilityRef::SYNTHETIC` of the permanent
+that has it; the host sent no `rules` and no `text` for it, and
+`stack::sentence::ability_sentence`'s fallback for a synthetic trigger, meant
+for a card's own madness or miracle line, drew the source's whole Oracle when
+it found neither. The host now names the grantor
+(`gamehost::view::stack::granted_trigger`, from the stack object's
+`Rider::GrantedSource`, the incarnation that granted it): `rules` is the
+grantor's face, `text` its granting sentence where known
+(`baylee_cards::lines::ward_grant_line`: the grant table has no line for a
+static that grants a *triggered* ability, so a face that grants ward and no
+other trigger names the one sentence of its compiled English Oracle that says
+the word, its own ward line aside, swept over the pool by
+`ward_grants_name_their_one_sentence`, which names the two faces it
+refuses), and `ability` stays the permanent's synthetic handle. The row then draws the
+grantor's name over its sentence, as the ability sheet does
+(`stack::sentence::grantor_name`: `rules` and `ability` naming two cards is
+what "granted" is on the wire), and the queued heading the sentence alone,
+beside the permanent's picture. A grantor the seat may not know names nothing,
+and the row its source's name alone. A permanent that prints ward names its
+own `Ward {2}` line (`printed_ward`: the synthetic trigger about the one spell
+or ability on the stack that targeted it), not its whole card. A host from
+before this still sends the old shape, and its rows still fall to the source's
+Oracle. So does a game below rules revision 1 (Tower, the Daily and Weekly
+packages, training and evaluation): the host keeps the old shape there so the
+trained AI sees those games byte for byte as recorded (owner, 08.12.2026).
+
 This replaced seventeen `Phrase::Cost*` wordings of `CostPart` (`Sacrifice
 this`, where the card prints `Sacrifice this artifact`) and a cut at the first
 `: ` under 48 bytes, which drew Gemstone Mine's fifty-byte German cost as an
@@ -6250,11 +6281,16 @@ activation's, a tax, a pact, ward.
   `paystage::worth`, which never over-counts).
 - **The confirm** (`Duel::confirm_payment`, `Space`/`Enter`, the shelf's
   primary) is one of two answers by one predicate: Go (`send_payment`) once
-  the pool and the staged taps cover the cost, else "Pay now"
-  (`stage_owed_plan`), which stages the plan for the rest and sends nothing.
-  Go sends `PayWindow { steps }`: each staged tap as the engine offers it
-  (`paystage::tap_action`), followed by `ChooseColor` exactly where the step
-  carries a colour.
+  the pool and the staged taps cover the cost, else "Pay now (tap N)"
+  (`stage_owed_plan`), which stages the lit plan for the rest and, once that
+  covers the cost, pays in the same press (QA 06.12.2026, #6: a "Pay now"
+  that only staged fell back to "Pay" and read as a press that did
+  nothing). Go names its taps, "Pay (tap N)", and how many the cost does not
+  need (`Staging::spare_in`, "Pay (tap 3, 1 more than needed)", #8): every
+  staged tap is made and a spare one's mana floats, so the player sees that
+  before pressing rather than after. Go sends `PayWindow { steps }`: each
+  staged tap as the engine offers it (`paystage::tap_action`), followed by
+  `ChooseColor` exactly where the step carries a colour.
 - **A refusal** comes back as the engine's sentence with the same window
   re-asked (`reask`, both hosts). `Duel::keep_staging` keeps the staging for
   the same window — same owed cost — and drops only the taps no longer
@@ -6341,8 +6377,9 @@ asked only when it has said no, so a board that planned before plans the same
 taps: at most three converters, one matching a chain, a converter's mana paying
 only what stands after it, so nothing pays for itself. The steps run payers
 first, the conversion next and the plain taps last, because the engine spends
-a generic cost out of whatever floats, white first, and the seat does not
-choose: a Slough tapped ahead of Shimmering Grotto loses its `{R}` to the
+a generic cost out of whatever floats, white first (colorless first at a table
+whose pool says `colorless_first`, protocol.md §"Colorless mana pays generic
+costs first"), and the seat does not choose: a Slough tapped ahead of Shimmering Grotto loses its `{R}` to the
 Grotto's `{1}`. Each plan is walked through with the pool spent that way before
 it is answered, and one the walk leaves short is no plan. A step can answer two
 colours, for Mystic Gate's two picks.
@@ -7131,6 +7168,13 @@ model the card and face the row stands for (`Interaction::choose_card_name`)
 where an indexed choice is told a position, and `choices::picked` is the row
 the highlight stands on. The permanent then carries a label with the name
 (`hud::chosen_type`, `Phrase::ChosenName`), as a named creature type does.
+
+Typing chooses the first row it leaves without sending it, and a press on a
+row or `Enter` names the card. A line under the box says which: "Type a name,
+then click it or press Enter." until a row is chosen, then "“Forest” is
+chosen: press Enter, or click it, to name it." (`choices::naming_hint`,
+`Phrase::NameChosenHint`; QA 06.12.2026, #16, where a highlighted name stood
+with nothing saying how it is sent).
 
 A Room's locked doors are the same kind of label: "Locked: Forgotten Cellar"
 (`Phrase::LockedDoors`, the halves by their English names as a named card
@@ -8096,7 +8140,13 @@ The owner's six requests for the table, and what each became:
   name the end away from it (`JustifyContent::FlexEnd`, the column turned
   round by `place` where the mat is above the panel): over the tiles on my
   band, under them on the band across (the owner's third word). A plate
-  slides off every seat's steps. `every_plate_is_flush_with_its_battlefield_and_meets_no_other`
+  slides off every seat's steps. While a stack stands open on a desktop it
+  slides off the whole column the stack panel may grow into as well
+  (`stack::open_room`; QA 06.12.2026, #7: the opponent's life stood under
+  the stack), and a plate with no place clear of that column is placed as
+  if it were not there rather than not drawn
+  (`every_plate_stays_drawn_beside_the_stacks_room_and_a_duels_clear_it`).
+  `every_plate_is_flush_with_its_battlefield_and_meets_no_other`
   measures both gaps (1.5 px) and the corner (2 px) for every built
   arrangement, two to eight seats, at 1708, 1280 and 844;
   `the_steps_names_face_away_from_the_battlefield` the turn.
@@ -8163,6 +8213,17 @@ the card):
   turns), and a pill whose reading changes while it stands is rewritten,
   never left an empty blob
   (`a_folded_pill_whose_reading_changes_keeps_its_words`).
+- **Combat leaves its creatures reachable** (QA 06.12.2026, #13: Questing
+  Beast stood under the open attack sheet). While an attack or block
+  declaration stands, the open sheet slides sideways along the shelf
+  (`drawer::clear::keep_the_asked_clear`, by the root's own `left`/`right`,
+  so the padding `sync_drawer` sets and the sheet's width stay as they are)
+  until it covers none of the creatures the question can take, where they
+  rest under the shown camera, inside the window and clear of the stack
+  panel's room. With no place clear of all of them it takes the one covering
+  the fewest, nearest where it stands, and the fold reaches the rest. A
+  sheet on its way out leaves from where it stood; the next one opens over
+  the middle (`the_open_attack_sheet_leaves_both_attackers_uncovered`).
 
 ### A copy's new targets, one at a time (report 10, 13.10.2026)
 
@@ -8183,6 +8244,33 @@ this run alone, driven as `combat_auto` is: it answers this question and
 every later one of the run with the empty answer, and a question that must
 change waits for the player and does not end the run. A different question,
 a new turn or a run of another size ends it.
+
+**Every copy of a batch at once** (owner's QA 06.12.2026, #25). A storm
+trigger makes its copies one at a time, and each asks about its own targets:
+Brain Freeze after seven spells asked "Keep current target" seven times, one
+target each, so no copy's run was longer than one and "Keep all remaining"
+never stood. Beside it now stands "Keep for all copies"
+(`Phrase::KeepTargetsForAllCopies`, `PromptAction::KeepCopies`) wherever the
+question may be kept and is about a copy a trigger of the copied spell is
+making (`KeepTargets::offered_for_copies`): the top of the stack a spell with
+the rules of the question's source (`PlayerView::targeting`), over only more
+of them, over an ability of that source (storm, replicate, casualty). That is
+not a spell changing another's targets as it resolves, nor a single copy
+another spell makes (Twincast lies under its copy). The view does not say how
+many copies are still to come, so the button names no number. A press is a
+standing instruction for that batch alone (`KeepTargets::begin_copies`): it
+keeps this question and every later one whose source is the same and whose
+stack is the stack the batch began over with copies added on top
+(`Batch::place`), every target of every copy, once per question. Whatever is
+not that ends it: the priority round after the last copy, a copy that
+resolved, another trigger's batch over a stack that has moved, a new turn.
+A copy's target that must change is left to the player, and the batch ends
+once they have answered it; picking a target anywhere undoes it at once
+(`requested_batch_answer`, `KeepTargets::is_batch`). The engine still asks
+copy by copy, so a record and its replay hold the same answers the player
+would have given (`a_storm_asks_once_per_copy_from_one_source_with_each_copy_on_the_last`
+holds the view's half on a real storm). A language-model seat answers each
+copy's question as its own, as before.
 
 ### The creature type (08.10.2026)
 
@@ -9758,6 +9846,11 @@ Table You Want To Sit At* says a dialog is a place you **work**, so the
 button belongs under the work. The slip's pick hint goes with it for the
 same reason from the other side: for a `ChooseCards` it reads "click a card
 on the board", and the board is behind a veil with nothing on it to click.
+
+The footer also names the two keys, in the player's own key map: "Space
+ticks a row · Enter confirms" (`tray::keys_hint`; QA 06.12.2026, #4, where
+`Space` un-ticked the card meant to be confirmed), but not on an ordering,
+whose `Space` takes a card up.
 
 The predicate is `for_choice()` and **not** `dims_the_table()` — a choice
 spanning this sheet and the hand is still sent from here, there being nowhere
@@ -12309,6 +12402,9 @@ The duel's own overlay is still written in fixed pixels and has not had this
 pass yet.
 
 ## Driving the client without its window
+
+The [client MCP guide](client-mcp.md) covers the offline Game Seat companion
+and the separate development-only MCP adapter for this harness.
 
 For native Central login tests, a `dev-control` build accepts
 `BAYLEE_CENTRAL_DEV_ENDPOINT=http://127.0.0.1:<port>`. The origin must be an

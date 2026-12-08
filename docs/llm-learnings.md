@@ -8941,3 +8941,50 @@ unfiltered cards. The eight additional cards come from typecycling and dredge.
 - Audit readable stubs separately. The three newly readable same-name
   searches still shuffle too early. Their stub comments keep broad codegen
   from promoting them before the search order is fixed.
+
+## 2026-12-06 — A counter line without a subject in a targeted chain
+
+- A `PutCounter` line with neither `Defined$` nor a target of its own puts
+  its counters on the host card, even when an earlier line of the same
+  chain declared the ability's target. The generic chain reader emitted
+  `Effect::AddCounter`, which follows the ability's targets, so Nurturing
+  Pixie's counter went to the permanent it had just returned to hand (owner's
+  QA, 06.12.2026, #22). The reader now emits `Effect::AddCounterSource`
+  there, on permanents only; a spell's line keeps its old reading.
+- Rendering the candidates with the old and the new reader (not the card
+  file against the new reader, since some files are stale for unrelated
+  reasons) gave nine changed cards. Each said "this creature" or "this
+  permanent" for the counter. Nurturing Pixie gained its test and was
+  promoted. Conformer Shuriken, Flaming Tyrannosaurus, Forum Familiar,
+  Grimgrin (attack trigger), Heirloom Mirror's back face, Lion Sash, Memory
+  Worm and Olivia Voldaren are `Generated` without tests. No targeted
+  codegen mode writes those, so their files still read `AddCounter` until
+  the next full codegen run with the corpus, or until each gains a test and
+  `--promote-generated`. Memory Worm's target is a player, so its old
+  output already fell back to the source; the other seven were wrong in
+  play.
+
+## 2026-12-07 — "Can't be blocked" for creatures picked by power or toughness
+
+- `S:Mode$ CantBlockBy` naming only attackers became
+  `Modifier::AddKeyword(KeywordSet::UNBLOCKABLE)` on the attacker filter. A
+  keyword is granted in layer 6, so a filter on power or toughness read the
+  creature before layer 7: under Tetsuko Umezawa, Fugitive a 0/0 Army with
+  three +1/+1 counters counted as power 0 and could not be blocked (report
+  01a23c74). When the rendered subject reads power or toughness, the reader
+  now emits `Modifier::CantBeBlockedBy(&Filter::Any)`, which
+  `combat::can_block` reads against each attacker as blockers are declared
+  (CR 509.1b). Every other subject keeps the keyword, so no other card's
+  output changes.
+- Tetsuko gained its tests and was promoted (`--promote-generated`; a
+  `Generated` card is refused by `--reclaim`). Its old definition is
+  `legacy::r0_tetsuko_umezawa_fugitive`, fixed in rules revision 1.
+  Thieves' Tools ("as long as its power is 3 or less") and Stature, Size
+  Shifter ("if her power is 1 or less") had the same defect. Each then
+  gained a card test (a pumped 6/6 Giant under the Tools, a powered-up 3/3
+  Stature), was promoted the same way and keeps its old definition in
+  `legacy::r0_<slug>`, also fixed in revision 1, so a full codegen run
+  changes none of the three.
+- The restriction is not a keyword, so the view's keyword bits and the house
+  AI's attack estimate (`combat::could_block`) no longer show the evasion,
+  as for every other `CantBeBlockedBy` card. The block offer is right.

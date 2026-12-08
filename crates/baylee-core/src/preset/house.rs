@@ -60,6 +60,44 @@ pub struct HouseRules {
     /// hashes what it did before the field existed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub divide_trample: bool,
+    /// Spend colorless mana on a generic cost before colored mana, where the
+    /// engine chooses which pool units pay; without it the generic remainder
+    /// takes white, blue, black, red, green and colorless last. Colored mana
+    /// pays everything colorless mana pays, so a player whose pool holds both
+    /// keeps the colors for what comes next (report 01a23ea4, 06.12.2026).
+    ///
+    /// On at a new table ([`Self::new_table`]) and a ranked duel
+    /// ([`Self::ranked`]) only. [`Self::for_a_table`] leaves it off, because
+    /// certified challenge packages and the Tower are built on it, and so
+    /// does every training or evaluation preset. A record without the field
+    /// reads it as off and replays its payments unit for unit, and a game
+    /// with it off writes and hashes what it did before the field existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub colorless_pays_generic_first: bool,
+    /// "Let the stack resolve" (`PriorityHold::UntilStackEmpty`) remembers
+    /// the stack objects it lets through, and anything else on the stack
+    /// wakes the seat, even at the same depth: a creature spell replaced by
+    /// its own enters trigger is a new object to answer (owner's QA protocol
+    /// of 06.12.2026, #15, where F6 let Thassa's Oracle's trigger resolve
+    /// unasked). Without it only a deeper stack wakes the seat.
+    ///
+    /// On and off exactly as [`Self::colorless_pays_generic_first`]: a record
+    /// with a hold replays its automatic passes as they were.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stack_hold_tracks_objects: bool,
+    /// The rules revision this game plays by ([`RULES_REVISION`] for a new
+    /// table and a ranked duel). A rule or card fix that changes play is
+    /// written for a revision, and a game below it keeps the old reading, so
+    /// a record replays as it was played and the trained AI's data keeps its
+    /// meaning (owner, 07.12.2026). Absent on every record from before it,
+    /// which reads 0, and never written as 0.
+    ///
+    /// Off (0) in [`Self::default`] and [`Self::for_a_table`] for the same
+    /// reason as [`Self::colorless_pays_generic_first`]: a build that does not
+    /// know a revision (a frozen Tower worker, a retained challenge executor)
+    /// must not be named as playing by it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rules_revision: u16,
     /// Whether and how teammates may voluntarily share their hands (#265).
     ///
     /// Defaults to [`HandSharingRule::Allowed`] and is omitted on the wire and
@@ -124,6 +162,26 @@ pub const RANKED_DECISION_SECS: u32 = 300;
 /// 02.12.2026).
 pub const IDLE_GUARD_SECS: u32 = 1800;
 
+/// The rules revision a new table and a ranked duel play by
+/// ([`HouseRules::rules_revision`]). Each step names what it changed:
+///
+/// - 1 (07.12.2026): a counter line without a subject of its own in a
+///   targeted chain goes on its source (Nurturing Pixie); a "may search"
+///   under Opposition Agent asks the searcher first; Urza's Saga finds an
+///   artifact by its mana cost; Tetsuko Umezawa, Fugitive's "can't be
+///   blocked" is a restriction read as blockers are declared, against
+///   power and toughness after counters; a trigger that will be taken off
+///   for want of a legal target (CR 603.3d) is not offered for ordering; a
+///   discard after a loot, a connive or "each player discards" is asked as
+///   a discard question; Thieves' Tools and Stature, Size Shifter read
+///   "can't be blocked" the way Tetsuko does.
+pub const RULES_REVISION: u16 = 1;
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference
+const fn is_zero(value: &u16) -> bool {
+    *value == 0
+}
+
 #[allow(clippy::unnecessary_wraps)] // Serde's field default must match the optional field.
 fn legacy_starting_player() -> Option<u8> {
     Some(0)
@@ -145,6 +203,9 @@ impl Default for HouseRules {
             time_extension_votes: true,
             order_triggers: false,
             divide_trample: false,
+            colorless_pays_generic_first: false,
+            stack_hold_tracks_objects: false,
+            rules_revision: 0,
             hand_sharing: HandSharingRule::default(),
             challenge_policy_seed: None,
             ranked_duel: false,
@@ -220,23 +281,36 @@ impl HouseRules {
             loop_policy: LoopPolicy::CompRulesDraw,
             time_extension_votes: false,
             decision_timeout_secs: RANKED_DECISION_SECS,
+            colorless_pays_generic_first: true,
+            stack_hold_tracks_objects: true,
+            rules_revision: RULES_REVISION,
             ..Self::for_a_table()
         }
     }
 
     /// Whether these are the ranked rules [`Self::ranked`] gives, or the ones a
-    /// duel bound before its free mulligan (06.12.2026) still carries: a game
-    /// in flight across that deploy is placed again, and recovered, under the
-    /// rules it began with.
+    /// duel bound before 06.12.2026's changes still carries (no free
+    /// mulligan, colorless mana paid last, a stack hold that counts only the
+    /// depth, rules revision 0): a game in flight across that deploy is
+    /// placed again, and recovered, under the rules it began with. So is a
+    /// duel bound under an earlier rules revision than [`RULES_REVISION`].
     #[must_use]
     pub fn is_ranked(&self) -> bool {
-        *self == Self::ranked()
-            || *self
-                == Self {
-                    mulligan_free_first: false,
-                    free_mulligans: Some(0),
-                    ..Self::ranked()
-                }
+        let before = Self {
+            mulligan_free_first: false,
+            free_mulligans: Some(0),
+            colorless_pays_generic_first: false,
+            stack_hold_tracks_objects: false,
+            rules_revision: 0,
+            ..Self::ranked()
+        };
+        let at_current_revision = Self {
+            rules_revision: RULES_REVISION,
+            ..self.clone()
+        };
+        *self == before
+            || ((1..=RULES_REVISION).contains(&self.rules_revision)
+                && at_current_revision == Self::ranked())
     }
 
     /// The ranked rules for a duel whose seats in `ai_seats` (one bit per
@@ -258,6 +332,9 @@ impl HouseRules {
     pub fn new_table() -> Self {
         Self {
             loop_policy: LoopPolicy::Off,
+            colorless_pays_generic_first: true,
+            stack_hold_tracks_objects: true,
+            rules_revision: RULES_REVISION,
             ..Self::for_a_table()
         }
     }

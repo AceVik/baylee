@@ -519,6 +519,78 @@ fn keep_all_remaining_stands_beside_the_confirmation_only_where_more_follow() {
     );
 }
 
+/// #25: "Keep for all copies" stands beside the confirmation on a storm
+/// copy's question (Brain Freeze #10, its trigger #11, the copy #12 on top),
+/// in both languages, beside "Keep current target"; not on a copy no
+/// trigger of the copied spell is making, and not where the copy must
+/// change.
+#[test]
+fn keep_for_all_copies_stands_beside_the_confirmation_on_a_storms_copy() {
+    use baylee_client_core::test_support::token;
+    use baylee_view::StackItem;
+    let storm = |min| {
+        let mut duel = retarget_duel(min, 0, 1);
+        let freeze = |slot| {
+            let mut spell = token(slot, 0, "Brain Freeze", 0, 0);
+            spell.rules = Some(baylee_view::RulesFace {
+                card: baylee_core::ids::CardIndex::new(77),
+                face: 0,
+            });
+            spell.stack_item = Some(StackItem::Spell);
+            spell
+        };
+        let mut trigger = token(11, 0, "Brain Freeze", 0, 0);
+        trigger.stack_item = Some(StackItem::Ability {
+            source: ObjectId::new(10, 0),
+            ability: None,
+            text: None,
+            rules: None,
+            token: None,
+        });
+        let view = duel.view.as_mut().expect("a view");
+        view.stack = vec![freeze(10), trigger, freeze(12)];
+        view.targeting = Some(baylee_view::TargetingContext {
+            source: freeze(10),
+            text: None,
+            whole_spell: true,
+            second: false,
+            batch_count: 0,
+            side: None,
+        });
+        duel
+    };
+    let copies = Says::Answer(PromptAction::KeepCopies);
+    let has = |duel: &Duel, lang| {
+        confirmation_row(duel, lang)
+            .into_iter()
+            .find(|(says, _)| *says == copies)
+            .map(|(_, text)| text)
+    };
+    assert_eq!(
+        has(&storm(0), Lang::En).as_deref(),
+        Some("Keep for all copies")
+    );
+    assert_eq!(
+        has(&storm(0), Lang::De).as_deref(),
+        Some("Für alle Kopien behalten")
+    );
+    assert!(
+        confirmation_row(&storm(0), Lang::En)
+            .iter()
+            .any(|(says, text)| *says == Says::Answer(PromptAction::Confirm)
+                && text == "Keep current target"),
+        "the one-copy answer stays beside it"
+    );
+    assert!(
+        has(&storm(1), Lang::En).is_none(),
+        "a copy that must change offers no keeping"
+    );
+    assert!(
+        has(&retarget_duel(0, 0, 1), Lang::En).is_none(),
+        "no trigger of the copied spell under it: no batch"
+    );
+}
+
 #[test]
 fn auto_damage_button_is_only_offered_for_combat_shares() {
     use baylee_engine::choice::{NumberPrompt, Pending};
@@ -655,8 +727,8 @@ fn the_payment_shelf_follows_what_is_staged() {
         let answers = answers_for(&duel, lang, false, false, false);
         assert_eq!(
             confirm(&answers),
-            Some(Phrase::PayGo.text(lang).to_string()),
-            "{lang:?}: the staged Forest covers the cost"
+            Some(Phrase::PayGoTaps.fill(lang, &["1"])),
+            "{lang:?}: the staged Forest covers the cost, and Go counts it"
         );
         assert!(
             has_unstage(&answers),
@@ -677,6 +749,42 @@ fn the_payment_shelf_follows_what_is_staged() {
         Some(Phrase::PayStage.fill(Lang::En, &["1"]))
     );
     assert!(!has_unstage(&answers));
+}
+
+/// QA 06.12.2026, #8: both Forests staged for a `{1}` — Go names the two
+/// taps it makes and that one of them is more than the cost needs, where
+/// it used to say a bare "Pay" and tap both unannounced.
+#[test]
+fn go_counts_its_taps_and_names_the_spare_ones() {
+    use baylee_client_core::manaplan::{Step, Tap};
+    let mut duel =
+        crate::owed_tests::seat_with_two_forests(Some(baylee_core::mana::ManaCost::parse("{1}")));
+    let ids: Vec<_> = duel
+        .view
+        .as_ref()
+        .expect("the view")
+        .battlefield
+        .iter()
+        .map(|o| o.id)
+        .collect();
+    for source in ids {
+        assert!(duel.stage(Step {
+            source,
+            tap: Tap::Intrinsic,
+            color: None,
+            second: None,
+        }));
+    }
+    for lang in [Lang::En, Lang::De] {
+        let answers = answers_for(&duel, lang, false, false, false);
+        assert!(
+            answers
+                .iter()
+                .any(|(says, label)| *says == Says::Answer(PromptAction::Confirm)
+                    && *label == Phrase::PayGoSpare.fill(lang, &["2", "1"])),
+            "{lang:?}: {answers:?}"
+        );
+    }
 }
 
 /// With one tap staged and `{2}` owed, the shelf still says "Pay now" and

@@ -94,25 +94,23 @@ fn escape_unstages_before_it_takes_the_cast_back() {
     );
 }
 
-/// `Space` in a window owing `{1}` first stages the plan and sends nothing;
-/// the second press is Go and sends exactly one `PayWindow` with the staged
-/// tap in it. Two presses, one action on the wire.
+/// `Space` in a window owing `{1}` is "Pay now (tap 1)": it stages the plan
+/// and sends exactly one `PayWindow` with the staged tap in it, in the same
+/// press (QA 06.12.2026, #6: the second press it used to take read as a
+/// first press that did nothing). One press, one action on the wire.
 #[test]
-fn space_stages_first_and_the_second_press_sends_one_pay_window() {
+fn space_stages_the_plan_and_sends_one_pay_window_in_one_press() {
     let mut duel = seat_with_two_forests(Some(ManaCost::parse("{1}")));
 
     pressed(&mut duel, bevy::prelude::KeyCode::Space);
-    assert!(duel.outbox().is_empty(), "the first press sends nothing");
     assert_eq!(duel.pay_staged.steps().len(), 1, "it staged the plan");
     let forest = duel.pay_staged.steps()[0].source;
-
-    pressed(&mut duel, bevy::prelude::KeyCode::Space);
     assert_eq!(
         duel.outbox(),
         &[PlayerAction::PayWindow {
             steps: vec![baylee_engine::choice::PaymentStep::ActivateManaAbility { source: forest }],
         }],
-        "the second press is Go: one action, the staged tap"
+        "and paid with it: one action, the staged tap"
     );
 }
 

@@ -477,3 +477,70 @@ fn what_holds_the_keys_outside_keeps_the_tables_keys_from_firing() {
         [PlayerAction::PlayLand { card: obj(3) }]
     );
 }
+
+/// QA 06.12.2026, #16, the keyboard half of what the name chooser's line now
+/// says: typing a name through the real `keyboard` system chooses its first
+/// match without sending it — the state the line names ("… is chosen: press
+/// Enter …") — and `Enter` then names it.
+#[test]
+fn a_typed_name_is_chosen_and_enter_names_it() {
+    use bevy::input::ButtonInput;
+    use bevy::input::keyboard::{Key, KeyboardInput};
+    use bevy::prelude::*;
+
+    let me = PlayerId::new(0);
+    let mut app = App::new();
+    app.init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<crate::prefs::Prefs>()
+        .init_resource::<crate::table::CameraRig>()
+        .init_resource::<crate::settings::ClientSettings>()
+        .add_message::<KeyboardInput>()
+        .insert_resource(crate::Duel {
+            interaction: Some(baylee_client_core::interaction::Interaction::new(
+                Pending::ChooseCardName {
+                    types: baylee_core::types::TypeSet::EMPTY,
+                    excluded_types: baylee_core::types::TypeSet::EMPTY,
+                    excluded_supertypes: baylee_core::types::SupertypeSet::EMPTY,
+                    player: me,
+                },
+                me,
+            )),
+            ..Default::default()
+        })
+        .add_systems(Update, keyboard);
+    let window = app.world_mut().spawn_empty().id();
+    for c in "forest".chars() {
+        app.world_mut().write_message(KeyboardInput {
+            key_code: KeyCode::KeyF,
+            logical_key: Key::Character(c.to_string().into()),
+            state: bevy::input::ButtonState::Pressed,
+            text: Some(c.to_string().into()),
+            repeat: false,
+            window,
+        });
+        app.update();
+    }
+    let duel = app.world().resource::<crate::Duel>();
+    assert!(duel.outbox().is_empty(), "typing sends nothing");
+    let hint = crate::choices::naming_hint(
+        duel.interaction.as_ref().expect("the question stands"),
+        baylee_client_core::Lang::En,
+    );
+    assert!(
+        hint.starts_with('“') && hint.ends_with("is chosen: press Enter, or click it, to name it."),
+        "the first match is chosen and the line says so: {hint}"
+    );
+
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Enter);
+    app.update();
+    assert!(
+        matches!(
+            app.world().resource::<crate::Duel>().outbox(),
+            [PlayerAction::ChooseCardName { .. }]
+        ),
+        "Enter names the chosen card: {:?}",
+        app.world().resource::<crate::Duel>().outbox()
+    );
+}

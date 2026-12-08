@@ -41,11 +41,26 @@ pub(in crate::hud) fn waiting_line(lang: Lang, name: &str, is_me: bool) -> Strin
 /// sheet always does — the right sentence and not a neighbour of it, which
 /// is what a line counted in other text would point at. Only an entry with
 /// no such handle is left to its source's name.
+///
+/// A granted trigger (Sheltered by Ghosts' ward on the creature it
+/// enchants, #17) is its grantor's sentence, under the grantor's name
+/// ([`grantor_name`]): the row is headed by the permanent that has the
+/// ability, the sentence is about "enchanted creature", and without the
+/// name nothing on the row says which permanent to look at. The ability
+/// sheet draws a granted ability the same way (#212).
 pub(in crate::hud) fn stack_sentence(
     item: &baylee_client_core::board::StackItem,
     faces: &FaceCtx<'_>,
 ) -> Option<Vec<TextBlock>> {
     let said = printed_sentence(item, faces);
+    let said = match grantor_name(item, faces) {
+        Some(name) => {
+            let mut blocks = vec![TextBlock::Rules(name)];
+            blocks.extend(said.unwrap_or_default());
+            Some(blocks)
+        }
+        None => said,
+    };
     // The modes chosen for it (#23): every player is told them as it is
     // put on the stack (CR 601.2b, 603.3c), and the card alone cannot say
     // which they were. A modal spell has no sentence of its own here, and a
@@ -79,6 +94,36 @@ fn chosen_modes(
         })
         .collect();
     (!blocks.is_empty()).then_some(blocks)
+}
+
+/// The name of the card a granted trigger's sentence is printed on, in the
+/// player's language where its text has arrived.
+///
+/// The host names the grantor's face as the entry's `rules` and keeps the
+/// synthetic handle of the permanent that has the ability as its `ability`
+/// (`baylee_gamehost`'s `view::stack::granted_trigger`), and nothing else
+/// makes the two name different cards: a copy's ability names the copied
+/// card in both, a printed one its own card in both.
+fn grantor_name(
+    item: &baylee_client_core::board::StackItem,
+    faces: &FaceCtx<'_>,
+) -> Option<String> {
+    let baylee_client_core::board::StackKind::Ability {
+        rules: Some(rules),
+        ability: Some(ability),
+        token: None,
+        ..
+    } = item.kind
+    else {
+        return None;
+    };
+    if ability.card == rules.card {
+        return None;
+    }
+    faces
+        .texts
+        .face(rules.card, rules.face)
+        .map(|text| text.name)
 }
 
 /// The printed sentence of an ability on the stack: [`stack_sentence`]

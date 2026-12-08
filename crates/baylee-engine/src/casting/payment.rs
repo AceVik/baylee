@@ -1017,6 +1017,32 @@ pub(crate) fn has_a_printed_cost(cost: &ManaCost) -> bool {
     cost.symbols().next().is_some()
 }
 
+/// `prefer` with every colorless unit of `pool` added, so that a payment
+/// spends colorless mana on a generic cost before colored mana, in a game
+/// played under `HouseRules::colorless_pays_generic_first` (otherwise
+/// `prefer` as it came). Only while colorless mana pays nothing colored: a
+/// permission that lets it (Mycosynth Lattice) makes it the one mana that
+/// pays everything, and the old order, colorless last, keeps it.
+///
+/// A preference only reorders (`mana_pay::payment_preferring`): every cost
+/// payable without it is payable with it, so no offer changes.
+pub(crate) fn colorless_first(
+    state: &GameState,
+    pool: &ManaPool,
+    spending: ManaSpending,
+    mut prefer: [u32; 6],
+) -> [u32; 6] {
+    let colorless = ManaColor::Colorless;
+    let pays_a_color = ManaColor::ALL
+        .into_iter()
+        .any(|color| color != colorless && spending.permits(colorless, color));
+    if state.colorless_pays_generic_first && !pays_a_color {
+        let slot = &mut prefer[colorless.index()];
+        *slot = (*slot).max(pool.available(colorless));
+    }
+    prefer
+}
+
 pub(crate) fn payment_spending(
     state: &GameState,
     player: PlayerId,

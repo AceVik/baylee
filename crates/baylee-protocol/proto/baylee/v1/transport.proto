@@ -206,6 +206,38 @@ message ChoiceRequest {
   // only to the seat it asks and only for a source that seat may see. Empty
   // when the question explains itself; a client may ignore it.
   bytes context = 4;
+  // Present when the host accepts GuardedAction. Stable for this seat's
+  // outstanding question across view changes and simultaneous mulligans.
+  optional uint64 decision_id = 5;
+}
+
+// Bound to the game and seat by the authenticated socket.
+message GuardedAction {
+  uint64 decision_id = 1;
+  // Strictly increasing for this seat and live game. Retry with the
+  // original ID and action before issuing the next request.
+  uint64 request_id = 2;
+  // baylee_core::wire-encoded engine PlayerAction.
+  bytes action = 3;
+}
+
+enum ActionStatus {
+  ACTION_STATUS_UNSPECIFIED = 0;
+  // The rules applied this request. A matching retry returns this too.
+  ACTION_STATUS_ACCEPTED = 1;
+  // The action did not answer the seat's question.
+  ACTION_STATUS_ILLEGAL = 2;
+  // A new request named a decision the seat no longer owes.
+  ACTION_STATUS_STALE = 3;
+  // A retained request ID was reused for a different action or decision.
+  ACTION_STATUS_CONFLICT = 4;
+  // The receipt is unavailable. Resync before acting on a new offer.
+  ACTION_STATUS_OUTCOME_UNKNOWN = 5;
+}
+
+message ActionReceipt {
+  uint64 request_id = 1;
+  ActionStatus status = 2;
 }
 
 // Client → server: the seat's answer.
@@ -732,6 +764,8 @@ message Envelope {
     RankedEngineSnapshot ranked_engine_snapshot = 48;
     RankedSeatProjection ranked_seat_projection = 49;
     RankedAuthorityEvent ranked_authority_event = 50;
+    GuardedAction guarded_action = 51;
+    ActionReceipt action_receipt = 52;
   }
 
 }
@@ -772,6 +806,8 @@ message SeatMind {
     KIND_LLM_API = 4;
     // A language model behind an agent CLI.
     KIND_LLM_CLI = 5;
+    // A seat managed through a paired MCP companion. No model or credential is declared.
+    KIND_MCP = 6;
   }
   Kind kind = 1;
   // An API's protocol (`anthropic`, `openai`) or a CLI's tool (`claude`,

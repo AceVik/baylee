@@ -1,6 +1,6 @@
 use super::{
-    Account, Assignment, Claim, Error, Fence, Id, RankedDeck, RankedHost, RankedPlay, RankedSeat,
-    SeatRequest, SeatResponse, confirmed, same_match,
+    Account, Assignment, Claim, Error, Fence, Id, RankedDeck, RankedHost, RankedModelPlay,
+    RankedPlay, RankedSeat, SeatRequest, SeatResponse, confirmed, same_match,
 };
 use crate::ranked::replica::{
     ConsentState, Phase, SeatStatus, SetupBytes,
@@ -48,6 +48,13 @@ struct Admission {
     renew_in: u64,
 }
 
+struct RelayedSeat {
+    seat: RankedSeat,
+    assignment: Assignment,
+    fence: Fence,
+    renew_at: Instant,
+}
+
 impl Account {
     fn call_relay(&self, fence: Fence, call: Call) -> Result<Reply, Error> {
         let SeatResponse::Relayed { reply } = self.replica(SeatRequest::Relay { fence, call })?
@@ -70,7 +77,7 @@ impl Account {
             Reply::Http { status, .. } => {
                 Err(crate::http::status_error(status).unwrap_or(Error::Rejected))
             }
-            Reply::Socket { .. } => Err(Error::Rejected),
+            Reply::Socket { .. } | Reply::ModelHandoff { .. } => Err(Error::Rejected),
         }
     }
 
@@ -108,6 +115,79 @@ impl Account {
         snapshot: Option<([u8; 32], &RankedDeck)>,
         pending: &mut Option<RankedHost>,
     ) -> Result<Option<RankedPlay>, Error> {
+        let Some(RelayedSeat {
+            mut seat,
+            assignment,
+            fence,
+            renew_at,
+        }) = self.relay_seat(claim, expected, snapshot, pending)?
+        else {
+            return Ok(None);
+        };
+        let game = *seat.game_id.as_bytes();
+        let Reply::Socket { ticket } = self.call_relay(
+            fence,
+            Call::SocketTicket {
+                game,
+                seat_token: Secret::new(std::mem::take(&mut *seat.seat_token))?,
+            },
+        )?
+        else {
+            return Err(Error::Rejected);
+        };
+        seat.seat_token = zeroize::Zeroizing::new(ticket.expose().into());
+        Ok(Some(RankedPlay {
+            fence,
+            relay_origin: self.http.endpoint().origin().into(),
+            assignment,
+            seat,
+            renew_at,
+        }))
+    }
+
+    pub(super) fn play_model_claimed(
+        &self,
+        match_id: Id,
+        expected: &SeatStatus,
+        snapshot: Option<([u8; 32], &RankedDeck)>,
+        pending: &mut Option<RankedHost>,
+    ) -> Result<Option<RankedModelPlay>, Error> {
+        if expected.phase != Phase::Single
+            || expected.fence.match_id != match_id
+            || !self.session.is_runner()
+        {
+            return Err(Error::Rejected);
+        }
+        let Some(RelayedSeat {
+            mut seat,
+            assignment,
+            fence,
+            renew_at,
+        }) = self.relay_seat(Claim::Match(match_id), expected, snapshot, pending)?
+        else {
+            return Ok(None);
+        };
+        let handoff = self.session.model_handoff(
+            &self.http,
+            &assignment,
+            fence,
+            Secret::new(std::mem::take(&mut *seat.seat_token))?,
+        )?;
+        Ok(Some(RankedModelPlay {
+            relay_origin: self.http.endpoint().origin().into(),
+            assignment,
+            handoff,
+            renew_at,
+        }))
+    }
+
+    fn relay_seat(
+        &self,
+        claim: Claim,
+        expected: &SeatStatus,
+        snapshot: Option<([u8; 32], &RankedDeck)>,
+        pending: &mut Option<RankedHost>,
+    ) -> Result<Option<RelayedSeat>, Error> {
         let status = self.replica_status(expected.fence.match_id)?;
         if !same_route(expected, &status) {
             *pending = None;
@@ -172,7 +252,7 @@ impl Account {
                 return Err(e);
             }
         };
-        let mut seat: RankedSeat = central_api::decode(bytes.as_slice())?;
+        let seat: RankedSeat = central_api::decode(bytes.as_slice())?;
         seat.validate()?;
         let after = self.claimed(claim)?;
         let final_status = self.replica_status(status.fence.match_id)?;
@@ -186,21 +266,8 @@ impl Account {
         }
         let renew_at = host.renew_at;
         *pending = None;
-        let game = *seat.game_id.as_bytes();
-        let Reply::Socket { ticket } = self.call_relay(
-            status.fence,
-            Call::SocketTicket {
-                game,
-                seat_token: Secret::new(std::mem::take(&mut *seat.seat_token))?,
-            },
-        )?
-        else {
-            return Err(Error::Rejected);
-        };
-        seat.seat_token = zeroize::Zeroizing::new(ticket.expose().into());
-        Ok(Some(RankedPlay {
+        Ok(Some(RelayedSeat {
             fence: status.fence,
-            relay_origin: self.http.endpoint().origin().into(),
             assignment: after,
             seat,
             renew_at,

@@ -488,7 +488,14 @@ pub(super) fn poll(
     // — the duel, its views, its questions — is the same code either way,
     // which is the whole reason `DuelHost` exists.
     if handover.local {
-        match state
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        let mcp = state
+            .offline
+            .as_ref()
+            .filter(|o| o.mcp_seats().next().is_some())
+            .and_then(|o| o.mcp())
+            .cloned();
+        let host = state
             .offline
             .as_mut()
             .and_then(super::offline::Offline::take_started)
@@ -506,18 +513,41 @@ pub(super) fn poll(
                 let lang = settings
                     .as_ref()
                     .map_or(Lang::En, |s| baylee_client_core::Lang::of(&s.lang));
-                let names = super::offline::seat_names(&preset, lang);
+                #[allow(unused_mut)] // only desktop builds can pair a companion
+                let mut names = super::offline::seat_names(&preset, lang);
+                #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+                if let Some(table) = mcp.as_ref() {
+                    for (seat, name) in names.iter_mut().enumerate() {
+                        if let Some(profile) = table.profile(seat as u8) {
+                            *name = profile.display(name);
+                        }
+                    }
+                }
                 let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+                #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+                if let Some(table) = mcp {
+                    return crate::host::process::ProcessHost::with_mcp(
+                        &preset,
+                        PlayerId::new(0),
+                        &refs,
+                        table,
+                    )
+                    .ok()
+                    .map(|host| crate::InstalledHost(Box::new(host)));
+                }
                 crate::host::install(&preset, PlayerId::new(0), &refs)
-            }) {
-            Some(host) => {
-                state.connected = true;
-                commands.insert_resource(host);
-                opens.write(DuelCommand::Open);
+            });
+        if let Some(host) = host {
+            state.connected = true;
+            commands.insert_resource(host);
+            opens.write(DuelCommand::Open);
+        } else {
+            if let Some(offline) = state.offline.as_mut() {
+                offline.close_table();
             }
-            None => state
+            state
                 .lobby
-                .unseat_because(Phrase::NoOfflineDuel, &[] as &[&str]),
+                .unseat_because(Phrase::NoOfflineDuel, &[] as &[&str]);
         }
         return;
     }

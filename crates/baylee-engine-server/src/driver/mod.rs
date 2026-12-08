@@ -3,5 +3,6 @@ mod actions;
 mod connections;
 mod control;
 mod endings;
+pub(super) mod guarded;
 mod runtime;
 mod timing;

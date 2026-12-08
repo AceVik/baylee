@@ -778,7 +778,7 @@ fn push_hand_object7(
     f[42] = f32::from(u8::from(h_obj.commander));
     f[45] = raw_unit(h_obj.mana_value as f32, 12.0);
 
-    if let Some(def) = baylee_cards::by_index(h_obj.card.index)
+    if let Some(def) = crate::card_revision::card(h_obj.card.index)
         && let Some(face) = def
             .faces
             .get(h_obj.card.face as usize)
@@ -919,7 +919,7 @@ fn populate_printed_face_features(card_id: u32, face_idx: usize, f: &mut [f32]) 
     if card_id == UNKNOWN_CARD {
         return;
     }
-    let Some(def) = baylee_cards::by_index(CardIndex::new(card_id)) else {
+    let Some(def) = crate::card_revision::card(CardIndex::new(card_id)) else {
         return;
     };
     let Some(face) = def.faces.get(face_idx).or_else(|| def.faces.first()) else {

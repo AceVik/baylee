@@ -709,6 +709,9 @@ pub(super) fn taken_over_by(state: &GameState, searcher: PlayerId) -> Option<Pla
 /// the whole search, with "find nothing" the only way left to decline, and
 /// Spellseeker's controller was never asked (report 01a234ee). Without an
 /// Agent the search's own `min: 0` is the "may", as it always was.
+/// From rules revision 1 (`HouseRules::rules_revision`): below it (every
+/// record from before the fix) the Agent's controller is handed the search
+/// at once, as it was played.
 pub(super) fn begin_optional_search_under_takeover(
     state: &GameState,
     res: &mut Resolution,
@@ -716,7 +719,10 @@ pub(super) fn begin_optional_search_under_takeover(
     finds: &'static [baylee_cards_dsl::effect::Find],
 ) -> Option<Pending> {
     let you = res.controller;
-    if taken_over_by(state, you).is_none() || !allowed(state, res, you, you) {
+    if state.rules_revision < 1
+        || taken_over_by(state, you).is_none()
+        || !allowed(state, res, you, you)
+    {
         return None;
     }
     res.awaiting = Some(AwaitingOp::ConfirmOptionalSearch { filter, finds });

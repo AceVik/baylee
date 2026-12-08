@@ -159,7 +159,7 @@ pub fn candidate_refs(c: &Candidate4, state: &EncodedState4) -> Vec<RuleRef> {
         } else if cid != UNKNOWN_CARD {
             // Legal offers use the active concatenated door list; catalog
             // roots and captured stack provenance use per-face indices.
-            let (face, index) = baylee_cards::by_index(baylee_core::ids::CardIndex::new(cid))
+            let (face, index) = crate::card_revision::card(baylee_core::ids::CardIndex::new(cid))
                 .filter(|def| def.has_shared_type_line())
                 .map_or((fid, c.ability_idx), |def| {
                     let left = state.entity_feat[e][39] != 0.0;
@@ -186,7 +186,7 @@ pub fn mode_refs(cid: u32, face: u8, kind: &baylee_engine::choice::CastModeKind)
     use baylee_cards_dsl::AbilityDef as A;
     use baylee_engine::choice::CastModeKind as K;
     let mut out = vec![];
-    let Some(card) = baylee_cards::by_index(baylee_core::ids::CardIndex::new(cid)) else {
+    let Some(card) = crate::card_revision::card(baylee_core::ids::CardIndex::new(cid)) else {
         return out;
     };
     let (face, modes): (usize, Vec<usize>) = match kind {

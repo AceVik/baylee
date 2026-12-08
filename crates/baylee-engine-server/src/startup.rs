@@ -85,6 +85,20 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         session.tell_time(self.now);
         self.game_id.clone_from(&setup.game_id);
         self.ranked_duel = preset.house_rules.ranked_duel;
+        // Single-host Ranked uses this driver. The certified journal owns
+        // replicated Ranked through the separate RankedEngineSetup handler.
+        if !resuming
+            && !session.is_challenge()
+            && matches!(
+                identity.variant,
+                baylee_protocol::execution::Variant::Standard
+                    | baylee_protocol::execution::Variant::StandardLoops
+            )
+        {
+            session.enable_guarded_questions();
+            self.guarded_receipts
+                .resize_with(preset.seats.len(), || None);
+        }
         if resuming {
             // The table was open before its server restarted: no curtain, the
             // record goes on at the next piece, and a player whose connection
@@ -202,7 +216,12 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             return Vec::new();
         }
         barrier.ready.insert(player);
-        if barrier.met() {
+        self.schedule_entrance()
+    }
+
+    /// Recount the socket seats that still participate in preparation.
+    pub(crate) fn schedule_entrance(&mut self) -> Vec<Envelope> {
+        if self.curtain.is_some_and(Barrier::met) && self.enter_at.is_none() {
             self.enter_at = Some(
                 self.now
                     .saturating_add(baylee_protocol::TABLE_ENTRANCE_LEAD_MS),

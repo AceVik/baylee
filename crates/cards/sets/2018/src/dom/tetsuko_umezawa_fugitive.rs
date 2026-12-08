@@ -12,7 +12,7 @@ card!(
     scryfall_id = "3983d71e-3c23-4b36-b331-08e0707d8245",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tetsuko Umezawa, Fugitive",
         mana_cost = mana!("{1}{U}"),
@@ -35,6 +35,6 @@ card!(
                 Filter::ToughnessAtMost(1)
             ])
         ]),
-        Modifier::AddKeyword(KeywordSet::UNBLOCKABLE)
+        Modifier::CantBeBlockedBy(&Filter::Any)
     ),],
 );

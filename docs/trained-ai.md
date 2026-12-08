@@ -1142,6 +1142,36 @@ A record names its loop policy, and every replay runs the engine it was
 played on: projection and conversion build `NoLoopDetection` for
 `LoopPolicy::Off` and `DetectLoops` for the other two.
 
+#### Reading the cards a record played (`--rules-revision`)
+
+A record also names its rules revision (`HouseRules::rules_revision`), and
+its replay plays each card as that revision does: a card a fix for a later
+revision changed is read from its copy in `baylee_cards::legacy`
+(`r0_*`). The trainer reads the current definitions unless told otherwise,
+so a revision-0 record of such a card replays the old card while the DSL
+summary, the card tables and the rule tree show the new one, and
+`card_structure4 --check-model` withdraws it. `convert4 --rules-revision N`
+and `card_structure4 --rules-revision N` read every card as N plays it,
+for the whole process (`baylee_train::card_revision`): observations,
+`card_dsl.bin`, `card_dsl_back.bin`, `card_abilities.bin` and the catalog
+with its labels. A record of another revision is refused by name ("rules
+revision X differs from --rules-revision N"), and `meta.json` names the
+revision. Without the flag nothing changes (owner, 08.12.2026: the training
+data stays fully usable).
+
+Measured on 08.12.2026 on bigace over 15 sources (eval4 kits, the live export
+of 06.12.2026, the bc-astra stagings): at `--rules-revision 0` every source
+keeps the same games whole, cut and refused as without it. Without it, the
+output equals the plain build byte for byte, `elapsed_secs` and the worker
+assignment aside. `--check-model` frees Nurturing Pixie, Stature, Tetsuko
+Umezawa and Thieves' Tools. For nets exported before 08.12.2026 (terra11,
+link3, `90065dc5`) it withdraws one card more than their own catalog did,
+Urza's Saga (`a/21519/0/2`, `c/21519/0`). That is the correct reading and
+not a regression: those exports were made on a build that played the
+06.12.2026 fix of Urza's Saga ungated at revision 0, which revision 0 now
+plays as it was before. `v6s-league-r1-4eb` withdraws the same 1,306 cards
+either way.
+
 #### Bringing a model onto a new catalog, step by step
 
 New cards keep arriving; this is the repeatable procedure, as run on
@@ -3332,6 +3362,26 @@ other: its prompt-kind code stays 7 and `lethal` is in no encoder. `convert4`
 treats it as it treats every share, left to the house and no training data.
 `netplay4` answers it as the other shares, and takes `lethal` from the question,
 which also covers the last blocker: there it leaves the rest to go past them.
+
+## Colorless mana first
+
+`HouseRules::colorless_pays_generic_first` (06.12.2026) has the engine spend a
+pool's colorless mana on a generic cost before its colored mana. It is on only
+at a new table and a ranked duel (`new_table`, `ranked`), and asks nothing: it
+changes which floating units a payment spends, never what is offered.
+
+- **Training and evaluation pay as before.** Self-play, `preset_for` and
+  `preset_for_all` keep `HouseRules::default()`, `eval4`'s ranked duels pin the
+  rule off beside their ranked rules, and the collector's duplicate matches
+  build on `for_a_table`, which leaves it off. Their records and hashes are what
+  they were, and every record from before the rule replays unit for unit.
+- **Records of tables and ranked duels from 06.12.2026 have it on**: people's
+  games, and the collector's games in rooms it opens through the gateway's
+  lobby (`HouseRules::new_table`). `convert4` replays such a record under its
+  own preset, so its states hold the pools the game really had; after a
+  payment out of a mixed pool that is more colored mana left floating than the
+  old order left. No encoder reads the rule, and no new input was added: the
+  net sees the pool, as it always has.
 
 ## The order of triggers
 

@@ -182,6 +182,45 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// go on the stack in, if there is an order to choose. Returns whether a
     /// question is out; otherwise their triggers stay as the timestamps put
     /// them and are not looked at again.
+    /// Takes off the queue, before their order is asked, the triggers of the
+    /// player at its front that will be taken off anyway as each goes on the
+    /// stack, for want of a legal target (CR 603.3d): where they would go
+    /// was never theirs to choose. A Seam Rip with nothing of the opponent's
+    /// to exile had its trigger offered for ordering beside an Eerie trigger
+    /// and then vanish (BUGS.md #27, 07.12.2026). From rules revision 1
+    /// only, so a game recorded before it asks what it asked (docs/protocol.md
+    /// §"Rules revision"). Returns whether any went, so the caller reads the
+    /// queue's front again.
+    pub(super) fn drop_triggers_without_target(&mut self) -> bool {
+        if !self.house_rules.order_triggers || self.state.rules_revision < 1 {
+            return false;
+        }
+        let Some(front) = self.trigger_queue.front() else {
+            return false;
+        };
+        if front.in_chosen_order {
+            return false;
+        }
+        let controller = front.controller;
+        let lost: Vec<bool> = self
+            .trigger_queue
+            .iter()
+            .map(|t| {
+                t.controller == controller && !t.in_chosen_order && self.trigger_finds_no_target(t)
+            })
+            .collect();
+        if !lost.contains(&true) {
+            return false;
+        }
+        let mut lost = lost.into_iter();
+        self.trigger_queue.retain(|_| !lost.next().unwrap_or(false));
+        // As the queue takes one off when it comes to it: it was waiting to
+        // go on the stack, which is what a cleanup step's check asks (CR
+        // 514.3a).
+        self.cleanup_check_acted();
+        true
+    }
+
     pub(super) fn ask_trigger_order(&mut self) -> bool {
         if !self.house_rules.order_triggers {
             return false;

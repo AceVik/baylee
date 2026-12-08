@@ -51,6 +51,9 @@ baylee-db.workspace = true
 baylee-engine.workspace = true
 baylee-gamehost.workspace = true
 baylee-protocol.workspace = true
+baylee-mcp = { workspace = true, features = ["http"] }
+rmcp.workspace = true
+schemars.workspace = true
 # Chat (`social/`): checks a device statement and a reported message, never
 # opens one it carries.
 baylee-seal.workspace = true
@@ -89,6 +92,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 ureq.workspace = true
 uuid.workspace = true
+url.workspace = true
 
 # The server metrics (`metrics.rs`): free disk, and the clock the kernel
 # counts a process's CPU time in. Unix only: on Windows (the build matrix)
@@ -101,7 +105,6 @@ image = { workspace = true, features = ["webp"] }
 baylee-tower-content.workspace = true
 baylee-tower-service.workspace = true
 baylee-tower-store.workspace = true
-url.workspace = true
 baylee-train = { path = "../baylee-train" }
 baylee-account = { workspace = true, features = ["client"] }
 central-api.workspace = true
@@ -125,6 +128,7 @@ baylee-seat.workspace = true
 # A seat agent (hosted language-model seats), in process, with a launcher
 # that plays its bridges in process too.
 baylee-seathost.workspace = true
+tempfile.workspace = true
 # Paused time, so a test of the record writer's retries does not wait them out.
 tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite.workspace = true

@@ -194,6 +194,7 @@ fn take_in_unseen(state: &mut ResMut<LobbyState>, reply: Finished) {
     }
 }
 
+#[allow(clippy::too_many_lines)] // one reply's whole way in, then the re-read clock
 pub(in crate::lobby) fn tick(
     time: Res<Time>,
     mut state: ResMut<LobbyState>,
@@ -228,6 +229,12 @@ pub(in crate::lobby) fn tick(
         clock.0 = time.elapsed_secs_f64();
     }
     if let Some(reply) = reply {
+        // A reservation Central refuses with `Conflict` is held by another
+        // open attempt of the same cadence: the page names it once the
+        // account's progress is read again (`State::holder`).
+        let held = reply.refusal == Some(baylee_account::Error::Conflict)
+            && reply.work.play
+            && reply.work.resume.is_none();
         if let Some(error) = reply.refusal {
             if error == baylee_account::Error::TermsRequired {
                 central::require_terms(&mut state);
@@ -239,6 +246,11 @@ pub(in crate::lobby) fn tick(
             .model
             .receive(&reply.work, reply.responses, reply.failed);
         clock.0 = time.elapsed_secs_f64();
+        if held {
+            state.challenges.model.begin_held();
+            ask(&mut state, Action::Refresh);
+            return;
+        }
         if reply.work.restoring && !reply.failed {
             let returning = state.challenges.returning.take();
             if reply.ordinary

@@ -42,7 +42,7 @@
 //! is worse than "+1". [`AbilityLine::of`] is what lets a client refuse
 //! the whole answer when its own split came out a different length.
 
-use baylee_cards_dsl::{AbilityDef, CopyMod, Effect, Modifier};
+use baylee_cards_dsl::{AbilityDef, CopyMod, Effect, Modifier, Trigger};
 use baylee_core::ids::CardIndex;
 
 /// One face's answer: how many sentences it prints, and where each of its
@@ -349,14 +349,40 @@ pub fn grants_in(
     ability: &'static AbilityDef,
     seen: &mut usize,
 ) -> Vec<(GrantDoor, &'static Modifier)> {
-    let is_grant = |m: &Modifier| {
+    grants_matching(ability, seen, |m| {
         matches!(
             m,
             Modifier::GrantActivated { .. }
                 | Modifier::GrantsEncoreManaCost
                 | Modifier::GrantsEmbalmManaCost
         )
-    };
+    })
+}
+
+/// Whether `modifier` gives the object it applies to a triggered ability:
+/// Sheltered by Ghosts' ward, a class level's trigger, Legolas's.
+#[must_use]
+pub const fn grants_a_trigger(modifier: &Modifier) -> bool {
+    matches!(
+        modifier,
+        Modifier::GrantTriggered { .. }
+            | Modifier::GrantTriggeredUpToOne { .. }
+            | Modifier::GrantTriggeredDefinition(_)
+    )
+}
+
+/// [`grants_in`]'s walk over the three doors, for the grants `is_grant`
+/// accepts: every one `ability` writes, and through which door.
+///
+/// The walk is one and the question is the caller's, so a granted
+/// *triggered* ability ([`grants_a_trigger`]) is found through the same
+/// doors as a granted activated one, and a door added for one is a door
+/// for both.
+pub fn grants_matching(
+    ability: &'static AbilityDef,
+    seen: &mut usize,
+    is_grant: impl Fn(&Modifier) -> bool,
+) -> Vec<(GrantDoor, &'static Modifier)> {
     let mut found = Vec::new();
     let lists: Vec<&'static [Effect]> = match ability {
         AbilityDef::Static(rule) => {
@@ -444,6 +470,98 @@ pub fn grant_home(abilities: &'static [AbilityDef], grant: &Modifier) -> Option<
                 |ability| matches!(ability, AbilityDef::Static(rule) if &rule.modifier == grant),
             )
         })
+}
+
+/// The sentence of `card`'s `face` that gives a permanent ward, for the ward
+/// trigger that permanent puts on the stack (owner's QA 06.12.2026, #17).
+///
+/// Ward a card grants ("Enchanted creature gets +1/+0 and has lifelink and
+/// ward {2}.") is a `Modifier::GrantTriggered` whose trigger is
+/// `Trigger::Ward`, and its trigger goes on the stack as a synthetic ability
+/// of the permanent that has it, which prints nothing about ward. The table
+/// above has no line for a static that grants a *triggered* ability (only
+/// the activated ones are placed, `LineShape::Grant`), so the line is read
+/// off the compiled English Oracle instead: the one sentence that says
+/// "ward" as a word, leaving out the face's own ward line, which the table
+/// does place (Bronze Guardian prints `Ward {2}` and gives other artifacts
+/// ward: two sentences say the word, and the second is the grant). Its own
+/// is a keyword (`AbilityDef::Ward`) or, for ward with a cost that is not
+/// mana ("Ward—Pay 2 life"), a printed trigger on `Trigger::Ward`.
+///
+/// Claimed only where nothing else could be meant: the face grants ward and
+/// no other triggered ability (which of two granting sentences a trigger
+/// came from is not something a sentence's words say), and exactly one of
+/// its other sentences says the word. Everything else is `None`, and a
+/// client then draws no sentence rather than a neighbour's.
+/// `ward_grants_name_their_one_sentence` holds the pool to it and names the
+/// faces it refuses.
+#[must_use]
+pub fn ward_grant_line(card: CardIndex, face: usize) -> Option<AbilityLine> {
+    let def = crate::by_index(card)?;
+    let abilities = def.abilities_for_face(face);
+    let own: Vec<u8> = abilities
+        .iter()
+        .enumerate()
+        .filter(|(_, ability)| {
+            matches!(
+                ability,
+                AbilityDef::Ward { .. }
+                    | AbilityDef::WardWaterbend { .. }
+                    | AbilityDef::Triggered {
+                        trigger: Trigger::Ward,
+                        ..
+                    }
+            )
+        })
+        .filter_map(|(index, _)| ability_line(card, face, u32::try_from(index).ok()?))
+        .map(|at| at.line)
+        .collect();
+    let mut ward = false;
+    for ability in abilities {
+        for (_, grant) in grants_matching(ability, &mut 0, grants_a_trigger) {
+            if matches!(
+                grant,
+                Modifier::GrantTriggered {
+                    trigger: Trigger::Ward,
+                    ..
+                }
+            ) {
+                ward = true;
+            } else {
+                return None;
+            }
+        }
+    }
+    if !ward {
+        return None;
+    }
+    let oracle = crate::oracle::face(card, face)?;
+    let of = u8::try_from(baylee_core::oracle::sentence_count(oracle)).ok()?;
+    let mut saying =
+        baylee_core::oracle::sentences(oracle)
+            .enumerate()
+            .filter(|(line, sentence)| {
+                u8::try_from(*line).is_ok_and(|line| !own.contains(&line)) && says_ward(sentence)
+            });
+    let (line, _) = saying.next()?;
+    if saying.next().is_some() {
+        return None;
+    }
+    Some(AbilityLine {
+        line: u8::try_from(line).ok()?,
+        of,
+    })
+}
+
+/// Whether `sentence` says "ward" as a word: "ward {2}", "Ward—Pay 3 life",
+/// never "toward", "reward" or "Warden".
+fn says_ward(sentence: &str) -> bool {
+    let lower = sentence.to_lowercase();
+    lower.match_indices("ward").any(|(at, word)| {
+        let before = lower[..at].chars().next_back();
+        let after = lower[at + word.len()..].chars().next();
+        !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+    })
 }
 
 #[cfg(test)]
@@ -734,6 +852,92 @@ mod tests {
             mana_ability,
         };
         assert_eq!(grant_home(abilities, &dearer), None);
+    }
+
+    /// Every face that grants ward names its one sentence that says so
+    /// (#17), and a face that grants another trigger beside it names none.
+    ///
+    /// Swept over the pool because the answer is read off words: a card
+    /// whose ward sentence also said "toward", or whose name said "Ward",
+    /// would have two and answer nothing, and only the pool says whether one
+    /// does. Seven of the faces print ward as well as granting it (Bronze
+    /// Guardian, Giant Ankheg, Hexing Squelcher), which is why the face's
+    /// own keyword line is left out. The two refused grant another trigger
+    /// beside ward, so a granted trigger of theirs could be either: Combat
+    /// Research in a sentence of its own, Cultist of the Absolute in the
+    /// same one. They are named, so a third stops the test rather than
+    /// joining them. The floor and ceiling are the faces this was written
+    /// against (44 named), so a reader that answered for nothing or for
+    /// everything fails as loudly as one that answered wrong.
+    #[test]
+    fn ward_grants_name_their_one_sentence() {
+        let mut named = 0usize;
+        let mut refused = Vec::new();
+        let mut wrong = Vec::new();
+        for (def, card) in crate::generated::BY_INDEX.iter().zip(ABILITY_LINES) {
+            let Some(def) = def else { continue };
+            for face in 0..card.len() {
+                let grants: Vec<&Modifier> = def
+                    .abilities_for_face(face)
+                    .iter()
+                    .flat_map(|ability| grants_matching(ability, &mut 0, grants_a_trigger))
+                    .map(|(_, grant)| grant)
+                    .collect();
+                let ward = grants.iter().any(|grant| {
+                    matches!(
+                        grant,
+                        Modifier::GrantTriggered {
+                            trigger: Trigger::Ward,
+                            ..
+                        }
+                    )
+                });
+                let line = ward_grant_line(def.index, face);
+                match line {
+                    Some(at) => {
+                        let sentence = crate::oracle::sentence(def.index, face, at.line)
+                            .expect("the line is a sentence of the face");
+                        if !ward || !sentence.to_lowercase().contains("ward") {
+                            wrong.push(format!("{} face {face}: {sentence:?}", def.name()));
+                        }
+                        named += 1;
+                    }
+                    None if ward => refused.push(format!("{} face {face}", def.name())),
+                    None => {}
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        refused.sort();
+        assert_eq!(
+            refused,
+            ["Combat Research face 0", "Cultist of the Absolute face 0"],
+            "faces that grant ward and name no sentence"
+        );
+        assert!(
+            (40..=60).contains(&named),
+            "{named} faces name the sentence that grants them ward; 44 did"
+        );
+        let sheltered = crate::all()
+            .find(|def| def.name() == "Sheltered by Ghosts")
+            .expect("Sheltered by Ghosts is in the pool");
+        let at = ward_grant_line(sheltered.index, 0).expect("the Aura grants ward");
+        assert_eq!(
+            crate::oracle::sentence(sheltered.index, 0, at.line),
+            Some("Enchanted creature gets +1/+0 and has lifelink and ward {2}.")
+        );
+        assert_eq!(at.of, 3);
+    }
+
+    /// "ward" is a word, not a run of letters.
+    #[test]
+    fn ward_is_read_as_a_word() {
+        assert!(says_ward("Enchanted creature has lifelink and ward {2}."));
+        assert!(says_ward("Ward—Pay 3 life."));
+        assert!(says_ward("Creatures you control have ward {1}"));
+        assert!(!says_ward("Put it toward the top."));
+        assert!(!says_ward("Warden of the Gate gets +1/+1."));
+        assert!(!says_ward("You get a reward."));
     }
 
     /// Whether an ability is one the stack never sees (CR 605.1).

@@ -351,7 +351,11 @@ pub use turn::{DayNight, Phase, Step};
 /// (such as firebending, CR 702.189a) is distinguished from turn-scoped mana.
 /// Version 115 adds [`PublicObject::does_not_untap`] (CR 502.3), which the
 /// frozen version-113 layout leaves out and reads as `false`.
-pub const VIEW_VERSION: u32 = 115;
+/// Version 116 adds `ManaPoolView::colorless_first`: the engine spends that
+/// pool's colorless mana on a generic cost first
+/// (`HouseRules::colorless_pays_generic_first`). The frozen version-113
+/// layout leaves it out and reads it as `false`.
+pub const VIEW_VERSION: u32 = 116;
 
 // ------------------------------------------------------------------- targets
 

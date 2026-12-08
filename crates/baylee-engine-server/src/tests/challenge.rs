@@ -2,7 +2,7 @@
 use super::*;
 use sha2::{Digest, Sha256};
 
-fn frozen() -> GamePreset {
+pub(super) fn frozen() -> GamePreset {
     let mut preset = duel(0);
     preset.house_rules.reconnect_window_secs = 0;
     preset.house_rules.takebacks = false;

@@ -8,7 +8,7 @@ use bevy::prelude::*;
 /// Authoritative receipts are polled repeatedly. Only a game entered by this
 /// client can produce an animation, once, even after revisiting the lobby.
 pub(super) fn promotion(
-    state: Res<LobbyState>,
+    mut state: ResMut<LobbyState>,
     mut seen: Local<Option<api::Id>>,
     mut events: MessageWriter<crate::rank_art::Promotion>,
     mut refresh: MessageWriter<crate::lobby::ranked_profile::RefreshOwn>,
@@ -41,6 +41,10 @@ pub(super) fn promotion(
             events.write(promotion);
         }
     }
+    // The ladder is read again too, as its Reload does: the own summary
+    // showed the game's new W/L and Elo while the own row of the ladder
+    // beside it still showed the old ones (QA 07.12.2026).
+    super::refresh(state.bypass_change_detection());
 }
 
 /// How a settled game went from this player's seat.
@@ -188,11 +192,22 @@ mod tests {
                 .count(),
             0
         );
+        assert!(
+            !app.world().resource::<LobbyState>().ranked_net.board_busy,
+            "a game this client did not play reads nothing again"
+        );
         app.world_mut()
             .resource_mut::<LobbyState>()
             .ranked_net
             .played = Some(id);
         app.update();
+        // QA 07.12.2026: the ladder is read again with the game's receipt,
+        // or the own row stood at the old W/L and Elo beside the new
+        // summary.
+        assert!(
+            app.world().resource::<LobbyState>().ranked_net.board_busy,
+            "the ladder is asked again"
+        );
         assert_eq!(
             app.world_mut()
                 .resource_mut::<Messages<RefreshInventory>>()

@@ -217,3 +217,70 @@ fn a_rendered_client_never_acknowledges_just_the_first_view() {
         DuelPhase::Opening
     );
 }
+
+/// The pass-only priority in front of the seat, as 01a24b77 had it after
+/// Recruiter of the Guard's search resolved: empty stack, nothing castable.
+fn pass_only_priority() -> HostMessage {
+    HostMessage::Choice(Box::new(Pending::Priority {
+        player: PlayerId::new(0),
+        legal: Box::new(baylee_engine::choice::LegalActions {
+            can_pass: true,
+            ..Default::default()
+        }),
+    }))
+}
+
+/// #18 (01a24b77): an automation setting answers no question. The engine
+/// leaves the question standing and, for a setting that already stands,
+/// sends no frame at all — so a client that dropped its question for one
+/// stood with nothing to answer, every key dead, until the reconnect window
+/// lost the game. The question stays until a real answer goes out.
+#[test]
+fn an_automation_setting_leaves_the_question_standing() {
+    use baylee_engine::choice::PriorityHold;
+    let mut table = Table::new();
+    table.hear(vec![statics(), view(), HostMessage::Curtain]);
+    table.hear(vec![pass_only_priority()]);
+    assert!(table.duel().interaction.is_some(), "the seat is asked");
+
+    table
+        .duel()
+        .submit(PlayerAction::SetPriorityHold(PriorityHold::Always));
+    table.hear(vec![]);
+    assert_eq!(table.told(), ["ready", "action"], "the setting went out");
+    assert!(
+        table.duel().interaction.is_some(),
+        "and the question it did not answer is still there to answer"
+    );
+
+    assert!(
+        table
+            .duel()
+            .interaction
+            .as_ref()
+            .is_some_and(baylee_client_core::Interaction::is_mine),
+        "still this seat's own, for Space to pass"
+    );
+
+    table.duel().submit(PlayerAction::PassPriority);
+    table.hear(vec![]);
+    assert!(
+        table.duel().interaction.is_none(),
+        "a real answer hands the question back to the engine"
+    );
+}
+
+/// The other half of #18: "let the stack resolve" over an empty stack is a
+/// hold the engine drops before it begins, and answers with nothing; the
+/// key sends no such promise.
+#[test]
+fn the_resolve_key_sends_nothing_over_an_empty_stack() {
+    let mut table = Table::new();
+    table.hear(vec![statics(), view(), HostMessage::Curtain]);
+    table.hear(vec![pass_only_priority()]);
+    assert_eq!(table.duel().hold_action(false), None);
+    assert!(
+        table.duel().hold_action(true).is_some(),
+        "nothing more this turn still holds"
+    );
+}

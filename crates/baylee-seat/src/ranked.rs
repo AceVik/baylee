@@ -32,6 +32,7 @@ pub mod cli;
 mod deck;
 mod game;
 mod link;
+pub mod mcp;
 mod pilot;
 mod player;
 pub mod reports;
@@ -41,7 +42,7 @@ mod token;
 
 pub use deck::{Frozen, Shelf};
 pub use game::{Match, MatchOptions, MatchReport, Receipt, play_match};
-pub use link::{DeckRefused, LinkOptions, RankedLink, socket_url};
+pub use link::{DeckRefused, LinkOptions, RankedLink, open_ranked_socket, socket_url};
 pub use pilot::{Flight, HousePilot, Pilot, Piloted, Seat, fly_bridge};
 pub use player::{Player, ROLL_OVER, Session, resolve};
 pub use reports::{DirectFiling, DirectReports};

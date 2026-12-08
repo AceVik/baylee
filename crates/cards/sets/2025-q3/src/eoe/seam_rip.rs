@@ -16,7 +16,7 @@ card!(
     oracle_id = "dfd5939e-a71a-4e16-9b93-752162be4ccd",
     scryfall_id = "9d298847-2d02-4593-b4d3-c5b722edac1e",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Seam Rip",
         mana_cost = mana!("{W}"),

@@ -3,6 +3,7 @@ use crate::run::{self, Steps, cargo_with};
 use std::time::Instant;
 
 mod bigint;
+pub(crate) mod grants;
 
 /// The release-relevant feature check, without building development features.
 pub fn run() -> i32 {
@@ -11,12 +12,14 @@ pub fn run() -> i32 {
     steps.finish()
 }
 
-/// Checks shipped hooks and the scope of the licence and advisory exceptions.
+/// Checks shipped hooks, the scope of the licence and advisory exceptions and
+/// that the Central grants copy is the pinned revision's.
 pub fn check(steps: &mut Steps) {
     verification_hooks_unshipped(steps);
     verification_hooks_not_unified(steps);
     central_server_license_unshipped(steps);
     bigint::check(steps);
+    grants::check(steps);
 }
 
 /// Central's server licence permits interoperability testing. Dev edges cover
@@ -84,6 +87,7 @@ fn hook_mentions(graph: &[u8]) -> usize {
                 || l.contains("feature \"fuzz\"")
                 || l.contains("baylee-engine feature \"test-support\"")
                 || l.contains("baylee-gamehost feature \"simulation\"")
+                || l.contains("baylee-client-mcp feature \"dev-control\"")
                 || l.contains("baylee-client-table feature \"dev-control\"")
                 || l.contains("baylee-client-table feature \"test-support\"")
         })
@@ -256,12 +260,13 @@ baylee-engine feature \"test-support\"
 baylee-client-core feature \"test-support\"
 baylee-gamehost feature \"simulation\"
 baylee-gamehost feature \"foresight\"
+baylee-client-mcp feature \"dev-control\"
 baylee-client-table feature \"dev-control\"
 baylee-client-table feature \"test-support\"
 baylee-client-table feature \"embedded-host\"
 baylee-engine feature \"default\"
 ";
-        assert_eq!(hook_mentions(graph), 6);
+        assert_eq!(hook_mentions(graph), 7);
         assert_eq!(foresight_mentions(graph), 1);
         assert_eq!(hook_mentions(b"baylee-engine feature \"default\"\n"), 0);
         assert_eq!(

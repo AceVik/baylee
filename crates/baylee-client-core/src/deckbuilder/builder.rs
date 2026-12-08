@@ -1921,6 +1921,23 @@ impl DeckBuilder {
 
     // ------------------------------------------------------- what it adds up to
 
+    /// The main deck's cards that will not play as printed
+    /// ([`super::Coverage::trustworthy`]), by the name the player reads, once
+    /// each and in the list's order: the ones `Counts::shaky` counts.
+    #[must_use]
+    pub fn shaky_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        for entry in &self.main {
+            if let Some(card) = self.pool.get(entry.slot)
+                && !card.coverage.trustworthy()
+                && !names.contains(&card.name)
+            {
+                names.push(card.name.clone());
+            }
+        }
+        names
+    }
+
     /// What the deck adds up to.
     #[must_use]
     pub fn counts(&self) -> Counts {
@@ -2095,9 +2112,13 @@ impl DeckBuilder {
             });
         }
         if counts.shaky > 0 {
+            // Named, as the import's review names them (QA 07.12.2026: "8
+            // cards are not fully implemented" beside an import that had
+            // said every card was playable, and neither said which).
+            let names = self.shaky_names().join(", ");
             out.push(Problem {
                 blocking: false,
-                message: Phrase::ShakyCards.fill_count(lang, counts.shaky as usize, &[]),
+                message: Phrase::ShakyCards.fill_count(lang, counts.shaky as usize, &[&names]),
             });
         }
         out

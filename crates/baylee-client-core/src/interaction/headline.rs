@@ -221,9 +221,8 @@ impl Prompt {
             Self::ChooseCounterKind { .. } => Phrase::ChooseCounterKind.text(lang).to_string(),
             Self::ChooseCardName { .. } => Phrase::ChooseCardName.text(lang).to_string(),
             Self::ChooseColor { .. } => Phrase::ChooseColour.text(lang).to_string(),
-            Self::ChooseNumber { min, max, reason } => {
-                number_line(lang, *min, *max, *reason, &name)
-            }
+            Self::ChooseNumber { min, max, reason } => open_number(lang, *min, *max, *reason)
+                .unwrap_or_else(|| number_line(lang, *min, *max, *reason, &name)),
             Self::ChoosePlayer { .. } => Phrase::ChoosePlayer.text(lang).to_string(),
             Self::CastMode { options, .. } => cast_choice_headline(options, lang),
             Self::ChoosePile { label: None, .. } => {
@@ -618,6 +617,20 @@ fn targets_line(
             )
         }
     }
+}
+
+/// A plain number whose bound the engine left open (`u32::MAX`, where
+/// nothing the engine knows caps it), said as open: "from 0 to 4294967295"
+/// read as a technical fault over an X the board pays seven for (QA
+/// 06.12.2026, #5). The table caps an X by what the seat can pay wherever it
+/// can work that out.
+fn open_number(lang: Lang, min: u32, max: u32, reason: NumberPrompt) -> Option<String> {
+    (max == u32::MAX
+        && matches!(
+            reason,
+            NumberPrompt::X | NumberPrompt::Choice | NumberPrompt::Assist
+        ))
+    .then(|| Phrase::ChooseNumberFrom.fill(lang, &[&min.to_string()]))
 }
 
 /// The line a number question gets: the range to choose from, or, for one

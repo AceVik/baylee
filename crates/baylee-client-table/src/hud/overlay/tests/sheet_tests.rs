@@ -833,9 +833,9 @@ fn the_dialogs_veil_survives_a_tick_in_its_rows() {
 /// Three mechanisms stand in that row and look alike deliberately — the
 /// engine's `Pass`, an engine hold, and a client-side autopilot — so the
 /// one thing a test can check is that the middle of them appears exactly
-/// when it does something. On an empty stack `hold_action(false)` sends
-/// `UntilStackEmpty { depth: 0 }`, a hold that ends on the frame it
-/// begins.
+/// when it does something. On an empty stack `UntilStackEmpty { depth: 0 }`
+/// would be a hold that ends on the frame it begins, and
+/// `hold_action(false)` sends nothing there (#18).
 ///
 /// The cap it wears is `ledge::a_command_wears_the_key_that_does_the_same
 /// _thing`'s and not this test's: a headless app has no `Window`, so the

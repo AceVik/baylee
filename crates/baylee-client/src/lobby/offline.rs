@@ -34,6 +34,8 @@ use baylee_core::preset::{AIProfile, GamePreset, SeatController};
 /// the client runs and nothing new had to be invented to hold them.
 const DECKS: &str = "offline-decks.json";
 
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+mod mcp;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) mod migrate;
 
@@ -51,7 +53,7 @@ const ROOM: &str = "offline";
 /// document whose deck rows go straight into `POST /decks`, rather than one
 /// that has to be translated by something nobody has written yet.
 /// `account_id` is carried for the same reason and is always `"offline"`.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct StoredDeck {
     id: String,
     #[serde(default)]
@@ -165,8 +167,16 @@ struct Chair {
 }
 
 /// A table arranged offline, before it starts.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 struct Room {
+    /// Decks submitted by paired seats for this room only.
+    mcp_decks: std::collections::BTreeMap<usize, StoredDeck>,
+    /// Engine format of the running game.
+    format: Option<baylee_core::preset::FormatId>,
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    mcp: Option<baylee_client_mcp::seat::Table>,
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    pairing: Option<mcp::Opening>,
     setup: baylee_core::preset::RoomSetup,
     name: String,
     chairs: Vec<Chair>,
@@ -174,6 +184,20 @@ struct Room {
     /// list exactly as it watches an online room fill up, which is why
     /// starting needs no special event.
     playing: bool,
+}
+
+impl Room {
+    fn ready(&self, at: usize, chair: &Chair) -> bool {
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        if at != 0 && chair.kind == SeatKind::Human {
+            return self
+                .mcp
+                .as_ref()
+                .and_then(|table| table.pairing(u8::try_from(at).ok()?))
+                .is_some_and(|pair| pair.ready);
+        }
+        at == 0 || chair.ready
+    }
 }
 
 /// Everything offline play holds.
@@ -403,7 +427,7 @@ impl Offline {
                 // every time it is pressed: the shell takes the handover,
                 // finds nothing to install and drops the player back.
                 if mode == GameMode::Ai {
-                    match self.start() {
+                    match self.start(lang) {
                         LobbyEvent::Moved => seated,
                         refusal => refusal,
                     }
@@ -428,7 +452,7 @@ impl Offline {
                 }
                 LobbyEvent::Moved
             }
-            LobbyRequest::StartGame { .. } => self.start(),
+            LobbyRequest::StartGame { .. } => self.start(lang),
             LobbyRequest::LeaveGame { .. } => {
                 self.close_table();
                 LobbyEvent::Left
@@ -638,6 +662,12 @@ impl Offline {
             });
         }
         self.room = Some(Room {
+            mcp_decks: std::collections::BTreeMap::new(),
+            format: None,
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            mcp: None,
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            pairing: None,
             setup: baylee_core::preset::RoomSetup::default(),
             name,
             chairs: seats,
@@ -666,19 +696,27 @@ impl Offline {
         let Some(chair) = room.chairs.get_mut(seat as usize) else {
             return LobbyEvent::Failed("no such chair".to_string());
         };
-        // Chair zero is the person at the keyboard and every other chair is
-        // the house. Those are one rule seen from its two sides, and both
-        // sides have to be *said*: the room screen offline is the room screen
-        // online, drawing a control that can ask for either. Swallowing the
-        // press leaves the harder half silent — `SetReady` speaks for chair
-        // zero alone, so a chair turned human is a chair that can never be
-        // ready, and the start button stays grey with nothing saying why.
+        // The local keyboard owns chair zero. Only the pairing workflow can
+        // assign an opponent to an external controller with its own readiness.
         if let Some(kind) = kind {
             let house = seat != 0;
             if (kind == SeatKind::Ai) != house {
                 return LobbyEvent::Failed(
-                    "offline, your own chair is yours and the rest are the house".to_string(),
+                    "the keyboard controls your chair and an external chair needs pairing".into(),
                 );
+            }
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            if house && chair.kind == SeatKind::Human {
+                let seat = u8::try_from(seat).expect("a room seat fits in a byte");
+                if room.pairing.as_ref().is_some_and(|job| job.seat == seat) {
+                    room.pairing = None;
+                }
+                if let Some(table) = &room.mcp {
+                    table.revoke(seat);
+                }
+                chair.kind = SeatKind::Ai;
+                chair.ready = true;
+                room.mcp_decks.remove(&usize::from(seat));
             }
         }
         let changed = ai.as_ref().is_some_and(|a| *a != chair.ai)
@@ -691,6 +729,7 @@ impl Offline {
         }
         if let Some(deck) = deck_id {
             chair.deck = Some(deck);
+            room.mcp_decks.remove(&(seat as usize));
         }
         // Zero means "off a side", which is how the gateway spells it too, so
         // that "leave it alone" stays the absent field it is everywhere else.
@@ -725,7 +764,22 @@ impl Offline {
             return LobbyEvent::Failed(why);
         }
         let changed = room.setup != update.setup || room.chairs.len() != update.chairs;
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        if room
+            .pairing
+            .as_ref()
+            .is_some_and(|job| usize::from(job.seat) >= update.chairs)
+        {
+            room.pairing = None;
+        }
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        if let Some(table) = &room.mcp {
+            for at in update.chairs..room.chairs.len() {
+                table.revoke(u8::try_from(at).expect("a room seat fits in a byte"));
+            }
+        }
         room.chairs.truncate(update.chairs);
+        room.mcp_decks.retain(|seat, _| *seat < update.chairs);
         while room.chairs.len() < update.chairs {
             room.chairs.push(Chair {
                 kind: SeatKind::Ai,
@@ -744,13 +798,16 @@ impl Offline {
     }
 
     /// Builds the preset and marks the room playing.
-    fn start(&mut self) -> LobbyEvent {
+    fn start(&mut self, lang: Lang) -> LobbyEvent {
         let Some(room) = self.room.as_ref() else {
             return LobbyEvent::Failed("no table is open".to_string());
         };
         let mut loaded = Vec::with_capacity(room.chairs.len());
-        for chair in &room.chairs {
-            let Some(deck) = chair.deck.as_ref().and_then(|id| self.deck(id)) else {
+        for (at, chair) in room.chairs.iter().enumerate() {
+            if at != 0 && chair.kind == SeatKind::Human && !room.ready(at, chair) {
+                return LobbyEvent::Failed(Phrase::RoomMcpNotReady.text(lang).into());
+            }
+            let Some(deck) = self.chair_deck(room, at, chair) else {
                 return LobbyEvent::Failed("a chair has no deck".to_string());
             };
             match baylee_cards::decks::from_lines(
@@ -781,11 +838,23 @@ impl Offline {
         if let Err(why) = preset.validate() {
             return LobbyEvent::Failed(why.to_string());
         }
-        self.started = Some(preset);
         if let Some(room) = self.room.as_mut() {
             room.playing = true;
+            room.format = Some(preset.format);
         }
+        self.started = Some(preset);
         LobbyEvent::Moved
+    }
+
+    fn chair_deck<'a>(
+        &'a self,
+        room: &'a Room,
+        at: usize,
+        chair: &Chair,
+    ) -> Option<&'a StoredDeck> {
+        room.mcp_decks
+            .get(&at)
+            .or_else(|| chair.deck.as_ref().and_then(|id| self.deck(id)))
     }
 
     /// The room as the game list describes it.
@@ -803,7 +872,7 @@ impl Offline {
                 .chairs
                 .iter()
                 .enumerate()
-                .all(|(at, c)| (at == 0 || c.ready) && c.deck.is_some()),
+                .all(|(at, c)| room.ready(at, c) && self.chair_deck(room, at, c).is_some()),
             rematch: false,
             setup: room.setup.clone(),
             clock: None,
@@ -822,30 +891,37 @@ impl Offline {
                     ai: (chair.kind == SeatKind::Ai).then(|| chair.ai.clone()),
                     // `taken` means a human owns the chair. Marking AI
                     // chairs occupied hides the host's difficulty controls.
-                    taken: at == 0,
-                    player: (at == 0).then(|| Phrase::You.text(lang).to_string()),
+                    taken: chair.kind == SeatKind::Human,
+                    player: (chair.kind == SeatKind::Human).then(|| {
+                        let label = offline_player_name(at, lang);
+                        #[cfg(not(any(
+                            target_arch = "wasm32",
+                            target_os = "android",
+                            target_os = "ios"
+                        )))]
+                        if let Some(profile) =
+                            room.mcp.as_ref().and_then(|table| table.profile(at as u8))
+                        {
+                            return profile.display(&label);
+                        }
+                        label
+                    }),
                     you: at == 0,
                     host: at == 0,
                     delegated_by: None,
                     hosted: None,
-                    deck: chair
-                        .deck
-                        .as_ref()
-                        .and_then(|id| self.deck(id))
+                    deck: self
+                        .chair_deck(room, at, chair)
                         .map_or_default(|d| d.name.clone()),
-                    format: chair
-                        .deck
-                        .as_ref()
-                        .and_then(|id| self.deck(id))
-                        .map_or_default(|d| {
-                            if d.commanders.is_empty() {
-                                "freeform"
-                            } else {
-                                "commander"
-                            }
-                            .to_string()
-                        }),
-                    ready: (at == 0 || chair.ready) && chair.deck.is_some(),
+                    format: self.chair_deck(room, at, chair).map_or_default(|d| {
+                        if d.commanders.is_empty() {
+                            "freeform"
+                        } else {
+                            "commander"
+                        }
+                        .to_string()
+                    }),
+                    ready: room.ready(at, chair) && self.chair_deck(room, at, chair).is_some(),
                     team: chair.team,
                 })
                 .collect(),
@@ -1012,9 +1088,17 @@ pub(crate) fn seat_names(preset: &GamePreset, lang: Lang) -> Vec<String> {
                     .unwrap_or("AI");
                 format!("{level} {at}")
             }
-            _ => Phrase::You.text(lang).to_string(),
+            _ => offline_player_name(at, lang),
         })
         .collect()
+}
+
+fn offline_player_name(at: usize, lang: Lang) -> String {
+    if at == 0 {
+        Phrase::You.text(lang).to_owned()
+    } else {
+        Phrase::RoomMcpSeat.fill(lang, &[&(at + 1).to_string()])
+    }
 }
 
 #[cfg(test)]
@@ -1698,6 +1782,59 @@ mod tests {
         let offline = with_a_room(2);
         assert!(offline.started.is_none());
         assert_eq!(listed(&offline).state, "waiting");
+    }
+
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    #[test]
+    fn repeated_unpaired_chairs_block_start_and_release_to_the_house() {
+        let mut offline = with_a_room(4);
+        assert!(offline.pair_mcp(0).is_err());
+        assert!(offline.pair_mcp(4).is_err());
+        for at in [1, 3, 1] {
+            // Model the interval between selecting a chair and receiving its
+            // private companion. No credential writes are needed in this test.
+            offline.room.as_mut().unwrap().chairs[at].kind = SeatKind::Human;
+            let listing = listed(&offline);
+            assert!(!listing.startable && listing.seats[at].taken && !listing.seats[at].ready);
+            assert_eq!(
+                listing.seats[at].player.as_deref(),
+                Some(
+                    Phrase::RoomMcpSeat
+                        .fill(Lang::En, &[&(at + 1).to_string()])
+                        .as_str()
+                )
+            );
+            assert!(matches!(
+                offline.ask(LobbyRequest::StartGame {
+                    game_id: ROOM.into()
+                }),
+                LobbyEvent::Failed(_)
+            ));
+            assert!(offline.take_started().is_none());
+            assert_eq!(
+                offline.set_seat(
+                    u32::try_from(at).unwrap(),
+                    Some(SeatKind::Ai),
+                    None,
+                    None,
+                    None
+                ),
+                LobbyEvent::Moved
+            );
+            assert!(listed(&offline).startable);
+            assert_eq!(listed(&offline).seats[at].kind, SeatKind::Ai);
+        }
+        assert_eq!(
+            offline.ask(LobbyRequest::StartGame {
+                game_id: ROOM.into()
+            }),
+            LobbyEvent::Moved
+        );
+        assert!(
+            offline.take_started().unwrap().seats[1..]
+                .iter()
+                .all(|s| matches!(s.controller, SeatController::Ai(_)))
+        );
     }
 
     /// A second person cannot be sat at an offline table.

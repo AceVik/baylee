@@ -57,6 +57,7 @@
 mod anthropic;
 pub mod deckchat;
 mod openai;
+pub(crate) mod position;
 pub mod prompt;
 mod response;
 pub(crate) mod seatstate;

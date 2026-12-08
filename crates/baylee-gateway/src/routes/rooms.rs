@@ -735,6 +735,9 @@ pub(crate) async fn set_seat(
             // Without this the host could swap an opponent into a game they
             // had already declared themselves ready for.
             chair.said_ready = false;
+            if let Some(delegate) = chair.delegate.as_mut().filter(|delegate| delegate.mcp) {
+                delegate.ready = false;
+            }
         }
         let old = &game.seats[seat];
         let changed = old.kind != chair.kind || old.ai != chair.ai || old.team != chair.team;

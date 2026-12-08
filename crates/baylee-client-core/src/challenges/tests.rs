@@ -456,3 +456,55 @@ fn a_long_wait_is_forgotten_by_the_next_job_and_by_its_answer() {
     state.act(Action::Board(Board::BestTurns), id(3)).unwrap();
     assert!(!state.slow);
 }
+
+/// QA 07.12.2026: an unstarted reservation at the Daily of 04.12 held the
+/// Daily of 07.12, and Play said only that the operation could not be
+/// confirmed. Central's `Conflict` names nothing; the account's progress
+/// does, and the page names the attempt that holds the slot and goes to it,
+/// where Play resumes it and Abandon gives it up.
+#[test]
+fn a_refused_reservation_names_the_open_attempt_that_holds_the_slot() {
+    let mut state = selected(1);
+    state.catalogue = vec![challenge(1), challenge(9)];
+    let play = state.act(Action::Play, id(2)).unwrap();
+    state.receive(&play, Vec::new(), true);
+    assert!(state.holder().is_none(), "a plain failure names nothing");
+    state.begin_held();
+    let elsewhere = Attempt {
+        id: id(3),
+        challenge: id(9),
+        state: api::AttemptState::Reserved,
+        number: 0,
+        host: "https://official.example".into(),
+        game: None,
+        assisted: false,
+        live: true,
+        turn: None,
+    };
+    let refresh = state.act(Action::Refresh, id(4)).unwrap();
+    assert!(
+        refresh
+            .requests
+            .iter()
+            .any(|r| matches!(r, Request::Progress)),
+        "the account's progress is read again"
+    );
+    state.receive(
+        &refresh,
+        vec![Response::Progress {
+            badges: Vec::new(),
+            active: vec![elsewhere.clone()],
+        }],
+        false,
+    );
+    let (holder, task) = state.holder().expect("the attempt that holds the slot");
+    assert_eq!(holder, &elsewhere);
+    assert_eq!(task.map(|task| task.id), Some(id(9)));
+    // Its page: Play resumes that attempt rather than reserving again.
+    assert!(state.act(Action::Select(id(9)), id(5)).is_some());
+    assert!(
+        state.holder().is_none(),
+        "the notice belongs to the task it was refused at"
+    );
+    assert_eq!(state.attempt(), Some(&elsewhere));
+}

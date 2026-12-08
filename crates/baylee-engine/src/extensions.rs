@@ -67,6 +67,9 @@ impl<L: CardLookup, P: NativeRulePack> CardLookup for NativeLookup<L, P> {
     fn card(&self, index: CardIndex) -> Option<&'static CardDef> {
         self.registry.card(index)
     }
+    fn card_at_revision(&self, index: CardIndex, revision: u16) -> Option<&'static CardDef> {
+        self.registry.card_at_revision(index, revision)
+    }
     fn token_id(&self, token: &TokenDef) -> Option<u16> {
         self.registry.token_id(token)
     }

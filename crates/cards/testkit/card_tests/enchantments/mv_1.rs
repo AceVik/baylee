@@ -141,6 +141,7 @@ mod sarcomancy;
 mod seal_of_fire;
 mod seal_of_removal;
 mod seal_of_strength;
+mod seam_rip;
 mod serra_s_hymn;
 mod storm_front;
 mod storm_world;

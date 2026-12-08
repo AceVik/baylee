@@ -2381,6 +2381,17 @@ fn cast_choice_headline(options: &[CastModeDesc], lang: Lang) -> String {
             .all(|option| matches!(option.kind, baylee_engine::choice::CastModeKind::Counter(_)))
     {
         Phrase::ChooseCounterKind
+    } else if !options.is_empty()
+        && options
+            .iter()
+            .all(|option| matches!(option.kind, baylee_engine::choice::CastModeKind::Mode(_)))
+    {
+        // A mode and nothing else: a triggered or activated ability's
+        // "choose one" asks the same way a modal spell does (Tireless
+        // Provisioner's landfall, Aether Channeler's entering), and nothing
+        // is being cast there (QA 06.12.2026, #19). A modal spell's mode is
+        // a mode too.
+        Phrase::ChooseMode
     } else {
         Phrase::ChooseHowToCast
     };

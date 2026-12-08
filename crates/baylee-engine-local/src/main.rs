@@ -77,6 +77,9 @@ fn run() -> Result<(), String> {
         verify_note,
     } = initial.initial
     {
+        if !initial.external.is_empty() {
+            return Err("a replay cannot accept external seats".into());
+        }
         let header =
             serde_json::from_slice(&header).map_err(|_| "the local replay header is invalid")?;
         baylee_engine_local::replay::stream(
@@ -130,11 +133,17 @@ fn play<D: LoopDetection>(
         }
         Initial::Replay { .. } => return Err("a replay cannot start a local game".into()),
     };
+    host.install_external(&initial.external, preset)?;
     host.enable_search();
     let mut recorded = 0;
+    let mut receipt = None;
     loop {
         let messages = host.poll();
         let done = !host.busy();
+        let mut external = host.take_external()?;
+        // Publish the next offer before its move receipt wakes a waiting
+        // companion. Most slices reach the renderer in the same IPC frame.
+        external.extend(receipt.take());
         let record = host.record();
         // A large resumed tape is streamed in bounded pieces, never one giant
         // response allocation. Every byte is forwarded exactly once.
@@ -142,6 +151,7 @@ fn play<D: LoopDetection>(
             write(
                 writer,
                 &Output::Progress(Reply {
+                    external: Vec::new(),
                     messages: Vec::new(),
                     record: chunk.to_vec(),
                     resume: None,
@@ -150,25 +160,71 @@ fn play<D: LoopDetection>(
             )?;
         }
         recorded = record.len();
-        write(
+        write_slice(
             writer,
-            &Output::Progress(Reply {
+            Reply {
+                external,
                 messages,
                 record: Vec::new(),
                 resume: done.then(|| host.resume_point()),
                 done,
-            }),
+            },
         )?;
         if done {
             match input.recv().map_err(|_| "the local owner disappeared")? {
                 Input::Action(action) => host.submit(action),
                 Input::SeatSetting(setting) => host.seat_setting(setting),
+                Input::ExternalAction {
+                    binding,
+                    decision,
+                    request,
+                    action,
+                } => {
+                    receipt = Some(host.submit_external(binding, decision, request, action));
+                }
+                Input::ReplaceExternal {
+                    binding,
+                    next_generation,
+                } => {
+                    host.replace_external(binding, next_generation);
+                }
             }
         }
     }
 }
 
+/// Coalesce ordinary multi-seat slices. Independently legal seat snapshots
+/// can together exceed the private frame limit, so split only that case.
+fn write_slice(writer: &mut impl io::Write, reply: Reply) -> Result<(), String> {
+    let slice = Output::Progress(reply);
+    let bytes = wire::encode(&slice);
+    if bytes.len() <= FRAME_LIMIT {
+        return write_bytes(writer, &bytes);
+    }
+    drop(bytes);
+    let Output::Progress(mut reply) = slice else {
+        unreachable!()
+    };
+    for event in std::mem::take(&mut reply.external) {
+        write(
+            writer,
+            &Output::Progress(Reply {
+                external: vec![event],
+                messages: Vec::new(),
+                record: Vec::new(),
+                resume: None,
+                done: false,
+            }),
+        )?;
+    }
+    write(writer, &Output::Progress(reply))
+}
+
 fn write(writer: &mut impl io::Write, value: &Output) -> Result<(), String> {
-    baylee_worker::frame::write(writer, &wire::encode(value), FRAME_LIMIT)
+    write_bytes(writer, &wire::encode(value))
+}
+
+fn write_bytes(writer: &mut impl io::Write, bytes: &[u8]) -> Result<(), String> {
+    baylee_worker::frame::write(writer, bytes, FRAME_LIMIT)
         .map_err(|_| "the local engine output pipe failed".into())
 }

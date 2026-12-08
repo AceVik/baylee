@@ -107,6 +107,12 @@ pub struct SeatAutomation {
     /// A requested stack boundary outranks standing yields until manual input.
     #[serde(default)]
     pub(crate) priority_paused: bool,
+    /// The stack objects a [`PriorityHold::UntilStackEmpty`] lets resolve,
+    /// bottom first, under `HouseRules::stack_hold_tracks_objects`: anything
+    /// else on the stack wakes the seat, even at the same depth. Empty
+    /// without the rule, and for every other hold.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) hold_stack: Vec<ObjectId>,
 }
 
 impl SeatAutomation {

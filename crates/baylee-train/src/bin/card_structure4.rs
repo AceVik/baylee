@@ -33,10 +33,19 @@ struct Args {
     /// its `c/<card>/<face>` roots and bound to its digest.
     #[arg(long, conflicts_with = "out")]
     labels: Option<PathBuf>,
+    /// Read every card as rules revision N plays it
+    /// (`baylee_train::card_revision`): the catalog of records that played at
+    /// N, whose cards a later fix changed read as they were before it.
+    /// Unset, the current definitions.
+    #[arg(long)]
+    rules_revision: Option<u16>,
 }
 
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
+    if let Some(revision) = args.rules_revision {
+        baylee_train::card_revision::read_at(revision)?;
+    }
     let cards = baylee_cards::all()
         .map(|c| c.index.get())
         .collect::<Vec<_>>();

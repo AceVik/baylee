@@ -244,3 +244,50 @@ fn a_tap_on_it_arms_the_run_and_the_second_starts_it() {
     crate::input::activate_card(&mut duel, BURIED);
     assert!(duel.mana_run.is_some(), "the second tap started no run");
 }
+
+/// QA 06.12.2026, #24: Dig Through Time (`{6}{U}{U}`, delve) in hand over
+/// seven cards in the graveyard and two lands that make blue. The reach lit
+/// it at its price less the graveyard (CR 702.66a); the click planned the
+/// whole `{6}{U}{U}`, found nothing, and said nothing. It plans the two
+/// blue the graveyard leaves.
+#[test]
+fn a_delve_card_in_hand_is_planned_less_the_graveyard() {
+    const DIG: ObjectId = ObjectId::new(70, 0);
+    let yard: Vec<PublicObject> = (0..7)
+        .map(|slot| token(200 + slot, 0, "Spent", 0, 0))
+        .collect();
+    let lands = lands(2);
+    let ids: Vec<_> = lands.iter().map(|o| o.id).collect();
+    let mut view = ViewBuilder::new(2)
+        .with_battlefield(0, lands)
+        .with_graveyard(0, yard)
+        .with_hand(vec![("Dig Through Time", 8, DIG.slot())])
+        .build();
+    view.hand[0].card.index =
+        baylee_cards::decks::by_name("Dig Through Time").expect("Dig Through Time");
+    view.hand[0].types = baylee_core::types::TypeSet::INSTANT;
+    let legal = LegalActions {
+        can_pass: true,
+        payable: vec![DIG],
+        abilities: ids.iter().map(|id| (*id, GRANTED_ABILITY)).collect(),
+        mana_abilities: ids,
+        ..LegalActions::default()
+    };
+    let mut duel = Duel::default();
+    duel.receive_view(view);
+    duel.receive_choice(Pending::Priority {
+        player: PlayerId::new(0),
+        legal: Box::new(legal),
+    });
+    crate::rebuild_board(&mut duel);
+    assert!(
+        duel.reachable.contains(&DIG),
+        "the reach counts the graveyard: {:?}",
+        duel.reachable
+    );
+    assert_eq!(
+        mana_for(&duel, DIG).map(|plan| plan.steps.len()),
+        Some(2),
+        "and so does the click: two taps for {{U}}{{U}}"
+    );
+}

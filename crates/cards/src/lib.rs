@@ -32,6 +32,8 @@ pub mod generated_names;
 pub mod generated_oracle;
 /// Generated: which cards have a back, and which are double-faced.
 pub mod generated_sides;
+/// Cards as an earlier rules revision plays them.
+pub mod legacy;
 /// Which printed sentence an ability came from (the reader of
 /// [`generated_lines`]).
 pub mod lines;
@@ -72,6 +74,14 @@ pub fn by_oracle_id(oracle_id: &str) -> Option<&'static CardDef> {
 #[must_use]
 pub fn by_index(index: CardIndex) -> Option<&'static CardDef> {
     generated::by_index(index).map(mutated)
+}
+
+/// The definition a game at rules revision `revision` plays
+/// (`HouseRules::rules_revision`): the card as it was before a later fix
+/// ([`legacy`]), else [`by_index`].
+#[must_use]
+pub fn by_index_at(index: CardIndex, revision: u16) -> Option<&'static CardDef> {
+    legacy::before(index, revision).or_else(|| by_index(index))
 }
 
 // The registry's three doors hand out a mutant in the card's place while

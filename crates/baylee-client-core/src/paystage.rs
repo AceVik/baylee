@@ -270,6 +270,30 @@ impl Staging {
         manaplan::plan(cost, &self.pool_in(window), &[]).is_some()
     }
 
+    /// How many staged taps the payment does not need: taken back one at a
+    /// time from the latest staged, as long as what is left still covers
+    /// `cost`. Zero when the staging does not cover it. The taps are the
+    /// player's and are sent as staged; this is only what the confirm says,
+    /// so a third land clicked for a `{2}` is not tapped unseen (QA
+    /// 06.12.2026, #8).
+    #[must_use]
+    pub fn spare_in(&self, cost: &ManaCost, window: &WindowMana) -> usize {
+        if !self.covers_in(cost, window) {
+            return 0;
+        }
+        let mut trial = self.clone();
+        let mut spare = 0;
+        for at in (0..trial.steps.len()).rev() {
+            let step = trial.steps.remove(at);
+            if trial.covers_in(cost, window) {
+                spare += 1;
+            } else {
+                trial.steps.insert(at, step);
+            }
+        }
+        spare
+    }
+
     /// [`Self::suggest`] for a window's mana ([`WindowMana`]): its restricted
     /// mana earmarked for what is owed (`manaplan::plan_earmarked`), so a
     /// paid mana ability is planned beside it and never paid with it.

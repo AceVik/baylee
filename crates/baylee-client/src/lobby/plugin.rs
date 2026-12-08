@@ -21,6 +21,8 @@ impl Plugin for LobbyPlugin {
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Update, central::sync_gateways);
         app.add_systems(Update, lend_the_pool.after(poll));
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        app.add_systems(Update, room::mcp::sync.before(poll));
         // Closing the application only disconnects. Explicit table actions
         // alone may depart; dropping the World must leave the seat resumable.
         crate::vista::install(app);

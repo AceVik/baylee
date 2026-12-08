@@ -45,6 +45,7 @@ const fn reads_the_same_views(a: u32, b: u32) -> bool {
 }
 
 impl Contract {
+    #[allow(clippy::too_many_lines)] // one check per term of the collection's contract
     pub fn new(args: &Args, learner: Option<&ModelIdentity>) -> anyhow::Result<Self> {
         let opponent_path = match (args.opponent_role, &args.opponent_model) {
             (OpponentRole::SelfPlay, None) => Some(args.model.clone()),

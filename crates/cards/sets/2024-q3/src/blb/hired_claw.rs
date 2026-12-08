@@ -17,7 +17,7 @@ card!(
     oracle_id = "031cfc7d-8bda-454b-b88a-15d3f5fe47e2",
     scryfall_id = "1ae41080-0d67-4719-adb2-49bf2a268b6c",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hired Claw",
         mana_cost = mana!("{R}"),

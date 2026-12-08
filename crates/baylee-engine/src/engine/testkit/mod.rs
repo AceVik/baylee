@@ -26,6 +26,14 @@ impl CardLookup for RegistryLookup {
         let _ = baylee_engine::ability_log::POOL.set(baylee_cards::by_index);
         baylee_cards::by_index(index)
     }
+    fn card_at_revision(
+        &self,
+        index: CardIndex,
+        revision: u16,
+    ) -> Option<&'static baylee_cards_dsl::CardDef> {
+        let _ = baylee_engine::ability_log::POOL.set(baylee_cards::by_index);
+        baylee_cards::by_index_at(index, revision)
+    }
     fn token_id(&self, token: &baylee_cards_dsl::TokenDef) -> Option<u16> {
         let id = baylee_cards::tokens::token_id(token);
         baylee_cards::tokens::by_token_id(id).map(|_| id)
@@ -90,6 +98,8 @@ pub struct Duel {
     life: Vec<Option<i32>>,
     team: Vec<Option<u8>>,
     library_filler: CardIndex,
+    /// The house rules, before seat 0 is made to start.
+    rules: HouseRules,
 }
 
 impl Duel {
@@ -124,6 +134,7 @@ impl Duel {
             life: vec![None; seats],
             team: vec![None; seats],
             library_filler,
+            rules: HouseRules::default(),
         }
     }
 
@@ -182,6 +193,14 @@ impl Duel {
         self
     }
 
+    /// The game played under `rules` rather than the defaults a training
+    /// game plays under. Seat 0 still starts.
+    #[must_use]
+    pub fn house_rules(mut self, rules: HouseRules) -> Self {
+        self.rules = rules;
+        self
+    }
+
     /// Builds the duel the way a lobby would: no seat may touch the state.
     #[must_use]
     pub const fn without_capabilities(mut self) -> Self {
@@ -217,7 +236,7 @@ impl Duel {
             seed: self.seed,
             house_rules: HouseRules {
                 starting_player: Some(0),
-                ..HouseRules::default()
+                ..self.rules.clone()
             },
             modifiers: vec![],
             prints: vec![PrintInfo {

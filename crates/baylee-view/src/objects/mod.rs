@@ -149,7 +149,11 @@ pub enum StackItem {
         /// captured with the ability as it was put on the stack, like the
         /// ability itself (CR 113.7a), so it outlives the source and
         /// anything the source becomes. `None` for a token's ability and an
-        /// emblem's.
+        /// emblem's. For a triggered ability a continuous effect granted
+        /// (Sheltered by Ghosts' ward), the **grantor's** face, while
+        /// `ability` stays the holder's synthetic handle: the two naming
+        /// different cards is what says "granted" (`docs/protocol.md`
+        /// §"What an ability on the stack says it does").
         rules: Option<RulesFace>,
         /// Token definition and ability captured before its source disappeared.
         #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]

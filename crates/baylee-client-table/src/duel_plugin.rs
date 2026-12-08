@@ -248,7 +248,14 @@ pub(super) fn add_present_systems(app: &mut App) {
                 // panel `sync_drawer` has just sent away has to be able to
                 // leave, and a panel it has just spawned is drawn small on
                 // the frame it first appears rather than a frame later.
-                hud::zoom_the_drawer.after(hud::sync_drawer),
+                //
+                // And its slide off the creatures a combat question asks
+                // about, after the reading for the same reason. Nested with
+                // the movement because this tuple stands at twenty.
+                (
+                    hud::zoom_the_drawer.after(hud::sync_drawer),
+                    hud::keep_the_asked_clear.after(hud::sync_drawer),
+                ),
                 // The owed strip, on its own revision, after the shelf it
                 // hangs beside — and its movement after that, for the
                 // drawer's reason: the strip has to be able to fold away.

@@ -21,7 +21,7 @@ card!(
     scryfall_id = "123490fb-5908-45f2-b376-7959ccdf9c3e",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Endrek Sahr, Master Breeder",
         mana_cost = mana!("{4}{B}"),

@@ -198,6 +198,7 @@ fn view_frame(seq: u64) -> Message {
 
 fn question_frame(seq: u64, pending: &Pending) -> Message {
     frame(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
+        decision_id: None,
         game_id: GAME.into(),
         seq,
         pending: baylee_core::wire::encode(&pending),

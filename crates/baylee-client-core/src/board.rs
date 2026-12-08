@@ -868,9 +868,12 @@ pub enum StackKind {
         /// dropping on the floor.
         text: Option<baylee_view::StackText>,
         /// The card `text` indexes, which for a copy's ability is the card it
-        /// copied and not the source's.
+        /// copied and not the source's, and for a granted trigger its
+        /// grantor's (#17).
         rules: Option<baylee_view::RulesFace>,
-        /// Which ability of `rules`' card it is, when the source has a card.
+        /// Which ability of `rules`' card it is, when the source has a card;
+        /// for a granted trigger the holder's synthetic handle, which names
+        /// another card than `rules` (`AbilityRef::SYNTHETIC`).
         ///
         /// `text` is the host's coordinate, counted in the host's build of the
         /// card text; this is the handle the client's own line table places

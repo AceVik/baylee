@@ -53,6 +53,7 @@ pub(super) fn spawn(
                 // dropping this last sender makes the renderer observe the same
                 // interruption after that frame, without parking another thread.
                 let _ = output.try_send(Reply {
+                    external: Vec::new(),
                     messages: vec![baylee_local_link::HostMessage::Interrupted],
                     record: Vec::new(),
                     resume: None,

@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// Supported game formats.
+/// @openapi
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 pub enum FormatId {
     /// Commander (100-card singleton, command zone, 40 life).
@@ -135,7 +136,9 @@ pub enum AiHandSharePolicy {
 }
 
 mod house;
-pub use house::{DEFAULT_DECISION_SECS, HouseRules, IDLE_GUARD_SECS, RANKED_DECISION_SECS};
+pub use house::{
+    DEFAULT_DECISION_SECS, HouseRules, IDLE_GUARD_SECS, RANKED_DECISION_SECS, RULES_REVISION,
+};
 mod extensions;
 pub use extensions::{MAX_EXTENSIONS_PER_SEAT, RulePackSetup, SeatExtensions};
 mod opening;

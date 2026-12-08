@@ -2557,6 +2557,34 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /mcp/operator:
+    post:
+      summary: Discover and call Gateway operator tools
+      description: |-
+        MCP Streamable HTTP. A separately provisioned operator
+        bearer opens only bounded aggregate reads on this listener.
+      operationId: gateway_mcp_operator
+      tags:
+      - Admin
+      security:
+      - mcpOperator: []
+      responses:
+        "200":
+          description: MCP JSON-RPC response
+        "202":
+          description: MCP notification accepted
+        "400":
+          description: Invalid MCP request or unsupported protocol edition
+        "401":
+          description: Missing, invalid or expired operator bearer
+        "403":
+          description: The request came from a browser or addressed a non-loopback host
+        "408":
+          description: The request deadline expired
+        "413":
+          description: The request body exceeds 16 KiB
+        "429":
+          description: The request or concurrent call budget is exhausted
   "/admin/accounts/{id}/ban":
     put:
       summary: Ban an account
@@ -3054,6 +3082,12 @@ components:
       type: http
       scheme: bearer
       description: "`BAYLEE_ADMIN_TOKEN`, on the admin listener only. A change also names its admin in `X-Baylee-Admin`."
+    mcpOperator:
+      type: http
+      scheme: bearer
+      description: >-
+        The separately provisioned 256-bit lower-hex MCP operator credential. Configure
+        its SHA-256 digest in `BAYLEE_MCP_OPERATOR_SHA256`.
   schemas:
     AccessAdded:
       type: object

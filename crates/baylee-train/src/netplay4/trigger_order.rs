@@ -53,6 +53,7 @@ pub(super) fn supports_neural(pending: &Pending, visible: &[OrderedTrigger]) -> 
 }
 
 /// Each candidate is a complete permutation. The first entry resolves first.
+#[allow(clippy::cast_precision_loss)] // at most six triggers and their ranks
 pub(super) fn candidates(
     state: &EncodedState4,
     pending: &Pending,

@@ -610,6 +610,30 @@ pub(in crate::hud) fn stack_clearance(duel: &Duel, window: Vec2) -> f32 {
     EDGE + STACK_PANEL_W + 12.0
 }
 
+/// The room an open stack panel may take on a desktop, as a window
+/// rectangle, for what must stay clear of it: a seat's plate with its life
+/// total stood under the panel, which then covered it (QA 06.12.2026, #7).
+/// The whole column the panel may grow into, so a stack that grows does not
+/// cover the plate a frame later. `None` while no stack is open, and on a
+/// phone, whose panel stands elsewhere.
+#[must_use]
+pub(in crate::hud) fn open_room(duel: &Duel, window: Vec2) -> Option<Rect> {
+    (stack_clearance(duel, window) > 0.0).then(|| room_rect(window))
+}
+
+/// [`open_room`]'s rectangle, for a desktop window, whether or not a stack
+/// stands in it.
+#[must_use]
+pub(in crate::hud) fn room_rect(window: Vec2) -> Rect {
+    let room = panel_room(window, 0.0, 0.0);
+    Rect::new(
+        window.x - room.right - room.width,
+        room.top,
+        window.x - room.right,
+        room.top + room.max_height,
+    )
+}
+
 type StackMenuQuery<'w, 's> = Query<
     'w,
     's,

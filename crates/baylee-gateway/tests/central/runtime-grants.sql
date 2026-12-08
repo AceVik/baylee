@@ -113,6 +113,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON central_identity.tower_participation,
     central_identity.tower_runs, central_identity.tower_scores,
     central_identity.tower_accomplishments TO central_runtime;
 GRANT SELECT, INSERT, DELETE ON central_identity.tower_access TO central_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON central_identity.mcp_account_grants TO central_runtime;
 GRANT SELECT ON central_identity.tower_award_issuers TO central_runtime;
 GRANT UPDATE (last_used_at) ON central_identity.tower_award_issuers TO central_runtime;
 GRANT SELECT, INSERT, UPDATE ON central_identity.tower_award_runs,

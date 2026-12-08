@@ -145,6 +145,27 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
+Since 08.12.2026 Baylee pins Central's `main` at
+`7f4834c81420e4c2172de99401f1c480c816df43`: Central's MCP pull requests 144
+to 146 (public reads and operator telemetry, the model runner's seat handoff,
+consented account reads) and #148. Its `central-crypto` directory has the same
+Git tree as the weekly dependency pin below. The shipping gate verifies the exact OPAQUE suite's reverse graph.
+
+The dependency pin of 07.12.2026 moves Central to its `main` at
+`707253e17355cd6d39d7d885eece588b9e285f42`: pull requests 139 to 142, the
+`serde_json` 1.0.157 security update (RUSTSEC-2026-0649 and -0650) and the
+weekly dependency upgrade of 7 December (#147, Central's
+`docs/dependency-proposal/upgrade-2026-12-07.md`: `hyper` 1.13.1, `rustls`
+0.23.47, Leptos 0.9.0-rc2). No migration comes with it; `ops/grants.sql` is
+unchanged. The `central-crypto` Git tree is now
+`308272a6b589a91725c3153295b507de7df5a81c`: its manifest's optional
+`serde_json` pin moves to 1.0.157, with Central's source fingerprint renewed in
+the same commit; the OPAQUE suite, its versions and the reverse graph down to
+`crypto-bigint` are unchanged, and Central's `cargo xtask crypto-scope` passes
+at this tree. In Baylee's lock file the `central-*` entries, `hyper`,
+`rustls` and `serde_json` move; Central protocol 3 and the game protocol are
+unchanged.
+
 The administration pin of 04.12.2026 (0.3.3-beta.o1) moves Central to its
 `main` at `f698b52ba51f0bc42b9a68d3547e2da4af6b41b1`: pull requests 132 to 138
 on top of the ranked clock pin below (the strip's people and AIs online,

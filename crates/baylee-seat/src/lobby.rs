@@ -188,6 +188,18 @@ impl ChairTicket {
 /// (`GET /lobby/games/{id}/chair`).
 #[derive(Clone, Debug, Deserialize)]
 pub struct ChairStatus {
+    /// The chair's zero-based seat as authenticated by the Gateway.
+    #[serde(default)]
+    pub seat: Option<usize>,
+    /// The public configuration and anonymous seats of an MCP table.
+    #[serde(default)]
+    pub mcp_table: Option<baylee_core::mcp::Table>,
+    /// Whether the room's list currently refuses this MCP chair's deck.
+    #[serde(default)]
+    pub mcp_deck_blocked: bool,
+    /// Whether this waiting chair has confirmed readiness at the gateway.
+    #[serde(default)]
+    pub ready: bool,
     /// This chair's final deck, including a host's saved-deck selection.
     /// Older gateways omit it and the bridge retains its submitted deck.
     #[serde(default)]
@@ -197,6 +209,9 @@ pub struct ChairStatus {
     /// Seconds a question gets; `None` for an untimed table.
     #[serde(default)]
     pub decide_secs: Option<u32>,
+    /// The resolved format of the running rules session.
+    #[serde(default)]
+    pub rules_format: Option<baylee_core::preset::FormatId>,
 }
 
 /// What the gateway said when a chair's holder asked after it.
@@ -623,16 +638,84 @@ impl Lobby {
     /// # Errors
     /// When the gateway cannot be reached or refuses.
     pub async fn chair_ready(&self, chair: &Chair) -> anyhow::Result<()> {
+        self.set_chair_ready(chair, true).await
+    }
+
+    /// Change readiness as the locally paired controller comes and goes.
+    ///
+    /// # Errors
+    /// The room is unavailable, has started or refuses this seat.
+    pub async fn set_chair_ready(&self, chair: &Chair, ready: bool) -> anyhow::Result<()> {
         let path = format!("/lobby/games/{}/chair/ready", escape(&chair.game_id));
         self.call(
             "POST",
             &path,
             Some(&chair.seat_token),
-            Some(serde_json::json!({ "ready": true })),
+            Some(serde_json::json!({ "ready": ready })),
         )
         .await?
         .expect_ok("say the chair is ready")?;
         Ok(())
+    }
+
+    /// Assign a submitted deck to this waiting MCP chair.
+    ///
+    /// # Errors
+    /// The gateway refuses the deck, the capability or the room state.
+    pub async fn set_mcp_deck(&self, chair: &Chair, deck: &Deck) -> anyhow::Result<()> {
+        self.set_mcp(chair, "deck", deck.upload()).await
+    }
+
+    /// Update the public presentation of this waiting MCP chair.
+    ///
+    /// # Errors
+    /// The gateway refuses the profile, the capability or the room state.
+    pub async fn set_mcp_profile(
+        &self,
+        chair: &Chair,
+        profile: &baylee_core::mcp::Profile,
+    ) -> anyhow::Result<()> {
+        self.set_mcp(chair, "profile", serde_json::to_value(profile)?)
+            .await
+    }
+
+    async fn set_mcp(
+        &self,
+        chair: &Chair,
+        field: &str,
+        body: serde_json::Value,
+    ) -> anyhow::Result<()> {
+        let path = format!("/lobby/games/{}/chair/mcp-{field}", escape(&chair.game_id));
+        self.call("PUT", &path, Some(&chair.seat_token), Some(body))
+            .await?
+            .expect_ok("update the MCP chair")?;
+        Ok(())
+    }
+
+    /// Reserve an empty casual chair for local MCP.
+    ///
+    /// # Errors
+    /// The gateway or chair is unavailable, or the host lacks permission.
+    pub async fn reserve_mcp(
+        &self,
+        host: &Session,
+        game_id: &str,
+        seat: u8,
+    ) -> anyhow::Result<Chair> {
+        let path = baylee_protocol::mcp_chair_path(&escape(game_id), u32::from(seat));
+        let answer = self
+            .call("POST", &path, Some(host.bearer()), None)
+            .await?
+            .expect_ok("reserve the local MCP chair")?;
+        anyhow::ensure!(
+            answer.number("seat")? == usize::from(seat) && answer.string("game_id")? == game_id,
+            "unexpected chair assignment"
+        );
+        Ok(Chair {
+            game_id: game_id.into(),
+            seat: usize::from(seat),
+            seat_token: answer.string("seat_token")?,
+        })
     }
 
     /// Gives a chair taken on a host's ticket back before the game

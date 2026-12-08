@@ -22,6 +22,7 @@ mod divine_light;
 mod duress;
 mod earthquake;
 mod encroach;
+mod faithless_looting;
 mod false_mourning;
 mod festival_of_trokin;
 mod fireball;

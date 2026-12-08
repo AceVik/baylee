@@ -80,6 +80,17 @@ the stack that divides its damage says each target's share
 (`targets Grizzly Bears #64 (1 damage), Hill Giant #65 (2 damage)`, CR
 601.2d).
 
+A triggered ability a permanent was granted names its grantor and reads the
+grantor's sentence, and a ward trigger is about the spell it may counter,
+not aimed at it (CR 702.21a; owner's QA 06.12.2026, #17):
+`#112 your ability of Optimistic Scavenger #23, granted by Sheltered by
+Ghosts: "Enchanted creature gets +1/+0 and has lifelink and ward {2}." ·
+about Lightning Strike #77 (not a target)`. A permanent that prints ward
+reads its own `"Ward {2}"`. Before, the granted ward read no sentence and
+said it targeted the spell (`narrator::board::grantor_name`, `names_ward`).
+Below rules revision 1 the host still sends the old shape (`docs/protocol.md`
+§"What an ability on the stack says it does (view version 17)"), and the line reads as before.
+
 The designation of a face-up Class or any permanent with a higher level is
 written as `Class level N`. Level counters have their own count.
 
@@ -471,7 +482,25 @@ exactly; nothing of a plan is ever guessed (`narrator::Stop`):
   creature)". Until 12 Nov 2026 the sacrifice dropped the taps, and the
   cast never came (Carbon c3);
 - the targets named ahead are not legal now;
-- the attack step passed without the attack the plan names.
+- the attack step passed without the attack the plan names;
+- the table is back where it was earlier in this step (`Stop::PositionBack`,
+  below).
+
+**A position that comes back** (`llm::position`, 07.12.2026). GPT-6.1 Sol
+cast Arcane Signet and Sol Ring off each other under Tidespout Tyrant for a
+whole main phase "to generate mana" (game 01a24cd0, 06.12.2026): each round
+left the table as it was, and the human across it passed every window. The
+seat reads the position at its own priority, with nothing owed, after an
+answer of its own that was not a pass: every seat's life, counters, pool and
+zone sizes, its own hand, the public zones and the stack, by name and state
+and never by object id (a card that comes back is a new object, CR 400.7),
+with whose decision it is. A position reached after a pass is someone else's
+doing and is not counted. When the same position is seen a third time in
+one step, the plan stops and the next message says "The table is back
+exactly where it was earlier in this step …"; at the fourth sight the seat
+passes priority without a call and says so in the next message. A loop that
+gains something changes the position and is never stopped; the engine is
+unchanged (an optional loop is the player's to run, CR 732.2).
 
 A draw offer always reaches the model as its own question: `P2 offers a
 draw. Accept?`, with `y` (accept the draw) and `n` (play on). Both API and

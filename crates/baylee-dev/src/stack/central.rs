@@ -43,7 +43,7 @@ const DATABASE: &str = "central_dev";
 /// The synthetic administrator every fresh stack starts with.
 const ACCOUNT: &str = "dev_admin";
 /// This workspace's copy of Central's `ops/grants.sql` at the pinned revision.
-const PINNED_GRANTS: &str = "crates/baylee-gateway/tests/central/runtime-grants.sql";
+const PINNED_GRANTS: &str = crate::shipping::grants::COPY;
 const FRONT: &str = "crates/central-web/browser/e2e-real/front.ts";
 const FALLBACK: &str = "crates/central-web-server/tests/data";
 const MIGRATIONS: &str = "crates/central-migration/src";

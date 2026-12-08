@@ -13,6 +13,9 @@ use super::{
     switched_on, take_seat, terms, texts, tower, trusted_proxies, validate_the_dev_board, watch_ws,
     whole_body, write_port_file, ws_ticket, wsticket,
 };
+use tracing_subscriber::{
+    Layer as _, filter::filter_fn, layer::SubscriberExt as _, util::SubscriberInitExt as _,
+};
 mod router;
 
 #[allow(clippy::too_many_lines)] // one statement per setting and route, read top to bottom
@@ -47,8 +50,15 @@ pub(super) async fn run() {
         // on the host for a host that lets no guest read them.
         launch::Command::PoolFacts(rest) => std::process::exit(factsexport::cli(rest).await),
     }
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::from_default_env())
+    // The transport logs values taken directly from malformed requests. Keep
+    // only the Gateway's own fixed-cardinality measurements for MCP traffic.
+    tracing_subscriber::registry()
+        .with(EnvFilter::from_default_env())
+        .with(
+            tracing_subscriber::fmt::layer().with_filter(filter_fn(|metadata| {
+                !metadata.target().starts_with("rmcp::")
+            })),
+        )
         .init();
     let port: u16 = std::env::var("PORT")
         .ok()
@@ -114,6 +124,19 @@ pub(super) async fn run() {
         ],
     )
     .unwrap_or_else(|why| panic!("{why}"));
+    let mcp_operator = crate::mcp::OperatorSettings::read(
+        var("BAYLEE_MCP_OPERATOR_SHA256").as_deref(),
+        var("BAYLEE_MCP_OPERATOR_EXPIRES_UNIX").as_deref(),
+        console.is_some(),
+        &[
+            var("BAYLEE_ADMIN_TOKEN").as_deref(),
+            var("BAYLEE_AGENT_TOKEN").as_deref(),
+            var("BAYLEE_FEEDBACK_TOKEN").as_deref(),
+            var("BAYLEE_FEEDBACK_KEY").as_deref(),
+            var("BAYLEE_SEATHOST_TOKEN").as_deref(),
+        ],
+    )
+    .unwrap_or_else(|why| panic!("{why}"));
     let replay_jobs = replays::jobs_from_env(var("BAYLEE_REPLAY_JOBS").as_deref())
         .unwrap_or_else(|why| panic!("BAYLEE_REPLAY_JOBS: {why}"));
     let replay_timeout = replays::timeout_from_env(var("BAYLEE_REPLAY_JOB_SECS").as_deref())
@@ -151,6 +174,12 @@ pub(super) async fn run() {
     // address an engine is told to dial back on below must be that one.
     let (listener, address) = listen(bind, port).await;
     let port = address.port();
+    let hosted_mcp = crate::hosted_mcp::Hosted::configured(
+        std::env::var_os("BAYLEE_MCP_SEAT_HOST"),
+        var("BAYLEE_PUBLIC_URL").as_deref(),
+        address,
+    )
+    .unwrap_or_else(|why| panic!("Hosted MCP configuration rejected: {why}"));
     // The admin console's own listener (`admin.rs`), loopback only and
     // bound beside the public one, so a taken port stops the start.
     let console_listener = match &console {
@@ -165,6 +194,7 @@ pub(super) async fn run() {
     }
     let (lobby_changed, _) = tokio::sync::broadcast::channel(16);
     let state = Arc::new(AppState {
+        hosted_mcp,
         tower: tower::Tower::from_env()
             .unwrap_or_else(|()| panic!("Tower host configuration rejected")),
         central: central::Link::from_env()
@@ -298,7 +328,7 @@ pub(super) async fn run() {
     social::sweep::sweep(&state).await;
     social::presence::spawn(state.clone());
     if let (Some(settings), Some((listener, admin_port))) = (&console, console_listener) {
-        admin::serve(listener, state.clone(), settings);
+        admin::serve(listener, state.clone(), settings, mcp_operator);
         // Before `BAYLEE_PORT_FILE`, which says the gateway is up: whoever
         // waits for that finds this one written too.
         if let Some(path) = std::env::var_os("BAYLEE_ADMIN_PORT_FILE") {

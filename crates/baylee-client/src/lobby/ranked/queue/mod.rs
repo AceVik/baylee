@@ -764,6 +764,14 @@ fn leave_button(commands: &mut Commands, parent: Entity, kit: Kit, busy: bool) {
     commands.entity(parent).add_child(leave);
 }
 
+/// Whether the desk shows the last game's result: only on its own format's
+/// desk. A Commander victory stood beside the Standard ladder with its Elo
+/// and no format of its own in sight (QA 06.12.2026, #12); another format's
+/// desk is idle.
+fn result_shown(look: &Look) -> bool {
+    !matches!(&look.queue, QueueState::Finished { format, .. } if *format != look.format)
+}
+
 #[allow(clippy::too_many_lines)]
 fn show_status(
     commands: &mut Commands,
@@ -841,6 +849,7 @@ fn show_status(
                 return false;
             }
         }
+        QueueState::Finished { .. } if !result_shown(look) => {}
         QueueState::Finished {
             deck,
             outcome,
@@ -1889,5 +1898,49 @@ pub(super) fn animate(
             marker.stage = Some(stage_id);
             search_stage_text(lang, seconds).clone_into(&mut text.0);
         }
+    }
+}
+
+#[cfg(test)]
+mod result_tests {
+    use super::*;
+
+    /// QA 06.12.2026, #12: a Commander game's victory and Elo stood on the
+    /// Standard and Highlander desks. The result shows on its own format's
+    /// desk and nowhere else.
+    #[test]
+    fn a_result_shows_only_on_its_own_formats_desk() {
+        let rank = api::Rank {
+            league: api::League::Unranked,
+            division: None,
+            champion_place: None,
+        };
+        let mut state = LobbyState::new();
+        state.ranked_net.queue = api::QueueState::Finished {
+            key: [2; 16],
+            match_id: [4; 16],
+            format: api::Format::Commander,
+            outcome: api::Outcome::FirstWins,
+            seat: 0,
+            elo: 1645,
+            delta: 7,
+            before: rank,
+            after: rank,
+            deck: api::DeckResult {
+                before: rank,
+                after: rank,
+                elo: 1621,
+                delta: 4,
+                placement_games: 1,
+            },
+            opponent_ai: None,
+        };
+        state.ranked.queue_format = api::Format::Commander;
+        assert!(result_shown(&look(&state, None, None)), "its own desk");
+        state.ranked.queue_format = api::Format::Standard;
+        assert!(
+            !result_shown(&look(&state, None, None)),
+            "the Standard desk is idle"
+        );
     }
 }

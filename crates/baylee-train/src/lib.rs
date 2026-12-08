@@ -18,6 +18,8 @@ use baylee_cards_pool as _;
 pub mod batchnet;
 pub use baylee_cards::carddsl;
 #[cfg(feature = "play")]
+pub mod card_revision;
+#[cfg(feature = "play")]
 pub mod cardstructure;
 pub mod cardwalk;
 #[cfg(feature = "play")]

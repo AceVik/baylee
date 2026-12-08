@@ -37,7 +37,7 @@ pub(crate) fn legal_members(
             PlayerAction::ChooseTargets { objects, players }
                 if objects.len() == 1 && players.is_empty() =>
             {
-                objects[0] = id
+                objects[0] = id;
             }
             _ => anyhow::bail!("unsupported grouped member action"),
         }
@@ -107,7 +107,10 @@ impl NetPlayer4 {
                     .entity_feat
                     .get_mut(entity)
                     .context("missing group entity")?;
-                row[125] = fact.0 as f32;
+                #[allow(clippy::cast_precision_loss)] // a permanent's age in turns is small
+                {
+                    row[125] = fact.0 as f32;
+                }
                 row[126] = f32::from(u8::from(fact.1));
                 let logits = self
                     .run_onnx_step(&state, candidates, &h_in, self.last_depth)?

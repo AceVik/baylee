@@ -225,6 +225,30 @@ impl Review {
         loaded && row.slot.is_none()
     }
 
+    /// The main deck's cards that will not play as printed, by the name the
+    /// player reads, once each, and how many copies: what the deck check will
+    /// say of the same list once it is taken (`DeckBuilder::shaky_names`),
+    /// so the review does not call it all playable where the check then
+    /// counts eight cards short (QA 07.12.2026).
+    #[must_use]
+    pub fn shaky(&self, deck: &DeckBuilder) -> (Vec<String>, u64) {
+        let mut names: Vec<String> = Vec::new();
+        let mut copies = 0;
+        for row in self.rows.iter().filter(|row| row.card.zone == Zone::Main) {
+            let Some(card) = row.slot.and_then(|slot| deck.card(slot)) else {
+                continue;
+            };
+            if card.coverage.trustworthy() {
+                continue;
+            }
+            copies += u64::from(row.card.count);
+            if !names.contains(&card.name) {
+                names.push(card.name.clone());
+            }
+        }
+        (names, copies)
+    }
+
     /// The lists in drawing order (commander, main deck, sideboard,
     /// maybeboard), each with the rows the filter shows. A list with no row
     /// to show is left out.

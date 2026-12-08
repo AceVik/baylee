@@ -67,6 +67,7 @@ fn view(seq: u64) -> Vec<u8> {
 
 fn asked(seq: u64, pending: &Pending) -> Vec<u8> {
     frame(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
+        decision_id: None,
         game_id: "test-game".into(),
         seq,
         pending: baylee_core::wire::encode(pending),

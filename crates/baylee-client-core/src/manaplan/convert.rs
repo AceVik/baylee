@@ -20,8 +20,9 @@
 //!   for itself, and two of them from paying for each other.
 //! - The steps run converter by converter, each one's payers first, and the
 //!   plain taps last. The engine pays a generic cost out of whatever floats,
-//!   in its own colour order (`mana_pay`, white first), so a Canyon Slough
-//!   tapped ahead of the Grotto loses its `{R}` to the Grotto's `{1}`.
+//!   in its own colour order (`mana_pay`, white first, or colourless first
+//!   at a table: `spend_order`), so a Canyon Slough tapped ahead of the
+//!   Grotto loses its `{R}` to the Grotto's `{1}`.
 //! - Every plan is walked through before it is answered ([`holds`]), the pool
 //!   spent as the engine spends it. The matching says what could pay; the
 //!   walk says what is left when the engine has chosen. A chain whose walk
@@ -459,11 +460,11 @@ pub fn after_step(pool: &ManaPoolView, step: &Step, sources: &[Source]) -> Optio
 }
 
 /// The pool after `cost` is paid from it as the engine's auto-payment pays:
-/// the narrow symbols first and the generic part in `ManaColor` order, which
-/// is `mana_pay::generic`'s, white first and colourless last. A hybrid takes
-/// the first of its colours in that order where the engine tries the printed
-/// half first; both float only in a pool a plan did not make, and a walk that
-/// is wrong there stops the taps, it spends nothing that was not asked for.
+/// the narrow symbols first and the generic part in [`spend_order`], which is
+/// `mana_pay::generic`'s. A hybrid takes the first of its colours in that
+/// order where the engine tries the printed half first; both float only in a
+/// pool a plan did not make, and a walk that is wrong there stops the taps,
+/// it spends nothing that was not asked for.
 fn spent(pool: &ManaPoolView, cost: &ManaCost) -> Option<ManaPoolView> {
     let mut out = *pool;
     let mut demands: Vec<ColorMask> = needs(cost, Twobrid::COLOURED)?
@@ -471,13 +472,31 @@ fn spent(pool: &ManaPoolView, cost: &ManaCost) -> Option<ManaPoolView> {
         .map(|need| permitted(need, pool))
         .collect();
     demands.sort_by_key(|demand| demand.count());
+    let order = spend_order(pool);
     for demand in demands {
-        let color = ManaColor::ALL
+        let color = order
             .into_iter()
             .find(|color| demand.holds(*color) && *slot(&mut out, *color) > 0)?;
         *slot(&mut out, color) -= 1;
     }
     Some(out)
+}
+
+/// The order the engine spends floating mana in where it chooses: white
+/// first and colourless last, or colourless first at a table that pays a
+/// generic cost that way (`ManaPoolView::colorless_first`), as long as
+/// colourless mana pays no colour here. The engine's
+/// `casting::colorless_first` reads the same two facts.
+fn spend_order(pool: &ManaPoolView) -> [ManaColor; 6] {
+    use ManaColor::{Black, Blue, Colorless, Green, Red, White};
+    let pays_a_colour = ManaColor::ALL
+        .into_iter()
+        .any(|color| color != Colorless && pool.spending.permits(Colorless, color));
+    if pool.colorless_first && !pays_a_colour {
+        [Colorless, White, Blue, Black, Red, Green]
+    } else {
+        ManaColor::ALL
+    }
 }
 
 /// What one step makes, by the planner's reading of its source: the colours
@@ -873,5 +892,69 @@ mod tests {
         let after = after_step(&pool, &step, &sources).expect("the {C} floats");
         assert_eq!((after.colorless, after.green), (0, 1));
         assert_eq!(after_step(&none(), &step, &sources), None);
+    }
+
+    /// Energy Refractor's `{2}: Add one mana of any color.` out of Sol Ring's
+    /// two colourless and a Forest's green. Where the pool says the engine
+    /// spends colourless first (a table, report 01a23ea4) the walk keeps the
+    /// green, as the engine does; elsewhere it spends the green first, as the
+    /// engine always has. Under a permission that lets colourless pay a
+    /// colour (Mycosynth Lattice) the old order stands at a table too.
+    #[test]
+    fn a_converter_is_paid_with_colourless_first_where_the_pool_says_so() {
+        let refractor = Source::converting(
+            id(4),
+            Converter {
+                tap: Tap::Ability(1),
+                cost: cost("{2}"),
+                colors: any_color(),
+                bundle: false,
+                picks: 1,
+            },
+        );
+        let step = Step {
+            source: id(4),
+            tap: Tap::Ability(1),
+            color: Some(ManaColor::Red),
+            second: None,
+        };
+        let left = |pool: ManaPoolView| {
+            let after =
+                after_step(&pool, &step, std::slice::from_ref(&refractor)).expect("the {2} floats");
+            (after.green, after.colorless, after.red)
+        };
+        let floating = ManaPoolView {
+            colorless: 2,
+            green: 1,
+            ..none()
+        };
+        let table = ManaPoolView {
+            colorless_first: true,
+            ..floating
+        };
+        assert_eq!(left(table), (1, 0, 1));
+        assert_eq!(left(floating), (0, 1, 1));
+        let latticed = ManaPoolView {
+            spending: baylee_core::mana::ManaSpending::ANY_COLOR,
+            ..table
+        };
+        assert_eq!(left(latticed), (0, 1, 1));
+
+        // So a table that wants `{R}{G}` is paid by the Refractor's red and
+        // the green it left, and a plan that counts on that holds.
+        assert!(holds(
+            &cost("{R}{G}"),
+            &table,
+            &[0; 6],
+            std::slice::from_ref(&step),
+            std::slice::from_ref(&refractor)
+        ));
+        assert!(!holds(
+            &cost("{R}{G}"),
+            &floating,
+            &[0; 6],
+            std::slice::from_ref(&step),
+            std::slice::from_ref(&refractor)
+        ));
     }
 }

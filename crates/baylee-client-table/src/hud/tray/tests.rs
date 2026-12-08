@@ -348,6 +348,7 @@ fn choice_footer_controls(it: &baylee_client_core::Interaction) -> (bool, bool) 
             Lang::En,
             Some(it),
             &baylee_client_core::test_support::ViewBuilder::new(2).build(),
+            None,
         )
         .expect("a question has one")
     };
@@ -774,6 +775,7 @@ fn a_retarget_footers_confirm_carries_the_questions_own_identity() {
             Lang::En,
             Some(&it),
             &baylee_client_core::test_support::ViewBuilder::new(2).build(),
+            None,
         )
         .expect("a question has a footer");
     }
@@ -900,6 +902,7 @@ fn spawn_test_tray(app: &mut App, view: &PlayerView, syntax_open: bool) -> Entit
             (ViewMode::Detailed, syntax_open),
             0.0,
             &[],
+            None,
             None,
             None,
             None,
@@ -1124,7 +1127,7 @@ fn footer_buttons_share_width_symmetrically_and_hover_hint_explains_unready_conf
         let mut queue = bevy::ecs::world::CommandQueue::default();
         let foot = {
             let mut commands = Commands::new(&mut queue, app.world());
-            spawn_footer(&mut commands, &fonts, Lang::En, Some(&it), &view).unwrap()
+            spawn_footer(&mut commands, &fonts, Lang::En, Some(&it), &view, None).unwrap()
         };
         queue.apply(app.world_mut());
         (app, foot)
@@ -1257,4 +1260,104 @@ fn trigger_order_answer_closes_stack_browser_and_stack_rows_render_thumbnails() 
         images > 0,
         "stack ability row in Zone Browser should spawn an artwork ImageNode, not a blank grey box"
     );
+}
+
+/// QA 06.12.2026, #4: in a library search `Space` took Sol Ring back where
+/// the player meant to confirm it. The key map has `Space` tick the focused
+/// row and `Enter` send (`docs/keyboard-map.md`); the footer now says so, in
+/// the player's own keys.
+#[test]
+fn the_footer_names_the_key_that_ticks_and_the_key_that_sends() {
+    use baylee_engine::choice::{ArrangePile, ArrangePlace, ArrangePrompt, Pending};
+    let prefs = crate::prefs::Prefs::default();
+    assert_eq!(
+        keys_hint(&prefs, Lang::En).as_deref(),
+        Some("Space ticks a row · Enter confirms")
+    );
+    let mut app = App::new();
+    let fonts = UiFonts {
+        text: Handle::default(),
+        medium: Handle::default(),
+        bold: Handle::default(),
+        italic: Handle::default(),
+        medium_italic: Handle::default(),
+        serif: Handle::default(),
+        serif_italic: Handle::default(),
+        icons: Handle::default(),
+        mana: Handle::default(),
+    };
+    let it = baylee_client_core::Interaction::new(
+        baylee_engine::choice::Pending::ChooseCards {
+            player: PlayerId::new(0),
+            options: vec![baylee_core::ids::ObjectId::new(5, 0)],
+            min: 0,
+            max: 1,
+            prompt: baylee_engine::choice::ChoicePrompt::SearchLibrary,
+            total: None,
+        },
+        PlayerId::new(0),
+    );
+    let mut queue = bevy::ecs::world::CommandQueue::default();
+    {
+        let mut commands = Commands::new(&mut queue, app.world());
+        spawn_footer(
+            &mut commands,
+            &fonts,
+            Lang::En,
+            Some(&it),
+            &ViewBuilder::new(2).build(),
+            keys_hint(&prefs, Lang::En).as_deref(),
+        )
+        .expect("a question has a footer");
+    }
+    queue.apply(app.world_mut());
+    // The line's words are its spans (`dialog_line`), one per bracketed run.
+    let world = app.world_mut();
+    let line = world
+        .query_filtered::<Entity, With<super::footer::FooterKeys>>()
+        .single(world)
+        .expect("the footer says its keys");
+    let said: String = world.get::<Children>(line).map_or_default(|kids| {
+        kids.iter()
+            .filter_map(|kid| world.get::<TextSpan>(kid))
+            .map(|span| span.0.as_str())
+            .collect()
+    });
+    assert_eq!(said, "Space ticks a row · Enter confirms");
+
+    // An ordering's `Space` takes a card up rather than ticking it, so its
+    // footer does not say so.
+    let ordering = baylee_client_core::Interaction::new(
+        Pending::Arrange {
+            player: PlayerId::new(0),
+            cards: vec![
+                baylee_core::ids::ObjectId::new(5, 0),
+                baylee_core::ids::ObjectId::new(6, 0),
+            ],
+            piles: vec![ArrangePile::all_of(ArrangePlace::Stack, 2)],
+            prompt: ArrangePrompt::Order,
+        },
+        PlayerId::new(0),
+    );
+    assert!(ordering.is_ordering());
+    let mut queue = bevy::ecs::world::CommandQueue::default();
+    {
+        let mut commands = Commands::new(&mut queue, app.world());
+        spawn_footer(
+            &mut commands,
+            &fonts,
+            Lang::En,
+            Some(&ordering),
+            &ViewBuilder::new(2).build(),
+            keys_hint(&prefs, Lang::En).as_deref(),
+        )
+        .expect("an ordering has a footer");
+    }
+    queue.apply(app.world_mut());
+    let lines = app
+        .world_mut()
+        .query_filtered::<(), With<super::footer::FooterKeys>>()
+        .iter(app.world())
+        .count();
+    assert_eq!(lines, 1, "only the library search's footer names the keys");
 }

@@ -10,6 +10,7 @@
 //! | `baylee-client-table` | `dev-control`, `dev-reload`, `test-support` |
 //! | `baylee-gateway` | `dev-table` |
 //! | `baylee-client-core` | `test-support` |
+//! | `baylee-client-mcp` | `hosted-http` |
 //! | `baylee-engine` | `fuzz`, `fork`, `test-support` |
 //! | `baylee-gamehost` | `simulation`, and `foresight` switched off |
 //! | `baylee-cards` | `mutate` |
@@ -79,6 +80,43 @@ const CLIENT_PACKAGES: [&str; 4] = ["-p", "baylee-client", "-p", "baylee-client-
 ///   no default feature reaches; it needs no ONNX Runtime, so it is checked
 ///   whole, tests included, in [`LINUX_CHECKS`].
 const CHECKS: &[(&str, &[&str])] = &[
+    (
+        "hosted-mcp-clippy",
+        &[
+            "clippy",
+            "-p",
+            "baylee-client-mcp",
+            "--features",
+            "hosted-http",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    ),
+    (
+        "hosted-mcp-build",
+        &[
+            "build",
+            "-p",
+            "baylee-client-mcp",
+            "--features",
+            "hosted-http",
+            "--bin",
+            "baylee-mcp-seat-host",
+        ],
+    ),
+    (
+        "hosted-mcp-tests",
+        &[
+            "test",
+            "-p",
+            "baylee-client-mcp",
+            "--features",
+            "hosted-http",
+            "--lib",
+        ],
+    ),
     (
         "dev-dylink-resolves",
         &[

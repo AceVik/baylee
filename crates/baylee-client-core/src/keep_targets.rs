@@ -10,17 +10,117 @@
 //! 0) is never answered here: it waits for the player, and the run goes on
 //! keeping after it. Nothing here decides a rule; it answers only what the
 //! `Pending` says may be answered so.
+//!
+//! "Keep for all copies" (owner's QA 06.12.2026, #25) is the same run one
+//! size up: a storm trigger makes its copies one at a time and each asks
+//! about its own targets, so Brain Freeze after seven spells asked "keep
+//! current target" seven times, one target each, and no copy's run was ever
+//! longer than one. A batch run keeps every target of every copy the same
+//! resolution makes, and nothing else: the copies stand one on another over
+//! the trigger making them, with the question's source the spell they copy
+//! (`PlayerView::targeting`), and a question is the batch's only while the
+//! stack is that same stack with copies added on top ([`Batch::place`]). The
+//! first question it is not, a priority round included, ends it, and so does
+//! the player choosing a target themselves: a question of the batch that
+//! must change is left to them and ends the batch once they have answered
+//! it, and the driver drops it as soon as they pick a target anywhere
+//! ([`KeepTargets::is_batch`]). The engine still asks copy by copy, so a
+//! game's record is the same answers it would have had from the player.
 
+use baylee_core::ids::ObjectId;
 use baylee_engine::choice::{Pending, PlayerAction, TargetPrompt};
-use baylee_view::PlayerView;
+use baylee_view::{PlayerView, StackItem};
 
-/// One approved run of new-target questions.
+/// One approved run of new-target questions: the rest of one copy's
+/// targets, or every copy of one batch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeepTargets {
     turn: u32,
     of: u32,
     next: u32,
     sent_at: Option<u64>,
+    /// Every copy of one batch rather than one copy's targets (#25).
+    batch: Option<Batch>,
+}
+
+/// Where an approved batch of copies stands on the stack.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Batch {
+    /// The question's source ([`PlayerView::targeting`]): the spell its own
+    /// trigger is copying (storm's, replicate's).
+    source: ObjectId,
+    /// The stack under the copies when the run was approved, bottom first.
+    below: Vec<ObjectId>,
+    /// The copies asked about since, oldest first: the top of the stack at
+    /// each of their questions.
+    copies: Vec<ObjectId>,
+    /// The question (by `view.seq`) the batch left to the player because it
+    /// must change. Whatever the player chose there, the batch is theirs
+    /// from then on: any later question is not the batch's.
+    held_at: Option<u64>,
+}
+
+/// Where a question stands against an approved batch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    /// About the copy the last question was about: a later target of it.
+    Same,
+    /// About a new copy, put on the stack directly over the last.
+    Next,
+}
+
+impl Batch {
+    /// Whether the question `view` asks belongs to this batch, and where.
+    /// Its source must be the batch's, and the stack the one the batch was
+    /// approved over with copies added on top: one copy resolved, another
+    /// object put on the stack, or another trigger making copies over a
+    /// stack that has moved, and the question is not the batch's.
+    fn place(&self, view: &PlayerView) -> Option<Place> {
+        if view.targeting.as_ref().map(|t| t.source.id) != Some(self.source)
+            || self.held_at.is_some_and(|held| held != view.seq)
+        {
+            return None;
+        }
+        let stack: Vec<ObjectId> = view.stack.iter().map(|o| o.id).collect();
+        let above = stack.strip_prefix(self.below.as_slice())?;
+        if above == self.copies.as_slice() {
+            Some(Place::Same)
+        } else if above.len() == self.copies.len() + 1 && above.starts_with(&self.copies) {
+            Some(Place::Next)
+        } else {
+            None
+        }
+    }
+}
+
+/// Whether the top of the stack is a copy that a trigger of the question's
+/// source is making: under it only more copies of that source's card, and
+/// under those an ability of the source itself (storm, replicate, casualty).
+/// Not a "choose new targets" spell or ability, which asks about something
+/// already on the stack while it is the one resolving, and not a single copy
+/// a spell makes of another spell (Twincast), which has no batch to keep.
+fn copy_of_its_own_trigger(view: &PlayerView) -> bool {
+    let Some(source) = view.targeting.as_ref().map(|t| &t.source) else {
+        return false;
+    };
+    let Some(card) = source.rules.map(|rules| rules.card) else {
+        return false;
+    };
+    let mut copies = 0_usize;
+    for object in view.stack.iter().rev() {
+        match object.stack_item {
+            Some(StackItem::Ability { source: from, .. }) if from == source.id => {
+                return copies > 0;
+            }
+            Some(StackItem::Spell)
+                if object.id != source.id && object.rules.is_some_and(|r| r.card == card) =>
+            {
+                copies += 1;
+            }
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// The run a `Pending` is part of: `(index, of, min)` of a new-target
@@ -57,20 +157,72 @@ impl KeepTargets {
             of,
             next: index,
             sent_at: None,
+            batch: None,
         })
     }
 
+    /// Whether "keep for all copies" may be offered on this question (#25):
+    /// one of this seat's new-target questions that may be kept, about a
+    /// copy a trigger of the copied spell is making, so that more of the
+    /// same may follow. How many is the engine's to know; the view does not
+    /// say, so the button names no number.
+    #[must_use]
+    pub fn offered_for_copies(view: &PlayerView, pending: &Pending) -> bool {
+        retarget(view, pending).is_some_and(|(_, _, min)| min == 0) && copy_of_its_own_trigger(view)
+    }
+
+    /// Approves this question and every later one of its batch: the rest of
+    /// this copy's targets and every target of the copies after it.
+    #[must_use]
+    pub fn begin_copies(view: &PlayerView, pending: &Pending) -> Option<Self> {
+        if !Self::offered_for_copies(view, pending) {
+            return None;
+        }
+        let (index, of, _) = retarget(view, pending)?;
+        let source = view.targeting.as_ref()?.source.id;
+        let stack: Vec<ObjectId> = view.stack.iter().map(|o| o.id).collect();
+        let (top, below) = stack.split_last()?;
+        Some(Self {
+            turn: view.turn,
+            of,
+            next: index,
+            sent_at: None,
+            batch: Some(Batch {
+                source,
+                below: below.to_vec(),
+                copies: vec![*top],
+                held_at: None,
+            }),
+        })
+    }
+
+    /// Whether this run keeps a whole batch of copies, which the player
+    /// undoes by choosing a target themselves (the driver asks).
+    #[must_use]
+    pub const fn is_batch(&self) -> bool {
+        self.batch.is_some()
+    }
+
     /// Whether this question still belongs to the approved run: the same
-    /// turn and size, at or after the target it was approved on. A question
-    /// of the run that may not be kept belongs to it too; it is only not
-    /// answered here.
+    /// turn and size, at or after the target it was approved on; for a
+    /// batch, the same turn, about the copy of the last question at or after
+    /// its target or about the next copy over it ([`Batch::place`]). A
+    /// question of the run that may not be kept belongs to it too; it is
+    /// only not answered here.
     #[must_use]
     pub fn accepts(&self, view: &PlayerView, pending: &Pending) -> bool {
         retarget(view, pending).is_some_and(|(index, of, _)| {
+            let later = index >= self.next
+                || (self.sent_at == Some(view.seq) && index.saturating_add(1) == self.next);
             view.turn == self.turn
-                && of == self.of
-                && (index >= self.next
-                    || (self.sent_at == Some(view.seq) && index.saturating_add(1) == self.next))
+                && match &self.batch {
+                    None => of == self.of && later,
+                    Some(batch) => match batch.place(view) {
+                        Some(Place::Same) => later,
+                        Some(Place::Next) => true,
+                        None => false,
+                    },
+                }
         })
     }
 
@@ -82,7 +234,15 @@ impl KeepTargets {
         }
         let (index, _, min) = retarget(view, pending)?;
         if min > 0 {
+            if let Some(batch) = self.batch.as_mut() {
+                batch.held_at = Some(view.seq);
+            }
             return None;
+        }
+        if let Some(batch) = self.batch.as_mut()
+            && batch.place(view) == Some(Place::Next)
+        {
+            batch.copies.push(view.stack.last()?.id);
         }
         self.sent_at = Some(view.seq);
         self.next = index.saturating_add(1);
@@ -295,6 +455,267 @@ mod tests {
         assert!(
             !run.accepts(&view, &question(1, 0, 1, 3)),
             "control ended: the player answers its own questions again"
+        );
+    }
+
+    /// Brain Freeze #10, the card every copy shares the rules of.
+    fn freeze_card() -> baylee_view::RulesFace {
+        baylee_view::RulesFace {
+            card: baylee_core::ids::CardIndex::new(77),
+            face: 0,
+        }
+    }
+
+    /// A spell on the stack with Brain Freeze's rules: the original at slot
+    /// 10, a copy anywhere else.
+    fn freeze(slot: u32) -> baylee_view::PublicObject {
+        let mut spell = crate::test_support::token(slot, 0, "Brain Freeze", 0, 0);
+        spell.rules = Some(freeze_card());
+        spell.stack_item = Some(StackItem::Spell);
+        spell
+    }
+
+    /// An ability of `source` on the stack: its storm trigger.
+    fn trigger(slot: u32, source: u32) -> baylee_view::PublicObject {
+        let mut ability = crate::test_support::token(slot, 0, "Brain Freeze", 0, 0);
+        ability.stack_item = Some(StackItem::Ability {
+            source: ObjectId::new(source, 0),
+            ability: None,
+            text: None,
+            rules: None,
+            token: None,
+        });
+        ability
+    }
+
+    /// Seat 0's view while a copy is asked about: `stack` bottom first, the
+    /// question's source `source`, at `seq`.
+    fn storming(stack: Vec<baylee_view::PublicObject>, source: u32, seq: u64) -> PlayerView {
+        let mut view = ViewBuilder::new(2).build();
+        view.targeting = Some(baylee_view::TargetingContext {
+            source: freeze(source),
+            text: None,
+            whole_spell: true,
+            second: false,
+            batch_count: 0,
+            side: None,
+        });
+        view.stack = stack;
+        view.seq = seq;
+        view
+    }
+
+    /// The first copy of a storm: Brain Freeze #10, its storm trigger #11,
+    /// the copy #12 on top.
+    fn first_copy(seq: u64) -> PlayerView {
+        storming(vec![freeze(10), trigger(11, 10), freeze(12)], 10, seq)
+    }
+
+    /// #25: offered on a copy that a trigger of the copied spell is making,
+    /// where it may be kept; not where the question must change, not on a
+    /// spell changing another's targets as it resolves (the top is the
+    /// question's own source), not on a single copy another spell makes
+    /// (Twincast's copy lies on Twincast, not on a trigger of the copied
+    /// spell), and not on another seat's question.
+    #[test]
+    fn keep_for_all_copies_is_offered_on_a_copy_its_spells_own_trigger_makes() {
+        let view = first_copy(1);
+        assert!(KeepTargets::offered_for_copies(
+            &view,
+            &question(0, 0, 0, 1)
+        ));
+        assert!(
+            !KeepTargets::offered_for_copies(&view, &question(0, 1, 0, 1)),
+            "a question that must change cannot be kept"
+        );
+        assert!(
+            !KeepTargets::offered_for_copies(&view, &question(1, 0, 0, 1)),
+            "another seat's question"
+        );
+        let redirect = storming(vec![freeze(20), freeze(10)], 10, 1);
+        assert!(
+            !KeepTargets::offered_for_copies(&redirect, &question(0, 0, 0, 1)),
+            "the top is the question's own source: nothing is being copied"
+        );
+        let mut twincast = storming(vec![freeze(20), freeze(21), freeze(22)], 21, 1);
+        twincast.stack[1].rules = None;
+        assert!(
+            !KeepTargets::offered_for_copies(&twincast, &question(0, 0, 0, 1)),
+            "a copy lying on the spell that copies it is no batch"
+        );
+        let mut unexplained = first_copy(1);
+        unexplained.targeting = None;
+        assert!(
+            !KeepTargets::offered_for_copies(&unexplained, &question(0, 0, 0, 1)),
+            "without the question's source nothing says what is copied"
+        );
+        assert!(
+            KeepTargets::begin_copies(&view, &question(0, 1, 0, 1)).is_none(),
+            "begin approves nothing where nothing is offered"
+        );
+    }
+
+    /// The batch keeps copy after copy, each once, and ends with the storm:
+    /// a copy that resolved (the stack moved) or another question is not
+    /// the batch's.
+    #[test]
+    fn a_batch_keeps_every_copy_of_its_storm_and_ends_with_it() {
+        let q = question(0, 0, 0, 1);
+        let mut run = KeepTargets::begin_copies(&first_copy(1), &q).expect("offered");
+        assert!(run.is_batch());
+        assert_eq!(run.answer(&first_copy(1), &q), Some(keep()));
+        assert_eq!(run.answer(&first_copy(1), &q), None, "once per question");
+        assert!(
+            run.accepts(&first_copy(1), &q),
+            "the question just answered is still the batch's"
+        );
+        let second = storming(
+            vec![freeze(10), trigger(11, 10), freeze(12), freeze(13)],
+            10,
+            2,
+        );
+        assert_eq!(run.answer(&second, &q), Some(keep()), "the second copy");
+        assert_eq!(run.answer(&second, &q), None, "once per question");
+        let third = storming(
+            vec![
+                freeze(10),
+                trigger(11, 10),
+                freeze(12),
+                freeze(13),
+                freeze(14),
+            ],
+            10,
+            3,
+        );
+        assert_eq!(run.answer(&third, &q), Some(keep()), "the third copy");
+        let mut after = third.clone();
+        after.seq = 4;
+        let priority = Pending::Priority {
+            player: PlayerId::new(0),
+            legal: Box::default(),
+        };
+        assert!(
+            !run.accepts(&after, &priority),
+            "a priority round is the end of the batch"
+        );
+        let resolved = storming(
+            vec![freeze(10), trigger(11, 10), freeze(12), freeze(13)],
+            10,
+            5,
+        );
+        assert!(
+            !run.accepts(&resolved, &q),
+            "a stack a copy has left is not the batch's"
+        );
+    }
+
+    /// Never another batch's question, nor another source's, nor one the
+    /// stack moved under: Brain Freeze's second storm instance resolves over
+    /// a stack its first batch has left; a different spell's copy asks with
+    /// another source; a new turn ends it.
+    #[test]
+    fn a_batch_never_answers_another_batchs_question() {
+        let q = question(0, 0, 0, 1);
+        // Two storm triggers #11 and #15; #15 resolves first.
+        let first = storming(
+            vec![freeze(10), trigger(11, 10), trigger(15, 10), freeze(16)],
+            10,
+            1,
+        );
+        let mut run = KeepTargets::begin_copies(&first, &q).expect("offered");
+        assert_eq!(run.answer(&first, &q), Some(keep()));
+        let other_batch = storming(vec![freeze(10), trigger(11, 10), freeze(20)], 10, 2);
+        assert!(
+            KeepTargets::offered_for_copies(&other_batch, &q),
+            "it is a batch of its own"
+        );
+        assert!(
+            !run.accepts(&other_batch, &q),
+            "the second trigger's copies are not the first's batch"
+        );
+        let mut other_source = storming(
+            vec![
+                freeze(10),
+                trigger(11, 10),
+                trigger(15, 10),
+                freeze(16),
+                freeze(17),
+            ],
+            10,
+            3,
+        );
+        other_source.targeting.as_mut().expect("a source").source.id = ObjectId::new(30, 0);
+        assert!(!run.accepts(&other_source, &q), "another source's question");
+        let mut next_turn = storming(
+            vec![
+                freeze(10),
+                trigger(11, 10),
+                trigger(15, 10),
+                freeze(16),
+                freeze(17),
+            ],
+            10,
+            4,
+        );
+        next_turn.turn += 1;
+        assert!(!run.accepts(&next_turn, &q), "a new turn");
+    }
+
+    /// A copy with two targets: every target of every copy is kept, and a
+    /// target of the batch that must change waits for the player.
+    #[test]
+    fn a_batch_keeps_every_target_of_every_copy_and_waits_at_a_must_change_one() {
+        let mut run =
+            KeepTargets::begin_copies(&first_copy(1), &question(0, 0, 0, 2)).expect("offered");
+        assert_eq!(
+            run.answer(&first_copy(1), &question(0, 0, 0, 2)),
+            Some(keep())
+        );
+        assert_eq!(
+            run.answer(&first_copy(2), &question(0, 0, 1, 2)),
+            Some(keep()),
+            "the copy's second target"
+        );
+        let second = |seq| {
+            storming(
+                vec![freeze(10), trigger(11, 10), freeze(12), freeze(13)],
+                10,
+                seq,
+            )
+        };
+        assert_eq!(
+            run.answer(&second(3), &question(0, 0, 0, 2)),
+            Some(keep()),
+            "the next copy's first target"
+        );
+        let must = question(0, 1, 1, 2);
+        assert!(
+            run.accepts(&second(4), &must),
+            "a must-change target is the batch's"
+        );
+        assert_eq!(
+            run.answer(&second(4), &must),
+            None,
+            "and is the player's to answer"
+        );
+        assert!(
+            run.accepts(&second(4), &must),
+            "the batch waits while the player answers it"
+        );
+        let third = storming(
+            vec![
+                freeze(10),
+                trigger(11, 10),
+                freeze(12),
+                freeze(13),
+                freeze(14),
+            ],
+            10,
+            5,
+        );
+        assert!(
+            !run.accepts(&third, &question(0, 0, 0, 2)),
+            "the player chose a new target: the copies after it are theirs"
         );
     }
 }

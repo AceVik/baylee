@@ -84,6 +84,9 @@ pub fn demo_duel(deck_file: &str, seed: u64) -> Option<GamePreset> {
     preset.seats.first_mut()?.controller = baylee_core::preset::SeatController::Open;
     preset.house_rules.order_triggers = true;
     preset.house_rules.divide_trample = true;
+    preset.house_rules.colorless_pays_generic_first = true;
+    preset.house_rules.stack_hold_tracks_objects = true;
+    preset.house_rules.rules_revision = baylee_core::preset::RULES_REVISION;
     Some(preset)
 }
 

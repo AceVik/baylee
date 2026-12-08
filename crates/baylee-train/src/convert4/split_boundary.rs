@@ -74,7 +74,7 @@ pub(super) fn refusal(record: &[u8]) -> Option<String> {
                 .chain(&seat.starting_battlefield)
                 .chain(seat.starting_hand.iter().flatten())
         })
-        .filter_map(|entry| baylee_cards::by_index(entry.card))
+        .filter_map(|entry| crate::card_revision::card(entry.card))
         .filter(|def| def.is_split_spell_card())
         .filter_map(|def| baylee_cards::decks::whole_name(def.index))
         .collect();

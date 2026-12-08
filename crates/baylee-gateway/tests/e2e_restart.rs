@@ -193,7 +193,7 @@ fn kept(gw: &Gateway, game: &str) -> i64 {
     ))
 }
 
-async fn kept_soon(gw: &Gateway, game: &str) {
+pub(super) async fn kept_soon(gw: &Gateway, game: &str) {
     for _ in 0..common::WAIT_TRIES {
         if kept(gw, game) == 1 {
             return;
@@ -720,6 +720,7 @@ async fn a_game_an_older_build_played_goes_on_there() {
     assert_eq!(attached.seat, 0);
     let asked = Envelope {
         msg: Some(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
+            decision_id: None,
             game_id: game.clone(),
             seq: 9,
             pending: b"as the older build says it".to_vec(),

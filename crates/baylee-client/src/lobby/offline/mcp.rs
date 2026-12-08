@@ -1,0 +1,196 @@
+//! Keep listener setup and credential-store access off the renderer. The room
+//! owns the result and closing it cancels an unclaimed pairing.
+use super::{Offline, SeatKind};
+use baylee_client_mcp::seat::{Edit, Table};
+use baylee_core::mcp::{Chair as PublicChair, Controller, Mode, Table as Rules};
+use std::sync::{Arc, Mutex, mpsc};
+
+#[derive(Clone)]
+pub(super) struct Opening {
+    pub(super) seat: u8,
+    result: Arc<Mutex<mpsc::Receiver<Invitation>>>,
+}
+
+struct Invitation {
+    seat: u8,
+    issued: Option<(Table, String)>,
+}
+
+impl Drop for Invitation {
+    fn drop(&mut self) {
+        if let Some((table, id)) = self.issued.take() {
+            table.revoke_pairing(self.seat, &id);
+        }
+    }
+}
+
+impl Offline {
+    /// Apply broker edits at the same room that handles Start, then publish its public rules.
+    pub(in crate::lobby) fn poll_mcp_setup(&mut self, changed: bool) -> bool {
+        let Some(table) = self.mcp().cloned() else {
+            return false;
+        };
+        let mut edited = false;
+        if let Some(room) = self.room.as_mut() {
+            for (at, chair) in room.chairs.iter().enumerate().skip(1) {
+                let seat = u8::try_from(at).expect("a room seat fits in a byte");
+                let Some(request) = table.take_setup(seat) else {
+                    continue;
+                };
+                let result =
+                    if room.playing || chair.kind != SeatKind::Human || !table.owns_setup(&request)
+                    {
+                        Err("The seat is no longer waiting for setup.".into())
+                    } else {
+                        if let Edit::Deck(deck) = &request.edit {
+                            room.mcp_decks.insert(
+                                at,
+                                super::StoredDeck {
+                                    name: deck.name.clone(),
+                                    cards: deck.cards.clone(),
+                                    sideboard: deck.sideboard.clone(),
+                                    commanders: deck.commanders.clone(),
+                                    ..super::StoredDeck::default()
+                                },
+                            );
+                        }
+                        edited = true;
+                        Ok(())
+                    };
+                table.finish_setup(request, result);
+            }
+        }
+        if (changed || edited)
+            && let Some(room) = self.room.as_ref()
+        {
+            let seats = room
+                .chairs
+                .iter()
+                .enumerate()
+                .map(|(at, chair)| PublicChair {
+                    seat: u8::try_from(at + 1).expect("a room seat fits in a byte"),
+                    team: chair.team,
+                    starting_life: room
+                        .setup
+                        .seats
+                        .get(at)
+                        .and_then(|setup| setup.life)
+                        .unwrap_or(room.setup.starting_life),
+                    controller: match (at, chair.kind) {
+                        (0, _) => Controller::Player,
+                        (_, SeatKind::Ai) => Controller::House,
+                        _ => Controller::Mcp,
+                    },
+                })
+                .collect::<Vec<_>>();
+            let rules = Rules {
+                online: false,
+                waiting: !room.playing,
+                preset: room.setup.clone(),
+                format_policy: room.setup.format,
+                mode: Mode::from_seats(&seats),
+                deck_format: room
+                    .chairs
+                    .first()
+                    .and_then(|chair| self.chair_deck(room, 0, chair))
+                    .map(super::StoredDeck::format),
+                engine_format: room.format,
+                decision_secs: None,
+                reconnect_secs: None,
+                ban_list: None,
+                seats,
+            };
+            for (at, chair) in room.chairs.iter().enumerate().skip(1) {
+                if chair.kind == SeatKind::Human {
+                    table.publish_setup(
+                        at as u8,
+                        rules.clone(),
+                        self.chair_deck(room, at, chair).map(|d| d.name.clone()),
+                        false,
+                    );
+                }
+            }
+        }
+        edited
+    }
+
+    pub(in crate::lobby) fn mcp(&self) -> Option<&Table> {
+        self.room.as_ref()?.mcp.as_ref()
+    }
+
+    pub(in crate::lobby) fn mcp_seats(&self) -> impl Iterator<Item = u8> + '_ {
+        self.room
+            .iter()
+            .flat_map(|r| &r.chairs)
+            .enumerate()
+            .filter(|(at, c)| *at != 0 && c.kind == SeatKind::Human)
+            .filter_map(|(at, _)| u8::try_from(at).ok())
+    }
+
+    pub(in crate::lobby) fn mcp_opening(&self) -> Option<u8> {
+        Some(self.room.as_ref()?.pairing.as_ref()?.seat)
+    }
+
+    pub(in crate::lobby) fn pair_mcp(&mut self, seat: u8) -> Result<(), ()> {
+        let room = self
+            .room
+            .as_mut()
+            .filter(|r| r.pairing.is_none() && seat != 0)
+            .ok_or(())?;
+        let chair = room.chairs.get_mut(usize::from(seat)).ok_or(())?;
+        if room.playing && chair.kind != SeatKind::Human
+            || room.mcp.as_ref().is_some_and(|t| t.pairing(seat).is_some())
+        {
+            return Err(());
+        }
+        let (sender, receiver) = mpsc::sync_channel(1);
+        let existing = room.mcp.clone();
+        let directory = crate::settings::store::path("mcp-reports").ok_or(())?;
+        std::thread::Builder::new()
+            .name("baylee-mcp-pair".into())
+            .spawn(move || {
+                let result = existing
+                    .map_or_else(|| Table::open(Some(directory)), Ok)
+                    .and_then(|table| {
+                        let pair = table.pair(seat, true)?;
+                        Ok((table, pair.id))
+                    });
+                let _ = sender.send(Invitation {
+                    seat,
+                    issued: result.ok(),
+                });
+            })
+            .map_err(|_| ())?;
+        room.pairing = Some(Opening {
+            seat,
+            result: Arc::new(Mutex::new(receiver)),
+        });
+        chair.kind = SeatKind::Human;
+        chair.ready = false;
+        Ok(())
+    }
+
+    /// None while idle or working. On success the next draw can show the
+    /// invitation, on failure the host can select the chair again.
+    pub(in crate::lobby) fn poll_mcp_pairing(&mut self) -> Option<bool> {
+        let room = self.room.as_mut()?;
+        let job = room.pairing.as_ref()?;
+        let result = match job.result.lock().ok()?.try_recv() {
+            Ok(mut invitation) => invitation.issued.take(),
+            Err(mpsc::TryRecvError::Empty) => return None,
+            Err(mpsc::TryRecvError::Disconnected) => None,
+        };
+        let seat = usize::from(job.seat);
+        room.pairing = None;
+        if let Some((table, _public_id)) = result {
+            room.mcp = Some(table);
+            Some(true)
+        } else {
+            if !room.playing {
+                room.chairs[seat].kind = SeatKind::Ai;
+                room.chairs[seat].ready = true;
+            }
+            Some(false)
+        }
+    }
+}

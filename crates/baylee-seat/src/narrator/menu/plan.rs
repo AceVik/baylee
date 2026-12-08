@@ -385,6 +385,9 @@ pub enum Stop {
         /// Whom the question is for.
         asked: Option<String>,
     },
+    /// The table is back where it was earlier in this step: what the plan
+    /// did since changed nothing (`llm::position`).
+    PositionBack,
 }
 
 impl Stop {
@@ -403,6 +406,9 @@ impl Stop {
                 .into(),
             Self::TargetsNotLegal => "the targets you named ahead are not legal now".into(),
             Self::AttackPassed => "the attack step passed without that attack".into(),
+            Self::PositionBack => "the table is back where it was earlier in this step, so \
+                                   the steps since changed nothing"
+                .into(),
             Self::OtherPlayer { written, asked } => {
                 let written = written.as_ref().map_or_else(
                     || "your own decisions".to_string(),

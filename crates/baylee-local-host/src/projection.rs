@@ -59,6 +59,7 @@ impl Projection {
             return Err("the local replay seat is invalid".into());
         }
         let initial = Bootstrap {
+            external: Vec::new(),
             seat: baylee_core::ids::PlayerId::new(self.header.seat),
             names: self.names,
             initial: Initial::Replay {

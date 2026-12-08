@@ -45,6 +45,8 @@ use baylee_engine::choice::Pending;
 
 mod attack;
 mod block;
+mod clear;
+pub use clear::keep_the_asked_clear;
 mod damage;
 
 /// Combat's two named lists, the attack and the block declaration; at most
@@ -224,6 +226,11 @@ pub struct DrawerRevision {
     stack_clear: i32,
 }
 
+/// The line under the name chooser's box that says which name is chosen and
+/// how it is sent.
+#[derive(Component)]
+pub struct NamingHint;
+
 /// The name chooser's search as the drawer draws it.
 #[derive(Clone, Debug, PartialEq)]
 struct Naming {
@@ -238,6 +245,8 @@ struct Naming {
     /// What to say when the box asks what only a gateway answers, while this
     /// client has not got it.
     lacking: Option<Phrase>,
+    /// Which name is chosen and how it is sent (`choices::naming_hint`).
+    hint: String,
     /// Whether the `?` syntax help sheet is open under the box.
     syntax_open: bool,
 }
@@ -1176,6 +1185,7 @@ fn reading(
                     &duel.naming.search.parsed(),
                     naming_surface(duel.pool_facts.as_deref(), duel.list_shelf.as_deref()),
                 ),
+                hint: crate::choices::naming_hint(i, lang),
                 syntax_open: false,
             }),
             _ => None,
@@ -1623,6 +1633,16 @@ fn name_search(
     }
     commands.entity(line).add_children(&[field, help, gear]);
     commands.entity(column).add_child(line);
+    let hint = commands
+        .spawn((
+            NamingHint,
+            Text::new(naming.hint.clone()),
+            tf(fonts, HINT_PT),
+            TextColor(palette::DOCK_INK.with_alpha(0.9)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(column).add_child(hint);
     if let Some(fixed) = &naming.restriction {
         let words = commands
             .spawn((
@@ -2145,6 +2165,67 @@ fn selected_target_cards(
         .collect()
 }
 
+/// One target's row in the target list: a seat's name, or a card's name and
+/// its controller's. Where `among` (every option's plain label) holds the
+/// same words twice, the card says what tells it apart on the table: a 3/2
+/// attacking beside an untapped 1/1 both read "Optimistic Scavenger — You"
+/// (QA 06.12.2026, #21).
+fn target_label(
+    duel: &Duel,
+    lang: Lang,
+    texts: &crate::cardtext::CardTexts,
+    target: baylee_client_core::targeting::Target,
+    among: Option<&[String]>,
+) -> String {
+    use baylee_client_core::targeting::Target;
+    let Some(view) = duel.view.as_ref() else {
+        return String::new();
+    };
+    let id = match target {
+        Target::Player(p) => return target_seat_name(duel, lang, p),
+        Target::Object(id) => id,
+    };
+    let Some(o) = view.object(id) else {
+        return format!("#{id:?}");
+    };
+    let name = crate::face::name_in(o, view, texts, lang);
+    let seat = target_seat_name(duel, lang, o.controller);
+    let plain = format!("{name} — {seat}");
+    let twins = among.is_some_and(|all| all.iter().filter(|p| **p == plain).count() > 1);
+    match twins.then(|| twin_details(o, view, lang)).flatten() {
+        Some(details) => format!("{name} ({details}) — {seat}"),
+        None => plain,
+    }
+}
+
+/// What tells a target apart from another that reads the same: its power
+/// and toughness, and whether it is attacking, blocking or tapped, as the
+/// table shows them. `None` when it shows none of these.
+fn twin_details(
+    object: &baylee_view::PublicObject,
+    view: &baylee_view::PlayerView,
+    lang: Lang,
+) -> Option<String> {
+    let mut parts = Vec::new();
+    if let (Some(power), Some(toughness)) = (object.power, object.toughness) {
+        parts.push(format!("{power}/{toughness}"));
+    }
+    if view
+        .combat
+        .attackers
+        .iter()
+        .any(|a| a.creature == object.id)
+    {
+        parts.push(Phrase::TargetAttacking.text(lang).to_string());
+    } else if view.combat.blockers.iter().any(|b| b.blocker == object.id) {
+        parts.push(Phrase::TargetBlocking.text(lang).to_string());
+    }
+    if object.status.is_tapped() {
+        parts.push(Phrase::TargetTapped.text(lang).to_string());
+    }
+    (!parts.is_empty()).then(|| parts.join(", "))
+}
+
 /// Source, exact sentence, selected identities and every legal option.
 #[allow(clippy::too_many_lines)] // one reading in visual order
 fn target_reading(
@@ -2191,19 +2272,11 @@ fn target_reading(
         say(Phrase::TargetingSecond.text(lang).to_string());
     }
     let options = targeting::options(i.pending());
-    let label = |target: Target| match target {
-        Target::Player(p) => target_seat_name(duel, lang, p),
-        Target::Object(id) => view.object(id).map_or_else(
-            || format!("#{id:?}"),
-            |o| {
-                format!(
-                    "{} — {}",
-                    crate::face::name_in(o, view, texts, lang),
-                    target_seat_name(duel, lang, o.controller)
-                )
-            },
-        ),
-    };
+    let plains: Vec<String> = options
+        .iter()
+        .map(|t| target_label(duel, lang, texts, *t, None))
+        .collect();
+    let label = |target: Target| target_label(duel, lang, texts, target, Some(&plains));
     let selected = |target: Target| match target {
         Target::Player(p) => i.is_seat_selected(p),
         Target::Object(o) => i.is_selected(o),
@@ -2470,6 +2543,61 @@ mod targeting_tests {
         );
         (lines, rows)
     }
+
+    /// QA 06.12.2026, #21: two Optimistic Scavengers, one attacking as a
+    /// 3/2 and one a 1/1 at home, read the same in the target list. Each now
+    /// says what tells it apart; a name that is not repeated stays bare.
+    #[test]
+    fn two_targets_of_one_name_say_what_tells_them_apart() {
+        let mut big = token(10, 0, "Optimistic Scavenger", 3, 2);
+        big.status = baylee_view::ObjectStatus::TAPPED;
+        let small = token(11, 0, "Optimistic Scavenger", 1, 1);
+        let other = token(12, 1, "Bear", 2, 2);
+        let mut view = ViewBuilder::new(2)
+            .with_battlefield(0, vec![big, small])
+            .with_battlefield(1, vec![other])
+            .build();
+        view.combat.attackers.push(baylee_view::AttackerView {
+            creature: ObjectId::new(10, 0),
+            defending: baylee_core::ids::Defender::Player(PlayerId::new(1)),
+            blocked: false,
+        });
+        let pending = Pending::ChooseTargets {
+            player: view.seat,
+            options: vec![
+                ObjectId::new(10, 0),
+                ObjectId::new(11, 0),
+                ObjectId::new(12, 0),
+            ],
+            player_options: vec![],
+            min: 1,
+            max: 1,
+            reason: TargetPrompt::Targets,
+        };
+        let duel = Duel {
+            interaction: Some(Interaction::new(pending, view.seat)),
+            view: Some(view),
+            ..Duel::default()
+        };
+        let (_, rows) = read(&duel);
+        let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
+        assert!(
+            labels
+                .iter()
+                .any(|l| l.starts_with("Optimistic Scavenger (3/2, attacking, tapped) —")),
+            "{labels:?}"
+        );
+        assert!(
+            labels
+                .iter()
+                .any(|l| l.starts_with("Optimistic Scavenger (1/1) —")),
+            "{labels:?}"
+        );
+        assert!(
+            labels.iter().any(|l| l.starts_with("Bear —")),
+            "a name said once stays as it was: {labels:?}"
+        );
+    }
     #[test]
     fn pages_reach_every_target_and_navigation_never_submits() {
         let mut duel = choices();
@@ -2679,6 +2807,7 @@ mod targeting_tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)] // one click, from the `?` to the text it inserts
     fn name_search_syntax_help_inserts_into_naming_field() {
         use crate::ui_button::UiButton;
         use bevy::camera::NormalizedRenderTarget;
@@ -2697,6 +2826,7 @@ mod targeting_tests {
             lists: None,
             lacking: None,
             syntax_open: false,
+            hint: String::new(),
         };
         let col = {
             let mut queue = bevy::ecs::world::CommandQueue::default();

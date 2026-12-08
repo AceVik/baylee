@@ -1011,6 +1011,20 @@ fn ranked_desk_renders_single_human_only_switch_and_league_adaptive_cta_shader()
         after_toggle[0].1,
         Press::Ranked(Action::Opponents(Opponents::People))
     );
+    // QA 06.12.2026, #3: what the off switch lets in is said under it,
+    // without a hover: AIs, language models, and a provider that receives
+    // the moves.
+    let said: Vec<String> = app
+        .world_mut()
+        .query_filtered::<&Text, With<crate::lobby::ranked::aidesk::HumanOnlyConsequence>>()
+        .iter(app.world())
+        .map(|t| t.0.clone())
+        .collect();
+    assert_eq!(
+        said,
+        [Opponents::Any.meaning().text(Lang::De).to_string()],
+        "the consequence stands visibly under the switch"
+    );
 
     // 2. Queue CTA button wears RankedAura adapted dynamically to the player's League.
     let read_cta = |app: &mut App| {

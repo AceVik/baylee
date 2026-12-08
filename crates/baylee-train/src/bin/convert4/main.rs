@@ -21,7 +21,7 @@ use std::time::Instant;
 use anyhow::{Context as _, bail};
 use baylee_train::carddsl::{
     ABILITY_DSL_WIDTH, CARD_DSL_WIDTH, DSL_VERSION, MAX_ABILITIES, UNKNOWN_CARD,
-    card_ability_table, card_back_summary_table, card_summary_table, token_summary_table,
+    card_ability_table_at, card_back_summary_table_at, card_summary_table_at, token_summary_table,
 };
 use baylee_train::convert4::{ProducerEncoder, RolloutStepSidecar4, Step4, TeamHands};
 use baylee_train::features4::{
@@ -43,6 +43,13 @@ use serde_json::{Value, json};
 )]
 #[command(about = "Converts selfplay runs into Playernet v4 trajectory shards")]
 struct Args {
+    /// Read every card as rules revision N plays it, for records that all
+    /// played at N (`baylee_train::card_revision`): a fix written for a later
+    /// revision is then read as the card was before it, as the records
+    /// replay it. A record of another revision is refused by name. Unset,
+    /// the current definitions, as before.
+    #[arg(long)]
+    rules_revision: Option<u16>,
     /// Explicit observation encoder. Archived conversion remains Encoder 7.
     #[arg(long, default_value_t = 7, value_parser = clap::value_parser!(u32).range(7..=11))]
     encoder_version: u32,
@@ -300,6 +307,20 @@ mod unreplayable;
 mod value_only;
 use output::{GameWriter, publish_ready};
 
+/// Why a record is refused under `--rules-revision`: it played at another
+/// revision than the cards are read at (`baylee_train::card_revision`), so
+/// the cards a fix changed would read as another game played them.
+fn revision_refusal(record: &[u8]) -> Option<String> {
+    let read = baylee_train::card_revision::revision()?;
+    match baylee_gamehost::record::rules_revision(record) {
+        Ok(played) if played == read => None,
+        Ok(played) => Some(format!(
+            "rules revision {played} differs from --rules-revision {read}"
+        )),
+        Err(error) => Some(format!("rules revision unreadable: {error:?}")),
+    }
+}
+
 #[allow(
     clippy::too_many_lines,
     reason = "Conversion setup, workers and immutable output manifest"
@@ -312,6 +333,9 @@ fn main() -> anyhow::Result<()> {
         return research::run();
     }
     let args = Args::parse();
+    if let Some(revision) = args.rules_revision {
+        baylee_train::card_revision::read_at(revision)?;
+    }
     #[cfg(not(feature = "onnx"))]
     if args.search_advantage || args.search_afterstates {
         bail!("--search-advantage and --search-afterstates require --features onnx");
@@ -807,10 +831,11 @@ fn main() -> anyhow::Result<()> {
     let cards: Vec<u32> = vocab_set.into_iter().collect();
 
     // Write card_dsl.bin (front), card_dsl_back.bin (back), token_dsl.bin (tokens), and card_abilities.bin
-    let summary_table = card_summary_table(&cards);
-    let back_summary_table = card_back_summary_table(&cards);
+    let read_at = baylee_train::card_revision::revision();
+    let summary_table = card_summary_table_at(&cards, read_at);
+    let back_summary_table = card_back_summary_table_at(&cards, read_at);
     let tok_table = token_summary_table();
-    let ability_table = card_ability_table(&cards);
+    let ability_table = card_ability_table_at(&cards, read_at);
     write_f32_bin(&args.out.join("card_dsl.bin"), &summary_table)?;
     write_f32_bin(&args.out.join("card_dsl_back.bin"), &back_summary_table)?;
     write_f32_bin(&args.out.join("token_dsl.bin"), &tok_table)?;
@@ -875,6 +900,11 @@ fn main() -> anyhow::Result<()> {
         "coverage_matrix": CoverageMatrix4::default().counts,
         "elapsed_secs": 0.0,
     });
+    if let Some(revision) = args.rules_revision {
+        // Only a dataset read at a revision names it, so others' metadata
+        // stays byte for byte.
+        meta["rules_revision"] = json!(revision);
+    }
     if let Some(n) = args.first_games {
         // Only a cut dataset names it, so that others' metadata stays; its
         // `source_runs` are the runs it opened.
@@ -1043,6 +1073,15 @@ fn main() -> anyhow::Result<()> {
                 // memory deadline must still identify the in-flight game.
                 journal_worker(&journal, gref, "replaying")?;
                 let bytes = read_member(&gref.shard_path, gref.offset, gref.len)?;
+                if let Some(reason) = revision_refusal(&bytes) {
+                    eprintln!("[convert4] quarantining game {}: {reason}", gref.game_id);
+                    rejected.lock().expect("rejection lock").push(json!({
+                        "game_id": gref.game_id, "shard": gref.shard_path,
+                        "offset": gref.offset, "len": gref.len, "reason": reason,
+                    }));
+                    journal_worker(&journal, gref, "rejected")?;
+                    continue;
+                }
                 // Who played each seat, from the record's declared minds: for its ready marker.
                 let pilots = match baylee_train::pilot::seated_pilots(&bytes, &gref.pilot_fallback) {
                     Ok(pilots) => pilots,

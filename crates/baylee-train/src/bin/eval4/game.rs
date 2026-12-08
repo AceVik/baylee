@@ -165,7 +165,16 @@ fn play_one_table(
     if let Some(format) = logs.ranked_format {
         use baylee_core::preset::{FormatId, HouseRules, SeatController};
         preset.format = format;
-        preset.house_rules = HouseRules::ranked();
+        // Ranked rules, but played as the net has always seen them: the
+        // table's changes from 06.12.2026 on (colorless first, the stack
+        // hold, the rules revision) stay out of evaluation, so numbers
+        // measured before and after compare.
+        preset.house_rules = HouseRules {
+            colorless_pays_generic_first: false,
+            stack_hold_tracks_objects: false,
+            rules_revision: 0,
+            ..HouseRules::ranked()
+        };
         let starting_life = if format == FormatId::Commander {
             40
         } else {
@@ -377,7 +386,8 @@ fn play_one_table(
                     };
                     let mut observation = n.observe(&obs_v);
                     if let Err(error) = &observation
-                        && let Some(rule) = error.downcast_ref::<baylee_train::netplay4::UnrepresentedRule>()
+                        && let Some(rule) =
+                            error.downcast_ref::<baylee_train::netplay4::UnrepresentedRule>()
                     {
                         // The net cannot read this view: strict raw ends the
                         // game; otherwise the recurrent state stays as it was
@@ -394,7 +404,9 @@ fn play_one_table(
                             "reason":"unrepresented_rule","detail":rule.to_string(),"phase":"observation","accepted":false}));
                         observation = Ok(());
                     }
-                    if logs.strict_raw && let Err(error) = &observation {
+                    if logs.strict_raw
+                        && let Err(error) = &observation
+                    {
                         strict_stop!(pid, "observation_error", error.to_string());
                     }
                     if research_encoder.is_some() {
@@ -471,7 +483,11 @@ fn play_one_table(
             if *vc > 4 {
                 stalls += 1;
                 if logs.strict_raw {
-                    strict_stop!(pid, "outer_repeated_view", json!({"visits": *vc, "view_hash":format!("{vh:016x}")}));
+                    strict_stop!(
+                        pid,
+                        "outer_repeated_view",
+                        json!({"visits": *vc, "view_hash":format!("{vh:016x}")})
+                    );
                 }
                 if research_encoder.is_some() {
                     let proposal = session.house_action(pid);
@@ -551,13 +567,17 @@ fn play_one_table(
                     Some(answer) => Ok(Some(answer)),
                     None if logs.strict_raw => match n.answer_strict_raw(&view, &pending, teams) {
                         Ok(answer) => Ok(Some(answer)),
-                        Err(error) => strict_stop!(pid, "policy_cannot_answer", json!({
-                            "error":error.to_string(),
-                            // What was refused and why, under the message runs count by.
-                            "cause":error.chain().nth(1).map(ToString::to_string),
-                            "fallback":n.fallback_diagnostic(),
-                            "pending_kind":baylee_train::features4::PendingKind4::of(&pending),
-                        })),
+                        Err(error) => strict_stop!(
+                            pid,
+                            "policy_cannot_answer",
+                            json!({
+                                "error":error.to_string(),
+                                // What was refused and why, under the message runs count by.
+                                "cause":error.chain().nth(1).map(ToString::to_string),
+                                "fallback":n.fallback_diagnostic(),
+                                "pending_kind":baylee_train::features4::PendingKind4::of(&pending),
+                            })
+                        ),
                     },
                     None => n.answer(&view, &pending, teams),
                 };
@@ -745,11 +765,12 @@ fn play_one_table(
                         // A draw that keeps its probability with no mask is a
                         // single choice's: its index, for the converter to
                         // bind the recorded answer to (`RolloutStepSidecar4::single_idx`).
-                        let single_idx = (baylee_train_ops::admission::ProbabilityContract::COLLECTED
-                            .certifies_mana_aliases()
-                            && ans.provenance.has_logprob
-                            && ans.target.multi_mask.is_empty())
-                        .then_some(ans.target.single_idx);
+                        let single_idx =
+                            (baylee_train_ops::admission::ProbabilityContract::COLLECTED
+                                .certifies_mana_aliases()
+                                && ans.provenance.has_logprob
+                                && ans.target.multi_mask.is_empty())
+                            .then_some(ans.target.single_idx);
                         rollout_sidecar.push(RolloutStepSidecar4 {
                             provenance: ans.provenance,
                             free_mask: ans.target.free_mask,
@@ -780,7 +801,7 @@ fn play_one_table(
                         research_stop!(pid, false, "engine_refusal", vh, None);
                     }
                     if logs.strict_raw {
-                        strict_stop!(pid, "engine_refusal", error.to_string());
+                        strict_stop!(pid, "engine_refusal", error.clone());
                     }
                     let fb = session
                         .house_action(pid)

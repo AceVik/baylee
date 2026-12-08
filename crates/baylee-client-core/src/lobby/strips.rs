@@ -387,23 +387,34 @@ pub fn table_news(before: &GameSummary, after: &GameSummary) -> Vec<BellItem> {
     if before.id != after.id || after.state != "waiting" {
         return Vec::new();
     }
-    let others = |g: &GameSummary| -> Vec<String> {
+    let others = |g: &GameSummary| -> Vec<(String, String)> {
         g.seats
             .iter()
             .filter(|s| s.taken && !s.you)
-            .filter_map(|s| s.player.clone())
+            .filter_map(|s| {
+                let name = s.player.as_deref()?;
+                let key = if (s.delegated_by.is_some()
+                    && name.starts_with(baylee_protocol::MCP_CHAIR_PREFIX))
+                    || (g.id == "offline" && name.starts_with("MCP"))
+                {
+                    format!("mcp-{}", s.seat)
+                } else {
+                    name.to_owned()
+                };
+                Some((key, name.into()))
+            })
             .collect()
     };
     let (was, now) = (others(before), others(after));
     let mut news: Vec<BellItem> = now
         .iter()
-        .filter(|p| !was.contains(p))
-        .map(|p| BellItem::Joined(p.clone()))
+        .filter(|(key, _)| !was.iter().any(|(before, _)| before == key))
+        .map(|(_, label)| BellItem::Joined(label.clone()))
         .collect();
     news.extend(
         was.iter()
-            .filter(|p| !now.contains(p))
-            .map(|p| BellItem::Left(p.clone())),
+            .filter(|(key, _)| !now.iter().any(|(after, _)| after == key))
+            .map(|(_, label)| BellItem::Left(label.clone())),
     );
     let full = |g: &GameSummary| !g.seats.is_empty() && g.seats.iter().all(|s| s.taken);
     if full(after) && !full(before) {
@@ -643,6 +654,12 @@ mod tests {
             [BellItem::Joined("Ole#9".to_string()), BellItem::Filled]
         );
         assert!(table_news(&full, &full).is_empty());
+        let mut paired = full.clone();
+        paired.seats[1].delegated_by = Some("me#1".into());
+        paired.seats[1].player = Some("LLM-MCP-P2".into());
+        let mut renamed = paired.clone();
+        renamed.seats[1].player = Some("LLM-MCP-P2 ★ Canopy".into());
+        assert!(table_news(&paired, &renamed).is_empty());
         let other = game("u", "pod", "waiting", vec![]);
         assert!(
             table_news(&full, &other).is_empty(),

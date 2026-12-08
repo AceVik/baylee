@@ -100,15 +100,20 @@ fn aims(i: &baylee_client_core::Interaction) -> usize {
 /// The confirm is one of two answers by the same predicate the confirm key
 /// reads ([`Duel::confirm_payment`]): Go once the pool and the staged taps
 /// cover what is owed, "Pay now" while a plan for the rest stands — it
-/// stages that plan and sends nothing. Neither is offered when nothing
-/// plans the rest: a payment the engine would refuse is not a button, and
-/// passing short is what "Don't pay" says (#01).
+/// stages that plan and pays with it in the same press. Go counts the taps
+/// it sends and says how many the cost does not need (#8): every staged
+/// tap is made, and a spare one's mana only floats. Neither is offered when
+/// nothing plans the rest: a payment the engine would refuse is not a
+/// button, and passing short is what "Don't pay" says (#01).
 fn payment_row(duel: &Duel, lang: Lang) -> Vec<(Says, String)> {
     let mut row = if duel.staged_covers() {
-        vec![(
-            Says::Answer(PromptAction::Confirm),
-            Phrase::PayGo.text(lang).to_string(),
-        )]
+        let taps = duel.pay_staged.steps().len().to_string();
+        let label = match duel.staged_spare() {
+            _ if duel.pay_staged.steps().is_empty() => Phrase::PayGo.text(lang).to_string(),
+            0 => Phrase::PayGoTaps.fill(lang, &[&taps]),
+            spare => Phrase::PayGoSpare.fill(lang, &[&taps, &spare.to_string()]),
+        };
+        vec![(Says::Answer(PromptAction::Confirm), label)]
     } else {
         match duel.owed_plan.as_ref() {
             Some(plan) if !plan.is_empty() => vec![(
@@ -389,6 +394,16 @@ pub(super) fn confirmation_row(duel: &Duel, lang: Lang) -> Vec<(Says, String)> {
         answers.push((
             Says::Answer(PromptAction::KeepTargets),
             Phrase::KeepRemainingTargets.fill(lang, &[&left.to_string()]),
+        ));
+    }
+    // Keep this copy's targets and every later copy's of the same batch
+    // (#25): a storm's copies ask one at a time, each about its own targets.
+    if duel.view.as_ref().is_some_and(|v| {
+        baylee_client_core::keep_targets::KeepTargets::offered_for_copies(v, interaction.pending())
+    }) {
+        answers.push(say(
+            PromptAction::KeepCopies,
+            Phrase::KeepTargetsForAllCopies,
         ));
     }
     if matches!(

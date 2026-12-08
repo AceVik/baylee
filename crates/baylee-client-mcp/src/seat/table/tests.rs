@@ -1,0 +1,359 @@
+use super::*;
+use baylee_cards_pool as _;
+use baylee_engine::choice::Pending;
+use baylee_seat::WakeFilter;
+use rmcp::{ServiceExt, model::CallToolRequestParams};
+use tokio::time::{sleep, timeout};
+
+fn test_chair(table: &Table, seat: u8, reports: bool) -> (ipc::Id, super::super::Seat) {
+    let mut state = table.hub.state();
+    state.generation += 1;
+    let id = ipc::Id {
+        table: table.hub.id,
+        seat,
+        generation: state.generation,
+    };
+    let key = ipc::secret().unwrap();
+    let client = ipc::Client::for_test(id, &key);
+    state
+        .bindings
+        .insert(seat, Binding::new(id, Some(key), reports));
+    (id, super::super::Seat(client))
+}
+
+fn setup() -> baylee_gamehost::Session {
+    use baylee_core::{
+        card_metadata::{DeckChoices, RulesMetadata},
+        ids::PrintRef,
+        preset::*,
+    };
+    let forest = baylee_cards::by_oracle_id("b2c6aa39-2d2a-459c-a555-fb48ba993373")
+        .unwrap()
+        .index;
+    let chair = SeatSpec {
+        controller: SeatController::Open,
+        capabilities: SeatCapabilities::default(),
+        deck: vec![
+            DeckEntry {
+                card: forest,
+                print: PrintRef::new(0),
+                rule_print: None,
+                choices: DeckChoices::default()
+            };
+            60
+        ],
+        sideboard: vec![],
+        commanders: vec![],
+        starting_life: None,
+        starting_hand: None,
+        starting_battlefield: vec![],
+        emblems: vec![],
+        team: None,
+    };
+    baylee_gamehost::Session::new(&GamePreset {
+        rules: RulesMetadata::default(),
+        format: FormatId::Freeform,
+        seed: 11,
+        house_rules: HouseRules::default(),
+        modifiers: vec![],
+        prints: vec![PrintInfo {
+            scryfall_id: Uuid::nil(),
+            lang: "EN".into(),
+            finish: Finish::Normal,
+        }],
+        seats: vec![chair.clone(), chair.clone(), chair.clone(), chair],
+    })
+    .unwrap()
+}
+
+fn args(value: Value) -> serde_json::Map<String, Value> {
+    let Value::Object(args) = value else {
+        panic!("tool arguments must be an object");
+    };
+    args
+}
+
+#[test]
+fn standing_pass_is_opt_in_and_scoped_to_the_current_offer() {
+    let game = setup();
+    let seat = PlayerId::new(1);
+    let id = ipc::Id {
+        table: Uuid::now_v7(),
+        seat: seat.get(),
+        generation: 1,
+    };
+    let mut binding = Binding::new(id, Some(ipc::secret().unwrap()), false);
+    binding.statics = Some(Box::new(game.game_static(seat)));
+    let (mulligan, mut view) = game.view_for(seat).unwrap();
+    view.turn = 1;
+    view.phase = baylee_view::Phase::FirstMain;
+    view.step = baylee_view::Step::Main;
+    view.decision_player = Some(seat);
+    let priority = Pending::Priority {
+        player: seat,
+        legal: Box::new(baylee_engine::choice::LegalActions {
+            can_pass: true,
+            ..Default::default()
+        }),
+    };
+    binding.observe(Box::new(view.clone()), Some((1, Box::new(priority))));
+    assert!(binding.standing().is_none());
+    binding.rail = Some(WakeFilter::default());
+    assert!(matches!(
+        binding.standing(),
+        Some(Command::Submit {
+            decision: 1,
+            request: 1,
+            action: PlayerAction::PassPriority,
+            ..
+        })
+    ));
+    assert!(binding.standing().is_none());
+    binding.received(1, ExternalStatus::Accepted);
+    binding.observe(Box::new(view), Some((2, Box::new(mulligan))));
+    assert!(binding.standing().is_none());
+    assert_eq!(
+        binding.reply(&Read::default(), None, None).unwrap()["decision_id"],
+        2
+    );
+}
+
+#[tokio::test]
+async fn one_instance_cannot_be_approved_for_two_chairs() {
+    let table = Table::open(None).unwrap();
+    let (first, _) = test_chair(&table, 1, false);
+    let (other, _) = test_chair(&table, 2, false);
+    let instance = Uuid::now_v7();
+    let options = Ready::default();
+    let waiting = table.hub.ready(first, instance, &options);
+    tokio::pin!(waiting);
+    tokio::select! {
+        _ = &mut waiting => panic!("the first chair was not awaiting approval"),
+        () = sleep(Duration::from_millis(5)) => {}
+    }
+    assert_eq!(table.pairing(1).unwrap().pending_request, Some(instance));
+    assert_eq!(
+        table.hub.ready(other, instance, &options).await["status"],
+        "instance_already_in_another_seat"
+    );
+    assert!(table.approve(1, instance));
+    assert!(
+        !table.pairing(1).unwrap().ready,
+        "host approval is not acknowledgement"
+    );
+    assert_eq!(waiting.await["status"], "ready");
+    assert!(table.pairing(1).unwrap().ready);
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // keeps the table scenario in play order
+async fn paired_tools_wait_for_their_own_decision_and_submit_once() {
+    use baylee_core::mcp::{Mode, Table as Rules};
+    use baylee_core::preset::{RoomSetup, TableFormat};
+
+    let output = tempfile::tempdir().unwrap();
+    let table = Table::open(Some(output.path().to_owned())).unwrap();
+    let (id, tool_server) = test_chair(&table, 1, true);
+    let (_other_id, _other_tool_server) = test_chair(&table, 2, false);
+    let (left, right) = tokio::io::duplex(128 * 1024);
+    let server = tokio::spawn(async move {
+        crate::Server(tool_server)
+            .serve(tokio::io::split(left))
+            .await
+            .unwrap()
+            .waiting()
+            .await
+            .unwrap();
+    });
+    let tools = ().serve(tokio::io::split(right)).await.unwrap();
+    let list = tools.list_all_tools().await.unwrap();
+    assert_eq!(list.len(), 9);
+    assert!(list.iter().all(|tool| !tool.name.starts_with("dev_")));
+
+    {
+        let call = |name, value| {
+            let request = CallToolRequestParams::new(name).with_arguments(args(value));
+            async {
+                let response = tools.call_tool(request).await.unwrap();
+                let text = response.content[0].as_text().unwrap();
+                serde_json::from_str::<Value>(&text.text).unwrap()
+            }
+        };
+        let waiting = call("seat_ready", json!({}));
+        tokio::pin!(waiting);
+        tokio::select! {
+            _ = &mut waiting => panic!("readiness returned before approval"),
+            () = sleep(Duration::from_millis(20)) => {}
+        }
+        let pending = timeout(Duration::from_secs(2), async {
+            loop {
+                if let Some(request) = table.pairing(1).unwrap().pending_request {
+                    break request;
+                }
+                sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(!table.approve(1, Uuid::now_v7()));
+        assert!(table.approve(1, pending));
+        assert_eq!(waiting.await["status"], "ready");
+        table.publish_setup(
+            id.seat,
+            Rules {
+                online: false,
+                waiting: true,
+                preset: RoomSetup {
+                    starting_life: 25,
+                    free_mulligans: 2,
+                    ..RoomSetup::default()
+                },
+                format_policy: TableFormat::Host,
+                mode: Mode::Duel,
+                deck_format: None,
+                engine_format: None,
+                decision_secs: None,
+                reconnect_secs: None,
+                ban_list: None,
+                seats: vec![],
+            },
+            None,
+            false,
+        );
+        assert_eq!(
+            call("seat_ready", json!({})).await["status"],
+            "deck_required"
+        );
+        let params = call("seat_setup", json!({})).await;
+        assert_eq!(params["table"]["preset"]["starting_life"], 25);
+        assert_eq!(params["table"]["preset"]["free_mulligans"], 2);
+        let imported = call(
+            "seat_deck_import",
+            json!({"document":"60 Forest", "name":"Canopy"}),
+        )
+        .await;
+        assert_eq!(imported["status"], "imported");
+        let (selected, ()) = tokio::join!(
+            call("seat_deck_select", json!({"deck_id": imported["deck_id"]})),
+            async {
+                timeout(Duration::from_secs(2), async {
+                    loop {
+                        if let Some(request) = table.take_setup(id.seat) {
+                            assert!(matches!(&request.edit, setup::Edit::Deck(deck) if deck.name == "Canopy"));
+                            table.finish_setup(request, Ok(()));
+                            break;
+                        }
+                        sleep(Duration::from_millis(5)).await;
+                    }
+                }).await.unwrap();
+            }
+        );
+        assert_eq!(selected["status"], "updated");
+        assert!(!table.pairing(id.seat).unwrap().ready);
+        assert_eq!(call("seat_ready", json!({})).await["status"], "ready");
+        assert_eq!(
+            call("seat_next", json!({"wait_ms":5})).await["status"],
+            "waiting"
+        );
+
+        let game = setup();
+        let seat = PlayerId::new(id.seat);
+        let statics = game.game_static(seat);
+        let (choice, view) = game.view_for(seat).unwrap();
+        let next = call("seat_next", json!({"wait_ms":1000,"full":true}));
+        tokio::pin!(next);
+        let other = PlayerId::new(2);
+        let (other_choice, other_view) = game.view_for(other).unwrap();
+        table.events([ExternalEvent::State {
+            seat: other,
+            generation: 2,
+            view: Box::new(other_view),
+            decision: Some((19, Box::new(other_choice))),
+        }]);
+        tokio::select! {
+            _ = &mut next => panic!("another seat's offer woke this agent"),
+            () = sleep(Duration::from_millis(15)) => {}
+        }
+        table.events([
+            ExternalEvent::Static {
+                seat,
+                generation: id.generation,
+                statics: Box::new(statics),
+            },
+            ExternalEvent::State {
+                seat,
+                generation: id.generation,
+                view: Box::new(view),
+                decision: Some((20, Box::new(choice))),
+            },
+        ]);
+        let answer = next.await;
+        assert_eq!(answer["decision_id"], 20);
+        assert!(answer["text"].as_str().unwrap().contains("Keep"));
+
+        let submit = call(
+            "seat_submit",
+            json!({"decision_id":20,"request_id":1,"answer":{"pick":["keep"]}}),
+        );
+        tokio::pin!(submit);
+        let command = timeout(Duration::from_secs(2), async {
+        loop {
+            tokio::select! {
+                reply = &mut submit => panic!("submission finished before authority saw it: {reply}"),
+                () = sleep(Duration::from_millis(5)) => {}
+            }
+            if let Some(command) = table.commands().pop() { break command; }
+        }
+    }).await.unwrap();
+        assert!(matches!(
+            command,
+            Command::Submit {
+                decision: 20,
+                request: 1,
+                ..
+            }
+        ));
+        table.events([ExternalEvent::Receipt {
+            seat,
+            generation: id.generation,
+            request: 1,
+            status: ExternalStatus::Accepted,
+        }]);
+        assert_eq!(submit.await["status"], "accepted");
+        assert_eq!(
+            call(
+                "seat_submit",
+                json!({"decision_id":20,"request_id":1,"answer":{"pick":["keep"]}})
+            )
+            .await["status"],
+            "accepted"
+        );
+        assert!(table.commands().is_empty());
+
+        assert_eq!(
+        call(
+            "report_bug",
+            json!({"decision_id":19,"request_id":1,"observed":"unexpected","expected":"different"})
+        )
+        .await["status"],
+        "unknown_evidence"
+    );
+        let report = json!({"decision_id":20,"request_id":1,"observed":"test observation","expected":"expected outcome"});
+        let receipt = call("report_bug", report.clone()).await;
+        assert_eq!(receipt["status"], "saved_locally");
+        assert_eq!(
+            call("report_bug", report).await["report_id"],
+            receipt["report_id"]
+        );
+        assert_eq!(std::fs::read_dir(output.path()).unwrap().count(), 1);
+        table.revoke(1);
+        let refused = tools
+            .call_tool(CallToolRequestParams::new("seat_next"))
+            .await
+            .unwrap();
+        assert_eq!(refused.is_error, Some(true));
+    }
+
+    tools.cancel().await.unwrap();
+    server.await.unwrap();
+}

@@ -146,6 +146,8 @@ pub struct Session<
     /// question it owes now: the anchor its decision clock runs against
     /// ([`Session::asked_at`]).
     asked_at: Vec<u64>,
+    /// The serving transport can check a seat's decision anchor at application time.
+    guarded_questions: bool,
     /// Per seat, the last decision-clock reading the caller took, and the
     /// question it was taken for.
     ///
@@ -372,7 +374,17 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     /// (`view::decision_note`), which only the seat it asks is told.
     fn question(&self, seat: PlayerId, pending: &Pending) -> Envelope {
         let note = crate::view::decision_note(&self.engine, seat);
-        question_envelope(self.seq, pending, note.as_ref())
+        let decision_id = if self.guarded_questions {
+            self.asked_at(seat)
+        } else {
+            None
+        };
+        question_envelope(self.seq, decision_id, pending, note.as_ref())
+    }
+
+    /// Advertise decision anchors to seats on a transport that accepts guarded answers.
+    pub const fn enable_guarded_questions(&mut self) {
+        self.guarded_questions = true;
     }
 
     /// The table as the house and its agents read it ([`table::Table`]).
@@ -605,13 +617,14 @@ fn state_delta(seq: u64, view_frame: Vec<u8>, log: Vec<u8>) -> Envelope {
 }
 
 fn choice_envelope(seq: u64, pending: &Pending) -> Envelope {
-    question_envelope(seq, pending, None)
+    question_envelope(seq, None, pending, None)
 }
 
 /// A question and what it is about (`view::decision_note`), for the seat it
 /// asks.
 fn question_envelope(
     seq: u64,
+    decision_id: Option<u64>,
     pending: &Pending,
     note: Option<&baylee_engine::engine::DecisionNote>,
 ) -> Envelope {
@@ -619,6 +632,7 @@ fn question_envelope(
         msg: Some(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
             game_id: String::new(),
             seq,
+            decision_id,
             pending: baylee_core::wire::encode(pending),
             context: note.map_or_default(baylee_core::wire::encode),
         })),

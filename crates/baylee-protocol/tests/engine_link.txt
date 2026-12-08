@@ -2,6 +2,14 @@
 #
 # Every field, enum value and reservation of transport.proto, as protoc
 # compiled it (tests/engine_link.rs). Lines are added, never taken out.
+baylee.v1.ActionReceipt.request_id = 1: type_uint64
+baylee.v1.ActionReceipt.status = 2: baylee.v1.ActionStatus
+baylee.v1.ActionStatus.ACTION_STATUS_ACCEPTED = 1
+baylee.v1.ActionStatus.ACTION_STATUS_CONFLICT = 4
+baylee.v1.ActionStatus.ACTION_STATUS_ILLEGAL = 2
+baylee.v1.ActionStatus.ACTION_STATUS_OUTCOME_UNKNOWN = 5
+baylee.v1.ActionStatus.ACTION_STATUS_STALE = 3
+baylee.v1.ActionStatus.ACTION_STATUS_UNSPECIFIED = 0
 baylee.v1.AgentHello.capacity = 3: type_uint32
 baylee.v1.AgentHello.engines = 6: type_bytes repeated
 baylee.v1.AgentHello.executor = 5: type_string
@@ -35,6 +43,7 @@ baylee.v1.ChallengeResult.human_ms = 3: type_uint64 optional
 baylee.v1.ChallengeResult.outcome = 1: baylee.v1.ChallengeResult.Outcome
 baylee.v1.ChallengeResult.record_sha256 = 4: type_bytes
 baylee.v1.ChoiceRequest.context = 4: type_bytes
+baylee.v1.ChoiceRequest.decision_id = 5: type_uint64 optional
 baylee.v1.ChoiceRequest.game_id = 1: type_string
 baylee.v1.ChoiceRequest.pending = 3: type_bytes
 baylee.v1.ChoiceRequest.seq = 2: type_uint64
@@ -63,6 +72,7 @@ baylee.v1.EngineStatus.game_id = 1: type_string
 baylee.v1.EngineStatus.kind = 2: baylee.v1.EngineStatus.Kind
 baylee.v1.Envelope reserves "hello"
 baylee.v1.Envelope reserves 1..2
+baylee.v1.Envelope.action_receipt = 52: baylee.v1.ActionReceipt in msg
 baylee.v1.Envelope.agent_hello = 14: baylee.v1.AgentHello in msg
 baylee.v1.Envelope.agent_welcome = 15: baylee.v1.AgentWelcome in msg
 baylee.v1.Envelope.ai_log = 33: baylee.v1.AiLog in msg
@@ -81,6 +91,7 @@ baylee.v1.Envelope.game_ended = 24: baylee.v1.GameEnded in msg
 baylee.v1.Envelope.game_record_chunk = 30: baylee.v1.GameRecordChunk in msg
 baylee.v1.Envelope.game_setup = 20: baylee.v1.GameSetup in msg
 baylee.v1.Envelope.game_static = 13: baylee.v1.GameStaticMsg in msg
+baylee.v1.Envelope.guarded_action = 51: baylee.v1.GuardedAction in msg
 baylee.v1.Envelope.heartbeat = 6: baylee.v1.Heartbeat in msg
 baylee.v1.Envelope.hello_ack = 2: baylee.v1.HelloAck in msg
 baylee.v1.Envelope.join = 3: baylee.v1.JoinGame in msg
@@ -155,6 +166,9 @@ baylee.v1.GameStaticMsg.more = 4: type_bytes
 baylee.v1.GameStaticMsg.statics = 3: type_bytes
 baylee.v1.GameStaticMsg.view_version = 2: type_uint32
 baylee.v1.Heartbeat.client_time_ms = 1: type_uint64
+baylee.v1.GuardedAction.action = 3: type_bytes
+baylee.v1.GuardedAction.decision_id = 1: type_uint64
+baylee.v1.GuardedAction.request_id = 2: type_uint64
 baylee.v1.HelloAck.compatible = 2: type_bool
 baylee.v1.HelloAck.message = 3: type_string
 baylee.v1.HelloAck.protocol_version = 1: type_uint32
@@ -257,6 +271,7 @@ baylee.v1.SeatMind.Kind.KIND_HOUSE = 2
 baylee.v1.SeatMind.Kind.KIND_HUMAN = 1
 baylee.v1.SeatMind.Kind.KIND_LLM_API = 4
 baylee.v1.SeatMind.Kind.KIND_LLM_CLI = 5
+baylee.v1.SeatMind.Kind.KIND_MCP = 6
 baylee.v1.SeatMind.Kind.KIND_SCRIPTED = 3
 baylee.v1.SeatMind.Kind.KIND_UNSPECIFIED = 0
 baylee.v1.SeatMind.effort = 4: type_string

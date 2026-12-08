@@ -93,7 +93,7 @@ pub fn catalog(cards: &[u32]) -> anyhow::Result<Forest> {
     cards.sort_unstable();
     cards.dedup();
     for cid in cards {
-        let def = baylee_cards::by_index(baylee_core::ids::CardIndex::new(cid))
+        let def = crate::card_revision::card(baylee_core::ids::CardIndex::new(cid))
             .ok_or_else(|| anyhow::anyhow!("missing card definition {cid}"))?;
         forest.card(def);
     }

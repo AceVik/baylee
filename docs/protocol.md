@@ -263,6 +263,60 @@ there, so it reads as `false` (`patch/stream_tests.rs`). A gateway and a
 client on either side of this version do not read each other's frames, as
 for every view bump; the client's gateway list warns about it.
 
+## Colorless mana pays generic costs first (view 116)
+
+Where the engine chooses which floating units pay a cost, it pays the colored
+and colorless symbols with their own mana and the generic rest white, blue,
+black, red, green and colorless last. A table and a ranked duel instead spend
+colorless mana on the generic rest first (`HouseRules.colorless_pays_generic_first`,
+on in `HouseRules::new_table` and `HouseRules::ranked`, from 06.12.2026,
+report 01a23ea4): Energy Refractor's `{2}` out of Sol Ring's `{C}{C}` and a
+Forest's `{G}` takes the colorless and leaves the green. Only while colorless
+mana pays no colored symbol; under a permission that lets it (Mycosynth
+Lattice) it is the one mana that pays everything, and the old order keeps it.
+The rule is absent and off in `HouseRules::default` and `for_a_table`, so
+training and evaluation games, certified challenge packages and the Tower pay
+as before, and a record without the field replays its payments unit for unit.
+A ranked duel bound before the change keeps the rules it began with
+(`HouseRules::is_ranked`). The rule is folded into the engine's continuation
+hash only when on.
+
+`ManaPoolView.colorless_first` tells every seat which order its pool is
+spent in, so a planner that walks a paid mana ability through the pool
+(`baylee_client_core::manaplan::after_step`, the client's and the language-model
+seat's) spends it as the engine will. The flag moves `VIEW_VERSION` to 116.
+`PROTOCOL_VERSION` stays 70, and the frozen version-113 layout leaves the
+field out and reads it as `false`, exactly as for `does_not_untap` above.
+
+## Rules revision
+
+`HouseRules.rules_revision` names the rules a game plays by
+(`baylee_core::preset::RULES_REVISION`, 1 from 07.12.2026). A rule or card fix
+that changes play is written for a revision, and a game below it plays as
+before, so a record replays exactly, every engine hash included (owner,
+07.12.2026: the trained AI learns from those records). Absent and never
+written as 0, it reads 0 on every record from before it. A new table and a
+ranked duel play the current revision (`HouseRules::new_table`, `ranked`, the
+gamehost's table setup); `HouseRules::default` and `for_a_table` keep 0, so
+training, evaluation, challenge packages and the Tower play as before, and a
+build that does not know a revision is never named as playing by it.
+`is_ranked` admits a ranked duel bound under any revision up to this build's.
+The engine reads every card through `RevisedLookup`: a card whose fix is
+written for a later revision is the old definition there
+(`crates/cards/src/legacy/`, docs/cards.md §"A fix that changes how a card
+plays"). Revision 1 holds Nurturing Pixie's counter on the Pixie, Opposition
+Agent's "may search" asked of the searcher, Urza's Saga searching by mana
+cost, and Tetsuko Umezawa, Fugitive's "can't be blocked" read as blockers are
+declared, against power and toughness after counters. It also takes a trigger
+that will be removed for want of a legal target (CR 603.3d) off the queue before
+its controller is asked to order their triggers, so that trigger is not offered
+for ordering (`Engine::drop_triggers_without_target`), and asks the discard of a
+loot, a connive or "each player discards" as `ChoicePrompt::Discard` instead
+of `Generic` (the prompt is outside the hash, but the house AI chooses by it).
+Thieves' Tools and Stature, Size Shifter read their "can't be blocked" the
+way Tetsuko does. The revision is folded into the continuation hash only when
+non-zero.
+
 ## Class levels (protocol 65, view 108)
 
 `PublicObject.class_level` names a battlefield permanent's Class designation
@@ -997,10 +1051,18 @@ engine reading a larger depth cancels the hold, which is exactly the right
 answer, because somebody just responded to what was being let through.
 As the engine observes the stack shrink, it lowers this boundary. A response
 that restores the original depth after one object resolves therefore also
-ends the hold. This remains a depth-based check: a resolution that replaces
-itself with a trigger before the next check need not expose an intermediate
-smaller depth. Neural seats currently use individual priority passes, keeping
-their observation and decision loop active, rather than these client holds.
+ends the hold. Without `HouseRules.stack_hold_tracks_objects` this remains a
+depth-based check: a resolution that replaces itself with a trigger before the
+next check need not expose an intermediate smaller depth, and F6 on Thassa's
+Oracle let its trigger resolve unasked (owner's QA protocol of 06.12.2026,
+#15). Under the rule (on at a new table and a ranked duel from 06.12.2026, off
+in training, evaluation, challenge packages, the Tower and every record from
+before it, absent while off) the hold also remembers the objects below
+`depth` as they stood when it was set (`SeatAutomation::hold_stack`), and any
+other object on the stack ends it, at whatever depth. The wire is unchanged:
+the client sends the same `UntilStackEmpty { depth }`. Neural seats currently
+use individual priority passes, keeping their observation and decision loop
+active, rather than these client holds.
 
 A hold or a per-ability yield passes **priority** and nothing that only looks
 like it. A payment window (CR 601.2g, 605.3a: the seat said yes to a tax, owes
@@ -1600,6 +1662,40 @@ arrived and before any view is built — including the snapshot a resyncing
 player is sent, which is the one view in the system whose whole job is to
 tell a returning seat where it stands.
 
+### Guarded answers on an ordinary seat socket
+
+A freshly started ordinary or single-host Ranked engine advertises guarded
+answers by including `ChoiceRequest.decision_id` on each actionable question. Zero is a valid
+opening ID. The value comes from `Session::asked_at(seat)`. It stays stable
+through view updates, socket reconnects and another seat's opening keep.
+A client can use the operation once the curtain opens. A missing field
+means the client must withhold guarded submissions. This also covers older
+engines, replicated Ranked, Tower and challenge tables, terminal messages and games
+reconstructed from a stored record.
+
+The client sends a `GuardedAction` with that decision ID, a strictly
+increasing request ID for its seat and the encoded `PlayerAction`. It
+keeps one request outstanding. The engine resolves the seat from the
+authenticated socket, compares the decision ID and applies the answer in
+one synchronous operation. Standing automation settings use their existing
+input path. The sender receives an `ActionReceipt` before any view,
+participation ending or game ending produced by the action.
+
+| Receipt status | Meaning |
+| --- | --- |
+| `accepted` | The rules applied the answer. Wait for the next offer or the end of the game. |
+| `illegal` | The rules refused the answer or the payload could not be read as a move. The current offer remains available. |
+| `stale` | The seat no longer owes that question. Use its current offer. |
+| `conflict` | The latest request ID already names a different decision or normalized action. |
+| `outcome_unknown` | The engine has no retained receipt for this request. Resynchronize the seat before submitting against a new offer. |
+
+A seat socket that loses a reply can retry with the same request ID,
+decision ID and action. The live engine retains the latest receipt for
+each seat across socket reconnects. A matching retry returns just that
+receipt. A subsequent request evicts the previous receipt, and an engine
+restart loses the receipt window. Only an authoritative receipt establishes
+whether a particular request took effect.
+
 ### A clock-shaped field must not reach a rules decision
 
 The host builds this number into the views it sends to sockets and leaves it
@@ -1801,8 +1897,31 @@ object took with it when it went on the stack (CR 608.2), which
 The field is absent — and the client falls back to the label it drew before —
 for an ability whose source is a token, a token copy or an emblem (there is no
 printed card to index into, CR 111.1 and CR 114.2), for one a continuous
-effect granted, and for a keyword ability that is printed as a word rather
-than as a sentence of its own.
+effect granted whose granting sentence is not known, and for a keyword ability
+that is printed as a word rather than as a sentence of its own.
+
+**A triggered ability a continuous effect granted** (Sheltered by Ghosts:
+"Enchanted creature … has lifelink and ward {2}", owner's QA 06.12.2026,
+#17) goes on the stack as a synthetic ability of the permanent that has it,
+and its `ability` is that permanent's card at `AbilityRef::SYNTHETIC`, the
+handle a standing answer is filed under. Its sentence is printed on the
+grantor (CR 113.10), so `rules` names the **grantor's** face and `text` the
+grantor's granting sentence where the host knows it
+(`baylee_cards::lines::ward_grant_line`: ward, read off the compiled English
+Oracle, the one sentence of a face granting ward and no other trigger that
+says the word, its own ward line aside); elsewhere `text` is absent. So
+`rules.card != ability.card` says "granted" and nothing else does: a copy's
+ability names the copied card in both. A grantor the seat may not know (face down) is named by nothing, and
+the entry then carries no `ability`, `rules` or `text` at all. A permanent
+that prints ward (`Ward {2}`) names its own face and its own keyword line, the
+ward trigger told apart from the permanent's other synthetic triggers by what
+it is about: the one spell or ability on the stack that targeted it. No field
+was added and `PROTOCOL_VERSION` is unchanged: a host from before this sends
+`rules` and `text` absent for both, as it did. So does this host for a game
+below rules revision 1 (`HouseRules::rules_revision`: training, evaluation,
+Tower, the Daily and Weekly packages, every record played before it), because
+the trained AI hashes each observation over the whole view and such a game
+must be seen byte for byte as when it was recorded (owner, 08.12.2026).
 
 ## The game log (view version 33, #262)
 
@@ -2165,7 +2284,9 @@ training reader knows which model made which action (the owner, 06.10.).
   or `openai`, the exact `model` id, `effort`) and `llm_cli` (`provider`
   the tool, `claude`, `codex`, …; `model` the one it names, empty for the
   tool's default; `effort`). Built by `baylee_seat::declare` from what the
-  bridge plays.
+  bridge plays. A paired MCP companion sends `mcp` with all four text fields
+  empty. The record identifies the controller transport. Ranked model
+  eligibility is established separately.
 - **When.** Once on every socket, before its first answer, and again
   whenever it changes. The client puts it first in each socket's outbox
   (after a redial's `Resume`, since a mid-game redial sends no
@@ -3526,6 +3647,35 @@ needed a key its operator had made. Since then:
   and `BAYLEE_GUEST_CAP` are as they were. Only the key tries' own budget on
   the sign-in limiter (eight in five minutes per address) went with the
   keys.
+
+## Gateway operator MCP
+
+`/mcp/operator` is optional and available on the loopback admin listener.
+Keep this path out of proxy forwarding. Each request including discovery
+needs the independently provisioned operator bearer. Browser-origin
+requests, cookies, non-loopback Host and multiple Authorization headers are
+refused. Remove or replace the digest and restart to revoke it. An optional
+expiry takes effect on the first request at or after that Unix second.
+[Configuration](dev/environment.md#gateway-baylee-gateway)
+
+The endpoint supports MCP Streamable HTTP with request-scoped JSON replies.
+It accepts the 2026-07-28 discovery flow and the 2025-11-25 stateless
+compatibility flow. Tool calls use an empty arguments object. The three
+operator tools expose fixed aggregates.
+
+| Tool | Result |
+| --- | --- |
+| `gateway_lobby_stats` | Counts of online players, waiting tables and running games, using the existing lobby projection. |
+| `gateway_hosted_capacity` | Connected seat-host count, distinct profile count, available profile count and the live game counts reported by seat hosts. |
+| `mcp_metrics` | Process-lifetime HTTP results and tool counts, serialized argument/result bytes and disjoint latency buckets for the fixed set of tools. The p50, p95 and p99 fields contain the upper bounds of their buckets, or null for an empty sample or a percentile in overflow. The last bucket counts operations above the final upper bound. The current call is counted after its snapshot. |
+
+The bearer, arbitrary input, IP addresses, account identities and game
+views never become measurement labels or output. The Gateway accepts at
+most 600 operator HTTP requests per minute and 16 concurrent in-flight
+requests. It bounds a request body to 16 KiB and gives each admitted HTTP
+request a five-second deadline.
+
+[MCP Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) · [Hosted MCP deployment plan](proposals/hosted-mcp.md)
 
 ## The admin console
 
@@ -5534,6 +5684,36 @@ arranging it (`POST …/seats/{seat}` with a `kind`), which ends its seat
 token; a host who leaves the room or deletes its account takes every chair
 it handed out with it. A rematch room copies no delegate: the chair waits
 open, on its side, for the host to seat another.
+
+#### Reserving a desktop MCP chair
+
+`POST /lobby/games/{id}/chairs/{seat}/mcp`, authenticated with the host's
+session bearer, reserves an unoccupied casual waiting chair. The host may
+assign a deck ahead of time. The gateway converts a house chair when necessary and
+assigns its public `LLM-MCP-Pn` name. The response is the same chair
+grant as a ticket redemption. The host's desktop keeps this capability
+in memory and uses it for the normal chair and game socket routes. Its
+separately approved companion uses a local MCP grant.
+
+The same operator switch and host rate limit apply as for minting chair
+tickets. Neither guest accounts nor people outside the host role can
+reserve a chair. The room starts only after the delegate marks readiness
+using the ordinary chair ready route. A waiting MCP chair must have a legal
+deck before the gateway accepts readiness.
+
+`GET …/chair` includes `mcp_table` for an MCP seat. It carries the room
+preset, clock, format policy, and numbered chairs with team and starting life.
+The table projection has no account names or deck lists. The ordinary `deck`
+field remains scoped to the bearer. While waiting, `PUT …/chair/mcp-deck`
+assigns a submitted deck for this bearer alone and applies the room's ban list
+and gateway card blocks. `PUT …/chair/mcp-profile` changes its name and built-in
+icon under the gateway-assigned marker. Both changes reset chair readiness.
+
+A waiting MCP chair's bearer can release it via `POST …/chair/leave`,
+preserving the chosen deck. During play the same call retires that
+bearer and signals the engine that the house can take over. The roster
+keeps its original name for disclosure. A restored game retires MCP
+capabilities from the previous process incarnation.
 
 **Its report.** The bridge has no session, so its language model's bug
 report about the game goes on its seat token (`…/chair/report`, owner,

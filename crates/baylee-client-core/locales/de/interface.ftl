@@ -980,8 +980,13 @@ ThinOnLands =
     }
 ShakyCards =
     { $count ->
-        [one] { $count } Karte ist noch nicht vollständig umgesetzt und funktioniert nicht wie gedruckt.
-       *[other] { $count } Karten sind noch nicht vollständig umgesetzt und funktionieren nicht wie gedruckt.
+        [one] { $count } Karte ist noch nicht vollständig umgesetzt und funktioniert nicht wie gedruckt: { $names }.
+       *[other] { $count } Karten sind noch nicht vollständig umgesetzt und funktionieren nicht wie gedruckt: { $names }.
+    }
+ImportNoneStubsShaky =
+    { $count ->
+        [one] Keine Platzhalter. { $count } Karte ist noch nicht vollständig umgesetzt: { $names }.
+       *[other] Keine Platzhalter. { $count } Karten sind noch nicht vollständig umgesetzt: { $names }.
     }
 CardUnderneath = DARUNTER
 CardAttached = ANGELEGT
@@ -991,6 +996,8 @@ WaitingForHeldSeat = Warte auf das Haus – { $player } ist abwesend
 PayOrPass = Du schuldest Mana. Klicke Länder zum Vormerken oder wähle „Jetzt zahlen“; getappt wird erst beim Bezahlen.
 PayStage = Jetzt zahlen ({ $count } tappen)
 PayGo = Bezahlen
+PayGoTaps = Bezahlen ({ $count } tappen)
+PayGoSpare = Bezahlen ({ $count } tappen, { $spare } mehr als nötig)
 UnstagePayment = Alle zurücknehmen
 DeclinePayment = Nicht zahlen
 DeclinePaymentCast = Nicht zahlen – der Zauberspruch geht zurück
@@ -1402,6 +1409,7 @@ ChangeTarget = Ziel ändern
 RetargetKeepOrChange = Ziel { $position } von { $total }: behalten oder ein neues wählen
 RetargetMustChange = Ziel { $position } von { $total }: wähle ein neues
 KeepRemainingTargets = Alle übrigen behalten ({ $count })
+KeepTargetsForAllCopies = Für alle Kopien behalten
 ChooseExactlyOrNoTaps =
     { $count ->
         [one] Wähle genau { $count } Permanent zum Tappen oder keines
@@ -1414,6 +1422,8 @@ ChooseBasicLandType = Wähle einen Standardlandtyp
 ChooseLandType = Wähle einen Landtyp
 ChooseCardType = Wähle einen Kartentyp
 ChooseCardName = Wähle einen Kartennamen
+NameChooserHint = Tippe einen Namen, dann klicke ihn an oder drücke Enter.
+NameChosenHint = „{ $name }“ ist gewählt: Enter oder ein Klick darauf nennt ihn.
 ChooseColour = Wähle eine Farbe
 ChooseColours = Wähle eine oder mehrere Farben
 ChooseCounters = Wie viele { $counter }? ({ $min }–{ $max })
@@ -1421,6 +1431,7 @@ ChooseCountersNamed = Wie viele { $counter } auf { $target }? ({ $min }–{ $max
 ChooseReadAheadChapter = Vorauslesen: Startkapitel wählen ({ $min }–{ $max })
 ChooseReadAheadChapterNamed = Vorauslesen für { $target }: Startkapitel wählen ({ $min }–{ $max })
 ChooseNumberIn = Wähle eine Zahl ({ $min }–{ $max })
+ChooseNumberFrom = Wähle eine Zahl ({ $min } oder mehr)
 DamageShare = Schaden an Ziel { $position } von { $total }, noch { $remaining } zu verteilen ({ $min }–{ $max })
 CounterShare = { $counter } auf Ziel { $position } von { $total }, noch { $remaining } zu verteilen ({ $min }–{ $max })
 CounterShareNamed = { $counter } auf { $target } ({ $position } von { $total }), noch { $remaining } zu verteilen ({ $min }–{ $max })
@@ -1473,6 +1484,7 @@ StackKicked =
     }
 ChoosePlayer = Wähle einen Spieler
 ChooseHowToCast = Wähle, wie gewirkt wird
+ChooseMode = Wähle einen Modus
 ChooseCardAction = Wähle eine Aktion für diese Karte
 CastNormally = Wirken
 SuspendCard = Aussetzen
@@ -1671,6 +1683,9 @@ TargetingSelected = Ausgewählt: { $targets }
 TargetingAllSeats = Alle Spieler
 TargetingShowFrom = Ziele zeigen von
 TargetingTargets = Ziele
+TargetAttacking = greift an
+TargetBlocking = blockt
+TargetTapped = getappt
 TargetingPage = Ziele { $first }–{ $last } von { $total }. Auswahl auch direkt am Tisch möglich.
 CastKicked = Mit Bonuskosten
 CastOptionalCost = Mit Zusatzkosten
@@ -1883,6 +1898,7 @@ BrowseFilter = Name, Typ…
 BrowseTallyUpTo = { $count } von bis zu { $max } gewählt
 BrowseTallyExact = { $count } von { $max } gewählt
 BrowseConfirm = Bestätigen
+BrowseKeysHint = { $tick } hakt eine Zeile an · { $send } bestätigt
 FilterBuild = Filter einstellen
 FilterAdd = Bedingung hinzufügen…
 FilterDone = Fertig
@@ -2780,6 +2796,26 @@ RoomSetTeams = Teams festlegen
 RoomEmptySeat = – frei –
 RoomWaitingFor = noch nicht bereit: { $players }
 RoomNotStartable = noch ist nicht jeder Platz bereit
+RoomMcpSeat = MCP-Agent · Platz { $seat }
+RoomMcpPair = MCP-Agenten koppeln
+RoomMcpRevoke = MCP-Zugriff widerrufen und Platz ans Haus zurückgeben
+RoomMcpRevokeLive = Agenten trennen und Zugriff widerrufen
+RoomMcpNotReady = Warte auf den MCP-Agenten
+RoomMcpAwaitApproval = Instanz wartet auf deine Freigabe
+RoomMcpDisconnected = Zugelassener Agent ist getrennt
+RoomMcpOpening = Lokale Kopplung wird vorbereitet
+RoomMcpTitle = Lokale MCP-Agenten
+RoomMcpCopy = Startbefehl kopieren
+RoomMcpSetup = Richte baylee-client --mcp-seat { $id } als MCP-Server für deinen Agenten ein und bitte ihn beizutreten.
+RoomMcpApprove = Instanz { $request } zulassen
+RoomMcpPairFailed = Der Platz konnte nicht vorbereitet werden. Prüfe, ob der lokale Anmeldedatenspeicher verfügbar ist, und versuche die Kopplung erneut.
+RoomMcpRequestExpired = Die Kopplungsanfrage ist abgelaufen. Bitte den Agenten, erneut beizutreten.
+RoomMcpOnlineFailed = Der Online-MCP-Platz konnte keine Verbindung aufbauen. Prüfe die Kopplung, die Sitzeinstellungen des Gateways und die Spielserver-Version.
+RoomMcpOnlineReady = Bereitschaft wird mit dem Gateway abgeglichen
+RoomMcpOnlineRetiring = Platz wird freigegeben
+RoomMcpOnlineWaiting = der MCP-Platz ist noch nicht bereit
+RoomMcpOnlineStop = MCP-Zugriff widerrufen
+RoomMcpOnlineTakingOver = Das Haus übernimmt diesen Platz
 RoomMakeHost = Zum Gastgeber machen
 RoomNextTeam = Nächstes Team
 RoomLifeOverride = Eigene Lebenspunkte…
@@ -3828,6 +3864,9 @@ ChallengeLoading = Aufgaben werden geladen …
 
 # Global challenge interface.
 ChallengeFailed = Der Vorgang konnte nicht bestätigt werden. Aktualisiere die Ansicht oder wähle erneut Spielen, um denselben Versuch aufzunehmen.
+ChallengeHeldBy = Dein offener Versuch bei „{ $task }“ belegt diesen Platz. Öffne ihn, um ihn weiterzuspielen oder aufzugeben.
+ChallengeHeldUnnamed = Ein offener Versuch einer anderen Aufgabe belegt diesen Platz. Öffne ihn, um ihn weiterzuspielen oder aufzugeben.
+ChallengeHeldOpen = Offenen Versuch öffnen
 
 # Global challenge interface.
 ChallengeEmpty = Noch ist keine geprüfte Aufgabe verfügbar. Schau später wieder vorbei.

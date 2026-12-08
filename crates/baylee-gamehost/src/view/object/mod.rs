@@ -544,7 +544,7 @@ pub(super) fn public_object(
         // business at resolution and nobody's on the table, so the list
         // stays one field and the view keeps its version.
         targets: object_targets(state, obj),
-        stack_item: super::stack::stack_item_with_grants(state, obj),
+        stack_item: super::stack::stack_item_with_grants(state, obj, seat),
         times_kicked: announced_kicks(obj),
         bought_back: announced_buyback(obj),
         // Permanents only, because the engine's answer is about a creature

@@ -5,7 +5,7 @@ use baylee_protocol::execution::{Identity, Variant};
 use serde::{Deserialize, Serialize};
 
 /// Version of the private desktop pipe format.
-pub const SCHEMA: u32 = 2;
+pub const SCHEMA: u32 = 3;
 /// Release builds pair with the engine inputs they were built for. Development
 /// builds use the exact source build instead.
 const RELEASE_ENGINE_KEY: Option<&str> = option_env!("BAYLEE_RELEASE_ENGINE_KEY");
@@ -105,6 +105,8 @@ pub enum Initial {
 /// Initial state for one game or replay.
 #[derive(Serialize, Deserialize)]
 pub struct Bootstrap {
+    /// Offline external chairs, empty for an ordinary game or replay.
+    pub external: Vec<crate::external::ExternalSeat>,
     /// Opening operation.
     pub initial: Initial,
     /// Seat the client owns.
@@ -165,6 +167,24 @@ pub enum Input {
     Action(baylee_engine::choice::PlayerAction),
     /// Change a seat setting.
     SeatSetting(baylee_view::SeatSetting),
+    /// Apply a decision only to the matching live binding and open offer.
+    ExternalAction {
+        /// Submitting binding.
+        binding: crate::external::ExternalSeat,
+        /// Per-seat engine decision anchor.
+        decision: u64,
+        /// Monotonic internal request number for idempotent retry.
+        request: u64,
+        /// Engine answer.
+        action: baylee_engine::choice::PlayerAction,
+    },
+    /// Ratchet a seat's controller generation and republish its state.
+    ReplaceExternal {
+        /// Binding being replaced.
+        binding: crate::external::ExternalSeat,
+        /// New, strictly higher generation.
+        next_generation: u64,
+    },
 }
 
 /// One message from the owned engine.
@@ -188,6 +208,8 @@ pub enum Output {
 /// One slice of game output.
 #[derive(Serialize, Deserialize)]
 pub struct Reply {
+    /// External updates from this slice. Large updates travel in separate frames.
+    pub external: Vec<crate::external::ExternalEvent>,
     /// Events for the renderer.
     pub messages: Vec<HostMessage>,
     /// Recorded JSON Lines.

@@ -38,9 +38,9 @@
 use super::{Aborting, DirectFiling, Frozen, Player, Session};
 use crate::link::{Reporter, Socket, Table};
 use anyhow::{anyhow, bail};
-use baylee_account::ranked::Assignment;
 use baylee_account::ranked::replica::{Fence, Phase, SeatRequest, SeatResponse};
-use baylee_account::{Error, RankedHost, RankedPlay};
+use baylee_account::ranked::{Assignment, Id};
+use baylee_account::{Account, Error, RankedDeck, RankedHost, RankedModelPlay, RankedPlay};
 use baylee_client_core::reconnect::Window;
 use futures_util::SinkExt as _;
 use std::sync::Arc;
@@ -129,9 +129,9 @@ pub struct RankedLink {
 }
 
 /// What one ask for a seat came to.
-enum Seat {
+enum Seat<T> {
     /// A seat and its socket ticket.
-    Granted(Box<RankedPlay>),
+    Granted(Box<T>),
     /// Not yet: ask again.
     Wait,
     /// The match is over or no longer this account's.
@@ -143,11 +143,18 @@ enum Seat {
 }
 
 /// What the blocking call came back with.
-enum Asked {
-    Played(Option<Box<RankedPlay>>),
+enum Asked<T> {
+    Played(Option<Box<T>>),
     Gone,
     Replicated,
 }
+
+type PlaySeat<T> = fn(
+    &Account,
+    Id,
+    Option<([u8; 32], &RankedDeck)>,
+    &mut Option<RankedHost>,
+) -> Result<Option<T>, Error>;
 
 impl RankedLink {
     /// The link to `assignment`, a match of `player`'s, with `deck` frozen
@@ -222,7 +229,7 @@ impl RankedLink {
         }
     }
 
-    async fn seat(&mut self) -> Result<Seat, Error> {
+    async fn seat<T: Send + 'static>(&mut self, play: PlaySeat<T>) -> Result<Seat<T>, Error> {
         let match_id = self.assignment.match_id;
         let deck = Arc::clone(&self.deck);
         let mut pending = self.pending.take();
@@ -239,8 +246,12 @@ impl RankedLink {
                     Phase::Finished | Phase::Void => return Ok((pending, Ok(Asked::Gone))),
                     _ => return Ok((pending, Ok(Asked::Replicated))),
                 }
-                let played =
-                    account.play_ai_seat(match_id, Some((deck.digest, &deck.deck)), &mut pending);
+                let played = play(
+                    account,
+                    match_id,
+                    Some((deck.digest, &deck.deck)),
+                    &mut pending,
+                );
                 Ok((pending, played.map(|p| Asked::Played(p.map(Box::new)))))
             })
             .await?;
@@ -263,6 +274,35 @@ impl RankedLink {
                 }
             }
             Err(e) => Err(e),
+        }
+    }
+
+    /// Delegate the exact assignment and keep renewal on the enrolled runner.
+    pub(super) async fn model_handoff(&mut self) -> anyhow::Result<Option<RankedModelPlay>> {
+        let deadline = Instant::now() + self.options.give_up;
+        loop {
+            match self.seat(Account::play_ai_model_handoff).await {
+                Ok(Seat::Granted(play)) => {
+                    self.assignment = play.assignment.clone();
+                    self.renewal = Some(self.renew(
+                        play.assignment.clone(),
+                        play.handoff.fence,
+                        play.renew_at.into(),
+                    ));
+                    return Ok(Some(*play));
+                }
+                Ok(Seat::Gone) => return Ok(None),
+                Ok(Seat::Replicated) => bail!("The MCP worker needs a single-host Ranked match."),
+                Ok(Seat::Declined) => bail!("The match host is outside the configured host list."),
+                Ok(Seat::Wait) => {}
+                Err(error) => {
+                    self.on_rejected(error);
+                }
+            }
+            if Instant::now() >= deadline {
+                bail!("Central did not issue a delegated ticket within the Ranked link window.");
+            }
+            tokio::time::sleep(self.options.poll).await;
         }
     }
 
@@ -329,16 +369,7 @@ impl RankedLink {
     /// Opens the relay's socket with the ticket `play` carries, and keeps
     /// the admission renewed from then on.
     async fn dial(&mut self, play: RankedPlay) -> anyhow::Result<Socket> {
-        let url = socket_url(&play.relay_origin)?;
-        let mut socket = crate::link::open_socket(&url)
-            .await
-            .map_err(|why| anyhow!("the relay's socket did not open: {why}"))?;
-        socket
-            .send(Message::Binary(
-                play.seat.seat_token.as_bytes().to_vec().into(),
-            ))
-            .await
-            .map_err(|_| anyhow!("the relay's socket closed before its ticket"))?;
+        let socket = open_ranked_socket(&play.relay_origin, &play.seat.seat_token).await?;
         self.ticket = Zeroizing::new(play.seat.seat_token.as_str().to_owned());
         self.assignment = play.assignment.clone();
         self.renewal = Some(self.renew(play.assignment, play.fence, play.renew_at.into()));
@@ -384,7 +415,7 @@ impl Table for RankedLink {
         let since = Instant::now();
         let mut wait = self.options.poll;
         loop {
-            let failed = match self.seat().await {
+            let failed = match self.seat(Account::play_ai_seat).await {
                 Ok(Seat::Granted(play)) => match self.dial(*play).await {
                     Ok(socket) => {
                         self.dials += 1;
@@ -456,6 +487,22 @@ impl Table for RankedLink {
     fn dials(&self) -> u32 {
         self.dials
     }
+}
+
+/// Open the Central relay, presenting its one-use ticket as the first frame.
+///
+/// # Errors
+/// The origin, socket or transmission of the ticket failed.
+pub async fn open_ranked_socket(origin: &str, ticket: &str) -> anyhow::Result<Socket> {
+    let url = socket_url(origin)?;
+    let mut socket = crate::link::open_socket(&url)
+        .await
+        .map_err(|why| anyhow!("the relay's socket did not open: {why}"))?;
+    socket
+        .send(Message::Binary(ticket.as_bytes().to_vec().into()))
+        .await
+        .map_err(|_| anyhow!("the relay's socket closed before its ticket"))?;
+    Ok(socket)
 }
 
 /// The relay's socket at Central's `origin`: `wss://` for `https://`, and
