@@ -7,7 +7,8 @@ steps). `train_critic5 --plan-out FILE` writes that down without training: per s
 - the histories of the optimizer steps 1..`--plan-steps` (more than `--max-steps`, so that a run
   continued somewhat further still finds its frames),
 - the histories the measuring passes read: the newest set's fit set and hold-outs (before, after and
-  each epoch's hold-out reading) and the other sets' hold-outs.
+  each epoch's hold-out reading) and the other sets' hold-outs,
+- the first set's first segment, which the collation reads to pad a lane that has run out.
 
 `trajectory_cache4 pack-run --plan FILE --out DIR` copies those frames into packed sets
 (`baylee_train_ops::trajectory::pack`): each has the whole index of its set and that set's
@@ -145,7 +146,9 @@ def step_histories(training, seed, epochs, max_steps, histories_per_step):
 def reads(args, mixture, training, measured, max_steps):
     """What a run of `max_steps` steps reads, by purpose: `{name: histories}`."""
     steps, count = step_histories(training, args.seed, args.epochs, max_steps, args.histories_per_step)
-    found = dict(steps=steps, fit=measured['fit'], game_hold_out=measured['game_hold_out'],
+    # The collation pads an exhausted lane like the first set's first segment (`native_collation_config`).
+    found = dict(lane_template=[[0]] if mixture.parts[0].dataset.segments else [],
+                 steps=steps, fit=measured['fit'], game_hold_out=measured['game_hold_out'],
                  deck_hold_out=measured['deck_hold_out'],
                  other_hold_outs=[history for part in range(1, len(mixture.parts)) for name in (GAME_HOLD_OUT, DECK_HOLD_OUT)
                                   for history in mixture.histories(part, name)])

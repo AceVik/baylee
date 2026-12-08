@@ -38,8 +38,8 @@ def batch_directory() -> str:
 def frame_locations(index, rows) -> list[list[int]]:
     """`[offset, length]` of each frame row in the store's frame file."""
     rows = np.asarray(rows, dtype=np.int64)
-    return np.stack([index["offset"][rows].astype(np.int64),
-                     index["length"][rows].astype(np.int64)], 1).tolist()
+    # Offsets stay unsigned: a row a packed set does not hold has the largest one.
+    return [list(pair) for pair in zip(index["offset"][rows].tolist(), index["length"][rows].tolist())]
 
 
 #: A compact batch's row arrays and the array that counts each frame's rows.

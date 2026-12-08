@@ -43,8 +43,9 @@ class Pack(unittest.TestCase):
             # The house answers the newest set's game 5 first: `:net` drops that history.
             data, source, _ = write_collection(root / name, two_layer_net(7), seed=seed,
                                                house_games=(5,) if name == 'new' else ())
-            # Games 0 to 6 are fold A's, of which 0 and 4 are held out.
-            write_markers(data, {game: [deal(game, 'A' if game < 7 else 'B'), 'house'] for game in range(GAMES)},
+            # Games 1 to 7 are fold A's, of which 4 is held out. Game 0, whose first segment the
+            # collation pads an exhausted lane like, is fold B's: no step or measuring pass reads it.
+            write_markers(data, {game: [deal(game, 'A' if 0 < game < 8 else 'B'), 'house'] for game in range(GAMES)},
                           lambda game: ['baylee', 'house'])
             sets.append(data)
         cls.sets, cls.source = sets, root / 'new' / 'critic.pt'
@@ -199,23 +200,32 @@ class RealPack(unittest.TestCase):
         directory = Path(os.environ['CRITIC5_REAL_PACK'])
         plan = pack.read_pack(directory)
         entry = next(entry for entry in plan['sets'] if entry['name'] == os.environ.get('CRITIC5_REAL_SET', entry['name']))
+        # The plan's first set comes first, as in a run: its first segment is the lanes' template.
+        entries = [plan['sets'][0]] + [entry] * (entry is not plan['sets'][0])
         saved = torch.load(os.environ['CRITIC5_REAL_INIT'], map_location='cpu', weights_only=False)
         mixtures = []
-        for path in (entry['path'], directory / 'sets' / entry['name']):
-            dataset = D.TrajectoryDataset4(path, split='train', encoder_version=saved['encoder_version'], unroll_len=32,
-                                           max_shards=0)
-            self.addCleanup(dataset.store.close)
-            histories = [list(history) for history in dataset.trajectories]
-            mixture = Mixture([type('P', (), dict(spec=Spec(Path(path), seats='all'), dataset=dataset,
-                                                  histories=histories, splits=['train'] * len(histories)))])
+        for root in (None, directory / 'sets'):
+            parts = []
+            for chosen in entries:
+                path = Path(chosen['path']) if root is None else root / chosen['name']
+                dataset = D.TrajectoryDataset4(path, split='train', encoder_version=saved['encoder_version'],
+                                               unroll_len=32, max_shards=0)
+                self.addCleanup(dataset.store.close)
+                histories = [list(history) for history in dataset.trajectories]
+                parts.append(type('P', (), dict(spec=Spec(path, seats='all'), dataset=dataset, histories=histories,
+                                                splits=['train'] * len(histories))))
+            mixture = Mixture(parts)
             self.addCleanup(mixture.close)
             mixture.threads = 4
             mixtures.append(mixture)
         full, packed = mixtures
-        self.assertEqual(full.parts[0].dataset.fingerprint, packed.parts[0].dataset.fingerprint)
-        offsets = np.asarray(packed.parts[0].dataset.store.index['offset'])
-        held = [history for history in packed.parts[0].histories
-                if all((offsets[packed.parts[0].dataset.segments[segment]] != ABSENT).all() for segment in history)]
+        self.assertEqual([part.dataset.fingerprint for part in full.parts],
+                         [part.dataset.fingerprint for part in packed.parts])
+        last = len(entries) - 1
+        dataset = packed.parts[last].dataset
+        offsets = np.asarray(dataset.store.index['offset'])
+        held = [history for history in packed.histories(last)
+                if all((offsets[dataset.segments[segment - packed.offsets[last]]] != ABSENT).all() for segment in history)]
         self.assertTrue(held)
         chosen = held[::max(1, len(held) // int(os.environ.get('CRITIC5_REAL_HISTORIES', '64')))]
         from recurrent_ppo4.episodes import lane_schedule
