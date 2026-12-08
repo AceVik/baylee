@@ -22,6 +22,8 @@ from .pilots import HOUSE
 
 EPS = 1e-6
 FP32, BF16 = 'fp32', 'bf16'
+#: Lanes of a step's histories with a very long menu (`step_parts`).
+LONG_MENU_LANES = 2
 PRECISIONS = (FP32, BF16)
 
 
@@ -320,29 +322,48 @@ def lane_losses(outputs, batch, info, heads, device, settings, mixture=None, ind
     return value, move, pairwise, (weight * (valid & usable)).sum(), covered
 
 
+def step_parts(group, lanes, long=frozenset()):
+    """How a step's histories go through the net: `(histories, lanes)` parts, read one after another.
+    The histories with a very long menu (those whose first segment is in `long`) go in
+    `LONG_MENU_LANES` lanes apart from the others: a lane batch pads every frame to its longest menu,
+    so with many lanes one such frame takes the device's memory. The step's loss is a sum over its
+    histories either way."""
+    others = [history for history in group if history[0] not in long]
+    apart = [history for history in group if history[0] in long]
+    return [(histories, width) for histories, width in ((others, lanes), (apart, min(lanes, LONG_MENU_LANES)))
+            if histories]
+
+
 def group_step(net, heads, optimizer, parameters, mixture, group, prefixes, device, lanes, weights, settings=None,
-               chunks=None):
+               chunks=None, parts=None):
     """One optimizer step over the complete histories of `group`. Returns the step's weighted value
     loss, move loss and pairwise loss (the means over their frames) and the gradient norm before
-    clipping. `chunks` are the group's lane batches from a stream over several steps (`feed.Steps`)."""
+    clipping. `parts` (`step_parts`, default the whole group in `lanes`) say in which lane batches
+    the histories go; `chunks` are each part's lane batches from a stream over several steps
+    (`feed.Steps.next_step`)."""
     settings = settings or Settings()
+    parts = [(group, lanes)] if parts is None else parts
+    if sorted(history[0] for histories, _ in parts for history in histories) != sorted(history[0] for history in group):
+        raise ValueError('A critic step\'s parts are not its histories')
     total_weight = sum(weights.history(history) * mixture.frames(history) for history in group)
     total_decisions = sum(weights.history_decisions(history) for history in group)
     if not total_weight:
         raise ValueError('Empty critic step')
     optimizer.zero_grad(set_to_none=True)
     sums = np.zeros(3)
-    for indices, batch, outputs in unrolled(net, mixture, group, prefixes, device, lanes, heads.adv, chunks=chunks):
-        info = weights.lanes(indices, device)
-        value, move, pairwise, _, _ = lane_losses(outputs, batch, info, heads, device, settings, mixture, indices)
-        loss = value / total_weight
-        if heads.adv is not None and total_decisions:
-            loss = loss + settings.move_weight * move / total_decisions
-            loss = loss + settings.search_weight * pairwise / total_decisions
-        if not bool(torch.isfinite(loss)):
-            raise FloatingPointError('Nonfinite critic loss')
-        loss.backward()
-        sums += [float(value.detach()), float(move.detach()), float(pairwise.detach())]
+    for number, (histories, width) in enumerate(parts):
+        for indices, batch, outputs in unrolled(net, mixture, histories, prefixes, device, width, heads.adv,
+                                                chunks=None if chunks is None else chunks[number]):
+            info = weights.lanes(indices, device)
+            value, move, pairwise, _, _ = lane_losses(outputs, batch, info, heads, device, settings, mixture, indices)
+            loss = value / total_weight
+            if heads.adv is not None and total_decisions:
+                loss = loss + settings.move_weight * move / total_decisions
+                loss = loss + settings.search_weight * pairwise / total_decisions
+            if not bool(torch.isfinite(loss)):
+                raise FloatingPointError('Nonfinite critic loss')
+            loss.backward()
+            sums += [float(value.detach()), float(move.detach()), float(pairwise.detach())]
     norm = torch.nn.utils.clip_grad_norm_(parameters, 1., error_if_nonfinite=True)
     optimizer.step()
     return (sums[0] / total_weight, sums[1] / max(total_decisions, 1e-12), sums[2] / max(total_decisions, 1e-12),
