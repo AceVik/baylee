@@ -28,6 +28,8 @@ from .head import AdvantageHead
 
 KIND = 'critic5_whole_network_value_v2'
 RESUME_KIND = 'critic5_training_state_v1'
+# Lanes of the measuring passes for histories with a very long menu (`Mixture.long_menus`).
+NARROW_LANES = 8
 BEFORE_KIND = 'critic5_before_frames_v1'
 HEADS_KEY = 'critic5_heads'
 THINKING = 'prepare_policy_targets: a net decision at its recorded depth, any other decision at 1'
@@ -405,9 +407,11 @@ def data_identity(args, parts):
 
 def run_identity(args, init_sha, parts, training):
     """What a training state belongs to: a run continues only with the same net, data, order and
-    settings of the fit. Its length (`--epochs`, `--max-steps`) may differ."""
+    settings of the fit. Its length (`--epochs`, `--max-steps`) may differ, and so may how it is
+    executed where the device asks for it (`--lanes`, `--activation-checkpointing`: the same sums up to
+    float rounding, in less memory)."""
     return dict(kind=RESUME_KIND, init_sha256=init_sha, data=data_identity(args, parts), training=_digest(training),
-                histories_per_step=args.histories_per_step, lanes=args.lanes, lr_lower=args.lr_lower,
+                histories_per_step=args.histories_per_step, lr_lower=args.lr_lower,
                 lr_upper=args.lr_upper, lr_heads=args.lr_heads, weight_decay=args.weight_decay,
                 intercept_lr=args.intercept_lr, tower=None if args.tower is None else list(args.tower),
                 move_weight=args.move_weight, search_advantage=args.search_advantage,
@@ -456,7 +460,7 @@ def before_cache(args, reference_sha, parts, measured, vocabulary, contract):
         return None
     key = _digest(dict(kind=BEFORE_KIND, reference_sha256=reference_sha, data=data_identity(args, parts),
                        measured={name: _digest(measured[name]) for name in ('game_hold_out', 'deck_hold_out')},
-                       classes=list(vocabulary.classes), certified=contract is not None, lanes=args.lanes))
+                       classes=list(vocabulary.classes), certified=contract is not None))
     directory = Path(args.before_cache).expanduser() if args.before_cache else Path(args.out).expanduser().parent
     return directory / f'critic5-before-{key[:24]}.npz'
 
@@ -582,9 +586,9 @@ def main(argv=None):
             """Annotated frames of a set of the newest collection (certified decisions marked), or of
             a hold-out of another; None without histories."""
             histories = measured[name] if part == 0 else mixture.histories(part, name)
-            # Histories with a very long menu are read in the steps' narrower lanes: a wide batch
-            # padded to such a menu would not fit /dev/shm.
-            wide, narrow = (histories, []) if args.measure_lanes <= args.lanes else mixture.long_menus(histories)
+            # Histories with a very long menu are read in few lanes: a wide batch padded to such a
+            # menu would not fit /dev/shm.
+            wide, narrow = (histories, []) if args.measure_lanes <= NARROW_LANES else mixture.long_menus(histories)
 
             def frames(chosen, lanes):
                 return collect(model or net, mixture, chosen, prefixes, device, lanes,
@@ -596,7 +600,7 @@ def main(argv=None):
                 first = frames(wide, args.measure_lanes)
             finally:
                 mixture.collate_workers = workers
-            return annotate(join(first, frames(narrow, args.lanes)), mixture)
+            return annotate(join(first, frames(narrow, NARROW_LANES)), mixture)
 
         if args.precision_gap:
             mixture.collate_workers = measure_workers
