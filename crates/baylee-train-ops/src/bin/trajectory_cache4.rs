@@ -108,22 +108,25 @@ enum Task {
         index: PathBuf,
     },
     /// Collate training batches as `dataset4.collate_trajectories` does: a
-    /// configuration line, then a request line per batch on stdin; each batch
-    /// is written to a file in `--out-dir` and named by a descriptor line.
+    /// configuration line (the encoder's constants and the datasets), then a
+    /// request line per batch on stdin; each batch is written to a file in
+    /// `--out-dir` and named by a descriptor line.
     #[cfg(target_os = "linux")]
     Collate {
-        /// The dataset directory (its card DSL tables and card list).
-        #[arg(long)]
-        data_dir: PathBuf,
-        /// The verified frame file, usually inherited as `/dev/fd/N`.
-        #[arg(long)]
-        frames: PathBuf,
         /// Where the batch files are written; the caller removes them.
         #[arg(long)]
         out_dir: PathBuf,
         /// Threads that decode and write a batch.
         #[arg(long)]
         threads: usize,
+        /// Remove each batch once written and print the totals (frames,
+        /// bytes, seconds) as one line at the end, in place of the
+        /// descriptors: a replay of a `--record` file measures the collation.
+        #[arg(long)]
+        discard: bool,
+        /// Write the configuration and every request to this file.
+        #[arg(long)]
+        record: Option<PathBuf>,
     },
 }
 #[allow(clippy::too_many_lines)] // One arm per subcommand.
@@ -224,15 +227,17 @@ fn main() -> Result<()> {
         ),
         #[cfg(target_os = "linux")]
         Task::Collate {
-            data_dir,
-            frames,
             out_dir,
             threads,
+            discard,
+            record,
         } => baylee_train_ops::trajectory::collate::serve(
-            &data_dir,
-            baylee_train_ops::trajectory::collate::open_frames(&frames)?,
             &out_dir,
-            threads,
+            &baylee_train_ops::trajectory::collate::Options {
+                threads,
+                discard,
+                record: record.as_deref(),
+            },
             std::io::stdin().lock(),
             std::io::stdout().lock(),
         )?,

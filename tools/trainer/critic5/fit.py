@@ -59,7 +59,7 @@ def critic_outputs(net, batch, memory, device, adv_head=None, force=None, inputs
     kind = torch.device(device).type
     rows = getattr(net, 'critic_board_rows', 0)
     net.clear_structure()
-    net.prepare_structure((batch['entity_rules'], batch['cand_rules']))
+    net.prepare_structure((batch.frame_refs('entity_rules'), batch.frame_refs('cand_rules')))
     inputs = Inputs(batch, device) if inputs is None else inputs
     values, seats, advantage = [], [], []
     heads = (False,) * 4 if adv_head is None else (True, False, False, False)
@@ -98,7 +98,7 @@ def unrolled(net, mixture, histories, prefixes, device, lanes, adv_head=None, fo
     memory = previous = None
     own = chunks is None
     if own:
-        chunks = staged(D.collated_batches(mixture, lane_schedule(histories, lanes)), device, prefetch)
+        chunks = staged(mixture.batches(lane_schedule(histories, lanes)), device, prefetch)
     try:
         for indices, batch, inputs in chunks:
             if memory is None:
@@ -380,7 +380,7 @@ def precision_gap(net, mixture, histories, prefixes, device, lanes, batches, adv
     off for the float32 reading, on for the bfloat16 one."""
     was = getattr(net, 'critic_precision', FP32)
     tf32 = torch.backends.cuda.matmul.allow_tf32
-    chunks = staged(D.collated_batches(mixture, lane_schedule(histories, lanes)[:batches]), device)
+    chunks = staged(mixture.batches(lane_schedule(histories, lanes)[:batches]), device)
     memories, gaps = {}, dict(value=[], seat_logit=[], advantage=[])
     frames = 0
     try:

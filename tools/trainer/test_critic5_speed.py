@@ -1,8 +1,12 @@
-"""critic5's throughput paths change no number: batches made ahead by one loader over an epoch's
-steps, the unroll's inputs and execution hints, the measuring passes' own lanes, the kept "before"
+"""critic5's throughput paths change no number: lane batches collated by the native service and
+padded on the device, batches made ahead by one stream over an epoch's steps, the unroll's inputs
+and execution hints, the measuring passes' own lanes, the kept "before"
 frames, and a run continued from its training state."""
 import io
+import json
 import math
+import os
+from unittest import mock
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -14,12 +18,14 @@ import torch
 import dataset4 as D
 import model4 as M
 from critic5 import feed
+from critic5.data import Mixture, Spec, open_part
 from critic5.driver import HEADS_KEY, main
 from critic5.fit import critic_outputs, frame_k
 from recurrent_ppo4.checkpoint import load_policy
 from recurrent_ppo4.episodes import lane_schedule
 from test_critic5_plan6 import two_layer_net, write_markers
 from test_critic_prefit4 import GAMES, write_collection
+from trajectory_store4.collation import padded_batch
 
 
 def same_tensors(case, left, right):
@@ -27,6 +33,29 @@ def same_tensors(case, left, right):
     for name in left:
         case.assertEqual(left[name].dtype, right[name].dtype, name)
         case.assertTrue(torch.equal(left[name], right[name]), name)
+    if hasattr(left, 'rows') or hasattr(right, 'rows'):
+        same_tensors(case, dict(left.rows), dict(right.rows))
+
+
+def python_batch(mixture, indices):
+    """The batch of the Python collation (`dataset4.collate_trajectories` over each lane's own
+    dataset; an exhausted lane is part 0's): what the native service must give, bit for bit."""
+    def item(index):
+        if index == -1:
+            return mixture.parts[0].dataset[-1]
+        part = mixture.part_of(index)
+        return mixture.parts[part].dataset[index - mixture.offsets[part]]
+    return D.collate_trajectories([item(index) for index in indices])
+
+
+def same_bits(case, python, native):
+    """`native` (a compact batch) pads to `python`: keys and their order, types, shapes and bytes."""
+    native = padded_batch(native)
+    case.assertEqual(list(python), list(native))
+    for name, left in python.items():
+        right = native[name]
+        case.assertEqual((left.dtype, tuple(left.shape)), (right.dtype, tuple(right.shape)), name)
+        case.assertEqual(left.contiguous().numpy().tobytes(), right.contiguous().numpy().tobytes(), name)
 
 
 def close(case, left, right, tolerance, path='report'):
@@ -89,18 +118,71 @@ class Speed(unittest.TestCase):
         self.assertEqual(left[0]['after'], right[0]['after'])
         self.assertEqual(left[0]['before'], right[0]['before'])
 
-    def dataset(self, workers=0):
+    def dataset(self, threads=1):
+        """The collection as a one-part mixture (segment ids are the dataset's own), and the net."""
         saved = torch.load(self.source, map_location='cpu', weights_only=False)
         dataset = D.TrajectoryDataset4(self.data, split='train', encoder_version=saved['encoder_version'],
                                        unroll_len=3, max_shards=0)
         self.addCleanup(dataset.store.close)
-        dataset.collate_workers = workers
-        return dataset, saved
+        mixture = Mixture([open_part(Spec(self.data, seats='all'), dataset)])
+        self.addCleanup(mixture.close)
+        mixture.threads = threads
+        return mixture, saved
+
+    def test_the_native_batches_pad_to_the_python_collation_bit_for_bit(self):
+        for threads in (1, 3):
+            mixture, _ = self.dataset(threads)
+            histories = [list(history) for history in mixture.parts[0].histories]
+            for lanes in (1, 2, 5):
+                schedule = lane_schedule(histories, lanes)
+                self.assertTrue(lanes == 1 or any(-1 in indices for indices in schedule))
+                count = 0
+                for indices, batch in mixture.batches(schedule):
+                    self.assertTrue(batch.rows)
+                    same_bits(self, python_batch(mixture, indices), batch)
+                    # Padded frame by frame (a batch too large to hold whole), the same.
+                    with mock.patch.object(feed, 'WHOLE_UNROLL_BYTES', 0):
+                        apart = feed.Inputs(batch, torch.device('cpu'))
+                    whole = feed.Inputs(batch, torch.device('cpu'))
+                    self.assertTrue(whole.whole and not apart.whole)
+                    for t in range(batch['step_valid'].shape[1]):
+                        for left, right in zip(whole.step(t)[0], apart.step(t)[0]):
+                            self.assertEqual((left.dtype, left.shape), (right.dtype, right.shape))
+                            self.assertTrue(torch.equal(left, right))
+                    count += 1
+                self.assertEqual(count, len(schedule))
+
+    def test_a_stream_left_early_ends_its_service_and_the_next_gets_its_own(self):
+        mixture, _ = self.dataset(2)
+        histories = [list(history) for history in mixture.parts[0].histories]
+        schedule = lane_schedule(histories, 2)
+        self.assertGreater(len(schedule), 2)
+        whole = list(mixture.batches(schedule))
+        kept = mixture._service
+        self.assertIsNotNone(kept)
+        stream = mixture.batches(schedule)
+        next(stream)
+        self.assertIsNone(mixture._service)
+        stream.close()
+        self.assertIsNone(mixture._service)
+        self.assertIsNotNone(kept.process.poll())
+        for (indices, batch), (same, again) in zip(whole, mixture.batches(schedule)):
+            self.assertEqual(indices, same)
+            same_tensors(self, batch, again)
+        self.assertIsNot(mixture._service, kept)
+        with self.assertRaisesRegex(ValueError, 'names no segment'):
+            list(mixture.batches([[len(mixture)]]))
+        # A frame the service cannot read is an error that names it, not a wait.
+        index = mixture.parts[0].dataset.store.index
+        with mock.patch('dataset4.native_lane', return_value=dict(part=0, index=0, new=True,
+                                                                  frames=[[int(index['offset'][-1]) + 10**9, 8]])):
+            with self.assertRaisesRegex(ValueError, 'outside the frame file'):
+                list(mixture.batches(schedule[:1]))
 
     def test_one_stream_over_the_steps_gives_each_step_its_own_batches_in_order(self):
-        for workers in (0, 2):
-            dataset, _ = self.dataset(workers)
-            histories = [list(history) for history in dataset.trajectories]
+        for threads in (1, 2):
+            dataset, _ = self.dataset(threads)
+            histories = [list(history) for history in dataset.parts[0].histories]
             groups = [histories[start:start + 3] for start in range(0, len(histories), 3)]
             self.assertGreater(len(groups), 1)
             for depth in (0, 1, 3):
@@ -109,8 +191,8 @@ class Speed(unittest.TestCase):
                                    torch.device('cpu'), depth)
                 try:
                     for group in groups:
-                        alone = (list(D.collated_batches(dataset, lane_schedule(group[:-1], 2)))
-                                 + list(D.collated_batches(dataset, lane_schedule(group[-1:], 1))))
+                        alone = (list(dataset.batches(lane_schedule(group[:-1], 2)))
+                                 + list(dataset.batches(lane_schedule(group[-1:], 1))))
                         ahead = [chunk for part in steps.next_step() for chunk in part]
                         self.assertEqual(len(alone), len(ahead))
                         for (indices, batch), (staged_indices, staged, inputs) in zip(alone, ahead):
@@ -150,10 +232,13 @@ class Speed(unittest.TestCase):
     def test_the_inputs_are_the_frames_and_the_hints_are_what_the_net_finds_itself(self):
         dataset, saved = self.dataset()
         net = load_policy(saved, torch.device('cpu')).eval()
-        histories = [list(history) for history in dataset.trajectories][:2]
+        histories = [list(history) for history in dataset.parts[0].histories][:2]
         cpu = torch.device('cpu')
-        for _, batch in D.collated_batches(dataset, lane_schedule(histories, 2)):
-            inputs = feed.Inputs(batch, cpu)
+        for _, compact in dataset.batches(lane_schedule(histories, 2)):
+            inputs = feed.Inputs(compact, cpu)
+            batch = padded_batch(compact)
+            self.assertEqual(feed.input_bytes(compact), sum(batch[name].numel() * batch[name].element_size()
+                                                            for name in M.INPUT_NAMES[:-2]))
             b, unroll = batch['step_valid'].shape
             memory = torch.zeros(b, M.RECURRENT_SLOTS, net.cfg.d_model)
             net.clear_structure()
@@ -171,8 +256,8 @@ class Speed(unittest.TestCase):
                     self.assertTrue(torch.equal(left, right))
             net.clear_structure()
             with torch.no_grad():
-                outputs, _ = critic_outputs(net, batch, memory, cpu)
-                again, _ = critic_outputs(net, batch, memory, cpu, inputs=inputs)
+                outputs, _ = critic_outputs(net, compact, memory, cpu)
+                again, _ = critic_outputs(net, compact, memory, cpu, inputs=inputs)
             self.assertTrue(torch.equal(outputs.values, again.values))
 
     def test_batches_made_ahead_train_the_same_critic(self):
@@ -299,8 +384,8 @@ class Speed(unittest.TestCase):
     def test_the_trunk_over_several_frames_at_a_time_reads_and_trains_the_same_up_to_rounding(self):
         dataset, saved = self.dataset()
         net = load_policy(saved, torch.device('cpu')).eval()
-        histories = [list(history) for history in dataset.trajectories][:2]
-        for _, batch in D.collated_batches(dataset, lane_schedule(histories, 2)):
+        histories = [list(history) for history in dataset.parts[0].histories][:2]
+        for _, batch in dataset.batches(lane_schedule(histories, 2)):
             memory = torch.zeros(batch['step_valid'].shape[0], M.RECURRENT_SLOTS, net.cfg.d_model)
             with torch.no_grad():
                 net.critic_board_rows = 0
@@ -337,3 +422,76 @@ class Speed(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@unittest.skipUnless(os.environ.get('CRITIC5_REAL_DATA'), 'CRITIC5_REAL_DATA names no converted collections')
+class RealData(unittest.TestCase):
+    """The native batches of real collections against the Python collation, bit for bit.
+
+    `CRITIC5_REAL_DATA` names converted collections (`DIR:DIR...`) and `CRITIC5_REAL_INIT` the net
+    whose encoder they were converted for; `CRITIC5_REAL_HISTORIES` (default 12) histories of each
+    are read in 8 lanes, and one history with a name-a-card menu in 2, where a collection has one.
+    With `CRITIC5_REAL_RECORD` the service's requests for the 8-lane batches are written there, for
+    `trajectory_cache4 collate --discard`. On CUDA the inputs are padded on the device as well."""
+
+    def test_real_batches_pad_to_the_python_collation_on_the_host_and_the_device(self):
+        import time
+        from critic5.data import Part
+        saved = torch.load(Path(os.environ['CRITIC5_REAL_INIT']).expanduser(), map_location='cpu', weights_only=False)
+        count = int(os.environ.get('CRITIC5_REAL_HISTORIES', 12))
+        rng = np.random.default_rng(5)
+        parts, chosen, long = [], [], []
+        for path in os.environ['CRITIC5_REAL_DATA'].split(':'):
+            dataset = D.TrajectoryDataset4(Path(path), split='train', encoder_version=saved['encoder_version'],
+                                           unroll_len=32, max_shards=0)
+            self.addCleanup(dataset.store.close)
+            histories = [list(history) for history in dataset.trajectories]
+            parts.append(Part(Spec(Path(path), seats='all'), dataset, histories, [], {}, 0))
+            chosen.append([histories[number] for number in rng.choice(len(histories), min(count, len(histories)),
+                                                                      replace=False)])
+            # A history with a frame of a quarter megabyte: a menu that names any card.
+            rows = np.flatnonzero(np.asarray(dataset.store.index['length']) > 200_000)[:1]
+            long.append([history for history in histories
+                         if any(np.isin(rows, dataset.segments[segment]).any() for segment in history)][:1]
+                        if len(rows) else [])
+        mixture, apart = Mixture(parts), Mixture(parts)
+        self.addCleanup(mixture.close)
+        self.addCleanup(apart.close)
+        mixture.threads = apart.threads = 4
+        mixture.record = os.environ.get('CRITIC5_REAL_RECORD')
+        offset = lambda part, histories: [[mixture.offsets[part] + segment for segment in history]
+                                          for history in histories]
+        mixed = [history for part, histories in enumerate(chosen) for history in offset(part, histories)]
+        mixed = [mixed[number] for number in rng.permutation(len(mixed))]
+        named = [history for part, histories in enumerate(long) for history in offset(part, histories)]
+        cuda = torch.cuda.is_available()
+        torch.use_deterministic_algorithms(True)
+        self.addCleanup(torch.use_deterministic_algorithms, False)
+        seen = dict(frames=0, batches=0, python_seconds=0., padded_bytes=0, host_bytes=0, longest_menu=0)
+        for source, schedule in ((mixture, lane_schedule(mixed, 8)), (apart, lane_schedule(named, 2))):
+            for indices, batch in source.batches(schedule):
+                started = time.process_time()
+                python = python_batch(mixture, indices)
+                seen['python_seconds'] += time.process_time() - started
+                same_bits(self, python, batch)
+                seen['frames'] += int(batch['step_valid'].sum())
+                seen['batches'] += 1
+                seen['padded_bytes'] += sum(value.numel() * value.element_size() for value in python.values())
+                seen['host_bytes'] += sum(value.numel() * value.element_size()
+                                          for value in (*batch.values(), *batch.rows.values()))
+                seen['longest_menu'] = max(seen['longest_menu'], int(batch['cand_count'].max()))
+                if not cuda:
+                    continue
+                for limit in (feed.WHOLE_UNROLL_BYTES, 0):
+                    with mock.patch.object(feed, 'WHOLE_UNROLL_BYTES', limit):
+                        inputs = feed.Inputs(batch, torch.device('cuda'))
+                    for t in range(batch['step_valid'].shape[1]):
+                        for name, value in zip(M.INPUT_NAMES[:-2], inputs.step(t)[0]):
+                            self.assertEqual(value.dtype, python[name].dtype, name)
+                            self.assertTrue(torch.equal(value.cpu(), python[name][:, t]), (name, t, limit))
+                    del inputs
+        self.assertGreater(seen['frames'], 0)
+        print('[real] ' + json.dumps(dict(seen, cuda=cuda, long_menu_histories=len(named),
+                                          python_frames_per_cpu_second=seen['frames'] / seen['python_seconds'],
+                                          padded_bytes_per_frame=seen['padded_bytes'] / seen['frames'],
+                                          host_bytes_per_frame=seen['host_bytes'] / seen['frames']), sort_keys=True))
