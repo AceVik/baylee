@@ -455,7 +455,7 @@ def before_cache(args, reference_sha, parts, measured, vocabulary, contract):
         return None
     key = _digest(dict(kind=BEFORE_KIND, reference_sha256=reference_sha, data=data_identity(args, parts),
                        measured={name: _digest(measured[name]) for name in ('game_hold_out', 'deck_hold_out')},
-                       classes=list(vocabulary.classes), certified=contract is not None))
+                       classes=list(vocabulary.classes), certified=contract is not None, lanes=args.lanes))
     directory = Path(args.before_cache).expanduser() if args.before_cache else Path(args.out).expanduser().parent
     return directory / f'critic5-before-{key[:24]}.npz'
 
@@ -580,17 +580,26 @@ def main(argv=None):
             """Annotated frames of a set of the newest collection (certified decisions marked), or of
             a hold-out of another; None without histories."""
             histories = measured[name] if part == 0 else mixture.histories(part, name)
+            # Histories with a very long menu are read in the steps' narrower lanes: a wide batch
+            # padded to such a menu would not fit /dev/shm.
+            wide, narrow = (histories, []) if args.measure_lanes <= args.lanes else mixture.long_menus(histories)
+
+            def frames(chosen, lanes):
+                return collect(model or net, mixture, chosen, prefixes, device, lanes,
+                               contract if part == 0 else None, heads=heads, weights=weights,
+                               prefetch=args.prefetch_chunks)
+
             mixture.collate_workers = measure_workers
             try:
-                return annotate(collect(model or net, mixture, histories, prefixes, device, args.measure_lanes,
-                                        contract if part == 0 else None, heads=heads, weights=weights,
-                                        prefetch=args.prefetch_chunks), mixture)
+                first = frames(wide, args.measure_lanes)
             finally:
                 mixture.collate_workers = workers
+            return annotate(join(first, frames(narrow, args.lanes)), mixture)
 
         if args.precision_gap:
             mixture.collate_workers = measure_workers
-            gap = precision_gap(net, mixture, measured['game_hold_out'], prefixes, device, args.measure_lanes,
+            gap = precision_gap(net, mixture, mixture.long_menus(measured['game_hold_out'])[0], prefixes, device,
+                                args.measure_lanes,
                                 args.precision_gap, heads.adv, allow_tf32)
             print('[critic5] precision gap (bf16 against fp32) ' + json.dumps(gap, sort_keys=True), flush=True)
             if args.report:
