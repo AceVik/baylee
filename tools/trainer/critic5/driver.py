@@ -150,6 +150,9 @@ def arguments(argv=None):
                     help='Run the trunk over this many frames of every lane at a time (the memory and the thinking '
                          'still go frame by frame): fewer, larger launches, the same numbers up to float rounding; '
                          '0 or 1 encodes each frame on its own')
+    ap.add_argument('--activation-checkpointing', choices=('on', 'off'), default='on',
+                    help='off keeps every trained layer\'s activations for the backward pass instead of computing '
+                         'them again: the same gradients, faster, with more device memory')
     ap.add_argument('--precision-gap', type=int, default=0, metavar='BATCHES',
                     help='Train nothing: read the first BATCHES lane batches (of --measure-lanes) of the game '
                          'hold-out in float32 and in bfloat16 and report how far the values lie apart')
@@ -506,6 +509,8 @@ def main(argv=None):
     net = load_policy(saved, device).eval()
     net.critic_precision = args.precision
     net.critic_board_chunk = args.board_chunk
+    if args.activation_checkpointing == 'off':
+        net.cfg.activation_checkpointing = False
     # What stays float32 beside the autocast forward may use TF32, as the other bf16 trainers do.
     allow_tf32(args.precision == BF16)
     shm, available = host_budget()
@@ -732,6 +737,7 @@ def main(argv=None):
             settings=dict(epochs=args.epochs, max_steps=args.max_steps, steps=steps, histories_per_step=args.histories_per_step, lanes=args.lanes,
                           measure_lanes=args.measure_lanes, prefetch_chunks=args.prefetch_chunks,
                           precision=args.precision, board_chunk=args.board_chunk,
+                          activation_checkpointing=args.activation_checkpointing,
                           unroll=args.unroll, lr_lower=args.lr_lower, lr_upper=args.lr_upper, lr_heads=args.lr_heads,
                           weight_decay=args.weight_decay, intercept_lr=args.intercept_lr, seed=args.seed,
                           deck_hold_out_every=args.deck_hold_out_every, collation_workers=workers,
