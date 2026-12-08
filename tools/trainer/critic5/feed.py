@@ -7,7 +7,7 @@ device for at every frame: the candidate and pair extents and the deepest thinki
 `staged` prepares the lane batches of a stream a few ahead on a thread, so the device never waits
 for a copy, and `Steps` runs one stream (one set of loader workers) through all the optimizer steps
 of an epoch: the workers collate the next step's batches while this one trains. The batches and
-their order are those of `dataset4.collated_batches` over each step's own lane schedule.
+their order are those of `Mixture.batches` over each step's own lane schedule.
 """
 import queue
 import threading
@@ -15,10 +15,10 @@ from itertools import islice
 
 import torch
 
-import dataset4 as D
 import model4 as M
 from recurrent_ppo4.episodes import lane_schedule
 from recurrent_ppo4.forward import FRAME_INPUTS, WHOLE_UNROLL_BYTES, to_device
+from trajectory_store4.collation import padded, padded_frame
 
 from . import head as H
 
@@ -36,8 +36,8 @@ def unroll_k(batch):
 
 
 def input_bytes(batch):
-    """Bytes of a lane batch's net inputs."""
-    return sum(batch[name].numel() * batch[name].element_size() for name in FRAME_INPUTS)
+    """Bytes of a lane batch's net inputs as the net reads them, padded."""
+    return sum(batch.padded_bytes(name) for name in FRAME_INPUTS)
 
 
 class Inputs:
@@ -45,17 +45,25 @@ class Inputs:
 
     `step(t)` gives frame t's; `hints[t]` is its `execution_hint` (candidate extent, pair extent,
     deepest K: what the net's own device branch computes, here from the host masks); `covered[t]`
-    says whether any lane has a decision the move head covers. A batch over `WHOLE_UNROLL_BYTES`
-    is copied frame by frame instead.
+    says whether any lane has a decision the move head covers. The batch is compact
+    (`trajectory_store4.collation.Batch`): its wide arrays cross to the device as their rows and are
+    padded there. A batch whose padded inputs exceed `WHOLE_UNROLL_BYTES` is padded frame by frame
+    instead.
     """
 
     def __init__(self, batch, device):
         k = unroll_k(batch)
-        host = [batch[name] for name in FRAME_INPUTS] + [k, batch['step_valid']]
-        whole = sum(tensor.numel() * tensor.element_size() for tensor in host) <= WHOLE_UNROLL_BYTES
-        self.device = device
-        self.whole = whole
-        self.tensors = [(tensor, to_device(tensor, device) if whole else tensor) for tensor in host]
+        self.batch, self.device = batch, device
+        self.shape = tuple(k.shape)
+        self.whole = (input_bytes(batch) + k.numel() * k.element_size() + batch['step_valid'].numel()
+                      <= WHOLE_UNROLL_BYTES)
+        self.cache = {}
+        self.k, self.valid = self._move(k), self._move(batch['step_valid'])
+        # The padded inputs `[lanes, unroll, ...]` on the device, where they fit whole.
+        self.tensors = ([padded(batch, name, self._move, self.cache) for name in FRAME_INPUTS]
+                        if self.whole else None)
+        if self.whole:
+            self.cache.clear()
         candidates, pairs = batch['cand_mask'].any(dim=0), batch['pair_mask'].any(dim=0)
         self.hints = []
         for t in range(k.shape[1]):
@@ -72,17 +80,17 @@ class Inputs:
         the device). Frames do not attend to each other, so only the batch axis is merged. None (the
         net encodes each frame itself) where fewer than two frames of every lane fit, or with a
         batch copied frame by frame."""
-        lanes, unroll = self.tensors[-1][0].shape
+        lanes, unroll = self.shape
         chunk = rows // lanes
         if chunk < 2 or not self.whole:
             return None
         budget = getattr(net, 'board_token_budget', 0)
         if budget:
-            chunk = max(1, min(chunk, budget // (lanes * (M.RECURRENT_SLOTS + self.tensors[0][0].shape[2]))))
+            chunk = max(1, min(chunk, budget // (lanes * (M.RECURRENT_SLOTS + self.tensors[0].shape[2]))))
         result = []
         for start in range(0, unroll, chunk):
             end = min(start + chunk, unroll)
-            merged = [self.tensors[index][1][:, start:end] for index in BOARD_INPUTS]
+            merged = [self.tensors[index][:, start:end] for index in BOARD_INPUTS]
             board, mask = net.encode_board(*(tensor.reshape(lanes * (end - start), *tensor.shape[2:])
                                              for tensor in merged))
             board = board.reshape(lanes, end - start, *board.shape[1:])
@@ -90,11 +98,16 @@ class Inputs:
             result.extend((board[:, t], mask[:, t]) for t in range(end - start))
         return result
 
+    def _move(self, tensor):
+        return to_device(tensor, self.device)
+
     def step(self, t):
         """Frame t's net inputs, its K and its `step_valid`."""
-        *values, k, valid = [moved[:, t].contiguous() if moved is not host else host[:, t].to(self.device)
-                             for host, moved in self.tensors]
-        return values, k, valid
+        if self.whole:
+            values = [tensor[:, t].contiguous() for tensor in self.tensors]
+        else:
+            values = [padded_frame(self.batch, name, t, self._move, self.cache) for name in FRAME_INPUTS]
+        return values, self.k[:, t].contiguous(), self.valid[:, t].contiguous()
 
 
 class Ahead:
@@ -231,12 +244,12 @@ class Steps:
     """The lane batches of the optimizer steps `groups`, from one stream. A group is its parts, each
     `(whole histories, lanes)` (`fit.step_parts`); `next_step()` gives the next group's
     `(indices, batch, Inputs)` part by part, the same batches in the same order as
-    `collated_batches(mixture, lane_schedule(histories, lanes))` gives each part alone."""
+    `mixture.batches(lane_schedule(histories, lanes))` gives each part alone."""
 
     def __init__(self, mixture, groups, device, depth):
         self.schedules = [[lane_schedule(histories, lanes) for histories, lanes in group] for group in groups]
-        self.stream = staged(D.collated_batches(mixture, [batch for group in self.schedules for schedule in group
-                                                          for batch in schedule]), device, depth)
+        self.stream = staged(mixture.batches([batch for group in self.schedules for schedule in group
+                                              for batch in schedule]), device, depth)
         self.step = 0
 
     def next_step(self):

@@ -14,7 +14,6 @@ import dataset4 as D
 from checkpoint4 import atomic_save, move_optimizer, restore_rng, rng_state
 from policy_training4.targets import probability_contract
 from recurrent_ppo4.checkpoint import load_policy
-from recurrent_ppo4.driver import COLLATED_FRAME_BYTES, host_budget, loader_workers
 from value_calibration4.checkpoint import file_digest
 from value_calibration4.model_identity import source_identity
 
@@ -125,14 +124,19 @@ def arguments(argv=None):
                     help='Train on games whose markers name no seated decks (converted before convert4 recorded '
                          'them), although they may seat held-out decks; the report counts them')
     ap.add_argument('--loader-workers', type=int, default=-1,
-                    help='Forked collation workers; -1 sizes them to the cores, /dev/shm and memory')
+                    help='Threads of the native collation service (trajectory_cache4 collate), which decodes the '
+                         'frames and writes every lane batch; -1: the cores this process\'s own threads leave, '
+                         'less one')
+    ap.add_argument('--collation-record', default=None,
+                    help='Have the collation service write its configuration and requests to this file; '
+                         '`trajectory_cache4 collate --discard < FILE` replays them and measures the collation alone')
     ap.add_argument('--torch-threads', type=int, default=0,
                     help='Threads of this process\'s own tensor work; 0 takes OMP_NUM_THREADS, else 4 (or the cores, '
-                         'if fewer). The collation workers have the other cores')
+                         'if fewer). The collation service has the other cores')
     ap.add_argument('--prefetch-chunks', type=int, default=2,
-                    help='Lane batches made ready on the device ahead of the net, by one loader that runs through '
-                         'all the steps of an epoch; 0 collates each step on its own, as before. The batches are '
-                         'the same either way')
+                    help='Lane batches made ready on the device ahead of the net, by one stream that runs through '
+                         'all the steps of an epoch; 0 reads each step on its own. The batches are the same either '
+                         'way')
     ap.add_argument('--measure-lanes', type=int, default=64,
                     help='Lanes of the forward-only passes (before, after, each epoch\'s hold-out, --measure-only)')
     ap.add_argument('--before-cache', metavar='DIR',
@@ -502,7 +506,7 @@ def main(argv=None):
     torch.use_deterministic_algorithms(True)
     cores = len(os.sched_getaffinity(0))
     # This process issues the net's kernels and a few host masks; more threads only take the cores
-    # from the collation workers.
+    # from the collation service.
     threads = args.torch_threads or int(os.environ.get('OMP_NUM_THREADS') or min(4, cores))
     torch.set_num_threads(threads)
     torch.manual_seed(args.seed)
@@ -519,19 +523,10 @@ def main(argv=None):
         net.cfg.activation_checkpointing = False
     # What stays float32 beside the autocast forward may use TF32, as the other bf16 trainers do.
     allow_tf32(args.precision == BF16)
-    shm, available = host_budget()
-
-    def sized(lanes):
-        # Each batch waiting ahead holds its host tensors (in /dev/shm) and their page-locked copy besides.
-        ahead = args.prefetch_chunks * lanes * args.unroll * COLLATED_FRAME_BYTES
-        return loader_workers(args.loader_workers, cores, lanes, args.unroll, max(0, shm - ahead),
-                              max(0, available - 2 * ahead))
-
-    # The steps' lane batches and the measuring passes' wider ones each size their own workers.
-    workers, measure_workers = sized(args.lanes), sized(args.measure_lanes)
-    print(f'[loader] cores={cores} torch_threads={threads} collation_workers={workers} '
-          f'measure_workers={measure_workers} prefetch_chunks={args.prefetch_chunks} shm_gib={shm / 2**30:.1f} '
-          f'available_gib={available / 2**30:.1f}', flush=True)
+    # The service decodes a batch's lanes on its threads, one batch ahead of the stream.
+    workers = args.loader_workers if args.loader_workers > 0 else max(1, cores - threads - 1)
+    print(f'[loader] cores={cores} torch_threads={threads} collation_threads={workers} '
+          f'prefetch_chunks={args.prefetch_chunks}', flush=True)
     with ExitStack() as resources:
         if args.rate_only:
             return rate_only(args, saved, net, init, workers, resources, device)
@@ -553,7 +548,8 @@ def main(argv=None):
         if GAME_HOLD_OUT not in newest.splits:
             raise ValueError(f'{newest.spec.path}: no game is in its game hold-out')
         mixture = Mixture(parts)
-        mixture.collate_workers = workers
+        resources.callback(mixture.close)
+        mixture.threads, mixture.record = workers, args.collation_record
         prefixes = mixture.prefixes()
         training = [history for number in range(len(parts)) for history in mixture.histories(number, TRAIN)]
         if not training:
@@ -587,7 +583,7 @@ def main(argv=None):
             a hold-out of another; None without histories."""
             histories = measured[name] if part == 0 else mixture.histories(part, name)
             # Histories with a very long menu are read in few lanes: a wide batch padded to such a
-            # menu would not fit /dev/shm.
+            # menu would not fit the device.
             wide, narrow = (histories, []) if args.measure_lanes <= NARROW_LANES else mixture.long_menus(histories)
 
             def frames(chosen, lanes):
@@ -595,15 +591,9 @@ def main(argv=None):
                                contract if part == 0 else None, heads=heads, weights=weights,
                                prefetch=args.prefetch_chunks)
 
-            mixture.collate_workers = measure_workers
-            try:
-                first = frames(wide, args.measure_lanes)
-            finally:
-                mixture.collate_workers = workers
-            return annotate(join(first, frames(narrow, NARROW_LANES)), mixture)
+            return annotate(join(frames(wide, args.measure_lanes), frames(narrow, NARROW_LANES)), mixture)
 
         if args.precision_gap:
-            mixture.collate_workers = measure_workers
             gap = precision_gap(net, mixture, mixture.long_menus(measured['game_hold_out'])[0], prefixes, device,
                                 args.measure_lanes,
                                 args.precision_gap, heads.adv, allow_tf32)
@@ -678,7 +668,7 @@ def main(argv=None):
             step_groups = [[training[index] for index in order[start:start + args.histories_per_step]]
                            for start in starts]
             step_lanes = [step_parts(group, args.lanes, long) for group in step_groups]
-            # One loader for the epoch's steps: its workers collate the next step while this one trains.
+            # One stream for the epoch's steps: the service collates the next step while this one trains.
             feed = (Steps(mixture, step_lanes, device, args.prefetch_chunks)
                     if args.prefetch_chunks and step_groups else None)
             try:
@@ -806,7 +796,8 @@ def write_rates(args, saved, net, heads, mixture, prefixes, weights, device, sha
         extended = pilots.Vocabulary(list(vocabulary.classes) + [name for part in rate_parts
                                                                   for pair in part.classes for name in pair])
         rated = Mixture(rate_parts)
-        rated.collate_workers = mixture.collate_workers
+        resources.callback(rated.close)
+        rated.threads = mixture.threads
         assign_splits(rate_parts, [], True, fold)
         use = Heads(heads.domain, heads.pilots.extended(extended), heads.adv)
         lane_weights, rated_prefixes = LaneWeights(rated, extended), rated.prefixes()
@@ -865,7 +856,8 @@ def rate_only(args, saved, net, init, workers, resources, device):
                                    + [name for part in parts for pair in part.classes for name in pair])
     assign_splits(parts, [], True, args.fold)
     mixture = Mixture(parts)
-    mixture.collate_workers = workers
+    resources.callback(mixture.close)
+    mixture.threads = workers
     heads = build_heads(vocabulary, 1, net.cfg.d_model, device, saved=saved)
     histories = [history for number in range(len(parts)) for history in mixture.histories(number, OTHER_FOLD)]
     if not histories:

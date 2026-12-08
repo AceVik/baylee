@@ -264,45 +264,96 @@ def assign_splits(parts, held, allow_unknown=False, fold=None, hold_by='game'):
     return unknown
 
 
-class _Stores:
-    """The stores of several datasets, opened before loader workers fork and adopted in them."""
-
-    def __init__(self, stores):
-        self.stores = stores
-
-    def open_for_forked_workers(self):
-        for store in self.stores:
-            store.open_for_forked_workers()
-
-    def adopt_forked(self):
-        for store in self.stores:
-            store.adopt_forked()
-
-
-class Mixture(torch.utils.data.Dataset):
+class Mixture:
     """The segments of several datasets under one index: part `i`'s segment `s` is
     `offsets[i] + s`; -1 is an exhausted lane. Their rows collate together: one encoder and rule
-    catalog (checked when the parts are opened)."""
+    catalog (checked when the parts are opened).
+
+    `batches` reads lane batches through one native collation service over all the parts
+    (`trajectory_cache4 collate`, `threads` threads), which stays up between the passes; `close`
+    stops it. The batches are compact (`trajectory_store4.collation.Batch`)."""
 
     def __init__(self, parts):
         self.parts = parts
         self.offsets = [0]
         for part in parts:
             self.offsets.append(self.offsets[-1] + len(part.dataset))
-        self.store = _Stores([part.dataset.store for part in parts])
-        self.collate_workers = 0
+        self.threads = 1
+        #: A file the next service records its requests to (`--collation-record`).
+        self.record = None
+        self._service = None
+        self._sent = 0
+        self._config = self._collation_config()
+
+    def _collation_config(self):
+        """The one configuration the parts' frames are read with; ValueError where native collation
+        cannot read a part or the parts encode differently."""
+        configs = []
+        for part in self.parts:
+            refusal = D.native_collation_refusal(part.dataset)
+            if refusal is not None:
+                raise ValueError(f'{part.spec.path}: the critic reads its batches through native collation, which '
+                                 f'cannot read {refusal}')
+            configs.append(D.native_collation_config(part.dataset))
+        first = configs[0]
+        for part, config in zip(self.parts, configs):
+            differing = sorted(key for key in first if key != 'segment0' and config[key] != first[key])
+            if differing:
+                raise ValueError(f'{part.spec.path} and {self.parts[0].spec.path} do not collate together: they '
+                                 f'differ in {", ".join(differing)}')
+        return dict(first, compact=True)
+
+    def _lane(self, index):
+        if index == -1:
+            return None
+        if not 0 <= index < self.offsets[-1]:
+            raise ValueError('A batch lane names no segment')
+        part = self.part_of(index)
+        return D.native_lane(self.parts[part].dataset, index - self.offsets[part], part)
+
+    def batches(self, batches):
+        """`(indices, batch)` for each list of global segment ids, in order: the batch
+        `dataset4.collate_trajectories` gives for the lanes' segments (an exhausted lane, -1, is
+        padded like part 0's segment 0), compact. The service collates one batch ahead of the
+        reader. Whoever stops reading early closes the generator."""
+        from trajectory_store4.collation import CollationService
+        batches = [list(indices) for indices in batches]
+        if not batches:
+            return
+        service, self._service = self._service, None
+        if service is None:
+            service = CollationService([(part.dataset.store, part.dataset.data_dir) for part in self.parts],
+                                       self._config, self.threads, self.record)
+            self.record = None
+        sent, done = 0, False
+        try:
+            for number, indices in enumerate(batches):
+                while sent < len(batches) and sent <= number + D.NATIVE_BATCHES_AHEAD:
+                    service.request(self._sent, [self._lane(index) for index in batches[sent]])
+                    sent += 1
+                    self._sent += 1
+                yield indices, service.receive()
+            done = True
+        finally:
+            # A stream left early leaves answers behind: its service ends with it.
+            if done and not service.outstanding and self._service is None:
+                self._service = service
+            else:
+                service.close()
+
+    def close(self):
+        service, self._service = self._service, None
+        if service is not None:
+            service.close()
+
+    def __del__(self):
+        self.close()
 
     def __len__(self):
         return self.offsets[-1]
 
     def part_of(self, index):
         return bisect.bisect_right(self.offsets, index) - 1
-
-    def __getitem__(self, index):
-        if index == -1:
-            return self.parts[0].dataset[-1]
-        part = self.part_of(index)
-        return self.parts[part].dataset[index - self.offsets[part]]
 
     def histories(self, part, split=None):
         """Part `part`'s histories in global segment ids, all or those of `split`."""

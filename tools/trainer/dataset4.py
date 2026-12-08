@@ -848,6 +848,25 @@ def native_collation_refusal(dataset) -> str | None:
     return None
 
 
+def native_collation_config(dataset) -> dict:
+    """The encoder's constants the native service reads (`collate::Config`), and where segment 0's
+    frames lie: an exhausted lane is padded like it."""
+    from trajectory_store4.collation import frame_locations
+    return dict(unroll=dataset.unroll_len, mixture=bool(getattr(dataset, "behavior_mixture", False)),
+                max_entities=dataset.max_entities, max_edges=dataset.max_edges, max_cands=dataset.max_cands,
+                max_pairs=dataset.max_pairs, recurrent_slots=M.RECURRENT_SLOTS,
+                entity_width=dataset.entity_width, cand_width=dataset.cand_width, dsl_width=M.CARD_DSL_WIDTH,
+                unknown_card=M.UNKNOWN_CARD,
+                segment0=frame_locations(dataset.store.index, dataset.segments[0]) if dataset.segments else [])
+
+
+def native_lane(dataset, segment, part=0) -> dict:
+    """One lane of a native request: `dataset`'s segment, of the service's dataset `part`."""
+    from trajectory_store4.collation import frame_locations
+    return {"part": part, "index": int(segment), "new": bool(dataset.segment_is_new_traj[segment]),
+            "frames": frame_locations(dataset.store.index, dataset.segments[segment])}
+
+
 def _target_rows(cache, indices) -> dict[str, torch.Tensor]:
     """The policy-target cache's rows of a batch, zeros in an exhausted lane, as `__getitem__`
     adds them and `collate_trajectories` stacks them."""
@@ -868,22 +887,13 @@ def _native_collated_batches(dataset, batches, threads):
     refusal = native_collation_refusal(dataset)
     if refusal is not None:
         raise ValueError(f"Native collation cannot read {refusal}; use the Python collation")
-    index = dataset.store.index
 
     def lanes(indices):
         if any(segment < -1 for segment in indices):
             raise ValueError("A batch lane names no segment")
-        return [None if segment == -1 else
-                {"index": int(segment), "new": bool(dataset.segment_is_new_traj[segment]),
-                 "frames": frame_locations(index, dataset.segments[segment])} for segment in indices]
+        return [None if segment == -1 else native_lane(dataset, segment) for segment in indices]
 
-    config = dict(unroll=dataset.unroll_len, mixture=bool(getattr(dataset, "behavior_mixture", False)),
-                  max_entities=dataset.max_entities, max_edges=dataset.max_edges, max_cands=dataset.max_cands,
-                  max_pairs=dataset.max_pairs, recurrent_slots=M.RECURRENT_SLOTS,
-                  entity_width=dataset.entity_width, cand_width=dataset.cand_width, dsl_width=M.CARD_DSL_WIDTH,
-                  unknown_card=M.UNKNOWN_CARD,
-                  segment0=frame_locations(index, dataset.segments[0]) if dataset.segments else [])
-    service = CollationService(dataset.store, dataset.data_dir, config, threads)
+    service = CollationService([(dataset.store, dataset.data_dir)], native_collation_config(dataset), threads)
     sent = 0
     try:
         for number, indices in enumerate(batches):
