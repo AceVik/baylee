@@ -597,9 +597,10 @@ fn a_replay_of_a_recording_collates_the_same_batches() -> Result<()> {
     )?;
     let descriptor: Value = serde_json::from_slice(&answers)?;
     assert_eq!(descriptor["frames"], 1);
+    // The service ended with its batch unread: it took the file with it.
+    assert!(!store.root.join("batch-00000003.bin").exists());
     let recorded = std::fs::read_to_string(&record)?;
     let mut totals = Vec::new();
-    std::fs::remove_file(store.root.join("batch-00000003.bin"))?;
     serve(
         &store.root,
         &Options {

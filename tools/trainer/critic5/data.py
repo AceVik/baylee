@@ -3,6 +3,8 @@ import bisect
 import hashlib
 import json
 import math
+import os
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -26,6 +28,7 @@ TRAIN, GAME_HOLD_OUT, DECK_HOLD_OUT = 'train', 'game_hold_out', 'deck_hold_out'
 HEADER_CANDIDATES = 28
 MENU_LIMIT = 512
 MENU_SUSPECT_BYTES = 64 * 1024
+LONG_MENU_KIND = 'critic5_long_menu_rows_v1'
 # The other cross-fit fold's histories: neither trained on nor measured, only rated.
 OTHER_FOLD = 'other_fold'
 
@@ -125,6 +128,38 @@ def game_formats(dataset, split='train'):
         return {**{int(game): str(value) for game, value in result['formats'].items()}, **named}
     except Exception:   # no native tool, or sources it cannot read: the formats stay unknown
         return named
+
+
+def long_menu_rows(dataset, cache=None, name=''):
+    """The store rows of `dataset` whose frame has more than `MENU_LIMIT` candidates, ascending.
+
+    The index's lengths are read once, front to back, and only the frames longer on disk than
+    `MENU_SUSPECT_BYTES` are opened (their headers, in file order): a few hundred reads a set, not
+    one per history. With `cache` (a directory) the rows are kept there under the dataset's
+    fingerprint and read back by the next run. Prints what it found and how long it took."""
+    started = time.monotonic()
+    path = None
+    if cache is not None:
+        path = Path(cache) / f'critic5-long-menus-{dataset.fingerprint[:24]}-{MENU_LIMIT}-{MENU_SUSPECT_BYTES}.json'
+        if path.is_file():
+            kept = json.loads(path.read_text())
+            if kept.get('kind') == LONG_MENU_KIND and kept.get('fingerprint') == dataset.fingerprint:
+                print(f'[critic5] long menus: {name} rows={len(kept["rows"])} read from {path}', flush=True)
+                return np.asarray(kept['rows'], dtype=np.int64)
+    index = dataset.store.index
+    suspects = np.flatnonzero(np.asarray(index['length']) > MENU_SUSPECT_BYTES) if len(index) else np.empty(0, int)
+    rows = np.asarray([row for row in suspects
+                       if dataset.store.read_header(int(row))[HEADER_CANDIDATES] > MENU_LIMIT], dtype=np.int64)
+    print(f'[critic5] long menus: {name} frames={len(index)} opened={len(suspects)} rows={len(rows)} '
+          f'seconds={time.monotonic() - started:.1f}', flush=True)
+    if path is not None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = path.with_name(path.name + '.partial')
+        partial.write_text(json.dumps(dict(kind=LONG_MENU_KIND, fingerprint=dataset.fingerprint,
+                                           menu_limit=MENU_LIMIT, suspect_bytes=MENU_SUSPECT_BYTES,
+                                           rows=rows.tolist())))
+        os.replace(partial, path)
+    return rows
 
 
 @dataclass
@@ -283,6 +318,9 @@ class Mixture:
         self.record = None
         self._service = None
         self._sent = 0
+        #: A directory that keeps each set's long-menu rows between runs (`long_menu_rows`), or None.
+        self.long_cache = None
+        self._long = None
         self._config = self._collation_config()
 
     def _collation_config(self):
@@ -373,15 +411,23 @@ class Mixture:
     def long_menus(self, histories):
         """`(others, those)` of `histories`: those have a frame with more than `MENU_LIMIT` candidates. A
         lane batch pads every frame to its longest menu, so one such frame (naming any card offers
-        thousands) makes a batch of many lanes many gigabytes. Only frames long on disk are opened."""
+        thousands) makes a batch of many lanes many gigabytes. Each set is scanned once
+        (`long_menu_rows`), whatever is asked afterwards."""
+        key = (MENU_LIMIT, MENU_SUSPECT_BYTES)
+        if self._long is None or self._long[0] != key:
+            long = set()
+            for number, part in enumerate(self.parts):
+                rows = long_menu_rows(part.dataset, self.long_cache, str(part.spec.path))
+                if len(rows):
+                    wanted = np.zeros(len(part.dataset.store.index), dtype=bool)
+                    wanted[rows] = True
+                    long.update(self.offsets[number] + segment
+                                for segment, frames in enumerate(part.dataset.segments) if wanted[frames].any())
+            self._long = key, long
+        long = self._long[1]
         others, those = [], []
         for history in histories:
-            part = self.part_of(history[0])
-            dataset, offset = self.parts[part].dataset, self.offsets[part]
-            rows = np.concatenate([dataset.segments[segment - offset] for segment in history])
-            suspects = rows[np.asarray(dataset.store.index['length'][rows]) > MENU_SUSPECT_BYTES]
-            long = any(dataset.store.read_header(int(row))[HEADER_CANDIDATES] > MENU_LIMIT for row in suspects)
-            (those if long else others).append(history)
+            (those if any(segment in long for segment in history) else others).append(history)
         return others, those
 
     def segment_frames(self, segment):
