@@ -125,7 +125,8 @@ class TrajectoryStore4(torch.utils.data.Dataset):
             raise ValueError("Trajectory frame has no BST4 header")
         return BST4_HDR.unpack_from(raw)
 
-    def _compressed(self, row):
+    def _open(self):
+        """Verify the source and map its frames in this process, once."""
         if self._pid != os.getpid():
             self.close()
             receipt = json.loads(_native(self._cache_command))
@@ -138,6 +139,9 @@ class TrajectoryStore4(torch.utils.data.Dataset):
             self._map = (mmap.mmap(self._file.fileno(), 0, access=mmap.ACCESS_READ)
                          if os.fstat(self._file.fileno()).st_size else None)
             self._pid = os.getpid()
+
+    def _compressed(self, row):
+        self._open()
         record = self.index[row]
         start, length = int(record["offset"]), int(record["length"])
         if start == ABSENT:
@@ -164,7 +168,7 @@ class TrajectoryStore4(torch.utils.data.Dataset):
         A worker that adopts it (`adopt_forked`) skips its own receipt: the native build
         rehashes every shard under one lock, seconds per worker and pass, in series."""
         if len(self.index):
-            self.read_raw(0)
+            self._open()
 
     def adopt_forked(self):
         """In a worker forked after `open_for_forked_workers`: read through the inherited,

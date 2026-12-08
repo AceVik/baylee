@@ -19,7 +19,8 @@ copies them from the plan's cache directory (`--before-cache`) into the pack's:
 
 - the opened parts (`read_parts`): which histories each set keeps and what their markers and first
   frames say, after the duplicates are dropped. Opening reads a frame of every history and source
-  records beside the sets, neither of which a pack has;
+  records beside the sets, neither of which a pack has. A run on the sets themselves opens them
+  anew every time;
 - each set's long-menu rows (`data.long_menu_rows`);
 - the "before" frames, where a run with the plan's settings has written them.
 """
@@ -98,16 +99,18 @@ def read_parts(path, specs, datasets, keep_duplicates):
 
 
 def open_parts(specs, datasets, args, directory):
-    """`(parts, duplicates dropped per set)`: read back from `directory` where an earlier run over
-    the same sets kept them, else opened (a frame of every history is read, and the duplicates'
-    frames) and kept there. A pack is opened from its cache alone."""
+    """`(parts, duplicates dropped per set)`. Sets are opened (a frame of every history is read,
+    and the duplicates' frames) and what was found is kept in `directory`. Packed sets are read
+    back from there: a pack holds neither those frames nor the source records beside the sets. Only
+    a pack reads them back, because the file is named by the sets' fingerprints, which do not cover
+    their ready markers."""
     cache = None if directory is None else parts_cache(directory, specs, datasets, args)
-    found = None if cache is None else read_parts(cache, specs, datasets, args.keep_duplicates)
-    if found is not None:
-        print(f'[critic5] parts: read from {cache}', flush=True)
-        return found
     packed = [str(spec.path) for spec, dataset in zip(specs, datasets) if dataset.store.packed]
     if packed:
+        found = None if cache is None else read_parts(cache, specs, datasets, args.keep_duplicates)
+        if found is not None:
+            print(f'[critic5] parts: read from {cache}', flush=True)
+            return found
         raise ValueError(f'{", ".join(packed)}: a packed set opens from the opened parts its plan kept, and '
                          f'{cache or "no cache directory (--before-cache off)"} has none for these sets, --unroll '
                          f'{args.unroll} and these seats; run it with --pack DIR, or plan and pack it again')

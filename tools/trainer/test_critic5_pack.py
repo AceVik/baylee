@@ -40,14 +40,17 @@ class Pack(unittest.TestCase):
         sets = []
         for name, seed in (('new', 5), ('old', 6)):
             (root / name).mkdir()
-            data, source, _ = write_collection(root / name, two_layer_net(7), seed=seed)
+            # The house answers the newest set's game 5 first: `:net` drops that history.
+            data, source, _ = write_collection(root / name, two_layer_net(7), seed=seed,
+                                               house_games=(5,) if name == 'new' else ())
             # Games 0 to 6 are fold A's, of which 0 and 4 are held out.
             write_markers(data, {game: [deal(game, 'A' if game < 7 else 'B'), 'house'] for game in range(GAMES)},
                           lambda game: ['baylee', 'house'])
             sets.append(data)
         cls.sets, cls.source = sets, root / 'new' / 'critic.pt'
         shutil.copy(source, cls.source)
-        cls.data = ['--data', f'{sets[0]}=1:4:0:all', '--data', f'{sets[1]}=1:4:1:all']
+        # As the plan's sets: the newest keeps the net's seats and is measured, the other holds none out.
+        cls.data = ['--data', f'{sets[0]}=1:4:0:net', '--data', f'{sets[1]}=1:0:1:all']
         cls.settings = ['--init', str(cls.source), '--deck-hold-out-every', '0', '--holdout-floor', '0', '--hold-by',
                         'game', '--epochs', '1', '--histories-per-step', '2', '--lanes', '2', '--unroll', '3',
                         '--loader-workers', '0', '--device', 'cpu', '--seed', '3', '--lr-lower', '1e-3', '--lr-upper',
@@ -80,19 +83,17 @@ class Pack(unittest.TestCase):
         return self.run_main(name, '--pack', str(self.packed), *extra, settings=settings)
 
     def test_the_opened_parts_are_read_back_as_they_were_opened(self):
+        # The sets themselves are opened anew by every run.
         self.assertNotIn('parts: read from', self.full[2])
-        again = self.run_main('again', *self.data, '--max-steps', '2')
-        self.assertIn('parts: read from', again[2])
-        self.same_critic(self.full, again)
-        speed.close(self, self.full[0]['gates'], again[0]['gates'], 0.)
-        self.assertEqual(self.full[0]['sets'], again[0]['sets'])
+        self.assertNotIn('parts: read from', self.run_main('again', *self.data, '--max-steps', '1')[2])
         saved = torch.load(self.source, map_location='cpu', weights_only=False)
-        specs = [Spec(path, 1., 4, domain, 'all') for domain, path in enumerate(self.sets)]
+        specs = [Spec(self.sets[0], 1., 4, 0, 'net'), Spec(self.sets[1], 1., 0, 1, 'all')]
         datasets = [D.TrajectoryDataset4(path, split='train', encoder_version=saved['encoder_version'], unroll_len=3,
                                          max_shards=0) for path in self.sets]
         for dataset in datasets:
             self.addCleanup(dataset.store.close)
         fresh = [open_part(spec, dataset) for spec, dataset in zip(specs, datasets)]
+        self.assertEqual([part.dropped_histories for part in fresh], [1, 0])
         dropped = crossfit.drop_duplicates(fresh)
         file = self.root / 'parts' / 'kept.json'
         pack.write_parts(file, fresh, dropped)
@@ -135,6 +136,15 @@ class Pack(unittest.TestCase):
         speed.close(self, self.full[0]['gates'], packed[0]['gates'], 0.)
         self.assertEqual(self.full[0]['other_sets'].keys() - packed[0]['other_sets'].keys(), {str(self.sets[1])})
         self.assertEqual(list(self.full[0]['other_sets'].values()), list(packed[0]['other_sets'].values()))
+        # All a run reports of its sets but where they lie.
+        for left, right in zip(self.full[0]['sets'], packed[0]['sets']):
+            self.assertEqual({key: value for key, value in left.items() if key != 'path'},
+                             {key: value for key, value in right.items() if key != 'path'})
+        for name in ('held_out_decks', 'pilot_offsets', 'intercepts', 'parameters', 'format_factors'):
+            self.assertEqual(self.full[0][name], packed[0][name], name)
+        self.assertEqual(self.full[0]['fold']['deals'], packed[0]['fold']['deals'])
+        self.assertEqual(list(self.full[0]['fold']['duplicates_dropped'].values()),
+                         list(packed[0]['fold']['duplicates_dropped'].values()))
         # The sets may be named, each in the plan's place; other sets are refused.
         named = self.on_pack('named', *self.data, '--max-steps', '2')
         self.same_critic(self.full, named)
