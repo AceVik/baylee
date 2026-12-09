@@ -1372,6 +1372,33 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
             )
         },
     );
+    // The payment's draft, while one is drafted: what Pay would tap — the
+    // taps the player chose, then the suggestion's — what the player struck,
+    // and how many symbols nothing pays yet. The table draws all of it as
+    // light and pose; a driver reads it here without a photograph.
+    let pay = if duel.drafting() {
+        let slots = |ids: &mut dyn Iterator<Item = baylee_core::ids::ObjectId>| {
+            ids.map(|id| id.slot().to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let chosen = slots(&mut duel.pay_staged.steps().iter().map(|s| s.source));
+        let suggested = slots(
+            &mut duel
+                .owed_plan
+                .iter()
+                .flat_map(|p| p.steps.iter().map(|s| s.source))
+                .filter(|id| !duel.pay_staged.holds(*id)),
+        );
+        let struck = slots(&mut duel.pay_staged.struck().iter().copied());
+        format!(
+            "{{\"chosen\":[{chosen}],\"suggested\":[{suggested}],\"struck\":[{struck}],\
+             \"open\":{open}}}",
+            open = duel.draft_remaining().map_or(0, |rest| rest.len()),
+        )
+    } else {
+        "null".to_string()
+    };
     let face_builds = believed.face_builds.as_deref().map_or(0, |b| b.0);
     let lang = settings.map_or_else(|| "null".to_string(), |s| quoted(&s.lang));
     let error = refusal_json(
@@ -1382,7 +1409,7 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
         "{{\"view\":{view},\"interaction\":{interaction},\"hovered\":{hovered},\
          \"autopilot\":{autopilot},\"last_error\":{error},\"lang\":{lang},\
          \"reachable\":{reachable},\"sources\":{sources},\
-         \"activatable\":{activatable},\"armed\":{armed},\
+         \"activatable\":{activatable},\"armed\":{armed},\"pay\":{pay},\
          \"outbox\":{outbox},\"mana_run\":{mana_run},\"ability_menu\":{menu},\
          \"ability_tap\":{tap},\"cast_menu\":{cast_menu},\"cast_answer\":{cast_answer},\
          \"last_cue\":{last_cue},\"last_count\":{last_count},\"cues_suppressed\":{cues_suppressed},\

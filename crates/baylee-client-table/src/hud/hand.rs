@@ -270,10 +270,10 @@ pub(super) fn spawn_hand_zone(
         // this can carry is the armed one, and `Deed::Run` puts nothing here
         // because the lands it would tap are on the table, not in the hand.
         //
-        // `Proposing::Owed` cannot reach here for the same reason and is not
-        // passed: a payment window's plan taps lands, and a land being tapped
-        // for it is on the battlefield by definition. The hand is given the
-        // armed half or nothing, which is the whole of what it can draw.
+        // A payment's draft (`Proposing::Paying`) is not passed for the same
+        // reason: what it taps is on the battlefield by definition. The hand
+        // is given the armed half or nothing, which is the whole of what it
+        // can draw.
         let offer = crate::cardmat::Offer::on(
             armed.map_or(crate::Proposing::Nothing, crate::Proposing::Armed),
             &[card.id],

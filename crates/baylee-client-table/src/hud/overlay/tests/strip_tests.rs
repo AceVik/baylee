@@ -1,4 +1,4 @@
-//! The owed and players strips on the shelf.
+//! The players' strip on the shelf; what a payment still owes is the pay row's (`ledge/payrow.rs`).
 
 #[allow(clippy::wildcard_imports)] // the tests' shared fixtures
 use super::*;
@@ -22,49 +22,6 @@ fn duel_watching() -> Duel {
     crate::rebuild_board(&mut duel);
     assert!(!duel.is_my_turn_to_act(), "this seat is watching");
     duel
-}
-
-/// The strip on the shelf's right end stands only while this seat owes
-/// in a payment window of its own (CR 605.3a), and floating mana alone
-/// raises nothing there: since 08.10.2026 the pool is on each seat's plate
-/// on the table (`seatbar::attached`), and the old separate pool is gone.
-#[test]
-fn the_owed_strip_stands_only_while_this_seat_owes() {
-    let mut watching = bar_of(pool_of(3, "three"));
-    assert!(
-        !strip_is_shown(&mut watching),
-        "mana floats, nothing is owed: there is no strip to read"
-    );
-    assert!(
-        !said(&mut watching).contains(&Phrase::ManaPool.text(Lang::En).to_string()),
-        "the pool's own label is gone with it"
-    );
-
-    let mut owing = bar_of(owing(true));
-    assert!(
-        strip_is_shown(&mut owing),
-        "a payment window: the strip is up"
-    );
-    assert!(
-        said(&mut owing).contains(&Phrase::Owed.text(Lang::En).to_string()),
-        "and it says what is owed: {:?}",
-        said(&mut owing)
-    );
-}
-
-/// This seat's own payment window ({2}{G} owed), or the same seat with
-/// nothing owed.
-fn owing(open: bool) -> Duel {
-    let cost = baylee_core::mana::ManaCost::try_parse("{2}{G}").expect("a cost");
-    crate::owed_tests::seat_with_two_forests(open.then_some(cost))
-}
-
-/// Whether the owed strip is drawn at all.
-fn strip_is_shown(app: &mut App) -> bool {
-    let mut q = app
-        .world_mut()
-        .query_filtered::<&Visibility, With<ledge::pool::PoolStrip>>();
-    q.iter(app.world()).any(|seen| *seen != Visibility::Hidden)
 }
 
 /// The shelf stands off the table above it and off the hand below it, and
@@ -164,31 +121,6 @@ fn the_shelf_casts_both_ways_and_more_softly_onto_the_hand() {
         "a `BoxShadow` on a translucent shelf lays its own rectangle \
          across the whole width of the window"
     );
-}
-
-/// A watching seat with `green` green mana floating and `prompt` on the
-/// shelf.
-///
-/// The sentence is a parameter because the pool's tests all need to be
-/// able to rebuild the shelf *without* touching the pool, which is the
-/// premise the retained strip exists to survive.
-fn pool_of(green: u32, prompt: &str) -> Duel {
-    let mut duel = duel_watching();
-    duel.last_error = Some(baylee_client_core::i18n::Refusal::Verbatim(
-        prompt.to_string(),
-    ));
-    {
-        let view = duel.view.as_mut().expect("the seat has a view");
-        let seat = view.seat;
-        view.seats
-            .iter_mut()
-            .find(|s| s.player == seat)
-            .expect("this seat sits at its own table")
-            .mana_pool
-            .green = green;
-    }
-    crate::rebuild_board(&mut duel);
-    duel
 }
 
 /// One of a player's button's edge lights, among `children`: how wide it
@@ -337,114 +269,10 @@ fn the_wait_is_a_line_on_its_chip(app: &mut App) {
     assert_eq!(glyphs, 0, "no sun or hourglass on the strip");
 }
 
-/// The strip grows out of the shelf rather than appearing on it.
-///
-/// Three claims, and the first two are what a plain `from_bottom` would
-/// break. On the frame the window opens the strip is drawn at
-/// [`motion::ZOOM_FROM`] — the start of the arrival, not the end of it —
-/// and it is pinned at the **bottom-right** corner (the right end since
-/// #264), because a node fixed at the right margin that shrinks toward
-/// its own middle slides left as it grows. Then the movement ends: the clock is advanced past
-/// [`motion::ZOOM_IN`] and the strip is at full size, which is what makes
-/// the first two an arrival rather than a strip permanently drawn 12%
-/// short.
-///
-/// With `reduce_motion` it is at full size on that same first frame,
-/// which is the counter-test for the first claim on its own terms.
-#[test]
-fn the_strip_grows_out_of_the_shelf_rather_than_appearing_on_it() {
-    for (still, want) in [(false, motion::ZOOM_FROM), (true, 1.0)] {
-        let mut app = bar_of(owing(false));
-        app.world_mut()
-            .resource_mut::<crate::prefs::Prefs>()
-            .edit()
-            .reduce_motion = still;
-        assert!(!strip_is_shown(&mut app), "nothing owed yet");
-
-        *app.world_mut().resource_mut::<Duel>() = owing(true);
-        app.update();
-
-        assert!(
-            strip_is_shown(&mut app),
-            "a payment window opened, so the strip is up"
-        );
-        let (scale, shift) = strip_pose(&mut app);
-        assert!(
-            (scale.x - want).abs() < 0.001 && (scale.y - want).abs() < 0.001,
-            "reduce_motion {still}: the strip is drawn at {scale:?} and \
-             {want} was wanted"
-        );
-        if !still {
-            assert_eq!(
-                shift,
-                motion::from_bottom_right(want),
-                "the strip grows out of the corner it is pinned at"
-            );
-
-            tick(&mut app, motion::ZOOM_IN + 0.01);
-            let (scale, shift) = strip_pose(&mut app);
-            assert!(
-                (scale.x - 1.0).abs() < 0.001,
-                "and the arrival ends at full size, not at {scale:?}"
-            );
-            assert_eq!(
-                shift,
-                motion::from_bottom_right(1.0),
-                "with nothing left to correct for"
-            );
-        }
-    }
-}
-
-/// And it folds back into the shelf rather than being taken off it.
-///
-/// The clock is advanced for this one: against the harness's own still
-/// clock "the strip is still shown" would be true for the wrong reason. The
-/// frame that reads the closed window starts the fold at full size, the
-/// strip is **still there** through it, and only past [`motion::ZOOM_OUT`]
-/// is it away.
-#[test]
-fn the_strip_folds_back_into_the_shelf_rather_than_being_taken_off_it() {
-    let mut app = bar_of(owing(true));
-    app.world_mut()
-        .resource_mut::<crate::prefs::Prefs>()
-        .edit()
-        .reduce_motion = false;
-    tick(&mut app, motion::ZOOM_IN + 0.01);
-    assert!(strip_is_shown(&mut app), "a payment window is open");
-
-    *app.world_mut().resource_mut::<Duel>() = owing(false);
-    tick(&mut app, 0.0);
-    assert!(
-        strip_is_shown(&mut app),
-        "the strip folds away rather than being taken away"
-    );
-    let (scale, _) = strip_pose(&mut app);
-    assert!(
-        (scale.x - 1.0).abs() < 0.001,
-        "and the fold begins at full size, not at {scale:?}"
-    );
-
-    tick(&mut app, motion::ZOOM_OUT + 0.01);
-    assert!(
-        !strip_is_shown(&mut app),
-        "and once the fold is over the strip is away"
-    );
-}
-
 /// One frame, with `seconds` of clock in front of it.
 pub(super) fn tick(app: &mut App, seconds: f32) {
     app.world_mut()
         .resource_mut::<Time>()
         .advance_by(std::time::Duration::from_secs_f32(seconds));
     app.update();
-}
-
-/// The strip's scale and where that scale is anchored.
-fn strip_pose(app: &mut App) -> (Vec2, Val2) {
-    let mut q = app
-        .world_mut()
-        .query_filtered::<&UiTransform, With<ledge::pool::PoolStrip>>();
-    let at = q.single(app.world()).expect("one strip");
-    (at.scale, at.translation)
 }

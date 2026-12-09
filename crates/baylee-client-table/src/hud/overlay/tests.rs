@@ -85,7 +85,6 @@ fn bar_of(duel: Duel) -> App {
         .init_resource::<ledge::LedgeRevision>()
         .init_resource::<ledge::LedgeLayout>()
         .init_resource::<ledge::drawer::DrawerRevision>()
-        .init_resource::<ledge::pool::PoolRevision>()
         .init_resource::<ledge::players::PlayersRevision>()
         .init_resource::<ledge::menu::MenuRevision>()
         .init_resource::<tray::TrayRevision>()
@@ -99,7 +98,7 @@ fn bar_of(duel: Duel) -> App {
         // first spawns the shelf, the three retained attachments and the
         // drawer's node, the second writes the shelf and records where
         // its middle ended up, then the drawer is filled over that middle
-        // and opened or shut, the pool's row is reconciled and moved, and
+        // and opened or shut, and
         // the game menu's panel is filled and moved. A harness that ran
         // only the rebuild would be reading a bar with no words on it and
         // calling that an answer.
@@ -114,8 +113,6 @@ fn bar_of(duel: Duel) -> App {
                 ledge::sync_ledge,
                 ledge::drawer::sync_drawer,
                 ledge::drawer::zoom_the_drawer,
-                ledge::pool::sync_pool,
-                ledge::pool::grow_the_pool,
                 ledge::players::sync_players,
                 ledge::players::glow_the_players,
                 ledge::players::show_the_tags,

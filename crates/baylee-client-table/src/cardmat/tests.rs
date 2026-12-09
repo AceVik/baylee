@@ -963,9 +963,28 @@ fn a_stack_is_lit_by_whichever_of_it_the_deed_touches() {
             then: crate::RunEnd::Cast,
         },
     };
-    let offer = Offer::on(crate::Proposing::Armed(&run), &forests, false);
+    let paying = |armed: &crate::Armed| {
+        let crate::Deed::Run { plan, .. } = &armed.deed else {
+            unreachable!("a run is what is armed here");
+        };
+        Offer::on(
+            crate::Proposing::Paying {
+                armed: Some(armed),
+                plan: Some(plan),
+                staged: &[],
+                struck: &[],
+            },
+            &forests,
+            true,
+        )
+    };
+    let offer = paying(&run);
     assert!(offer.will_tap, "one of the three is being spent");
     assert!(!offer.armed, "the spell is not one of the lands");
+    assert!(
+        !offer.activatable,
+        "a stack that taps drops the amber invitation: one claim per card"
+    );
 
     // And a plan that touches none of them leaves the stack dark.
     let other = crate::Armed {
@@ -983,10 +1002,7 @@ fn a_stack_is_lit_by_whichever_of_it_the_deed_touches() {
             then: crate::RunEnd::Cast,
         },
     };
-    assert_eq!(
-        Offer::on(crate::Proposing::Armed(&other), &forests, true),
-        Offer::activatable(true)
-    );
+    assert_eq!(paying(&other), Offer::activatable(true));
 
     // A deed that is not a run spends nothing, whatever it is aimed at.
     let play = crate::Armed {
@@ -997,14 +1013,14 @@ fn a_stack_is_lit_by_whichever_of_it_the_deed_touches() {
     assert!(offer.armed && !offer.will_tap);
 }
 
-/// The same question of an **owed** plan rather than an armed one, which
-/// is the fourth corner of a square that had three.
+/// The same question of an open window's draft rather than an armed one,
+/// which is the fourth corner of a square that had three.
 ///
-/// `Armed` over a stack is the test above; `Owed` over a single land is
-/// `owed_tests`; `Owed` over a card standing for several was held by
-/// nothing. The two arms share one `spends` closure, so this is cheap —
-/// and "cheap and untested" is exactly the shape #105 is about, so it is
-/// written rather than argued.
+/// An armed draft over a stack is the test above; a window's over a single
+/// land is `owed_tests`; a window's over a card standing for several was
+/// held by nothing. Both drafts share one `spends` closure, so this is
+/// cheap — and "cheap and untested" is exactly the shape #105 is about, so
+/// it is written rather than argued.
 #[test]
 fn a_card_standing_for_several_lands_lights_when_an_owed_plan_taps_one() {
     use baylee_client_core::manaplan::{Plan, Step, Tap};
@@ -1018,29 +1034,32 @@ fn a_card_standing_for_several_lands_lights_when_an_owed_plan_taps_one() {
         }],
         ..default()
     };
-    let offer = Offer::on(
-        crate::Proposing::Owed {
-            plan: Some(&plan),
-            staged: &[],
-        },
-        &forests,
-        false,
-    );
+    let window = |members: &[ObjectId], struck: &[ObjectId]| {
+        Offer::on(
+            crate::Proposing::Paying {
+                armed: None,
+                plan: Some(&plan),
+                staged: &[],
+                struck,
+            },
+            members,
+            true,
+        )
+    };
+    let offer = window(&forests, &[]);
     assert!(offer.will_tap, "one of the three is named by the plan");
     assert!(!offer.armed, "an open window is not a commitment");
 
     let elsewhere = [ObjectId::new(9, 0)];
     assert_eq!(
-        Offer::on(
-            crate::Proposing::Owed {
-                plan: Some(&plan),
-                staged: &[]
-            },
-            &elsewhere,
-            false
-        ),
+        window(&elsewhere, &[]),
+        Offer::activatable(true),
+        "a card the plan does not name stays an idle source"
+    );
+    assert_eq!(
+        window(&elsewhere, &elsewhere),
         Offer::activatable(false),
-        "a card the plan does not name is drawn dark"
+        "a source the player struck says nothing at all"
     );
 }
 

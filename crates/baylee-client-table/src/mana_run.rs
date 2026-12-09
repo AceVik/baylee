@@ -36,6 +36,38 @@ pub struct ManaRun {
     /// then wait until the spell is cast (CR 601.2i). `None` for a run that
     /// taps first.
     cast_first: Option<CastFirst>,
+    /// The draft the player said Pay to before a cast-first cast was sent,
+    /// carried to the window the cast opens (`Duel::take_confirmed`).
+    carried: Option<Confirmed>,
+}
+
+/// A payment's draft as the player confirmed it: what it would tap and what
+/// the player struck. Read off the duel before the armed deed is taken
+/// (`Duel::confirmed_draft`), because the draft belongs to that deed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Confirmed {
+    /// The taps the player chose, in the order chosen.
+    pub chosen: Vec<baylee_client_core::manaplan::Step>,
+    /// The suggestion's taps the player saw beside them.
+    pub suggested: Vec<baylee_client_core::manaplan::Step>,
+    /// The sources the player struck from the payment.
+    pub struck: Vec<ObjectId>,
+    /// Whether the player touched the draft at all. An untouched one is the
+    /// plan the deed was armed with, and is paid as it always was.
+    pub edited: bool,
+    /// The price the draft was made for.
+    pub cost: baylee_core::mana::ManaCost,
+}
+
+impl Confirmed {
+    /// The taps as one plan: the chosen ones, then the suggestion's.
+    #[must_use]
+    pub fn plan(&self) -> baylee_client_core::manaplan::Plan {
+        baylee_client_core::manaplan::Plan {
+            steps: self.chosen.iter().chain(&self.suggested).copied().collect(),
+            cost: self.cost,
+        }
+    }
 }
 
 /// Where a cast-first run stands.
@@ -58,13 +90,15 @@ impl ManaRun {
             card,
             then,
             cast_first: None,
+            carried: None,
         }
     }
 
     /// Starts a run that casts `card` first and pays for it in the window
-    /// the cast opens (CR 601.2g), for a card in `LegalActions::payable`.
+    /// the cast opens (CR 601.2g), for a card in `LegalActions::payable`,
+    /// with the draft the player confirmed, if there was one.
     #[must_use]
-    pub fn cast_first(card: ObjectId) -> Self {
+    pub fn cast_first(card: ObjectId, carried: Option<Confirmed>) -> Self {
         Self {
             steps: std::collections::VecDeque::new(),
             asking: None,
@@ -72,6 +106,7 @@ impl ManaRun {
             card,
             then: RunEnd::Cast,
             cast_first: Some(CastFirst::Unsent),
+            carried,
         }
     }
 
@@ -246,10 +281,11 @@ pub fn advance_mana_run(duel: &mut Duel) {
 /// The cast goes out on this seat's priority. Every question after it that
 /// is not the window is the cast's own (its mode, X, targets) and is the
 /// player's to answer: the run waits. When the window opens, the plan is
-/// worked out the way "Pay now" works it out ([`Duel::compute_owed_plan`]),
-/// against the pool as it stands, staged, and sent as one
-/// `PlayerAction::PayWindow`: the click that confirmed the armed card was
-/// the Go, and its lit lands were the staging. A plan the engine refuses
+/// worked out the way the window's own confirm works it out
+/// ([`Duel::confirm_payment`]), against the pool as it stands, staged, and
+/// sent as one `PlayerAction::PayWindow`: the press that said Pay to the
+/// armed card's draft was the Go, and that draft — corrected or not — was
+/// the staging ([`Confirmed`], [`Duel::take_confirmed`]). A plan the engine refuses
 /// comes back as one sentence with the window and the staging standing,
 /// and a window nothing plans stays open for the player — never passed on
 /// their behalf, which would reverse the cast in silence. A priority that is
@@ -298,8 +334,15 @@ fn advance_cast_first(
         }
         return true;
     }
-    duel.mana_run = None;
+    let carried = duel.mana_run.take().and_then(|run| run.carried);
     duel.refresh_owed_plan();
+    // The taps the player corrected before the cast are this window's
+    // draft: what they chose, then what they saw suggested beside it while
+    // the window still owes anything, then the window's own suggestion for
+    // the rest — never a source they struck.
+    if let Some(carried) = carried.filter(|c| c.edited) {
+        duel.take_confirmed(&carried);
+    }
     if !duel.staged_covers() && !duel.stage_owed_plan() {
         duel.last_error = Some(Refusal::Said(Phrase::CardCostsUnavailable));
         return true;

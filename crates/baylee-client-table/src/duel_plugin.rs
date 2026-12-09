@@ -257,21 +257,10 @@ pub(super) fn add_present_systems(app: &mut App) {
                     hud::zoom_the_drawer.after(hud::sync_drawer),
                     hud::keep_the_asked_clear.after(hud::sync_drawer),
                 ),
-                // The owed strip, on its own revision, after the shelf it
-                // hangs beside — and its movement after that, for the
-                // drawer's reason: the strip has to be able to fold away.
-                // Nested, and it has to stay nested: `add_systems` takes a
-                // tuple and a tuple of systems is implemented up to twenty.
-                // This set was at twenty, so the pair goes in together rather
-                // than the next system to be added failing to compile for a
-                // reason that has nothing to do with it.
-                (
-                    hud::sync_pool.after(hud::sync_ledge),
-                    // After the shelf, because the cell it writes into is one
-                    // `sync_ledge` spawns: ordered the other way, a countdown
-                    // appearing would show an empty cell for its first frame.
-                    hud::count_down_the_decision.after(hud::sync_ledge),
-                ),
+                // After the shelf, because the cell it writes into is one
+                // `sync_ledge` spawns: ordered the other way, a countdown
+                // appearing would show an empty cell for its first frame.
+                hud::count_down_the_decision.after(hud::sync_ledge),
                 // The two of them nested as one element on purpose: bevy
                 // implements `IntoScheduleConfigs` for tuples up to twenty,
                 // and this tuple was at nineteen. A nested tuple is a tuple
@@ -279,10 +268,9 @@ pub(super) fn add_present_systems(app: &mut App) {
                 // run time and the pair that belongs together is the one that
                 // pays for the ceiling.
                 (
-                    hud::grow_the_pool.after(hud::sync_pool),
-                    // The game menu's panel and its movement, in the pool's
-                    // nest for the pool's reason — the tuple above is at
-                    // bevy's twenty — and ordered after the shelf because the
+                    // The game menu's panel and its movement, nested for
+                    // the ceiling's reason — the tuple above is at bevy's
+                    // twenty — and ordered after the shelf because the
                     // burger that opens it is drawn there. It hangs off
                     // `HudRoot` rather than off the shelf, so it needs
                     // nothing the shelf worked out; what it must not do is
@@ -566,7 +554,6 @@ impl Plugin for DuelPlugin {
             .init_resource::<hud::LedgeRevision>()
             .init_resource::<hud::LedgeLayout>()
             .init_resource::<hud::DrawerRevision>()
-            .init_resource::<hud::PoolRevision>()
             .init_resource::<hud::PlayersRevision>()
             .init_resource::<hud::StripRevision>()
             .init_resource::<hud::TrayRevision>()

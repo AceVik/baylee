@@ -48,43 +48,7 @@ pub(in crate::hud) fn armed_label(
             .into_iter()
             .any(|option| option.action == *action)
             .then(|| words(Phrase::ArmedActivate, None)),
-        crate::Deed::Run {
-            plan,
-            then: crate::RunEnd::Cast,
-        } => {
-            let cost = if duel
-                .cast_answer
-                .is_some_and(|(card, _)| card == armed.object)
-            {
-                crate::input::chosen_cast_plan(duel, armed.object)?.cost
-            } else {
-                duel.reachable
-                    .contains(&armed.object)
-                    .then_some(plan.cost)?
-            };
-            Some(words(Phrase::ArmedPayAndCast, Some(cost)))
-        }
-        crate::Deed::Run {
-            plan,
-            then: crate::RunEnd::Ability(index),
-        } => {
-            let view = duel.view.as_ref()?;
-            let legal = duel.interaction.as_ref()?.legal_actions()?;
-            let cost = crate::abilities::mana_for(view, legal, armed.object, *index)
-                .map(|current| current.cost)
-                .or_else(|| {
-                    legal
-                        .abilities
-                        .contains(&(armed.object, *index))
-                        .then_some(plan.cost)
-                })?;
-            Some(words(Phrase::ArmedPayAndActivate, Some(cost)))
-        }
-        crate::Deed::Suspend
-        | crate::Deed::Run {
-            then: crate::RunEnd::Suspend,
-            ..
-        } => {
+        crate::Deed::Suspend => {
             if duel.interaction.as_ref()?.suspend(armed.object).is_some() {
                 Some(words(Phrase::ArmedSuspendNow, None))
             } else {
@@ -92,11 +56,7 @@ pub(in crate::hud) fn armed_label(
                 Some(words(Phrase::ArmedSuspend, Some(plan.cost)))
             }
         }
-        crate::Deed::Foretell
-        | crate::Deed::Run {
-            then: crate::RunEnd::Foretell,
-            ..
-        } => {
+        crate::Deed::Foretell => {
             if duel.interaction.as_ref()?.foretell(armed.object).is_some() {
                 Some(words(Phrase::ArmedForetellNow, None))
             } else {
@@ -104,11 +64,10 @@ pub(in crate::hud) fn armed_label(
                 Some(words(Phrase::ArmedForetell, Some(plan.cost)))
             }
         }
-        // A pour starts when the player picks its colour.
-        crate::Deed::Run {
-            then: crate::RunEnd::Float,
-            ..
-        } => None,
+        // A deed that taps for its mana is a payment's draft, and the pay
+        // row speaks for it (`ledge/payrow.rs`): the price as pips, the way
+        // out and Pay. A pour starts when the player picks its colour.
+        crate::Deed::Run { .. } => None,
     }
 }
 
