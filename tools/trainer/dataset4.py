@@ -778,12 +778,72 @@ class TrajectoryDataset4(Dataset):
 
 
 
-def collate_trajectories(batch: list[dict[str, np.ndarray]]) -> dict[str, torch.Tensor]:
+#: The candidate-axis inputs of the net: the bulk of a lane's bytes (`cand_mask` and the two target masks stay wide).
+MENU_INPUTS = ("cand_feat", "cand_dsl", "cand_rules", "cand_entity_idx", "cand_seat_idx")
+#: Prefix of the long-menu lanes' own `MENU_INPUTS` in a batch collated with a `menu_limit`.
+LONG_PREFIX = "long_"
+
+
+def collate_trajectories(batch: list[dict[str, np.ndarray]], menu_limit: int = 0) -> dict[str, torch.Tensor]:
+    """The lanes of `batch` stacked, padded to the batch's widest of everything.
+
+    With a `menu_limit`, the lanes whose longest menu has more candidates than it do not widen
+    `MENU_INPUTS` (one name-a-card frame offers over 16,000 candidates and would pad every frame of
+    every lane to them, B17): those inputs are padded to the other lanes' menus, and the long lanes' own
+    arrive unpadded in `long_*` entries (`long_lane` their lane numbers, `long_width` their menus,
+    each `long_<input>` the lanes' `[U, menu, ...]` side by side along the menu axis).
+    `expand_menus` puts a batch back to the one every lane's width gives."""
+    sizes = [int(b["cand_mask"].sum(-1).max()) for b in batch]
+    long = [i for i, size in enumerate(sizes) if menu_limit > 0 and size > menu_limit]
     out: dict[str, torch.Tensor] = {}
     for k in batch[0].keys():
-        arr = padded_stack([b[k] for b in batch])
-        out[k] = torch.from_numpy(arr)
+        if long and k in MENU_INPUTS:
+            arrays = [np.zeros_like(b[k][:, :1]) if i in long else b[k] for i, b in enumerate(batch)]
+            out[LONG_PREFIX + k] = torch.from_numpy(np.concatenate([batch[i][k] for i in long], axis=1))
+        else:
+            arrays = [b[k] for b in batch]
+        out[k] = torch.from_numpy(padded_stack(arrays))
+    if long:
+        out[LONG_PREFIX + "lane"] = torch.tensor(long, dtype=torch.long)
+        out[LONG_PREFIX + "width"] = torch.tensor([sizes[i] for i in long], dtype=torch.long)
     return trim_padding(out)
+
+
+def expand_menus(host: dict[str, torch.Tensor], lanes: list[int] | None = None) -> dict[str, torch.Tensor]:
+    """`host` as `collate_trajectories` gives it without a menu limit, or just its `lanes` of it, their
+    candidate padding trimmed to them. A batch without long lanes is returned as it is."""
+    if lanes is None and LONG_PREFIX + "lane" not in host:
+        return host
+    size = host["step_valid"].shape[0]
+    rows = torch.arange(size) if lanes is None else torch.as_tensor(lanes, dtype=torch.long)
+    out = {}
+    for key, value in host.items():
+        if key.startswith(LONG_PREFIX):
+            continue
+        if not torch.is_tensor(value) or value.ndim < 1 or value.shape[0] != size:
+            raise ValueError(f"Batch entry {key!r} has no lane axis to split")
+        out[key] = value if lanes is None else value.index_select(0, rows)
+    if LONG_PREFIX + "lane" not in host:
+        return out
+    present = out["cand_mask"].any(dim=(0, 1))
+    width = max(1, int(present.nonzero()[-1].item()) + 1) if present.any() else 1
+    for key in ("cand_mask", "cand_target_mask", "cand_free_mask"):
+        out[key] = out[key][:, :, :width]
+    long = host[LONG_PREFIX + "lane"].tolist()
+    widths = host[LONG_PREFIX + "width"].tolist()
+    starts = {lane: sum(widths[:i]) for i, lane in enumerate(long)}
+    for key in MENU_INPUTS:
+        short = out[key]
+        full = torch.zeros((short.shape[0], short.shape[1], width, *short.shape[3:]), dtype=short.dtype)
+        used = min(width, short.shape[2])
+        full[:, :, :used] = short[:, :, :used]
+        for row, lane in enumerate(rows.tolist()):
+            if lane in starts:
+                n = min(width, widths[long.index(lane)])
+                full[row] = 0
+                full[row, :, :n] = host[LONG_PREFIX + key][:, starts[lane]:starts[lane] + n]
+        out[key] = full
+    return out
 
 
 def trim_padding(out: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:

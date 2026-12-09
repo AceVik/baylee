@@ -66,6 +66,9 @@ def parse_args(default_architecture="v4"):
     ap.add_argument("--relational-warmup-steps", type=int, default=0, help="Linear warmup of relational groups over global optimizer updates")
     ap.add_argument("--max-entities", type=int, default=M.MAX_ENTITIES)
     ap.add_argument("--num-workers", type=int, default=0)
+    ap.add_argument("--loader-timeout", type=float, default=900.,
+                    help="Seconds a loader worker may take for a batch before the run fails (a worker that cannot "
+                         "hand its batch over, e.g. shared memory exhausted, would otherwise leave the run waiting forever); 0 = wait")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--resume", default="", help="Resume an atomic last.pt checkpoint")
     ap.add_argument("--checkpoint-every", type=int, default=100)

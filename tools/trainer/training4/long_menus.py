@@ -84,15 +84,9 @@ def lane_parts(host, limit=MENU_LIMIT, lanes=LONG_MENU_LANES):
 
 
 def take_lanes(host, lanes):
-    """The batch of these lanes alone, its padding trimmed to them."""
-    rows = torch.as_tensor(lanes, dtype=torch.long)
-    size = host["step_valid"].shape[0]
-    taken = {}
-    for key, value in host.items():
-        if not torch.is_tensor(value) or value.ndim < 1 or value.shape[0] != size:
-            raise ValueError(f"Batch entry {key!r} has no lane axis to split")
-        taken[key] = value.index_select(0, rows)
-    return D4.trim_padding(taken)
+    """The batch of these lanes alone, its padding trimmed to them (a long lane's menu inputs come from
+    the batch's `long_*` entries, `D4.expand_menus`)."""
+    return D4.trim_padding(D4.expand_menus(host, lanes))
 
 
 def _put_back(pieces, order, device):
