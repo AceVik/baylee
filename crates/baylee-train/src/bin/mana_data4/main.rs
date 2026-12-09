@@ -56,6 +56,19 @@ enum Do {
         #[arg(long, required = true, num_args = 1..)]
         shards: Vec<PathBuf>,
     },
+    /// Judge a net on a run's catalogue: the situations where the planner's
+    /// own payment is dominated, by what the better payment keeps.
+    Catalogue {
+        /// A `BMN1` weights file.
+        #[arg(long)]
+        net: PathBuf,
+        /// One run's directory: its shards and its `catalogue.jsonl`.
+        #[arg(long)]
+        shards: PathBuf,
+        /// Cases the net gets wrong that are listed in words.
+        #[arg(long, default_value_t = 20)]
+        list: usize,
+    },
     /// Compare a net's scores with the trainer's for the same rows.
     Parity {
         #[arg(long)]
@@ -208,15 +221,9 @@ impl Tally {
         {
             self.cheapest_dominated += dominated(cheapest);
         }
-        if let Some(scores) = net.and_then(|net| net.row_scores(row)) {
-            let mut pick = present[0];
-            for &slot in &present {
-                if scores[slot] > scores[pick] {
-                    pick = slot;
-                }
-            }
-            self.net_dominated += dominated(pick);
-            self.net_is_planner += u64::from(flags(pick) & FLAG_PLANNER != 0);
+        if let Some((slot, wrong)) = net.and_then(|net| pick(net, row)) {
+            self.net_dominated += u64::from(wrong);
+            self.net_is_planner += u64::from(flags(slot) & FLAG_PLANNER != 0);
         }
     }
 
@@ -301,6 +308,66 @@ fn parity(net: &Path, rows: &Path, scores: &Path) -> anyhow::Result<()> {
     println!(
         "{}",
         json!({"rows": rows.len() / ROW_BYTES, "scores_equal": compared})
+    );
+    Ok(())
+}
+
+/// The slot a net picks in `row`, and whether that payment is dominated.
+fn pick(net: &Net, row: &[u8]) -> Option<(usize, bool)> {
+    let scores = net.row_scores(row)?;
+    let (slot, _) = scores
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, score)| score.map(|score| (slot, score)))
+        .reduce(|best, next| if next.1 > best.1 { next } else { best })?;
+    let flags = row[OFFSETS[3] + slot * CANDIDATE_BYTES + CLASSES + LABEL_FLAGS];
+    Some((slot, flags & FLAG_DOMINATED != 0))
+}
+
+fn catalogue(net: &Net, directory: &Path, list: usize) -> anyhow::Result<()> {
+    let mut rows = Vec::new();
+    for shard in shard_files(directory)? {
+        rows.extend(rows_of(&shard)?);
+    }
+    let rows = rows.as_chunks::<ROW_BYTES>().0;
+    let text = std::fs::read_to_string(directory.join("catalogue.jsonl"))?;
+    let mut parts: std::collections::BTreeMap<String, (u64, u64)> =
+        std::collections::BTreeMap::new();
+    let (mut cases, mut wrong, mut unwritten) = (0_u64, 0_u64, 0_u64);
+    let mut listed = Vec::new();
+    for line in text.lines() {
+        let case: Value = serde_json::from_str(line)?;
+        let Some(row) = case["row"]
+            .as_u64()
+            .and_then(|row| rows.get(usize::try_from(row).ok()?))
+        else {
+            unwritten += 1;
+            continue;
+        };
+        let (_, dominated) = pick(net, row).context("a row without candidates")?;
+        cases += 1;
+        wrong += u64::from(dominated);
+        for part in case["parts"].as_array().into_iter().flatten() {
+            let tally = parts
+                .entry(part.as_str().unwrap_or("?").to_owned())
+                .or_default();
+            tally.0 += 1;
+            tally.1 += u64::from(dominated);
+        }
+        if dominated && listed.len() < list {
+            listed.push(case);
+        }
+    }
+    let parts: serde_json::Map<String, Value> = parts
+        .into_iter()
+        .map(|(part, (cases, wrong))| (part, json!({"cases": cases, "net_dominated": wrong})))
+        .collect();
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&json!({
+            "cases": cases, "net_dominated": wrong, "cases_without_a_row": unwritten,
+            "by_what_the_better_payment_keeps": parts, "net_dominated_cases": listed,
+        }))?
     );
     Ok(())
 }
@@ -432,6 +499,7 @@ fn main() -> anyhow::Result<()> {
             }
             println!("{}", serde_json::to_string_pretty(&Value::Object(out))?);
         }
+        Do::Catalogue { net, shards, list } => catalogue(&read_net(&net)?, &shards, list)?,
         Do::Parity { net, rows, scores } => parity(&net, &rows, &scores)?,
         Do::Harvest {
             root,
