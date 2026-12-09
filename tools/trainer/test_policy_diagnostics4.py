@@ -20,6 +20,7 @@ from test_training_execution4 import batch_fixture
 from test_value_calibration4 import TinyDataset
 from training4.diagnostics import Collector, DiagnosticDataset, Provenance
 from training4.diagnostics.stats import FIELDS, step_statistics
+from training4.diagnostics.decisions import DecisionWriter, candidate_kind
 from training4.validation_device import evaluate_device
 from trajectory_store4 import pack_step_bst4
 
@@ -143,6 +144,47 @@ class Diagnostics(unittest.TestCase):
         self.assertEqual(values[11, FIELDS.index('active_target_predicted_active')], 1)
         for index in [6, 7, 8, 9, 10]:
             self.assertEqual(sum(values[index, FIELDS.index(k)] for k in fields), 0)
+
+    def test_decision_rows_match_stats_and_name_candidates(self):
+        batch, output = self.pass_confusion_fixture()
+        batch['diag_cursor'] = torch.arange(12)[:, None]
+        batch['cand_feat'][:, :, 1, 3] = 1  # Candidate 1 is a CastSpell.
+        batch['cand_entity_idx'][:, :, :3] = torch.tensor([-1, 4, 5])
+        writer = DecisionWriter(provenance())
+        writer.step(output)
+        writer.finish_batch(batch)
+        rows = {r['cursor']: r for r in writer.rows}
+        stats = step_statistics(batch, 0, output).numpy()
+        self.assertEqual(len(rows), 7)
+        self.assertEqual(len(rows), stats[:, FIELDS.index('single_choices')].sum())
+        self.assertEqual({r for r in rows}, {i for i in range(12) if stats[i, FIELDS.index('single_choices')]})
+        self.assertEqual(sum(r['pred'] == r['target'] for r in rows.values()),
+                         stats[:, FIELDS.index('single_correct')].sum())
+        row = rows[1]  # Predicted option 1 while the target is 0 (pass).
+        self.assertEqual((row['target'], row['pred']), (0, 1))
+        self.assertEqual(row['target_cand']['kind'], 'Priority/PassPriority')
+        self.assertEqual(row['pred_cand']['kind'], 'Priority/CastSpell')
+        self.assertEqual((row['pred_cand']['entity_idx'], row['n_cand']), (4, 3))
+        self.assertEqual(len(row['pred_cand']['feat']), batch['cand_feat'].shape[-1])
+        self.assertAlmostEqual(row['margin'], 10., places=4)  # logits 0,10,0
+        self.assertLess(row['lp_target'], row['lp_pred'])
+        self.assertEqual(row['format'], 'commander')
+        self.assertEqual(candidate_kind([0.] * 20, 8), 'ChooseTargets/none')
+        self.assertEqual(candidate_kind([0.] * 5 + [1.], 8), 'ChooseTargets/slot5')
+        writer.step(output)
+        with self.assertRaisesRegex(ValueError, 'Duplicate'):
+            writer.finish_batch(batch)
+
+    def test_decision_rows_cover_subset_and_pair_exactness(self):
+        batch, output = fixture()
+        batch['diag_cursor'] = torch.arange(11)[:, None]
+        writer = DecisionWriter(provenance())
+        writer.step(output)
+        writer.finish_batch(batch)
+        by = {(r['head'], r['cursor']): r for r in writer.rows}
+        self.assertTrue(by[('subset', 5)]['exact'])
+        self.assertEqual(by[('subset', 5)]['n_free'], 2)
+        self.assertFalse(by[('pair', 7)]['exact'])
 
     def test_pass_confusion_is_additive_across_games_and_batches(self):
         batch, output = self.pass_confusion_fixture()
@@ -347,6 +389,19 @@ class Diagnostics(unittest.TestCase):
                          '--device','cpu','--batch-size','1','--unroll','2','--board-chunk','2','--decision-chunk','2']), redirect_stdout(io.StringIO()):
                     diagnose_policy4.main()
                 report=json.loads(target.read_text())
+                self.assertNotIn('decisions_out',report['settings'])
+                plain=root/f'plain-{revision}.json'
+                rows_file=root/f'rows-{revision}.jsonl'
+                with patch('sys.argv',['diagnose_policy4','--model',str(model),'--data',str(data),'--out',str(plain),
+                         '--decisions-out',str(rows_file),
+                         '--device','cpu','--batch-size','1','--unroll','2','--board-chunk','2','--decision-chunk','2']), redirect_stdout(io.StringIO()):
+                    diagnose_policy4.main()
+                self.assertEqual(json.loads(plain.read_text())['diagnostics'],report['diagnostics'])
+                lines=[json.loads(line) for line in rows_file.read_text().splitlines()]
+                self.assertEqual([l['kind'] for l in lines],['header','decision'])
+                self.assertEqual((lines[1]['game'],lines[1]['seat'],lines[1]['cursor'],lines[1]['target']),(1,0,2,1))
+                self.assertEqual(lines[1]['target_cand']['kind'],'Priority/none')
+                self.assertIn(lines[1]['pred'],(0,1))
                 self.assertEqual(report['diagnostics']['global_metrics']['sums']['frames'],3)
                 self.assertEqual(report['diagnostics']['global_metrics']['sums']['single_choices'],1)
                 self.assertEqual(report['diagnostics']['by_format']['unknown']['sums']['frames'],3)
