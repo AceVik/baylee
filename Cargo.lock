@@ -1934,7 +1934,7 @@ dependencies = [
  "webbrowser",
  "webpki-roots 1.0.12",
  "wgpu",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "winit",
  "winresource",
  "zeroize",
@@ -1985,7 +1985,7 @@ dependencies = [
  "unic-langid",
  "url",
  "uuid",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "zeroize",
 ]
 
@@ -2107,7 +2107,7 @@ dependencies = [
  "web-time",
  "webpki-roots 1.0.12",
  "wgpu",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "winit",
  "zeroize",
 ]
@@ -2892,7 +2892,7 @@ dependencies = [
  "tar",
  "ureq",
  "uuid",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "winresource",
  "zip",
 ]

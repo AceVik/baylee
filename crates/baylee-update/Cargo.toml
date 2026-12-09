@@ -40,7 +40,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 # The link door's named pipe (`link.rs`) and the launcher's leave for the
 # running client to come forward when it hands a link over (`launch.rs`).
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Storage_FileSystem",
