@@ -1469,6 +1469,15 @@ fn main() -> anyhow::Result<()> {
             meta[afterstates::AFTER_SHARDS_KEY] = json!(shards);
         }
     }
+    if search_targets.is_some() {
+        let misaligned = search_misaligned.load(Ordering::Relaxed);
+        anyhow::ensure!(
+            misaligned == 0,
+            "search distillation: {misaligned} games whose search events do not align with the replay (see rejected-games.json); no completed meta.json published"
+        );
+        meta["search_distillation"]["roots"] =
+            search_counts.lock().expect("search count lock").metadata();
+    }
     meta["elapsed_secs"] = json!(started.elapsed().as_secs_f64());
     fs::write(
         args.out.join("meta.json"),
@@ -1501,15 +1510,6 @@ fn main() -> anyhow::Result<()> {
         for line in value_tally.lock().expect("value-only tally lock").lines() {
             eprintln!("{line}");
         }
-    }
-    if search_targets.is_some() {
-        let misaligned = search_misaligned.load(Ordering::Relaxed);
-        anyhow::ensure!(
-            misaligned == 0,
-            "search distillation: {misaligned} games whose search events do not align with the replay (see rejected-games.json); no completed meta.json published"
-        );
-        meta["search_distillation"]["roots"] =
-            search_counts.lock().expect("search count lock").metadata();
     }
     if args.llm_bc {
         eprintln!(
