@@ -13,7 +13,8 @@
 //! beside it. What stays is what
 //! training and balancing read: the build, the preset (format, seed, seats
 //! with their teams, decks and printings, the house's profiles), every input
-//! with its seat and who answered it, the chair changes, each seat's
+//! with its seat and who answered it, the chair changes, a seat's connection
+//! lost and back, what a seat said about showing its hand, each seat's
 //! declared mind (the model a seat said it was), and the end.
 //!
 //! The record is read as JSON, not as the engine's types: the gateway links
@@ -29,8 +30,22 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-/// The line kinds a record holds (`baylee_gamehost::record::Line`).
-const KINDS: [&str; 5] = ["header", "input", "chair", "declared_mind", "end"];
+/// The line kinds a record holds (`baylee_gamehost::record::Line`), every
+/// one of them: a kind missing here refuses every record that has a line of
+/// it. `connection` and `setting` (26.11.2026) were missing until
+/// 09.12.2026, so every game with a lost connection or a hand shown to a
+/// teammate was left out of the exports in between (#574). Neither names
+/// anyone: a seat, how long its chair waited, which seats a hand was shown
+/// to.
+const KINDS: [&str; 7] = [
+    "header",
+    "input",
+    "chair",
+    "connection",
+    "setting",
+    "declared_mind",
+    "end",
+];
 
 /// Fields whose value is a hash, the public table's digest (`seen`) or a
 /// card's printing id: hex and uuids,
@@ -350,6 +365,70 @@ mod tests {
             anonymise(&text, &["dead".to_owned()]).is_ok(),
             "a name in an input's seen"
         );
+    }
+
+    /// A game in which a connection was lost and came back, and a hand was
+    /// shown to a teammate, is exported: those lines are the record's own,
+    /// and their host time goes like every other line's.
+    #[test]
+    fn a_record_with_a_lost_connection_and_a_shown_hand_is_exported() {
+        let text = record(&[
+            HEADER,
+            r#"{"kind":"connection","n":0,"at":1791000000000,"seat":0,"change":{"lost":{"wait_secs":180}},"sealed":4}"#,
+            r#"{"kind":"connection","n":1,"at":1791000000500,"seat":0,"change":"back","sealed":5}"#,
+            r#"{"kind":"setting","n":2,"at":1791000000900,"seat":0,"setting":{"ShareHand":2},"sealed":5}"#,
+            r#"{"kind":"end","n":3,"at":1791000001000,"winners":[1],"reason":"concede"}"#,
+        ]);
+        let out = lines(&anonymise(&text, &[]).expect("exported"));
+        assert_eq!(out.len(), 5);
+        assert_eq!(out[1]["change"]["lost"]["wait_secs"], 180);
+        assert_eq!(out[2]["change"], "back");
+        assert_eq!(out[3]["setting"]["ShareHand"], 2);
+        for line in &out[1..] {
+            assert_eq!(line["at"], 0, "{line}");
+        }
+    }
+
+    /// Every kind of line a record can hold is one the export knows. The
+    /// match names every `Line` variant, so a new one does not compile here
+    /// until it is named; each sample is read as a `Line` and written back
+    /// under the kind the export lists, so a spelling that moved fails too.
+    #[test]
+    fn the_export_knows_every_kind_of_record_line() {
+        use baylee_gamehost::record::Line;
+        const fn kind(line: &Line) -> &'static str {
+            match line {
+                Line::Header { .. } => "header",
+                Line::Input { .. } => "input",
+                Line::Chair { .. } => "chair",
+                Line::Connection { .. } => "connection",
+                Line::Setting { .. } => "setting",
+                Line::DeclaredMind { .. } => "declared_mind",
+                Line::End { .. } => "end",
+            }
+        }
+        // The header's preset is the engine's whole game definition; the
+        // match above holds its kind, every other kind is read here.
+        let samples = [
+            r#"{"kind":"input","n":0,"at":0,"seat":0,"by":"seat","action":"PassPriority","hash":"h"}"#,
+            r#"{"kind":"chair","n":1,"at":0,"seat":0,"change":"taken_over"}"#,
+            r#"{"kind":"connection","n":2,"at":0,"seat":0,"change":"back"}"#,
+            r#"{"kind":"setting","n":3,"at":0,"seat":0,"setting":{"RequestHand":1}}"#,
+            r#"{"kind":"declared_mind","n":4,"at":0,"seat":0,"mind":{"kind":"human"}}"#,
+            r#"{"kind":"end","n":5,"at":0,"winners":[],"reason":"draw"}"#,
+        ];
+        let mut read = vec!["header"];
+        for sample in samples {
+            let line: Line =
+                serde_json::from_str(sample).unwrap_or_else(|e| panic!("{sample}: {e}"));
+            let written = serde_json::to_value(&line).expect("a line serializes");
+            assert_eq!(written["kind"], kind(&line), "{sample}");
+            read.push(kind(&line));
+        }
+        read.sort_unstable();
+        let mut known = KINDS.to_vec();
+        known.sort_unstable();
+        assert_eq!(read, known, "the export lists exactly the record's kinds");
     }
 
     /// A kind this export does not know refuses the record instead of

@@ -1066,7 +1066,11 @@ Kept apart from the table above so the two strands' rows merge cleanly.
   preset (format, seed, seats by number with their teams, decks and
   printings, the house's profiles), every input with its seat and who
   answered it (a player, the clock, the house, a stand-in), chair changes,
-  each seat's declared mind (the model a seat said it was) and the end.
+  a seat's connection lost and back, what a seat said about showing its
+  hand to teammates, each seat's declared mind (the model a seat said it
+  was) and the end. Until 09.12.2026 the export refused a record with a
+  connection or a hand line (#574), so the exports from 26.11. on lack
+  every game with a dropped connection; a new export has them.
   Names shorter than three characters are not searched for. A deck list or
   a rare printing can still be recognised by someone who knows the deck;
   the export does not hide which cards were played. The export is anonymous
