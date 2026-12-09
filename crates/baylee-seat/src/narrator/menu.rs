@@ -321,7 +321,7 @@ impl Stops {
     pub fn read(value: &Value) -> Option<Self> {
         let stops = value.as_object()?;
         let names = |of: Option<&Value>, key: &str| {
-            of.and_then(|of| of.get(key)).map(list).unwrap_or_default()
+            of.and_then(|of| of.get(key)).map_or_default(list)
         };
         let hard = stops.get("hard");
         Some(Self::written(
@@ -336,19 +336,19 @@ impl Stops {
     /// and the hard ones after it where there are any.
     #[must_use]
     pub fn summary(&self) -> String {
-        let mut line = format!(
+        let line = format!(
             "stops: mine [{}], theirs [{}]",
             self.mine.join(", "),
             self.theirs.join(", ")
         );
-        if !self.hard_mine.is_empty() || !self.hard_theirs.is_empty() {
-            line.push_str(&format!(
-                "; hard (asked even under until): mine [{}], theirs [{}]",
-                self.hard_mine.join(", "),
-                self.hard_theirs.join(", ")
-            ));
+        if self.hard_mine.is_empty() && self.hard_theirs.is_empty() {
+            return line;
         }
-        line
+        format!(
+            "{line}; hard (asked even under until): mine [{}], theirs [{}]",
+            self.hard_mine.join(", "),
+            self.hard_theirs.join(", ")
+        )
     }
 
     /// The steps `written` names, by the names the header uses
