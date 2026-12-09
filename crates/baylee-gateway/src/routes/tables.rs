@@ -93,7 +93,8 @@ pub(crate) fn house_deck() -> Result<baylee_cards::decks::LoadedDeck, (StatusCod
 }
 
 /// The cards this gateway puts on every named seat's battlefield before turn
-/// one, read from `BAYLEE_DEV_SEAT_BOARD`.
+/// one, read from `BAYLEE_DEV_SEAT_BOARD`, and the hand it deals instead of
+/// the opening one, from `BAYLEE_DEV_SEAT_HAND` ([`DEV_ZONES`]).
 ///
 /// Same variable and same parser as the client's offline harness
 /// (`baylee_cards::decks::deal_named`) — `0:Reflecting Pool; 1:Reflecting
@@ -112,18 +113,34 @@ pub(crate) fn house_deck() -> Result<baylee_cards::decks::LoadedDeck, (StatusCod
 pub(crate) fn deal_the_dev_board(
     preset: &mut baylee_core::preset::GamePreset,
 ) -> Result<(), (StatusCode, Json<ErrorBody>)> {
-    let Ok(spec) = std::env::var("BAYLEE_DEV_SEAT_BOARD") else {
-        return Ok(());
-    };
-    baylee_cards::decks::deal_named(preset, &spec, baylee_cards::decks::DevZone::Battlefield)
-        .map_err(|why| {
-            tracing::error!("BAYLEE_DEV_SEAT_BOARD: {why}");
+    for (variable, zone) in DEV_ZONES {
+        let Ok(spec) = std::env::var(variable) else {
+            continue;
+        };
+        baylee_cards::decks::deal_named(preset, &spec, zone).map_err(|why| {
+            tracing::error!("{variable}: {why}");
             err(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "the dev board could not be dealt",
             )
-        })
+        })?;
+    }
+    Ok(())
 }
+
+/// The variables a `dev-table` gateway deals from, and where to: the board
+/// before turn one, and `BAYLEE_DEV_SEAT_HAND`, which **replaces** the
+/// opening hand of the seats it names, as in the client's offline harness
+/// (`baylee_client_table::host::deal_the_dev_board`). A hosted game with a
+/// known hand is what plays the Mana-AI's fixture (#574) into position.
+#[cfg(feature = "dev-table")]
+const DEV_ZONES: [(&str, baylee_cards::decks::DevZone); 2] = [
+    (
+        "BAYLEE_DEV_SEAT_BOARD",
+        baylee_cards::decks::DevZone::Battlefield,
+    ),
+    ("BAYLEE_DEV_SEAT_HAND", baylee_cards::decks::DevZone::Hand),
+];
 
 /// No board is dealt in a build without the `dev-table` feature.
 #[cfg(not(feature = "dev-table"))]
@@ -137,7 +154,8 @@ pub(crate) fn deal_the_dev_board(
     Ok(())
 }
 
-/// Refuses to start on a `BAYLEE_DEV_SEAT_BOARD` that does not resolve.
+/// Refuses to start on a `BAYLEE_DEV_SEAT_BOARD` or `BAYLEE_DEV_SEAT_HAND`
+/// that does not resolve.
 ///
 /// The spec is dealt into a throwaway table of `MAX_SEATS` chairs, which is
 /// every name and every seat index the real thing could be asked for — so a
@@ -151,9 +169,6 @@ pub(crate) fn deal_the_dev_board(
 /// On a name the registry does not answer to, deliberately.
 #[cfg(feature = "dev-table")]
 pub(crate) fn validate_the_dev_board() {
-    let Ok(spec) = std::env::var("BAYLEE_DEV_SEAT_BOARD") else {
-        return;
-    };
     // Eight chairs because `GamePreset::validate` bounds a table at eight,
     // and empty decks because only the names and the seat indices are being
     // resolved here — the real preset is built per room, from real decks.
@@ -165,14 +180,15 @@ pub(crate) fn validate_the_dev_board() {
     };
     let chairs = [&empty; 8];
     let mut probe = baylee_cards::decks::preset_for_all(0, &chairs);
-    if let Err(why) = baylee_cards::decks::deal_named(
-        &mut probe,
-        &spec,
-        baylee_cards::decks::DevZone::Battlefield,
-    ) {
-        panic!("BAYLEE_DEV_SEAT_BOARD: {why}");
+    for (variable, zone) in DEV_ZONES {
+        let Ok(spec) = std::env::var(variable) else {
+            continue;
+        };
+        if let Err(why) = baylee_cards::decks::deal_named(&mut probe, &spec, zone) {
+            panic!("{variable}: {why}");
+        }
+        tracing::info!("{variable} is set: every game starts with `{spec}` dealt");
     }
-    tracing::info!("BAYLEE_DEV_SEAT_BOARD is set: every game starts with `{spec}` on the table");
 }
 
 /// Nothing to validate in a build without the `dev-table` feature.

@@ -216,7 +216,7 @@ A client built with `dev-control` reads `BAYLEE_DEV_SEED` (a number): every game
 starts takes that seed, so a scene plays the same game again
 (`cargo tools pgo client`). A shipped build has no such switch.
 
-A `dev-table` gateway reads `BAYLEE_DEV_SEAT_BOARD` (`0:Card;1:Card`, `baylee_cards::decks::deal_named`); a bad spec refuses startup. Keep board seeding behind the feature.
+A `dev-table` gateway reads `BAYLEE_DEV_SEAT_BOARD` (`0:Card;1:Card`, `baylee_cards::decks::deal_named`) and `BAYLEE_DEV_SEAT_HAND` (the same list; it replaces the opening hand of the seats it names, as in the client); a bad spec refuses startup. Keep board and hand seeding behind the feature.
 
 CORS is `Access-Control-Allow-Origin: *` without `Allow-Credentials`: keep bearer-header auth, never set cookies.
 
