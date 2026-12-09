@@ -98,11 +98,16 @@ fn variants(folder: &Path, tier: &Tier, family: &str) -> Result<Vec<Value>> {
             variants.push((format!("-{place}"), format!("Platz {place}"), 0, place));
         }
     }
-    variants.into_iter().map(|(suffix,label,division,place)| {
-        let path = folder.join(family).join(format!("{}{suffix}.png",tier.slug));
-        let data = STANDARD.encode(fs::read(path)?);
-        Ok(json!({"label":label,"division":division,"place":place,"png":data}))
-    }).collect()
+    variants
+        .into_iter()
+        .map(|(suffix, label, division, place)| {
+            let path = folder
+                .join(family)
+                .join(format!("{}{suffix}.png", tier.slug));
+            let data = STANDARD.encode(fs::read(path)?);
+            Ok(json!({"label":label,"division":division,"place":place,"png":data}))
+        })
+        .collect()
 }
 
 pub(super) fn gallery(root: &Path, ladder_path: &Path, output: &Path) -> Result<()> {
