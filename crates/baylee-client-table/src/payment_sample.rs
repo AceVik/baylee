@@ -42,15 +42,17 @@ pub struct SampleAhead {
 }
 
 impl Duel {
-    /// Notes the suggestion of a draft as it opens: the first plan for a
-    /// payment, before the player chose or struck anything. Called after
-    /// every fresh plan; a draft for another payment forgets the last one's.
+    /// Notes the suggestion of a draft while the player has not touched it:
+    /// the latest plan for this payment, so a plan worked out against a view
+    /// that was not yet fresh (the two edges arrive in either order) gives
+    /// way to the one the player saw. Called after every fresh plan; once the
+    /// player chose or struck anything it stands, and a draft for another
+    /// payment forgets it.
     pub(crate) fn note_first_suggestion(&mut self) {
         if self.pay_first.as_ref().map(|(owner, _)| *owner) != self.pay_for {
             self.pay_first = None;
         }
-        if self.pay_first.is_none()
-            && !self.pay_staged.is_edited()
+        if !self.pay_staged.is_edited()
             && let (Some(owner), Some(plan)) = (self.pay_for, self.owed_plan.as_ref())
         {
             self.pay_first = Some((owner, plan.steps.clone()));
