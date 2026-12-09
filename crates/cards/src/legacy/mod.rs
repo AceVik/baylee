@@ -20,6 +20,7 @@
 use baylee_cards_dsl::CardDef;
 use baylee_core::ids::CardIndex;
 
+mod r0_balduvian_dead;
 mod r0_binding_agony;
 mod r0_clamavus;
 mod r0_ebony_charm;
@@ -28,12 +29,14 @@ mod r0_mangara_s_blessing;
 mod r0_nurturing_pixie;
 mod r0_rampant_growth;
 mod r0_relentless_assault;
+mod r0_rhox;
 mod r0_rysorian_badger;
 mod r0_secret_rendezvous;
 mod r0_soldevi_heretic;
 mod r0_stature_size_shifter;
 mod r0_tetsuko_umezawa_fugitive;
 mod r0_thieves_tools;
+mod r0_thorn_elemental;
 mod r0_toxrill_the_corrosive;
 mod r0_undergrowth;
 mod r0_urza_s_saga;
@@ -49,6 +52,11 @@ struct Row {
 
 /// Every card a revision changed, by card; one row per change.
 static ROWS: &[Row] = &[
+    Row {
+        card: baylee_core::generated::index::BALDUVIAN_DEAD,
+        fixed_in: 1,
+        old: &r0_balduvian_dead::CARD,
+    },
     Row {
         card: baylee_core::generated::index::BINDING_AGONY,
         fixed_in: 1,
@@ -90,6 +98,11 @@ static ROWS: &[Row] = &[
         old: &r0_relentless_assault::CARD,
     },
     Row {
+        card: baylee_core::generated::index::RHOX,
+        fixed_in: 1,
+        old: &r0_rhox::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::RYSORIAN_BADGER,
         fixed_in: 1,
         old: &r0_rysorian_badger::CARD,
@@ -118,6 +131,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::THIEVES_TOOLS,
         fixed_in: 1,
         old: &r0_thieves_tools::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::THORN_ELEMENTAL,
+        fixed_in: 1,
+        old: &r0_thorn_elemental::CARD,
     },
     Row {
         card: baylee_core::generated::index::TOXRILL_THE_CORROSIVE,

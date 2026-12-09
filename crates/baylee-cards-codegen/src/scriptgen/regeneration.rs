@@ -1650,19 +1650,21 @@ impl Tx<'_> {
                     | "TargetSpec::AnyOpponent"
             )
         );
+        // The player instructed to sacrifice the token must still control it.
+        // The nested effect checks the token's exact incarnation (CR 603.7c, 701.21a).
+        let sacrifice = "Effect::IfEventObjectMatches { filter: &Filter::ControlledByYou, \
+                         then: &[Effect::SacrificeEvent] }";
         match what {
             "Exile" => Some(
                 "Effect::AtNextEndStepForCreatedTokens { effects: &[Effect::exile(TargetSpec::EventObject)] }"
                     .to_string(),
             ),
-            "Sacrifice" if !targets_player => Some(
-                "Effect::AtNextEndStepForCreatedTokens { effects: &[Effect::SacrificeEvent] }"
-                    .to_string(),
-            ),
-            "SacrificeCombat" if !targets_player => Some(
-                "Effect::RegisterDelayedTrigger { when: DelayedTriggerWhen::AtStep { step: DelayedStep::CombatEnd, whose: None, this_turn_only: true, recurring: false }, condition: None, targets: None, remember: TriggerRemember::EachCreatedToken, effects: &[Effect::SacrificeEvent] }"
-                    .to_string(),
-            ),
+            "Sacrifice" if !targets_player => Some(format!(
+                "Effect::AtNextEndStepForCreatedTokens {{ effects: &[{sacrifice}] }}"
+            )),
+            "SacrificeCombat" if !targets_player => Some(format!(
+                "Effect::RegisterDelayedTrigger {{ when: DelayedTriggerWhen::AtStep {{ step: DelayedStep::CombatEnd, whose: None, this_turn_only: true, recurring: false }}, condition: None, targets: None, remember: TriggerRemember::EachCreatedToken, effects: &[{sacrifice}] }}"
+            )),
             "ExileCombat" => Some(
                 "Effect::RegisterDelayedTrigger { when: DelayedTriggerWhen::AtStep { step: DelayedStep::CombatEnd, whose: None, this_turn_only: true, recurring: false }, condition: None, targets: None, remember: TriggerRemember::EachCreatedToken, effects: &[Effect::exile(TargetSpec::EventObject)] }"
                     .to_string(),
@@ -1671,22 +1673,19 @@ impl Tx<'_> {
                 "Effect::RegisterDelayedTrigger { when: DelayedTriggerWhen::AtStep { step: DelayedStep::EndStep, whose: Some(PlayerRel::You), this_turn_only: false, recurring: false }, condition: None, targets: None, remember: TriggerRemember::EachCreatedToken, effects: &[Effect::exile(TargetSpec::EventObject)] }"
                     .to_string(),
             ),
-            "YourSacrifice" if !targets_player => Some(
-                "Effect::RegisterDelayedTrigger { when: DelayedTriggerWhen::AtStep { step: DelayedStep::EndStep, whose: Some(PlayerRel::You), this_turn_only: false, recurring: false }, condition: None, targets: None, remember: TriggerRemember::EachCreatedToken, effects: &[Effect::SacrificeEvent] }"
-                    .to_string(),
-            ),
+            "YourSacrifice" if !targets_player => Some(format!(
+                "Effect::RegisterDelayedTrigger {{ when: DelayedTriggerWhen::AtStep {{ step: DelayedStep::EndStep, whose: Some(PlayerRel::You), this_turn_only: false, recurring: false }}, condition: None, targets: None, remember: TriggerRemember::EachCreatedToken, effects: &[{sacrifice}] }}"
+            )),
             "YourExileUpkeep" => Some(
                 "Effect::RegisterDelayedTrigger { when: DelayedTriggerWhen::AtStep { step: DelayedStep::Upkeep, whose: Some(PlayerRel::You), this_turn_only: false, recurring: false }, condition: None, targets: None, remember: TriggerRemember::EachCreatedToken, effects: &[Effect::exile(TargetSpec::EventObject)] }"
                     .to_string(),
             ),
-            "YourSacrificeUpkeep" if !targets_player => Some(
-                "Effect::RegisterDelayedTrigger { when: DelayedTriggerWhen::AtStep { step: DelayedStep::Upkeep, whose: Some(PlayerRel::You), this_turn_only: false, recurring: false }, condition: None, targets: None, remember: TriggerRemember::EachCreatedToken, effects: &[Effect::SacrificeEvent] }"
-                    .to_string(),
-            ),
-            "SacrificeUpkeep" if !targets_player => Some(
-                "Effect::RegisterDelayedTrigger { when: DelayedTriggerWhen::AtStep { step: DelayedStep::Upkeep, whose: None, this_turn_only: false, recurring: false }, condition: None, targets: None, remember: TriggerRemember::EachCreatedToken, effects: &[Effect::SacrificeEvent] }"
-                    .to_string(),
-            ),
+            "YourSacrificeUpkeep" if !targets_player => Some(format!(
+                "Effect::RegisterDelayedTrigger {{ when: DelayedTriggerWhen::AtStep {{ step: DelayedStep::Upkeep, whose: Some(PlayerRel::You), this_turn_only: false, recurring: false }}, condition: None, targets: None, remember: TriggerRemember::EachCreatedToken, effects: &[{sacrifice}] }}"
+            )),
+            "SacrificeUpkeep" if !targets_player => Some(format!(
+                "Effect::RegisterDelayedTrigger {{ when: DelayedTriggerWhen::AtStep {{ step: DelayedStep::Upkeep, whose: None, this_turn_only: false, recurring: false }}, condition: None, targets: None, remember: TriggerRemember::EachCreatedToken, effects: &[{sacrifice}] }}"
+            )),
             _ => self.deny(format!("`AtEOT$ {what}` on `Token`")),
         }
     }
