@@ -302,8 +302,71 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
     }
 
+    /// The leaver was asked about their commander, which another player's
+    /// cost would return to their hand (CR 903.9b): the activation, cast or
+    /// attack is that other player's and goes on. The commander left with
+    /// its owner (CR 800.4a), so the payment asks nothing more about it and
+    /// finds out for itself whether its cost can still be paid. Returns
+    /// whether that was the question.
+    fn go_on_past_a_departed_commanders_owner(&mut self, player: PlayerId) -> bool {
+        if !matches!(
+            self.pending,
+            Pending::YesNo {
+                prompt: crate::choice::YesNoPrompt::CommanderReplace { .. },
+                ..
+            }
+        ) {
+            return false;
+        }
+        if self.attack_waits_on_another_player(player) {
+            self.awaiting_answer = false;
+            self.refresh_attack_sacrifice();
+            return true;
+        }
+        if let Some(PlanKind::ActivationCommander { activator, .. }) = &self.pending_plan
+            && *activator != player
+        {
+            let Some(PlanKind::ActivationCommander {
+                activator,
+                source,
+                ability_index,
+                targets,
+                target_players,
+                locked_price,
+                ..
+            }) = self.pending_plan.take()
+            else {
+                unreachable!()
+            };
+            self.awaiting_answer = false;
+            self.activation_target_players = target_players;
+            if self
+                .start_activation_with_price(activator, source, ability_index, targets, locked_price)
+                .is_err()
+            {
+                self.reverse_activation(activator);
+            }
+            self.run_until_choice();
+            return true;
+        }
+        if let Some(wizard) = self.cast_wizard.as_mut()
+            && wizard.stage == super::cast_wizard::WizardStage::CommanderCost
+            && wizard.player != player
+        {
+            wizard.stage = super::cast_wizard::WizardStage::Done;
+            self.awaiting_answer = false;
+            self.continue_cast_wizard();
+            self.run_until_choice();
+            return true;
+        }
+        false
+    }
+
     /// The leaver was the one being asked.
     fn drop_the_leavers_question(&mut self, player: PlayerId) {
+        if self.go_on_past_a_departed_commanders_owner(player) {
+            return;
+        }
         // Nothing was declared or paid. Nobody declares in the leaver's place
         // (CR 800.4j), so the step simply goes on without this continuation.
         if self.attack_sacrifice.take().is_some() {

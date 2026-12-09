@@ -1240,6 +1240,28 @@ enum PlanKind {
         /// The first instance's seats, put back before the re-entry.
         target_players: Vec<PlayerId>,
     },
+    /// An activation whose cost would return a commander to its owner's
+    /// hand (ninjutsu, "Return ~ to its owner's hand:", "Return a creature
+    /// you control"), waiting for that owner to say whether it goes to the
+    /// command zone instead (CR 903.9b; rules revision 1 on). The answer
+    /// waits in `GameState::commander_redirect` for the payment to spend,
+    /// and the activation re-enters where it was.
+    ActivationCommander {
+        /// Who is activating; the owner answering may be another seat.
+        activator: PlayerId,
+        /// The object whose ability is being activated.
+        source: ObjectId,
+        /// Ability index.
+        ability_index: u32,
+        /// The targets already chosen.
+        targets: SmallVec<[ObjectId; 2]>,
+        /// The seats already chosen, put back before the re-entry.
+        target_players: Vec<PlayerId>,
+        /// The price a payment window locked, re-entered as it was.
+        locked_price: Option<(abilities::ActivationPrice, baylee_core::mana::ManaCost, u32)>,
+        /// The commander asked about.
+        card: ObjectId,
+    },
 }
 
 impl<L: CardLookup> Engine<L> {
@@ -2487,6 +2509,7 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
                         | PlanKind::PayActivationCost { .. }
                         | PlanKind::PayActivationCounterObject { .. }
                         | PlanKind::PayActivationCounterKind { .. }
+                        | PlanKind::ActivationCommander { .. }
                         | PlanKind::LoyaltyPlayer { .. }
                         | PlanKind::EntryCounters { .. }
                         | PlanKind::EntryTap { .. }

@@ -509,6 +509,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return true;
         }
         self.attack_sacrifice = None;
+        self.drop_cost_commander_answers();
         self.awaiting_answer = false;
         self.run_until_choice();
         true
@@ -585,7 +586,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             break;
         }
         if work.remaining.is_empty() {
-            return self.finish_attack_declaration(
+            // A commander a return cost would put into its owner's hand
+            // (Floodtide Serpent's enchantment): its owner says first whether
+            // it goes to the command zone instead (CR 903.9b, from rules
+            // revision 1), and the answer waits for the payment.
+            let returned = work
+                .payments
+                .iter()
+                .filter(|payment| matches!(payment.cost.kind, AttackCostKind::ReturnToHand { .. }))
+                .flat_map(|payment| payment.objects.iter().copied());
+            if let Some((owner, card)) = self.state.commander_to_ask_home(returned) {
+                self.pending = self.state.commander_replace_question(owner, card, false);
+                self.attack_sacrifice = Some(work);
+                self.awaiting_answer = true;
+                return Ok(());
+            }
+            let declared = self.finish_attack_declaration(
                 work.player,
                 work.attackers,
                 work.payments,
@@ -593,6 +609,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 work.life_tax,
                 work.mana_reach,
             );
+            if declared.is_err() {
+                self.drop_cost_commander_answers();
+            }
+            return declared;
         }
         let front = *work.remaining.front().expect("a remaining attack cost");
         let options = answers(&self.state, &work);
@@ -625,12 +645,31 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         Ok(())
     }
 
+    /// Whether an attack declaration waits on its costs and is not
+    /// `player`'s own: a question asked of `player` then was about their
+    /// commander, which a return cost would put into their hand.
+    pub(super) fn attack_waits_on_another_player(&self, player: PlayerId) -> bool {
+        self.attack_sacrifice
+            .as_ref()
+            .is_some_and(|work| work.player != player)
+    }
+
     pub(super) fn answer_attack_phyrexian(&mut self, pay_life: bool) -> Result<(), EngineError> {
         let Some(mut work) = self.attack_sacrifice.take() else {
             return Err(EngineError::IllegalAction(
                 "no attack Phyrexian choice is waiting for an answer",
             ));
         };
+        // Not a Phyrexian symbol but a return cost's commander (CR 903.9b):
+        // yes sends it to the command zone when the cost is paid.
+        if let Pending::YesNo {
+            prompt: crate::choice::YesNoPrompt::CommanderReplace { card, .. },
+            ..
+        } = self.pending
+        {
+            self.state.commander_redirect.push((card, pay_life));
+            return self.advance_attack_costs(work);
+        }
         let Some(front) = work.remaining.pop_front() else {
             return Err(EngineError::IllegalAction(
                 "no attack Phyrexian choice is waiting for an answer",

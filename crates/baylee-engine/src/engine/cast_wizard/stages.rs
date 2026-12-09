@@ -1984,7 +1984,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.awaiting_answer = true;
                 WizardStep::Yield(Ok(()))
             }
-            WizardStage::Done => WizardStep::Yield(self.cast_or_make_miracle_mana(wizard)),
+            // Left only by the commander's answer, which moves the cast on
+            // to `Done`; run again before it, it is `Done`.
+            WizardStage::Done | WizardStage::CommanderCost => {
+                WizardStep::Yield(self.cast_or_make_miracle_mana(wizard))
+            }
         }
     }
 

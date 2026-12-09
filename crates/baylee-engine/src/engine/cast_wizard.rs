@@ -142,6 +142,12 @@ pub(crate) enum WizardStage {
     CollectEvidence,
     /// Optional generic mana paid by another player for `Assist` (`CR 702.132a`).
     Assist,
+    /// Waiting for a commander's owner: a cost of this cast would return the
+    /// commander to their hand, and they say first whether it goes to the
+    /// command zone instead (CR 903.9b; rules revision 1 on). The answer
+    /// goes into `GameState::commander_redirect` and the cast goes on as at
+    /// `Done`.
+    CommanderCost,
 }
 
 /// In-flight state for `WizardStage::Assist` (`CR 702.132a`).
@@ -270,6 +276,11 @@ pub struct CastWizard {
     pub pitch: SmallVec<[ObjectId; 2]>,
     /// The creature returned for beam me up or sneak, chosen without targeting.
     pub returned: Option<ObjectId>,
+    /// What the additional or alternative cost's "return … to its owner's
+    /// hand" parts were answered with (`ChoicePrompt::CostReturn`), so that
+    /// a commander among them is asked about before it is paid (CR 903.9b,
+    /// `WizardStage::CommanderCost`).
+    pub cost_returns: SmallVec<[ObjectId; 2]>,
     /// Non-mana parts of a sneak cost beyond returning an unblocked attacker.
     pub sneak_parts: &'static [CostPart],
     /// Non-mana parts of an effective Warp cost (printed or `Modifier::GrantWarp`).
@@ -489,6 +500,7 @@ impl CastWizard {
             awaken_parts: &[],
             pitch: SmallVec::new(),
             returned: None,
+            cost_returns: SmallVec::new(),
             sneak_parts: &[],
             warp_parts: &[],
             beheld: None,
@@ -2641,14 +2653,46 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if self.wizard_pool_can_pay(wizard, cost) && self.ask_escape_payment(wizard)? {
             return Ok(());
         }
+        if self.wizard_pool_can_pay(wizard, cost) && self.ask_commander_cost(wizard) {
+            return Ok(());
+        }
         let before = self.state.checkpoint();
         let riders = self.synthetic_fx.clone();
         let cast = self.pay_and_cast(wizard);
         if cast.is_err() {
             self.state.roll_back(before);
             self.synthetic_fx = riders;
+            self.drop_cost_commander_answers();
         }
         cast
+    }
+
+    /// A commander this cast's cost would return to its owner's hand (an
+    /// additional or alternative cost's "return … to its owner's hand",
+    /// beam me up, sneak) is asked about before anything is paid, once the
+    /// pool can pay: its owner says whether it goes to the command zone
+    /// instead (CR 903.9b, from rules revision 1:
+    /// `GameState::commander_to_ask_home`). Returns whether it asked; the
+    /// answer comes back through `WizardStage::CommanderCost`.
+    fn ask_commander_cost(&mut self, wizard: &CastWizard) -> bool {
+        let returned = matches!(
+            wizard.option,
+            Some(CastModeKind::BeamMeUp | CastModeKind::Sneak)
+        )
+        .then_some(wizard.returned)
+        .flatten();
+        let Some((owner, card)) = self
+            .state
+            .commander_to_ask_home(wizard.cost_returns.iter().copied().chain(returned))
+        else {
+            return false;
+        };
+        let mut wizard = Box::new(wizard.clone());
+        wizard.stage = WizardStage::CommanderCost;
+        self.pending = self.state.commander_replace_question(owner, card, false);
+        self.cast_wizard = Some(wizard);
+        self.awaiting_answer = true;
+        true
     }
 
     /// Whether `player` has anything left to make mana with in a payment

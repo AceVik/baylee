@@ -331,6 +331,33 @@ pub(super) fn resume_inner(
         } => {
             let you = res.controller;
             let picked = chosen.first().copied().filter(|id| all_linked.contains(id));
+            // A commander among the other cards, about to go from exile to
+            // its owner's hand, is asked about before the picked one moves
+            // (CR 903.9b, from rules revision 1).
+            if other_to_hand
+                && let Some(question) = commander_first_moves(
+                    state,
+                    res,
+                    || AwaitingOp::ReturnChosenLinked {
+                        all_linked: all_linked.clone(),
+                        other_to_hand,
+                    },
+                    chosen,
+                    all_linked
+                        .iter()
+                        .copied()
+                        .filter(|&other| Some(other) != picked)
+                        .filter_map(|other| {
+                            let owner = state
+                                .object(other)
+                                .filter(|o| o.zone == crate::zone::Zone::Exile)?
+                                .owner;
+                            Some((other, ZoneLocation::Hand(owner)))
+                        }),
+                )
+            {
+                return next_choice(state, res, since, question);
+            }
             if let Some(card) = picked {
                 if let Some(obj) = state.object_mut(card) {
                     obj.kind = crate::object::ObjectKind::Permanent;
@@ -1866,10 +1893,47 @@ pub(super) fn resume_inner(
             mut remaining,
             chosen: mut held,
         } => {
+            // Kept as it came, for the commander question below to re-enter.
+            let operation = AwaitingOp::ReturnChosen {
+                asked,
+                filter,
+                remaining: remaining.clone(),
+                chosen: held.clone(),
+            };
             let was_multi = !held.is_empty();
             let recorded = chosen::record_choice(state, asked, chosen, &mut held);
             let next =
                 chosen::next_asked(state, &mut remaining, filter, res.controller, res.source);
+            // Every player has chosen: a commander among the permanents about
+            // to go to their owners' hands (a land commander under a bounce
+            // land) is asked about first (CR 903.9b, from rules revision 1),
+            // and this answer comes back here as it came.
+            if next.is_none()
+                && let Some(question) = commander_first_moves(
+                    state,
+                    res,
+                    || operation,
+                    chosen,
+                    // What `chosen::return_held` will move, and nothing else:
+                    // an answer no move spends would outlive the resolution.
+                    held.iter().filter_map(|&(player, pick)| {
+                        let owner = state
+                            .object(pick.object)
+                            .filter(|o| {
+                                o.zone == crate::zone::Zone::Battlefield
+                                    && o.version == pick.version
+                                    && o.controller == player
+                                    && !o.status.contains(crate::object::Status::PHASED_OUT)
+                                    && !state.has_left(player)
+                                    && !state.has_left(o.owner)
+                            })?
+                            .owner;
+                        Some((pick.object, ZoneLocation::Hand(owner)))
+                    }),
+                )
+            {
+                return next_choice(state, res, since, question);
+            }
             if let Some(id) = recorded
                 && (was_multi || next.is_some())
             {
@@ -2460,13 +2524,27 @@ fn commander_first(
     chosen: &[ObjectId],
     to: impl Fn(&crate::object::GameObject) -> Option<ZoneLocation>,
 ) -> Option<Pending> {
+    let moves = chosen
+        .iter()
+        .filter_map(|&card| Some((card, to(state.object(card)?)?)));
+    commander_first_moves(state, res, operation, chosen, moves)
+}
+
+/// [`commander_first`] for moves that are not the chosen cards themselves
+/// (the cards a choice leaves behind, every player's held pick), each with
+/// where it goes; `operation` is still re-entered with `chosen`.
+fn commander_first_moves(
+    state: &GameState,
+    res: &mut Resolution,
+    operation: impl FnOnce() -> AwaitingOp,
+    chosen: &[ObjectId],
+    moves: impl IntoIterator<Item = (ObjectId, ZoneLocation)>,
+) -> Option<Pending> {
+    // COMPAT(rules_revision 1): nothing asked below it, as `commander_first` says.
     if state.rules_revision < 1 {
         return None;
     }
-    let moves: Vec<(ObjectId, ZoneLocation)> = chosen
-        .iter()
-        .filter_map(|&card| Some((card, to(state.object(card)?)?)))
-        .collect();
+    let moves: Vec<(ObjectId, ZoneLocation)> = moves.into_iter().collect();
     super::answers::ask_commander_for_selection(state, res, operation(), chosen, &moves)
 }
 

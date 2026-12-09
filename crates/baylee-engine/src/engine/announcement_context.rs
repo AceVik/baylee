@@ -43,6 +43,7 @@ fn settled_x(wizard: &CastWizard) -> Option<u32> {
         | WizardStage::CollectEvidence
         | WizardStage::Assist
         | WizardStage::Escape
+        | WizardStage::CommanderCost
         | WizardStage::Done => Some(wizard.x),
     }
 }

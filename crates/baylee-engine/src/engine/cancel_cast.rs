@@ -141,8 +141,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     /// Puts the game back as `wizard`'s cast began, when it began from
     /// priority and nothing since touched a library (CR 734.1). Returns
-    /// whether it did.
+    /// whether it did. Either way the commander answers its cost was given
+    /// are taken back (`Engine::drop_cost_commander_answers`).
     pub(super) fn rewind_cast(&mut self, wizard: &super::cast_wizard::CastWizard) -> bool {
+        self.drop_cost_commander_answers();
         let Some(start) = wizard.started.as_ref() else {
             return false;
         };

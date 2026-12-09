@@ -181,8 +181,11 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   asked whether it goes to the command zone instead (CR 903.9b) also
 ///   when it would be drawn, found by a tutor for the hand, put back from
 ///   the hand onto or under the library, kept from a look at the library,
-///   taken back after a mill, or chosen from exile by a wish, where before
-///   it went where the effect said; and "if you control a commander"
+///   taken back after a mill, chosen from exile by a wish, sent back from
+///   exile beside a linked pick, chosen for a bounce land, or returned to pay a
+///   cost (ninjutsu, "return … to its owner's hand" in an ability's, a
+///   spell's or an attack's cost), where before it went where the effect
+///   or the cost said; and "if you control a commander"
 ///   counts any commander on the battlefield its player controls, an
 ///   opponent's taken one too (CR 903.3d), where before only their own.
 ///

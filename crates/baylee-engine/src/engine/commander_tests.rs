@@ -14,6 +14,7 @@ use baylee_core::ids::{CardIndex, ObjectId};
 use baylee_core::mana::ManaColor;
 
 mod draw;
+mod costs;
 mod hand_and_library;
 
 fn forest() -> CardIndex {

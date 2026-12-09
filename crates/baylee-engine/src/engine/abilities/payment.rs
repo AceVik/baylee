@@ -201,6 +201,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     fn cancel_counter_payment(&mut self, rollback: PaymentRollback<D>, player: PlayerId) {
         (*rollback.checkpoint).restore(self);
+        self.drop_cost_commander_answers();
         self.activation_payment = None;
         self.activation_mode = None;
         self.pending_plan = None;

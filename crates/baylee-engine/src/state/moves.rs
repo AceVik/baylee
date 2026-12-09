@@ -1810,6 +1810,40 @@ impl GameState {
         }
     }
 
+    /// Among `returned`, the objects a cost is about to return to their
+    /// owners' hands (each with the cards merged into it), the first
+    /// commander whose owner has not said yet whether it goes to the command
+    /// zone instead (CR 903.9b), with that owner. The answer goes into
+    /// [`Self::commander_redirect`], where the cost's move spends it.
+    ///
+    /// A cost is paid outside a resolution, so its question is asked by the
+    /// activation, the cast or the attack declaration that pays it, before
+    /// anything is paid (`PlanKind::ActivationCommander`,
+    /// `WizardStage::CommanderCost`, the attack's own question).
+    ///
+    /// `COMPAT(rules_revision 1)`: below it a cost returned a commander to
+    /// its owner's hand unasked, as every record from before the revision
+    /// played it, so nothing is asked.
+    pub(crate) fn commander_to_ask_home(
+        &self,
+        returned: impl IntoIterator<Item = ObjectId>,
+    ) -> Option<(PlayerId, ObjectId)> {
+        if self.rules_revision < 1 {
+            return None;
+        }
+        returned
+            .into_iter()
+            .flat_map(|id| self.merged_components(id))
+            .find_map(|id| {
+                if self.commander_redirect.iter().any(|(asked, _)| *asked == id) {
+                    return None;
+                }
+                let owner = self.object(id)?.owner;
+                self.commander_owner(id, ZoneLocation::Hand(owner))
+                    .map(|owner| (owner, id))
+            })
+    }
+
     /// Consumes the answer recorded for `id` and says where it really goes.
     ///
     /// A missing entry means nobody was asked — every non-commander move,

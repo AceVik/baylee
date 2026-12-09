@@ -1477,28 +1477,29 @@ asked a card at a time in the draw queue (`DrawReplacement::Commander`,
 below). Below the revision none of them asks, and every record from before
 it replays as it was (`COMPAT(rules_revision 1)`).
 
-Where it does **not** reach yet: the costs that return a permanent to its
-owner's hand (`CostPart::ReturnSelfToHand`, `ReturnToHand`,
-`ReturnUnblockedAttacker` for ninjutsu, a spell's additional cost and an
-attack cost), which are paid outside a resolution;
-`AwaitingOp::ReturnChosenLinked`'s other cards, which move after the picked
-one has; a card Sylvan Library sends back because the life total cannot
-cover it; and `AwaitingOp::ReturnChosen` (the bounce land's "return a land
-you control to its owner's hand"). Each fails safe — no entry in
-`commander_redirect` means the printed move stands and no question is
-asked.
+A cost is paid outside a resolution, so from rules revision 1 the thing
+that pays it asks first, once the price is known to be payable and before
+anything is paid: an activation (`CostPart::ReturnSelfToHand`,
+`ReturnToHand`, ninjutsu's `ReturnUnblockedAttacker`) through
+`PlanKind::ActivationCommander`, a cast (an additional or alternative
+cost's return, beam me up, sneak) through `WizardStage::CommanderCost`, and
+an attack declaration's return cost (Floodtide Serpent) through its own
+attack-cost question. `GameState::commander_to_ask_home` names the
+commander, the owner's answer waits in `commander_redirect` for the cost's
+move, and a payment that is reversed takes it back
+(`Engine::drop_cost_commander_answers`). The owner asked may be another
+seat; one who leaves the game meanwhile takes the commander with them, and
+the payer's activation, cast or attack goes on without the question. The
+bounce land's per-player chain (`AwaitingOp::ReturnChosen`) asks once every
+player has chosen, re-entering the last answer as it came, and
+`ReturnChosenLinked` asks about the cards it sends back from exile before
+the picked one moves.
 
-The last of those is the one with a reason rather than an oversight, and it
-is the reason the list is worth reading before adding a call. Asking from a
-**continuation** arm does not work at all: the re-entry above is what makes
-the rule a replacement, and the operation a continuation would re-enter is
-the whole per-player chain — so the first player would be asked to choose
-their permanent a second time. Its two siblings never want the call
-(`SacrificeFilter` and `DestroyChosenForPlayers` both end in a graveyard,
-which is CR 903.9a, a state-based action, and not this replacement at all),
-so closing it means giving that one chain a way to ask before it moves
-anything. Nothing reaches it today: the only filter the pool writes for that
-effect is `Land.YouCtrl`.
+What it does **not** reach: a card Sylvan Library sends back because the
+life total cannot cover it. Its question's minimum already makes the player
+name every such card, so the branch is a safety net no game should reach,
+and it fails safe: no entry in `commander_redirect` means the printed move
+stands and no question is asked.
 
 ### A draw that waits to be asked (CR 121.2, 614.11a)
 Island Sanctuary replaces "a card" its controller "would draw during

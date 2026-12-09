@@ -1622,7 +1622,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     // it found it.
                     PlanKind::PayActivationCost { .. }
                     | PlanKind::PayActivationCounterObject { .. }
-                    | PlanKind::PayActivationCounterKind { .. } => {
+                    | PlanKind::PayActivationCounterKind { .. }
+                    | PlanKind::ActivationCommander { .. } => {
                         self.pending_plan = Some(plan);
                         return Err(EngineError::IllegalAction(
                             "an activation cost is not a target choice",
@@ -2212,6 +2213,52 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             (Pending::YesNo { player: p, .. }, PlayerAction::YesNo(answer)) if *p == player => {
                 if self.attack_sacrifice.is_some() {
                     return self.answer_attack_phyrexian(answer);
+                }
+                // A commander's owner on a cost that would return it to the
+                // hand (CR 903.9b): the answer waits for the payment, and
+                // the activation goes on where it was.
+                if matches!(self.pending_plan, Some(PlanKind::ActivationCommander { .. })) {
+                    let Some(PlanKind::ActivationCommander {
+                        activator,
+                        source,
+                        ability_index,
+                        targets,
+                        target_players,
+                        locked_price,
+                        card,
+                    }) = self.pending_plan.take()
+                    else {
+                        unreachable!()
+                    };
+                    self.state.commander_redirect.push((card, answer));
+                    self.activation_target_players = target_players;
+                    if self
+                        .start_activation_with_price(
+                            activator,
+                            source,
+                            ability_index,
+                            targets,
+                            locked_price,
+                        )
+                        .is_err()
+                    {
+                        self.reverse_activation(activator);
+                    }
+                    return Ok(());
+                }
+                // The same question about a cast's cost: the cast goes on as
+                // at `Done`, which pays once no commander is left to ask.
+                if let Some(wizard) = self.cast_wizard.as_mut()
+                    && wizard.stage == cast_wizard::WizardStage::CommanderCost
+                    && let Pending::YesNo {
+                        prompt: crate::choice::YesNoPrompt::CommanderReplace { card, .. },
+                        ..
+                    } = self.pending
+                {
+                    wizard.stage = cast_wizard::WizardStage::Done;
+                    self.state.commander_redirect.push((card, answer));
+                    self.continue_cast_wizard();
+                    return Ok(());
                 }
                 if let Some(PlanKind::CombatUnblockedDamage { attacker }) = self.pending_plan {
                     self.pending_plan = None;
@@ -2959,6 +3006,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .is_some_and(|w| w.stage == cast_wizard::WizardStage::Sacrifice)
                 {
                     let mut wizard = self.cast_wizard.take().expect("wizard active");
+                    // A "return … to its owner's hand" part's answer, kept
+                    // apart for the commander question before payment
+                    // (CR 903.9b, `WizardStage::CommanderCost`).
+                    if matches!(
+                        self.pending,
+                        Pending::ChooseCards {
+                            prompt: crate::choice::ChoicePrompt::CostReturn,
+                            ..
+                        }
+                    ) {
+                        wizard.cost_returns.extend(objects.iter().copied());
+                    }
                     wizard.cost_objects.extend(objects);
                     self.cast_wizard = Some(wizard);
                     self.continue_cast_wizard();
@@ -3406,6 +3465,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// Nothing known reaches this with a legal board. It is the net under
     /// every refusal `start_activation` has left on its way to the stack.
     pub(super) fn reverse_activation(&mut self, player: PlayerId) {
+        self.drop_cost_commander_answers();
         self.activation_cost_choices.clear();
         self.activation_counter_removals.clear();
         self.activation_pending_counter_object = None;
@@ -3443,6 +3503,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.passes = 0;
         self.priority_holder = Some(player);
         self.regrant_priority = Some(player);
+    }
+
+    /// An activation or a cast that is reversed takes back the commander
+    /// answers its cost was given (`PlanKind::ActivationCommander`,
+    /// `WizardStage::CommanderCost`): no move spent them, and one left
+    /// standing would send that commander home unasked the next time it went
+    /// to a hand. Nothing else can stand in `commander_redirect` then: a
+    /// resolution fills it only while it is asking its own owners, and no
+    /// activation or cast begins while that question waits. Below rules
+    /// revision 1 nothing is ever put there for a cost, so nothing is taken.
+    pub(crate) fn drop_cost_commander_answers(&mut self) {
+        if self.state.rules_revision >= 1 {
+            self.state.commander_redirect.clear();
+        }
     }
 
     pub(crate) fn mulligan_bottom_count(&self, player: PlayerId, taken: u8) -> u8 {
