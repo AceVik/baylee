@@ -15,9 +15,11 @@ fn filter_bindings_plain_battlefield_search_keeps_order_across_prepare() {
     let back = prepared.back.unwrap();
     assert_eq!(plain.abilities, back.abilities);
     let effect = &plain.abilities[0];
+    // A plain single find keeps the shuffle-first reading (see the reader).
     assert!(
-        effect.contains("Effect::Sequence(&[Effect::SearchLibraryBeforeShuffle {")
-            && effect.contains("finds: &[Find::BATTLEFIELD_TAPPED], optional: false }, Effect::ShuffleLibrary { who: PlayerRel::You }])"),
+        effect.starts_with("spell!(&[Effect::SearchLibrary {")
+            && effect.contains("finds: &[Find::BATTLEFIELD_TAPPED], optional: false }")
+            && !effect.contains("Effect::ShuffleLibrary"),
         "{effect}"
     );
 }

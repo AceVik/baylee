@@ -30,13 +30,10 @@ card!(
                 duration: Duration::UntilEndOfTurn
             }]),
             mode!(
-                &[
-                    Effect::draw(2),
-                    Effect::DrawCardsFor {
-                        amount: Amount::Fixed(2),
-                        who: PlayerRel::Chosen
-                    }
-                ],
+                &[Effect::DrawCardsFor {
+                    amount: Amount::Fixed(2),
+                    who: PlayerRel::YouAndTargetOpponent
+                }],
                 targets = Some(TargetReq::one(TargetSpec::AnyOpponent))
             )
         ]

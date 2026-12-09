@@ -36,7 +36,7 @@ deck	set	type	released	name	cards	playable
 7ED/gold-deck	7ED	Starter Deck	2001-04-11	Gold Deck	30	yes
 7ED/infestation	7ED	Theme Deck	2001-04-11	Infestation	40	yes
 7ED/silver-deck	7ED	Starter Deck	2001-04-11	Silver Deck	30	yes
-7ED/way-wild	7ED	Theme Deck	2001-04-11	Way Wild	40	no
+7ED/way-wild	7ED	Theme Deck	2001-04-11	Way Wild	40	yes
 8ED/expulsion	8ED	Theme Deck	2003-07-28	Expulsion	40	yes
 8ED/gold-deck	8ED	Starter Deck	2003-07-28	Gold Deck	33	yes
 8ED/heavy-hitters	8ED	Theme Deck	2003-07-28	Heavy Hitters	40	no
@@ -985,7 +985,7 @@ S00/player-b-s-deck	S00	Starter Deck	2000-04-24	Player B's deck	22	yes
 S99/blinding-fury	S99	Theme Deck	1999-07-12	Blinding Fury	40	no
 S99/deadly-instinct	S99	Theme Deck	1999-07-12	Deadly Instinct	40	yes
 S99/goblin-assault	S99	Theme Deck	1999-07-12	Goblin Assault	40	yes
-S99/impaler	S99	Theme Deck	1999-07-12	Impaler	40	no
+S99/impaler	S99	Theme Deck	1999-07-12	Impaler	40	yes
 S99/preconstructed-deck-1	S99	Starter Deck	1999-07-12	Preconstructed deck 1	40	yes
 S99/preconstructed-deck-2	S99	Starter Deck	1999-07-12	Preconstructed deck 2	40	yes
 S99/time-curse	S99	Theme Deck	1999-07-12	Time Curse	40	no

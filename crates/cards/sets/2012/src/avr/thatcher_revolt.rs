@@ -23,7 +23,10 @@ card!(
             amount: Amount::Fixed(3)
         },
         Effect::AtNextEndStepForCreatedTokens {
-            effects: &[Effect::SacrificeEvent]
+            effects: &[Effect::IfEventObjectMatches {
+                filter: &Filter::ControlledByYou,
+                then: &[Effect::SacrificeEvent]
+            }]
         }
     ]),],
 );

@@ -18,14 +18,9 @@ card!(
         mana_cost = mana!("{1}{G}"),
         types = TypeSet::SORCERY,
     ),],
-    abilities = &[spell!(&[
-        Effect::SearchLibraryBeforeShuffle {
-            filter: &Filter::BASIC_LAND,
-            finds: &[Find::BATTLEFIELD_TAPPED],
-            optional: false,
-        },
-        Effect::ShuffleLibrary {
-            who: PlayerRel::You,
-        },
-    ])],
+    abilities = &[spell!(&[Effect::SearchLibrary {
+        filter: &Filter::BASIC_LAND,
+        finds: &[Find::BATTLEFIELD_TAPPED],
+        optional: false,
+    }])],
 );

@@ -1,8 +1,4 @@
 //! `cards/sorceries/mv_2/rampant_growth.rs`, played.
-//!
-//! These tests play the card as rules revision 0 plays it, the library
-//! shuffled before the land enters (`COMPAT(rules_revision 1)`). The card as
-//! revision 1 plays it is in `auto/sorceries/rampant_growth.rs`.
 
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;

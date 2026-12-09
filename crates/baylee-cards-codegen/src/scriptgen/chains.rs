@@ -39,6 +39,7 @@ impl Tx<'_> {
                 .any(|effect| effect.starts_with("Effect::ChooseCardName {"));
         let saved_name = std::mem::replace(&mut self.has_resolution_chosen_name, chosen_name);
         let saved_single_player = self.current_single_player_rel;
+        let saved_opponent_target = self.current_opponent_target;
         let saved_obj_target = self.current_object_target;
         let saved_spell_target = self.current_spell_target;
         let had_lose_life = chain
@@ -67,6 +68,7 @@ impl Tx<'_> {
         self.current_spell_target = saved_spell_target;
         self.current_object_target = saved_obj_target;
         self.current_single_player_rel = saved_single_player;
+        self.current_opponent_target = saved_opponent_target;
         self.has_resolution_chosen_name = saved_name;
         self.has_resolution_chosen_color = saved_color;
         self.has_resolution_chosen_number = saved;
@@ -313,6 +315,10 @@ impl Tx<'_> {
             && !chain.has_times_kicked_target()
             && chain.target_constraint.is_none()
             && chain.target_up_to.is_none_or(|n| n <= 1);
+        self.current_opponent_target = chain_single_player
+            && chain.target.as_deref() == Some("TargetSpec::AnyOpponent")
+            && !second_target_here
+            && !had_second_target;
         self.current_single_player_rel = if chain_single_player {
             if second_target_here || had_second_target {
                 Some("PlayerRel::FirstTargetPlayerOrController")
@@ -6061,9 +6067,9 @@ impl Tx<'_> {
                     may = true;
                 }
                 // One instruction to both seats draws in active-player order (CR 121.2c).
-                if targets_here
-                    && single_target
-                    && target == Some("TargetSpec::AnyOpponent")
+                // As in `split_you_and_player`, `TargetedAndYou` names one target.
+                if targets_a_player
+                    && self.current_opponent_target
                     && p.peek("Defined") == Some("TargetedAndYou")
                     && !may
                     && n.starts_with("Amount::Fixed(")
@@ -13866,9 +13872,11 @@ impl Tx<'_> {
         };
         let saved_player = self.current_single_player_rel;
         let saved_obj = self.current_object_target;
+        let saved_opponent = self.current_opponent_target;
         self.chain_sub_ability(Some(body_sub), &mut body_chain)?;
         self.current_single_player_rel = saved_player;
         self.current_object_target = saved_obj;
+        self.current_opponent_target = saved_opponent;
         let count = body_chain.effects.len();
         if count == 0 || !chain.effects.ends_with(&body_chain.effects) {
             return None;

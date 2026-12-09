@@ -26,13 +26,10 @@ card!(
     ),],
     abilities = &[activated!(
         cost!("{1}", TapSelf),
-        &[
-            Effect::draw(2),
-            Effect::DrawCardsFor {
-                amount: Amount::Fixed(2),
-                who: PlayerRel::Chosen
-            }
-        ],
+        &[Effect::DrawCardsFor {
+            amount: Amount::Fixed(2),
+            who: PlayerRel::YouAndTargetOpponent
+        }],
         target = Some(TargetSpec::AnyOpponent)
     ),],
 );

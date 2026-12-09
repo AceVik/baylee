@@ -24,13 +24,10 @@ card!(
     ),],
     abilities = &[triggered!(
         Trigger::DealtDamage(&Filter::This),
-        &[
-            Effect::draw(1),
-            Effect::DrawCardsFor {
-                amount: Amount::Fixed(1),
-                who: PlayerRel::Chosen
-            }
-        ],
+        &[Effect::DrawCardsFor {
+            amount: Amount::Fixed(1),
+            who: PlayerRel::YouAndTargetOpponent
+        }],
         targets = Some(TargetReq::one(TargetSpec::AnyOpponent))
     ),],
 );

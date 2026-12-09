@@ -22,7 +22,10 @@ card!(
             token: &generated_tokens::WALL_5_5_BLUE_DEFENDER
         },
         Effect::AtNextEndStepForCreatedTokens {
-            effects: &[Effect::SacrificeEvent]
+            effects: &[Effect::IfEventObjectMatches {
+                filter: &Filter::ControlledByYou,
+                then: &[Effect::SacrificeEvent]
+            }]
         }
     ]),],
 );

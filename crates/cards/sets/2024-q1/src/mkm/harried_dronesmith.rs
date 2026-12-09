@@ -43,7 +43,10 @@ card!(
                 condition: None,
                 targets: None,
                 remember: TriggerRemember::EachCreatedToken,
-                effects: &[Effect::SacrificeEvent]
+                effects: &[Effect::IfEventObjectMatches {
+                    filter: &Filter::ControlledByYou,
+                    then: &[Effect::SacrificeEvent]
+                }]
             }
         ]
     ),],

@@ -27,7 +27,10 @@ card!(
                 haste: true
             },
             Effect::AtNextEndStepForCreatedTokens {
-                effects: &[Effect::SacrificeEvent]
+                effects: &[Effect::IfEventObjectMatches {
+                    filter: &Filter::ControlledByYou,
+                    then: &[Effect::SacrificeEvent]
+                }]
             }
         ],
         targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))

@@ -1520,6 +1520,8 @@ fn counter_placement_conditions_use_the_actual_event_and_source_incarnation() {
             Cause::Effect,
         )
         .unwrap();
+    // The counters arrive as the engine scans the arrival.
+    assert!(engine.apply_enter_modifiers());
     assert_eq!(
         engine
             .state

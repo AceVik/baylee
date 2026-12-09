@@ -29,6 +29,15 @@ cards, readers and review stays valid.
 - A same-name search reads the target's name at resolution. True
   Polymorph in response changes the offered find. The player can find
   nothing in this quality search and still shuffles (CR 701.23b).
+- The reader takes the printed "put it ..., then shuffle" order only for
+  the same-name searches (09.12.2026). Codex's broader rule (any single
+  find onto the battlefield) reached 222 played cards, fetch lands and
+  Sakura-Tribe Elder among them, and the Lander token, each of which would
+  need a legacy definition for older records; a plain single find keeps
+  the shuffle first until a revision decides that order engine-wide.
+- Measure a reader change against `codegen --check` before and after, not
+  the card file against the reader: main already had 105 stale cards on
+  09.12.2026, and the token-sacrifice rule alone reached 15 more.
 
 ## 2026-12-04 — Self effects and permanent identity
 

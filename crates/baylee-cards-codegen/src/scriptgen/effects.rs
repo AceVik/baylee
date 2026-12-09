@@ -9915,9 +9915,15 @@ impl Tx<'_> {
                 self.resolve_search_optional(count, &filter, optional, mandatory, up_to)?;
             let name = self.body.filter_static("SEARCH", &filter);
             let finds = vec![find.as_str(); count].join(", ");
+            // Only the same-name searches, whose found card can see the library
+            // as it enters (a copy's choice under a revealed top card), take
+            // the printed order. A plain single find keeps the shuffle first,
+            // an order only hidden information tells apart: the printed order
+            // would rewrite some two hundred played cards (fetch lands among
+            // them), each with a legacy definition for older records.
             let placement_before_shuffle = is_own_library
                 && direct_zone_change
-                && (capture_target || (destination == "Battlefield" && count == 1 && !any_number))
+                && capture_target
                 && Self::library_placement_before_shuffle(&lower_oracle, destination);
             let search = if is_own_library {
                 let operation = if placement_before_shuffle {

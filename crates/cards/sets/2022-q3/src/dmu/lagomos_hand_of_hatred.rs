@@ -35,7 +35,10 @@ card!(
                     token: &generated_tokens::ELEMENTAL_2_1_RED_HASTE_TRAMPLE
                 },
                 Effect::AtNextEndStepForCreatedTokens {
-                    effects: &[Effect::SacrificeEvent]
+                    effects: &[Effect::IfEventObjectMatches {
+                        filter: &Filter::ControlledByYou,
+                        then: &[Effect::SacrificeEvent]
+                    }]
                 }
             ]
         ),

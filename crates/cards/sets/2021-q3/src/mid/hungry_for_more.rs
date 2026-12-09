@@ -24,7 +24,10 @@ card!(
             token: &generated_tokens::VAMPIRE_3_1_BLACK_RED_HASTE_LIFELINK_TRAMPLE
         },
         Effect::AtNextEndStepForCreatedTokens {
-            effects: &[Effect::SacrificeEvent]
+            effects: &[Effect::IfEventObjectMatches {
+                filter: &Filter::ControlledByYou,
+                then: &[Effect::SacrificeEvent]
+            }]
         }
     ]),],
 );

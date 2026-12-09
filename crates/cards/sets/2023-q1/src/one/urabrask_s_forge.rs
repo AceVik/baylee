@@ -39,7 +39,10 @@ card!(
                 cleanup: CopyCleanup::None
             },
             Effect::AtNextEndStepForCreatedTokens {
-                effects: &[Effect::SacrificeEvent]
+                effects: &[Effect::IfEventObjectMatches {
+                    filter: &Filter::ControlledByYou,
+                    then: &[Effect::SacrificeEvent]
+                }]
             }
         ]
     ),],

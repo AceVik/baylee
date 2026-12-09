@@ -739,6 +739,9 @@ struct Tx<'a> {
     /// `Some("PlayerRel::FirstTargetPlayerOrController")` inside Slot 2's
     /// `WithSecondTarget`, where `res.chosen_player` is overwritten).
     current_single_player_rel: Option<&'static str>,
+    /// True while lowering a line whose chain targets exactly one opponent
+    /// (`TargetSpec::AnyOpponent`, read back as `PlayerRel::Chosen`).
+    current_opponent_target: bool,
     /// True while lowering a line/chain that targets an object (used to gate
     /// `Targeted.<Type>+Attached` and `Targeted.Other+<...>` battlefield filters).
     current_object_target: bool,
@@ -957,6 +960,7 @@ impl<'a> Tx<'a> {
             overload_cost: None,
             capture_scope: None,
             current_single_player_rel: None,
+            current_opponent_target: false,
             current_object_target: false,
             current_spell_target: false,
             preceded_by_cleanup: false,

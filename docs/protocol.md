@@ -315,8 +315,27 @@ loot, a connive or "each player discards" as `ChoicePrompt::Discard` instead
 of `Generic` (the prompt is outside the hash, but the house AI chooses by it).
 Thieves' Tools and Stature, Size Shifter read their "can't be blocked" the
 way Tetsuko does. Revision 1 also plays miracle as CR 702.94a writes it
-(report 01a2357a): see §"The two miracle questions" below. The revision is
-folded into the continuation hash only when non-zero.
+(report 01a2357a): see §"The two miracle questions" below.
+From Codex's paper branches (ported 09.12.2026) revision 1 also chooses
+the player of "as this enters, choose a player" before the permanent moves,
+and none for one entering without its abilities (CR 614.12a); lets the
+cards one instruction returns from a graveyard enter together, so an Aura
+among them can't enchant another arrival, judges an Aura's host for the
+controller it will have, and puts a card found in an opponent's library onto
+the battlefield before that library is shuffled (CR 303.4f); asks an
+attacker whose defender left combat whether to assign its damage as though
+unblocked (CR 506.4c, 510.1c); and prepares, and puts "this" counters on,
+only the ability's own incarnation (CR 400.7). Its card fixes, each keeping
+its old definition in `crates/cards/src/legacy`: Secret Rendezvous and seven
+more cards whose "you and target opponent each draw" is one instruction
+(Flumph, Sky Crier and others) draw in turn order (CR 121.2c), Clamavus and Toxrill count each affected creature's
+counters, fifteen cards whose token is sacrificed later (Tidal Wave,
+Gemini Engine and others) let only the ability's controller sacrifice it
+while they control it (CR 701.21a), and Rysorian Badger, Soldevi Heretic,
+Undergrowth, Binding Agony, Ebony Charm, Mangara's Blessing, Elephant
+Grass, Relentless Assault, Pallimud, Hand to Hand, Haunting Apparition,
+Warping Wurm, Rhox, Thorn Elemental and Balduvian Dead play every printed
+rule. The revision is folded into the continuation hash only when non-zero.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

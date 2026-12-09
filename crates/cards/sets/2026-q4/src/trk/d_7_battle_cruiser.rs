@@ -42,7 +42,10 @@ card!(
                     token: &generated_tokens::KLINGON_WARRIOR_2_1_RED_HASTE
                 },
                 Effect::AtNextEndStepForCreatedTokens {
-                    effects: &[Effect::SacrificeEvent]
+                    effects: &[Effect::IfEventObjectMatches {
+                        filter: &Filter::ControlledByYou,
+                        then: &[Effect::SacrificeEvent]
+                    }]
                 }
             ],
             condition = Some(Condition::Station(3))

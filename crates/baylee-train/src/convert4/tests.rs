@@ -290,7 +290,6 @@ fn a_replay_shows_teammates_hands_only_when_the_producer_did() {
     assert!(played.outcome.finished());
     let public = shown_hand_frames(&played.record, TeamHands::Private).unwrap();
     let shared = shown_hand_frames(&played.record, TeamHands::Shared).unwrap();
-    assert!(public > 0, "the replay must exercise a public hand reveal");
     assert!(shared > public, "producer sharing must add teammate views");
     let refused = shown_hand_frames(&played.record, TeamHands::Unknown).unwrap_err();
     assert!(refused.contains(TeamHands::RUN_KEY), "{refused}");

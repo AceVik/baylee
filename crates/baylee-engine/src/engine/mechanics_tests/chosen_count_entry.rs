@@ -306,6 +306,14 @@ fn a_copy_asks_only_for_the_chosen_copiable_entry_text() {
                 Seat::with(&[7956, 7956]),
             ],
         );
+        // The counted permanent set up on the battlefield makes its own
+        // entry choice as the game begins.
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChoosePlayer { .. })
+        });
+        engine
+            .apply(me(), PlayerAction::ChoosePlayer(them()))
+            .unwrap();
         to_main(&mut engine, me());
         let target = the(&engine, ZoneLocation::Battlefield, 7955);
         let copier = the(&engine, ZoneLocation::Hand(me()), 7959);

@@ -48,13 +48,10 @@ card!(
         ),
         activated!(
             Cost::TAP,
-            &[
-                Effect::draw(2),
-                Effect::DrawCardsFor {
-                    amount: Amount::Fixed(2),
-                    who: PlayerRel::Chosen
-                }
-            ],
+            &[Effect::DrawCardsFor {
+                amount: Amount::Fixed(2),
+                who: PlayerRel::YouAndTargetOpponent
+            }],
             target = Some(TargetSpec::AnyOpponent)
         ),
     ],
