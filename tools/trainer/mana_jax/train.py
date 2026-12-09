@@ -14,6 +14,12 @@ so the loss is `-log` of the probability the net gives the front as a whole.
 What each payment leaves payable, the exact option vector, is an auxiliary
 target read off the candidates' hidden layer.
 
+On a Colab TPU runtime: mount Drive, copy `Baylee/AI/mana/data` to local disk,
+`pip install optax` (JAX is there), and run the line above from
+`Baylee/AI/mana/trainer`. The rows live on the chip as bytes (2,456 a row), so
+a million rows take 2.5 GB; raise `--population` and `--batch` until the chip is
+busy.
+
 Members are judged in the integer arithmetic of the weights file, on rows no
 member trained on, by how often the payment they pick is a dominated one.
 """
