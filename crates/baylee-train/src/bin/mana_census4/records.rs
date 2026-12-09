@@ -38,10 +38,19 @@ pub(super) fn directories(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
 
 pub(super) fn entries(directory: &Path) -> anyhow::Result<Vec<Entry>> {
     let text = std::fs::read_to_string(directory.join("games.jsonl"))?;
-    text.lines()
-        .filter(|line| !line.is_empty())
-        .map(|line| Ok(serde_json::from_str(line)?))
-        .collect()
+    let lines: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
+    let mut entries = Vec::with_capacity(lines.len());
+    for (at, line) in lines.iter().enumerate() {
+        match serde_json::from_str(line) {
+            Ok(entry) => entries.push(entry),
+            // A run that was cut off leaves its last line unfinished.
+            Err(_) if at + 1 == lines.len() && !text.ends_with('\n') => {}
+            Err(error) => {
+                return Err(error).with_context(|| format!("games.jsonl line {}", at + 1));
+            }
+        }
+    }
+    Ok(entries)
 }
 
 pub(super) fn record(directory: &Path, entry: &Entry) -> anyhow::Result<Vec<Line>> {

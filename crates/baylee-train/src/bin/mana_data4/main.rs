@@ -464,7 +464,8 @@ fn harvest(
                 continue;
             }
         }
-        run(
+        // A batch that cannot be labelled keeps its games and the rounds go on.
+        if let Err(error) = run(
             &beside.join("mana_census4"),
             &[
                 "--runs".into(),
@@ -476,7 +477,10 @@ fn harvest(
                 "--out".into(),
                 text(&report),
             ],
-        )?;
+        ) {
+            eprintln!("[harvest] {name}: {error:#}");
+            continue;
+        }
         if let Some(remote) = remote {
             let copy = |from: &Path, to: String| {
                 run(
