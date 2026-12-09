@@ -107,6 +107,22 @@ class MenuCollation(unittest.TestCase):
                 expected = whole[key][:, :, :part[key].shape[2]] if key == "coarse_class" else whole[key]
                 self.assertTrue(torch.equal(part[key], expected), (lanes, key))
 
+    def test_lanes_with_different_trailing_extents_expand_to_the_old_batch(self):
+        """Rules per candidate differ between lanes (real data): the long lanes' own entries must not need the
+        batch's extent, nor each other's."""
+        items = [lane(i, menus) for i, menus in enumerate(([7, 3, 9, 2], [3, LONG, 5, 5], [4, 4, 4, 4], [2, LONG + 3, 2, 2]))]
+        for i, width in enumerate((5, 3, 4, 2)):
+            item = items[i]
+            rules = item["cand_rules"]
+            item["cand_rules"] = np.concatenate([rules[:, :, :1], np.zeros((*rules.shape[:2], width - 1, 2), rules.dtype) + 1], axis=2) \
+                if width > 1 else rules[:, :, :1]
+        compact, old = D4.collate_trajectories(items, LIMIT), D4.collate_trajectories(items)
+        self.assertEqual(compact["long_lane"].tolist(), [1, 3])
+        expanded = D4.expand_menus(compact)
+        self.assertEqual(sorted(expanded), sorted(old))
+        for key in old:
+            self.assertTrue(torch.equal(expanded[key], old[key]), key)
+
     def test_every_lane_long(self):
         items = [lane(i, [LIMIT + 1 + i, 3, 3, 3]) for i in range(2)]
         compact, old = D4.collate_trajectories(items, LIMIT), D4.collate_trajectories(items)

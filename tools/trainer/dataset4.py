@@ -810,7 +810,12 @@ def collate_trajectories(batch: list[dict[str, np.ndarray]], menu_limit: int = 0
     for k in batch[0].keys():
         if long and k in menu:
             arrays = [np.zeros_like(b[k][:, :1]) if i in long else b[k] for i, b in enumerate(batch)]
-            out[LONG_PREFIX + k] = torch.from_numpy(np.concatenate([batch[i][k] for i in long], axis=1))
+            # The long lanes' own entries differ in their trailing extents too (rules per candidate): zero-padded
+            # to the widest of them, as `padded_stack` pads the whole batch.
+            own = [batch[i][k] for i in long]
+            rest = [max(a.shape[axis] for a in own) for axis in range(2, own[0].ndim)]
+            own = [np.pad(a, [(0, 0), (0, 0)] + [(0, r - a.shape[2 + j]) for j, r in enumerate(rest)]) for a in own]
+            out[LONG_PREFIX + k] = torch.from_numpy(np.concatenate(own, axis=1))
         else:
             arrays = [b[k] for b in batch]
         out[k] = torch.from_numpy(padded_stack(arrays))
@@ -852,7 +857,8 @@ def expand_menus(host: dict[str, torch.Tensor], lanes: list[int] | None = None) 
             if lane in starts:
                 n = min(width, widths[long.index(lane)])
                 full[row] = 0
-                full[row, :, :n] = host[LONG_PREFIX + key][:, starts[lane]:starts[lane] + n]
+                own = host[LONG_PREFIX + key][:, starts[lane]:starts[lane] + n]
+                full[(row, slice(None), slice(0, n)) + tuple(slice(0, d) for d in own.shape[2:])] = own
         out[key] = full
     return out
 
