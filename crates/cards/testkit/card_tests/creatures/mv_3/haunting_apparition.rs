@@ -1,4 +1,6 @@
-//! `cards/creatures/mv_3/haunting_apparition.rs`, played.
+//! `cards/creatures/mv_3/haunting_apparition.rs`, played as rules revision 0
+//! plays it (`COMPAT(rules_revision 1)`): the Partial 1/2 body. The card as
+//! revision 1 plays it is in `auto/creatures_1/haunting_apparition.rs`.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;

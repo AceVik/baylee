@@ -1,4 +1,6 @@
-//! `cards/enchantments/mv_3/hand_to_hand.rs`, played.
+//! `cards/enchantments/mv_3/hand_to_hand.rs`, played as rules revision 0
+//! plays it (`COMPAT(rules_revision 1)`): instants alone are locked. The card
+//! as revision 1 plays it is in `auto/enchantments_1/hand_to_hand.rs`.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;

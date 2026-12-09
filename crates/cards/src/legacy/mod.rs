@@ -25,8 +25,11 @@ mod r0_binding_agony;
 mod r0_clamavus;
 mod r0_ebony_charm;
 mod r0_elephant_grass;
+mod r0_hand_to_hand;
+mod r0_haunting_apparition;
 mod r0_mangara_s_blessing;
 mod r0_nurturing_pixie;
+mod r0_pallimud;
 mod r0_rampant_growth;
 mod r0_relentless_assault;
 mod r0_rhox;
@@ -78,6 +81,16 @@ static ROWS: &[Row] = &[
         old: &r0_elephant_grass::CARD,
     },
     Row {
+        card: baylee_core::generated::index::HAND_TO_HAND,
+        fixed_in: 1,
+        old: &r0_hand_to_hand::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::HAUNTING_APPARITION,
+        fixed_in: 1,
+        old: &r0_haunting_apparition::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::MANGARA_S_BLESSING,
         fixed_in: 1,
         old: &r0_mangara_s_blessing::CARD,
@@ -86,6 +99,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::NURTURING_PIXIE,
         fixed_in: 1,
         old: &r0_nurturing_pixie::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::PALLIMUD,
+        fixed_in: 1,
+        old: &r0_pallimud::CARD,
     },
     Row {
         card: baylee_core::generated::index::RAMPANT_GROWTH,

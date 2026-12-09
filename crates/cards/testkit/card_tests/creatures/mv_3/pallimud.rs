@@ -1,4 +1,6 @@
-//! The remaining Partial body is cast; unsupported approximations are absent.
+//! Pallimud as rules revision 0 plays it (`COMPAT(rules_revision 1)`): the
+//! Partial 0/3 body, cast; unsupported approximations are absent. The card
+//! as revision 1 plays it is in `auto/creatures_1/pallimud.rs`.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
