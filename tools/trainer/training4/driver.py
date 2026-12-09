@@ -321,6 +321,10 @@ def main(default_architecture="v4") -> None:
                         else M.upgrade_state_dict_to_v7(ckpt_init["state_dict"], net))
         net.load_state_dict(upgraded, strict=True)
         print(f"[train4] loaded initial weights from {init_pt}")
+        if args.anchor_l2:
+            # The anchor is these weights: a resume (which names --init again) must pull toward the same ones.
+            from torch_io4 import file_digest
+            identity["anchor_init_sha256"] = file_digest(init_pt)
     if args.freeze_trunk:
         head_prefixes = (
             "cand_proj.",
@@ -464,6 +468,10 @@ def main(default_architecture="v4") -> None:
     resume_epoch, resume_batch, resume_h = 1, 0, None
     if args.resume:
         saved = torch.load(Path(args.resume).expanduser(), map_location="cpu", weights_only=False)
+        if (saved.get("anchor_l2"), saved.get("anchor_init_sha256")) != (identity.get("anchor_l2"), identity.get("anchor_init_sha256")):
+            raise ValueError("Resume anchor differs: the checkpoint was trained with --anchor-l2 "
+                             f"{saved.get('anchor_l2')} toward weights {saved.get('anchor_init_sha256')}, this run "
+                             f"has {identity.get('anchor_l2')} toward {identity.get('anchor_init_sha256')}")
         if saved.get("model_version") != M.MODEL_VERSION or any(saved.get(k) != v for k, v in identity.items()):
             raise ValueError("Resume model architecture differs")
         from .bc_mixture import check_resume
