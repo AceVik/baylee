@@ -182,7 +182,9 @@ mod tests {
         }
         assert!(!supports_neural(&pending, &rows[..2]));
         assert!(candidates(&EncodedState4::default(), &pending, &rows[..2], 48).is_none());
-        rows.iter_mut().for_each(|row| row.twin = 0);
+        for row in &mut rows {
+            row.twin = 0;
+        }
         assert!(
             pending
                 .answer_fault(&forced(&pending, &rows).unwrap())

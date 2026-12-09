@@ -1118,6 +1118,15 @@ fn main() -> anyhow::Result<()> {
                 // memory deadline must still identify the in-flight game.
                 journal_worker(&journal, gref, "replaying")?;
                 let bytes = read_member(&gref.shard_path, gref.offset, gref.len)?;
+                if let Some(reason) = revision_refusal(&bytes) {
+                    eprintln!("[convert4] quarantining game {}: {reason}", gref.game_id);
+                    rejected.lock().expect("rejection lock").push(json!({
+                        "game_id": gref.game_id, "shard": gref.shard_path,
+                        "offset": gref.offset, "len": gref.len, "reason": reason,
+                    }));
+                    journal_worker(&journal, gref, "rejected")?;
+                    continue;
+                }
                 // Who played each seat, from the record's declared minds: for its ready marker.
                 let pilots = match baylee_train::pilot::seated_pilots(&bytes, &gref.pilot_fallback) {
                     Ok(pilots) => pilots,

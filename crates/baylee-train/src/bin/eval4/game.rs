@@ -386,7 +386,8 @@ fn play_one_table(
                     };
                     let mut observation = n.observe(&obs_v);
                     if let Err(error) = &observation
-                        && let Some(rule) = error.downcast_ref::<baylee_train::netplay4::UnrepresentedRule>()
+                        && let Some(rule) =
+                            error.downcast_ref::<baylee_train::netplay4::UnrepresentedRule>()
                     {
                         // The net cannot read this view: strict raw ends the
                         // game; otherwise the recurrent state stays as it was
@@ -403,7 +404,9 @@ fn play_one_table(
                             "reason":"unrepresented_rule","detail":rule.to_string(),"phase":"observation","accepted":false}));
                         observation = Ok(());
                     }
-                    if logs.strict_raw && let Err(error) = &observation {
+                    if logs.strict_raw
+                        && let Err(error) = &observation
+                    {
                         strict_stop!(pid, "observation_error", error.to_string());
                     }
                     if research_encoder.is_some() {
