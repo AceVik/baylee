@@ -44,6 +44,10 @@ impl Writer {
         for case in cases {
             let mut line = case.clone();
             line["game"] = game.clone();
+            // A case names its row among all of the run's, in shard order.
+            if let Some(row) = line["row"].as_u64() {
+                line["row"] = (self.rows + row).into();
+            }
             serde_json::to_writer(&mut self.catalogue, &line)?;
             self.catalogue.write_all(b"\n")?;
         }

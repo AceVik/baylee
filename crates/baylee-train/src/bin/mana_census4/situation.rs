@@ -157,18 +157,23 @@ fn planner_node(
     plan: &Plan,
     walk: &Exploration,
     seed: u64,
-) -> Option<Node> {
+) -> Result<Node, String> {
     let mut fork = session
         .fork_for(player, baylee_engine::engine::DeckKnowledge::Known, seed)
-        .ok()?;
-    let (first, mut script) = Script4::begin(view, plan, PlayerAction::CastSpell { card })?;
+        .map_err(|_| "no fork".to_owned())?;
+    let (first, mut script) = Script4::begin(view, plan, PlayerAction::CastSpell { card })
+        .ok_or("the plan has no first tap")?;
     let mut actions = vec![first.clone()];
-    fork.act_slice(player, first, 0).ok()?;
+    fork.act_slice(player, first, 0)
+        .map_err(|_| "the first tap was refused".to_owned())?;
     for _ in 0..128 {
-        let (pending, seen) = fork.view_for_with_context(player)?;
+        let (pending, seen) = fork
+            .view_for_with_context(player)
+            .ok_or("the seat is not asked")?;
         match script.next(&seen, &pending) {
             ScriptAnswer4::Tap(action) | ScriptAnswer4::Color(action) => {
-                fork.act_slice(player, action.clone(), 0).ok()?;
+                fork.act_slice(player, action.clone(), 0)
+                    .map_err(|_| format!("refused: {action:?}"))?;
                 actions.push(action);
             }
             ScriptAnswer4::Then(_) => {
@@ -178,12 +183,12 @@ fn planner_node(
                     let Some((source, tap)) = TapKind::of_action(action) else {
                         continue;
                     };
-                    let class = walk.class_of(source)?;
+                    let class = walk.class_of(source).ok_or("a tap outside the classes")?;
                     used[class] += 1;
                     priced += u16::from(walk.classes[class].priced.contains(&tap));
                 }
                 let actor = seen.decision_player.unwrap_or(seen.seat);
-                return Some(Node {
+                return Ok(Node {
                     edges: Vec::new(),
                     actions,
                     used,
@@ -198,10 +203,26 @@ fn planner_node(
                         .count(),
                 });
             }
-            _ => return None,
+            answer => {
+                let pool = seen
+                    .seat(seen.decision_player.unwrap_or(seen.seat))
+                    .map(|seat| seat.mana_pool);
+                let mut asked = format!("{pending:?}");
+                asked.truncate(
+                    asked
+                        .char_indices()
+                        .nth(160)
+                        .map_or(asked.len(), |(at, _)| at),
+                );
+                return Err(format!(
+                    "{answer:?} after {} of {} taps, pool {pool:?}, asked {asked}",
+                    actions.len(),
+                    plan.steps.len()
+                ));
+            }
         }
     }
-    None
+    Err("no end in 128 answers".to_owned())
 }
 
 /// Analyses the situation at `view` where the seat went on to cast `card`.
@@ -316,24 +337,28 @@ pub(super) fn analyse(
         stats.bump("skip_nothing_to_tap");
         return false;
     }
-    let Some(planner) = planner_node(session, view, player, card, &plan, &walk, seed) else {
-        stats.bump("planner_plan_not_castable");
-        let taps: Vec<String> = plan
-            .steps
-            .iter()
-            .map(|step| {
-                view.object(step.source)
-                    .map_or_else(String::new, |o| o.name.to_string())
-            })
-            .collect();
-        stats.example(format!(
-            "NOT CASTABLE after the planner's taps: turn {} {:?}, {} for {price:?}, taps [{}]",
+    let planner = match planner_node(session, view, player, card, &plan, &walk, seed) {
+        Ok(planner) => planner,
+        Err(why) => {
+            stats.bump("planner_plan_not_castable");
+            let pool_before = view.seat(actor).map(|seat| seat.mana_pool);
+            let taps: Vec<String> = plan
+                .steps
+                .iter()
+                .map(|step| {
+                    view.object(step.source)
+                        .map_or_else(String::new, |o| o.name.to_string())
+                })
+                .collect();
+            stats.example(format!(
+            "NOT CASTABLE after the planner's taps: turn {} {:?}, {} for {price:?}, taps [{}], pool before {pool_before:?}: {why}",
             view.turn,
             view.phase,
             hand.name,
             taps.join(", ")
         ));
-        return false;
+            return false;
+        }
     };
 
     let cards: Vec<ObjectId> = wanted
@@ -492,9 +517,12 @@ pub(super) fn analyse(
         }
         return false;
     }
+    // The row this situation is written as, where it is written.
+    let rows_before = stats.rows.len();
     if stats.emit {
         emit(stats);
     }
+    let row_in_game = (stats.rows.len() > rows_before).then_some(rows_before / mana4::ROW_BYTES);
     stats.bump("nontrivial");
     let front: Vec<usize> = (0..payments.len())
         .filter(|&at| !vectors.iter().any(|other| dominates(other, &vectors[at])))
@@ -577,6 +605,7 @@ pub(super) fn analyse(
         if stats.emit {
             stats.catalogue.push(serde_json::json!({
                 "input": stats.at.0, "seat": stats.at.1, "turn": view.turn,
+                "row": row_in_game,
                 "spell": hand.name, "cost": format!("{price:?}"),
                 "planner_taps": taps(&planner.used),
                 "better_taps": taps(&payments[best].used),

@@ -45,7 +45,7 @@ play = [
 onnx = ["play", "dep:ort", "dep:baylee-ai", "dep:baylee-client-core", "dep:rustix", "dep:baylee-driver", "baylee-driver/onnx", "baylee-gamehost/simulation"]
 # The Mana-AI tools (`mana_census4`): forks through `simulation` and the
 # planned-cast scripts of `netplay4`, so they build with `onnx`.
-mana = ["onnx", "dep:rayon"]
+mana = ["onnx", "dep:rayon", "dep:baylee-mana-net"]
 # The same on NVIDIA GPUs (CUDA 13; the runtime finds the CUDA and cuDNN
 # libraries on LD_LIBRARY_PATH): the batch servers of `--gpu-batch` run there,
 # and `BAYLEE_EP=cpu` keeps them on the CPU. A v2/v4 player goes to the GPU only
@@ -113,6 +113,7 @@ uuid = { workspace = true, optional = true }
 zeroize = { workspace = true, optional = true }
 sha2.workspace = true
 rayon = { version = "1.12", optional = true }
+baylee-mana-net = { path = "../baylee-mana-net", optional = true }
 ort = { workspace = true, optional = true, features = [
     "std",
     "download-binaries",
@@ -303,6 +304,11 @@ required-features = ["llm-collector"]
 [[bin]]
 name = "mana_census4"
 path = "src/bin/mana_census4/main.rs"
+required-features = ["mana"]
+
+[[bin]]
+name = "mana_data4"
+path = "src/bin/mana_data4/main.rs"
 required-features = ["mana"]
 
 [[bin]]

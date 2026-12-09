@@ -2474,6 +2474,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-mana-net"
+version = "0.3.3-beta.o1"
+
+[[package]]
 name = "baylee-mcp"
 version = "0.3.4-beta.o2"
 dependencies = [
@@ -2831,6 +2835,7 @@ dependencies = [
  "baylee-driver",
  "baylee-engine",
  "baylee-gamehost",
+ "baylee-mana-net",
  "baylee-protocol",
  "baylee-seat",
  "baylee-train-ops",

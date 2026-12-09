@@ -1,0 +1,455 @@
+//! The Mana-AI's data and nets, handled outside the trainer (`MANA-AI-PLAN`):
+//!
+//! - `layout` prints the row layout the trainer reads;
+//! - `check` verifies shards against their headers and counts what they hold;
+//! - `eval` judges a `BMN1` net on shards: how often the payment it picks is
+//!   a dominated one, beside the planner and the plain cheapest-first rule;
+//! - `parity` compares a net's scores with the ones the trainer computed for
+//!   the same rows, bit for bit;
+//! - `harvest` plays house self-play, labels it and copies the shards away.
+//!
+//! ```text
+//! mana_data4 harvest --root ~/mana/data --batch b-hl2:highlander:2:50000:201 \
+//!     --remote gdrive:Baylee/AI/mana/data
+//! mana_data4 eval --net mana-net.bmn --shards ~/mana/data/shards/test-gate
+//! ```
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use anyhow::{Context as _, bail, ensure};
+use baylee_mana_net::Net;
+use baylee_mana_net::shape::{
+    CANDIDATE_BYTES, CANDIDATES, CLASSES, FLAG_DOMINATED, FLAG_PLANNER, FLAG_PRESENT, LABEL_FLAGS,
+    LABEL_PRICED, LABEL_TAPS, OFFSETS, ROW_BYTES,
+};
+use baylee_train::mana4;
+use clap::{Parser, Subcommand};
+use rayon::prelude::*;
+use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
+
+#[derive(Parser)]
+#[command(about = "Shards and nets of the Mana-AI: layout, check, eval, parity, harvest")]
+struct Args {
+    #[command(subcommand)]
+    command: Do,
+}
+
+#[derive(Subcommand)]
+enum Do {
+    /// Print the row layout as JSON.
+    Layout,
+    /// Verify shards against their headers and count what they hold.
+    Check {
+        /// Directories of shards, searched to any depth.
+        #[arg(required = true)]
+        shards: Vec<PathBuf>,
+    },
+    /// Judge a net on shards, each directory on its own.
+    Eval {
+        /// A `BMN1` weights file; without it only the planner and the plain
+        /// rule are judged.
+        #[arg(long)]
+        net: Option<PathBuf>,
+        /// Directories of shards.
+        #[arg(long, required = true, num_args = 1..)]
+        shards: Vec<PathBuf>,
+    },
+    /// Compare a net's scores with the trainer's for the same rows.
+    Parity {
+        #[arg(long)]
+        net: PathBuf,
+        /// Rows, as in a shard.
+        #[arg(long)]
+        rows: PathBuf,
+        /// The trainer's scores: one little-endian `i32` per candidate slot.
+        #[arg(long)]
+        scores: PathBuf,
+    },
+    /// Play, label and copy away one batch after the other.
+    Harvest {
+        /// Where `games/`, `shards/` and `reports/` are kept.
+        #[arg(long)]
+        root: PathBuf,
+        /// `name:shape:seats:games:deck-seed`, e.g. `b-cmd4:commander:4:3000:204`.
+        #[arg(long, required = true, num_args = 1..)]
+        batch: Vec<String>,
+        /// Decks generated for a batch.
+        #[arg(long, default_value_t = 600)]
+        decks: usize,
+        /// Worker threads of both tools.
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+        /// Play only the held-out decks, for a test set.
+        #[arg(long)]
+        held_out_decks: bool,
+        /// An rclone remote directory the shards and reports are copied
+        /// under; none without it.
+        #[arg(long)]
+        remote: Option<String>,
+        /// Remove a batch's games once its shards are written.
+        #[arg(long)]
+        drop_games: bool,
+    },
+}
+
+/// Every `shard-*.bin` under `directory`, in order.
+fn shard_files(directory: &Path) -> anyhow::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    let mut open = vec![directory.to_path_buf()];
+    while let Some(next) = open.pop() {
+        for entry in std::fs::read_dir(&next).with_context(|| next.display().to_string())? {
+            let path = entry?.path();
+            if path.is_dir() {
+                open.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "bin")
+                && path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with("shard-"))
+            {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    ensure!(!found.is_empty(), "{}: no shards", directory.display());
+    Ok(found)
+}
+
+/// A shard's rows, checked against its header.
+fn rows_of(shard: &Path) -> anyhow::Result<Vec<u8>> {
+    let bytes = std::fs::read(shard)?;
+    let header: Value = serde_json::from_slice(&std::fs::read(shard.with_extension("json"))?)?;
+    ensure!(
+        header["layout"]["format"] == mana4::FORMAT && header["layout"]["row_bytes"] == ROW_BYTES,
+        "{}: not {} rows",
+        shard.display(),
+        mana4::FORMAT
+    );
+    ensure!(
+        header["rows"].as_u64() == Some((bytes.len() / ROW_BYTES) as u64)
+            && bytes.len().is_multiple_of(ROW_BYTES),
+        "{}: not the rows its header names",
+        shard.display()
+    );
+    let mut sha = String::with_capacity(64);
+    for byte in Sha256::digest(&bytes) {
+        write!(sha, "{byte:02x}").expect("write to String");
+    }
+    ensure!(
+        header["sha256"] == sha.as_str(),
+        "{}: SHA-256 differs from its header",
+        shard.display()
+    );
+    Ok(bytes)
+}
+
+/// What one directory's rows hold, and how a net picks among them.
+#[derive(Default)]
+struct Tally {
+    rows: u64,
+    /// Rows with a dominated payment among their candidates: the ones a pick
+    /// can get wrong.
+    open: u64,
+    candidates: u64,
+    full: u64,
+    planner_dominated: u64,
+    cheapest_dominated: u64,
+    net_dominated: u64,
+    net_is_planner: u64,
+}
+
+impl Tally {
+    fn add(&mut self, other: &Self) {
+        self.rows += other.rows;
+        self.open += other.open;
+        self.candidates += other.candidates;
+        self.full += other.full;
+        self.planner_dominated += other.planner_dominated;
+        self.cheapest_dominated += other.cheapest_dominated;
+        self.net_dominated += other.net_dominated;
+        self.net_is_planner += other.net_is_planner;
+    }
+
+    fn row(&mut self, row: &[u8], net: Option<&Net>) {
+        let slots: Vec<&[u8]> = row[OFFSETS[3]..]
+            .as_chunks::<CANDIDATE_BYTES>()
+            .0
+            .iter()
+            .map(|bytes| &bytes[CLASSES..])
+            .collect();
+        let flags = |slot: usize| slots[slot][LABEL_FLAGS];
+        let present: Vec<usize> = (0..CANDIDATES)
+            .filter(|&slot| flags(slot) & FLAG_PRESENT != 0)
+            .collect();
+        self.rows += 1;
+        self.candidates += present.len() as u64;
+        self.full += u64::from(present.len() == CANDIDATES);
+        if !present
+            .iter()
+            .any(|&slot| flags(slot) & FLAG_DOMINATED != 0)
+        {
+            return;
+        }
+        self.open += 1;
+        let dominated = |slot: usize| u64::from(flags(slot) & FLAG_DOMINATED != 0);
+        if let Some(&planner) = present
+            .iter()
+            .find(|&&slot| flags(slot) & FLAG_PLANNER != 0)
+        {
+            self.planner_dominated += dominated(planner);
+        }
+        // The plain rule: fewest priced taps, then fewest taps, the first of
+        // equals.
+        if let Some(&cheapest) = present
+            .iter()
+            .min_by_key(|&&slot| (slots[slot][LABEL_PRICED], slots[slot][LABEL_TAPS]))
+        {
+            self.cheapest_dominated += dominated(cheapest);
+        }
+        if let Some(scores) = net.and_then(|net| net.row_scores(row)) {
+            let mut pick = present[0];
+            for &slot in &present {
+                if scores[slot] > scores[pick] {
+                    pick = slot;
+                }
+            }
+            self.net_dominated += dominated(pick);
+            self.net_is_planner += u64::from(flags(pick) & FLAG_PLANNER != 0);
+        }
+    }
+
+    #[allow(clippy::cast_precision_loss, reason = "counts far below 2^52")]
+    fn report(&self, with_net: bool) -> Value {
+        let share = |count: u64| count as f64 / self.open.max(1) as f64;
+        let mut out = json!({
+            "rows": self.rows,
+            "rows_with_a_dominated_payment": self.open,
+            "candidates_per_row": self.candidates as f64 / self.rows.max(1) as f64,
+            "rows_with_every_slot_taken": self.full,
+            "planner_dominated": share(self.planner_dominated),
+            "cheapest_dominated": share(self.cheapest_dominated),
+        });
+        if with_net {
+            out["net_dominated"] = json!(share(self.net_dominated));
+            out["net_picks_the_planners"] = json!(share(self.net_is_planner));
+        }
+        out
+    }
+}
+
+fn tally(directory: &Path, net: Option<&Net>) -> anyhow::Result<Tally> {
+    let mut total = Tally::default();
+    for shard in shard_files(directory)? {
+        let bytes = rows_of(&shard)?;
+        let parts: Vec<Tally> = bytes
+            .par_chunks(ROW_BYTES * 512)
+            .map(|rows| {
+                let mut part = Tally::default();
+                for row in rows.as_chunks::<ROW_BYTES>().0 {
+                    part.row(row, net);
+                }
+                part
+            })
+            .collect();
+        for part in &parts {
+            total.add(part);
+        }
+    }
+    Ok(total)
+}
+
+fn read_net(path: &Path) -> anyhow::Result<Net> {
+    Net::from_bytes(&std::fs::read(path)?)
+        .map_err(|error| anyhow::anyhow!("{}: {error:?}", path.display()))
+}
+
+fn parity(net: &Path, rows: &Path, scores: &Path) -> anyhow::Result<()> {
+    let net = read_net(net)?;
+    let rows = std::fs::read(rows)?;
+    let scores: Vec<i32> = std::fs::read(scores)?
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&bytes| i32::from_le_bytes(bytes))
+        .collect();
+    ensure!(
+        rows.len().is_multiple_of(ROW_BYTES) && scores.len() == rows.len() / ROW_BYTES * CANDIDATES,
+        "rows and scores do not fit each other"
+    );
+    let mut compared = 0_u64;
+    for (at, (row, theirs)) in rows
+        .as_chunks::<ROW_BYTES>()
+        .0
+        .iter()
+        .zip(scores.as_chunks::<CANDIDATES>().0)
+        .enumerate()
+    {
+        let ours = net.row_scores(row).context("a row of another size")?;
+        for (slot, (ours, theirs)) in ours.iter().zip(theirs).enumerate() {
+            // The trainer scores empty slots too; only real candidates count.
+            if let Some(ours) = ours {
+                ensure!(
+                    ours == theirs,
+                    "row {at} candidate {slot}: {ours} here, {theirs} in the trainer"
+                );
+                compared += 1;
+            }
+        }
+    }
+    println!(
+        "{}",
+        json!({"rows": rows.len() / ROW_BYTES, "scores_equal": compared})
+    );
+    Ok(())
+}
+
+/// Runs `program` to its end; an error when it fails.
+fn run(program: &Path, arguments: &[String]) -> anyhow::Result<()> {
+    eprintln!("[harvest] {} {}", program.display(), arguments.join(" "));
+    let status = Command::new(program)
+        .args(arguments)
+        .stdout(std::process::Stdio::null())
+        .status()
+        .with_context(|| program.display().to_string())?;
+    ensure!(
+        status.success(),
+        "{} ended with {status}",
+        program.display()
+    );
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments, reason = "the subcommand's own options")]
+fn harvest(
+    root: &Path,
+    batches: &[String],
+    decks: usize,
+    threads: usize,
+    held_out_decks: bool,
+    remote: Option<&str>,
+    drop_games: bool,
+) -> anyhow::Result<()> {
+    let beside = std::env::current_exe()?
+        .parent()
+        .context("no directory")?
+        .to_path_buf();
+    for batch in batches {
+        let parts: Vec<&str> = batch.split(':').collect();
+        let &[name, shape, seats, games, deck_seed] = parts.as_slice() else {
+            bail!("{batch}: not name:shape:seats:games:deck-seed");
+        };
+        let deck_seed: u64 = deck_seed.parse().context("deck seed")?;
+        let games_at = root.join("games").join(name);
+        let shards_at = root.join("shards").join(name);
+        let report = root.join("reports").join(format!("{name}.json"));
+        std::fs::create_dir_all(root.join("reports"))?;
+        let text = |path: &Path| path.display().to_string();
+        let mut play = vec![
+            "--generated".into(),
+            decks.to_string(),
+            "--shapes".into(),
+            shape.into(),
+            "--house-share".into(),
+            "0".into(),
+            "--seats".into(),
+            seats.into(),
+            "--games".into(),
+            games.into(),
+            "--deck-seed".into(),
+            deck_seed.to_string(),
+            "--first-seed".into(),
+            (deck_seed * 1_000_000).to_string(),
+            "--profiles".into(),
+            "expert,sharp,steady".into(),
+            "--threads".into(),
+            threads.to_string(),
+            "--working-only".into(),
+            "--out".into(),
+            text(&games_at),
+        ];
+        if held_out_decks {
+            play.push("--held-out-decks".into());
+        }
+        run(&beside.join("selfplay"), &play)?;
+        run(
+            &beside.join("mana_census4"),
+            &[
+                "--runs".into(),
+                text(&games_at),
+                "--threads".into(),
+                threads.to_string(),
+                "--shards-out".into(),
+                text(&shards_at),
+                "--out".into(),
+                text(&report),
+            ],
+        )?;
+        if let Some(remote) = remote {
+            let copy = |from: &Path, to: String| {
+                run(
+                    Path::new("rclone"),
+                    &["copy".into(), text(from), format!("{remote}/{to}")],
+                )
+            };
+            copy(&shards_at, format!("shards/{name}"))?;
+            copy(&report, "reports".into())?;
+        }
+        if drop_games {
+            std::fs::remove_dir_all(&games_at)?;
+        }
+        eprintln!("[harvest] {name} done");
+    }
+    Ok(())
+}
+
+fn main() -> anyhow::Result<()> {
+    match Args::parse().command {
+        Do::Layout => println!("{}", serde_json::to_string_pretty(&mana4::layout())?),
+        Do::Check { shards } => {
+            for directory in &shards {
+                let found = tally(directory, None)?;
+                println!(
+                    "{}",
+                    json!({"directory": directory, "shards": shard_files(directory)?.len(),
+                        "holds": found.report(false)})
+                );
+            }
+        }
+        Do::Eval { net, shards } => {
+            let net = net.as_deref().map(read_net).transpose()?;
+            let mut out = serde_json::Map::new();
+            for directory in &shards {
+                let found = tally(directory, net.as_ref())?;
+                out.insert(directory.display().to_string(), found.report(net.is_some()));
+            }
+            if let Some(net) = &net {
+                out.insert(
+                    "net".into(),
+                    json!({"width": net.width(), "reads_planner": net.reads_planner()}),
+                );
+            }
+            println!("{}", serde_json::to_string_pretty(&Value::Object(out))?);
+        }
+        Do::Parity { net, rows, scores } => parity(&net, &rows, &scores)?,
+        Do::Harvest {
+            root,
+            batch,
+            decks,
+            threads,
+            held_out_decks,
+            remote,
+            drop_games,
+        } => harvest(
+            &root,
+            &batch,
+            decks,
+            threads,
+            held_out_decks,
+            remote.as_deref(),
+            drop_games,
+        )?,
+    }
+    Ok(())
+}

@@ -19,35 +19,11 @@ use serde_json::{Value, json};
 
 use super::explore::Class;
 
-/// Class tokens of a row.
-pub const CLASSES: usize = 32;
-/// Features of a class token.
-pub const CLASS_FEATURES: usize = 24;
-/// Demand tokens of a row.
-pub const DEMANDS: usize = 16;
-/// Features of a demand token.
-pub const DEMAND_FEATURES: usize = 20;
-/// Context features of a row.
-pub const CONTEXT: usize = 24;
-/// Candidate payments of a row.
-pub const CANDIDATES: usize = 32;
-/// Bytes of a candidate: its taps per class, then ten label bytes.
-pub const CANDIDATE_BYTES: usize = CLASSES + 10;
-/// Bytes of a row.
-pub const ROW_BYTES: usize =
-    CLASSES * CLASS_FEATURES + DEMANDS * DEMAND_FEATURES + CONTEXT + CANDIDATES * CANDIDATE_BYTES;
-
-/// Candidate flag: the planner's own payment.
-pub const FLAG_PLANNER: u8 = 1;
-/// Candidate flag: another candidate dominates it.
-pub const FLAG_DOMINATED: u8 = 2;
-/// Candidate flag: no candidate dominates it.
-pub const FLAG_FRONT: u8 = 4;
-/// Candidate flag: the slot holds a candidate.
-pub const FLAG_PRESENT: u8 = 128;
-
-/// The shard format's name, written into every shard's header.
-pub const FORMAT: &str = "mana4-shard-v1";
+pub use baylee_mana_net::shape::{
+    CANDIDATE_BYTES, CANDIDATE_SCALE, CANDIDATES, CLASS_FEATURES, CLASS_SCALE, CLASSES, CONTEXT,
+    CONTEXT_SCALE, DEMAND_FEATURES, DEMAND_SCALE, DEMANDS, FLAG_DOMINATED, FLAG_FRONT,
+    FLAG_PLANNER, FLAG_PRESENT, FORMAT, ROW_BYTES,
+};
 
 fn byte(value: impl TryInto<u8>) -> u8 {
     value.try_into().unwrap_or(u8::MAX)
@@ -261,6 +237,8 @@ pub fn layout() -> Value {
         "candidate_columns": ["used[32]", "priced", "taps", "flags", "payable_lo",
             "payable_hi", "pairs", "creatures_kept", "power_kept", "life_delta+128",
             "permanents_delta+128"],
+        "class_scale": CLASS_SCALE, "demand_scale": DEMAND_SCALE,
+        "context_scale": CONTEXT_SCALE, "candidate_scale": CANDIDATE_SCALE,
         "flags": {"planner": FLAG_PLANNER, "dominated": FLAG_DOMINATED,
             "front": FLAG_FRONT, "present": FLAG_PRESENT},
     })
