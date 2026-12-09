@@ -8995,3 +8995,51 @@ unfiltered cards. The eight additional cards come from typecycling and dredge.
 - The restriction is not a keyword, so the view's keyword bits and the house
   AI's attack estimate (`combat::could_block`) no longer show the evasion,
   as for every other `CantBeBlockedBy` card. The block offer is right.
+
+## 2026-12-09 — Waves 5 and 6 of the promotion tests, reviewed and landed
+
+Fifteen `agy/promo-w5-*` / `agy/promo-w6-*` commits of 02.12.2026 (Gemini,
+one per batch, `Review: pending` or no trailer at all) added 733 card tests
+for 732 `Generated` cards and were never landed. Reviewed by Claude against
+main of 09.12.2026:
+
+- **None of them had been compiled.** Five module roots lacked
+  `use super::*`; the tests called APIs from memory: `on_stack` with a seat,
+  `tap_all_mana_but` and `legends_kit::use_ability` with an object,
+  `CounterKind::Quest` (it is `counters::QUEST`), `Phase::PrecombatMain`
+  (`FirstMain`), `TypeSet | TypeSet` and `KeywordSet | KeywordSet` (`union`),
+  `baylee_core::subtypes` (`generated::subtypes`), `GameObject::is_token`
+  (`token.is_some()`). About 300 errors in five shard crates; the commit
+  messages still said "faithful" and "tested".
+- **166 of 800 tests failed** once compiled, in the tests of 163 cards. Their
+  files were removed before landing (they remain in the history of the
+  batch commits; the panics are in `~/.claude/baylee-qa/promo-w56/`), so those
+  cards stay `Generated`. A first reading (not yet confirmed by a run)
+  suspects the tests more often than the cards: Tarmogoyf's and Cutthroat
+  il-Dal's tests read P/T and keywords right after `hand_to_graveyard`, which
+  moves the card but does not refresh characteristics (`pt` reads the cached
+  projection), and several Eidolon and graft tests float one mixed pool for
+  two spells and then find the second unaffordable.
+- **A passing test is not a played card.** Every promoted card's tests were
+  run with `BAYLEE_ABILITY_LOG`, and a card was promoted only when each
+  ability the recorder logs had fired. Five passing cards did not qualify and
+  are held in `data/card-test-holds.tsv` with their tests kept: Glarewielder
+  (evoke never cast), Mantle of Tides (equip never paid) and three Leylines
+  (the opening-hand question never answered; the wave 4 kit's
+  `settle_leyline_start` shows how).
+- **Promotion re-renders a card through the reader.** For Gruul Charm and
+  Perpetual Timepiece the reader now writes a different definition than main
+  holds (`CantBlock` for `AddKeyword(CANT_BLOCK)`,
+  `ShuffleTargetsIntoYourLibrary` for `…OwnersLibraries`), so
+  `--promote-generated` would have changed old records. Both are held; a full
+  codegen run would change them too, and that wants a rules revision. Read the
+  promotion's diff for anything besides the coverage line.
+- **Defects the author logged and left untested** (its scratch notes, not
+  verified here; the cards stay `Generated`): Stalking Yeti, Zur the
+  Enchanter, Ulasht the Hate Seed, Fathom Seer, Firewake Sliver, Psionic
+  Sliver, Spellwild Ouphe, Weight of Conscience, Knollspine Invocation, Force
+  Away, Stubborn Denial, Lowland Oaf, Mox Amber, Visage of Bolas, Lurebound
+  Scarecrow, Gigantiform, Orchard Warden.
+- 562 cards were promoted (`codegen --promote-generated`, only the coverage
+  line changes), six more precons became playable in training, and Endrek
+  Sahr's wave 5 test (the sacrifice at seven Thrulls) joined its existing one.
