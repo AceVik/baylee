@@ -15,11 +15,14 @@ use std::path::{Path, PathBuf};
 #[derive(Parser)]
 struct Arguments {
     /// Decisions file of the base checkpoint.
-    #[arg(long)]
-    base: PathBuf,
+    #[arg(long, requires = "other", conflicts_with = "single")]
+    base: Option<PathBuf>,
     /// Decisions file of the checkpoint compared against the base.
-    #[arg(long)]
-    other: PathBuf,
+    #[arg(long, requires = "base", conflicts_with = "single")]
+    other: Option<PathBuf>,
+    /// Score a single decisions file: only the `groups` table (base columns), no comparison.
+    #[arg(long, required_unless_present = "base")]
+    single: Option<PathBuf>,
     /// Write the full report here (must not exist).
     #[arg(long)]
     out: Option<PathBuf>,
@@ -53,6 +56,12 @@ struct Row {
     pred_cand: Option<Candidate>,
     #[serde(default)]
     exact: Option<bool>,
+    #[serde(default)]
+    source_kind: Option<i64>,
+    #[serde(default)]
+    weight: Option<f64>,
+    #[serde(default)]
+    source: Option<Value>,
 }
 
 type Key = (i64, i64, i64, String);
@@ -114,6 +123,81 @@ impl Counts {
         json!({"total": self.total, "both_correct": self.both, "base_only": self.base_only,
                "other_only": self.other_only, "neither": self.neither})
     }
+}
+
+/// Whether the row's prediction is right: `exact` for subset/pair rows, `pred == target` for single rows.
+fn correct(key: &Key, row: &Row) -> Result<bool> {
+    match key.3.as_str() {
+        "single" => Ok(row.pred == row.target),
+        "subset" | "pair" => row.exact.with_context(|| format!("{} row {key:?} lacks exact", key.3)),
+        head => bail!("unknown head {head:?} at {key:?}"),
+    }
+}
+
+/// Source kind label: the name carried by the `source` object if any, else the number.
+fn source_label(row: &Row) -> String {
+    let named = row.source.as_ref().and_then(|source| {
+        ["name", "source_name", "kind"].iter().find_map(|field| source.get(field).and_then(Value::as_str))
+    });
+    match (named, row.source_kind) {
+        (Some(name), _) => name.to_string(),
+        (None, Some(number)) => number.to_string(),
+        (None, None) => "unknown".to_string(),
+    }
+}
+
+/// Two-sided paired z statistic of the change; null when nothing changed either way.
+fn paired_z(base_only: u64, other_only: u64) -> Value {
+    let denominator = ((other_only + base_only) as f64).sqrt();
+    if denominator == 0.0 { Value::Null } else { json!((other_only as f64 - base_only as f64) / denominator) }
+}
+
+/// Decisions grouped by (source_kind, weight rounded to 4 decimals, head). With `other`, the files must
+/// already have been checked to hold the same keys.
+fn groups(base: &File, other: Option<&File>) -> Result<Value> {
+    // (source_kind, weight in 1e-4 units, head) -> (label, counts)
+    let mut table: BTreeMap<(Option<i64>, i64, String), (String, Counts)> = BTreeMap::new();
+    for (key, a) in &base.rows {
+        let weight = (a.weight.unwrap_or(f64::NAN) * 1e4).round();
+        let group = (a.source_kind, if weight.is_nan() { i64::MIN } else { weight as i64 }, key.3.clone());
+        let entry = table.entry(group).or_insert_with(|| (source_label(a), Counts::default()));
+        let base_ok = correct(key, a)?;
+        match other {
+            Some(other) => entry.1.add(base_ok, correct(key, &other.rows[key])?),
+            None => entry.1.add(base_ok, base_ok),
+        }
+    }
+    let rows = table
+        .into_iter()
+        .map(|((_, weight, head), (label, c))| {
+            let share = |count: u64| count as f64 / c.total.max(1) as f64;
+            let weight = if weight == i64::MIN { Value::Null } else { json!(weight as f64 / 1e4) };
+            let mut row = json!({"source_kind": label, "weight": weight, "head": head, "n": c.total});
+            let fields = row.as_object_mut().expect("object");
+            if other.is_some() {
+                let (base_correct, other_correct) = (c.both + c.base_only, c.both + c.other_only);
+                for (name, value) in [
+                    ("base_correct", json!(base_correct)),
+                    ("other_correct", json!(other_correct)),
+                    ("both", json!(c.both)),
+                    ("base_only", json!(c.base_only)),
+                    ("other_only", json!(c.other_only)),
+                    ("neither", json!(c.neither)),
+                    ("base_accuracy", json!(share(base_correct))),
+                    ("other_accuracy", json!(share(other_correct))),
+                    ("paired_z", paired_z(c.base_only, c.other_only)),
+                ] {
+                    fields.insert(name.to_string(), value);
+                }
+            } else {
+                let correct = c.both;
+                fields.insert("correct".into(), json!(correct));
+                fields.insert("accuracy".into(), json!(share(correct)));
+            }
+            row
+        })
+        .collect::<Vec<_>>();
+    Ok(Value::Array(rows))
 }
 
 fn quartiles(values: &mut [f64]) -> Value {
@@ -241,6 +325,7 @@ fn compare(base: &File, other: &File) -> Result<Value> {
     };
     Ok(json!({
         "base": base.header, "other": other.header,
+        "groups": groups(base, Some(other))?,
         "single": single.json(), "subset_exact": subset.json(), "pair_exact": pair.json(),
         "flips": {
             "total": flips,
@@ -265,7 +350,14 @@ fn main() -> Result<()> {
         args.out.as_ref().is_none_or(|path| !path.exists()),
         "preserving existing report; choose a fresh --out path"
     );
-    let report = compare(&load(&args.base)?, &load(&args.other)?)?;
+    let report = match (&args.base, &args.other, &args.single) {
+        (Some(base), Some(other), None) => compare(&load(base)?, &load(other)?)?,
+        (None, None, Some(single)) => {
+            let file = load(single)?;
+            json!({"base": file.header, "groups": groups(&file, None)?})
+        }
+        _ => bail!("give either --base with --other, or --single"),
+    };
     let text = serde_json::to_string_pretty(&report)?;
     if let Some(out) = &args.out {
         baylee_train_ops::files::atomic_json(out, &report)?;
@@ -351,6 +443,87 @@ mod tests {
         assert_eq!(margins["not_flipped"]["n"], 3);
         assert_eq!(margins["not_flipped"]["min"], 0.2);
         assert_eq!(margins["base_correct_not_flipped"]["n"], 1);
+    }
+
+    fn grouped(cursor: i64, source_kind: i64, weight: f64, head: &str, ok: bool) -> String {
+        let mut row = json!({"kind": "decision", "game": 1, "seat": 0, "cursor": cursor, "head": head, "pending_name": "P",
+                             "source_kind": source_kind, "weight": weight, "source": {"source_shard": "s"}});
+        if head == "single" {
+            row["n_cand"] = json!(2);
+            row["target"] = json!(0);
+            row["pred"] = json!(if ok { 0 } else { 1 });
+            row["margin"] = json!(1.0);
+            row["target_cand"] = json!({"kind": "a", "entity_idx": 1, "card_sig": "x"});
+            row["pred_cand"] = json!({"kind": "b", "entity_idx": 2, "card_sig": "y"});
+        } else {
+            row["exact"] = json!(ok);
+        }
+        row.to_string()
+    }
+
+    #[test]
+    fn groups_table_pairs_and_single_mode() {
+        let base = file(&[
+            header("f"),
+            grouped(1, 0, 1.0, "single", true),
+            grouped(2, 0, 1.00004, "single", true),
+            grouped(3, 0, 1.0, "single", false),
+            grouped(4, 0, 1.0, "single", false),
+            grouped(5, 1, 0.5, "single", true),
+            grouped(6, 0, 1.0, "subset", true),
+        ]);
+        let other = file(&[
+            header("f"),
+            grouped(1, 0, 1.0, "single", true),
+            grouped(2, 0, 1.0, "single", false),
+            grouped(3, 0, 1.0, "single", true),
+            grouped(4, 0, 1.0, "single", true),
+            grouped(5, 1, 0.5, "single", true),
+            grouped(6, 0, 1.0, "subset", false),
+        ]);
+        let table = compare(&base, &other).unwrap()["groups"].as_array().unwrap().clone();
+        assert_eq!(table.len(), 3);
+        let find = |kind: &str, head: &str| table.iter().find(|r| r["source_kind"] == kind && r["head"] == head).unwrap();
+        // Weight 1.00004 rounds to 1.0 and joins the group: rows 1-4.
+        let first = find("0", "single");
+        assert_eq!((first["n"].as_u64(), first["weight"].as_f64()), (Some(4), Some(1.0)));
+        assert_eq!(
+            (first["base_correct"].as_u64(), first["other_correct"].as_u64(), first["both"].as_u64()),
+            (Some(2), Some(3), Some(1))
+        );
+        assert_eq!((first["base_only"].as_u64(), first["other_only"].as_u64(), first["neither"].as_u64()), (Some(1), Some(2), Some(0)));
+        assert_eq!((first["base_accuracy"].as_f64(), first["other_accuracy"].as_f64()), (Some(0.5), Some(0.75)));
+        assert!((first["paired_z"].as_f64().unwrap() - 1.0 / 3.0_f64.sqrt()).abs() < 1e-12);
+        // No change either way: z is null.
+        assert_eq!(find("1", "single")["paired_z"], Value::Null);
+        // Subset rows use exact.
+        let subset = find("0", "subset");
+        assert_eq!((subset["base_only"].as_u64(), subset["paired_z"].as_f64()), (Some(1), Some(-1.0)));
+
+        let alone = groups(&base, None).unwrap();
+        let alone = alone.as_array().unwrap();
+        let first = alone.iter().find(|r| r["source_kind"] == "0" && r["head"] == "single").unwrap();
+        assert_eq!((first["n"].as_u64(), first["correct"].as_u64(), first["accuracy"].as_f64()), (Some(4), Some(2), Some(0.5)));
+        assert!(first.get("other_correct").is_none());
+    }
+
+    #[test]
+    fn source_name_is_preferred_over_number() {
+        let named = json!({"kind": "decision", "game": 1, "seat": 0, "cursor": 1, "head": "single", "pending_name": "P",
+                           "source_kind": 3, "weight": 1.0, "source": {"name": "live"}, "target": 0, "pred": 0});
+        let f = file(&[header("f"), named.to_string()]);
+        assert_eq!(groups(&f, None).unwrap()[0]["source_kind"], "live");
+    }
+
+    #[test]
+    fn single_and_base_other_are_mutually_exclusive() {
+        let parse = |args: &[&str]| Arguments::try_parse_from(["policy_flips4"].into_iter().chain(args.iter().copied()));
+        assert!(parse(&["--single", "a"]).is_ok());
+        assert!(parse(&["--base", "a", "--other", "b"]).is_ok());
+        assert!(parse(&["--single", "a", "--base", "b"]).is_err());
+        assert!(parse(&["--single", "a", "--other", "b"]).is_err());
+        assert!(parse(&["--base", "a"]).is_err());
+        assert!(parse(&[]).is_err());
     }
 
     #[test]
