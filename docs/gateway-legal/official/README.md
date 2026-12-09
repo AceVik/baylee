@@ -51,6 +51,16 @@ the gateway refuses it from a file, and it must not be published as it is.
   removed, `[FASSUNG]`/`[VERSION]` and `[DATUM]`/`[DATE]` are filled in,
   the draft paragraph under the title goes, and the version comment becomes
   the date. The open points are listed in `docs/proposals/legal-open-beta.md`.
+  On 09.12.2026 the draft gained, at the owner's request through the
+  coordinator: the mana records the client writes for training (#574) in
+  § 9.1, § 9.4 (their pseudonymous player key, which ties one account's
+  games together without naming it, replacing the claim that every
+  training extract is free of any link to an account), § 16.3, § 16.5 and
+  § 16.12, with an `[OFFEN: …]` on the legal basis without a switch and how
+  an objection is carried out; notices from rights holders in a new
+  § 14.6, with § 11.3 naming any rights holder's request; responsibility
+  only for the services the operator runs in § 2.2 and § 15.4. Not legal
+  advice; the owner's review is still to come.
 
 The landing page shows whatever version is in force, read from the gateway
 (`web/site/nutzungsbedingungen.html`, `web/site/README.md` §"The terms of

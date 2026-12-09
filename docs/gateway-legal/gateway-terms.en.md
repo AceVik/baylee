@@ -1,10 +1,13 @@
-<!-- version: 2026-10-21 -->
-<!-- updated: 2026-10-21 -->
+<!-- version: 2026-12-09 -->
+<!-- updated: 2026-12-09 -->
 
 # Terms of use of this gateway
 
 This Baylee gateway is run by the person or organisation named in the
-gateway's legal notice (the "operator"). These terms apply to playing and
+gateway's legal notice (the "operator"), on their own responsibility. Those
+who develop Baylee or run Baylee Central do not run this gateway and are not
+responsible for it, unless the gateway's legal notice names them as its
+operator. These terms apply to playing and
 chatting on this gateway. Your Baylee account is also subject to the terms
 of use of Baylee Central.
 
@@ -95,7 +98,8 @@ all rights to them. Upload only what you may use.
 Baylee is unofficial Fan Content permitted under the Fan Content Policy of
 Wizards of the Coast, and is neither approved nor endorsed by Wizards of the
 Coast. Portions of the materials used are property of Wizards of the Coast.
-© Wizards of the Coast LLC.
+© Wizards of the Coast LLC. Notices from rights holders about this gateway
+go to the operator.
 
 ## 8. Liability
 

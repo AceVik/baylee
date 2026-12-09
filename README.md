@@ -955,10 +955,11 @@ modified gateway for other people, you must offer them its source; the
 gateway's `GET /source` route does this. The project is free and
 non-commercial, and no feature will ever be sold.
 
-**Additional terms (AGPL section 7).** [NOTICE](NOTICE) adds three terms
+**Additional terms (AGPL section 7).** [NOTICE](NOTICE) adds four terms
 the licence allows: keep the notices, mark a modified version as modified
-and do not pass it off as the official Baylee, and no rights in the names
-"Baylee" and "Baylee Central" or the logo.
+and do not pass it off as the official Baylee, no rights in the names
+"Baylee" and "Baylee Central" or the logo, and whoever conveys it with
+promises of liability of their own indemnifies the authors for them.
 
 **Accounts.** Sign-in goes through Baylee Central, the project's account
 service ([AceVik/baylee-central](https://github.com/AceVik/baylee-central)).
@@ -977,6 +978,19 @@ card names, set names, card images and mana symbols are property of Wizards
 of the Coast LLC. Baylee is not affiliated with Wizards of the Coast, and the
 game ships no Wizards of the Coast asset; the recordings in this README show
 card images © Wizards of the Coast (see Scryfall, below).
+
+**Forks, copies and rights holders.** The project runs only the official
+services (gateway.baylee.app, baylee.app, central.baylee.app and
+feedback.baylee.app) and publishes only the releases of this repository;
+only these can it change or take offline. Anyone who runs a fork, a copy or
+a gateway of their own does so on their own responsibility, also towards
+Wizards of the Coast and other rights holders. The software comes without
+warranty (AGPL sections 15 and 16), and [NOTICE](NOTICE) adds an
+indemnification term for anyone who conveys it with promises of their own.
+A rights holder who objects to something in the official services reaches
+the operator through the contact in the
+[legal notice](https://baylee.app/impressum); what a comprehensible notice
+objects to goes offline promptly.
 
 **Scryfall.** Card data and images provided by
 [Scryfall](https://scryfall.com). The client loads card images from Scryfall,

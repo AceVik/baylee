@@ -17,6 +17,11 @@ the software deletes no record by itself, players choose per game whether
 others see their hidden cards in replays.
 An operator who adds a purpose (training a computer opponent, language-model
 seats) says so, with its legal basis and how to object.
+Since version 2026-12-09 (09.12.2026) the default terms also say that the
+operator runs the gateway on their own responsibility, that whoever
+develops Baylee or runs Baylee Central does not run it unless its legal
+notice names them, and that rights holders turn to the operator. A gateway serving
+the defaults asks its players to accept the new version.
 
 The text uses only the Markdown subset the client renders
 (`crates/baylee-client-core/src/terms.rs`): `#`/`##` headings, paragraphs,

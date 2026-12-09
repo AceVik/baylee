@@ -169,6 +169,16 @@ Each one is marked where it sits in the draft.
 15. **`BAYLEE_IMPRESSUM_URL`** on the server: set it to
     `https://gateway.baylee.app/site/impressum.html`, so the client's
     About, terms sheet and network settings link the right page.
+16. **Mana records without a switch** (#574; 09.12.2026). The owner chose
+    the collection always on, with no switch in the client; § 9.1, § 9.4,
+    § 16.3, § 16.5 and § 16.12 now describe it and its pseudonymous player
+    key. Open: confirm Art. 6(1)(f) as the basis without a switch, and
+    decide how an objection under Art. 21 (§ 16.12) is carried out, for
+    example the gateway refusing mana records for that account; nothing
+    does that yet. Exported mana records keep their player key after the
+    account's data are deleted on the gateway, since `mana::forget_player`
+    empties only the database; whether exports already made are rewritten
+    or deleted then is the owner's to decide.
 
 ## Seen at Central, for its own texts
 

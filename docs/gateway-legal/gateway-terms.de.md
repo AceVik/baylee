@@ -1,10 +1,13 @@
-<!-- version: 2026-10-21 -->
-<!-- updated: 2026-10-21 -->
+<!-- version: 2026-12-09 -->
+<!-- updated: 2026-12-09 -->
 
 # Nutzungsbedingungen dieses Gateways
 
 Dieses Baylee-Gateway betreibt die Person oder Organisation, die im
-Impressum des Gateways genannt ist („Betreiber“). Diese Bedingungen gelten
+Impressum des Gateways genannt ist („Betreiber“), in eigener Verantwortung.
+Wer Baylee entwickelt oder Baylee Central betreibt, betreibt dieses Gateway
+nicht und ist für es nicht verantwortlich, außer er ist im Impressum des
+Gateways als Betreiber genannt. Diese Bedingungen gelten
 für das Spielen und Chatten auf diesem Gateway. Für dein Baylee-Konto
 gelten zusätzlich die Nutzungsbedingungen von Baylee Central.
 
@@ -102,7 +105,8 @@ daran. Lade nur hoch, was du verwenden darfst.
 Baylee ist ein inoffizieller Fan-Inhalt im Sinne der Fan Content Policy von
 Wizards of the Coast und weder von Wizards of the Coast genehmigt noch
 unterstützt. Teile der verwendeten Inhalte sind Eigentum von Wizards of the
-Coast. © Wizards of the Coast LLC.
+Coast. © Wizards of the Coast LLC. Hinweise von Rechteinhabern zu diesem
+Gateway richten sich an den Betreiber.
 
 ## 8. Haftung
 
