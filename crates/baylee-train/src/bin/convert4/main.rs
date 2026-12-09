@@ -159,6 +159,31 @@ struct Args {
     /// mapped to `[0, 1]`) from the game's calibrated search events.
     #[arg(long, requires = "search_targets")]
     search_turn_value_target: bool,
+    /// With `--search-targets`: which changed roots are set aside: `legacy`
+    /// (every override with a mana tap as its answer, every pass over a play)
+    /// or `no-pass` (only bare passes, bare mana taps and cancelled casts;
+    /// a planned cast or activation is kept).
+    #[arg(long, requires = "search_targets", value_enum, default_value_t = search_distill::RootClasses::Legacy)]
+    search_target_classes: search_distill::RootClasses,
+    /// With `--search-targets`: the policy weight of a kept changed root and
+    /// of its followers.
+    #[arg(long, requires = "search_targets", default_value_t = 1.0)]
+    search_changed_weight: f32,
+    /// With `--search-targets`: a factor on the weight of every follower step
+    /// (a planned cast's taps and paid action, a target question); `0` leaves
+    /// the roots the only weighted decisions. Default: followers inherit.
+    #[arg(long, requires = "search_targets")]
+    search_follower_weight: Option<f32>,
+    /// With `--search-targets`: a changed root keeps its weight only if the
+    /// search's paired improvement over the policy's answer is at least this
+    /// many standard errors (z). Default: off.
+    #[arg(long, requires = "search_targets")]
+    search_min_z: Option<f64>,
+    /// With `--search-targets`: convert only the games with at least one
+    /// changed root that keeps its weight; the others are skipped, counted
+    /// in the metadata, and not reported as rejected.
+    #[arg(long, requires = "search_targets")]
+    search_changed_games_only: bool,
     /// Search-advantage labels (`search_advantage_v1`): at each searched
     /// priority root of a recorded seat, the fork advantage of every answer the
     /// search tried, on the root's payable menu, beside the frames
@@ -394,6 +419,15 @@ fn main() -> anyhow::Result<()> {
                 args.search_unchanged_weight,
                 args.search_turn_value_target,
             )
+            .and_then(|targets| {
+                targets.with_roots(search_distill::RootOptions {
+                    classes: args.search_target_classes,
+                    changed_weight: args.search_changed_weight,
+                    follower_weight: args.search_follower_weight,
+                    min_z: args.search_min_z,
+                    changed_games_only: args.search_changed_games_only,
+                })
+            })
         })
         .transpose()?;
     // Bundle distillation also checks every deck each run can seat (its
@@ -600,6 +634,15 @@ fn main() -> anyhow::Result<()> {
                     continue;
                 }
             }
+            let search_events = if let Some(targets) = &mut search_targets {
+                let events = search_distill::GameSearchEvents::from_game(&v, targets.weighting());
+                if !targets.note_game(&events) {
+                    continue;
+                }
+                Some(events)
+            } else {
+                None
+            };
             let seed = v["seed"].as_u64().unwrap_or(0);
             let sidecar: Option<Vec<RolloutStepSidecar4>> =
                 match (&run_exploration, v.get("rollout_sidecar")) {
@@ -710,9 +753,7 @@ fn main() -> anyhow::Result<()> {
                 },
                 llm,
                 sidecar,
-                search_events: search_targets
-                    .is_some()
-                    .then(|| search_distill::GameSearchEvents::from_game(&v)),
+                search_events,
                 distill: if args.bundle_distill {
                     Some(
                         bundle_distill::GameLabels::from_game(&v)
@@ -1469,14 +1510,14 @@ fn main() -> anyhow::Result<()> {
             meta[afterstates::AFTER_SHARDS_KEY] = json!(shards);
         }
     }
-    if search_targets.is_some() {
+    if let Some(targets) = &search_targets {
         let misaligned = search_misaligned.load(Ordering::Relaxed);
         anyhow::ensure!(
             misaligned == 0,
             "search distillation: {misaligned} games whose search events do not align with the replay (see rejected-games.json); no completed meta.json published"
         );
         meta["search_distillation"]["roots"] =
-            search_counts.lock().expect("search count lock").metadata();
+            targets.roots_metadata(&search_counts.lock().expect("search count lock"));
     }
     meta["elapsed_secs"] = json!(started.elapsed().as_secs_f64());
     fs::write(
@@ -1695,5 +1736,29 @@ mod value_only_cli_tests {
                 .value_prefix_on_divergence
         );
         assert!(!parse(&[]).unwrap().value_only);
+    }
+
+    /// The search-root options are modes of `--search-targets` only, and
+    /// their defaults are the original behaviour.
+    #[test]
+    fn search_root_options_belong_to_search_targets() {
+        for option in [
+            &["--search-target-classes", "no-pass"][..],
+            &["--search-changed-weight", "0.5"],
+            &["--search-follower-weight", "0"],
+            &["--search-min-z", "2"],
+            &["--search-changed-games-only"],
+        ] {
+            assert!(parse(option).is_err(), "{option:?}");
+            let mut with = vec!["--search-targets"];
+            with.extend_from_slice(option);
+            assert!(parse(&with).is_ok(), "{option:?}");
+        }
+        let args = parse(&["--search-targets"]).unwrap();
+        assert_eq!(args.search_target_classes, search_distill::RootClasses::Legacy);
+        assert!((args.search_changed_weight - 1.0).abs() < f32::EPSILON);
+        assert!(args.search_follower_weight.is_none() && args.search_min_z.is_none());
+        assert!(!args.search_changed_games_only);
+        assert!(parse(&["--search-targets", "--search-target-classes", "all"]).is_err());
     }
 }
