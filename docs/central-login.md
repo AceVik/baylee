@@ -145,7 +145,19 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-Since 08.12.2026 Baylee pins Central's `main` at
+Since 09.12.2026 Baylee pins Central's `main` at
+`7121dc2c114f3285ef1586a55b15fe80cb1cd09b`: pull requests 149 to 153 on top
+of the MCP pin below, of which only #150 reaches what Baylee links
+(`serde` 1.0.230 in place of the yanked 1.0.229; the others change the
+website, its guides and the changelog). No migration comes with it;
+`ops/grants.sql` is unchanged. The `central-crypto` Git tree is now
+`bc1a7b8ebe10233b109eeb508a88d2536539a64c`: its manifest's optional `serde`
+pin moves, with Central's source fingerprint renewed in the same pull
+request; the OPAQUE suite, its versions and the reverse graph down to
+`crypto-bigint` are unchanged. In Baylee's lock file the `central-*` entries
+and `serde` move; Central protocol 3 and the game protocol are unchanged.
+
+The MCP pin of 08.12.2026 moves Central to its `main` at
 `7f4834c81420e4c2172de99401f1c480c816df43`: Central's MCP pull requests 144
 to 146 (public reads and operator telemetry, the model runner's seat handoff,
 consented account reads) and #148. Its `central-crypto` directory has the same
