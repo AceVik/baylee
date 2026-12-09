@@ -2041,8 +2041,8 @@ RailPresetQuietStepsDetail = Not untap, upkeep, draw, damage or cleanup — noth
 # Standard stops
 RailPresetStandard = Standard stops
 
-# Your main phases and every attack and block, and on their turns their main phases and end step.
-RailPresetStandardDetail = Your main phases and every attack and block, and on their turns their main phases and end step.
+# Your main phases and every attack and block, and on their turns their main phases and end step; your main phases and their end step are red.
+RailPresetStandardDetail = Your main phases and every attack and block, and on their turns their main phases and end step. Your main phases and their end step are red: they stop even while you skip ahead.
 
 # Competitive stops
 RailPresetCompetitive = Competitive stops

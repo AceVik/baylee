@@ -156,8 +156,11 @@ Two independent things, both stored per account:
   `Standard stops`, the owner's own rail on the live server (his word of 12.11.2026):
   a stop in its own two main phases and at both declarations, and on another
   player's turn in their two main phases, at both declarations and in the
-  end step. Nothing was skipped by default before that (#130). Four
-  **presets** write the whole rail at once, and none has a red step —
+  end step; since 09.12.2026 (his word, for 0.3.4) its own two main phases
+  and the opponent's end step are red, as a fresh account's start only: a
+  stored rail keeps its own. Nothing was skipped by default before that
+  (#130). Four **presets** write the whole rail at once, and only
+  `Standard stops` has red steps —
   `Stop everywhere`; `Skip the quiet steps`; `Standard stops`, which is that
   default said out loud; and `Competitive stops`, which keeps both of your
   own main phases, both declarations on both turns, and the end step of an

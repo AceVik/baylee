@@ -10194,6 +10194,16 @@ only where `skip` is off and left out of a blob that has none: a client from
 before it reads a hard stop as a stop, and drops it when it saves the
 account's preferences, after which it is a stop.
 
+**A fresh account starts with three red steps** (owner, 09.12.2026, for
+0.3.4): its own two main phases and an opponent's end step
+(`automation::STANDARD_HARD`, part of `RailPreset::Standard`, so the default
+still lights that chip). Only as the start: a blob without `hard` reads back
+with none (`#[serde(default)]` on the field, not the struct's default), so a
+rail a player has stored, every rail from before and every one whose red
+steps were put out, keeps its own (`the_default_red_steps_never_reach_a_stored_rail`).
+An account still below `DEFAULTS_EPOCH` takes the whole default, red steps
+included, as it always did; the epoch was not raised.
+
 `settings::ClientSettings` is the screen's: preview size, interface language,
 the text-view latch, and the gateway address. Those are properties of a
 device, and putting them in the account would mean a phone and a desktop
