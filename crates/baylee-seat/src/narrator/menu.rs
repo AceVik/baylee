@@ -320,9 +320,8 @@ impl Stops {
     #[must_use]
     pub fn read(value: &Value) -> Option<Self> {
         let stops = value.as_object()?;
-        let names = |of: Option<&Value>, key: &str| {
-            of.and_then(|of| of.get(key)).map_or_default(list)
-        };
+        let names =
+            |of: Option<&Value>, key: &str| of.and_then(|of| of.get(key)).map_or_default(list);
         let hard = stops.get("hard");
         Some(Self::written(
             &names(Some(value), "mine"),

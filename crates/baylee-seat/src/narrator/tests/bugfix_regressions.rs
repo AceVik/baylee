@@ -877,3 +877,35 @@ fn brazen_collector_persistent_mana_display_vs_ordinary_mana() {
         "ordinary floating mana must keep CR 500.5 step-end reminder:\n{plain_text}"
     );
 }
+
+/// Owner, 09.12.2026: which mana stays up is the caster's call. Over two
+/// Forests and two Islands, a green two-drop is offered both ways: tapping
+/// both Forests, which keeps {U}{U} up (for a Counterspell in hand, or the
+/// bluff of one), and tapping a Forest and an Island. Before, the seat saw
+/// one way to tap and took it.
+#[test]
+fn a_cast_is_offered_keeping_either_colour_up() {
+    for hand in [
+        &["Grizzly Bears"][..],
+        &["Grizzly Bears", "Counterspell"][..],
+    ] {
+        let (session, _, _) = position(&["Forest", "Forest", "Island", "Island"], hand, &[]);
+        let text = told(&asked_with_note(&session));
+        let bears: Vec<&str> = text
+            .lines()
+            .filter(|l| l.contains("Cast Grizzly Bears"))
+            .collect();
+        assert!(
+            bears
+                .iter()
+                .any(|l| l.matches("Forest").count() == 2 && !l.contains("Island")),
+            "a cast that keeps both Islands up ({hand:?}):\n{text}"
+        );
+        assert!(
+            bears
+                .iter()
+                .any(|l| l.contains("Forest") && l.contains("Island")),
+            "a cast that keeps a Forest up ({hand:?}):\n{text}"
+        );
+    }
+}

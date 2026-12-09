@@ -405,6 +405,19 @@ engine does (CR 601.2h, 734.1). The card is not on the stack yet, so the X is
 read back from the price. Until 12 Nov 2026 the window said "pass and leave
 it unpaid (what it was for is lost)" and named neither (Carbon d1, d2).
 
+A cast the lands pay is listed with the planner's taps first, which keep
+the colours the hand needs most (`manaplan::prioritize`), and with up to three
+other ways to tap for it (`narrator/menu/payment.rs`, `cast_others`): a
+restricted mana's rider, a priced source in place of a coloured one, and,
+since 9 Dec 2026, the cost paid leaving other mana up, as a payment window
+lists it. The seat taps no land by hand, so which mana stays up through the
+other side's turn is chosen among these: over two Forests and two Islands a
+green two-drop is offered tapping both Forests, keeping {U}{U} up for a
+Counterspell in hand or for the bluff of one, and tapping a Forest and an
+Island. The system prompt says what untapped mana tells an opponent and when a
+bluff pays; before, the seat saw one way to tap and took it (owner, 9 Dec
+2026).
+
 A resolved spell that more than one effect wants instead of the graveyard asks
 its controller which applies (`docs/protocol.md`, "Where a resolved spell
 goes"). The narrator says the spell has resolved and that the others then do

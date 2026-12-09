@@ -54,7 +54,13 @@ lists.
 An option that says \"(taps ...)\" taps those sources for you and then casts; you never tap lands \
 yourself. When you cast a spell or activate an ability that will ask for targets, you may add \
 then={\"targets\": [ids]} to name them at once; if they are not legal then, you are asked.
-Add say: one short sentence for the people watching, about your plan. Keep it to the game.
+A spell may be listed more than once with different taps: choose the taps that leave up the mana \
+you want. Untapped mana is information your opponents read. Keep up what an instant in your hand \
+needs through their turn (two Islands for Counterspell or Mana Drain); mana left up without one is \
+a bluff that can make them play around a counterspell or a trick. A bluff that costs you a turn of \
+development rarely pays: when nothing in your hand wants the mana, spend it.
+Add say: one short sentence for the people watching, about your plan. Keep it to the game, and \
+never reveal a card in your hand or a bluff in it.
 Priority is put to you in the steps you stop at, when you could do something there, and whenever \
 an opponent's spell or ability is on the stack. Until you set stops they are your main1, blockers \
 and main2, and their attackers, blockers and end_step. blockers is the window after blockers are \
