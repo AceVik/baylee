@@ -230,6 +230,21 @@ struct Open {
     object: Option<ObjectId>,
 }
 
+impl Open {
+    /// Whether the player said Pay and the draft is still theirs to pay
+    /// with: no refusal has handed it back since.
+    fn paid_on(&self) -> bool {
+        self.chosen.is_some()
+            && !self
+                .payment
+                .events
+                .iter()
+                .rev()
+                .take_while(|e| e.what != Happened::Pay)
+                .any(|e| e.what == Happened::Refused)
+    }
+}
+
 /// One seat's mana stream for one game.
 #[derive(Clone, Debug, Default)]
 pub struct ManaStream {
@@ -355,9 +370,13 @@ impl ManaStream {
         if let Some(open) = &mut self.open {
             // Shown again unchanged (each view of the same window) is no
             // news; changed while untouched, it is what the player now sees.
+            // Once the player said Pay on one, that one stands as it does
+            // once touched: the window a cast-first cast opens is paid with
+            // what they confirmed, whatever it suggests itself.
             if !open.edited
                 && open.payment.taps.is_empty()
                 && !open.closing_sent
+                && (!open.paid_on() || open.suggestion.is_empty())
                 && open.suggestion != opening.suggestion
             {
                 open.payment.suggestion = opening.suggestion.iter().map(step).collect();
@@ -440,14 +459,7 @@ impl ManaStream {
     pub fn pay(&mut self, chosen: &[manaplan::Step], now_ms: u64) {
         let t = self.since(now_ms);
         if let Some(open) = &mut self.open {
-            let refused_since = open
-                .payment
-                .events
-                .iter()
-                .rev()
-                .take_while(|e| e.what != Happened::Pay)
-                .any(|e| e.what == Happened::Refused);
-            if open.chosen.is_some() && !refused_since {
+            if open.paid_on() {
                 return;
             }
             let dt = Self::dt(open, t);

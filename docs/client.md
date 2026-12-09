@@ -6409,9 +6409,10 @@ At a hosted table the client writes what the record cannot say about each
 payment (`docs/protocol.md` §"Mana payments for training", contract
 `mana_payment_v1`): the suggestion as the draft first showed it, the
 sources as this client read them, the hand, every edit (`stage`, `strike`,
-`unstage`, the reset), Pay with the taps the player had chosen, each action
-as it leaves, the engine's refusals, a cast taken back, and the times. The
-owner decided it is always on; there is no switch.
+`unstage`, the reset, granted mana staged), Pay with the taps the player
+had chosen, each action as it leaves, the engine's refusals, a cast taken
+back, and the times. The owner decided it is always on; there is no
+switch.
 
 - **Where it is told.** `mana_hooks.rs` is the table's side:
   `refresh_owed_plan` opens a payment (`note_mana_shown`), the draft's edits
@@ -6429,6 +6430,12 @@ owner decided it is always on; there is no switch.
   land; a strike says only "not this one", so its refill is not the
   player's pick). The result is `taken_whole`, `taken_changed`,
   `declined` (no tap of the suggestion), `cancelled` or `refused`.
+- **One suggestion, one Pay per payment.** The suggestion is the one the
+  player saw: shown again unchanged it is no event, and once they touched
+  the draft or said Pay it stands. The window a cast-first cast opens is
+  paid with what they confirmed (`take_confirmed`), so its own plan is not
+  a new suggestion, and the draft paying it is not a second Pay; only a
+  refusal, which hands the draft back, opens both again.
 - **Only where it can be joined.** A table that tells no record line (the
   client's own game against the house, Tower, an older engine) keeps no
   stream. `mana_sender.rs` in `baylee-client` sends it, one batch at a time,

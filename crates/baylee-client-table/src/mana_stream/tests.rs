@@ -351,8 +351,15 @@ fn another_payments_suggestion_ends_the_one_before_but_its_window_does_not() {
     assert_eq!(open.route, Route::CastFirst);
     assert_eq!(
         open.suggestion[0].source,
-        wire_id(id(3)),
-        "the window's, untouched"
+        wire_id(id(1)),
+        "the one the player said Pay on, not the window's own"
+    );
+    assert_eq!(
+        open.events
+            .iter()
+            .filter(|e| e.what == Happened::Shown)
+            .count(),
+        1
     );
     stream.left(70);
     assert!(stream.paying(), "a paid-for draft that leaves goes on");
@@ -371,8 +378,13 @@ fn a_cast_first_window_shown_again_and_paid_by_the_draft_adds_no_events() {
     stream.pay(&[], 80);
     stream.sent(&cast(), false, 140);
     stream.told(&[(4, By::Seat)], 170);
-    for at in [175, 178, 181] {
-        stream.shown(opening(Route::Window, vec![tap(1), tap(2)]), at);
+    // The window's own plan, as its views come in: changed, then back.
+    for (at, plan) in [
+        (175, vec![tap(2), tap(1)]),
+        (178, vec![tap(1), tap(2)]),
+        (181, vec![tap(1)]),
+    ] {
+        stream.shown(opening(Route::Window, plan), at);
     }
     stream.pay(&[], 185);
     let window = PlayerAction::PayWindow {
@@ -388,6 +400,15 @@ fn a_cast_first_window_shown_again_and_paid_by_the_draft_adds_no_events() {
     assert_eq!(count(Happened::Shown), 1, "{:?}", payment.events);
     assert_eq!(count(Happened::Pay), 1, "{:?}", payment.events);
     assert_eq!(payment.times.pay, Some(80), "the player's own Pay");
+    assert_eq!(
+        payment
+            .suggestion
+            .iter()
+            .map(|s| s.source)
+            .collect::<Vec<_>>(),
+        [wire_id(id(1)), wire_id(id(2))],
+        "the suggestion paid on"
+    );
     assert_eq!(payment.result, Outcome::TakenWhole);
     assert_eq!(payment.paid_n, Some([4, 5]));
 }
