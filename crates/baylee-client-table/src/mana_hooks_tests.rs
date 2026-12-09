@@ -99,22 +99,36 @@ fn an_ability_paid_with_the_suggestion_is_one_payment_with_its_lines() {
         flush(&mut duel, &mut engine, &mut n);
     }
     flush(&mut duel, &mut engine, &mut n);
-    assert!(!duel.mana_stream.paying(), "the activation's line closes it");
+    assert!(
+        !duel.mana_stream.paying(),
+        "the activation's line closes it"
+    );
     let (from, lines) = duel.mana_stream.batch().expect("a line to send");
     assert_eq!(from, 0);
     let [Line::Payment(payment)] = lines.as_slice() else {
         panic!("one payment: {lines:?}");
     };
     assert_eq!(payment.paying.what, Paid::Ability);
-    assert_eq!(payment.paying.object, Some(crate::mana_stream::wire_id(nexus)));
+    assert_eq!(
+        payment.paying.object,
+        Some(crate::mana_stream::wire_id(nexus))
+    );
     assert_eq!(payment.after_n, Some(9));
     assert_eq!(payment.cost, "{3}");
     assert_eq!(payment.suggestion.len(), 3);
     assert_eq!(payment.taps.len(), 3);
-    assert!(payment.taps.iter().all(|t| t.how == How::Plan && t.n.is_some()));
+    assert!(
+        payment
+            .taps
+            .iter()
+            .all(|t| t.how == How::Plan && t.n.is_some())
+    );
     assert_eq!(payment.paid_n, Some([10, 13]));
     assert_eq!(payment.result, Outcome::TakenWhole);
-    assert!(payment.sources.len() >= 3, "the forests as the client read them");
+    assert!(
+        payment.sources.len() >= 3,
+        "the forests as the client read them"
+    );
     assert!(payment.times.pay.is_some() && payment.times.done.is_some());
     let batch = baylee_protocol::mana::Batch {
         contract: baylee_protocol::mana::CONTRACT.to_owned(),

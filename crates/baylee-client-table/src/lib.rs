@@ -2053,9 +2053,9 @@ mod library_owner_tests;
 #[cfg(test)]
 mod activation_payment_tests;
 #[cfg(test)]
-mod mana_hooks_tests;
-#[cfg(test)]
 mod controlled_turn_tests;
+#[cfg(test)]
+mod mana_hooks_tests;
 #[cfg(test)]
 mod reachable_tests;
 #[cfg(test)]
