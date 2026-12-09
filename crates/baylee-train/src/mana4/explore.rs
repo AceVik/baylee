@@ -31,6 +31,19 @@ impl TapKind {
         }
     }
 
+    /// The permanent and the way of a tap action; `None` for any other.
+    #[must_use]
+    pub const fn of_action(action: &PlayerAction) -> Option<(ObjectId, Self)> {
+        match action {
+            PlayerAction::ActivateManaAbility { source } => Some((*source, Self::Intrinsic)),
+            PlayerAction::ActivateAbility {
+                source,
+                ability_index,
+            } => Some((*source, Self::Ability(*ability_index))),
+            _ => None,
+        }
+    }
+
     const fn action(self, source: ObjectId) -> PlayerAction {
         match self {
             Self::Intrinsic => PlayerAction::ActivateManaAbility { source },
@@ -59,6 +72,9 @@ pub struct Class {
     pub members: Vec<ObjectId>,
     /// The ways the planner's reading of the offer taps one.
     pub taps: Vec<TapKind>,
+    /// Those of them the planner reads as costing something beyond the tap
+    /// (a life, a counter, energy, a sacrifice, damage dealt by a trigger).
+    pub priced: Vec<TapKind>,
     /// Whether they are creatures.
     pub creature: bool,
     /// A creature's power, never negative.
@@ -72,11 +88,22 @@ pub fn classes(view: &PlayerView, legal: &LegalActions) -> Vec<Class> {
     let sources = baylee_ai::seat_mana_sources(view, legal);
     let mut taps: BTreeMap<ObjectId, BTreeSet<TapKind>> = BTreeMap::new();
     let mut reading: BTreeMap<ObjectId, String> = BTreeMap::new();
+    let mut priced: BTreeMap<ObjectId, BTreeSet<TapKind>> = BTreeMap::new();
     for source in &sources {
         let entry = taps.entry(source.id).or_default();
         entry.insert(TapKind::of(source.tap));
         if let Some(dear) = &source.dear {
             entry.insert(TapKind::of(dear.tap));
+            priced
+                .entry(source.id)
+                .or_default()
+                .insert(TapKind::of(dear.tap));
+        }
+        if source.priced {
+            priced
+                .entry(source.id)
+                .or_default()
+                .insert(TapKind::of(source.tap));
         }
         if let Some(converter) = &source.converter {
             entry.insert(TapKind::of(converter.tap));
@@ -128,6 +155,7 @@ pub fn classes(view: &PlayerView, legal: &LegalActions) -> Vec<Class> {
                 name: object.map_or_else(String::new, |o| o.name.to_string()),
                 members: Vec::new(),
                 taps: kinds.into_iter().collect(),
+                priced: priced.get(&id).into_iter().flatten().copied().collect(),
                 creature,
                 power,
             })
@@ -158,6 +186,8 @@ pub struct Node {
     pub actions: Vec<PlayerAction>,
     /// Permanents tapped, per class.
     pub used: Vec<u16>,
+    /// Taps among them the planner reads as priced ([`Class::priced`]).
+    pub priced: u16,
     /// What the engine calls castable here.
     pub castable: BTreeSet<ObjectId>,
     /// The activated abilities offered here that are no tap of a class.
@@ -227,10 +257,15 @@ fn read(
             class.members.contains(&id) && class.taps.contains(&TapKind::Ability(index))
         })
     };
+    let priced = edges
+        .iter()
+        .filter(|edge| classes[edge.class].priced.contains(&edge.tap))
+        .count();
     let node = Node {
         edges,
         actions,
         used,
+        priced: u16::try_from(priced).unwrap_or(u16::MAX),
         castable: legal.castable.iter().copied().collect(),
         abilities: legal
             .abilities

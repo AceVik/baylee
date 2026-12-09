@@ -16,7 +16,7 @@ use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_core::mana::ManaCost;
 use baylee_engine::choice::{CastModeKind, LegalActions, PlayerAction};
 use baylee_gamehost::Session;
-use baylee_train::mana4::{Exploration, Limits, Node, classes, explore};
+use baylee_train::mana4::{Exploration, Limits, Node, TapKind, classes, explore};
 use baylee_train::netplay4::{Script4, ScriptAnswer4};
 use baylee_view::{HandObject, PlayerView};
 
@@ -63,7 +63,7 @@ fn price_of(
     ))
 }
 
-const PART_NAMES: [&str; 7] = [
+const PART_NAMES: [&str; 8] = [
     "card",
     "ability",
     "pair",
@@ -71,6 +71,7 @@ const PART_NAMES: [&str; 7] = [
     "life",
     "permanents",
     "taps",
+    "priced",
 ];
 
 /// What a vector asks about, fixed for one situation.
@@ -97,14 +98,15 @@ impl Asked {
                 0 | 1 => 3,
                 2 => 4,
                 3 => 5,
-                _ => 6,
+                4 => 6,
+                _ => 7,
             }
         }
     }
 
-    /// The afterstate of a payment that tapped `used` and left the seat at
-    /// `life` with `permanents`.
-    fn vector(&self, walk: &Exploration, used: &[u16], life: i32, permanents: usize) -> Vec<i32> {
+    /// The afterstate of the payment `node`.
+    fn vector(&self, walk: &Exploration, node: &Node) -> Vec<i32> {
+        let (used, life, permanents) = (&node.used[..], node.life, node.permanents);
         let left = walk.left(used);
         let mut vector = Vec::new();
         for &card in &self.cards {
@@ -132,6 +134,7 @@ impl Asked {
         vector.push(life);
         vector.push(i32::try_from(permanents).unwrap_or(i32::MAX));
         vector.push(-used.iter().map(|&used| i32::from(used)).sum::<i32>());
+        vector.push(-i32::from(node.priced));
         vector
     }
 }
@@ -167,19 +170,21 @@ fn planner_node(
             }
             ScriptAnswer4::Then(_) => {
                 let mut used = vec![0_u16; walk.classes.len()];
+                let mut priced = 0;
                 for action in &actions {
-                    let (PlayerAction::ActivateManaAbility { source }
-                    | PlayerAction::ActivateAbility { source, .. }) = action
-                    else {
+                    let Some((source, tap)) = TapKind::of_action(action) else {
                         continue;
                     };
-                    used[walk.class_of(*source)?] += 1;
+                    let class = walk.class_of(source)?;
+                    used[class] += 1;
+                    priced += u16::from(walk.classes[class].priced.contains(&tap));
                 }
                 let actor = seen.decision_player.unwrap_or(seen.seat);
                 return Some(Node {
                     edges: Vec::new(),
                     actions,
                     used,
+                    priced,
                     castable: BTreeSet::new(),
                     abilities: BTreeSet::new(),
                     life: seen.seat(actor).map_or(0, |seat| seat.life),
@@ -262,7 +267,14 @@ pub(super) fn analyse(
     let Some(walk) = explore(session, player, seed, limits, &|node| {
         wanted.is_subset(&node.castable)
     }) else {
-        stats.bump("skip_walk_refused");
+        let refused = session
+            .fork_for(player, baylee_engine::engine::DeckKnowledge::Known, seed)
+            .is_err();
+        stats.bump(if refused {
+            "skip_fork_refused"
+        } else {
+            "skip_seat_not_at_priority_in_fork"
+        });
         return false;
     };
     stats.sum("walk_seconds", started.elapsed().as_secs_f64());
@@ -303,6 +315,21 @@ pub(super) fn analyse(
     }
     let Some(planner) = planner_node(session, view, player, card, &plan, &walk, seed) else {
         stats.bump("planner_plan_not_castable");
+        let taps: Vec<String> = plan
+            .steps
+            .iter()
+            .map(|step| {
+                view.object(step.source)
+                    .map_or_else(String::new, |o| o.name.to_string())
+            })
+            .collect();
+        stats.example(format!(
+            "NOT CASTABLE after the planner's taps: turn {} {:?}, {} for {price:?}, taps [{}]",
+            view.turn,
+            view.phase,
+            hand.name,
+            taps.join(", ")
+        ));
         return false;
     };
 
@@ -339,9 +366,9 @@ pub(super) fn analyse(
     };
     let vectors: Vec<Vec<i32>> = payments
         .iter()
-        .map(|node| asked.vector(&walk, &node.used, node.life, node.permanents))
+        .map(|node| asked.vector(&walk, node))
         .collect();
-    let planner_vector = asked.vector(&walk, &planner.used, planner.life, planner.permanents);
+    let planner_vector = asked.vector(&walk, &planner);
     stats.sum("label_seconds", started.elapsed().as_secs_f64());
 
     let bucket = match payments.len() {
@@ -375,10 +402,27 @@ pub(super) fn analyse(
         .collect();
     if let Some(&best) = dominators.first() {
         stats.bump("planner_dominated");
-        let mut gained = [false; 7];
+        let mut gained = [false; 8];
         for (index, (a, b)) in vectors[best].iter().zip(&planner_vector).enumerate() {
             if a > b {
                 gained[asked.part(index)] = true;
+            }
+        }
+        // Where only abilities are gained: is the planner tapping the
+        // ability's own permanent, and below its free-utility tier?
+        if gained[1] && gained.iter().filter(|&&gained| gained).count() == 1 {
+            stats.bump("planner_dominated_by_ability_alone");
+            let sources = baylee_ai::seat_mana_sources(view, legal);
+            let own_tapped = asked.abilities.iter().enumerate().any(|(at, &(id, _))| {
+                let index = asked.cards.len() + at;
+                vectors[best][index] > planner_vector[index]
+                    && walk
+                        .class_of(id)
+                        .is_some_and(|class| planner.used[class] > 0)
+                    && sources.iter().any(|s| s.id == id && s.preserve < 10_000)
+            });
+            if own_tapped {
+                stats.bump("planner_dominated_by_ability_alone_own_source_below_free_tier");
             }
         }
         for (name, gained) in PART_NAMES.iter().zip(gained) {
@@ -486,7 +530,7 @@ mod tests {
             abilities: vec![(id(3), 0)],
             pairs: vec![(id(1), id(2))],
         };
-        let parts: Vec<usize> = (0..9).map(|index| asked.part(index)).collect();
-        assert_eq!(parts, vec![0, 0, 1, 2, 3, 3, 4, 5, 6]);
+        let parts: Vec<usize> = (0..10).map(|index| asked.part(index)).collect();
+        assert_eq!(parts, vec![0, 0, 1, 2, 3, 3, 4, 5, 6, 7]);
     }
 }
