@@ -783,9 +783,11 @@ def collate_trajectories(batch: list[dict[str, np.ndarray]]) -> dict[str, torch.
     for k in batch[0].keys():
         arr = padded_stack([b[k] for b in batch])
         out[k] = torch.from_numpy(arr)
+    return trim_padding(out)
 
-    # Dynamic per-batch trimming along E, M, C, P so full caps (256/256/64/128)
-    # Trim padding columns without removing encoded candidates.
+
+def trim_padding(out: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+    """Dynamic per-batch trimming along E, M, C, P: the padding columns no lane of the batch uses."""
     ent_any = out["entity_mask"].any(dim=(0, 1))
     e_trim = max(1, int(ent_any.nonzero()[-1].item()) + 1) if ent_any.any() else 1
     out["entity_feat"] = out["entity_feat"][:, :, :e_trim]
