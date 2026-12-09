@@ -19,25 +19,23 @@ pub(super) fn well_of(
 /// The size is the mat's own, in table units, and that is the difference the
 /// whole material exists for: the corner and the rim are lengths on this
 /// board rather than fractions of an image that was then stretched over it.
+/// The three lights are `lit`'s, which eases toward the mood's
+/// ([`MatLight`]); the dashes of a held chair are the mood's own.
 pub(super) fn mat_params(
     accent: Color,
     size: Vec2,
-    mood: Mood,
+    (mood, lit): (Mood, MatLight),
     moving: bool,
     ledge_outer: bool,
 ) -> crate::matmat::MatParams {
     let rgb = accent.to_linear();
     crate::matmat::MatParams {
-        accent: Vec4::new(rgb.red, rgb.green, rgb.blue, zone_brightness(mood)),
+        accent: Vec4::new(rgb.red, rgb.green, rgb.blue, lit.brightness),
         size,
         corner: tabletop::MAT_CORNER,
         rim: tabletop::MAT_RIM,
-        on_turn: if mood.on_turn { 1.0 } else { 0.0 },
-        awaited: if mood.standing == Standing::Asked {
-            1.0
-        } else {
-            0.0
-        },
+        on_turn: lit.on_turn,
+        awaited: lit.awaited,
         held: if mood.held { 1.0 } else { 0.0 },
         motion: if moving {
             crate::cardmat::MOVING
@@ -88,6 +86,71 @@ pub(super) fn zone_brightness(mood: Mood) -> f32 {
 /// Small on purpose: see [`zone_brightness`]. The bound that keeps it honest
 /// is `zone_tests::a_standing_always_outranks_being_the_local_seat`.
 const LOCAL_LIFT: f32 = 1.10;
+
+/// The light a mat is drawn in: its brightness ([`zone_brightness`]), the
+/// turn's light running round its rim and the wait's teal, each a number the
+/// shader multiplies by.
+///
+/// Eased toward its mood's ([`Self::toward`]) rather than written from it,
+/// because the mood changes at every pass of priority: a seat the game
+/// waits on outshines the others, and a mat that went from one brightness
+/// to the other in a frame blinked across the table with every pass (owner,
+/// 09.12.2026: smooth, no flicker). The seat waited on is settled first
+/// (`client-core::phasepace`'s `WaitPace`), so a wait of a frame or two never
+/// reaches the mood at all; this is what turns the waits that do into a
+/// fade.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) struct MatLight {
+    /// The mat's opacity: [`zone_brightness`].
+    pub(super) brightness: f32,
+    /// The turn's light round the rim, 0 to 1.
+    pub(super) on_turn: f32,
+    /// The wait's teal, 0 to 1.
+    pub(super) awaited: f32,
+}
+
+impl MatLight {
+    /// The light `mood` is drawn in, once it has settled.
+    pub(super) fn of(mood: Mood) -> Self {
+        let flag = |on: bool| if on { 1.0 } else { 0.0 };
+        Self {
+            brightness: zone_brightness(mood),
+            on_turn: flag(mood.on_turn),
+            awaited: flag(mood.standing == Standing::Asked),
+        }
+    }
+
+    /// One frame's way toward `target`: `ease` of what is left (`glide`'s
+    /// `1 − e^(−rate·dt)`, [`MOOD_RATE`]; 1 under reduced motion), and the
+    /// target itself once what is left is less than a screen could show, so
+    /// a settled mat stops being written.
+    pub(super) fn toward(self, target: Self, ease: f32) -> Self {
+        let step = |from: f32, to: f32| {
+            let next = from + (to - from) * ease;
+            if (to - next).abs() < MOOD_SETTLED {
+                to
+            } else {
+                next
+            }
+        };
+        Self {
+            brightness: step(self.brightness, target.brightness),
+            on_turn: step(self.on_turn, target.on_turn),
+            awaited: step(self.awaited, target.awaited),
+        }
+    }
+}
+
+/// How fast a mat's light follows its mood, per second (`1 − e^(−rate·dt)`):
+/// two thirds of the way in a fifth of a second, nine tenths in half of
+/// one. As unhurried as the step lights on the seat bars (`hud::rail`'s
+/// `LIGHT_RATE`), a little quicker, because whose answer the table waits for
+/// is read off the mats at a glance.
+pub(super) const MOOD_RATE: f32 = 5.0;
+
+/// How close a mat's light has to come to its mood's to be drawn at it: a
+/// thousandth of the mat's opacity is below an 8-bit step.
+const MOOD_SETTLED: f32 = 1e-3;
 
 /// What the firewheel should be burning at, packed the way the shader reads
 /// it: `(white, blue, black, red)` and `(green, up.x, up.y, spare)`.
@@ -306,13 +369,20 @@ pub fn sync_table(
     // a step changing and the wheel is a board filling up.
     let next_flames = slab.flames + (want_flames - slab.flames) * fire_ease;
     let next_tail = slab.tail + (want_tail - slab.tail) * fire_ease;
+    // And where the lamp enters moves to the new active seat on the lamp's
+    // own rate rather than in a frame: at a turn passing, the light's
+    // source crossed the table between two frames. Between two seats across
+    // from each other the direction shrinks through nothing and turns, which
+    // the shader reads as the slope of the light flattening and rising again
+    // from the other shore (it never normalises it).
+    let next_source = slab.source + (source - slab.source) * ease;
     // The flicker itself runs on `globals.time` inside the shader and needs
     // no upload at all, so a wheel that has reached its heights stops
     // touching the material and goes on burning.
     let still = (next - slab.shown).abs().max_element() <= 1e-4
         && (next_flames - slab.flames).abs().max_element() <= 1e-4
         && (next_tail - slab.tail).abs().max_element() <= 1e-4
-        && (slab.source - source).abs().max_element() <= 1e-4
+        && (next_source - slab.source).abs().max_element() <= 1e-4
         && (slab.motion - motion).abs() <= f32::EPSILON
         && (slab.flat - flat).abs() <= f32::EPSILON
         && (slab.theme - want_theme).abs().max_element() <= 1e-4;
@@ -322,7 +392,7 @@ pub fn sync_table(
     slab.shown = next;
     slab.flames = next_flames;
     slab.tail = next_tail;
-    slab.source = source;
+    slab.source = next_source;
     slab.motion = motion;
     slab.flat = flat;
     slab.theme = want_theme;
@@ -355,7 +425,7 @@ pub fn sync_table(
         material.params.wash = next;
         material.params.flames = next_flames;
         material.params.flames_tail = next_tail;
-        material.params.source = source;
+        material.params.source = next_source;
         material.params.motion = motion;
         material.params.flat = flat;
         material.params.theme = want_theme;
@@ -386,12 +456,20 @@ pub(super) fn slab_mesh(span: Vec2) -> Mesh {
 /// that: the layout does not move once a game has begun, and a mat rebuilt
 /// every frame would be four meshes and four materials of pure garbage per
 /// frame for a table nobody is looking at that hard.
+///
+/// The tint fades ([`MatLight`]): a mat's light and its glow ease toward
+/// the seat's mood, with the table's settled wait (`hud::WaitPace`) in the
+/// place of the view's, and are written only while they move.
 #[allow(clippy::too_many_lines)] // one seat's ground, glow and piles in one pass
 #[allow(clippy::too_many_arguments)]
 pub fn sync_zones(
     mut commands: Commands,
     duel: Res<Duel>,
-    prefs: Res<crate::prefs::Prefs>,
+    (prefs, time, wait): (
+        Res<crate::prefs::Prefs>,
+        Res<Time>,
+        Option<Res<crate::hud::WaitPace>>,
+    ),
     active_theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
     mut index: ResMut<SceneIndex>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -408,6 +486,12 @@ pub fn sync_zones(
         return;
     };
     let moving = !prefs.all().reduce_motion;
+    // Reduced motion draws each mood as it is reached: no fade.
+    let ease = if moving {
+        1.0 - (-MOOD_RATE * time.delta_secs()).exp()
+    } else {
+        1.0
+    };
 
     let mut seen: HashSet<PlayerId> = HashSet::new();
     for pod in &board.pods {
@@ -419,7 +503,10 @@ pub fn sync_zones(
             continue;
         };
         seen.insert(pod.player);
-        let mood = Mood::of(pod);
+        let awaited = duel.view.as_ref().map_or(pod.is_awaited, |view| {
+            crate::hud::rail::shows_awaited(view, wait.as_deref(), pod.player)
+        });
+        let mood = Mood::shown(pod, awaited);
         let accent = if active_theme.as_deref().is_some_and(|t| t.0.is_advent()) {
             if slot.is_local {
                 Color::srgb(0.86, 0.69, 0.34)
@@ -432,10 +519,16 @@ pub fn sync_zones(
         // Cut to the pod's own size and drawn at its scale (`lying_flat`),
         // so the mat's bands are the duel's on a side mat too.
         let size = slot.reach() * 2.0 + Vec2::splat(ZONE_MARGIN * 2.0);
+        // A new mat is lit as its mood is; one already drawn fades there.
+        let settled = MatLight::of(mood);
+        let lit = index
+            .zones
+            .get(&pod.player)
+            .map_or(settled, |zone| zone.lit.toward(settled, ease));
         let params = mat_params(
             accent,
             size,
-            mood,
+            (mood, lit),
             moving,
             baylee_client_core::layout::LEDGE_IS_OUTER,
         );
@@ -445,7 +538,7 @@ pub fn sync_zones(
         // mat takes from the mood is brightness alone, and it takes it as an
         // alpha. The glow beneath is the opposite case — a white falloff
         // whose entire job is to spill the seat's colour onto the table.
-        let glow_tint = accent.to_linear() * zone_brightness(mood) * GLOW_STRENGTH;
+        let glow_tint = accent.to_linear() * lit.brightness * GLOW_STRENGTH;
 
         // The one fact about a pile the *places* depend on. A seat whose
         // library has run out loses on its next draw, and the table stops
@@ -521,18 +614,29 @@ pub fn sync_zones(
         }
         if let Some(zone) = index.zones.get(&pod.player) {
             let stale_piles = zone.library_shown != library_shown || zone.places != places;
-            if zone.mood == mood && zone.accent == accent && !stale_piles {
+            if zone.mood == mood && zone.lit == lit && zone.accent == accent && !stale_piles {
                 continue;
             }
             let old_piles = zone.piles.clone();
             // Only the numbers change; the mesh and the transform still hold.
             // The accent moved through here too — it is a uniform now rather
-            // than a texture that would have to be generated again.
-            if let Some(mut material) = mats.get_mut(&zone.mat_material) {
+            // than a texture that would have to be generated again. Each is
+            // compared first: a frame that only rebuilds the piles, or a fade
+            // that ended, writes no material.
+            if mats
+                .get(&zone.mat_material)
+                .is_some_and(|material| material.params != params)
+                && let Some(mut material) = mats.get_mut(&zone.mat_material)
+            {
                 material.params = params;
             }
-            if let Some(mut material) = materials.get_mut(&zone.glow_material) {
-                material.base_color = Color::LinearRgba(glow_tint);
+            let glow = Color::LinearRgba(glow_tint);
+            if materials
+                .get(&zone.glow_material)
+                .is_some_and(|material| material.base_color != glow)
+                && let Some(mut material) = materials.get_mut(&zone.glow_material)
+            {
+                material.base_color = glow;
             }
             let fresh = stale_piles.then(|| {
                 for entity in old_piles {
@@ -542,6 +646,7 @@ pub fn sync_zones(
             });
             index.zones.entry(pod.player).and_modify(|zone| {
                 zone.mood = mood;
+                zone.lit = lit;
                 zone.accent = accent;
                 zone.library_shown = library_shown;
                 zone.places = places;
@@ -597,6 +702,7 @@ pub fn sync_zones(
                 library_shown,
                 places,
                 mood,
+                lit,
                 accent,
             },
         );

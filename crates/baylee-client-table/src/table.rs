@@ -443,6 +443,9 @@ mod visit_tests;
 #[cfg(test)]
 mod zone_tests;
 
+#[cfg(test)]
+mod wait_fade_tests;
+
 /// The numbers beside the piles.
 #[cfg(test)]
 mod pile_count_tests;

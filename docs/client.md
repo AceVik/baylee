@@ -8026,6 +8026,32 @@ step and the light lived on the tile.
   gilded, as before (CR 502.4, CR 514.3a). Every write is compared first;
   settled, it writes nothing (`the_gold_passes_from_the_step_left_to_the_step_shown`).
   Reduced motion cuts.
+- **The wait** (owner, 09.12.2026: the battlefield's highlight must not
+  flicker while every seat passes; `client-core::phasepace::WaitPace`,
+  `hud::WaitPace`, `rail::pace_the_wait`): where every seat passes, the seat
+  the game waits on goes to the house and back within a few frames at every
+  step, and to this seat for the frame its standing orders take to answer.
+  The mats' brightness and teal, their glow, the dial's priority hand and
+  the chips' and plates' teal line and breath (`players::show_the_tags`,
+  `glow_the_players`) followed it and blinked at every pass. They now follow
+  the settled seat (`rail::shown_awaiting`, `rail::shows_awaited`): a new seat is
+  shown once the views have named it for `WAIT_SETTLE` (0.25 s), so a wait
+  over before a person could see it is never drawn, and this seat's own
+  question, still unanswered once the standing orders and the autopilot have
+  run (`pace_the_wait` runs after `flush_outbox`, which takes the answered
+  interaction away), is shown on its first frame. Several seats deciding
+  their opening hands are shown as they stand. Reduced motion keeps the
+  settling, which removes a flash rather than adding motion. A turn going
+  backwards starts it over.
+- **The mats' light** (`table::MatLight`, `sync_zones`): a mat's brightness
+  (`zone_brightness`), the turn's light round its rim and the wait's teal,
+  and the glow under it, ease toward the seat's mood at `MOOD_RATE` (5/s,
+  nine tenths in half a second) instead of being written from it, so the
+  waits that do settle fade rather than cut; a new mat is lit as its mood is.
+  Both materials are compared before every write, and a settled mat writes
+  nothing. Reduced motion cuts. Where the felt's lamp enters the rail
+  (`FeltParams::source`, the active seat's shore) moves at the lamp's own
+  `WASH_RATE` when the turn passes, instead of crossing the table in a frame.
 
 ## The players' strip, and the bar's right end (#264)
 

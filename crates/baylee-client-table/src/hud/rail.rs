@@ -176,6 +176,57 @@ pub fn pace_the_steps(
     }
 }
 
+/// Follows the seat the view waits on with the table's settle
+/// ([`super::WaitPace`]): a seat is shown once the game has waited on it a
+/// moment, this seat's own unanswered question at once, and several seats
+/// deciding their opening hands as they stand. Writes only when what is
+/// shown changes.
+///
+/// After `flush_outbox`, which is what makes "unanswered" true: a question
+/// the standing orders or the autopilot answered this frame has had its
+/// interaction taken away with the answer, so the frame the engine spent
+/// asking it is never shown.
+pub fn pace_the_wait(time: Res<Time>, duel: Option<Res<Duel>>, mut pace: ResMut<super::WaitPace>) {
+    let Some(duel) = duel else {
+        return;
+    };
+    let Some(view) = duel.view.as_ref() else {
+        return;
+    };
+    let asking = view.awaiting == Some(view.seat) && duel.is_my_turn_to_act();
+    let at_once = asking || !view.deciding.is_empty();
+    let quiet = pace.bypass_change_detection();
+    if quiet
+        .0
+        .follow(time.elapsed_secs(), view.turn, view.awaiting, at_once)
+    {
+        pace.set_changed();
+    }
+}
+
+/// The seat the table shows the game waiting on: the settled one
+/// ([`super::WaitPace`]), and the view's own where nothing has settled yet
+/// or no pace runs (a test's app).
+#[must_use]
+pub fn shown_awaiting(view: &PlayerView, pace: Option<&super::WaitPace>) -> Option<PlayerId> {
+    match pace.map(|pace| pace.0.shown()) {
+        Some(baylee_client_core::phasepace::WaitShown::On(seat)) => seat,
+        Some(baylee_client_core::phasepace::WaitShown::Unsettled) | None => view.awaiting,
+    }
+}
+
+/// Whether the table shows `player` as a seat the game waits on:
+/// [`baylee_client_core::board::is_awaited`], with the settled seat
+/// ([`shown_awaiting`]) in the place of the view's.
+#[must_use]
+pub fn shows_awaited(view: &PlayerView, pace: Option<&super::WaitPace>, player: PlayerId) -> bool {
+    if view.deciding.is_empty() {
+        shown_awaiting(view, pace) == Some(player)
+    } else {
+        view.deciding.contains(player)
+    }
+}
+
 /// The view the seat bars are built from: the view, standing in the step,
 /// phase, turn and active seat the table's pace shows. `None` when the pace
 /// shows the view's own.

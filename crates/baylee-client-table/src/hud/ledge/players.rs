@@ -473,16 +473,24 @@ impl TagKind {
 
 /// Shows each chip's and plate's two lines while they are true and hides
 /// them after; a write only where one changed. The chip's turn line is
-/// [`glow_the_players`]'s, which wipes it in and fades it out.
+/// [`glow_the_players`]'s, which wipes it in and fades it out. The wait's
+/// line follows the seat the table shows it waiting on, settled
+/// ([`crate::hud::WaitPace`]), as the mats do: shown at every pass, it
+/// blinked on two chips every time the seats passed.
 pub fn show_the_tags(
     duel: Res<Duel>,
+    wait: Option<Res<crate::hud::WaitPace>>,
     mut tags: Query<(&ChipTag, &mut Visibility), Without<TurnLine>>,
 ) {
     let Some(view) = duel.view.as_ref() else {
         return;
     };
     for (tag, mut seen) in &mut tags {
-        let want = if tag.kind.shows(view, tag.player) {
+        let shows = match tag.kind {
+            TagKind::Priority => crate::hud::rail::shows_awaited(view, wait.as_deref(), tag.player),
+            TagKind::Turn => tag.kind.shows(view, tag.player),
+        };
+        let want = if shows {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -1586,7 +1594,7 @@ pub(in crate::hud) fn framed(duel: &Duel, player: PlayerId) -> bool {
 pub fn glow_the_players(
     time: Res<Time>,
     prefs: Res<crate::prefs::Prefs>,
-    duel: Res<Duel>,
+    (duel, wait): (Res<Duel>, Option<Res<crate::hud::WaitPace>>),
     mut buttons: Query<
         (
             &PlayerButton,
@@ -1611,10 +1619,13 @@ pub fn glow_the_players(
     let still = prefs.all().reduce_motion;
     let dt = time.delta_secs();
     let view = duel.view.as_ref();
+    // The seat the table shows it waiting on, settled, as the mats': a
+    // breath begun and dropped at every pass lit the border for a frame.
+    let awaiting = view.and_then(|v| crate::hud::rail::shown_awaiting(v, wait.as_deref()));
     for (button, mut glow, mut feel, mut ground, mut border, children) in &mut buttons {
         let player = button.player;
         let turn = view.is_some_and(|v| v.active == player);
-        let waited = view.is_some_and(|v| v.awaiting == Some(player));
+        let waited = awaiting == Some(player);
         let framed = framed(&duel, player);
         let turn_t = approach(glow.turn, turn, TURN_IN, TURN_OUT, dt, still);
         let camera_t = approach(glow.camera, framed, CAMERA_IN, CAMERA_OUT, dt, still);
