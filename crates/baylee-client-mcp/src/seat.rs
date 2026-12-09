@@ -26,8 +26,8 @@ struct Ready {
 }
 
 /// Where this seat is asked for priority: the table's three-way phase
-/// toggles. Step names: upkeep, draw, main1, combat_begin, attackers,
-/// blockers, damage, combat_end, main2, end_step.
+/// toggles. Step names: `upkeep`, `draw`, `main1`, `combat_begin`,
+/// `attackers`, `blockers`, `damage`, `combat_end`, `main2`, `end_step`.
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 struct StopsInput {
