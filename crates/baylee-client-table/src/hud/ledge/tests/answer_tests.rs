@@ -54,7 +54,7 @@ fn temporary_payment_presenter_fits_at_960_and_1280_with_every_control() {
         let answers = [(row.primary, String::new())];
         let caps = keys_for(&prefs, &answers, false, false);
         let caps_w = caps.iter().flatten().map(|c| cap_width(c) + CAP_GAP).sum();
-        let mid = mid_width(Some(&sentence), Clock::None, &[], &[]) + row.width(false);
+        let mid = mid_width(Some(&sentence), Clock::None, &[], &[]) + row.width(false, lang);
         for width in [960, 1280] {
             let layout = baylee_client_core::ledge::arrange(
                 width as f32,

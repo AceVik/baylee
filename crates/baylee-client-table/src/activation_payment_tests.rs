@@ -436,3 +436,70 @@ fn a_lantern_a_plains_a_fetch_and_two_duals_are_five_one_mana_sources_that_pay_f
             .unwrap_or_else(|| panic!("five mana pay five: {sources:?}"));
     assert_eq!(found.taps(), 5, "{found:?} from {sources:?}");
 }
+
+/// `Enter` with the pointer resting on a land pays the draft: the land the
+/// mouse just corrected is no request to click it again (live QA,
+/// 09.12.2026, where it chose a second Forest instead of casting). The
+/// keyboard's card cursor on the same land, which names no place on the
+/// screen, still corrects the draft as a click would.
+#[test]
+fn enter_with_the_pointer_on_a_land_pays_and_the_card_cursor_corrects() {
+    use crate::keys::Fired;
+    use baylee_client_core::prefs::Action;
+    let enter = || Fired::of_actions(&[Action::Primary]);
+
+    let engine = table(&["Maskwood Nexus", "Forest", "Forest", "Forest", "Forest"]);
+    let mut duel = Duel::default();
+    sync(&mut duel, &engine);
+    let nexus = object(&duel, "Maskwood Nexus");
+    input::activate_card(&mut duel, nexus);
+    let lit = duel.drafted_steps()[0].source;
+    duel.hovered = Some(lit);
+    duel.hovered_at = Some(HoverSpot::Point(bevy::math::Vec2::new(400.0, 500.0)));
+    assert!(input::armed_keys(enter(), &mut duel));
+    assert!(
+        duel.armed.is_none(),
+        "the pointer's land took the key: {:?}",
+        duel.armed
+    );
+    assert!(duel.mana_run.is_some(), "Enter paid");
+
+    let engine = table(&["Maskwood Nexus", "Forest", "Forest", "Forest", "Forest"]);
+    let mut duel = Duel::default();
+    sync(&mut duel, &engine);
+    let nexus = object(&duel, "Maskwood Nexus");
+    input::activate_card(&mut duel, nexus);
+    let lit = duel.drafted_steps()[0].source;
+    duel.hovered = Some(lit);
+    duel.hovered_at = None;
+    assert!(input::armed_keys(enter(), &mut duel));
+    assert!(duel.armed.is_some(), "the cursor's Enter is a correction");
+    assert_eq!(
+        duel.pay_staged.struck().len(),
+        1,
+        "a Forest of the pile it stands on is struck"
+    );
+    assert!(duel.mana_run.is_none() && duel.outbox.is_empty());
+}
+
+/// An armed deed's draft keeps the suggestion it was armed with beside the
+/// correction (`Confirmed::first`), for the window a cast-first cast opens.
+#[test]
+fn an_armed_draft_confirms_the_suggestion_it_was_armed_with() {
+    let engine = table(&["Maskwood Nexus", "Forest", "Forest", "Forest", "Forest"]);
+    let mut duel = Duel::default();
+    sync(&mut duel, &engine);
+    let nexus = object(&duel, "Maskwood Nexus");
+    input::activate_card(&mut duel, nexus);
+    let armed = duel.drafted_steps();
+    assert_eq!(duel.first_suggestion(), armed, "untouched, the two are one");
+    let struck = armed[0].source;
+    assert!(duel.strike(struck));
+    let confirmed = duel.confirmed_draft().expect("an armed draft");
+    assert_eq!(confirmed.first, armed, "the suggestion as armed");
+    assert!(confirmed.struck.contains(&struck));
+    assert!(
+        confirmed.plan().steps.iter().all(|s| s.source != struck),
+        "and the corrected taps without the struck Forest"
+    );
+}

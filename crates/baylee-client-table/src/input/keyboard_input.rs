@@ -703,8 +703,13 @@ pub fn armed_keys(fired: Fired, duel: &mut Duel) -> bool {
         return true;
     }
     // The card cursor on a mana source of the draft corrects the draft, as
-    // a click on it does; on anything else the key says Pay.
+    // a click on it does; on anything else the key says Pay. Only the
+    // keyboard's cursor, which names a card and no place (`hovered_at` is
+    // `None`): the pointer resting on the land it just clicked is no
+    // request to click it again, and Enter after a correction by mouse pays
+    // (live QA, 09.12.2026).
     if (fired.has(Action::Primary) || fired.has(Action::ActivateCard))
+        && duel.hovered_at.is_none()
         && let Some(object) = duel.hovered.filter(|o| *o != armed)
         && edit_draft_on_click(duel, object)
     {

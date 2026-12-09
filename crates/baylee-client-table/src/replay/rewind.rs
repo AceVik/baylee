@@ -38,6 +38,7 @@ impl Duel {
             pay_staged: Default::default(),
             pay_for: None,
             pay_colours: None,
+            pay_first: None,
             pay_reason: None,
             reachable: Default::default(),
             suspend_reach: Default::default(),

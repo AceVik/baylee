@@ -6375,7 +6375,7 @@ armed deed before a window; another payment starts with an empty draft.
   how many permanents Pay taps, `+N` spare in candle ink, the reset (live
   once the draft was touched), the granted actions where offered, and the
   primary ✓ with one word, dead while nothing plans the rest. Its words are
-  `Hint`s. The sentence beside it names what is paid for. Below 960 px the
+  `Hint`s; the capsule's says how the draft is corrected. The sentence beside it names what is paid for, and stands empty where nothing is named (a miracle's cost, a ward: the long sentence ran over the hand's tools at 1440 px). Below 960 px the
   primary keeps only its ✓ and the pips shrink. The "Owed … left …" strip
   and the labels "Pay now (tap N)", "Pay (tap N, 1 more than needed)" and
   "Untap all" are gone.
@@ -6389,6 +6389,12 @@ armed deed before a window; another payment starts with an empty draft.
   taps no land the player did not choose for nothing — and the window's
   own suggestion pays whatever it owes beyond them. An uncorrected draft is
   paid exactly as before.
+- **What the player corrected** stays readable after the fact: the
+  suggestion as the player saw it before touching the draft
+  (`Duel::first_suggestion`, noted on every plan until the first edit and
+  carried into a cast-first window as `Confirmed::first`), beside what Pay
+  sends (`Duel::drafted_steps`) and what was struck (`Staging::struck`).
+  Nothing reads it yet; it is the hook for recording payments (#574).
 - **`Esc`** puts a corrected draft back first (`Duel::unstage_all`), and
   only then disarms or goes on down the window's rungs.
 

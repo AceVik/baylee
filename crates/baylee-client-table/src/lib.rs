@@ -1053,6 +1053,12 @@ pub struct Duel {
     /// (`Staging::colour_for`). Read only while that permanent's sheet
     /// stands ([`Self::bubble_colours`]); every edit of the draft clears it.
     pub pay_colours: Option<(ObjectId, Vec<baylee_core::mana::ManaColor>)>,
+    /// The taps the client suggested for this payment while the player had
+    /// not touched its draft: the suggestion as the player saw it, which
+    /// the draft itself no longer holds once it is corrected
+    /// ([`Self::first_suggestion`]). Carried into the window a cast-first
+    /// cast opens, when the player corrected the draft before the cast.
+    pub pay_first: Option<(PayFor, Vec<baylee_client_core::manaplan::Step>)>,
     /// What this seat said yes to just before its window opened — a pact's
     /// debt, a tax — so "Don't pay" can say what declining costs. The window
     /// itself is a bare priority and carries none of it.

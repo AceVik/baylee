@@ -637,6 +637,7 @@ impl Duel {
     pub fn refresh_owed_plan(&mut self) {
         self.keep_staging();
         self.owed_plan = self.compute_owed_plan();
+        self.note_first_suggestion();
     }
 
     /// The fixed cost this seat's own open window owes, if one is open.
@@ -963,21 +964,55 @@ impl Duel {
         };
         Some(crate::Confirmed {
             chosen: self.pay_staged.steps().to_vec(),
-            suggested: self
-                .owed_plan
-                .as_ref()
-                .map(|p| {
-                    p.steps
-                        .iter()
-                        .filter(|s| !self.pay_staged.holds(s.source))
-                        .copied()
-                        .collect()
-                })
-                .unwrap_or_default(),
+            suggested: self.owed_plan.as_ref().map_or_else(Vec::new, |p| {
+                p.steps
+                    .iter()
+                    .filter(|s| !self.pay_staged.holds(s.source))
+                    .copied()
+                    .collect()
+            }),
             struck: self.pay_staged.struck().to_vec(),
             edited: self.pay_staged.is_edited(),
             cost: plan.cost,
+            first: self.first_suggestion(),
         })
+    }
+
+    /// Notes the suggestion while the player has not touched the draft: the
+    /// latest plan for this payment, so a plan worked out against a view
+    /// that was not yet fresh (the two edges arrive in either order) gives
+    /// way to the one the player saw. Once the player chose or struck
+    /// anything it stands; a draft for another payment forgets it.
+    fn note_first_suggestion(&mut self) {
+        if self.pay_first.as_ref().map(|(owner, _)| *owner) != self.pay_for {
+            self.pay_first = None;
+        }
+        if !self.pay_staged.is_edited()
+            && let (Some(owner), Some(plan)) = (self.pay_for, self.owed_plan.as_ref())
+        {
+            self.pay_first = Some((owner, plan.steps.clone()));
+        }
+    }
+
+    /// Hands the window a cast-first cast opened the suggestion the player
+    /// saw before the cast, when they corrected it there: that is the first
+    /// suggestion of this payment, not the window's own.
+    pub(crate) fn carry_first_suggestion(&mut self, first: &[baylee_client_core::manaplan::Step]) {
+        if let Some(owner @ PayFor::Window(_)) = self.pay_for {
+            self.pay_first = Some((owner, first.to_vec()));
+        }
+    }
+
+    /// The taps the client suggested for the payment being drafted as the
+    /// player saw them before touching the draft; empty when none was
+    /// noted. Beside [`Self::drafted_steps`] (what Pay sends) and
+    /// `Staging::struck` it says what the player corrected.
+    #[must_use]
+    pub fn first_suggestion(&self) -> Vec<baylee_client_core::manaplan::Step> {
+        self.pay_first
+            .as_ref()
+            .filter(|(owner, _)| Some(*owner) == self.pay_for)
+            .map_or_else(Vec::new, |(_, steps)| steps.clone())
     }
 
     /// Takes a draft the player confirmed before a cast into the window the

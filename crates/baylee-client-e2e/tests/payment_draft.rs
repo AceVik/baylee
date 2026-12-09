@@ -33,12 +33,46 @@ fn to_my_main_phase(client: &Client) -> Result<Screen> {
     client.press("K")?;
     // Two creatures and an instant in hand: two or more within the lands'
     // reach is the player's own main phase with the stack empty, where
-    // only the instant would be on the house's turn.
-    client.wait_for(
-        "the creatures within the lands' reach",
-        Duration::from_secs(180),
-        |s| s.at_rest() && s.at("/reachable").as_u64().is_some_and(|n| n >= 2),
-    )
+    // only the instant would be on the house's turn. A client that stops
+    // anywhere else for the instant (the house's turn, the player's own
+    // upkeep) is passed on with `Space`.
+    for _ in 0..40 {
+        let screen = client.wait_for(
+            "the player's own main phase, or a stop elsewhere",
+            Duration::from_secs(180),
+            |s| s.at_rest() && (mine(s) || asked_elsewhere(s)),
+        )?;
+        if mine(&screen) {
+            return Ok(screen);
+        }
+        let seq = screen.at("/view/seq").as_u64();
+        client.press("Space")?;
+        client.wait_for("the game moving on", Duration::from_secs(60), |s| {
+            s.at("/view/seq").as_u64() != seq
+        })?;
+    }
+    bail!("the player's own main phase never came")
+}
+
+/// The player's own main phase, with the creatures within the lands' reach.
+fn mine(s: &Screen) -> bool {
+    s.at("/view/active") == s.at("/view/seat")
+        && s.at("/reachable").as_u64().is_some_and(|n| n >= 2)
+}
+
+/// The player is asked anywhere but in their own main phase.
+fn asked_elsewhere(s: &Screen) -> bool {
+    s.at("/view/awaiting") == s.at("/view/seat")
+        && (s.at("/view/active") != s.at("/view/seat") || s.at("/view/step") != "Main")
+}
+
+/// Photographs the table with the pointer moved off every card, so no
+/// card's preview stands over the lands.
+fn photograph(client: &mut Client, name: &str) -> Result<()> {
+    client.hover(at(1000.0, 130.0))?;
+    client.wait_until("nothing hovered", |s| s.at_rest() && s.hovered().is_none())?;
+    client.screenshot(name)?;
+    Ok(())
 }
 
 /// The object slots a field of `/state.pay` names.
@@ -46,8 +80,9 @@ fn slots(screen: &Screen, field: &str) -> Vec<u64> {
     screen
         .at(&format!("/pay/{field}"))
         .as_array()
-        .map(|ids| ids.iter().filter_map(serde_json::Value::as_u64).collect())
-        .unwrap_or_default()
+        .map_or_else(Vec::new, |ids| {
+            ids.iter().filter_map(serde_json::Value::as_u64).collect()
+        })
 }
 
 /// Where the card standing for `slot` is drawn on the table.
@@ -74,7 +109,7 @@ fn name_of(screen: &Screen, slot: u64) -> String {
 fn a_payment_draft_is_corrected_on_the_table_and_paid_on_its_row() {
     e2e::run_with(launch(), |client| {
         to_my_main_phase(client)?;
-        client.screenshot("main-phase")?;
+        photograph(client, "main-phase")?;
 
         // Arm Sprouting Thrinax ({B}{R}{G}): its taps are lit and nothing is
         // sent.
@@ -94,7 +129,7 @@ fn a_payment_draft_is_corrected_on_the_table_and_paid_on_its_row() {
         );
         armed.expect_shows("Sprouting Thrinax")?;
         client.keep("armed", &armed);
-        client.screenshot("armed")?;
+        photograph(client, "armed")?;
 
         // Strike the lit Forest: no other source makes green, so the other
         // Forest pays instead; the spell stays armed and nothing is sent.
@@ -113,7 +148,7 @@ fn a_payment_draft_is_corrected_on_the_table_and_paid_on_its_row() {
         );
         ensure!(struck.at("/pay/open").as_u64() == Some(0), "the twin pays");
         client.keep("struck", &struck);
-        client.screenshot("struck")?;
+        photograph(client, "struck")?;
 
         // Put it back by hand: a dark land chosen, drawn turned.
         client.click(on_table(&struck, forest)?)?;
@@ -122,7 +157,7 @@ fn a_payment_draft_is_corrected_on_the_table_and_paid_on_its_row() {
         })?;
         ensure!(slots(&chosen, "struck").is_empty());
         client.keep("chosen", &chosen);
-        client.screenshot("chosen")?;
+        photograph(client, "chosen")?;
 
         // Pay: the spell is cast with the taps the player left in.
         client.press("Space")?;
@@ -132,7 +167,7 @@ fn a_payment_draft_is_corrected_on_the_table_and_paid_on_its_row() {
                 && s.cards_in("hand").all(|c| c.name != "Sprouting Thrinax")
         })?;
         client.keep("cast", &cast);
-        client.screenshot("cast")?;
+        photograph(client, "cast")?;
         Ok(())
     });
 }
@@ -147,7 +182,7 @@ fn payment_draft_shot_of_an_armed_spell() {
         client.click(in_hand("Sprouting Thrinax"))?;
         let armed = client.wait_until("the Thrinax armed", |s| !s.at("/armed").is_null())?;
         client.keep("armed", &armed);
-        client.screenshot("armed")?;
+        photograph(client, "armed")?;
         Ok(())
     });
 }

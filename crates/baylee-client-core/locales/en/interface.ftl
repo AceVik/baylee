@@ -3049,8 +3049,9 @@ DeclinePaymentCast = Don't pay — the spell goes back
 # Pass a pact's payment window: "If you don't, you lose the game."
 DeclinePact = Don't pay — you lose the game
 
-# The pay row's capsule, as its tooltip: what its symbols are.
-PayCostHint = The cost: filled symbols are paid, rings are still open
+# The pay row's capsule, as its tooltip: what its symbols are, and how the
+# draft is corrected (the shelf shows no sentence for it beside the row).
+PayCostHint = Filled symbols are paid, rings are still open. Click a source on the table to swap it in or out; nothing taps until you pay.
 
 # The pay row's way out while a deed is armed: nothing has been sent.
 PayCancelHint = Cancel

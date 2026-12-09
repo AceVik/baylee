@@ -704,3 +704,36 @@ fn the_pact_memory_goes_with_its_window_and_a_no_never_makes_one() {
         "the next window is not the pact's"
     );
 }
+
+/// The suggestion as the player saw it stays known after they correct the
+/// draft (`Duel::first_suggestion`): the Forest they struck is still in it,
+/// while what Pay sends has its twin. Untouched, the two are the same, and
+/// a window for another payment forgets the last one's.
+#[test]
+fn the_first_suggestion_outlives_the_correction_of_its_draft() {
+    let mut duel = seat_with_two_forests(Some(ManaCost::parse("{1}")));
+    let (lit, dark) = lit_and_dark(&duel);
+    assert_eq!(duel.first_suggestion(), [forest_tap(lit)]);
+    assert_eq!(duel.first_suggestion(), duel.drafted_steps(), "untouched");
+
+    crate::input::activate_card(&mut duel, lit);
+    assert_eq!(
+        duel.first_suggestion(),
+        [forest_tap(lit)],
+        "as it was shown"
+    );
+    assert_eq!(
+        duel.drafted_steps(),
+        [forest_tap(dark)],
+        "and what Pay sends"
+    );
+    assert_eq!(duel.pay_staged.struck(), [lit]);
+
+    owe(&mut duel, Some("{2}"));
+    let first = duel.first_suggestion();
+    assert_eq!(
+        first.len(),
+        2,
+        "another payment, its own suggestion: {first:?}"
+    );
+}
