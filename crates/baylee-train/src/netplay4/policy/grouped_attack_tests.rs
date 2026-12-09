@@ -190,6 +190,10 @@ fn raw_grouped_attack_still_rejects_decoder_repair_of_duplicate_attacker_assignm
 }
 
 #[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one recorded game, walked decision by decision"
+)]
 fn recorded_grouped_attack_preserves_exact_neural_mask_and_lp_but_house_labels_stay_canonical() {
     use crate::convert4::{RolloutStepSidecar4, extract_game4_with_sidecar};
     use baylee_gamehost::record::{Line, Source};

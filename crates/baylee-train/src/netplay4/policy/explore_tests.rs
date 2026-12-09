@@ -571,7 +571,7 @@ fn the_layers_answer_at_a_block_the_counts_can_move_has_no_probability() {
                     &table,
                 )
                 .unwrap();
-                if std::ptr::eq(pending, &menace) {
+                if std::ptr::eq(pending, &raw const menace) {
                     assert_eq!((lp, record.mixture_logprob), (None, None), "{record:?}");
                 } else {
                     assert!(
