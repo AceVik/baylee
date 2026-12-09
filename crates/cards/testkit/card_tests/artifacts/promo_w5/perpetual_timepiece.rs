@@ -39,7 +39,7 @@ fn perpetual_timepiece_mills_two_then_shuffles_chosen_graveyard_cards_into_libra
         .state()
         .zones
         .list(ZoneLocation::Graveyard(p0))
-        .to_vec();
+        .clone();
     assert_eq!(gy_cards.len(), 3);
 
     // Next p0 turn: {2}, Exile Timepiece shuffling 2 of the 3 chosen graveyard cards back.

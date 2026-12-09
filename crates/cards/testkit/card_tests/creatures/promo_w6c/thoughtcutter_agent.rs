@@ -19,7 +19,7 @@ fn thoughtcutter_agent_drains_one_life_and_reveals_target_players_hand() {
         &[plains(), island()],
     );
     let agent = lk::obj(&e, lk::P0, thoughtcutter_agent());
-    let hand_cards = e.state().zones.list(ZoneLocation::Hand(lk::P1)).to_vec();
+    let hand_cards = e.state().zones.list(ZoneLocation::Hand(lk::P1)).clone();
 
     lk::float(
         &mut e,

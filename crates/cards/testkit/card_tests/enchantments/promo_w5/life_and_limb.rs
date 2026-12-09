@@ -45,7 +45,11 @@ fn life_and_limb_turns_forests_and_saprolings_into_1_1_green_forest_saprolings()
         .object(saprolings[0])
         .unwrap()
         .characteristics();
-    assert!(tok_chars.types.contains(TypeSet::LAND.union(TypeSet::CREATURE)));
+    assert!(
+        tok_chars
+            .types
+            .contains(TypeSet::LAND.union(TypeSet::CREATURE))
+    );
     assert!(tok_chars.subtypes.contains(subtypes::land::FOREST));
     assert_eq!(pt(&engine, saprolings[0]), (1, 1));
 }

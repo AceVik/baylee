@@ -62,7 +62,10 @@ fn soul_stair_expedition_returns_two_creatures_after_three_landfalls() {
         .unwrap();
     w6_answer_may(&mut engine, p0, true);
     pass_until(&mut engine, stack_is_empty);
-    assert_eq!(counters_on(&engine, exp, baylee_cards_dsl::counters::QUEST), 3);
+    assert_eq!(
+        counters_on(&engine, exp, baylee_cards_dsl::counters::QUEST),
+        3
+    );
 
     activate(&mut engine, p0, soul_stair_expedition(), 0);
     let menu = target_menu(&engine);

@@ -1,4 +1,4 @@
-//! Zero-gate promotion wave 5 (`promo-crea-1`): 48 faithful creatures (Coldsnap + Dissension + DCI).
+//! Zero-gate promotion wave 5 (`promo-crea-1`): creatures of Coldsnap, Dissension and DCI promos.
 
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;

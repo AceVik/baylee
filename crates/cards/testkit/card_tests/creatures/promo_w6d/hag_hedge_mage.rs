@@ -32,7 +32,10 @@ fn hag_hedge_mage_fires_both_swamp_and_forest_triggers() {
                 player_options,
                 ..
             } => {
-                if !player_options.is_empty() {
+                if player_options.is_empty() {
+                    assert!(options.contains(&gg_gy));
+                    aim_at(&mut engine, player, gg_gy);
+                } else {
                     engine
                         .apply(
                             player,
@@ -42,9 +45,6 @@ fn hag_hedge_mage_fires_both_swamp_and_forest_triggers() {
                             },
                         )
                         .unwrap();
-                } else {
-                    assert!(options.contains(&gg_gy));
-                    aim_at(&mut engine, player, gg_gy);
                 }
             }
             Pending::ChooseCards {

@@ -33,7 +33,10 @@ fn quest_for_the_holy_relic_fetches_and_attaches_equipment_after_five_casts() {
         w6_answer_may(&mut engine, p0, true);
         pass_until(&mut engine, stack_is_empty);
     }
-    assert_eq!(counters_on(&engine, quest, baylee_cards_dsl::counters::QUEST), 5);
+    assert_eq!(
+        counters_on(&engine, quest, baylee_cards_dsl::counters::QUEST),
+        5
+    );
 
     let thopter = on_battlefield(&engine, p0, ornithopter()).unwrap();
     activate(&mut engine, p0, quest_for_the_holy_relic(), 1);

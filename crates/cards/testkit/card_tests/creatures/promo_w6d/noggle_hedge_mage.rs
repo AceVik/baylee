@@ -30,13 +30,13 @@ fn noggle_hedge_mage_taps_two_permanents_and_burns_with_both_land_counts() {
                 player_options,
                 ..
             } => {
-                if !player_options.is_empty() {
+                if player_options.is_empty() {
                     engine
                         .apply(
                             player,
                             PlayerAction::ChooseTargets {
-                                objects: vec![],
-                                players: vec![p1],
+                                objects: vec![opp_ogre, opp_elf],
+                                players: vec![],
                             },
                         )
                         .unwrap();
@@ -45,8 +45,8 @@ fn noggle_hedge_mage_taps_two_permanents_and_burns_with_both_land_counts() {
                         .apply(
                             player,
                             PlayerAction::ChooseTargets {
-                                objects: vec![opp_ogre, opp_elf],
-                                players: vec![],
+                                objects: vec![],
+                                players: vec![p1],
                             },
                         )
                         .unwrap();

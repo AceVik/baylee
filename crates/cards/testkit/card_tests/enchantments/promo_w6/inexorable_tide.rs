@@ -43,7 +43,10 @@ fn inexorable_tide_proliferates_counters_on_spell_cast() {
     tap_all_mana_but(&mut engine, p0, Some(mountain()));
     activate(&mut engine, p0, hexdrinker(), 0);
     pass_until(&mut engine, stack_is_empty);
-    assert_eq!(counters_on(&engine, quest, baylee_cards_dsl::counters::QUEST), 1);
+    assert_eq!(
+        counters_on(&engine, quest, baylee_cards_dsl::counters::QUEST),
+        1
+    );
     assert_eq!(counters_on(&engine, snake, CounterKind::Level), 1);
 
     // Casting Shock triggers Inexorable Tide -> proliferate both counters!
@@ -70,6 +73,9 @@ fn inexorable_tide_proliferates_counters_on_spell_cast() {
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
-    assert_eq!(counters_on(&engine, quest, baylee_cards_dsl::counters::QUEST), 2);
+    assert_eq!(
+        counters_on(&engine, quest, baylee_cards_dsl::counters::QUEST),
+        2
+    );
     assert_eq!(counters_on(&engine, snake, CounterKind::Level), 2);
 }

@@ -1,5 +1,5 @@
-//! Zero-gate promotion wave 5 shard B (`promo-crea-2`): 49 creature tests
-//! (`ulasht_the_hate_seed` skipped due to CardDef defect).
+//! Zero-gate promotion wave 5 shard B (`promo-crea-2`): the creature tests
+//! (`ulasht_the_hate_seed` skipped due to a `CardDef` defect).
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
