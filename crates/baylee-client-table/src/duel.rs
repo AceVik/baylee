@@ -637,6 +637,7 @@ impl Duel {
     pub fn refresh_owed_plan(&mut self) {
         self.keep_staging();
         self.owed_plan = self.compute_owed_plan();
+        self.note_first_suggestion();
     }
 
     /// The fixed cost this seat's own open window owes, if one is open.
@@ -977,6 +978,7 @@ impl Duel {
             struck: self.pay_staged.struck().to_vec(),
             edited: self.pay_staged.is_edited(),
             cost: plan.cost,
+            first: self.first_suggestion(),
         })
     }
 
@@ -1094,7 +1096,8 @@ impl Duel {
     /// Go: sends the staged taps, in staging order, as one
     /// `PlayerAction::PayWindow`. The engine applies them all and settles
     /// the window, or refuses the whole of it in one sentence and hands the
-    /// same window back — with the staging still here to correct.
+    /// same window back — with the staging still here to correct. The
+    /// payment goes into line as a sample ([`Self::keep_sample`]).
     pub fn send_payment(&mut self) -> bool {
         if !self.paying() || self.mana_run.is_some() {
             return false;
@@ -1108,6 +1111,10 @@ impl Duel {
             self.last_error = Some(Refusal::Said(Phrase::PlanLandGone));
             return false;
         };
+        if let Some(ahead) = self.sample_ahead() {
+            let paid = self.pay_staged.steps().to_vec();
+            self.keep_sample(ahead, &paid);
+        }
         self.submit(PlayerAction::PayWindow { steps });
         true
     }

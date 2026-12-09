@@ -6397,6 +6397,16 @@ this client's, and what it sends is the actions it always sent. The
 choices a player makes here are in every hosted game's record as the
 `PayWindow` steps and taps they were.
 
+Beside that, each payment that leaves the client is a sample for a better
+auto-tap (`payment_sample.rs`, `docs/protocol.md` §"Payment samples"): the
+suggestion as the draft opened (`Duel::pay_first`, noted on the first plan
+for a payment before the player touches it, and carried into a cast-first
+window), the taps paid, the sources struck, and what could have paid. The
+table puts it in `Duel::payment_samples` where the payment is sent
+(`send_payment`, and `fire_armed` for a run that taps first); the client
+(`payment_samples.rs`) sends it to the gateway the lobby is signed in to
+with an account and drops it otherwise, reading no answer.
+
 ## Tapping lands for a spell
 
 The engine offers a spell as castable only when the mana is **already

@@ -2432,6 +2432,62 @@ address. Those are properties of a *device*, they stay in the client's own
 local store, and putting them in the account would mean a phone and a desktop
 fighting over one number.
 
+## Payment samples (`POST /training/payments`)
+
+The client proposes the taps of every payment and the player corrects them
+on the table before saying Pay (`docs/client.md` §"One payment draft").
+Each payment that leaves the client is one sample for making that proposal
+better, sent to the gateway the client is signed in to; the samples are
+collected afresh from 09.12.2026 on and never derived from game records,
+where a poor suggestion was often paid as it stood because nothing let the
+player correct it.
+
+```text
+POST /training/payments          Authorization: Bearer <session>
+{ "format": 1, "planner": 1, "paying": "spell" | "ability" | "window",
+  "card": { "index": <CardIndex>, "face": 0 } | null,
+  "cost": "{2}{G}{B}", "pool": [W, U, B, R, G, C], "life": 20, "own_turn": true,
+  "sources": [ { "card": {…} | null, "ability": <index> | null,
+                 "colors": <bits W=1 U=2 B=4 R=8 G=16 C=32>, "amount": 1, "priced": false } ],
+  "hand":    [ { "index": …, "face": … } ],
+  "first":   [ { "source": <index into sources>, "color": 0-5 | null } ],
+  "paid":    [ … ],
+  "struck":  [ <index into sources> ] }
+→ 204
+```
+
+- **What it says.** `first` is what the client suggested as the payment
+  opened, before the player touched it; `paid` is what was sent; `struck`
+  the sources the player struck from the suggestion. `planner` is the
+  revision of the client's planner (`manaplan::REVISION`) that made `first`.
+  `hand` is the payer's other cards in hand, what mana left over is for. A
+  cast paid in the window it opened (CR 601.2g) is one payment and one
+  sample, its `first` the suggestion the player saw before the cast; a cast
+  taken back before it is paid sends none. A payment that taps nothing
+  sends none.
+- **What it does not say.** No account, game, seat, player name, chat or
+  time; cards by their rules identity (`docs/card-identity.md`), never a
+  name or free text. The row the gateway writes (`payment_sample`: `id`,
+  `format`, `body`) holds the sample as it was read back, and the account
+  is not logged.
+- **Who sends.** A client signed in to a gateway with an account. Offline,
+  signed out or as a guest it sends nothing and keeps nothing: the samples
+  are dropped. A gateway is whichever the player signed in to, so a
+  self-hosted one keeps its players' samples itself.
+- **Bounds.** Both ends hold a sample to `PaymentSample::check`
+  (`baylee-protocol/src/payments.rs`): format 1, at most 64 sources, 64 taps
+  in each list, 32 cards of hand, a cost of mana notation, every tap and
+  struck source naming a source, at least one tap. The gateway also reads
+  the cost as mana notation, takes at most 8 KiB, refuses a guest's session
+  (`403`), and allows 300 samples an hour an account and 5000 an hour in
+  all (`429`), in memory, so that no account and no crowd of them can fill
+  its store. It runs no rules and cannot tell a true sample from an
+  invented one: what training reads is the operator's to weigh.
+- **Old gateways.** A gateway from before the route answers `404`. The
+  client reads no answer, retries nothing and writes nothing to disk; a
+  sample that is not taken is lost. Neither `PROTOCOL_VERSION` nor the view
+  moves: nothing here reaches the engine.
+
 ## v0 (M0)
 Transport handshake + preset transfer:
 `Hello{protocol_version, card_pool_hash}` / `HelloAck`, `JoinGame`,

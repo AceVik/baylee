@@ -38,6 +38,8 @@ use uuid::Uuid;
 mod challenges;
 #[path = "schema/old_friends.rs"]
 mod old_friends;
+#[path = "schema/payments.rs"]
+mod payments;
 #[path = "schema/ranked.rs"]
 mod ranked;
 #[path = "schema/running.rs"]

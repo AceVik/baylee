@@ -38,6 +38,7 @@ impl Duel {
             pay_staged: Default::default(),
             pay_for: None,
             pay_colours: None,
+            pay_first: None,
             pay_reason: None,
             reachable: Default::default(),
             suspend_reach: Default::default(),
@@ -103,6 +104,8 @@ impl Duel {
             // ---- kept: the table itself, the player's arrangement and
             // camera, laid out again from the next view.
             table_pattern: old.table_pattern,
+            // Payments confirmed before the jump, still to be sent.
+            payment_samples: old.payment_samples,
             hand_order: old.hand_order,
             hand_groups: old.hand_groups,
             statics: old.statics,

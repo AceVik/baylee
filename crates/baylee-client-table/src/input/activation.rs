@@ -948,9 +948,18 @@ pub fn fire_armed(duel: &mut Duel) {
         .as_ref()
         .filter(|c| c.edited)
         .map(crate::Confirmed::plan);
+    // A deed that taps before it is sent is a payment that leaves here: its
+    // sample is read off the draft now, and kept below with the taps the run
+    // makes. One paid in the window its cast opens is sampled there.
+    let ahead = duel
+        .sample_ahead()
+        .filter(|_| matches!(duel.pay_for, Some(crate::PayFor::Armed(..))))
+        .filter(|_| duel.pay_for == duel.draft_owner());
+    let had_run = duel.mana_run.is_some();
     let Some(armed) = duel.armed.take() else {
         return;
     };
+    let object = armed.object;
     // The ability sheet stands open while a row is armed, because the digit
     // that armed it is the digit that sends it. Once it is sent the sheet has
     // been answered, and a list of things to do left standing over a card
@@ -1031,6 +1040,15 @@ pub fn fire_armed(duel: &mut Duel) {
             duel.last_error = None;
             duel.mana_run = Some(crate::ManaRun::new(plan, armed.object, then));
         }
+    }
+    if let Some(ahead) = ahead
+        && !had_run
+        && let Some(paid) = duel
+            .mana_run
+            .as_ref()
+            .and_then(|run| run.tap_first_for(object))
+    {
+        duel.keep_sample(ahead, &paid);
     }
 }
 

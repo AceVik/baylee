@@ -31,6 +31,8 @@ impl Plugin for LobbyPlugin {
         crate::music::install(app);
         // The report form stands over the lobby and every table (#309).
         crate::report::install(app);
+        // The payments confirmed at a table, sent to the signed-in gateway.
+        crate::payment_samples::install(app);
         // Friends and chat, over the lobby and every table (beta.8).
         crate::social::install(app);
         // What the lobby, the chat and the report form tell the table.
