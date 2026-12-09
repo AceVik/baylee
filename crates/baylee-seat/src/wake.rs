@@ -24,10 +24,18 @@
 //! them; with it unheld, every combat would cost a call.
 //!
 //! The rail answers priority and nothing else. The client's rail also
-//! answers a declaration on a red row with "nobody attacks" or "nobody
-//! blocks", which is how a person says "never stop here"; a mind has not
-//! said that, so the filter declares for it only when there is nothing to
-//! declare, and the rows can be red where the design has them red.
+//! answers a declaration on a skipped (dim) row with "nobody attacks" or
+//! "nobody blocks", which is how a person says "never stop here"; a mind
+//! has not said that, so the filter declares for it only when there is
+//! nothing to declare, and the rows can be dim where the design has them
+//! dim.
+//!
+//! A mind sets the rail as a person does, three ways a step
+//! ([`crate::narrator::Stops`]): dim passes, lit stops, and red (a hard
+//! stop) stops even while the mind's `until` holds. Red holds against
+//! `until` and nothing else: a window with nothing to do in it is still
+//! passed, and the blockers row still waits for a combat the seat fights
+//! in. The mind's rail does not follow a player's preset rail.
 //!
 //! # The lines under the rail
 //!
@@ -50,9 +58,9 @@
 //!   on at the next question;
 //! - `until` passes the windows the rail would wake the mind in, and an
 //!   opposing spell or ability as `react` says, and nothing else: never a
-//!   question, a declaration with something to declare, a payment owed or a
-//!   cleanup window. It ends at its boundary, at any wake, and at the
-//!   mind's next answer without it (`docs/llm-protocol.md` §"Plans");
+//!   question, a declaration with something to declare, a payment owed, a
+//!   cleanup window or a hard stop. It ends at its boundary, at any wake,
+//!   and at the mind's next answer without it (`docs/llm-protocol.md` §"Plans");
 //! - while the seat's own payment is under way, nothing is answered for it:
 //!   the next priority round with mana in the pool (passing would throw the
 //!   mana away) and whatever the activation asks on the way (which colour a
@@ -343,21 +351,23 @@ impl WakeFilter {
         }
     }
 
-    /// Updates the filter with the model's chosen stops.
+    /// Updates the filter with the model's chosen stops: a step named on
+    /// neither of a side's lists is passed, one on its list of stops is a
+    /// stop, and one on its list of hard stops a hard stop
+    /// ([`crate::narrator::Stops`]).
     pub fn apply_stops(&mut self, stops: Option<&crate::narrator::Stops>) {
         if let Some(stops) = stops {
             let mut orders = PhaseOrders::of(RailPreset::EveryStep);
             for side in RailSide::BOTH {
+                let (lit, hard) = match side {
+                    RailSide::Mine => (&stops.mine, &stops.hard_mine),
+                    RailSide::Theirs => (&stops.theirs, &stops.hard_theirs),
+                };
                 for row in RAIL_ROWS {
-                    if !row.grants_priority() {
-                        continue;
-                    }
                     let named = |names: &[String]| names.iter().any(|s| stop_row(s) == Some(row));
-                    let keep = match side {
-                        RailSide::Mine => named(&stops.mine),
-                        RailSide::Theirs => named(&stops.theirs),
-                    };
-                    if !keep {
+                    if named(hard) {
+                        orders.set(side, row, RailStop::Hard);
+                    } else if !named(lit) {
                         orders.set(side, row, RailStop::Skip);
                     }
                 }
@@ -366,10 +376,40 @@ impl WakeFilter {
         }
     }
 
+    /// The rail as stops a model could write: what [`Self::apply_stops`]
+    /// would take to make this rail again, in rail order. A step no player
+    /// gets priority in is never on it.
+    #[must_use]
+    pub fn stops(&self) -> crate::narrator::Stops {
+        let named = |side: RailSide, hard: bool| -> Vec<String> {
+            RAIL_ROWS
+                .into_iter()
+                .filter(|row| match self.orders.stop(side, *row) {
+                    RailStop::Skip => false,
+                    RailStop::Stop => !hard,
+                    RailStop::Hard => true,
+                })
+                .map(|row| stop_id(row).to_string())
+                .collect()
+        };
+        crate::narrator::Stops {
+            mine: named(RailSide::Mine, false),
+            theirs: named(RailSide::Theirs, false),
+            hard_mine: named(RailSide::Mine, true),
+            hard_theirs: named(RailSide::Theirs, true),
+        }
+    }
+
     /// Whether the rail stops at this row: a test's window on the rail.
     #[must_use]
     pub fn stops_at(&self, side: RailSide, row: RailRow) -> bool {
         !self.orders.is_skipped(side, row)
+    }
+
+    /// What the rail orders at this row: a test's window on it.
+    #[must_use]
+    pub fn stop(&self, side: RailSide, row: RailRow) -> RailStop {
+        self.orders.stop(side, row)
     }
 
     /// What the orders make of `pending`, asked of this seat in `view`.
@@ -534,8 +574,16 @@ impl WakeFilter {
         {
             return standing(PlayerAction::PassPriority, Standing::QuietWindow);
         }
-        // A window the rail stops at: the mind's `until` passes it.
-        if let Some(holding) = &mut self.until {
+        // A window the rail stops at: the mind's `until` passes it, but for
+        // a hard stop, which wakes the mind even then (and so ends the
+        // `until`, as every wake does).
+        let hard = self
+            .orders
+            .stop_at(at.active_is_mine, view.phase, view.step)
+            == RailStop::Hard;
+        if let Some(holding) = &mut self.until
+            && !hard
+        {
             holding.windows += 1;
             return standing(PlayerAction::PassPriority, Standing::QuietWindow);
         }

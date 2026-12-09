@@ -61,7 +61,11 @@ and main2, and their attackers, blockers and end_step. blockers is the window af
 declared, in a combat a creature of yours attacks or blocks in: the time for a pump, a \
 regeneration or another trick. To change them, add stops from upkeep, draw, main1, combat_begin, \
 attackers, blockers, damage, combat_end, main2, end_step: {\"mine\": [\"main1\", \"blockers\", \
-\"main2\"], \"theirs\": [\"attackers\", \"blockers\", \"end_step\"]}.
+\"main2\"], \"theirs\": [\"attackers\", \"blockers\", \"end_step\"]}. They are the table's phase \
+toggles, three ways each: a step you leave out is passed, a step you list is a stop, and a step \
+you also list under hard (\"hard\": {\"mine\": [\"main2\"], \"theirs\": [\"end_step\"]}) is a hard \
+stop, where you are asked even while until holds. stops replace all of them, hard ones too; the \
+header shows them.
 To see the whole board in the next message rather than what changed, add board: \"full\".
 If the table refuses an answer, the tool result says why: answer the same question again.
 When another player offers a draw, answer that question with pick=[\"y\"] to accept or \
@@ -86,9 +90,9 @@ what ran and why it stopped.
 To go on passing afterwards, add until: my_turn, my_main2, my_end, or end_of_turn (this turn's); an \
 answer without until ends it. You are still asked every other question, every attack or block \
 with something to declare, and every payment. until passes priority at your stops too: to be asked \
-at a stop before then, leave until out. Add react for an opponent's spell or ability on the \
-stack meanwhile: all (you are asked; the default), targets_me (only when it targets you, a \
-permanent you control or your commander), none.
+at a stop before then, leave until out or make that stop hard. Add react for an opponent's \
+spell or ability on the stack meanwhile: all (you are asked; the default), targets_me (only when it \
+targets you, a permanent you control or your commander), none.
 Example, a fetchland main phase: {\"ask\": \"q38\", \"pick\": [\"a2\"], \"plan\": \
 [\"activate #209\", \"choose Swamp\", \"cast #141 -> P2\", \"pass\"], \"until\": \"my_turn\", \
 \"react\": \"targets_me\", \"say\": \"Fetch a Swamp, then the Shaman.\"}
@@ -309,9 +313,17 @@ fn common_schema() -> Value {
                 "type": "object",
                 "properties": {
                     "mine": {"type": "array", "items": {"type": "string"}},
-                    "theirs": {"type": "array", "items": {"type": "string"}}
+                    "theirs": {"type": "array", "items": {"type": "string"}},
+                    "hard": {
+                        "type": "object",
+                        "properties": {
+                            "mine": {"type": "array", "items": {"type": "string"}},
+                            "theirs": {"type": "array", "items": {"type": "string"}}
+                        },
+                        "description": "Hard stops: you are asked there even while until holds."
+                    }
                 },
-                "description": "The phases or steps you want to be woken in on your turns and theirs (e.g. [\"main1\", \"attackers\", \"end_step\"])."
+                "description": "The phases or steps you want to be woken in on your turns and theirs (e.g. [\"main1\", \"attackers\", \"end_step\"]); a step left out is passed. Replaces all your stops."
             },
             "plan": {
                 "type": "array", "items": {"type": "string"},

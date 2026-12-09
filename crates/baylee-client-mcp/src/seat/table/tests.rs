@@ -167,7 +167,7 @@ async fn paired_tools_wait_for_their_own_decision_and_submit_once() {
     });
     let tools = ().serve(tokio::io::split(right)).await.unwrap();
     let list = tools.list_all_tools().await.unwrap();
-    assert_eq!(list.len(), 9);
+    assert_eq!(list.len(), 10);
     assert!(list.iter().all(|tool| !tool.name.starts_with("dev_")));
 
     {
@@ -356,4 +356,70 @@ async fn paired_tools_wait_for_their_own_decision_and_submit_once() {
 
     tools.cancel().await.unwrap();
     server.await.unwrap();
+}
+
+/// `seat_stops` reads the stops (none while the rail is off), sets them as
+/// the table's three-way toggles, turning the rail on, names what it could
+/// not place, and refuses a list longer than any rail; `seat_ready`
+/// without `priority_rail` keeps them, and `false` turns them off.
+#[tokio::test]
+async fn seat_stops_reads_sets_and_survives_ready() {
+    let stops =
+        |value: Value| -> crate::seat::StopsInput { serde_json::from_value(value).unwrap() };
+    let table = Table::open(None).unwrap();
+    let (id, _) = test_chair(&table, 1, false);
+    let call = |value: Value| {
+        let mut state = table.hub.state();
+        state.bindings.get_mut(&1).unwrap().stops(&stops(value))
+    };
+
+    let read = call(json!({}));
+    assert_eq!(read["status"], "ok");
+    assert_eq!(read["priority_rail"], false);
+    assert!(read["stops"].is_null());
+
+    let set = call(json!({
+        "mine": ["main1", "main2", "nap"],
+        "theirs": ["attackers"],
+        "hard": {"theirs": ["end_step", "untap"]}
+    }));
+    assert_eq!(set["status"], "ok", "{set}");
+    assert_eq!(set["priority_rail"], true);
+    let kept = json!({
+        "mine": ["main1", "main2"],
+        "theirs": ["attackers", "end_step"],
+        "hard": {"mine": [], "theirs": ["end_step"]}
+    });
+    assert_eq!(set["stops"], kept);
+    assert_eq!(set["ignored"], json!(["nap", "untap"]));
+    assert!(serde_json::from_value::<crate::seat::StopsInput>(json!({"bogus": []})).is_err());
+
+    let long = vec!["main1"; 25];
+    assert_eq!(call(json!({ "mine": long }))["status"], "too_many_stops");
+    assert_eq!(
+        call(json!({}))["stops"],
+        kept,
+        "a refused set changes nothing"
+    );
+
+    let instance = Uuid::now_v7();
+    let keep = Ready::default();
+    let waiting = table.hub.ready(id, instance, &keep);
+    tokio::pin!(waiting);
+    tokio::select! {
+        _ = &mut waiting => panic!("the chair was not awaiting approval"),
+        () = sleep(Duration::from_millis(5)) => {}
+    }
+    assert!(table.approve(1, instance));
+    let ready = waiting.await;
+    assert_eq!(ready["status"], "ready", "{ready}");
+    assert_eq!(ready["priority_rail"], true);
+    assert_eq!(ready["stops"], kept, "seat_ready keeps the stops");
+
+    let off = Ready {
+        priority_rail: Some(false),
+    };
+    let ready = table.hub.ready(id, instance, &off).await;
+    assert_eq!(ready["priority_rail"], false);
+    assert!(ready["stops"].is_null());
 }

@@ -3,14 +3,14 @@ use super::{
     Command, LIVE, Pairing, RECEIPTS, ipc, narrator,
     report::{Destination, Evidence, ReportReceipt},
 };
-use crate::seat::{Answer, Read, Submit};
+use crate::seat::{Answer, Read, StopsInput, Submit};
 use baylee_core::{ids::PlayerId, preset::FormatId};
 use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_local_link::external::ExternalStatus;
 use baylee_seat::{
     DeckList, GameContext, Request, WakeFilter,
     narrator::{Act, Decision, Narrator},
-    wake::{Orders, Verdict},
+    wake::{Orders, Verdict, stop_id, stop_row},
 };
 use baylee_view::{GameStatic, PlayerView};
 use serde_json::{Value, json};
@@ -376,4 +376,58 @@ impl Binding {
         }
         Ok(Some((self.sequence, action)))
     }
+}
+
+impl Binding {
+    /// Reads this seat's phase stops, or sets them from `input` and then
+    /// reads them (`seat_stops`). Setting turns the priority rail on: stops
+    /// are what the rail passes by.
+    pub(super) fn stops(&mut self, input: &StopsInput) -> Value {
+        let written = match input.written() {
+            Ok(written) => written,
+            Err(problem) => return json!({ "status": problem }),
+        };
+        let mut ignored: Vec<String> = Vec::new();
+        if let Some(stops) = written {
+            let rail = self.rail.get_or_insert_with(WakeFilter::default);
+            rail.apply_stops(Some(&stops));
+            let now = rail.stops();
+            for (mine, name) in input.names() {
+                let side = if mine { &now.mine } else { &now.theirs };
+                let kept =
+                    stop_row(name).is_some_and(|row| side.iter().any(|id| id == stop_id(row)));
+                if !kept && !ignored.contains(name) {
+                    ignored.push(name.clone());
+                }
+            }
+            self.changed();
+        }
+        let mut reply = json!({
+            "status": "ok",
+            "priority_rail": self.rail.is_some(),
+            "stops": stops_value(self.rail.as_ref()),
+        });
+        if self.rail.is_none() {
+            reply["note"] = json!(
+                "The priority rail is off: every priority is delivered to you. Set stops to turn it on."
+            );
+        }
+        if !ignored.is_empty() {
+            reply["ignored"] = json!(ignored);
+        }
+        reply
+    }
+}
+
+/// The stops `rail` keeps, as `seat_stops` writes them; `null` without a
+/// rail, where every priority is delivered.
+pub(super) fn stops_value(rail: Option<&WakeFilter>) -> Value {
+    rail.map_or(Value::Null, |rail| {
+        let stops = rail.stops();
+        json!({
+            "mine": stops.mine,
+            "theirs": stops.theirs,
+            "hard": { "mine": stops.hard_mine, "theirs": stops.hard_theirs },
+        })
+    })
 }

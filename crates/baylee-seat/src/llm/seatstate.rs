@@ -519,13 +519,7 @@ impl Seat {
 
     /// The stops the model set, for the header: state it chose.
     pub(crate) fn stops_summary(&self) -> Option<String> {
-        self.stops.as_ref().map(|stops| {
-            format!(
-                "stops: mine [{}], theirs [{}]",
-                stops.mine.join(", "),
-                stops.theirs.join(", ")
-            )
-        })
+        self.stops.as_ref().map(narrator::Stops::summary)
     }
 
     /// Keeps what the model answered, `resolved` against its question and

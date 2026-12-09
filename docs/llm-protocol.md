@@ -299,8 +299,23 @@ answer's `stops` replace it, side by side, until another answer sets them:
 ```json
 {"ask": "q12", "pick": ["p"],
  "stops": {"mine": ["main1", "blockers", "main2"],
-           "theirs": ["attackers", "blockers", "end_step"]}}
+           "theirs": ["attackers", "blockers", "end_step"],
+           "hard": {"theirs": ["end_step"]}}}
 ```
+
+They are the table's three-way phase toggles (`automation::RailStop`), as
+a mind sets them (9 Dec 2026). A step on neither of a side's lists is
+passed (dim). A step on `mine` or `theirs` is a stop (lit). A step under
+`hard` is a hard stop (red) and is a stop too, whether or not it is also
+listed. An `until` passes a stop and not a hard stop: there the mind is
+woken, and the `until` ends as at every wake. A hard stop holds against
+`until` and nothing else: a window with nothing to do in it is passed,
+and `blockers` still waits for a combat the seat fights in. `stops`
+replace every row, hard ones too, and the header's `stops:` line names
+the hard ones after the rest. The mind's rail does not follow a player's
+preset rail: a model that wants a player's red stops writes them. An
+agent over MCP sets the same rail with `seat_stops`
+(`docs/client-mcp.md` §"Choose where you are asked").
 
 - The names are the header's (`narrator::step_id`): `upkeep`, `draw`,
   `main1`, `combat_begin`, `attackers`, `blockers`, `damage`,

@@ -2633,3 +2633,32 @@ fn pompous_battlemage_new_cards_includes_prepared_spell_half() {
 {text}"
     );
 }
+
+/// An answer's `stops` are the table's three-way toggles: a step on a
+/// side's list is a stop, a step under `hard` a hard stop, which is on its
+/// side's list too, and the header says both.
+#[test]
+fn an_answers_stops_carry_hard_stops_and_the_header_says_them() {
+    let decision = Decision::from_decide(&serde_json::json!({
+        "ask": "q3",
+        "pick": ["p"],
+        "stops": {
+            "mine": ["main1", "Declare Blockers"],
+            "theirs": ["attackers"],
+            "hard": {"mine": ["main2"], "theirs": ["end", "no_such_step"]}
+        }
+    }))
+    .unwrap();
+    let stops = decision.stops.expect("stops");
+    assert_eq!(stops.mine, ["main1", "blockers", "main2"]);
+    assert_eq!(stops.theirs, ["attackers", "end_step"]);
+    assert_eq!(stops.hard_mine, ["main2"]);
+    assert_eq!(stops.hard_theirs, ["end_step"]);
+    assert_eq!(
+        stops.summary(),
+        "stops: mine [main1, blockers, main2], theirs [attackers, end_step]; \
+         hard (asked even under until): mine [main2], theirs [end_step]"
+    );
+    let plain = Stops::written(&["main1".into()], &[], &[], &[]);
+    assert_eq!(plain.summary(), "stops: mine [main1], theirs []");
+}
