@@ -71,6 +71,16 @@ pub enum DrawReplacement {
     /// Choose which multi-card draw replacement applies next (*Alms Collector* /
     /// *Quantum Riddler*, CR 616.1).
     MultiOrder,
+    /// Reveal the first card drawn this turn, now in this hand incarnation,
+    /// for miracle (CR 702.94a; rules revision 1 on). Not a replacement: the
+    /// card has been drawn, and the question comes before the instruction's
+    /// next card is (`GameState::miracle_draws`).
+    MiracleReveal(baylee_core::ids::DamageSourceRef),
+    /// The front draw would put this commander from the top of its owner's
+    /// library into their hand: the owner may put it into the command zone
+    /// instead (CR 903.9b; rules revision 1 on). Yes replaces that one draw,
+    /// so no card is drawn for it (CR 614.6); no draws the commander.
+    Commander(baylee_core::ids::DamageSourceRef),
 }
 
 /// What the replacements have done so far to the draw at the front of
@@ -428,6 +438,44 @@ impl GameState {
             || !self.dredge_options(player).is_empty()
     }
 
+    /// Whether one of the next `count` cards `player` would draw is their
+    /// own commander, so that the draw goes a card at a time and the owner
+    /// is asked before that card moves (CR 903.9b). From rules revision 1.
+    pub(crate) fn commander_in_draw_prefix(&self, player: PlayerId, count: usize) -> bool {
+        // COMPAT(rules_revision 1): below it a commander on top of its
+        // owner's library is drawn into their hand unasked, as every record
+        // from before the revision played it.
+        if self.rules_revision < 1 {
+            return false;
+        }
+        let Some(commanders) = self.commanders.get(usize::from(player.get())) else {
+            return false;
+        };
+        !commanders.is_empty()
+            && self
+                .zones
+                .list(ZoneLocation::Library(player))
+                .iter()
+                .rev()
+                .take(count)
+                .any(|&id| commanders.iter().any(|commander| commander.object == id))
+    }
+
+    /// `player`'s own commander, if it is the card their next draw would
+    /// put into their hand (from rules revision 1, as
+    /// [`Self::commander_in_draw_prefix`]).
+    fn commander_at_draw_top(&self, player: PlayerId) -> Option<baylee_core::ids::DamageSourceRef> {
+        // COMPAT(rules_revision 1): see `commander_in_draw_prefix`.
+        if self.rules_revision < 1 {
+            return None;
+        }
+        let &card = self.zones.list(ZoneLocation::Library(player)).last()?;
+        if self.commander_owner(card, ZoneLocation::Hand(player)) != Some(player) {
+            return None;
+        }
+        self.source_identity(card)
+    }
+
     /// Every Chains of Mephistopheles on the battlefield, phased in: it
     /// reads every player's draws, whoever controls it.
     fn chains_sources(&self) -> Vec<ObjectId> {
@@ -753,7 +801,24 @@ impl GameState {
     /// question: `(player, question)`. `None` once the queue is empty.
     #[doc(hidden)]
     pub fn next_draw_offer(&mut self) -> Option<(PlayerId, DrawReplacement)> {
-        while let Some(&(front_player, n)) = self.draws_to_offer.front() {
+        self.next_draw_offer_deferring(false)
+    }
+
+    /// [`Self::next_draw_offer`], first asking about a drawn miracle card
+    /// waiting to be revealed (`miracle_draws`, rules revision 1 on) before
+    /// the next card is drawn. With `defer_miracle` (a spell or ability
+    /// being announced, CR 121.8) a reveal already said yes to waits in the
+    /// queue, with its trigger, until the announcement is done; the
+    /// question about a new one is still asked as the card is drawn.
+    pub(crate) fn next_draw_offer_deferring(
+        &mut self,
+        defer_miracle: bool,
+    ) -> Option<(PlayerId, DrawReplacement)> {
+        loop {
+            if let Some(question) = self.next_miracle_reveal(defer_miracle) {
+                return Some(question);
+            }
+            let &(front_player, n) = self.draws_to_offer.front()?;
             if n == 0 {
                 self.draws_to_offer.pop_front();
                 self.draw_front = FrontDraw::default();
@@ -783,7 +848,123 @@ impl GameState {
                 return None;
             }
         }
+    }
+
+    /// The reveal question about the first waiting miracle draw, after
+    /// revealing every one said yes to that may be revealed now. A card no
+    /// longer the hand incarnation it was drawn as has left the hand (CR
+    /// 400.7) and is dropped unasked. Always `None` below rules revision 1,
+    /// which never fills the queue.
+    fn next_miracle_reveal(&mut self, defer: bool) -> Option<(PlayerId, DrawReplacement)> {
+        while let Some(index) = self
+            .miracle_draws
+            .iter()
+            .position(|draw| !draw.accepted || !defer)
+        {
+            let draw = self.miracle_draws[index];
+            let in_hand = self.source_identity(draw.card.object) == Some(draw.card)
+                && self.object(draw.card.object).is_some_and(|object| {
+                    object.zone == Zone::Hand && object.zone_owner == Some(draw.player)
+                });
+            if in_hand && !draw.accepted {
+                return Some((draw.player, DrawReplacement::MiracleReveal(draw.card)));
+            }
+            self.miracle_draws.remove(index);
+            if in_hand {
+                self.reveal_miracle(draw.player, draw.card, draw.cost);
+            }
+        }
         None
+    }
+
+    /// The player's answer to [`DrawReplacement::MiracleReveal`]: yes reveals
+    /// the card and puts its trigger on its way to the stack, or, during an
+    /// announcement, keeps it to do so once the announcement is done (CR
+    /// 121.8). No leaves the card hidden in hand, never asked again.
+    fn answer_miracle_reveal(
+        &mut self,
+        card: baylee_core::ids::DamageSourceRef,
+        yes: bool,
+        defer: bool,
+    ) {
+        let Some(index) = self
+            .miracle_draws
+            .iter()
+            .position(|draw| draw.card == card && !draw.accepted)
+        else {
+            return;
+        };
+        if yes && defer {
+            self.miracle_draws[index].accepted = true;
+        } else if let Some(draw) = self.miracle_draws.remove(index)
+            && yes
+            && self.source_identity(card.object) == Some(card)
+        {
+            self.reveal_miracle(draw.player, card, draw.cost);
+        }
+    }
+
+    /// Reveals `card` for miracle (CR 702.94a): it stays revealed until it
+    /// leaves the hand or its trigger leaves the stack (CR 702.94b), and the
+    /// trigger ("when you reveal this card this way, you may cast it by
+    /// paying [cost] rather than its mana cost") waits in
+    /// [`Self::reflexive`] for the next time a player would receive
+    /// priority, carrying the cost the card had as it was drawn.
+    fn reveal_miracle(
+        &mut self,
+        player: PlayerId,
+        card: baylee_core::ids::DamageSourceRef,
+        cost: baylee_core::mana::ManaCost,
+    ) {
+        static EFFECTS: &[baylee_cards_dsl::Effect] = &[baylee_cards_dsl::Effect::MiracleTrigger];
+        let Some(object) = self
+            .object(card.object)
+            .filter(|object| object.version == card.version)
+        else {
+            return;
+        };
+        let timestamp = object.timestamp;
+        let power = object.characteristics().power.unwrap_or(0);
+        self.miracle_reveals.push(super::MiracleReveal {
+            card,
+            cost,
+            original_trigger: None,
+            revealed: true,
+        });
+        self.journal.record(GameEvent::Revealed {
+            player,
+            cards: vec![card.object],
+        });
+        self.reflexive.push(crate::trigger::PendingTrigger {
+            text: crate::text_changes::TextChangeMap::IDENTITY,
+            source: card.object,
+            source_version: Some(card.version),
+            ability_index: baylee_core::ids::AbilityRef::SYNTHETIC,
+            abilities: None,
+            controller: player,
+            timestamp,
+            event_object: Some(card.object),
+            related_objects: None,
+            found_objects: None,
+            grantor: None,
+            event_subject: None,
+            event_ability: None,
+            event_object_identity: Some((card.version, power)),
+            counter_source_version: None,
+            event_mana: None,
+            event_mana_value: None,
+            event_tap_snapshot: None,
+            event_departure: None,
+            event_amount: None,
+            event_player: Some(player),
+            implicit_target: None,
+            synthetic_effects: Some(EFFECTS),
+            once_per_turn: false,
+            synthetic_target: None,
+            chosen_mode: None,
+            synthetic_condition: None,
+            in_chosen_order: false,
+        });
     }
 
     /// Applicable `ReplacementRule::ReplaceMultiDraw` rules for the front
@@ -921,6 +1102,12 @@ impl GameState {
             });
         }
         let Some(&first) = mandatory.first() else {
+            // What replaces the draw itself has had its say; the commander
+            // question replaces only the move into the hand that carries the
+            // surviving draw out (CR 903.9b).
+            if let Some(commander) = self.commander_at_draw_top(player) {
+                return Some(DrawReplacement::Commander(commander));
+            }
             self.draw_plainly(player, n);
             return None;
         };
@@ -955,23 +1142,66 @@ impl GameState {
 
     /// The front card is drawn as it is. A whole multiple draw at once
     /// unless a replacement has begun on this card or Chains could treat
-    /// the cards of it differently (the first of a draw step is exempt).
+    /// the cards of it differently (the first of a draw step is exempt), or
+    /// the card may be a miracle to reveal before the next is drawn, or a
+    /// later card of it is the drawer's commander.
     fn draw_plainly(&mut self, player: PlayerId, n: u32) {
         if self.draw_front != FrontDraw::default()
             || !self.chains_sources().is_empty()
             || !self.hullbreacher_sources(player).is_empty()
             || self.has_potential_draw_rule(player)
+            || self.next_draw_may_reveal_miracle(player)
+            || self.commander_in_draw_prefix(player, n as usize)
         {
-            let replaced = self.draw_front.replaced;
-            let before = self.per_turn.instruction_drawn.len();
-            self.take_front_draw();
-            self.draw_now(player, 1);
-            if replaced {
-                self.per_turn.instruction_drawn.truncate(before);
-            }
+            self.draw_front_card(player);
         } else {
             self.draws_to_offer.pop_front();
             self.draw_now(player, n as usize);
+        }
+    }
+
+    /// The front card is drawn, without asking about it again.
+    fn draw_front_card(&mut self, player: PlayerId) {
+        let replaced = self.draw_front.replaced;
+        let before = self.per_turn.instruction_drawn.len();
+        self.take_front_draw();
+        self.draw_now(player, 1);
+        if replaced {
+            self.per_turn.instruction_drawn.truncate(before);
+        }
+    }
+
+    /// The owner's answer to [`DrawReplacement::Commander`]: yes puts the
+    /// commander into the command zone in place of that one draw (CR
+    /// 903.9b, 614.6), no draws it. A commander no longer on top, or a
+    /// drawer who has left, settles nothing; the queue asks again.
+    fn answer_commander_draw(
+        &mut self,
+        commander: baylee_core::ids::DamageSourceRef,
+        to_command_zone: bool,
+    ) {
+        let Some(&(front_player, _)) = self.draws_to_offer.front() else {
+            return;
+        };
+        let player = self.draw_front.active_drawer.unwrap_or(front_player);
+        if self.has_left(player) || self.commander_at_draw_top(player) != Some(commander) {
+            return;
+        }
+        if to_command_zone {
+            if self
+                .move_object(
+                    commander.object,
+                    ZoneLocation::Command(player),
+                    ZonePosition::Top,
+                    crate::event::Cause::Effect,
+                )
+                .is_ok()
+            {
+                self.draws_replaced = self.draws_replaced.wrapping_add(1);
+            }
+            self.take_front_draw();
+        } else {
+            self.draw_front_card(player);
         }
     }
 
@@ -1507,38 +1737,56 @@ impl GameState {
         self.take_front_draw();
     }
 
+    /// `payer`'s answer to [`DrawReplacement::Deny`]: yes, with the life to
+    /// pay, pays it and denies the revealed draw; otherwise `payer` is
+    /// struck from the seats still to be asked.
+    fn answer_draw_denial(&mut self, payer: PlayerId, life: u8, pay: bool) {
+        if pay && self.can_pay_life(payer, i32::from(life)) {
+            if let Some((card, _, _)) = self.draw_front.denial.take() {
+                self.change_life(payer, -i32::from(life), crate::event::Cause::Cost);
+                self.deny_revealed_draw(card);
+                self.take_front_draw();
+            }
+        } else if let Some((_, _, remaining)) = &mut self.draw_front.denial
+            && let Some(index) = remaining.iter().position(|seat| *seat == payer)
+        {
+            remaining.remove(index);
+        }
+    }
+
     /// The yes-or-no answer about the front draw, asked of its player on
     /// behalf of an Island Sanctuary. Yes skips that one card's draw and
     /// makes the restriction. No leaves the draw to whatever else may
     /// replace it: each replacement gets one opportunity at an event
     /// (CR 614.5). Then the queue goes on to its next question, if any.
+    /// A miracle reveal's yes is kept, not acted on, while `defer_miracle`
+    /// says a spell or ability is being announced (CR 121.8).
     pub(crate) fn draw_offer_answered(
         &mut self,
         replacement: DrawReplacement,
         skip: bool,
+        defer_miracle: bool,
     ) -> Option<(PlayerId, DrawReplacement)> {
+        if let DrawReplacement::MiracleReveal(card) = replacement {
+            self.answer_miracle_reveal(card, skip, defer_miracle);
+            return self.next_draw_offer_deferring(defer_miracle);
+        }
+        if let DrawReplacement::Commander(commander) = replacement {
+            self.answer_commander_draw(commander, skip);
+            return self.next_draw_offer_deferring(defer_miracle);
+        }
         if let DrawReplacement::Deny { payer, life } = replacement {
-            if skip && self.can_pay_life(payer, i32::from(life)) {
-                if let Some((card, _, _)) = self.draw_front.denial.take() {
-                    self.change_life(payer, -i32::from(life), crate::event::Cause::Cost);
-                    self.deny_revealed_draw(card);
-                    self.take_front_draw();
-                }
-            } else if let Some((_, _, remaining)) = &mut self.draw_front.denial
-                && let Some(index) = remaining.iter().position(|seat| *seat == payer)
-            {
-                remaining.remove(index);
-            }
-            return self.next_draw_offer();
+            self.answer_draw_denial(payer, life, skip);
+            return self.next_draw_offer_deferring(defer_miracle);
         }
         let DrawReplacement::Skip(source) = replacement else {
-            return self.next_draw_offer();
+            return self.next_draw_offer_deferring(defer_miracle);
         };
         let &(front_player, _) = self.draws_to_offer.front()?;
         let player = self.draw_front.active_drawer.unwrap_or(front_player);
         if self.has_left(player) {
             self.draw_front = FrontDraw::default();
-            return self.next_draw_offer();
+            return self.next_draw_offer_deferring(defer_miracle);
         }
         if skip {
             let skip_rule = self.replacement_rules.iter().find_map(|r| {
@@ -1610,25 +1858,30 @@ impl GameState {
         } else {
             self.draw_front.declined.push(source);
         }
-        self.next_draw_offer()
+        self.next_draw_offer_deferring(defer_miracle)
     }
 
     /// The cards named in answer to a question about the front draw, then
-    /// the next question, if any.
+    /// the next question, if any. `defer_miracle` as for
+    /// [`Self::draw_offer_answered`].
     #[allow(clippy::too_many_lines)]
     pub(crate) fn draw_choice_answered(
         &mut self,
         replacement: DrawReplacement,
         chosen: &[ObjectId],
+        defer_miracle: bool,
     ) -> Option<(PlayerId, DrawReplacement)> {
         let &(front_player, _) = self.draws_to_offer.front()?;
         let player = self.draw_front.active_drawer.unwrap_or(front_player);
         if self.has_left(player) {
             self.draw_front = FrontDraw::default();
-            return self.next_draw_offer();
+            return self.next_draw_offer_deferring(defer_miracle);
         }
         match replacement {
-            DrawReplacement::Skip(_) | DrawReplacement::Deny { .. } => {}
+            DrawReplacement::Skip(_)
+            | DrawReplacement::Deny { .. }
+            | DrawReplacement::MiracleReveal(_)
+            | DrawReplacement::Commander(_) => {}
             DrawReplacement::Wish(effect) => {
                 self.draw_wish_answered(player, effect, chosen.first().copied());
             }
@@ -1756,7 +2009,7 @@ impl GameState {
                 }
             }
         }
-        self.next_draw_offer()
+        self.next_draw_offer_deferring(defer_miracle)
     }
 
     /// One card of the front entry is done with, and so is what the
@@ -1919,6 +2172,18 @@ impl GameState {
                 total: None,
             };
         match replacement {
+            // Asked of the drawing player alone: what they drew is theirs
+            // to show or keep hidden (CR 702.94a).
+            DrawReplacement::MiracleReveal(card) => Pending::YesNo {
+                player,
+                prompt: YesNoPrompt::RevealForMiracle { card: card.object },
+                source: None,
+            },
+            // The question every other commander move asks (CR 903.9b), of
+            // the owner alone: the card is still in their library.
+            DrawReplacement::Commander(commander) => {
+                self.commander_replace_question(player, commander.object, false)
+            }
             DrawReplacement::Deny { payer, life } => Pending::YesNo {
                 player: payer,
                 prompt: YesNoPrompt::PayLife {

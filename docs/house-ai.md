@@ -937,6 +937,11 @@ the projected debt drives the same planner that pays ward. The casting route
 in `DecisionContext::cast_mode` lets Miracle's X include those sources too.
 `tests/ai_miracle.rs` earns the offer in a real game: with no floating mana,
 Temporal Mastery taps exactly two Islands, pays {1}{U}, and grants an extra turn.
+From rules revision 1 the card is first revealed as it is drawn
+(`YesNoPrompt::RevealForMiracle`, CR 702.94a): the house reveals exactly where
+it would cast (`HeuristicAgent::reveal_for_miracle`, the same test as the
+cast), and the same file plays that game at revision 1 too. The trained AI's
+net was never asked the reveal; `netplay4` answers it the house's way.
 
 **Keeping one permanent of each kind is a set decision.** For
 `KeepOneOfEachAndSacrificeRest`, the house values the whole retained set rather

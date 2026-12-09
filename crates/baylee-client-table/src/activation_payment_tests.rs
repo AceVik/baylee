@@ -436,3 +436,72 @@ fn a_lantern_a_plains_a_fetch_and_two_duals_are_five_one_mana_sources_that_pay_f
             .unwrap_or_else(|| panic!("five mana pay five: {sources:?}"));
     assert_eq!(found.taps(), 5, "{found:?} from {sources:?}");
 }
+
+/// An armed ability that taps before it is sent is one payment sample: the
+/// suggestion as it was armed, the Forest the player struck from it, and the
+/// taps the run then makes — never the struck Forest. The sample names the
+/// cards by their rules identity and nobody's account, seat or name.
+#[test]
+fn an_armed_payment_the_player_corrected_is_kept_as_one_sample() {
+    use baylee_protocol::payments::PaidFor;
+    let mut engine = table(&["Maskwood Nexus", "Forest", "Forest", "Forest", "Forest"]);
+    let mut duel = Duel::default();
+    sync(&mut duel, &engine);
+    let nexus = object(&duel, "Maskwood Nexus");
+    input::activate_card(&mut duel, nexus);
+    let Some(Armed {
+        deed: Deed::Run { plan, .. },
+        ..
+    }) = duel.armed.clone()
+    else {
+        panic!("armed automatic payment")
+    };
+    let struck = plan.steps[0].source;
+    assert!(duel.strike(struck), "the player strikes a lit Forest");
+    assert!(
+        duel.payment_samples.is_empty(),
+        "nothing is kept before Pay"
+    );
+
+    input::fire_armed(&mut duel);
+    let [sample] = duel.payment_samples.as_slice() else {
+        panic!("one sample: {:?}", duel.payment_samples)
+    };
+    assert_eq!(sample.paying, PaidFor::Ability);
+    assert_eq!(
+        sample.card.map(|c| c.index),
+        Some(baylee_core::generated::index::MASKWOOD_NEXUS.get())
+    );
+    assert_eq!(sample.cost, plan.cost.to_string());
+    assert_eq!(sample.first.len(), 3, "the suggestion as armed");
+    assert_eq!(sample.paid.len(), 3, "and the taps paid");
+    let forest = baylee_core::generated::index::FOREST.get();
+    assert!(
+        sample
+            .sources
+            .iter()
+            .all(|s| s.card.map(|c| c.index) == Some(forest)),
+        "the Nexus is not one of its own sources: {:?}",
+        sample.sources
+    );
+    let [struck_at] = sample.struck.as_slice() else {
+        panic!("one struck source: {:?}", sample.struck)
+    };
+    assert!(
+        sample.first.iter().any(|t| t.source == *struck_at),
+        "the suggestion tapped the Forest the player struck"
+    );
+    assert!(
+        sample.paid.iter().all(|t| t.source != *struck_at),
+        "the payment did not"
+    );
+    assert_eq!(sample.check(), Ok(()));
+
+    run(&mut duel, &mut engine);
+    assert!(duel.last_error.is_none());
+    assert_eq!(
+        duel.payment_samples.len(),
+        1,
+        "the run's taps add no sample"
+    );
+}

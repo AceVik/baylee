@@ -118,6 +118,9 @@ pub trait CardLookup {
 /// revision ([`CardLookup::card_at_revision`]). Every definition the game
 /// sees, at setup and after, is the one its revision names, so a record
 /// from before a card's fix replays the card it was played with.
+///
+/// `COMPAT(rules_revision 1)`: the door to `baylee_cards::legacy`; with
+/// no game below the newest revision left to replay, it reads `inner` alone.
 #[derive(Clone, Debug, Default)]
 pub struct RevisedLookup<L> {
     /// The registry asked.
@@ -491,6 +494,38 @@ pub struct Commander {
     pub answered: u64,
 }
 
+/// A player's first draw of the turn, drawn and waiting for its player to
+/// say whether to reveal it for miracle (CR 702.94a; rules revision 1 on).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MiracleDraw {
+    /// Who drew it, and is asked.
+    pub player: PlayerId,
+    /// The hand incarnation the draw put there: a card that left the hand
+    /// and came back is another object (CR 400.7) and is not asked about.
+    pub card: baylee_core::ids::DamageSourceRef,
+    /// The miracle cost it had as it was drawn, which the trigger keeps
+    /// (a Lorehold, the Historian that leaves later takes nothing back).
+    pub cost: baylee_core::mana::ManaCost,
+    /// Said yes to during an announcement (CR 121.8): revealed, with its
+    /// trigger, once the spell is cast or the casting reversed.
+    pub accepted: bool,
+}
+
+/// A revealed miracle's exact hand incarnation and the cost its trigger
+/// captured. Copies may still resolve after the original trigger leaves.
+#[derive(Clone, Debug, Hash)]
+pub(crate) struct MiracleReveal {
+    /// The card revealed, as the incarnation it was when drawn.
+    pub card: baylee_core::ids::DamageSourceRef,
+    /// The miracle cost captured at the draw.
+    pub cost: baylee_core::mana::ManaCost,
+    /// The trigger the reveal put on the stack, once it is there.
+    pub original_trigger: Option<ObjectId>,
+    /// Still revealed: until the card leaves the hand or that trigger
+    /// leaves the stack (CR 702.94b).
+    pub revealed: bool,
+}
+
 /// The whole game world: cloneable for AI, hashable for determinism.
 #[derive(Clone, Debug)]
 pub struct GameState {
@@ -542,8 +577,22 @@ pub struct GameState {
     pub ltb_versions: Vec<(ObjectId, u32)>,
     /// Death-time information for damage-history triggers, until collection.
     pub(crate) damage_deaths: Vec<crate::damage_history::DamageDeath>,
-    /// First-of-turn drawn cards awaiting a miracle offer (CR 702.94).
+    /// First-of-turn drawn cards awaiting a miracle offer (CR 702.94), below
+    /// rules revision 1 only. From revision 1 it stays empty, and the draw
+    /// is asked about as it is made ([`Self::miracle_draws`]).
+    // COMPAT(rules_revision 1): below revision 1 every first draw of a turn
+    // waits here and is offered at the next priority round that ends on an
+    // empty stack (`Engine::offer_miracle`), as every record from before the
+    // revision was played.
     pub pending_miracle: std::collections::VecDeque<(PlayerId, ObjectId)>,
+    /// First draws of the turn waiting for their player to say whether to
+    /// reveal them for miracle (CR 702.94a, 121.8; rules revision 1 on),
+    /// asked before the instruction's next card is drawn
+    /// (`next_draw_offer`). Hashed only while not empty.
+    pub miracle_draws: std::collections::VecDeque<MiracleDraw>,
+    /// Costs and public visibility bound to revealed hand incarnations
+    /// (rules revision 1 on). Hashed only while not empty.
+    pub(crate) miracle_reveals: Vec<MiracleReveal>,
     /// Draws Island Sanctuary may replace, waiting to be offered the skip
     /// (`ReplacementRule::MaySkipDrawStepDraw`): each entry is a player and
     /// how many cards an instruction told them to draw, in the order the
@@ -806,6 +855,14 @@ pub struct GameState {
     /// `run_machine` samples a `loop_signature`. That is why neither
     /// `snapshot_hash` nor `loop_signature` reads it. It rests on a rule the
     /// build enforces, not on which cards happen to exist.
+    ///
+    /// The one other filler is a miracle reveal (rules revision 1,
+    /// `reveal_miracle`), whose trigger can wait here while a later
+    /// question of the same resolution is out (Brainstorm's put-back after
+    /// its first card was revealed). That trigger is a function of its
+    /// reveal, which [`Self::miracle_reveals`] holds, hashed, with no
+    /// `original_trigger` yet, so the hash still sees it. Outside a
+    /// resolution `queue_new_triggers` takes it (`collect_queued_miracles`).
     pub reflexive: Vec<crate::trigger::PendingTrigger>,
     /// Transient `(source, color)` binding active only while `resolve::run` is
     /// executing a resolution that chose a color (`Effect::ChooseColor`,
@@ -1075,6 +1132,8 @@ impl GameState {
             ltb_versions,
             damage_deaths,
             pending_miracle,
+            miracle_draws,
+            miracle_reveals,
             draws_to_offer,
             draw_front,
             draws_replaced,
@@ -1200,6 +1259,8 @@ impl GameState {
             ("state.ltb_versions", format!("{ltb_versions:?}")),
             ("state.damage_deaths", format!("{damage_deaths:?}")),
             ("state.pending_miracle", format!("{pending_miracle:?}")),
+            ("state.miracle_draws", format!("{miracle_draws:?}")),
+            ("state.miracle_reveals", format!("{miracle_reveals:?}")),
             ("state.draws_to_offer", format!("{draws_to_offer:?}")),
             ("state.draw_front", format!("{draw_front:?}")),
             ("state.draws_replaced", format!("{draws_replaced:?}")),

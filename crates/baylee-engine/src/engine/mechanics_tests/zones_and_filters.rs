@@ -825,6 +825,97 @@ fn hand_zone_grant_miracle_applies_to_first_draw_only() {
     );
 }
 
+/// The same grant from rules revision 1: the card is revealed as it is
+/// drawn, and its trigger keeps the miracle cost the card had then (CR
+/// 702.94a), so the cast it asks costs {W} though the granting creature
+/// has left the battlefield before the trigger resolves.
+#[test]
+fn a_revealed_granted_miracle_keeps_its_cost_after_the_grantor_leaves() {
+    let aminatou = C_BASE + 50;
+    let big_enchant = C_BASE + 51;
+
+    static AMINATOU_ABILS: [AbilityDef; 1] = [stat(
+        Filter::ENCHANTMENT,
+        Modifier::GrantMiracle(MiracleGrant::ManaCostLessGeneric(4)),
+    )];
+
+    let mut engine = bench(
+        19_007,
+        vec![
+            card(
+                aminatou,
+                creature_face("Miracle Granter", "{1}{W}{U}{B}", 2, 4),
+                KeywordSet::EMPTY,
+                &AMINATOU_ABILS,
+            ),
+            card(
+                big_enchant,
+                face("Costly Enchantment", "{4}{W}", TypeSet::ENCHANTMENT),
+                KeywordSet::EMPTY,
+                &[],
+            ),
+        ],
+        [
+            Seat::with(&[aminatou]).holding(&[big_enchant]),
+            Seat::default(),
+        ],
+    );
+    engine.state.rules_revision = baylee_core::preset::RULES_REVISION;
+    to_main(&mut engine, me());
+
+    let ench = the(&engine, ZoneLocation::Hand(me()), big_enchant);
+    engine
+        .state
+        .move_object(
+            ench,
+            ZoneLocation::Library(me()),
+            ZonePosition::Top,
+            crate::event::Cause::Effect,
+        )
+        .unwrap();
+
+    let start_turn = engine.state().turn.number;
+    walk_auto(&mut engine, |e| {
+        e.state().turn.number > start_turn
+            && matches!(e.pending(), Pending::YesNo {
+                player,
+                prompt: crate::choice::YesNoPrompt::RevealForMiracle { card },
+                ..
+            } if *player == me() && *card == ench)
+    });
+    engine
+        .apply(me(), PlayerAction::YesNo(true))
+        .expect("reveal the granted miracle");
+    let grantor = the(&engine, ZoneLocation::Battlefield, aminatou);
+    move_to_gy(&mut engine, grantor);
+    walk_auto(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo {
+            player,
+            prompt: crate::choice::YesNoPrompt::Miracle { card },
+            ..
+        } if *player == me() && *card == ench)
+    });
+    engine.state.players[usize::from(me().get())]
+        .mana_pool
+        .add(ManaColor::White, 1);
+    engine
+        .apply(me(), PlayerAction::YesNo(true))
+        .expect("accept the granted miracle cast");
+    settle(&mut engine, me());
+
+    assert_eq!(
+        engine.state().object(ench).unwrap().zone,
+        Zone::Battlefield,
+        "the captured {{W}} cast the {{4}}{{W}} enchantment"
+    );
+    assert_eq!(
+        engine.state().players[usize::from(me().get())]
+            .mana_pool
+            .total(),
+        0
+    );
+}
+
 #[test]
 fn hand_zone_grant_foretell_persists_after_grantor_leaves_battlefield() {
     let devourer = C_BASE + 52;

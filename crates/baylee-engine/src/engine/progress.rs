@@ -179,6 +179,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // What "let the stack resolve" lets through: the objects
                 // below the depth the seat named, as they stand now.
                 seat.hold_stack.clear();
+                // COMPAT(stack_hold_tracks_objects): off, the hold compares the
+                // stack depth alone, as before 06.12.2026.
                 if let PriorityHold::UntilStackEmpty { depth } = hold
                     && self.house_rules.stack_hold_tracks_objects
                 {
@@ -212,6 +214,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let stack_depth = stack.len();
         let top = stack.last().copied();
         let turn = self.state.turn.number;
+        // COMPAT(stack_hold_tracks_objects): off, a hold expires by depth alone.
         let tracks = self.house_rules.stack_hold_tracks_objects;
         for seat in &mut self.automation {
             let expired = match seat.hold {
@@ -762,6 +765,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     /// Offers the next pending miracle cast (first-of-turn draws with
     /// miracle still in hand). Returns `true` when a choice was produced.
+    /// From rules revision 1 the card is revealed as it is drawn and its
+    /// trigger asks the cast (`GameState::miracle_draws`,
+    /// `Effect::MiracleTrigger`), and this finds nothing.
+    // COMPAT(rules_revision 1): only a game below revision 1 fills
+    // `pending_miracle`, and this offers its reveal and cast as one question
+    // at the next priority round to end on an empty stack, as every record
+    // from before the revision was played.
     pub(crate) fn offer_miracle(&mut self) -> bool {
         while let Some((player, card)) = self.state.pending_miracle.pop_front() {
             let Some(obj) = self.state.object(card) else {
@@ -1098,13 +1108,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.passes = 0;
             self.priority_holder = None;
             if self.state.zones.stack_is_empty() {
-                // A miracle is offered here and not at the draw itself
-                // (CR 702.94a). The ability triggered by revealing the card
-                // allows its cast when it resolves, after a priority window.
-                // The cast can now open its own mana-only payment window;
-                // floating mana before this offer is no longer required.
-                // Answered either way, the round that follows is the one the
-                // rules give the step anyway.
+                // COMPAT(rules_revision 1): below revision 1 a miracle is
+                // offered here and not at the draw itself, as every record
+                // from before the revision was played; from revision 1
+                // `pending_miracle` stays empty and this offers nothing (the
+                // card is revealed as it is drawn, CR 702.94a). The cast can
+                // open its own mana-only payment window; floating mana
+                // before this offer is not required. Answered either way,
+                // the round that follows is the one the rules give the step.
                 if self.offer_miracle() {
                     return true;
                 }

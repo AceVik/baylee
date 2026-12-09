@@ -1,11 +1,18 @@
 //! Miracle tests (CR 702.94): first-of-turn draw offers the miracle
 //! cast; accepting casts at the miracle cost.
+//!
+//! These play rules revision 0 (`HouseRules::default`), as every record
+//! from before revision 1 was played: the offer comes at the next priority
+//! round that ends on an empty stack, reveal and cast in one question.
+//! [`revision1`] plays the same cards as CR 702.94a writes them.
 
 use super::*;
 use baylee_core::ids::{CardIndex, PrintRef};
 use baylee_core::preset::{
     AIProfile, DeckEntry, Finish, FormatId, GamePreset, PrintInfo, SeatController, SeatSpec,
 };
+
+mod revision1;
 
 struct RegistryLookup;
 impl CardLookup for RegistryLookup {

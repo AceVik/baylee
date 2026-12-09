@@ -200,6 +200,43 @@ impl Brain4 for NetPlayer4 {
     }
 }
 
+pub(super) fn validate_live_critic(semantics: Option<&CriticSemantics4>) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        matches!(
+            semantics,
+            None | Some(CriticSemantics4::MtgSideOutcomeUtilityV1 {})
+        ),
+        "research utility critic is incompatible with the live MTG draw rule; use offline eval4"
+    );
+    Ok(())
+}
+
+pub(super) fn from_runtime(
+    answer: crate::netplay4::Answer4,
+    view: &PlayerView,
+    pending: &Pending,
+    teams: &[Option<u8>],
+) -> LiveAnswer4 {
+    let draw = super::draw::decide(pending, view, teams, answer.provenance.source, answer.value);
+    if let Some(decision) = draw {
+        return LiveAnswer4 {
+            action: PlayerAction::YesNo(decision.accepted),
+            provenance: StepProvenance4 {
+                source: SourceKind4::House,
+                behavior_logprob: 0.0,
+                has_logprob: false,
+                ..answer.provenance
+            },
+            draw: Some(decision),
+        };
+    }
+    LiveAnswer4 {
+        action: answer.action,
+        provenance: answer.provenance,
+        draw: None,
+    }
+}
+
 #[cfg(test)]
 mod strict_tests {
     use super::*;
@@ -236,42 +273,5 @@ mod strict_tests {
         assert!(validate_raw_representation(&candidates, &pending, &target).is_ok());
         candidates.candidates[0].group_object_ids = vec![ObjectId::new(1, 0), ObjectId::new(2, 0)];
         assert!(validate_raw_representation(&candidates, &pending, &target).is_err());
-    }
-}
-
-pub(super) fn validate_live_critic(semantics: Option<&CriticSemantics4>) -> anyhow::Result<()> {
-    anyhow::ensure!(
-        matches!(
-            semantics,
-            None | Some(CriticSemantics4::MtgSideOutcomeUtilityV1 {})
-        ),
-        "research utility critic is incompatible with the live MTG draw rule; use offline eval4"
-    );
-    Ok(())
-}
-
-pub(super) fn from_runtime(
-    answer: crate::netplay4::Answer4,
-    view: &PlayerView,
-    pending: &Pending,
-    teams: &[Option<u8>],
-) -> LiveAnswer4 {
-    let draw = super::draw::decide(pending, view, teams, answer.provenance.source, answer.value);
-    if let Some(decision) = draw {
-        return LiveAnswer4 {
-            action: PlayerAction::YesNo(decision.accepted),
-            provenance: StepProvenance4 {
-                source: SourceKind4::House,
-                behavior_logprob: 0.0,
-                has_logprob: false,
-                ..answer.provenance
-            },
-            draw: Some(decision),
-        };
-    }
-    LiveAnswer4 {
-        action: answer.action,
-        provenance: answer.provenance,
-        draw: None,
     }
 }

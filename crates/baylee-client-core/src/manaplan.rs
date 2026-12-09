@@ -44,9 +44,17 @@ use baylee_core::ids::ObjectId;
 use baylee_core::mana::{ManaColor, ManaCost, ManaSymbol};
 use baylee_view::ManaPoolView;
 
+/// The revision of the choices [`plan`] makes, as a payment sample names it
+/// (`baylee_protocol::payments::PaymentSample::planner`): raised with every
+/// change to which taps it suggests, so the samples it suggested can be
+/// told from the ones the next revision does. `1`: the plan of 09.12.2026.
+pub const REVISION: u16 = 1;
+
 mod convert;
+mod fodder;
 mod remainder;
 pub use convert::{Converter, after_step, made_by};
+pub use fodder::Fodder;
 pub use remainder::remainder;
 
 /// How the client asks one source for its mana.
@@ -120,6 +128,12 @@ pub struct Source {
     /// tapped for mana (CR 605.1b: Wild Growth's `{G}` on a Savannah or an
     /// Adarkar Wastes), produced alongside whatever `colors` or `dear` chooses.
     pub bonus: Vec<ManaColor>,
+    /// The other permanent this tap's cost taps, when it taps one: Urza,
+    /// Lord High Artificer's "Tap an untapped artifact you control". A plan
+    /// leaves that permanent untapped for it (`manaplan/fodder.rs`). `None`
+    /// reads the tap as costing no other permanent, as every source did
+    /// before 08.12.2026.
+    pub fodder: Option<Fodder>,
 }
 
 /// A permanent's priced way to make mana of one chosen colour, kept beside its
@@ -153,6 +167,7 @@ impl Source {
             dear: None,
             converter: None,
             bonus: Vec::new(),
+            fodder: None,
         }
     }
 
@@ -172,6 +187,7 @@ impl Source {
             dear: None,
             converter: Some(converter),
             bonus: Vec::new(),
+            fodder: None,
         }
     }
 
@@ -547,9 +563,15 @@ impl Plan {
 /// rest, and of the permanents that could pay, the ones least worth keeping
 /// are tapped ([`spare`]): `{3}{U}{G}` over a floating `{U}{G}` taps three
 /// Forests and keeps the Island the hand's blue needs.
+///
+/// A step whose cost taps another permanent (Urza's) is given one the plan
+/// leaves untapped, and is sent last ([`Source::fodder`]).
 #[must_use]
 pub fn plan(cost: &ManaCost, pool: &ManaPoolView, sources: &[Source]) -> Option<Plan> {
-    plain_plan(cost, pool, sources, Settle::Spare).or_else(|| convert::plan(cost, pool, sources))
+    fodder::fed(sources, |sources| {
+        plain_plan(cost, pool, sources, Settle::Spare)
+            .or_else(|| convert::plan(cost, pool, sources))
+    })
 }
 
 /// [`plan`] as the frozen house reads it (`docs/house-ai.md` §"The frozen
@@ -599,13 +621,11 @@ pub fn plan_earmarked(
 ) -> Option<Plan> {
     let mut plain = *pool;
     plain.restricted = [0; 6];
-    plain_plan(
-        cost,
-        &with_floating(&plain, &earmarked.floating),
-        sources,
-        Settle::Spare,
-    )
-    .or_else(|| convert::earmarked(cost, &plain, earmarked, sources))
+    let counted = with_floating(&plain, &earmarked.floating);
+    fodder::fed(sources, |sources| {
+        plain_plan(cost, &counted, sources, Settle::Spare)
+            .or_else(|| convert::earmarked(cost, &plain, earmarked, sources))
+    })
 }
 
 /// `pool` with `floating` added to its unrestricted counts.
@@ -1860,6 +1880,7 @@ pub fn intrinsic_source(
         dear: None,
         converter: None,
         bonus: Vec::new(),
+        fodder: None,
     })
 }
 
@@ -1914,6 +1935,7 @@ mod tests {
             converter: None,
             dear: None,
             bonus: Vec::new(),
+            fodder: None,
         }
     }
 
@@ -2566,6 +2588,7 @@ mod tests {
             dear: None,
             converter: None,
             bonus: Vec::new(),
+            fodder: None,
         }];
         assert!(plan(&cost("{W}{U}"), &empty(), &coupled).is_none());
         let found = plan(&cost("{2}"), &empty(), &coupled).expect("two of one colour");
@@ -2584,6 +2607,7 @@ mod tests {
             dear: None,
             converter: None,
             bonus: Vec::new(),
+            fodder: None,
         }];
         let found = plan(&cost("{2}"), &empty(), &sol_ring).expect("two colourless");
         assert_eq!(found.taps(), 1);
@@ -2614,6 +2638,7 @@ mod tests {
             dear: None,
             converter: None,
             bonus: Vec::new(),
+            fodder: None,
         }];
         let found = plan(&cost("{W}{U}"), &empty(), &chancery).expect("a Karoo pays {W}{U}");
         assert_eq!(found.taps(), 1, "one permanent is one tap");
@@ -2646,6 +2671,7 @@ mod tests {
             dear: None,
             converter: None,
             bonus: Vec::new(),
+            fodder: None,
         }
     }
 
@@ -2800,6 +2826,7 @@ mod tests {
             dear: None,
             converter: None,
             bonus: Vec::new(),
+            fodder: None,
         }];
         assert!(plan(&cost("{1}"), &empty(), &five).is_some());
         assert!(plan(&cost("{C}"), &empty(), &five).is_none());
@@ -2988,6 +3015,7 @@ mod tests {
             dear: None,
             converter: None,
             bonus: Vec::new(),
+            fodder: None,
         }
     }
 
@@ -3240,6 +3268,7 @@ mod tests {
             dear: None,
             converter: None,
             bonus: vec![ManaColor::Green],
+            fodder: None,
         }];
         let found = plan(&cost("{W}{G}"), &empty(), &enchanted).expect("W from land + G bonus");
         assert_eq!(found.taps(), 1);

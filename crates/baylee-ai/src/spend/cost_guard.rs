@@ -46,49 +46,7 @@ impl CostGuard {
     /// mandatory permanent-consuming or permanent-tapping non-mana cost.
     #[must_use]
     pub fn for_spell(view: &PlayerView, spell: ObjectId, way: CastModeKind) -> Option<Self> {
-        let card = decision::known_cards(view)
-            .find(|c| c.id == spell)
-            .map(|c| c.card)
-            .or_else(|| view.object(spell).and_then(|o| o.card))?;
-        let def = baylee_cards::by_index(card.index)?;
-        let face_idx = match way {
-            CastModeKind::Face(face)
-            | CastModeKind::EscapeGranted { face, .. }
-            | CastModeKind::LibraryTopLife { face, .. } => face,
-            _ => usize::from(card.face),
-        };
-        let face = def.faces.get(face_idx)?;
-        let mut parts: Vec<CostPart> = face.mandatory_additional_costs.to_vec();
-        match way {
-            CastModeKind::Flashback => parts.extend_from_slice(face.flashback_parts),
-            CastModeKind::OptionalCost => {
-                if let Some(opt) = face.optional_cost {
-                    parts.extend_from_slice(opt.parts);
-                }
-            }
-            CastModeKind::Kicked
-            | CastModeKind::LibraryTopLife { kicked: true, .. }
-            | CastModeKind::EscapeGranted { kicked: true, .. } => {
-                for extra in face.additional_costs {
-                    parts.extend_from_slice(extra.parts);
-                }
-            }
-            CastModeKind::Alternative(index) => {
-                if let Some(alt) = face.alternative_costs.get(index) {
-                    parts.extend_from_slice(alt.cost.parts);
-                }
-            }
-            CastModeKind::Emerge => {
-                if let Some(emerge) = face.emerge {
-                    parts.push(CostPart::Sacrifice(emerge.from));
-                }
-            }
-            CastModeKind::BeamMeUp => {
-                parts.push(CostPart::ReturnToHand(&baylee_cards_dsl::Filter::CREATURE));
-            }
-            _ => {}
-        }
-        Self::for_parts(view, spell, &parts)
+        Self::for_parts(view, spell, &spell_cost_parts(view, spell, way)?)
     }
 
     /// Guard for activating `(source, ability_index)`, or `None` when the
@@ -421,6 +379,164 @@ impl CostGuard {
 
         bad
     }
+}
+
+/// The non-mana parts of the cost of casting `spell` in `way`, as its card
+/// prints them: the face's mandatory additional costs and those of the route
+/// (flashback, an optional cost, kicker, an alternative cost, emerge's
+/// sacrifice). `None` for a card this seat cannot see.
+#[must_use]
+pub fn spell_cost_parts(
+    view: &PlayerView,
+    spell: ObjectId,
+    way: CastModeKind,
+) -> Option<Vec<CostPart>> {
+    let card = decision::known_cards(view)
+        .find(|c| c.id == spell)
+        .map(|c| c.card)
+        .or_else(|| view.object(spell).and_then(|o| o.card))?;
+    let def = baylee_cards::by_index(card.index)?;
+    let face_idx = match way {
+        CastModeKind::Face(face)
+        | CastModeKind::EscapeGranted { face, .. }
+        | CastModeKind::LibraryTopLife { face, .. } => face,
+        _ => usize::from(card.face),
+    };
+    let face = def.faces.get(face_idx)?;
+    let mut parts: Vec<CostPart> = face.mandatory_additional_costs.to_vec();
+    match way {
+        CastModeKind::Flashback => parts.extend_from_slice(face.flashback_parts),
+        CastModeKind::OptionalCost => {
+            if let Some(opt) = face.optional_cost {
+                parts.extend_from_slice(opt.parts);
+            }
+        }
+        CastModeKind::Kicked
+        | CastModeKind::LibraryTopLife { kicked: true, .. }
+        | CastModeKind::EscapeGranted { kicked: true, .. } => {
+            for extra in face.additional_costs {
+                parts.extend_from_slice(extra.parts);
+            }
+        }
+        CastModeKind::Alternative(index) => {
+            if let Some(alt) = face.alternative_costs.get(index) {
+                parts.extend_from_slice(alt.cost.parts);
+            }
+        }
+        CastModeKind::Emerge => {
+            if let Some(emerge) = face.emerge {
+                parts.push(CostPart::Sacrifice(emerge.from));
+            }
+        }
+        CastModeKind::BeamMeUp => {
+            parts.push(CostPart::ReturnToHand(&baylee_cards_dsl::Filter::CREATURE));
+        }
+        _ => {}
+    }
+    Some(parts)
+}
+
+/// Where one question of a cost stands among the questions like it: Gush's
+/// "return two Islands you control" is two questions of one Island each
+/// (CR 601.2h; the engine asks every one before anything is paid), and a
+/// question that says only "exactly 1" read as Gush returning one Island
+/// (report 01a23835).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CostPlace {
+    /// Which of them this question is, from 1, where the board says so.
+    pub at: Option<usize>,
+    /// How many questions the cost asks of this kind, each one permanent.
+    pub of: usize,
+    /// What each of them takes, as the card prints it.
+    pub filter: &'static Filter,
+}
+
+/// Where a question that names one permanent for a part of a cost stands
+/// ([`CostPlace`]): `parts` the cost's parts, `source` the spell or
+/// permanent whose cost it is, `prompt` and `options` the question's.
+/// `None` unless at least two parts ask this question of the battlefield
+/// with one filter.
+///
+/// Which one it is is read off the board: nothing is paid until every
+/// question is answered, and a permanent named for an earlier part is not
+/// offered again, so the permanents that match and are not offered are the
+/// ones already named. That holds only where the parts of the cost that
+/// name permanents are these parts alone; beside any other `at` is `None`.
+#[must_use]
+pub fn cost_place(
+    view: &PlayerView,
+    parts: &[CostPart],
+    source: ObjectId,
+    prompt: baylee_engine::choice::ChoicePrompt,
+    options: &[ObjectId],
+) -> Option<CostPlace> {
+    use baylee_engine::choice::ChoicePrompt;
+    let asked = |part: &CostPart| -> Option<(ChoicePrompt, &'static Filter, usize)> {
+        match part {
+            CostPart::ReturnToHand(filter) => Some((ChoicePrompt::CostReturn, *filter, 1)),
+            CostPart::Sacrifice(filter) => Some((ChoicePrompt::CostSacrifice, *filter, 1)),
+            CostPart::ExilePermanent(filter) => Some((ChoicePrompt::CostExile, *filter, 1)),
+            CostPart::TapOther(filter) => Some((ChoicePrompt::CostTap, *filter, 1)),
+            CostPart::TapN { filter, count } => Some((
+                ChoicePrompt::CostTap,
+                *filter,
+                usize::try_from(*count).unwrap_or(usize::MAX),
+            )),
+            _ => None,
+        }
+    };
+    let these: Vec<(&'static Filter, usize)> = parts
+        .iter()
+        .filter_map(&asked)
+        .filter(|&(asks, _, _)| asks == prompt)
+        .map(|(_, filter, count)| (filter, count))
+        .collect();
+    let &(filter, _) = these.first()?;
+    if these.iter().any(|&(other, _)| *other != *filter) {
+        return None;
+    }
+    let of = these.iter().map(|&(_, count)| count).sum::<usize>();
+    if of < 2 {
+        return None;
+    }
+    // Another part that names a permanent (or a card elsewhere) leaves its
+    // own answers out of these options too, and the count would read them.
+    let alone = parts.iter().all(|part| {
+        asked(part).is_some_and(|(asks, _, _)| asks == prompt)
+            || !baylee_engine::choice::cost_part_needs_choice(part)
+    });
+    // The source pays for itself unless the cost already spends it the same
+    // way (the engine's `cost_wizard::menu`): Clock of Omens may tap itself
+    // for its "Tap two untapped artifacts", Selesnya Evangel's `{T}` keeps
+    // it off its creature's menu.
+    let spends_itself = parts.iter().any(|part| {
+        matches!(
+            (prompt, part),
+            (ChoicePrompt::CostTap, CostPart::TapSelf)
+                | (ChoicePrompt::CostSacrifice, CostPart::SacrificeSelf)
+                | (ChoicePrompt::CostReturn, CostPart::ReturnSelfToHand)
+                | (ChoicePrompt::CostExile, CostPart::ExileSelf)
+        )
+    });
+    let me = decision::resource_player(view);
+    let agent = HeuristicAgent::new(crate::AIProfile::default());
+    let untapped_only = prompt == ChoicePrompt::CostTap;
+    let matching: Vec<ObjectId> = view
+        .battlefield
+        .iter()
+        .filter(|o| o.controller == me && !(spends_itself && o.id == source))
+        .filter(|o| !untapped_only || !o.status.contains(ObjectStatus::TAPPED))
+        .filter(|o| {
+            agent.filter_matches(filter, view, o, ZoneRef::Battlefield, Some(source)) != Some(false)
+        })
+        .map(|o| o.id)
+        .collect();
+    let at = (alone && options.iter().all(|option| matching.contains(option)))
+        .then(|| matching.len().checked_sub(options.len()))
+        .flatten()
+        .filter(|&named| named < of)
+        .map(|named| named + 1);
+    Some(CostPlace { at, of, filter })
 }
 
 fn tap_consumption(view: &PlayerView, source: ObjectId, tap: Tap) -> TapConsumption {

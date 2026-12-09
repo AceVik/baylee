@@ -2040,6 +2040,9 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         if self.house_rules.divide_trample {
             extra = extra.wrapping_mul(31).wrapping_add(3);
         }
+        // COMPAT(colorless_pays_generic_first, stack_hold_tracks_objects,
+        // rules_revision): each extra below enters the hash only when its rule
+        // is on, so a game without them keeps the hashes it recorded.
         // This one asks nothing, but leaves a different pool after a
         // payment from an otherwise identical board.
         if self.house_rules.colorless_pays_generic_first {

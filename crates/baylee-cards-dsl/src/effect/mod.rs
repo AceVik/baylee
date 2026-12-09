@@ -6810,6 +6810,11 @@ pub enum Effect {
         /// When `true`, record only the last pass's moved objects in `this_way`.
         per_pass_this_way: bool,
     },
+    /// The triggered half of miracle: "When you reveal this card this way,
+    /// you may cast it by paying [cost] rather than its mana cost" (CR
+    /// 702.94a). The engine writes it for a card revealed as it was drawn
+    /// (rules revision 1); no card script names it.
+    MiracleTrigger,
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

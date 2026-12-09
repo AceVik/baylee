@@ -192,6 +192,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// §"Rules revision"). Returns whether any went, so the caller reads the
     /// queue's front again.
     pub(super) fn drop_triggers_without_target(&mut self) -> bool {
+        // COMPAT(rules_revision 1): below it, a trigger without a legal target
+        // is still offered for ordering.
         if !self.house_rules.order_triggers || self.state.rules_revision < 1 {
             return false;
         }

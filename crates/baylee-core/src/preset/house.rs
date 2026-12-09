@@ -174,7 +174,20 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   for want of a legal target (CR 603.3d) is not offered for ordering; a
 ///   discard after a loot, a connive or "each player discards" is asked as
 ///   a discard question; Thieves' Tools and Stature, Size Shifter read
-///   "can't be blocked" the way Tetsuko does.
+///   "can't be blocked" the way Tetsuko does; a miracle card is revealed
+///   as it is drawn and its trigger, on the stack, asks the cast (CR
+///   702.94a, report 01a2357a), where before the cast was offered at the
+///   next priority round to end on an empty stack; a commander's owner is
+///   asked whether it goes to the command zone instead (CR 903.9b) also
+///   when it would be drawn, found by a tutor for the hand, put back from
+///   the hand onto or under the library, kept from a look at the library,
+///   taken back after a mill, or chosen from exile by a wish, where before
+///   it went where the effect said; and "if you control a commander"
+///   counts any commander on the battlefield its player controls, an
+///   opponent's taken one too (CR 903.3d), where before only their own.
+///
+/// A branch that keeps a revision's old behaviour is marked
+/// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
 pub const RULES_REVISION: u16 = 1;
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference

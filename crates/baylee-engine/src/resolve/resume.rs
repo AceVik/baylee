@@ -54,7 +54,9 @@ pub(super) fn resume_inner(
             return super::tap_group::resume(state, res, &selection, chosen);
         }
         AwaitingOp::SkipDraw { source } => {
-            if let Some((player, next)) = state.draw_choice_answered(source, chosen) {
+            if let Some((player, next)) =
+                state.draw_choice_answered(source, chosen, res.mana_ability)
+            {
                 res.awaiting = Some(AwaitingOp::SkipDraw { source: next });
                 return Flow::Wait(state.draw_offer_question(player, next));
             }
@@ -471,13 +473,42 @@ pub(super) fn resume_inner(
             }
         }
         AwaitingOp::SearchLibrary {
-            inspected: _,
+            inspected,
             finds,
             reveal,
             library,
             receiver,
             split: None,
         } => {
+            // A commander found for its owner's hand may go to the command
+            // zone instead (CR 903.9b), asked before anything here is done:
+            // the last answer comes back to this arm with the same cards.
+            // COMPAT(rules_revision 1): below it the found commander went to
+            // the hand unasked, as every record from before the revision.
+            if state.rules_revision >= 1 {
+                let to_hand: Vec<(ObjectId, ZoneLocation)> = chosen
+                    .iter()
+                    .enumerate()
+                    .filter(|&(at, &card)| {
+                        find_for(state, res, receiver, finds, at, card)
+                            .is_some_and(|find| find.dest == SearchDest::Hand)
+                    })
+                    .map(|(_, &card)| (card, ZoneLocation::Hand(receiver)))
+                    .collect();
+                let search = AwaitingOp::SearchLibrary {
+                    inspected,
+                    finds,
+                    reveal,
+                    library,
+                    receiver,
+                    split: None,
+                };
+                if let Some(question) = super::answers::ask_commander_for_selection(
+                    state, res, search, chosen, &to_hand,
+                ) {
+                    return next_choice(state, res, since, question);
+                }
+            }
             if reveal && !chosen.is_empty() {
                 // Shown from the library, before they go anywhere.
                 state.journal.record(GameEvent::Revealed {
@@ -649,6 +680,23 @@ pub(super) fn resume_inner(
             linked_counters::finish_cleanup(state, res.source, version, kind, chosen);
         }
         AwaitingOp::TakeMilled => {
+            // A milled commander taken into its owner's hand may go to the
+            // command zone instead (CR 903.9b, from rules revision 1).
+            if let Some(question) = commander_first(
+                state,
+                res,
+                || AwaitingOp::TakeMilled,
+                chosen,
+                |o| {
+                    matches!(
+                        o.zone,
+                        crate::zone::Zone::Graveyard | crate::zone::Zone::Exile
+                    )
+                    .then_some(ZoneLocation::Hand(o.owner))
+                },
+            ) {
+                return next_choice(state, res, since, question);
+            }
             for &card in chosen {
                 let owner = state
                     .object(card)
@@ -1002,6 +1050,21 @@ pub(super) fn resume_inner(
             unreachable!("a chosen player resumes through resume_chosen_player")
         }
         AwaitingOp::HandToBottom => {
+            // A commander put under its owner's library from the hand may go
+            // to the command zone instead (CR 903.9b, from rules revision 1).
+            let you = res.controller;
+            if let Some(question) = commander_first(
+                state,
+                res,
+                || AwaitingOp::HandToBottom,
+                chosen,
+                |o| {
+                    (o.zone == crate::zone::Zone::Hand && o.zone_owner == Some(you))
+                        .then_some(ZoneLocation::Library(you))
+                },
+            ) {
+                return next_choice(state, res, since, question);
+            }
             // In the order chosen: the owner orders cards put into a library
             // together (CR 401.4). A card no longer in the hand is not put.
             for &card in chosen {
@@ -1020,6 +1083,18 @@ pub(super) fn resume_inner(
             }
         }
         AwaitingOp::PutBackOnTop => {
+            // A commander put back from its owner's hand may go to the
+            // command zone instead (CR 903.9b, from rules revision 1).
+            let library = ZoneLocation::Library(res.controller);
+            if let Some(question) = commander_first(
+                state,
+                res,
+                || AwaitingOp::PutBackOnTop,
+                chosen,
+                |_| Some(library),
+            ) {
+                return next_choice(state, res, since, question);
+            }
             // Chosen cards go on top in chosen order (last chosen = top).
             for &card in chosen {
                 let _ = state.move_object(
@@ -1031,6 +1106,21 @@ pub(super) fn resume_inner(
             }
         }
         AwaitingOp::KeepThenBottom { looked } => {
+            // A commander kept from the top of its owner's library may go to
+            // the command zone instead of the hand (CR 903.9b, from rules
+            // revision 1); the rest stay in the library either way.
+            let you = res.controller;
+            if let Some(question) = commander_first(
+                state,
+                res,
+                || AwaitingOp::KeepThenBottom {
+                    looked: looked.clone(),
+                },
+                chosen,
+                |_| Some(ZoneLocation::Hand(you)),
+            ) {
+                return next_choice(state, res, since, question);
+            }
             for &card in chosen {
                 let _ = state.move_object(
                     card,
@@ -1127,6 +1217,23 @@ pub(super) fn resume_inner(
             }
         }
         AwaitingOp::PayOrPutBack { cards, life } => {
+            // A commander put back from its owner's hand may go to the
+            // command zone instead (CR 903.9b, from rules revision 1). Only
+            // the cards named here: one the life total later fails to cover
+            // still goes back unasked.
+            let library = ZoneLocation::Library(res.controller);
+            if let Some(question) = commander_first(
+                state,
+                res,
+                || AwaitingOp::PayOrPutBack {
+                    cards: cards.clone(),
+                    life,
+                },
+                chosen,
+                |_| Some(library),
+            ) {
+                return next_choice(state, res, since, question);
+            }
             // Last named is the top card, as `PutBackOnTop` reads it.
             for &card in chosen {
                 let _ = state.move_object(
@@ -1245,6 +1352,18 @@ pub(super) fn resume_inner(
             }
         }
         AwaitingOp::BottomFromHand { player, then } => {
+            // A commander put under its owner's library from the hand may go
+            // to the command zone instead (CR 903.9b, from rules revision
+            // 1), asked before the reveal.
+            if let Some(question) = commander_first(
+                state,
+                res,
+                || AwaitingOp::BottomFromHand { player, then },
+                chosen,
+                |_| Some(ZoneLocation::Library(player)),
+            ) {
+                return next_choice(state, res, since, question);
+            }
             // "That player reveals the chosen card" (Vendilion Clique): the
             // chooser has seen the hand, the rest of the table has not, and
             // a reveal shows it to every player (CR 701.20a) while it is
@@ -1273,6 +1392,18 @@ pub(super) fn resume_inner(
             }
         }
         AwaitingOp::WishToHand => {
+            // A commander chosen from exile for its owner's hand may go to
+            // the command zone instead (CR 903.9b, from rules revision 1).
+            let you = res.controller;
+            if let Some(question) = commander_first(
+                state,
+                res,
+                || AwaitingOp::WishToHand,
+                &chosen[..chosen.len().min(1)],
+                |_| Some(ZoneLocation::Hand(you)),
+            ) {
+                return next_choice(state, res, since, question);
+            }
             if let Some(&card) = chosen.first() {
                 // "You may reveal a card you own from outside the game": shown
                 // to every player (CR 701.20a) on its way into the hand. A
@@ -1336,6 +1467,22 @@ pub(super) fn resume_inner(
             }
         }
         AwaitingOp::OnePerType { revealed, next } => {
+            // A commander revealed from its owner's library and chosen for
+            // the hand may go to the command zone instead (CR 903.9b, from
+            // rules revision 1).
+            let you = res.controller;
+            if let Some(question) = commander_first(
+                state,
+                res,
+                || AwaitingOp::OnePerType {
+                    revealed: revealed.clone(),
+                    next,
+                },
+                &chosen[..chosen.len().min(1)],
+                |_| Some(ZoneLocation::Hand(you)),
+            ) {
+                return next_choice(state, res, since, question);
+            }
             if let Some(&card) = chosen.first() {
                 let _ = state.move_object(
                     card,
@@ -2046,6 +2193,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::CascadeCast { .. }
         | AwaitingOp::CastTarget { .. }
         | AwaitingOp::Madness { .. }
+        | AwaitingOp::Miracle { .. }
         | AwaitingOp::TopOrBottom { .. }
         | AwaitingOp::SelectedCommander { .. }
         | AwaitingOp::GraveyardToTopOrder { .. }
@@ -2293,6 +2441,33 @@ pub fn resume_source(
     let flow = resume_source_inner(state, res, chosen);
     subjects::flush(state, res);
     flow
+}
+
+/// CR 903.9b for a choice already made: before `operation` moves anything,
+/// the owner of every commander among `chosen` that would go to its owner's
+/// hand or library (`to` says where each card goes, `None` for one that
+/// stays) is asked whether it goes to the command zone instead; the last
+/// answer re-enters `operation` with the same `chosen`, which then asks
+/// nothing (`answers::ask_commander_for_selection`).
+///
+/// `COMPAT(rules_revision 1)`: below it these moves asked nothing and the
+/// commander went where the effect said, as every record from before the
+/// revision played it.
+fn commander_first(
+    state: &GameState,
+    res: &mut Resolution,
+    operation: impl FnOnce() -> AwaitingOp,
+    chosen: &[ObjectId],
+    to: impl Fn(&crate::object::GameObject) -> Option<ZoneLocation>,
+) -> Option<Pending> {
+    if state.rules_revision < 1 {
+        return None;
+    }
+    let moves: Vec<(ObjectId, ZoneLocation)> = chosen
+        .iter()
+        .filter_map(|&card| Some((card, to(state.object(card)?)?)))
+        .collect();
+    super::answers::ask_commander_for_selection(state, res, operation(), chosen, &moves)
 }
 
 fn push_chosen_source_shields(

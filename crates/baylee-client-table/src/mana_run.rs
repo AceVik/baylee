@@ -57,6 +57,10 @@ pub struct Confirmed {
     pub edited: bool,
     /// The price the draft was made for.
     pub cost: baylee_core::mana::ManaCost,
+    /// The suggestion as the draft opened, before the player touched it:
+    /// the window the cast opens samples its payment against it
+    /// (`payment_sample.rs`).
+    pub first: Vec<baylee_client_core::manaplan::Step>,
 }
 
 impl Confirmed {
@@ -108,6 +112,15 @@ impl ManaRun {
             cast_first: Some(CastFirst::Unsent),
             carried,
         }
+    }
+
+    /// The taps a run that taps first makes for `card`, in order: what its
+    /// payment sends. `None` for a run for another card, a cast paid in the
+    /// window it opens, and a pour, which pays for nothing.
+    #[must_use]
+    pub fn tap_first_for(&self, card: ObjectId) -> Option<Vec<baylee_client_core::manaplan::Step>> {
+        (self.card == card && self.cast_first.is_none() && self.then != RunEnd::Float)
+            .then(|| self.steps.iter().copied().collect())
     }
 
     /// The action a completed plan is paying for.
@@ -339,9 +352,12 @@ fn advance_cast_first(
     // The taps the player corrected before the cast are this window's
     // draft: what they chose, then what they saw suggested beside it while
     // the window still owes anything, then the window's own suggestion for
-    // the rest — never a source they struck.
+    // the rest — never a source they struck. What the client suggested
+    // before they touched it is this payment's first suggestion; an
+    // untouched draft keeps the window's own, which is what is paid.
     if let Some(carried) = carried.filter(|c| c.edited) {
         duel.take_confirmed(&carried);
+        duel.carry_first_suggestion(&carried.first);
     }
     if !duel.staged_covers() && !duel.stage_owed_plan() {
         duel.last_error = Some(Refusal::Said(Phrase::CardCostsUnavailable));

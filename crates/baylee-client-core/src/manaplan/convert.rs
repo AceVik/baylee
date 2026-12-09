@@ -492,6 +492,7 @@ fn spend_order(pool: &ManaPoolView) -> [ManaColor; 6] {
     let pays_a_colour = ManaColor::ALL
         .into_iter()
         .any(|color| color != Colorless && pool.spending.permits(Colorless, color));
+    // COMPAT(colorless_pays_generic_first): the engine's switch, mirrored.
     if pool.colorless_first && !pays_a_colour {
         [Colorless, White, Blue, Black, Red, Green]
     } else {

@@ -71,6 +71,19 @@ colours' letters for ids, and a plan's `color B` answers it. A price that
 nothing untapped reaches ("Pay {21}?" beside seven Swamps) offers only the
 no, and says why (CR 118.3, 608.2d).
 
+A cost that names several permanents of one kind is asked one question a
+permanent, every one before anything is paid (CR 601.2h), and each says
+which it is: Gush's alternative cost asks "the first of the 2 Islands Gush
+#12's cost returns, asked one at a time (the next is asked after this
+one)", then "the second of ...". The cost is read off the note's route and
+the card (`baylee_ai::spend::cost_place`), and the place off the board: an
+Island named for the first is not offered for the second. Where the board
+cannot say, the line names how many and not which. Each question said only
+"exactly 1", and the model read Gush as returning one Island (report
+01a23835). A cast's cost only: an activated ability's cost questions carry
+no note naming the ability, so Clock of Omens' "Tap two untapped
+artifacts" still asks "exactly 1" twice.
+
 The list since the last decision marks the phase each run of lines happened
 in (`-- combat --`) and, in combat, each damage step
 (`-- first-strike combat damage step --`, `-- combat damage step --`), from
@@ -475,7 +488,13 @@ exactly; nothing of a plan is ever guessed (`narrator::Stop`):
   without a call (`seatstate::follow_plan`). An option says what such a tap
   costs: "Lazotep Quarry #34 for {R} (its cost: {T}, Sacrifice a
   creature)". Until 12 Nov 2026 the sacrifice dropped the taps, and the
-  cast never came (Carbon c3);
+  cast never came (Carbon c3). A tap whose cost taps another permanent
+  (Urza, Lord High Artificer's "Tap an untapped artifact you control",
+  Springleaf Drum's creature) is planned only with one the plan's other
+  taps leave untapped, and is sent after them, so its question lists only
+  what is left (`manaplan/fodder.rs`, CR 118.3). Until 8 Dec 2026 Urza and
+  the Mox it alone could tap were two mana in a plan, and Hullbreacher was
+  offered off two mana (report 01a23254);
 - the targets named ahead are not legal now;
 - the attack step passed without the attack the plan names;
 - the table is back where it was earlier in this step (`Stop::PositionBack`,

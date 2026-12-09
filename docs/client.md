@@ -1840,6 +1840,15 @@ card pool can map it to text; the reserved indices (`SPELL`, `ENTERS`,
 all counting down from `u32::MAX`) name the questions that are not listed on
 the card, and `AbilityRef::is_listed_ability` separates the two.
 
+A revealed miracle's trigger (rules revision 1, CR 702.94a) is on the stack as
+the card's `MIRACLE` handle, whether the card prints the keyword or was
+granted it (Lorehold, the Historian). Neither keyword line is the trigger, so
+the row draws `Phrase::MiracleStackAbility` ("you may cast the revealed card
+for its miracle cost"), and the language-model seat reads the same sentence.
+Its two questions are `YesNoPrompt::RevealForMiracle`, asked of the drawing
+player as the card is drawn and headed with the card's name where the client
+knows it, and `YesNoPrompt::Miracle`, the cast, asked as the trigger resolves.
+
 The same handle addresses a seat's standing answers
 (`PlayerAction::SetAbilityPolicy`), which is why it deliberately says nothing
 about a particular game: the client keeps *"always say yes to Ondu Cleric's
@@ -6388,6 +6397,16 @@ this client's, and what it sends is the actions it always sent. The
 choices a player makes here are in every hosted game's record as the
 `PayWindow` steps and taps they were.
 
+Beside that, each payment that leaves the client is a sample for a better
+auto-tap (`payment_sample.rs`, `docs/protocol.md` §"Payment samples"): the
+suggestion as the draft opened (`Duel::pay_first`, noted on the first plan
+for a payment before the player touches it, and carried into a cast-first
+window), the taps paid, the sources struck, and what could have paid. The
+table puts it in `Duel::payment_samples` where the payment is sent
+(`send_payment`, and `fire_armed` for a run that taps first); the client
+(`payment_samples.rs`) sends it to the gateway the lobby is signed in to
+with an account and drops it otherwise, reading no answer.
+
 ## Tapping lands for a spell
 
 The engine offers a spell as castable only when the mana is **already
@@ -7129,6 +7148,16 @@ one restricted tap, judged off the view, and count nothing that floated: two
 Ancient Ziggurats never lit Grizzly Bears, and a Cavern of Souls' green
 tapped by hand left the Elf it was tapped for dark. The engine still makes the
 final payment check.
+
+A restricted tap counts what a triggered mana ability adds to it, as an
+unrestricted one does (`baylee_ai::apply_triggered_mana_bonus`): the
+permanent is tapped once, one way, and `spend::beside` keeps whichever of
+its two modes makes more. Under Kinnan, Bonder Prodigy, Delighted
+Halfling's `{C}` read as two mana and its legendary mana as one, so the
+`{C}{C}` stood in for the Halfling, and Koma, Cosmos Serpent stayed dark
+beside a pool, the Halfling and Dryad Arbor that paid it (report
+01a23c32, 08.12.2026). The client, the seat's reach and its payment window
+read it so; the house reads its restricted taps as it was frozen.
 
 `BoardMana::colors` is a choice for an ordinary ability, but repeated entries in
 a host-projected fixed mixture are one bundle produced together, not independent

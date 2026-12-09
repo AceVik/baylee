@@ -314,8 +314,45 @@ for ordering (`Engine::drop_triggers_without_target`), and asks the discard of a
 loot, a connive or "each player discards" as `ChoicePrompt::Discard` instead
 of `Generic` (the prompt is outside the hash, but the house AI chooses by it).
 Thieves' Tools and Stature, Size Shifter read their "can't be blocked" the
-way Tetsuko does. The revision is folded into the continuation hash only when
-non-zero.
+way Tetsuko does. Revision 1 also plays miracle as CR 702.94a writes it
+(report 01a2357a): see §"The two miracle questions" below. The revision is
+folded into the continuation hash only when non-zero.
+
+Every branch that keeps the old behaviour for a game below a revision, or for
+a table with a compatibility switch off (`colorless_pays_generic_first`,
+`stack_hold_tracks_objects`), carries a comment starting
+`COMPAT(rules_revision N)` or `COMPAT(<switch>)` that says what it keeps
+(owner, 08.12.2026; in a doc comment the marker stands in backticks, for
+Clippy's `doc_markdown`), so `rg 'COMPAT\('` lists every one, and they can go
+together once the records below that revision are retired. A revision that
+has not shipped yet (1 until the next release) may still take further fixes;
+one that has shipped is closed, and a later fix is written for the next.
+
+### The two miracle questions (rules revision 1, view 116)
+
+From rules revision 1 a miracle card is revealed as it is drawn. The player
+whose first draw of the turn it is gets `YesNoPrompt::RevealForMiracle { card }`
+before the instruction's next card is drawn, privately: nobody else is told
+of the question (CR 702.94a). Yes reveals that card, which stays revealed
+until its trigger leaves the stack, and puts the triggered ability ("when you
+reveal this card this way, you may cast it by paying its miracle cost") on the
+stack like any other: it can be responded to, countered (Stifle) or copied. On
+the stack it is a `StackItem::Ability` whose `ability` is the card's
+`AbilityRef::MIRACLE` handle. As that trigger resolves, `YesNoPrompt::Miracle
+{ card }` asks whether to cast the card for the miracle cost it had when it
+was drawn; that is the only chance. A drawn card that is not revealed, or a
+second draw of the turn, is never asked again. A draw made while a spell or
+ability is being announced (CR 121.8) is asked about at once, and a reveal
+said yes to then waits, with its trigger, until the announcement is done.
+
+Below revision 1 neither the reveal question nor the trigger exists:
+`YesNoPrompt::Miracle` reveals and casts at once and is asked at the next
+priority round that ends on an empty stack, as every record from before the
+revision was played. `RevealForMiracle` is appended to `YesNoPrompt`, so
+`ChoiceRequest.pending` still encodes every older question as it did; it joins
+`VIEW_VERSION` 116, which no release has shipped yet. `PROTOCOL_VERSION`
+stays 70, and a Tower worker (layout 113) never meets the question, because
+the Tower plays revision 0.
 
 ## Class levels (protocol 65, view 108)
 
@@ -2394,6 +2431,62 @@ Not stored here: the preview's size, the interface language, and the gateway
 address. Those are properties of a *device*, they stay in the client's own
 local store, and putting them in the account would mean a phone and a desktop
 fighting over one number.
+
+## Payment samples (`POST /training/payments`)
+
+The client proposes the taps of every payment and the player corrects them
+on the table before saying Pay (`docs/client.md` §"One payment draft").
+Each payment that leaves the client is one sample for making that proposal
+better, sent to the gateway the client is signed in to; the samples are
+collected afresh from 09.12.2026 on and never derived from game records,
+where a poor suggestion was often paid as it stood because nothing let the
+player correct it.
+
+```text
+POST /training/payments          Authorization: Bearer <session>
+{ "format": 1, "planner": 1, "paying": "spell" | "ability" | "window",
+  "card": { "index": <CardIndex>, "face": 0 } | null,
+  "cost": "{2}{G}{B}", "pool": [W, U, B, R, G, C], "life": 20, "own_turn": true,
+  "sources": [ { "card": {…} | null, "ability": <index> | null,
+                 "colors": <bits W=1 U=2 B=4 R=8 G=16 C=32>, "amount": 1, "priced": false } ],
+  "hand":    [ { "index": …, "face": … } ],
+  "first":   [ { "source": <index into sources>, "color": 0-5 | null } ],
+  "paid":    [ … ],
+  "struck":  [ <index into sources> ] }
+→ 204
+```
+
+- **What it says.** `first` is what the client suggested as the payment
+  opened, before the player touched it; `paid` is what was sent; `struck`
+  the sources the player struck from the suggestion. `planner` is the
+  revision of the client's planner (`manaplan::REVISION`) that made `first`.
+  `hand` is the payer's other cards in hand, what mana left over is for. A
+  cast paid in the window it opened (CR 601.2g) is one payment and one
+  sample, its `first` the suggestion the player saw before the cast; a cast
+  taken back before it is paid sends none. A payment that taps nothing
+  sends none.
+- **What it does not say.** No account, game, seat, player name, chat or
+  time; cards by their rules identity (`docs/card-identity.md`), never a
+  name or free text. The row the gateway writes (`payment_sample`: `id`,
+  `format`, `body`) holds the sample as it was read back, and the account
+  is not logged.
+- **Who sends.** A client signed in to a gateway with an account. Offline,
+  signed out or as a guest it sends nothing and keeps nothing: the samples
+  are dropped. A gateway is whichever the player signed in to, so a
+  self-hosted one keeps its players' samples itself.
+- **Bounds.** Both ends hold a sample to `PaymentSample::check`
+  (`baylee-protocol/src/payments.rs`): format 1, at most 64 sources, 64 taps
+  in each list, 32 cards of hand, a cost of mana notation, every tap and
+  struck source naming a source, at least one tap. The gateway also reads
+  the cost as mana notation, takes at most 8 KiB, refuses a guest's session
+  (`403`), and allows 300 samples an hour an account and 5000 an hour in
+  all (`429`), in memory, so that no account and no crowd of them can fill
+  its store. It runs no rules and cannot tell a true sample from an
+  invented one: what training reads is the operator's to weigh.
+- **Old gateways.** A gateway from before the route answers `404`. The
+  client reads no answer, retries nothing and writes nothing to disk; a
+  sample that is not taken is lost. Neither `PROTOCOL_VERSION` nor the view
+  moves: nothing here reaches the engine.
 
 ## v0 (M0)
 Transport handshake + preset transfer:

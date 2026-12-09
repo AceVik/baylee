@@ -161,6 +161,17 @@ pub(in crate::hud) fn ability_sentence(
             faces.texts.display_language(),
         );
     }
+    // A revealed miracle's trigger (CR 702.94a; only rules revision 1 puts
+    // one on the stack, `baylee_gamehost`'s `view::stack`). Its card may
+    // print the keyword or have been granted it (Lorehold, the Historian),
+    // and neither line is the trigger: the keyword is the permission to
+    // reveal, the trigger is what lets the card be cast.
+    if ability.is_some_and(|ability| ability.index == baylee_core::ids::AbilityRef::MIRACLE) {
+        let lang = Lang::of(&faces.settings.lang);
+        return Some(vec![TextBlock::Rules(
+            Phrase::MiracleStackAbility.text(lang).to_owned(),
+        )]);
+    }
     let rules = rules.or_else(|| {
         ability.map(|ability| baylee_view::RulesFace {
             card: ability.card,
@@ -183,10 +194,7 @@ pub(in crate::hud) fn ability_sentence(
                     },
                 );
             }
-            if matches!(
-                ability.index,
-                baylee_core::ids::AbilityRef::SYNTHETIC | baylee_core::ids::AbilityRef::MIRACLE
-            ) {
+            if ability.index == baylee_core::ids::AbilityRef::SYNTHETIC {
                 let oracle = faces
                     .texts
                     .face(card, rules.face)
@@ -505,6 +513,41 @@ pub(in crate::hud) fn cut_words(text: &str, budget: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lorehold, the Historian grants miracle to a Stifle in hand, and the
+    /// Stifle prints no miracle line: its revealed trigger is still named
+    /// for what it does (CR 702.94a), not by the Stifle's own text.
+    #[test]
+    fn a_miracle_trigger_has_its_own_stack_sentence() {
+        use baylee_core::generated::index::{STIFLE, TEMPORAL_MASTERY};
+        use baylee_core::ids::AbilityRef;
+
+        let texts = crate::cardtext::CardTexts::default();
+        let mode = crate::face::FaceMode::default();
+        let settings = crate::settings::ClientSettings::default();
+        let faces = FaceCtx {
+            texts: &texts,
+            mode: &mode,
+            settings: &settings,
+            view: None,
+            widths: crate::face::Widths::of(None),
+        };
+        for card in [STIFLE, TEMPORAL_MASTERY] {
+            let blocks = ability_sentence(
+                None,
+                None,
+                Some(AbilityRef::new(card, AbilityRef::MIRACLE)),
+                None,
+                &faces,
+            )
+            .expect("a miracle trigger has a stack sentence");
+            assert!(
+                matches!(blocks.as_slice(), [TextBlock::Rules(sentence)]
+                    if sentence == Phrase::MiracleStackAbility.text(Lang::of(&settings.lang))),
+                "{blocks:?}"
+            );
+        }
+    }
 
     #[test]
     fn synthetic_madness_trigger_on_the_stack_extracts_its_madness_line_and_reminder() {

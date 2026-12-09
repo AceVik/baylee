@@ -44,6 +44,8 @@ pub mod devctl;
 pub mod links;
 pub mod lobby;
 pub mod music;
+// The payments a player confirmed, sent as samples for a better auto-tap.
+pub(crate) mod payment_samples;
 // Profile pictures from Baylee Central, where `baylee-avif` builds.
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub mod portraits;

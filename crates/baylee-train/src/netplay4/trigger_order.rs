@@ -179,7 +179,9 @@ mod tests {
         }
         assert!(!supports_neural(&pending, &rows[..2]));
         assert!(candidates(&EncodedState4::default(), &pending, &rows[..2]).is_none());
-        rows.iter_mut().for_each(|row| row.twin = 0);
+        for row in &mut rows {
+            row.twin = 0;
+        }
         assert!(
             pending
                 .answer_fault(&forced(&pending, &rows).unwrap())
@@ -203,7 +205,10 @@ mod tests {
             };
             for (rank, id) in piles[0].iter().enumerate() {
                 let i = rows.iter().position(|row| row.handle == *id).unwrap();
-                assert_eq!(candidate.feat[24 + i], (rank + 1) as f32 / 6.0);
+                assert_eq!(
+                    candidate.feat[24 + i],
+                    f32::from(u8::try_from(rank + 1).unwrap()) / 6.0
+                );
             }
             assert!(orders.insert(piles));
         }

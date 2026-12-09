@@ -719,6 +719,8 @@ pub(super) fn begin_optional_search_under_takeover(
     finds: &'static [baylee_cards_dsl::effect::Find],
 ) -> Option<Pending> {
     let you = res.controller;
+    // COMPAT(rules_revision 1): below it, Opposition Agent and its kin are
+    // not asked first; the search goes on as before 06.12.2026.
     if state.rules_revision < 1
         || taken_over_by(state, you).is_none()
         || !allowed(state, res, you, you)

@@ -1060,7 +1060,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     /// Starts a miracle cast (CR 702.94): timing-free, at the miracle
-    /// cost; targets and other choices still run through the wizard.
+    /// cost; targets and other choices still run through the wizard. From
+    /// rules revision 1 the trigger casts at the cost captured at the draw
+    /// instead ([`Self::start_miracle_cast_with_cost`]).
+    // COMPAT(rules_revision 1): the cast `offer_miracle`'s yes starts below
+    // revision 1, at the cost the card has now.
     pub(crate) fn start_miracle_cast(
         &mut self,
         player: PlayerId,
@@ -1068,6 +1072,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     ) -> Result<(), EngineError> {
         let wizard = self
             .miracle_wizard(player, card)
+            .ok_or(EngineError::IllegalAction("not a miracle card"))?;
+        self.cast_wizard = Some(wizard);
+        self.advance_cast_wizard()
+    }
+
+    /// Starts the cast a revealed miracle's trigger allows (CR 702.94a,
+    /// rules revision 1), at the miracle cost the card had as it was drawn.
+    pub(crate) fn start_miracle_cast_with_cost(
+        &mut self,
+        player: PlayerId,
+        card: ObjectId,
+        cost: ManaCost,
+    ) -> Result<(), EngineError> {
+        let wizard = self
+            .miracle_wizard_with_cost(player, card, Some(cost))
             .ok_or(EngineError::IllegalAction("not a miracle card"))?;
         self.cast_wizard = Some(wizard);
         self.advance_cast_wizard()
@@ -1185,9 +1204,42 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// The wizard a miracle cast of `card` starts with, or `None` when the
     /// card prints no miracle or `player` may not cast it now.
     fn miracle_wizard(&self, player: PlayerId, card: ObjectId) -> Option<Box<CastWizard>> {
+        self.miracle_wizard_with_cost(player, card, None)
+    }
+
+    /// [`Self::miracle_wizard`], from rules revision 1 at the cost captured
+    /// when the card was drawn (`captured`, else its reveal's), which a
+    /// grant that has ended since does not take back.
+    fn miracle_wizard_with_cost(
+        &self,
+        player: PlayerId,
+        card: ObjectId,
+        captured: Option<ManaCost>,
+    ) -> Option<Box<CastWizard>> {
         let object = self.state.object(card)?;
+        let revised = self.state.rules_revision >= 1;
+        if revised && object.zone != crate::zone::Zone::Hand {
+            return None;
+        }
         let def = object.card.and_then(|c| self.lookup.card(c.index))?;
-        let cost = casting::effective_miracle_cost(&self.state, object, &def.faces[0])?;
+        let cost = if revised {
+            captured
+                .or_else(|| {
+                    self.state
+                        .miracle_reveals
+                        .iter()
+                        .find(|reveal| {
+                            reveal.card.object == card && reveal.card.version == object.version
+                        })
+                        .map(|reveal| reveal.cost)
+                })
+                .or_else(|| casting::effective_miracle_cost(&self.state, object, &def.faces[0]))?
+        } else {
+            // COMPAT(rules_revision 1): the cost the card has at the offer,
+            // and no zone check (`offer_miracle` made it), as every record
+            // from before the revision cast it.
+            casting::effective_miracle_cost(&self.state, object, &def.faces[0])?
+        };
         // CR 601.3: a player who may not begin to cast a spell (Conduit of
         // Worlds), or who is forbidden from casting outside sorcery timing
         // while the miracle trigger is on the stack (Teferi, Time Raveler's
@@ -1221,6 +1273,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }];
         Some(Box::new(CastWizard {
             option: Some(CastModeKind::Miracle),
+            // COMPAT(rules_revision 1): below revision 1 the wizard prices
+            // the miracle cost the card has as it is paid, as it was played.
+            override_mana_cost: revised.then_some(cost),
             // A miracle cost is paid "rather than its mana cost" (CR 702.94a),
             // which makes it an alternative cost, and an alternative cost
             // with an {X} in it announces X like any other (CR 107.3a) —
@@ -1548,7 +1603,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     /// The condition Fierce Guardianship and Flawless Maneuver print — "if
     /// you control a commander", which is card text and not a rule of the
-    /// format: does this player control their own commander right now?
+    /// format: does this player control a commander right now (CR 903.3d:
+    /// anyone's, from rules revision 1)?
     ///
     /// This read the command *zone* until now, and so was always false: a
     /// commander on the battlefield is no longer listed in the zone it left,

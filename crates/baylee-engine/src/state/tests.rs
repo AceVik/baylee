@@ -997,6 +997,28 @@ fn every_field_that_decides_the_future_moves_the_snapshot_hash() {
         ("pending_miracle", |s, id| {
             s.pending_miracle.push_back((PlayerId::new(0), id));
         }),
+        ("miracle_draws", |s, id| {
+            s.miracle_draws.push_back(super::MiracleDraw {
+                player: PlayerId::new(0),
+                card: baylee_core::ids::DamageSourceRef {
+                    object: id,
+                    version: 0,
+                },
+                cost: baylee_core::mana::ManaCost::ZERO,
+                accepted: false,
+            });
+        }),
+        ("miracle_reveals", |s, id| {
+            s.miracle_reveals.push(super::MiracleReveal {
+                card: baylee_core::ids::DamageSourceRef {
+                    object: id,
+                    version: 0,
+                },
+                cost: baylee_core::mana::ManaCost::ZERO,
+                original_trigger: None,
+                revealed: true,
+            });
+        }),
         ("extra_turns", |s, _| {
             s.extra_turns.push_back(PlayerId::new(1));
         }),

@@ -234,15 +234,21 @@ fn restricted_sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
                 dear: None,
                 converter: None,
                 bonus: Vec::new(),
+                fodder: None,
             },
         ) else {
             continue;
         };
-        if view
-            .object(id)
-            .is_some_and(|o| taps_set_off_a_trigger(view, o))
-        {
-            source.priced = true;
+        if let Some(object) = view.object(id) {
+            if taps_set_off_a_trigger(view, object) {
+                source.priced = true;
+            }
+            // What a triggered mana ability adds, as the unrestricted taps
+            // are read in [`sources`]: without Kinnan's mana beside it,
+            // Delighted Halfling's legendary mana was worth less than its
+            // own `{C}{C}`, which `spend::beside` kept in its place, and
+            // Koma went dark (report 01a23c32).
+            baylee_ai::apply_triggered_mana_bonus(view, object, &mut source);
         }
         out.push(source);
     }
@@ -626,6 +632,7 @@ fn mana_ability(
             dear: None,
             converter: None,
             bonus: Vec::new(),
+            fodder: None,
         },
     )
 }
@@ -1007,6 +1014,7 @@ pub fn granted_source(
         dear: None,
         converter: None,
         bonus: Vec::new(),
+        fodder: None,
     })
 }
 
@@ -1463,6 +1471,71 @@ mod tests {
         assert_eq!(
             source.colors,
             vec![ManaColor::Red, ManaColor::Red, ManaColor::Colorless]
+        );
+    }
+
+    /// Kinnan, Bonder Prodigy adds a mana to every nonland tap, the
+    /// restricted ones too: Delighted Halfling's legendary mana is two of a
+    /// colour under Kinnan, as its `{C}` is two `{C}`. Read as one beside
+    /// the `{C}{C}`, `spend::beside` kept the `{C}{C}` for the Halfling and
+    /// Koma, Cosmos Serpent went dark with its green in reach (report
+    /// 01a23c32).
+    #[test]
+    fn kinnans_mana_rides_on_the_halflings_legendary_tap_too() {
+        let halfling = card(1, 0, "Delighted Halfling");
+        let kinnan = card(2, 0, "Kinnan, Bonder Prodigy");
+        let id = halfling.id;
+        let view = ViewBuilder::new(2)
+            .with_battlefield(0, [halfling, kinnan])
+            .build();
+        let legal = LegalActions {
+            abilities: vec![(id, 0), (id, 1)],
+            ..LegalActions::default()
+        };
+        let plain = sources(&view, &legal);
+        assert_eq!(
+            plain.iter().find(|s| s.id == id).map(|s| s.amount),
+            Some(2),
+            "the {{C}} and Kinnan's"
+        );
+        let restricted = restricted_sources(&view, &legal);
+        assert_eq!(
+            restricted.iter().find(|s| s.id == id).map(|s| s.amount),
+            Some(2),
+            "the legendary mana and Kinnan's: {restricted:?}"
+        );
+
+        // The join: with the engine naming the Halfling's legendary mana for
+        // Koma, the pool's {U}{U}{C}{C}{C}{C} and the Halfling's two greens
+        // pay {3}{G}{G}{U}{U}, the Halfling tapped for green.
+        let koma = ObjectId::new(10, 0);
+        let legal = LegalActions {
+            restricted_taps: vec![RestrictedTaps {
+                taps: vec![(id, 1)],
+                spends: vec![Spend::Cast(koma, CastModeKind::Normal)],
+            }],
+            ..legal
+        };
+        let pool = baylee_view::ManaPoolView {
+            blue: 2,
+            colorless: 4,
+            ..baylee_view::ManaPoolView::default()
+        };
+        let plan = plan_for_spell(
+            &mana_cost("{3}{G}{G}{U}{U}"),
+            &pool,
+            &view,
+            &legal,
+            koma,
+            CastModeKind::Normal,
+        )
+        .expect("the pool and the Halfling pay Koma");
+        assert_eq!(
+            plan.steps
+                .iter()
+                .map(|step| (step.source, step.tap, step.color))
+                .collect::<Vec<_>>(),
+            vec![(id, Tap::Ability(1), Some(ManaColor::Green))]
         );
     }
 
