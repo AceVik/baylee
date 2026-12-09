@@ -41,7 +41,7 @@ baylee-challenges = { path = "crates/baylee-challenges" }
 baylee-client-e2e = { path = "crates/baylee-client-e2e" }
 baylee-client-mcp = { path = "crates/baylee-client-mcp" }
 baylee-mcp = { path = "crates/baylee-mcp" }
-rmcp = { version = "=3.12.1", default-features = false }
+rmcp = { version = "=3.13.0", default-features = false }
 schemars = "1"
 central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "7f4834c81420e4c2172de99401f1c480c816df43" }
 central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "7f4834c81420e4c2172de99401f1c480c816df43" }
