@@ -1835,7 +1835,11 @@ impl GameState {
             .into_iter()
             .flat_map(|id| self.merged_components(id))
             .find_map(|id| {
-                if self.commander_redirect.iter().any(|(asked, _)| *asked == id) {
+                if self
+                    .commander_redirect
+                    .iter()
+                    .any(|(asked, _)| *asked == id)
+                {
                     return None;
                 }
                 let owner = self.object(id)?.owner;

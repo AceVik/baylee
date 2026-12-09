@@ -110,12 +110,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         parts: &[CostPart],
     ) -> Option<(PlayerId, ObjectId)> {
         let mut returned: SmallVec<[ObjectId; 2]> = SmallVec::new();
-        if parts.iter().any(|part| matches!(part, CostPart::ReturnSelfToHand)) {
+        if parts
+            .iter()
+            .any(|part| matches!(part, CostPart::ReturnSelfToHand))
+        {
             returned.push(source);
         }
-        for (part, answer) in cost_wizard::asking_parts(parts).zip(self.activation_cost_choices.iter())
+        for (part, answer) in
+            cost_wizard::asking_parts(parts).zip(self.activation_cost_choices.iter())
         {
-            if matches!(part, CostPart::ReturnToHand(_) | CostPart::ReturnUnblockedAttacker) {
+            if matches!(
+                part,
+                CostPart::ReturnToHand(_) | CostPart::ReturnUnblockedAttacker
+            ) {
                 returned.extend(answer.iter().copied());
             }
         }
@@ -1669,7 +1676,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 ability_index,
                 targets,
                 target_players: chosen_players,
-                locked_price: had_locked_price.then(|| (cost.clone(), fixed_mana_cost, additional_life)),
+                locked_price: had_locked_price
+                    .then(|| (cost.clone(), fixed_mana_cost, additional_life)),
                 card,
             });
             self.awaiting_answer = true;

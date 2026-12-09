@@ -1719,6 +1719,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     pub(crate) fn finish_resolution(&mut self, res: &Resolution) {
+        // An answer to CR 903.9b's question belongs to the move it was asked
+        // about, and every path that asks spends it before the resolution
+        // ends. One left over (a payment refused after its answer) would
+        // send that commander home unasked the next time it went to a hand
+        // or a library, so none outlives the resolution. A mana ability's
+        // is left alone: it can resolve in the middle of an activation's
+        // payment, whose answers wait for it.
+        // COMPAT(rules_revision 1): below it nothing is taken back here, as
+        // every record from before the revision played it.
+        if self.state.rules_revision >= 1 && !res.mana_ability {
+            self.state.commander_redirect.clear();
+        }
         #[cfg(any(test, feature = "test-support"))]
         if res.mana_ability {
             crate::ability_log::mana_finished(&self.lookup, res.source);

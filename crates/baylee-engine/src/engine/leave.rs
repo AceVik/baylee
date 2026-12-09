@@ -341,7 +341,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.awaiting_answer = false;
             self.activation_target_players = target_players;
             if self
-                .start_activation_with_price(activator, source, ability_index, targets, locked_price)
+                .start_activation_with_price(
+                    activator,
+                    source,
+                    ability_index,
+                    targets,
+                    locked_price,
+                )
                 .is_err()
             {
                 self.reverse_activation(activator);

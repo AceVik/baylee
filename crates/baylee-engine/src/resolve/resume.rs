@@ -2343,11 +2343,31 @@ pub(super) fn resume_inner(
             required,
             effect,
         } => {
+            let count_ok = required.is_none_or(|req| chosen.len() == usize::from(req));
+            // As `PlayerMayPayCost` below, for every object a counted return
+            // cost names (CR 903.9b, from rules revision 1).
+            if count_ok
+                && returns_to_hand(cost)
+                && let Some(question) = commander_first(
+                    state,
+                    res,
+                    || AwaitingOp::PlayerMayPayCountedCost {
+                        on_payment,
+                        player,
+                        cost,
+                        required,
+                        effect,
+                    },
+                    chosen,
+                    |o| Some(ZoneLocation::Hand(o.owner)),
+                )
+            {
+                return next_choice(state, res, since, question);
+            }
             let is_sacrifice_x = matches!(cost, baylee_cards_dsl::CostPart::SacrificeX(_));
             if is_sacrifice_x {
                 res.subject.found.clear();
             }
-            let count_ok = required.is_none_or(|req| chosen.len() == usize::from(req));
             let mut paid_count = 0u32;
             if count_ok && !chosen.is_empty() {
                 let pre_lki: Vec<_> = if is_sacrifice_x {
@@ -2424,6 +2444,26 @@ pub(super) fn resume_inner(
             cost,
             effect,
         } => {
+            // A commander a return cost would put into its owner's hand
+            // ("… unless you return …", Biblioplex Kraken's "you may return")
+            // is asked about before it is paid (CR 903.9b, from rules
+            // revision 1).
+            if returns_to_hand(cost)
+                && let Some(question) = commander_first(
+                    state,
+                    res,
+                    || AwaitingOp::PlayerMayPayCost {
+                        on_payment,
+                        player,
+                        cost,
+                        effect,
+                    },
+                    &chosen[..chosen.len().min(1)],
+                    |o| Some(ZoneLocation::Hand(o.owner)),
+                )
+            {
+                return next_choice(state, res, since, question);
+            }
             if matches!(cost, baylee_cards_dsl::CostPart::Forage)
                 && let &[first] = chosen
                 && state
@@ -2478,6 +2518,22 @@ pub(super) fn resume_inner(
             cost,
             otherwise,
         } => {
+            // As `PlayerMayPayCost` above (CR 903.9b, from rules revision 1).
+            if returns_to_hand(cost)
+                && let Some(question) = commander_first(
+                    state,
+                    res,
+                    || AwaitingOp::PlayerMayPayChosenCost {
+                        player,
+                        cost,
+                        otherwise,
+                    },
+                    &chosen[..chosen.len().min(1)],
+                    |o| Some(ZoneLocation::Hand(o.owner)),
+                )
+            {
+                return next_choice(state, res, since, question);
+            }
             if !pay_single_resolution_cost(state, res, player, cost, chosen) {
                 return run_fallback(state, res, otherwise);
             }
@@ -2528,6 +2584,17 @@ fn commander_first(
         .iter()
         .filter_map(|&card| Some((card, to(state.object(card)?)?)));
     commander_first_moves(state, res, operation, chosen, moves)
+}
+
+/// Whether paying `cost` puts the objects it names into their owners'
+/// hands, which a commander's owner may replace (CR 903.9b).
+const fn returns_to_hand(cost: &baylee_cards_dsl::CostPart) -> bool {
+    matches!(
+        cost,
+        baylee_cards_dsl::CostPart::ReturnToHand(_)
+            | baylee_cards_dsl::CostPart::ReturnUnblockedAttacker
+            | baylee_cards_dsl::CostPart::ReturnSelfToHand
+    )
 }
 
 /// [`commander_first`] for moves that are not the chosen cards themselves

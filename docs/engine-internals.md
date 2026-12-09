@@ -1484,7 +1484,11 @@ anything is paid: an activation (`CostPart::ReturnSelfToHand`,
 `PlanKind::ActivationCommander`, a cast (an additional or alternative
 cost's return, beam me up, sneak) through `WizardStage::CommanderCost`, and
 an attack declaration's return cost (Floodtide Serpent) through its own
-attack-cost question. `GameState::commander_to_ask_home` names the
+attack-cost question. A cost a resolution asks for ("… unless you
+return …", Biblioplex Kraken's "you may return", the counted ones:
+`AwaitingOp::PlayerMayPayCost`, `PlayerMayPayChosenCost`,
+`PlayerMayPayCountedCost`) asks through `resume::commander_first` like the
+other choices already made. `GameState::commander_to_ask_home` names the
 commander, the owner's answer waits in `commander_redirect` for the cost's
 move, and a payment that is reversed takes it back
 (`Engine::drop_cost_commander_answers`). The owner asked may be another
@@ -1493,7 +1497,10 @@ the payer's activation, cast or attack goes on without the question. The
 bounce land's per-player chain (`AwaitingOp::ReturnChosen`) asks once every
 player has chosen, re-entering the last answer as it came, and
 `ReturnChosenLinked` asks about the cards it sends back from exile before
-the picked one moves.
+the picked one moves. And no answer outlives the resolution that asked
+it: `Engine::finish_resolution` takes back whatever a refused payment left
+(a mana ability's resolution excepted, which can come in the middle of an
+activation's payment).
 
 What it does **not** reach: a card Sylvan Library sends back because the
 life total cannot cover it. Its question's minimum already makes the player

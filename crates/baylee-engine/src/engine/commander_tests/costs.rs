@@ -217,38 +217,7 @@ fn a_commander_a_spells_kicker_returns_may_go_to_the_command_zone() {
         engine
             .apply(ME, PlayerAction::CastSpell { card: merfolk })
             .unwrap();
-        for _ in 0..10 {
-            match engine.pending().clone() {
-                Pending::YesNo {
-                    prompt: YesNoPrompt::Kicker,
-                    ..
-                } => engine.apply(ME, PlayerAction::YesNo(true)).unwrap(),
-                Pending::ChooseCastMode { options, .. } => {
-                    let kicked = options
-                        .iter()
-                        .position(|o| o.kind == crate::choice::CastModeKind::Kicked)
-                        .expect("a kicked mode");
-                    engine.apply(ME, PlayerAction::ChooseMode(kicked)).unwrap();
-                }
-                Pending::ChooseCards {
-                    prompt: ChoicePrompt::CostReturn,
-                    options,
-                    ..
-                } => {
-                    assert!(options.contains(&card));
-                    engine
-                        .apply(
-                            ME,
-                            PlayerAction::ChooseObjects {
-                                objects: vec![card],
-                            },
-                        )
-                        .unwrap();
-                    break;
-                }
-                other => panic!("unexpected while kicking: {other:?}"),
-            }
-        }
+        kick_returning(&mut engine, card);
         answered(&mut engine, card, answer);
         assert_eq!(zone_of(&engine, merfolk), Zone::Stack);
         pass_until(&mut engine, |e| at_rest(e, ME));
@@ -308,4 +277,160 @@ fn a_commander_an_attack_cost_returns_may_go_to_the_command_zone() {
             "the serpent attacks"
         );
     }
+}
+
+/// Arctic Merfolk kicked off untapped Islands: the cast opens a payment
+/// window for its mana (CR 601.2g), and the kicker's question comes only
+/// once that window has the mana, before anything is paid.
+#[test]
+fn a_commander_question_waits_for_the_cast_payment_window() {
+    let mut engine = Duel::new(7105, forest())
+        .commander(0, &[katara()])
+        .hand(0, &[ARCTIC_MERFOLK])
+        .battlefield(0, &[island(), island()])
+        .start();
+    engine.state.rules_revision = RULES_REVISION;
+    keep_mulligans(&mut engine);
+    reach_main_phase(&mut engine, ME);
+    let card = commander_of(&engine, ME);
+    onto_the_battlefield(&mut engine, card);
+    let merfolk = in_hand(&engine, ME, ARCTIC_MERFOLK);
+    let islands: Vec<ObjectId> = engine
+        .state
+        .zones
+        .list(ZoneLocation::Battlefield)
+        .iter()
+        .copied()
+        .filter(|&id| id != card)
+        .collect();
+    engine
+        .apply(ME, PlayerAction::CastSpell { card: merfolk })
+        .unwrap();
+    kick_returning(&mut engine, card);
+    assert!(engine.payment_window().is_some(), "the pool cannot pay yet");
+    assert!(!asks(&engine, card), "the question waits for the mana");
+    assert_eq!(zone_of(&engine, card), Zone::Battlefield);
+    for island in islands {
+        engine
+            .apply(
+                ME,
+                PlayerAction::ActivateAbility {
+                    source: island,
+                    ability_index: 0,
+                },
+            )
+            .unwrap();
+    }
+    if engine.payment_window().is_some() {
+        engine.apply(ME, PlayerAction::PassPriority).unwrap();
+    }
+    answered(&mut engine, card, Some(true));
+    assert_eq!(zone_of(&engine, merfolk), Zone::Stack, "the cast went on");
+    assert_eq!(engine.state.players[0].mana_pool.total(), 0);
+}
+
+/// The commander's owner is asked even when another player pays with it:
+/// here the opponent controls it and returns it to Wirewood Symbiote. The
+/// opponent's activation goes on, and priority comes back to them.
+#[test]
+fn the_owner_is_asked_when_another_player_pays_with_their_commander() {
+    let mut engine = Duel::new(7106, forest())
+        .commander(0, &[LLANOWAR_ELVES])
+        .battlefield(1, &[WIREWOOD_SYMBIOTE])
+        .start();
+    engine.state.rules_revision = RULES_REVISION;
+    keep_mulligans(&mut engine);
+    reach_main_phase(&mut engine, ME);
+    let card = commander_of(&engine, ME);
+    onto_the_battlefield(&mut engine, card);
+    engine
+        .state
+        .object_mut(card)
+        .expect("on the battlefield")
+        .set_controller(THEM);
+    engine.refresh_offer();
+    let symbiote = on_battlefield(&engine, THEM, WIREWOOD_SYMBIOTE).unwrap();
+
+    engine.apply(ME, PlayerAction::PassPriority).unwrap();
+    assert!(matches!(
+        engine.pending(),
+        Pending::Priority { player: THEM, .. }
+    ));
+    engine
+        .apply(
+            THEM,
+            PlayerAction::ActivateAbility {
+                source: symbiote,
+                ability_index: 0,
+            },
+        )
+        .unwrap();
+    engine
+        .apply(
+            THEM,
+            PlayerAction::ChooseTargets {
+                objects: vec![symbiote],
+                players: vec![],
+            },
+        )
+        .unwrap();
+    engine
+        .apply(
+            THEM,
+            PlayerAction::ChooseObjects {
+                objects: vec![card],
+            },
+        )
+        .unwrap();
+    assert!(
+        engine.apply(THEM, PlayerAction::YesNo(false)).is_err(),
+        "the payer does not answer for the owner"
+    );
+    answered(&mut engine, card, Some(true));
+    assert!(
+        !stack_is_empty(&engine),
+        "the opponent's ability is on the stack"
+    );
+    assert!(matches!(
+        engine.pending(),
+        Pending::Priority { player: THEM, .. }
+    ));
+}
+
+/// Answers a kicker cast's announcements, kicking it and returning `card`
+/// to pay the kicker.
+fn kick_returning(engine: &mut Engine<RegistryLookup>, card: ObjectId) {
+    for _ in 0..10 {
+        match engine.pending().clone() {
+            Pending::YesNo {
+                prompt: YesNoPrompt::Kicker,
+                ..
+            } => engine.apply(ME, PlayerAction::YesNo(true)).unwrap(),
+            Pending::ChooseCastMode { options, .. } => {
+                let kicked = options
+                    .iter()
+                    .position(|o| o.kind == crate::choice::CastModeKind::Kicked)
+                    .expect("a kicked mode");
+                engine.apply(ME, PlayerAction::ChooseMode(kicked)).unwrap();
+            }
+            Pending::ChooseCards {
+                prompt: ChoicePrompt::CostReturn,
+                options,
+                ..
+            } => {
+                assert!(options.contains(&card));
+                engine
+                    .apply(
+                        ME,
+                        PlayerAction::ChooseObjects {
+                            objects: vec![card],
+                        },
+                    )
+                    .unwrap();
+                return;
+            }
+            other => panic!("unexpected while kicking: {other:?}"),
+        }
+    }
+    panic!("the kicker never asked for its return");
 }

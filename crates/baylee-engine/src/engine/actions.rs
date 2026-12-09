@@ -2217,7 +2217,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // A commander's owner on a cost that would return it to the
                 // hand (CR 903.9b): the answer waits for the payment, and
                 // the activation goes on where it was.
-                if matches!(self.pending_plan, Some(PlanKind::ActivationCommander { .. })) {
+                if matches!(
+                    self.pending_plan,
+                    Some(PlanKind::ActivationCommander { .. })
+                ) {
                     let Some(PlanKind::ActivationCommander {
                         activator,
                         source,
