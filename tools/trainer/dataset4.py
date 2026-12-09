@@ -180,13 +180,25 @@ class TrajectoryDataset4(Dataset):
                     raise ValueError("Incomplete or duplicated trajectory cursors")
                 terminals = (index["flags"][rows] & 2) != 0
                 if not terminals[-1] or terminals[:-1].any():
-                    raise ValueError("A trajectory must have exactly one terminal, at its true end")
+                    # A record cut at a replay divergence (`convert4 --value-only`, marker `value_prefix`)
+                    # ends on its last exact frame with no terminal: its game was not played out here.
+                    if terminals.any() or int(index["game"][rows[0]]) not in self._cut_games():
+                        raise ValueError("A trajectory must have exactly one terminal, at its true end")
                 traj_indices = []
                 for start in range(0, len(rows), unroll_len):
                     traj_indices.append(len(self.segments))
                     self.segments.append(rows[start:start + unroll_len])
                     self.segment_is_new_traj.append(start == 0)
                 self.trajectories.append(traj_indices)
+
+    def _cut_games(self) -> set[int]:
+        """Games whose ready marker says the record was cut at a replay divergence (`value_prefix`)."""
+        if not hasattr(self, "_cut"):
+            entries = self.meta.get("package_sources")
+            if entries is None:
+                entries = [json.loads(path.read_text()) for path in sorted((self.data_dir / "ready").glob("game-*.json"))]
+            self._cut = {int(entry["game_id"]) for entry in entries if entry.get("value_prefix") is not None}
+        return self._cut
 
     def __len__(self) -> int:
         return len(self.segments)
@@ -753,6 +765,15 @@ class TrajectoryDataset4(Dataset):
         out["segment_index"] = np.array(idx, dtype=np.int64)
         if hasattr(self, "ppo_cache"):
             out.update({name: array[idx] for name, array in self.ppo_cache.items()})
+        cut = getattr(self, "aux_cut_rows", None)
+        if cut is not None:
+            # Records cut at a replay divergence: no final life or turns left (`value_prefix` markers).
+            out["aux_valid"] = np.concatenate([~cut[np.asarray(seg, dtype=np.int64)], np.ones(U - len(seg), dtype=bool)])
+        rating = getattr(self, "advantage_row_weights", None)
+        if rating is not None:
+            # `--bc-advantage-weights`: each frame's policy weight scaled by its critic-rated advantage.
+            out["loss_weight"] = out["loss_weight"] * np.concatenate(
+                [rating[np.asarray(seg, dtype=np.int64)], np.ones(U - len(seg), dtype=np.float32)])
         return out
 
 
@@ -762,9 +783,11 @@ def collate_trajectories(batch: list[dict[str, np.ndarray]]) -> dict[str, torch.
     for k in batch[0].keys():
         arr = padded_stack([b[k] for b in batch])
         out[k] = torch.from_numpy(arr)
+    return trim_padding(out)
 
-    # Dynamic per-batch trimming along E, M, C, P so full caps (256/256/64/128)
-    # Trim padding columns without removing encoded candidates.
+
+def trim_padding(out: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+    """Dynamic per-batch trimming along E, M, C, P: the padding columns no lane of the batch uses."""
     ent_any = out["entity_mask"].any(dim=(0, 1))
     e_trim = max(1, int(ent_any.nonzero()[-1].item()) + 1) if ent_any.any() else 1
     out["entity_feat"] = out["entity_feat"][:, :, :e_trim]
@@ -818,9 +841,32 @@ def native_collation_refusal(dataset) -> str | None:
         return "a dataset that encodes its own frames"
     if getattr(dataset, "distillation", False):
         return "distillation fields"
+    if getattr(dataset, "advantage_row_weights", None) is not None:
+        return "advantage-weighted frames"
+    if getattr(dataset, "aux_cut_rows", None) is not None:
+        return "auxiliary masks of cut records"
     if any(getattr(dataset, name, None) is not None for name in ("coarse", "probes")):
         return "sidecar annotations"
     return None
+
+
+def native_collation_config(dataset) -> dict:
+    """The encoder's constants the native service reads (`collate::Config`), and where segment 0's
+    frames lie: an exhausted lane is padded like it."""
+    from trajectory_store4.collation import frame_locations
+    return dict(unroll=dataset.unroll_len, mixture=bool(getattr(dataset, "behavior_mixture", False)),
+                max_entities=dataset.max_entities, max_edges=dataset.max_edges, max_cands=dataset.max_cands,
+                max_pairs=dataset.max_pairs, recurrent_slots=M.RECURRENT_SLOTS,
+                entity_width=dataset.entity_width, cand_width=dataset.cand_width, dsl_width=M.CARD_DSL_WIDTH,
+                unknown_card=M.UNKNOWN_CARD,
+                segment0=frame_locations(dataset.store.index, dataset.segments[0]) if dataset.segments else [])
+
+
+def native_lane(dataset, segment, part=0) -> dict:
+    """One lane of a native request: `dataset`'s segment, of the service's dataset `part`."""
+    from trajectory_store4.collation import frame_locations
+    return {"part": part, "index": int(segment), "new": bool(dataset.segment_is_new_traj[segment]),
+            "frames": frame_locations(dataset.store.index, dataset.segments[segment])}
 
 
 def _target_rows(cache, indices) -> dict[str, torch.Tensor]:
@@ -843,22 +889,13 @@ def _native_collated_batches(dataset, batches, threads):
     refusal = native_collation_refusal(dataset)
     if refusal is not None:
         raise ValueError(f"Native collation cannot read {refusal}; use the Python collation")
-    index = dataset.store.index
 
     def lanes(indices):
         if any(segment < -1 for segment in indices):
             raise ValueError("A batch lane names no segment")
-        return [None if segment == -1 else
-                {"index": int(segment), "new": bool(dataset.segment_is_new_traj[segment]),
-                 "frames": frame_locations(index, dataset.segments[segment])} for segment in indices]
+        return [None if segment == -1 else native_lane(dataset, segment) for segment in indices]
 
-    config = dict(unroll=dataset.unroll_len, mixture=bool(getattr(dataset, "behavior_mixture", False)),
-                  max_entities=dataset.max_entities, max_edges=dataset.max_edges, max_cands=dataset.max_cands,
-                  max_pairs=dataset.max_pairs, recurrent_slots=M.RECURRENT_SLOTS,
-                  entity_width=dataset.entity_width, cand_width=dataset.cand_width, dsl_width=M.CARD_DSL_WIDTH,
-                  unknown_card=M.UNKNOWN_CARD,
-                  segment0=frame_locations(index, dataset.segments[0]) if dataset.segments else [])
-    service = CollationService(dataset.store, dataset.data_dir, config, threads)
+    service = CollationService([(dataset.store, dataset.data_dir)], native_collation_config(dataset), threads)
     sent = 0
     try:
         for number, indices in enumerate(batches):

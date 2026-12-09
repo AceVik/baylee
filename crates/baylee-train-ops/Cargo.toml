@@ -29,7 +29,7 @@ tempfile.workspace = true
 ctrlc = { workspace = true, features = ["termination"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-rustix = { workspace = true, features = ["process", "mm"] }
+rustix = { workspace = true, features = ["process", "mm", "time"] }
 
 [dev-dependencies]
 tempfile.workspace = true

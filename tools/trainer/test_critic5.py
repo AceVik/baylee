@@ -11,6 +11,7 @@ import numpy as np
 import torch
 
 import dataset4 as D
+from trajectory_store4.collation import Batch
 import model4 as M
 from critic5 import data as C
 from critic5 import metrics
@@ -139,10 +140,10 @@ class Training(unittest.TestCase):
         write_decks(cls.other, {game: ['deck-7', 'house'] for game in range(GAMES)})
         cls.out = root / 'critic' / 'net.pt'
         cls.arguments = ['--init', str(cls.source), '--data', f'{cls.newest}=1:4:0',
-                         '--data', f'{cls.other}=0.5:0:1:all', '--deck-hold-out-every', '0',
+                         '--data', f'{cls.other}=0.5:0:1:all', '--deck-hold-out-every', '0', '--holdout-floor', '0', '--hold-by', 'game',
                          '--hold-out-deck', 'deck-1', '--epochs', '2', '--histories-per-step', '3', '--lanes', '2',
                          '--unroll', '3', '--lr', '1e-3', '--intercept-lr', '.1', '--loader-workers', '0',
-                         '--device', 'cpu', '--seed', '3']
+                         '--device', 'cpu', '--seed', '3', '--no-advantage-head']
         with redirect_stdout(io.StringIO()):
             cls.report = main(cls.arguments + ['--out', str(cls.out), '--report', str(root / 'report.json')])
         cls.report_file = root / 'report.json'
@@ -160,30 +161,31 @@ class Training(unittest.TestCase):
         self.assertEqual(sorted(self.open(self.other).games), [0, 3, 4, 5, 6, 7, 8])
         self.assertEqual(sorted(self.open(self.other, 'all').games), list(range(GAMES)))
 
-    def test_two_datasets_collate_together_and_alike_through_workers(self):
+    def test_two_datasets_collate_together_as_the_python_collation_of_their_rows(self):
+        from test_critic5_speed import python_batch, same_bits, same_tensors
         mixture = C.Mixture([self.open(self.newest), self.open(self.other, 'all')])
+        self.addCleanup(mixture.close)
         self.assertEqual(mixture.offsets[1], len(mixture.parts[0].dataset))
-        batches = [[0, mixture.offsets[1]], [1, -1], [mixture.offsets[1] + 2, 3]]
-        serial = list(D.collated_batches(mixture, batches))
-        mixture.collate_workers = 2
-        forked = list(D.collated_batches(mixture, batches))
-        for (indices, one), (same, other) in zip(serial, forked):
+        batches = [[0, mixture.offsets[1]], [1, -1], [mixture.offsets[1] + 2, 3], [-1, mixture.offsets[1] + 1]]
+        serial = list(mixture.batches(batches))
+        self.assertEqual(len(serial), len(batches))
+        for indices, batch in serial:
+            # Each lane's rows come from its own dataset; an exhausted lane is padded like part 0's.
+            same_bits(self, python_batch(mixture, indices), batch)
+        mixture.close()
+        mixture.threads = 2
+        for (indices, one), (same, other) in zip(serial, mixture.batches(batches)):
             self.assertEqual(indices, same)
-            self.assertEqual(sorted(one), sorted(other))
-            for name in one:
-                self.assertTrue(torch.equal(one[name], other[name]), name)
-        # Rows come from their own dataset.
-        row = mixture[mixture.offsets[1] + 2]
-        np.testing.assert_array_equal(row['global_feat'], mixture.parts[1].dataset[2]['global_feat'])
+            same_tensors(self, one, other)
 
     def test_the_report_splits_and_measures_the_newest_collection(self):
         report = self.report
         newest, other = report['sets']
         # deck-1 sat in games 1, 4 and 7; games 0 and 8 are 0 modulo 4.
         self.assertEqual({name: split['histories'] for name, split in newest['splits'].items()},
-                         {C.TRAIN: 4, C.GAME_HOLD_OUT: 2, C.DECK_HOLD_OUT: 3})
+                         {C.TRAIN: 4, C.GAME_HOLD_OUT: 2, C.DECK_HOLD_OUT: 3, C.OTHER_FOLD: 0})
         self.assertEqual({name: split['histories'] for name, split in other['splits'].items()},
-                         {C.TRAIN: 9, C.GAME_HOLD_OUT: 0, C.DECK_HOLD_OUT: 0})
+                         {C.TRAIN: 9, C.GAME_HOLD_OUT: 0, C.DECK_HOLD_OUT: 0, C.OTHER_FOLD: 0})
         self.assertEqual((report['held_out_decks'], report['named_decks_never_seated']), (['deck-1'], []))
         self.assertEqual(report['after']['fit']['frames'], newest['splits'][C.TRAIN]['frames'])
         self.assertEqual(report['after']['game_hold_out']['frames'], newest['splits'][C.GAME_HOLD_OUT]['frames'])
@@ -208,7 +210,7 @@ class Training(unittest.TestCase):
         probe = load_policy(source, CPU)
         dataset = D.TrajectoryDataset4(self.newest, unroll_len=3)
         self.addCleanup(dataset.store.close)
-        batch = D.collate_trajectories([dataset[0], dataset[1]])
+        batch = Batch(D.collate_trajectories([dataset[0], dataset[1]]))
         memory = torch.zeros(2, M.RECURRENT_SLOTS, probe.cfg.d_model)
         self.assertTrue(bool(batch['is_decision'].any()))
         critic_values(probe, batch, memory, CPU)[0].sum().backward()
@@ -289,7 +291,7 @@ class Training(unittest.TestCase):
             # A deck hold-out by default, but no marker names a seated deck: never a silent run without one.
             with self.assertRaisesRegex(ValueError, 'no ready marker names seated decks'):
                 main(['--init', str(self.source), '--data', f'{self.bare}=1:4:0', '--unroll', '3',
-                      '--loader-workers', '0', '--device', 'cpu'] + out)
+                      '--loader-workers', '0', '--device', 'cpu', '--holdout-floor', '0', '--hold-by', 'game'] + out)
             bare = ['--data', f'{self.bare}=1:0:1:all']
             with self.assertRaisesRegex(ValueError, 'allow-games-without-decks'):
                 main(self.arguments + bare + out)

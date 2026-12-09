@@ -2,6 +2,7 @@
 import argparse
 import math
 import model4 as M
+from .long_menus import LONG_MENU_LANES, MENU_LIMIT
 
 
 def parse_args(default_architecture="v4"):
@@ -10,6 +11,28 @@ def parse_args(default_architecture="v4"):
     ap.add_argument("--data", required=True, help="Dataset directory produced by convert4")
     ap.add_argument("--bc-replay-data", default="", help="Opt-in BC-only half-lane mixture: primary data stable table half0 + replay all (same path: complementary half1)")
     ap.add_argument("--bc-epoch-batches", type=int, default=0, help="Opt-in fixed BC mixture epoch: cycle exhausted source schedules; must cover both complete first passes (0 preserves ordinary tails)")
+    ap.add_argument("--bc-advantage-weights", action="append", default=[], metavar="RATES.npz",
+                    help="Advantage-weighted BC: rate files of `train_critic5 --rate-out` (one per fold; repeatable, "
+                         "never overlapping) whose critic-of-the-other-fold advantage A = Q(s, a) - V(s) weights each "
+                         "played single-choice target by clip(exp(A / beta), 0, clip). Forced decisions and every seat "
+                         "of the house get weight 0; a decision without a rating refuses the run")
+    ap.add_argument("--bc-advantage-beta", type=float, default=0.03, help="exp(A / beta), A in win probability")
+    ap.add_argument("--bc-advantage-clip", type=float, default=5.0, help="Upper bound of the exponential weight")
+    ap.add_argument("--bc-advantage-threshold", type=float, default=None, metavar="X",
+                    help="Fallback mode: weight 1 where A > X, else 0 (instead of the exponential weight)")
+    ap.add_argument("--bc-advantage-min-ess", type=float, default=0.30,
+                    help="Refuse the run if the effective sample of the judged decisions falls below this share")
+    ap.add_argument("--bc-advantage-other-weight", type=float, default=1.0,
+                    help="Weight of decisions the move head does not judge (attackers, blockers, undefined sides)")
+    ap.add_argument("--bc-advantage-with-offsets", action="store_true",
+                    help="Use A from the pilot-offset columns of the rate files instead of the calibrated ones")
+    ap.add_argument("--bc-advantage-any-dataset", action="store_true",
+                    help="Join the rate files to this dataset by game, seat and cursor although they rated another "
+                         "conversion of it (the ids must be the same)")
+    ap.add_argument("--bc-advantage-probe", action="store_true",
+                    help="Only report, per source and pilot class, the weight distribution and the share of "
+                         "decisions with |A| > beta (Fable plan 6 Vorprobe), then exit; trains nothing")
+    ap.add_argument("--bc-advantage-probe-out", default="", help="Also write the probe's JSON here")
     ap.add_argument("--validation-data", default="", help="Separate immutable validation dataset; reuses its cache while training packages change")
     ap.add_argument("--out", required=True, help="Output checkpoint directory")
     ap.add_argument("--init", default="", help="Optional initial checkpoint directory (e.g. Phase A)")
@@ -69,6 +92,11 @@ def parse_args(default_architecture="v4"):
     ap.add_argument("--compile-readouts", action="store_true", help="Also compile recurrent updates and action/value readouts; requires --compile-regions")
     ap.add_argument("--cache-thinking-kv", action="store_true", help="Reuse this decision's board attention projections across thinking steps")
     ap.add_argument("--prune-unused-policy-heads", action="store_true", help="Skip only policy heads that contribute nothing to this frame's loss")
+    ap.add_argument("--long-menu-candidates", type=int, default=MENU_LIMIT,
+                    help="A step sends the lanes whose longest menu has more candidates than this through the net apart "
+                         "(narrow lane batches), so one name-a-card frame no longer pads every lane; 0 = whole batch. "
+                         "Not for distillation, window training, the passive gradient window, the thinking loss, dropout or frozen weights")
+    ap.add_argument("--long-menu-lanes", type=int, default=LONG_MENU_LANES, help="Lanes in one part of long-menu lanes")
     ap.add_argument("--decision-chunk", type=int, default=1, help="Group independent readouts after causal memory updates; requires grouped boards and dropout=0")
     ap.add_argument("--gpu-prefetch", type=int, choices=range(4), default=0, help="Future CUDA input batches on a separate copy stream (0=off, 1=double buffer)")
     ap.add_argument("--freeze-trunk", action="store_true", help="Freeze board encoder, transformer trunk, recurrent memory, and critic; train only action/policy heads")
@@ -134,8 +162,10 @@ def parse_args(default_architecture="v4"):
         import model4 as M
     identity = ({"architecture": M.ARCHITECTURE, "model_family": "v5"}
                 if args.architecture == "v5" else {})
-    if sum(bool(v) for v in (args.init, args.init_state, args.resume)) > 1:
-        ap.error("Choose one of --init, --init-state or --resume")
+    # --resume with --init is for an anchored run (`--anchor-l2`): its anchor is the --init weights.
+    if sum(bool(v) for v in (args.init, args.init_state, args.resume)) > 1 and not (
+            args.anchor_l2 and args.init and args.resume and not args.init_state):
+        ap.error("Choose one of --init, --init-state or --resume (--resume with --init only with --anchor-l2)")
     from encoder_contract import validate_encoder
     try:
         validate_encoder(args.encoder_version, model_version=M.MODEL_VERSION,
@@ -169,8 +199,9 @@ def parse_args(default_architecture="v4"):
                      "--train-candidate-column or relational rates")
         identity["train_parts"] = "rules"
     if args.anchor_l2:
-        if not math.isfinite(args.anchor_l2) or args.anchor_l2 < 0 or not args.init or args.resume or args.init_state:
-            ap.error("--anchor-l2 needs a finite nonnegative weight and --init only: its anchor is the --init weights")
+        if not math.isfinite(args.anchor_l2) or args.anchor_l2 < 0 or not args.init or args.init_state:
+            ap.error("--anchor-l2 needs a finite nonnegative weight and --init, without --init-state: its anchor is the "
+                     "--init weights, which a --resume of the run names again")
         identity["anchor_l2"] = args.anchor_l2
     if args.encoder_warmstart_to9 and (args.encoder_version != 9 or not args.init or args.resume or args.init_state or args.encoder_warmstart_from7 or args.candidate_context_warmstart or args.freeze_trunk):
         ap.error("--encoder-warmstart-to9 requires Encoder9 and --init only, with trainable trunk and no simultaneous transfer")
@@ -226,6 +257,15 @@ def parse_args(default_architecture="v4"):
     except ValueError as error:
         ap.error(str(error))
     identity["encoder_version"] = args.encoder_version
+    if args.bc_advantage_probe and not args.bc_advantage_weights:
+        ap.error("--bc-advantage-probe reads --bc-advantage-weights")
+    if args.bc_advantage_weights and (args.bc_replay_data or args.window_burn_in >= 0):
+        ap.error("--bc-advantage-weights is not combined with --bc-replay-data or windows")
+    if args.bc_advantage_weights and (not args.bc_advantage_beta > 0 or not args.bc_advantage_clip > 0
+                                      or args.bc_advantage_other_weight < 0 or not 0 <= args.bc_advantage_min_ess <= 1):
+        ap.error("Invalid --bc-advantage settings")
+    if args.long_menu_candidates < 0 or args.long_menu_lanes < 1:
+        ap.error("--long-menu-candidates is nonnegative and --long-menu-lanes positive")
     if args.batch_size < 1 or args.validation_batch_size < 0:
         ap.error("Training batch size must be positive; validation batch size must be nonnegative")
     if args.bc_epoch_batches < 0 or (args.bc_epoch_batches and not args.bc_replay_data):

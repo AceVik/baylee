@@ -148,7 +148,12 @@ def main() -> None:
     ap.add_argument('--clip-eps',type=float,default=.2)
     ap.add_argument('--beta-kl',type=float,default=.02,help='Sampled behavior-divergence regularizer')
     ap.add_argument('--gamma',type=float,default=1.)
-    ap.add_argument('--gae-lambda',type=float,default=1.)
+    ap.add_argument('--gae-lambda',type=float,default=1.,
+                    help='GAE lambda of the advantages (gamma stays 1). Below 1 only with --critic-checkpoint and '
+                    '--critic-gate-report: the critic\'s values are then bootstrapped')
+    ap.add_argument('--critic-gate-report',default='',metavar='PATH',
+                    help='The gate report `train_critic5 --report` wrote for --critic-checkpoint; its drift gate '
+                    'must have passed (required for --gae-lambda below 1)')
     ap.add_argument('--episode-batch',type=int,default=0,
                     help='Whole-episode steps (recurrent_ppo4.episodes): each optimizer step accumulates the gradient '
                     'of this many complete learner histories, run in --batch-size lanes; 0 keeps segment updates')
@@ -235,8 +240,15 @@ def main() -> None:
                  'and --critic-prefit-same-data, and they need it')
     if args.critic_same_collection and not args.critic_checkpoint:
         ap.error('--critic-same-collection belongs to --critic-checkpoint')
-    if args.thinking_steps!=2 or args.max_shards or args.gamma!=1 or args.gae_lambda!=1:
-        ap.error('Full-model pilot requires fixed K2, all shards and complete terminal-return targets gamma=lambda=1')
+    if args.thinking_steps!=2 or args.max_shards or args.gamma!=1:
+        ap.error('Full-model pilot requires fixed K2, all shards and gamma=1')
+    if not 0<args.gae_lambda<=1:
+        ap.error('--gae-lambda must be in (0, 1]')
+    if args.gae_lambda<1 and not (args.critic_checkpoint and args.critic_gate_report):
+        ap.error('--gae-lambda below 1 needs --critic-checkpoint and --critic-gate-report (a critic whose drift '
+                 'gate passed); without them the targets are complete terminal returns, lambda=1')
+    if args.critic_gate_report and args.gae_lambda==1:
+        ap.error('--critic-gate-report belongs to --gae-lambda below 1')
     resume_saved = None
     if args.resume:
         resume_saved = torch.load(Path(args.resume).expanduser(),map_location='cpu',weights_only=False)
@@ -273,6 +285,12 @@ def main() -> None:
         critic_path=Path(args.critic_checkpoint).expanduser()
         if critic_path.is_dir():critic_path=critic_path/'net.pt'
         critic_hash=native_source_digest(critic_path)
+        if args.critic_gate_report:
+            from .critic_gate import read_gate_report
+            try:
+                gate=read_gate_report(args.critic_gate_report,critic_hash,need_probe=not (args.gradient_probe or args.audit_only))
+            except ValueError as error:
+                ap.error(str(error))
         critic_saved=torch.load(critic_path,map_location='cpu',weights_only=False)
         critic=load_policy(critic_saved,device)
         critic_encoder=critic_saved['encoder_version']
@@ -322,7 +340,7 @@ def main() -> None:
                                  fit_data=fit_data)
             fit_data=None
         audit=prepare_policy_targets(net,dataset,device,batch_size=audit_lanes,board_chunk=0,
-                                     denominator=args.behavior_denominator,critic=critic,thinking_steps=2,
+                                     denominator=args.behavior_denominator,critic=critic,thinking_steps=2,gae_lambda=args.gae_lambda,
                                      breakdown=AdvantageBreakdown(dataset) if args.advantage_breakdown else None)
         resources.callback(dataset._policy_targets_directory.cleanup)
         check_audit(admission,audit)
@@ -362,7 +380,9 @@ def main() -> None:
                       collection_audit='current_policy_streaming_v1',
                       source_checkpoint_sha256=source_hash,dataset_fingerprint=dataset.fingerprint,
                       admission=admission,encoder_version=source['encoder_version'],
-                      target='complete terminal side outcome; gamma=lambda=1',precision='float32',
+                      target=('complete terminal side outcome; gamma=lambda=1' if args.gae_lambda==1 else
+                              f'terminal side outcome returns; advantages GAE(gamma=1, lambda={args.gae_lambda}) over the critic'),
+                      precision='float32',
                       memory='current_policy_complete_episode_prefix_detached_at_unroll_boundary',
                       deterministic_algorithms=True,activation_checkpointing=True,torch_version=str(torch.__version__),
                       device=str(device),batch_size=args.batch_size,unroll=args.unroll,seed=args.seed,
@@ -386,6 +406,9 @@ def main() -> None:
                                            data=prefit['fit_data_fingerprint'] or prefit['data'])
         if critic_hash is not None:
             contract['critic_checkpoint_sha256']=critic_hash
+        if args.gae_lambda<1:
+            contract['gae_lambda']=args.gae_lambda
+            contract['critic_gate_report']=gate
         if args.critic_same_collection:
             # Only a run that reads a critic fitted on its own collection names it.
             contract['critic_same_collection']=True

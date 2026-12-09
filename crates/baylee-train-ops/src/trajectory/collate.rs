@@ -21,10 +21,10 @@
 use anyhow::{Context, Result, ensure};
 use flate2::read::ZlibDecoder;
 use rustix::mm::{MapFlags, ProtFlags};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     fs::{File, OpenOptions},
     io::{BufRead, Read, Write},
     os::unix::fs::FileExt,
@@ -43,7 +43,7 @@ const ALIGN: u64 = 64;
 
 /// The dataset constants the Python encoder reads, sent by the trainer so one
 /// definition (`model4.config`, the dataset's caps) serves both paths.
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     /// Frames a segment is padded to (`TrajectoryDataset4.unroll_len`).
@@ -68,16 +68,39 @@ pub struct Config {
     pub dsl_width: usize,
     /// `model4.UNKNOWN_CARD`.
     pub unknown_card: u32,
-    /// Where segment 0's frames lie (`[offset, length]` in the frame file): an
-    /// exhausted lane is padded like it.
+    /// Where segment 0's frames lie (`[offset, length]` in part 0's frame
+    /// file): an exhausted lane is padded like it.
     pub segment0: Vec<[u64; 2]>,
+    /// The datasets the lanes read, each lane naming one (`Lane::part`): the
+    /// segments of several datasets collate together (`critic5.data.Mixture`).
+    pub parts: Vec<Part>,
+    /// Write the wide row arrays without their padding ([`Field::rows`]).
+    #[serde(default)]
+    pub compact: bool,
+}
+
+/// One dataset of a service: its tables and its frames.
+#[derive(Deserialize, Serialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    /// The dataset directory (its card DSL tables and card list).
+    pub data_dir: PathBuf,
+    /// The verified frame file, usually inherited as `/dev/fd/N`.
+    pub frames: PathBuf,
+    /// The frame file's own path, which a recording names in place of
+    /// `frames` (an inherited descriptor means nothing to a replay).
+    #[serde(default)]
+    pub source: Option<PathBuf>,
 }
 
 /// One lane of a requested batch: a segment of one history.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lane {
-    /// The segment's index in the dataset (`segment_index`).
+    /// Which of the service's datasets holds the segment ([`Config::parts`]).
+    #[serde(default)]
+    pub part: usize,
+    /// The segment's index in its dataset (`segment_index`).
     pub index: i64,
     /// Whether it starts its history (`is_new_traj`).
     pub new: bool,
@@ -546,9 +569,18 @@ enum Field {
     StepValid,
     IsNewTraj,
     SegmentIndex,
+    EntityCount,
+    CandCount,
 }
 
-const FIELDS: [Field; 39] = [
+/// What a row array's rows are: a frame's entities or its menu.
+#[derive(Clone, Copy)]
+enum Axis {
+    Entity,
+    Cand,
+}
+
+const FIELDS: [Field; 41] = [
     Field::EntityFeat,
     Field::EntityDsl,
     Field::EntityRules,
@@ -588,6 +620,8 @@ const FIELDS: [Field; 39] = [
     Field::StepValid,
     Field::IsNewTraj,
     Field::SegmentIndex,
+    Field::EntityCount,
+    Field::CandCount,
 ];
 
 impl Field {
@@ -632,6 +666,8 @@ impl Field {
             Self::StepValid => "step_valid",
             Self::IsNewTraj => "is_new_traj",
             Self::SegmentIndex => "segment_index",
+            Self::EntityCount => "entity_count",
+            Self::CandCount => "cand_count",
         }
     }
 
@@ -665,7 +701,9 @@ impl Field {
             | Self::SingleIdx
             | Self::SourceKind
             | Self::ThinkingSteps
-            | Self::SegmentIndex => Dtype::I64,
+            | Self::SegmentIndex
+            | Self::EntityCount
+            | Self::CandCount => Dtype::I64,
             Self::EntityMask
             | Self::EdgeMask
             | Self::CandMask
@@ -708,28 +746,88 @@ impl Field {
     }
 
     fn present(self, config: &Config) -> bool {
-        config.mixture || !matches!(self, Self::MixtureLogprob | Self::HasMixture)
+        match self {
+            Self::MixtureLogprob | Self::HasMixture => config.mixture,
+            Self::EntityCount | Self::CandCount => config.compact,
+            _ => true,
+        }
+    }
+
+    /// The wide arrays, which a compact batch writes as their rows alone, one
+    /// after another in lane, frame and slot order: a frame's entities or its
+    /// menu (`entity_count` and `cand_count` say how many each frame has),
+    /// not the slots every frame is padded to. The trainer pads them on the
+    /// device. Masks, references and scalars stay as they are.
+    fn rows(self) -> Option<Axis> {
+        match self {
+            Self::EntityFeat | Self::EntityDsl | Self::EntityRules => Some(Axis::Entity),
+            Self::CandFeat | Self::CandDsl | Self::CandRules => Some(Axis::Cand),
+            _ => None,
+        }
+    }
+}
+
+/// One array of a batch file.
+struct Array {
+    field: Field,
+    /// Its whole shape: `[lanes, ...]`, or `[rows, ...]` for the rows of a compact batch.
+    shape: Vec<usize>,
+    offset: u64,
+    /// Bytes of one lane, or of one row where `axis` is set.
+    unit: usize,
+    /// Set where the array holds rows only ([`Field::rows`] in a compact batch).
+    axis: Option<Axis>,
+}
+
+impl Array {
+    /// The bytes one lane fills, given its `[entities, candidates]`.
+    fn lane_bytes(&self, rows: [usize; 2]) -> usize {
+        match self.axis {
+            Some(Axis::Entity) => rows[0] * self.unit,
+            Some(Axis::Cand) => rows[1] * self.unit,
+            None => self.unit,
+        }
     }
 }
 
 /// Where each array lies in the batch file.
 struct Layout {
-    /// `(field, inner shape, offset, bytes of one lane)`, absent fields skipped.
-    arrays: Vec<(Field, Vec<usize>, u64, usize)>,
+    /// The arrays, absent fields skipped.
+    arrays: Vec<Array>,
     bytes: u64,
 }
 
 impl Layout {
-    /// The arrays of `lanes` lanes one after another, each at an aligned offset.
-    fn new(dims: &Dims, config: &Config, lanes: usize) -> Self {
+    /// The arrays of the lanes one after another, each at an aligned offset;
+    /// `rows` are each lane's `[entities, candidates]` over its frames.
+    fn new(dims: &Dims, config: &Config, rows: &[[usize; 2]]) -> Self {
         let mut arrays = Vec::new();
         let mut offset = 0u64;
         for field in FIELDS.into_iter().filter(|f| f.present(config)) {
             let inner = field.inner(dims, config.unroll, config);
-            let lane = inner.iter().product::<usize>() * field.dtype().width();
+            let axis = field.rows().filter(|_| config.compact);
+            let (shape, unit, bytes) = if let Some(axis) = axis {
+                // `[unroll, slots, ...]` becomes `[rows, ...]`.
+                let total: usize = rows.iter().map(|lane| lane[axis as usize]).sum();
+                let unit = inner[2..].iter().product::<usize>() * field.dtype().width();
+                let mut shape = vec![total];
+                shape.extend(&inner[2..]);
+                (shape, unit, total * unit)
+            } else {
+                let unit = inner.iter().product::<usize>() * field.dtype().width();
+                let mut shape = vec![rows.len()];
+                shape.extend(&inner);
+                (shape, unit, unit * rows.len())
+            };
             offset = offset.div_ceil(ALIGN) * ALIGN;
-            arrays.push((field, inner, offset, lane));
-            offset += (lane * lanes) as u64;
+            arrays.push(Array {
+                field,
+                shape,
+                offset,
+                unit,
+                axis,
+            });
+            offset += bytes as u64;
         }
         Self {
             arrays,
@@ -741,23 +839,25 @@ impl Layout {
 /// One lane's bytes of every array, written to the file at once.
 struct LaneBuffers {
     buffers: Vec<Vec<u8>>,
-    slots: [usize; 39],
+    slots: [usize; 41],
 }
 
 impl LaneBuffers {
     fn new(layout: &Layout) -> Self {
-        let mut slots = [usize::MAX; 39];
-        for (slot, (field, ..)) in layout.arrays.iter().enumerate() {
-            slots[*field as usize] = slot;
+        let mut slots = [usize::MAX; 41];
+        for (slot, array) in layout.arrays.iter().enumerate() {
+            slots[array.field as usize] = slot;
         }
         Self {
-            buffers: layout.arrays.iter().map(|a| vec![0; a.3]).collect(),
+            buffers: layout.arrays.iter().map(|_| Vec::new()).collect(),
             slots,
         }
     }
-    fn clear(&mut self) {
-        for buffer in &mut self.buffers {
-            buffer.fill(0);
+    /// Zeroed buffers for a lane of `rows` (`[entities, candidates]`).
+    fn clear(&mut self, layout: &Layout, rows: [usize; 2]) {
+        for (buffer, array) in self.buffers.iter_mut().zip(&layout.arrays) {
+            buffer.clear();
+            buffer.resize(array.lane_bytes(rows), 0);
         }
     }
     fn of(&mut self, field: Field) -> &mut [u8] {
@@ -781,15 +881,24 @@ impl LaneBuffers {
 }
 
 /// Fill frame `t` of a lane, as `_encode_bst4` and the batch padding leave it.
+/// `base` is where the frame's entity and candidate rows start in the row
+/// arrays: its padded slots (`t` times the batch's widths), or in a compact
+/// batch the lane's rows before it.
 #[allow(clippy::too_many_lines)] // One frame, field by field, in the Python encoder's order.
 fn fill(
     lane: &mut LaneBuffers,
     t: usize,
+    base: [usize; 2],
     frame: &Frame,
     d: &Dims,
     tables: &Tables,
     config: &Config,
 ) -> Result<()> {
+    let [entity_base, cand_base] = base;
+    if config.compact {
+        lane.i64(Field::EntityCount, t, frame.entities as i64);
+        lane.i64(Field::CandCount, t, frame.cands as i64);
+    }
     let raw = &frame.raw;
     let at = &frame.at;
     let dsl = config.dsl_width * 4;
@@ -797,7 +906,7 @@ fn fill(
     let ew = config.entity_width * 4;
     lane.bytes(
         Field::EntityFeat,
-        t * d.entities * ew,
+        entity_base * ew,
         &raw[at.entity_feat..at.entity_feat + frame.entities * ew],
     );
     let mut entity_rows: Vec<Option<&[u8]>> = Vec::with_capacity(frame.entities);
@@ -812,7 +921,7 @@ fn fill(
             Some(tables.card(card, raw[at.faces + i] == 1)?)
         };
         if let Some(row) = row {
-            lane.bytes(Field::EntityDsl, (t * d.entities + i) * dsl, row);
+            lane.bytes(Field::EntityDsl, (entity_base + i) * dsl, row);
         }
         entity_rows.push(row);
         for column in 0..frame.entity_rule_cols {
@@ -823,7 +932,7 @@ fn fill(
                 );
                 lane.i64(
                     Field::EntityRules,
-                    ((t * d.entities + i) * d.entity_rule_cols + column) * 2 + part,
+                    ((entity_base + i) * d.entity_rule_cols + column) * 2 + part,
                     i64::from(value),
                 );
             }
@@ -873,7 +982,7 @@ fn fill(
     let cw = config.cand_width * 4;
     lane.bytes(
         Field::CandFeat,
-        t * d.cands * cw,
+        cand_base * cw,
         &raw[at.cand_feat..at.cand_feat + frame.cands * cw],
     );
     for i in 0..frame.cands {
@@ -891,7 +1000,7 @@ fn fill(
             None
         };
         if let Some(row) = row {
-            lane.bytes(Field::CandDsl, slot * dsl, row);
+            lane.bytes(Field::CandDsl, (cand_base + i) * dsl, row);
         }
         lane.i64(
             Field::CandEntityIdx,
@@ -916,7 +1025,7 @@ fn fill(
                 );
                 lane.i64(
                     Field::CandRules,
-                    ((slot * d.cand_rule_cols) + column) * 2 + part,
+                    ((cand_base + i) * d.cand_rule_cols + column) * 2 + part,
                     i64::from(value),
                 );
             }
@@ -1086,94 +1195,71 @@ impl Drop for Mapping {
 
 /// Every array's region of a mapped batch, cut per array into the slabs of
 /// `chunk` lanes one after another: per chunk of lanes, one slab per array.
+/// `rows` are the lanes' `[entities, candidates]`, which size a row array's
+/// part of each lane.
 fn lane_slabs<'a>(
     mut rest: &'a mut [u8],
     layout: &Layout,
-    lanes: usize,
+    rows: &[[usize; 2]],
     chunk: usize,
 ) -> Result<Vec<Vec<&'a mut [u8]>>> {
-    let mut slabs: Vec<Vec<&mut [u8]>> = (0..lanes.div_ceil(chunk))
+    let mut slabs: Vec<Vec<&mut [u8]>> = (0..rows.len().div_ceil(chunk))
         .map(|_| Vec::with_capacity(layout.arrays.len()))
         .collect();
     let mut at = 0;
-    for (_, _, offset, bytes) in &layout.arrays {
-        let offset = usize::try_from(*offset)?;
-        let (_, tail) = std::mem::take(&mut rest).split_at_mut(offset - at);
-        let (array, tail) = tail.split_at_mut(bytes * lanes);
-        rest = tail;
-        at = offset + bytes * lanes;
-        if *bytes == 0 {
-            for part in &mut slabs {
-                part.push(Default::default());
-            }
-        } else {
-            for (part, slab) in slabs.iter_mut().zip(array.chunks_mut(chunk * bytes)) {
-                part.push(slab);
-            }
+    for array in &layout.arrays {
+        let offset = usize::try_from(array.offset)?;
+        let (_, mut tail) = std::mem::take(&mut rest).split_at_mut(offset - at);
+        at = offset;
+        for (part, lanes) in slabs.iter_mut().zip(rows.chunks(chunk)) {
+            let bytes: usize = lanes.iter().map(|&lane| array.lane_bytes(lane)).sum();
+            let (slab, after) = tail.split_at_mut(bytes);
+            part.push(slab);
+            tail = after;
+            at += bytes;
         }
+        rest = tail;
     }
     Ok(slabs)
 }
 
-/// Every frame of `lanes` lanes, decoded on `threads` threads: per lane its
-/// frames, `None` for an exhausted lane.
-fn decode(
-    frames: &File,
-    lanes: &[Option<Lane>],
-    config: &Config,
-    threads: usize,
-) -> Result<Vec<Option<Vec<Frame>>>> {
-    let chunk = lanes.len().div_ceil(threads.max(1)).max(1);
-    std::thread::scope(|scope| {
-        let workers: Vec<_> = lanes
-            .chunks(chunk)
-            .map(|part| {
-                scope.spawn(move || {
-                    part.iter()
-                        .map(|lane| {
-                            lane.as_ref()
-                                .map(|lane| {
-                                    ensure!(
-                                        (1..=config.unroll).contains(&lane.frames.len()),
-                                        "a segment of {} frames in an unroll of {}",
-                                        lane.frames.len(),
-                                        config.unroll
-                                    );
-                                    lane.frames
-                                        .iter()
-                                        .map(|&at| {
-                                            Frame::parse(read_frame(frames, at)?, config)
-                                                .with_context(|| {
-                                                    format!(
-                                                        "segment {}, frame at {}",
-                                                        lane.index, at[0]
-                                                    )
-                                                })
-                                        })
-                                        .collect::<Result<Vec<_>>>()
-                                })
-                                .transpose()
-                        })
-                        .collect::<Result<Vec<_>>>()
-                })
-            })
-            .collect();
-        let mut decoded = Vec::with_capacity(lanes.len());
-        for worker in workers {
-            decoded.extend(
-                worker
-                    .join()
-                    .map_err(|_| anyhow::anyhow!("decoder thread panicked"))??,
-            );
-        }
-        Ok(decoded)
-    })
+/// A new batch file of the layout's size (never an existing one), mapped.
+fn create(path: &Path, layout: &Layout, lanes: usize) -> Result<Mapping> {
+    // Read and write: a shared writable mapping needs both.
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .with_context(|| format!("create {}", path.display()))?;
+    // A mapped page tmpfs cannot back kills the service (SIGBUS): refuse
+    // a batch the file system has no room for instead.
+    let space = rustix::fs::fstatvfs(&file).context("query the batch file system")?;
+    let free = space.f_bavail.saturating_mul(space.f_frsize);
+    ensure!(
+        free >= layout.bytes,
+        "a batch of {lanes} lanes needs {} bytes, the file system of {} has {free} free",
+        layout.bytes,
+        path.display()
+    );
+    file.set_len(layout.bytes)?;
+    Mapping::new(&file, usize::try_from(layout.bytes)?)
 }
 
-/// The collation service of one dataset's frame file.
+/// What a service did, summed over its batches (`--discard` prints it).
+#[derive(Default)]
+struct Totals {
+    batches: u64,
+    frames: u64,
+    bytes: u64,
+    decode: f64,
+    fill: f64,
+    copy: f64,
+}
+
+/// A collator over the frame files and tables of its datasets.
 pub struct Collator {
-    frames: File,
-    tables: Tables,
+    parts: Vec<(File, Tables)>,
     config: Config,
     /// Segment 0's untrimmed widths, which an exhausted lane adds.
     exhausted: Option<Dims>,
@@ -1181,27 +1267,97 @@ pub struct Collator {
 }
 
 impl Collator {
-    /// Open the frame file and tables; decode segment 0.
+    /// Open the frame files and tables of `config.parts`; decode segment 0.
     ///
     /// # Errors
-    /// Unreadable tables or a segment 0 the Python path would refuse.
-    pub fn new(root: &Path, frames: File, config: Config, threads: usize) -> Result<Self> {
-        let tables = Tables::load(root, config.dsl_width)?;
+    /// Unreadable frames or tables, or a segment 0 the Python path would refuse.
+    pub fn new(config: Config, threads: usize) -> Result<Self> {
+        ensure!(!config.parts.is_empty(), "a collation of no dataset");
+        let parts = config
+            .parts
+            .iter()
+            .map(|part| {
+                Ok((
+                    open_frames(&part.frames)?,
+                    Tables::load(&part.data_dir, config.dsl_width)
+                        .with_context(|| format!("tables of {}", part.data_dir.display()))?,
+                ))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Self::over(parts, config, threads)
+    }
+
+    fn over(parts: Vec<(File, Tables)>, config: Config, threads: usize) -> Result<Self> {
         let exhausted = if config.segment0.is_empty() {
             None
         } else {
             let mut dims = Dims::EMPTY;
             for &at in &config.segment0 {
-                dims.widen_untrimmed(&Frame::parse(read_frame(&frames, at)?, &config)?);
+                dims.widen_untrimmed(&Frame::parse(read_frame(&parts[0].0, at)?, &config)?);
             }
             Some(dims)
         };
         Ok(Self {
-            frames,
-            tables,
+            parts,
             config,
             exhausted,
             threads: threads.max(1),
+        })
+    }
+
+    /// Every frame of `lanes`, decoded on the threads: per lane its frames,
+    /// `None` for an exhausted lane.
+    fn decode(&self, lanes: &[Option<Lane>]) -> Result<Vec<Option<Vec<Frame>>>> {
+        let config = &self.config;
+        let chunk = lanes.len().div_ceil(self.threads).max(1);
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = lanes
+                .chunks(chunk)
+                .map(|part| {
+                    scope.spawn(move || {
+                        part.iter()
+                            .map(|lane| {
+                                lane.as_ref()
+                                    .map(|lane| {
+                                        ensure!(
+                                            (1..=config.unroll).contains(&lane.frames.len()),
+                                            "a segment of {} frames in an unroll of {}",
+                                            lane.frames.len(),
+                                            config.unroll
+                                        );
+                                        let (frames, _) =
+                                            self.parts.get(lane.part).with_context(|| {
+                                                format!("segment {} names dataset {}, the service has {}",
+                                                        lane.index, lane.part, self.parts.len())
+                                            })?;
+                                        lane.frames
+                                            .iter()
+                                            .map(|&at| {
+                                                Frame::parse(read_frame(frames, at)?, config)
+                                                    .with_context(|| {
+                                                        format!(
+                                                            "dataset {}, segment {}, frame at {}",
+                                                            lane.part, lane.index, at[0]
+                                                        )
+                                                    })
+                                            })
+                                            .collect::<Result<Vec<_>>>()
+                                    })
+                                    .transpose()
+                            })
+                            .collect::<Result<Vec<_>>>()
+                    })
+                })
+                .collect();
+            let mut decoded = Vec::with_capacity(lanes.len());
+            for worker in workers {
+                decoded.extend(
+                    worker
+                        .join()
+                        .map_err(|_| anyhow::anyhow!("decoder thread panicked"))??,
+                );
+            }
+            Ok(decoded)
         })
     }
 
@@ -1217,7 +1373,7 @@ impl Collator {
         let config = &self.config;
         ensure!(!request.lanes.is_empty(), "an empty batch");
         let started = Instant::now();
-        let decoded = decode(&self.frames, &request.lanes, config, self.threads)?;
+        let decoded = self.decode(&request.lanes)?;
         let decoding = started.elapsed();
         let mut dims = Dims::EMPTY;
         for frame in decoded.iter().flatten().flatten() {
@@ -1230,42 +1386,33 @@ impl Collator {
                     .context("an exhausted lane in a dataset without segment 0")?,
             );
         }
-        let layout = Layout::new(&dims, config, request.lanes.len());
-        // Read and write: a shared writable mapping needs both.
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create_new(true)
-            .open(path)
-            .with_context(|| format!("create {}", path.display()))?;
-        // A mapped page tmpfs cannot back kills the service (SIGBUS): refuse
-        // a batch the file system has no room for instead.
-        let space = rustix::fs::fstatvfs(&file).context("query the batch file system")?;
-        let free = space.f_bavail.saturating_mul(space.f_frsize);
-        ensure!(
-            free >= layout.bytes,
-            "a batch of {} lanes needs {} bytes, the file system of {} has {free} free",
-            request.lanes.len(),
-            layout.bytes,
-            path.display()
-        );
-        file.set_len(layout.bytes)?;
-        let mut mapping = Mapping::new(&file, usize::try_from(layout.bytes)?)?;
+        let rows: Vec<[usize; 2]> = decoded
+            .iter()
+            .map(|lane| {
+                lane.iter().flatten().fold([0, 0], |sum, frame| {
+                    [sum[0] + frame.entities, sum[1] + frame.cands]
+                })
+            })
+            .collect();
+        let layout = Layout::new(&dims, config, &rows);
+        let mut mapping = create(path, &layout, request.lanes.len())?;
         let chunk = request.lanes.len().div_ceil(self.threads).max(1);
-        let slabs = lane_slabs(mapping.bytes(), &layout, request.lanes.len(), chunk)?;
+        let slabs = lane_slabs(mapping.bytes(), &layout, &rows, chunk)?;
         let (layout_ref, dims_ref) = (&layout, &dims);
         let filling = Instant::now();
         let copying = std::thread::scope(|scope| -> Result<Duration> {
             let workers: Vec<_> = decoded
                 .chunks(chunk)
                 .zip(request.lanes.chunks(chunk))
+                .zip(rows.chunks(chunk))
                 .zip(slabs)
-                .map(|((frames, lanes), mut slabs)| {
+                .map(|(((frames, lanes), rows), mut slabs)| {
                     scope.spawn(move || -> Result<Duration> {
                         let mut buffers = LaneBuffers::new(layout_ref);
                         let mut copying = Duration::ZERO;
-                        for (i, (frames, lane)) in frames.iter().zip(lanes).enumerate() {
-                            buffers.clear();
+                        let mut at = vec![0; slabs.len()];
+                        for ((frames, lane), &rows) in frames.iter().zip(lanes).zip(rows) {
+                            buffers.clear(layout_ref, rows);
                             self.fill_lane(
                                 &mut buffers,
                                 frames.as_deref(),
@@ -1273,9 +1420,11 @@ impl Collator {
                                 dims_ref,
                             )?;
                             let copy = Instant::now();
-                            for (slab, buffer) in slabs.iter_mut().zip(&buffers.buffers) {
-                                slab[i * buffer.len()..(i + 1) * buffer.len()]
-                                    .copy_from_slice(buffer);
+                            for ((slab, buffer), at) in
+                                slabs.iter_mut().zip(&buffers.buffers).zip(&mut at)
+                            {
+                                slab[*at..*at + buffer.len()].copy_from_slice(buffer);
+                                *at += buffer.len();
                             }
                             copying += copy.elapsed();
                         }
@@ -1293,20 +1442,19 @@ impl Collator {
         })?;
         let filling = filling.elapsed();
         drop(mapping);
-        let lanes = request.lanes.len();
         let arrays: Vec<Value> = layout
             .arrays
             .iter()
-            .map(|(field, inner, offset, _)| {
-                let mut shape = vec![lanes];
-                shape.extend(inner);
-                json!({"name": field.name(), "dtype": field.dtype().name(), "shape": shape, "offset": offset})
+            .map(|array| {
+                json!({"name": array.field.name(), "dtype": array.field.dtype().name(),
+                       "shape": array.shape, "offset": array.offset, "rows": array.axis.is_some()})
             })
             .collect();
         Ok(json!({
             "batch": request.batch,
             "path": path,
             "bytes": layout.bytes,
+            "frames": decoded.iter().flatten().map(Vec::len).sum::<usize>(),
             "arrays": arrays,
             "seconds": {
                 "decode": decoding.as_secs_f64(),
@@ -1325,8 +1473,16 @@ impl Collator {
     ) -> Result<()> {
         let unroll = self.config.unroll;
         if let (Some(frames), Some(lane)) = (frames, lane) {
+            let tables = &self.parts[lane.part].1;
+            let mut rows = [0, 0];
             for (t, frame) in frames.iter().enumerate() {
-                fill(buffers, t, frame, dims, &self.tables, &self.config)?;
+                let base = if self.config.compact {
+                    rows
+                } else {
+                    [t * dims.entities, t * dims.cands]
+                };
+                fill(buffers, t, base, frame, dims, tables, &self.config)?;
+                rows = [rows[0] + frame.entities, rows[1] + frame.cands];
             }
             for t in frames.len()..unroll {
                 fill_empty(buffers, t, dims);
@@ -1344,6 +1500,19 @@ impl Collator {
     }
 }
 
+/// How a service runs beside its batches.
+#[derive(Default)]
+pub struct Options<'a> {
+    /// Threads that decode and write a batch.
+    pub threads: usize,
+    /// Remove each batch once it is written and print the totals at the end:
+    /// a replay of recorded requests that measures the collation alone.
+    pub discard: bool,
+    /// Write the configuration and every request to this file as they come,
+    /// each part's frames named by its `source`, for such a replay.
+    pub record: Option<&'a Path>,
+}
+
 /// Serve batches: a [`Config`] line, then one [`Request`] line per batch,
 /// each answered by one descriptor line once its file in `out` is complete.
 /// Requests are answered in order; the caller sends the next ones ahead.
@@ -1351,10 +1520,8 @@ impl Collator {
 /// # Errors
 /// Malformed input, a refused frame, a failed write: the service stops.
 pub fn serve(
-    root: &Path,
-    frames: File,
     out: &Path,
-    threads: usize,
+    options: &Options,
     mut input: impl BufRead,
     mut output: impl Write,
 ) -> Result<()> {
@@ -1365,25 +1532,120 @@ pub fn serve(
     );
     let config: Config = serde_json::from_str(&line).context("collation configuration")?;
     ensure!(config.unroll > 0, "an unroll of no frames");
-    let collator = Collator::new(root, frames, config, threads)?;
+    let mut record = options
+        .record
+        .map(|path| -> Result<_> {
+            let mut file = std::io::BufWriter::new(
+                File::create(path).with_context(|| format!("create {}", path.display()))?,
+            );
+            let mut named = config.clone();
+            for part in &mut named.parts {
+                if let Some(source) = part.source.take() {
+                    part.frames = source;
+                }
+            }
+            serde_json::to_writer(&mut file, &named)?;
+            file.write_all(b"\n")?;
+            Ok(file)
+        })
+        .transpose()?;
+    let collator = Collator::new(config, options.threads)?;
+    let started = Instant::now();
+    let mut totals = Totals::default();
+    // The batches a trainer that ended without reading them leaves behind.
+    let mut unread = Unread {
+        out,
+        paths: VecDeque::new(),
+    };
     loop {
         line.clear();
         if input.read_line(&mut line)? == 0 {
-            return Ok(());
+            break;
+        }
+        if let Some(file) = &mut record {
+            file.write_all(line.as_bytes())?;
+            file.flush()?;
         }
         let request: Request = serde_json::from_str(&line).context("collation request")?;
         let path: PathBuf = out.join(format!("batch-{:08}.bin", request.batch));
         let descriptor = collator.collate(&request, &path).inspect_err(|_| {
             let _ = std::fs::remove_file(&path);
         })?;
-        serde_json::to_writer(&mut output, &descriptor)?;
+        if options.discard {
+            std::fs::remove_file(&path)?;
+            totals.batches += 1;
+            totals.frames += descriptor["frames"].as_u64().unwrap_or(0);
+            totals.bytes += descriptor["bytes"].as_u64().unwrap_or(0);
+            totals.decode += descriptor["seconds"]["decode"].as_f64().unwrap_or(0.);
+            totals.fill += descriptor["seconds"]["fill"].as_f64().unwrap_or(0.);
+            totals.copy += descriptor["seconds"]["copy"].as_f64().unwrap_or(0.);
+        } else {
+            unread.keep(path);
+            serde_json::to_writer(&mut output, &descriptor)?;
+            output.write_all(b"\n")?;
+            output.flush()?;
+        }
+    }
+    if options.discard {
+        let cpu = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);
+        #[allow(clippy::cast_precision_loss)] // Seconds and counts of one run.
+        let (cpu, wall, frames, bytes) = (
+            cpu.tv_sec as f64 + cpu.tv_nsec as f64 * 1e-9,
+            started.elapsed().as_secs_f64(),
+            totals.frames as f64,
+            totals.bytes as f64,
+        );
+        serde_json::to_writer(
+            &mut output,
+            &json!({
+                "batches": totals.batches, "frames": totals.frames, "bytes": totals.bytes,
+                "bytes_per_frame": bytes / frames.max(1.),
+                "threads": collator.threads, "wall_seconds": wall, "cpu_seconds": cpu,
+                "frames_per_second": frames / wall.max(1e-9),
+                "frames_per_cpu_second": frames / cpu.max(1e-9),
+                "wall_seconds_decode": totals.decode, "wall_seconds_fill": totals.fill,
+                "thread_seconds_copy": totals.copy,
+            }),
+        )?;
         output.write_all(b"\n")?;
-        output.flush()?;
+    }
+    Ok(())
+}
+
+/// The newest batch files of a service. The trainer unlinks a batch as it
+/// maps it and removes the directory when it stops the service; one that was
+/// killed does neither, and its batches would stay in `/dev/shm` for good. So
+/// a service that ends (its input closed, or an error) removes those of its
+/// batches that still stand, and the directory if that empties it.
+struct Unread<'a> {
+    out: &'a Path,
+    paths: VecDeque<PathBuf>,
+}
+
+impl Unread<'_> {
+    /// More than a trainer asks for ahead of the batch it reads.
+    const KEPT: usize = 64;
+
+    fn keep(&mut self, path: PathBuf) {
+        if self.paths.len() == Self::KEPT {
+            self.paths.pop_front();
+        }
+        self.paths.push_back(path);
     }
 }
 
-/// The frame file named on the command line: a path, or an inherited
-/// descriptor as `/dev/fd/N`.
+impl Drop for Unread<'_> {
+    fn drop(&mut self) {
+        for path in &self.paths {
+            let _ = std::fs::remove_file(path);
+        }
+        if !self.paths.is_empty() {
+            let _ = std::fs::remove_dir(self.out);
+        }
+    }
+}
+
+/// A frame file: a path, or an inherited descriptor as `/dev/fd/N`.
 ///
 /// # Errors
 /// An unreadable file.

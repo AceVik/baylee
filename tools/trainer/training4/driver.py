@@ -45,12 +45,22 @@ from .optimizer_groups import build_optimizer_groups, check_resume_schedule
 from .optimizer_step import update_parameters
 from .candidate_column import carries_column
 from .phase_profile import NullProfile, PhaseProfile
+from .long_menus import blockers, lane_parts, menu_sizes, split_step
 
 
 def main(default_architecture="v4") -> None:
     global M
     from .cli import parse_args
     args, M, identity = parse_args(default_architecture)
+    if args.bc_advantage_probe:
+        # Reads the rate files alone: nothing is loaded, nothing trains.
+        from .advantage_weights import Rates, probe, probe_text
+        report = probe(Rates(args.bc_advantage_weights), args.bc_advantage_beta, args.bc_advantage_clip,
+                       args.bc_advantage_threshold, args.bc_advantage_with_offsets, args.bc_advantage_min_ess)
+        print(probe_text(report), flush=True)
+        if args.bc_advantage_probe_out:
+            Path(args.bc_advantage_probe_out).expanduser().write_text(json.dumps(report, indent=1, sort_keys=True))
+        return
     loss_config = args.supervised_loss
     from .supervised_options import auxiliary_readout
 
@@ -134,6 +144,26 @@ def main(default_architecture="v4") -> None:
         train_ds = BCMixture(train_ds, replay, val_ds, args.batch_size)
         train_sampler = BCMixtureSampler(train_ds, args.batch_size, args.seed, args.bc_epoch_batches)
         identity["bc_mixture"] = train_ds.contract
+    from .aux_mask import mark_cut_records
+    cut_games = {name: mark_cut_records(dataset) for name, dataset in (("training", train_ds), ("validation", val_ds))}
+    if any(cut_games.values()):
+        if loss_config.version != 5:
+            raise ValueError("Cut records (value_prefix markers) need --loss-version 5: only it masks their auxiliary targets")
+        print("[aux-mask] games cut at a replay divergence, auxiliary targets masked: " + json.dumps(cut_games), flush=True)
+        identity["aux_mask_cut_records"] = "value_prefix_v1"
+    if args.bc_advantage_weights:
+        from .advantage_weights import AdvantageWeights
+        advantage = AdvantageWeights(args.bc_advantage_weights, args.bc_advantage_beta, args.bc_advantage_clip,
+                                     args.bc_advantage_threshold, args.bc_advantage_min_ess,
+                                     args.bc_advantage_other_weight, args.bc_advantage_with_offsets,
+                                     args.bc_advantage_any_dataset)
+        advantage_report = advantage.apply(train_ds)
+        identity["bc_advantage_weights"] = advantage.contract()
+        from .advantage_weights import probe
+        print("[bc-advantage] " + json.dumps(dict(
+            dataset=advantage_report, sources=probe(advantage.rates, args.bc_advantage_beta, args.bc_advantage_clip,
+                                                    args.bc_advantage_threshold, args.bc_advantage_with_offsets,
+                                                    args.bc_advantage_min_ess)["sources"]), sort_keys=True), flush=True)
     val_sampler = D4.StatefulBatchSampler4(
         val_ds, batch_size=args.validation_batch_size, shuffle=False, seed=args.seed
     )
@@ -291,6 +321,10 @@ def main(default_architecture="v4") -> None:
                         else M.upgrade_state_dict_to_v7(ckpt_init["state_dict"], net))
         net.load_state_dict(upgraded, strict=True)
         print(f"[train4] loaded initial weights from {init_pt}")
+        if args.anchor_l2:
+            # The anchor is these weights: a resume (which names --init again) must pull toward the same ones.
+            from torch_io4 import file_digest
+            identity["anchor_init_sha256"] = file_digest(init_pt)
     if args.freeze_trunk:
         head_prefixes = (
             "cand_proj.",
@@ -434,6 +468,10 @@ def main(default_architecture="v4") -> None:
     resume_epoch, resume_batch, resume_h = 1, 0, None
     if args.resume:
         saved = torch.load(Path(args.resume).expanduser(), map_location="cpu", weights_only=False)
+        if (saved.get("anchor_l2"), saved.get("anchor_init_sha256")) != (identity.get("anchor_l2"), identity.get("anchor_init_sha256")):
+            raise ValueError("Resume anchor differs: the checkpoint was trained with --anchor-l2 "
+                             f"{saved.get('anchor_l2')} toward weights {saved.get('anchor_init_sha256')}, this run "
+                             f"has {identity.get('anchor_l2')} toward {identity.get('anchor_init_sha256')}")
         if saved.get("model_version") != M.MODEL_VERSION or any(saved.get(k) != v for k, v in identity.items()):
             raise ValueError("Resume model architecture differs")
         from .bc_mixture import check_resume
@@ -621,6 +659,12 @@ def main(default_architecture="v4") -> None:
                 f"gpu_peak_gb={torch.cuda.max_memory_allocated() / 1e9 if device.type == 'cuda' else 0:.2f} "
                 f"gpu_alloc_retries={torch.cuda.memory_stats()['num_alloc_retries'] if device.type == 'cuda' else 0}")
 
+    split_blockers = blockers(distillation=reference is not None, windows=windows is not None,
+                              passive_window=args.passive_grad_window >= 0, think_loss=args.think_loss is not None,
+                              reference_execution=args.reference_execution, dropout=args.dropout != 0,
+                              frozen_weights=any(not p.requires_grad for p in net.parameters()))
+    if args.long_menu_candidates and split_blockers:
+        print("[long-menus] steps are not split: " + ", ".join(split_blockers) + " follow the whole batch", flush=True)
     t0 = time.perf_counter()
     stop = False
     distill_stats = None
@@ -659,7 +703,15 @@ def main(default_architecture="v4") -> None:
                 # wide C. Keep large batches on the host and transfer one time step.
                 plans = None if args.reference_execution else plan_batch(host, step_num, schedule=depth_schedule)
                 depth_schedule.count_batch(host, step_num, depth_counts)
-                batch = transfer_batch(host, device) if staged is None else staged
+                # Lanes with a very long menu go through the net apart (`long_menus`); the whole batch stays on
+                # the host then, and a step without such a lane is the one it always was.
+                split_lanes = None
+                if args.long_menu_candidates and not split_blockers:
+                    split_lanes = lane_parts(host, args.long_menu_candidates, args.long_menu_lanes)
+                    if split_lanes:
+                        print(f"[long-menus] step={step_num} largest menu {int(menu_sizes(host).max())} candidates: "
+                              f"lanes {split_lanes.apart} go through the net apart", flush=True)
+                batch = host if split_lanes else transfer_batch(host, device) if staged is None else staged
                 B, U = batch["step_valid"].shape
                 opt.zero_grad(set_to_none=True)
                 is_new = batch["is_new_traj"].to(device, non_blocking=True)
@@ -678,114 +730,123 @@ def main(default_architecture="v4") -> None:
                                              entity_counts=host["entity_mask"].sum(-1).reshape(-1).numpy())
                 profile.mark("plan_transfer")
 
-                traj_loss = torch.zeros((), device=device)
-                with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
-                    net.clear_structure()
-                    net.prepare_structure(
-                        None if args.reference_execution else (host["entity_rules"], host["cand_rules"])
-                    )
-                    profile.mark("rule_structure")
-                    if grad_window is None and reference is not None:
-                        # Stage B: the reference reuses the inputs of the first trained layer.
-                        with reference.capturing(net):
-                            boards = encode_boards(net, batch, args.board_chunk, device)
-                    elif grad_window is None:
-                        boards = encode_boards(net, batch, args.board_chunk, device)
-                    else:
-                        from .burn_in import encode_boards_windowed
-                        boards = encode_boards_windowed(net, batch, args.board_chunk, device, grad_window)
-                profile.mark("board_encoding")
-
-                prepared = None
-                if args.decision_chunk > 1:
-                    prepared, final_hidden = deferred_readouts(net, batch, boards, h, plans,
-                                                              args.decision_chunk, device, use_bf16,
-                                                              grad_window=grad_window, resets=resets)
-                    profile.mark("recurrence_readouts")
-                    if reference is not None:
-                        from .distill import AUXILIARY_TARGETS, distill_loss
-                        ref_prepared = reference.outputs(host, batch, boards, h, plans, device, use_bf16,
-                                                         args.board_chunk, resets=resets)
-                        profile.mark("distill_reference")
-                        extra = AUXILIARY_TARGETS
-                        if args.think_loss is not None and any(f is not None for f in net.thinking_frames):
-                            from .distill import thinking_terms
-
-                            def think_extra(_prepared, think_batch, think_plans):
-                                nonlocal think_stats
-                                value, by_step = thinking_terms(net.thinking_frames, ref_prepared, think_batch,
-                                                                think_plans, scope, args.think_loss)
-                                if by_step.numel() > 2:
-                                    think_stats = by_step if think_stats is None else think_stats + by_step
-                                return value
-                            extra = {**AUXILIARY_TARGETS, "thinking": think_extra}
-                        traj_loss, dstats = distill_loss(prepared, ref_prepared, batch, plans, scope, extra)
-                        distill_stats = dstats if distill_stats is None else distill_stats + dstats
-                        epoch_distill = dstats if epoch_distill is None else epoch_distill + dstats
-                        if "coarse_chain_start" in batch:
-                            # Pass drift at the chain starts this batch trains on (the sidecar's flag).
-                            from .distill import chain_start_drift
-                            drift = chain_start_drift(prepared, ref_prepared, batch, plans)
-                            distill_drift = drift if distill_drift is None else distill_drift + drift
-                            epoch_drift = drift if epoch_drift is None else epoch_drift + drift
-                    else:
-                        with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
-                            aux_all = auxiliary_readout(net, torch.stack([prepared[t][0][:, 0] for t in range(U)], dim=1), loss_config)
-                        traj_loss, st = compute_unroll_device_loss(prepared, aux_all.float(), batch, plans, loss_config)
-                        epoch_stats[:3] += st[:3] / U
-                        epoch_stats[3:] += st[3:]
-                        if args.think_loss is not None and any(f is not None for f in net.thinking_frames):
-                            from .think_loss import thinking_loss
-                            think_value, think_st = thinking_loss(net.thinking_frames, batch, plans, args.think_loss,
-                                                                  loss_config.outcome_weighting)
-                            traj_loss = traj_loss + think_value
-                            if think_st.numel() > 2:
-                                think_stats = think_st if think_stats is None else think_stats + think_st
-                    h = final_hidden
+                if split_lanes:
+                    traj_loss, split_stats, h, split_after = split_step(
+                        net, M, host, plans, h, split_lanes, device=device, bf16=use_bf16,
+                        depth_schedule=depth_schedule, step_num=step_num, loss_config=loss_config,
+                        auxiliary_readout=auxiliary_readout, board_chunk=args.board_chunk,
+                        decision_chunk=args.decision_chunk, prune_heads=args.prune_unused_policy_heads)
+                    epoch_stats += split_stats
+                    profile.mark("loss")
                 else:
-                    full_outputs, full_aux = [], []
-                    for t in range(U):
-                        k_val = depth_schedule.depth(step_num, t)
-                        k_tensor = batch["is_decision"][:, t].to(device).long() * k_val
-                        with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
-                            output = net(*[batch[name][:, t].to(device) for name in M.INPUT_NAMES[:-2]], h, k_tensor,
-                                         execution_hint=None if plans is None else plans[t].hint,
-                                         encoded_board=None if boards is None else boards[t],
-                                         policy_heads=plans[t].heads if plans is not None and args.prune_unused_policy_heads else None)
-                        h_next, cand_l, pair_l, scal_p, val_p = output
-                        with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
-                            aux_p = auxiliary_readout(net, h_next[:, 0], loss_config)
-                        valid_t = batch["step_valid"][:, t].to(device)
-                        h = torch.where(valid_t.view(B, 1, 1), h_next.float(), h)
-                        if loss_config.version == 5:
-                            full_outputs.append((h_next, cand_l.float(), pair_l.float(), scal_p.float(), val_p.float()))
-                            full_aux.append(aux_p.float())
+                    traj_loss = torch.zeros((), device=device)
+                    with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
+                        net.clear_structure()
+                        net.prepare_structure(
+                            None if args.reference_execution else (host["entity_rules"], host["cand_rules"])
+                        )
+                        profile.mark("rule_structure")
+                        if grad_window is None and reference is not None:
+                            # Stage B: the reference reuses the inputs of the first trained layer.
+                            with reference.capturing(net):
+                                boards = encode_boards(net, batch, args.board_chunk, device)
+                        elif grad_window is None:
+                            boards = encode_boards(net, batch, args.board_chunk, device)
                         else:
-                            loss_function = compute_step_loss if plans is None else compute_device_loss
-                            loss_t, st = loss_function(
-                                cand_l.float(),
-                                pair_l.float(),
-                                scal_p.float(),
-                                val_p.float(),
-                                aux_p.float(),
-                                batch,
-                                t,
-                                *([] if plans is None else [plans[t]]),
-                            )
-                            traj_loss = traj_loss + loss_t / U
-                            if plans is None:
-                                ep_pol += st["pol_loss"] / U
-                                ep_val += st["val_loss"] / U
-                                ep_aux += st["aux_loss"] / U
-                                ep_corr += st["correct_single"]
-                                ep_tot += st["total_single"]
+                            from .burn_in import encode_boards_windowed
+                            boards = encode_boards_windowed(net, batch, args.board_chunk, device, grad_window)
+                    profile.mark("board_encoding")
+
+                    prepared = None
+                    if args.decision_chunk > 1:
+                        prepared, final_hidden = deferred_readouts(net, batch, boards, h, plans,
+                                                                  args.decision_chunk, device, use_bf16,
+                                                                  grad_window=grad_window, resets=resets)
+                        profile.mark("recurrence_readouts")
+                        if reference is not None:
+                            from .distill import AUXILIARY_TARGETS, distill_loss
+                            ref_prepared = reference.outputs(host, batch, boards, h, plans, device, use_bf16,
+                                                             args.board_chunk, resets=resets)
+                            profile.mark("distill_reference")
+                            extra = AUXILIARY_TARGETS
+                            if args.think_loss is not None and any(f is not None for f in net.thinking_frames):
+                                from .distill import thinking_terms
+
+                                def think_extra(_prepared, think_batch, think_plans):
+                                    nonlocal think_stats
+                                    value, by_step = thinking_terms(net.thinking_frames, ref_prepared, think_batch,
+                                                                    think_plans, scope, args.think_loss)
+                                    if by_step.numel() > 2:
+                                        think_stats = by_step if think_stats is None else think_stats + by_step
+                                    return value
+                                extra = {**AUXILIARY_TARGETS, "thinking": think_extra}
+                            traj_loss, dstats = distill_loss(prepared, ref_prepared, batch, plans, scope, extra)
+                            distill_stats = dstats if distill_stats is None else distill_stats + dstats
+                            epoch_distill = dstats if epoch_distill is None else epoch_distill + dstats
+                            if "coarse_chain_start" in batch:
+                                # Pass drift at the chain starts this batch trains on (the sidecar's flag).
+                                from .distill import chain_start_drift
+                                drift = chain_start_drift(prepared, ref_prepared, batch, plans)
+                                distill_drift = drift if distill_drift is None else distill_drift + drift
+                                epoch_drift = drift if epoch_drift is None else epoch_drift + drift
+                        else:
+                            with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
+                                aux_all = auxiliary_readout(net, torch.stack([prepared[t][0][:, 0] for t in range(U)], dim=1), loss_config)
+                            traj_loss, st = compute_unroll_device_loss(prepared, aux_all.float(), batch, plans, loss_config)
+                            epoch_stats[:3] += st[:3] / U
+                            epoch_stats[3:] += st[3:]
+                            if args.think_loss is not None and any(f is not None for f in net.thinking_frames):
+                                from .think_loss import thinking_loss
+                                think_value, think_st = thinking_loss(net.thinking_frames, batch, plans, args.think_loss,
+                                                                      loss_config.outcome_weighting)
+                                traj_loss = traj_loss + think_value
+                                if think_st.numel() > 2:
+                                    think_stats = think_st if think_stats is None else think_stats + think_st
+                        h = final_hidden
+                    else:
+                        full_outputs, full_aux = [], []
+                        for t in range(U):
+                            k_val = depth_schedule.depth(step_num, t)
+                            k_tensor = batch["is_decision"][:, t].to(device).long() * k_val
+                            with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
+                                output = net(*[batch[name][:, t].to(device) for name in M.INPUT_NAMES[:-2]], h, k_tensor,
+                                             execution_hint=None if plans is None else plans[t].hint,
+                                             encoded_board=None if boards is None else boards[t],
+                                             policy_heads=plans[t].heads if plans is not None and args.prune_unused_policy_heads else None)
+                            h_next, cand_l, pair_l, scal_p, val_p = output
+                            with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
+                                aux_p = auxiliary_readout(net, h_next[:, 0], loss_config)
+                            valid_t = batch["step_valid"][:, t].to(device)
+                            h = torch.where(valid_t.view(B, 1, 1), h_next.float(), h)
+                            if loss_config.version == 5:
+                                full_outputs.append((h_next, cand_l.float(), pair_l.float(), scal_p.float(), val_p.float()))
+                                full_aux.append(aux_p.float())
                             else:
-                                epoch_stats[:3] += st[:3] / U
-                                epoch_stats[3:] += st[3:]
-                    if loss_config.version == 5:
-                        traj_loss, st = compute_unroll_device_loss(full_outputs, torch.stack(full_aux, dim=1), batch, plans, loss_config)
-                        epoch_stats[:3] += st[:3] / U
-                        epoch_stats[3:] += st[3:]
+                                loss_function = compute_step_loss if plans is None else compute_device_loss
+                                loss_t, st = loss_function(
+                                    cand_l.float(),
+                                    pair_l.float(),
+                                    scal_p.float(),
+                                    val_p.float(),
+                                    aux_p.float(),
+                                    batch,
+                                    t,
+                                    *([] if plans is None else [plans[t]]),
+                                )
+                                traj_loss = traj_loss + loss_t / U
+                                if plans is None:
+                                    ep_pol += st["pol_loss"] / U
+                                    ep_val += st["val_loss"] / U
+                                    ep_aux += st["aux_loss"] / U
+                                    ep_corr += st["correct_single"]
+                                    ep_tot += st["total_single"]
+                                else:
+                                    epoch_stats[:3] += st[:3] / U
+                                    epoch_stats[3:] += st[3:]
+                        if loss_config.version == 5:
+                            traj_loss, st = compute_unroll_device_loss(full_outputs, torch.stack(full_aux, dim=1), batch, plans, loss_config)
+                            epoch_stats[:3] += st[:3] / U
+                            epoch_stats[3:] += st[3:]
                 profile.mark("loss")
                 # The anchor joins only a loss that reaches trainable weights,
                 # so passive batches still leave Adam and the schedule alone.
@@ -795,7 +856,8 @@ def main(default_architecture="v4") -> None:
                 updated = ((args.train_candidate_column is None
                             or carries_column(host, args.train_candidate_column))
                            and update_parameters(traj_loss, net, opt, checkpoint_writer,
-                                                 optimizer_schedule, optimizer_updates + 1, profile=profile))
+                                                 optimizer_schedule, optimizer_updates + 1, profile=profile,
+                                                 after_backward=split_after if split_lanes else None))
                 optimizer_updates += int(updated)
                 net.clear_structure()
 

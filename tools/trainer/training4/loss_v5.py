@@ -63,6 +63,9 @@ def compute_loss_v5(prepared, auxiliary, batch, plans, config):
     value_error=(torch.where(valid,predictions,0.)-torch.where(valid,outcome,0.)).square()
     aux_error=(torch.where(valid[...,None],auxiliary.float(),0.)-
                torch.where(valid[...,None],get('aux_target'),0.)).square().mean(-1)
+    # A record cut at a replay divergence has no true final life or turns left: its frames keep
+    # value and policy, the auxiliary targets are masked (`aux_valid`, from the ready marker).
+    if 'aux_valid' in batch:aux_error=aux_error*get('aux_valid').float()
     if config.normalization=='unroll_per_head':
         policy=sum((n/d.clamp(min=1e-6) for n,d in zip(numerators,denominators)),zero)
         n=valid.sum().clamp(min=1)
