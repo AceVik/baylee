@@ -1466,14 +1466,17 @@ pub fn ability_options(
 ) -> Option<Vec<crate::abilities::AbilityOption>> {
     let view = duel.view.as_ref()?;
     let interaction = duel.interaction.as_ref()?;
-    let options = crate::abilities::options_for(
-        lang,
-        view,
-        interaction,
-        object,
-        (duel.ability_menu == Some(object))
-            .then(|| duel.asking_tap())
-            .flatten(),
+    let options = crate::abilities::only_colours(
+        crate::abilities::options_for(
+            lang,
+            view,
+            interaction,
+            object,
+            (duel.ability_menu == Some(object))
+                .then(|| duel.asking_tap())
+                .flatten(),
+        ),
+        duel.bubble_colours(object),
     );
     (!options.is_empty()).then_some(options)
 }
@@ -1560,19 +1563,12 @@ pub struct OverlayTree<'w, 's> {
     /// standing reason — six things survive the sweep for six arguments, and
     /// a reader should have to see each one.
     pub tray: Query<'w, 's, Entity, With<ledge::tray::TrayStrip>>,
-    /// The mana pool's strip, which is the tray's mirror on the left. A sixth
-    /// query for an argument that is *older* than the tray's and was simply
-    /// made one level down before: it held a place among the shelf's own
-    /// children, and moving it out here to be symmetric moved which sweep it
-    /// has to survive. A mana that arrives is drawn arriving, which takes an
-    /// entity that outlives the question it arrived during.
-    pub pool: Query<'w, 's, Entity, With<ledge::pool::PoolStrip>>,
-    /// The players' strip (#264), on the pool's argument: its buttons hold
+    /// The players' strip (#264), on the tray's argument: its buttons hold
     /// the pointer's warmth and three movements each, and a sweep on every
     /// pointer move would start all of them again.
     pub players: Query<'w, 's, Entity, With<ledge::players::PlayersStrip>>,
     /// The game menu's panel, on an argument that is neither the tray's nor
-    /// the pool's. Those two are always there; this one is there only while a
+    /// the players' strip's. Those two are always there; this one is there only while a
     /// player holds it open — and what it has to survive is the *rebuild the
     /// second press causes*. Arming the concession changes
     /// [`ledge::LedgeRevision`], which rebuilds the shelf's columns, so a
@@ -1762,7 +1758,6 @@ pub use ledge::players::{
     ChipCrown, ChipInitiative, ChipTag, ControlBadge, GuestBadge, HintSeat, PlayersRevision,
     TagKind, control_badge, glow_the_players, show_the_control_badges, show_the_tags, sync_players,
 };
-pub use ledge::pool::{PoolRevision, grow_the_pool, sync_pool};
 pub use ledge::replay_bar;
 pub use ledge::tray::{StripRevision, TrayZones, sync_tray_strip};
 pub use ledge::{

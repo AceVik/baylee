@@ -1009,11 +1009,11 @@ fn a_payment_window_says_what_it_is_instead_of_your_move() {
     for turn in [Turn::Mine, Turn::Theirs] {
         assert_eq!(
             i.prompt().headline(Lang::En, turn, None, true),
-            "You owe mana. Click lands to stage them or choose \"Pay now\"; nothing taps until you pay."
+            "You owe mana. Click a land to swap it in or out; nothing taps until you pay."
         );
         assert_eq!(
             i.prompt().headline(Lang::De, turn, None, true),
-            "Du schuldest Mana. Klicke Länder zum Vormerken oder wähle „Jetzt zahlen“; getappt wird erst beim Bezahlen."
+            "Du schuldest Mana. Klicke ein Land, um es zu tauschen; getappt wird erst beim Bezahlen."
         );
     }
 }

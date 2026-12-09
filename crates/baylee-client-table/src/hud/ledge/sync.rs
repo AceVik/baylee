@@ -84,6 +84,11 @@ pub fn sync_ledge(
             .map_or(0, baylee_client_core::Interaction::declared),
         armed: duel.armed.clone(),
         staged: duel.pay_staged.clone(),
+        suggestion: if duel.drafting() {
+            duel.owed_plan.clone()
+        } else {
+            None
+        },
         cast_menu: duel.cast_menu.is_some() && !over,
         holdable: duel.can_hold_for_stack(),
         can_offer_draw: duel.can_offer_draw(),
@@ -179,10 +184,20 @@ pub fn sync_ledge(
     // The middle is built first because it is the only one that knows how
     // wide it is, and how wide it is decides the arrangement of all three.
     let answers = answers_for(&duel, lang, over, waiting, elsewhere);
+    // A payment being drafted — an armed deed that taps for its mana, or an
+    // open window — is answered on one row of its own, whoever it is for
+    // (`ledge/payrow.rs`), in place of the armed row and the window's
+    // answers. A cast's chooser standing over it keeps the shelf empty.
+    let pay = if over || waiting || duel.cast_menu.is_some() {
+        None
+    } else {
+        PayRow::of(&duel, lang)
+    };
+    let narrow = window_w < NARROW_PAY;
     let armed = duel
         .armed
         .as_ref()
-        .filter(|_| !over)
+        .filter(|_| !over && pay.is_none())
         .and_then(|a| super::overlay::armed_label(&duel, lang, a));
     let sentence = revision
         .link_note
@@ -210,16 +225,51 @@ pub fn sync_ledge(
             .filter(|_| armed.is_none())
             .map(|text| (text, false))
         });
+    // Beside the pay row the sentence names what is being paid for, in the
+    // soft ink of a label — the row says the rest in symbols. A refusal
+    // still takes the place, as it does over any answer.
+    let sentence = match (&pay, sentence) {
+        (Some(_), Some((text, true))) => Some((text, true)),
+        (Some(_), quiet) => paid_for(&duel).map(|name| (name, false)).or(quiet),
+        (None, sentence) => sentence,
+    };
 
-    let caps = keys_for(&prefs, &answers, armed.is_some(), duel.priority_held());
+    let caps = if let Some(pay) = pay.as_ref() {
+        // The confirm keys answer the row as they answered what it replaced:
+        // `Primary`/`Cancel` an armed deed's, the window's own confirm a
+        // window's.
+        if matches!(pay.primary, Says::Command(_)) {
+            keys_for(&prefs, &[], true, false)
+        } else {
+            let mut caps = keys_for(
+                &prefs,
+                &[(Says::Answer(PromptAction::Confirm), String::new())],
+                false,
+                false,
+            );
+            caps.push(None);
+            caps
+        }
+    } else {
+        keys_for(&prefs, &answers, armed.is_some(), duel.priority_held())
+    };
     let caps_w: f32 = caps.iter().flatten().map(|c| cap_width(c) + CAP_GAP).sum();
-    let (clock, clocked) = clock_placement(&duel, revision.clock, armed.is_some(), &answers);
-    let mid = mid_width(
-        sentence.as_ref().map(|(t, _)| t.as_str()),
-        clock,
+    let (clock, clocked) = clock_placement(
+        &duel,
+        revision.clock,
+        armed.is_some() || pay.is_some(),
         &answers,
-        &caps,
     );
+    let mid = if let Some(pay) = pay.as_ref() {
+        mid_width(sentence.as_ref().map(|(t, _)| t.as_str()), clock, &[], &[]) + pay.width(narrow)
+    } else {
+        mid_width(
+            sentence.as_ref().map(|(t, _)| t.as_str()),
+            clock,
+            &answers,
+            &caps,
+        )
+    };
     #[allow(clippy::cast_precision_loss)]
     let arrangement = baylee_client_core::ledge::arrange(
         window_w as f32,
@@ -306,7 +356,7 @@ pub fn sync_ledge(
         // what that costs and why it is only for ink standing here.
         let ink = if alarming {
             palette::DANGER
-        } else if waiting {
+        } else if waiting || pay.is_some() {
             palette::LEDGE_SOFT
         } else {
             palette::DIALOG_INK
@@ -328,7 +378,22 @@ pub fn sync_ledge(
         .id();
     commands.entity(middle).add_child(row);
 
-    if let Some(words) = armed {
+    if let Some(pay) = pay.as_ref() {
+        let keycaps = arrangement.density.shows_keycaps();
+        let cap = |at: usize| caps.get(at).and_then(Option::as_deref).filter(|_| keycaps);
+        spawn_pay_row(
+            &mut commands,
+            &fonts,
+            lang,
+            row,
+            pay,
+            [cap(0), cap(1)],
+            narrow,
+            duel.interaction
+                .as_ref()
+                .and_then(baylee_client_core::Interaction::decision_id),
+        );
+    } else if let Some(words) = armed {
         // The armed card replaces the answers rather than joining them: the
         // first button *is* the answer, and the second is the way back.
         armed_row(&mut commands, &fonts, lang, &prefs, row, &words);

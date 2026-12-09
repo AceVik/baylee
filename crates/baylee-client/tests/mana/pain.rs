@@ -345,13 +345,36 @@ fn a_painlands_written_row_in_a_payment_window_waits_for_go() {
     refresh(&mut duel, &table);
     assert!(duel.paying(), "the cast opened a fixed-cost payment window");
 
-    // The sheet of the land, and nothing yet on the wire.
+    // A click on the lit Wastes corrects the draft and sends nothing: the
+    // first strikes it, the second chooses it again, and the colour the
+    // Zealot misses is settled without a question — White, from the priced
+    // tap, the only one that makes it (`Staging::colour_for`).
     activate_card(&mut duel, wastes);
-    assert_eq!(duel.ability_menu, Some(wastes), "the land opens its sheet");
+    assert!(
+        duel.pay_staged.is_struck(wastes),
+        "the click struck the Wastes"
+    );
+    activate_card(&mut duel, wastes);
+    assert_eq!(
+        duel.pay_staged.steps(),
+        [Step {
+            source: wastes,
+            tap: Tap::Ability(1),
+            color: Some(ManaColor::White),
+            second: None,
+        }],
+        "chosen again, in the one colour still missing"
+    );
+    assert_eq!(duel.ability_menu, None, "no colour was asked");
     assert!(
         duel.take_outbox().is_empty(),
-        "opening a sheet sends nothing"
+        "correcting the draft sends nothing"
     );
+    duel.unstage_all();
+
+    // The land's sheet, opened over the window, and nothing yet on the wire.
+    duel.ability_menu = Some(wastes);
+    duel.ability_tap = None;
 
     // The written row of ability 1, pressed by its digit.
     press_the_written_row(&mut duel, wastes, 1);

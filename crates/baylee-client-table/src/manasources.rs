@@ -128,9 +128,39 @@ pub fn sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
         &mut sources,
         baylee_ai::mana_converters(view, legal),
     );
-    let costs: Vec<_> = view
-        .hand
+    let costs = wanted(view, legal, None);
+    for source in &mut sources {
+        source.snow = view.object(source.id).is_some_and(|o| {
+            o.supertypes
+                .contains(baylee_core::types::SupertypeSet::SNOW)
+        });
+    }
+    baylee_client_core::manaplan::prioritize(
+        &mut sources,
+        view,
+        &costs,
+        &crate::cardart::taps_beyond_mana,
+    );
+    baylee_client_core::manaplan::keep_the_larger_price(&mut sources);
+    sources
+}
+
+/// The costs the seat's colours are valued by: every card in hand but
+/// `except` (the one being paid for, whose colours are being paid now), and
+/// what the abilities on the board still wait for, as the seat ranks it:
+/// the only Mountain an `{R}` ability needs is kept as a scarce colour of
+/// the hand is (`baylee_ai::board_claims`, Carbon b6). What [`sources`]
+/// ranks sources by, and what a hand-tapped mana that pays only generic is
+/// made in (`manaplan::colour_the_hand_wants`).
+#[must_use]
+pub fn wanted(
+    view: &PlayerView,
+    legal: &LegalActions,
+    except: Option<baylee_core::ids::ObjectId>,
+) -> Vec<ManaCost> {
+    view.hand
         .iter()
+        .filter(|object| Some(object.id) != except)
         .filter_map(|object| {
             let card = object.card;
             baylee_cards::by_index(card.index)?
@@ -146,25 +176,8 @@ pub fn sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
                     }
                 })
         })
-        // What the abilities on the board still wait for, as the seat ranks
-        // it: the only Mountain an `{R}` ability needs is kept as a scarce
-        // colour of the hand is (`baylee_ai::board_claims`, Carbon b6).
         .chain(baylee_ai::board_claims(view, legal))
-        .collect();
-    for source in &mut sources {
-        source.snow = view.object(source.id).is_some_and(|o| {
-            o.supertypes
-                .contains(baylee_core::types::SupertypeSet::SNOW)
-        });
-    }
-    baylee_client_core::manaplan::prioritize(
-        &mut sources,
-        view,
-        &costs,
-        &crate::cardart::taps_beyond_mana,
-    );
-    baylee_client_core::manaplan::keep_the_larger_price(&mut sources);
-    sources
+        .collect()
 }
 
 /// The restricted taps on offer (CR 106.6), as this client reads what they

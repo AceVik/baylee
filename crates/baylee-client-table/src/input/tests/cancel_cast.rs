@@ -23,7 +23,7 @@ fn casting(named: bool) -> crate::Duel {
             },
             PlayerId::new(0),
         )),
-        mana_run: Some(crate::ManaRun::cast_first(spell).sent()),
+        mana_run: Some(crate::ManaRun::cast_first(spell, None).sent()),
         ..Default::default()
     };
     duel.view = Some(view);

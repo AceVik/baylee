@@ -23,7 +23,6 @@ pub(super) mod drawer;
 pub mod log;
 pub(super) mod menu;
 pub(super) mod players;
-pub(super) mod pool;
 // The transport bar a replay stands in the shelf's middle.
 pub mod replay_bar;
 // Not `hud::tray`, which is the zone dialog. These are the two doors in the
@@ -129,11 +128,15 @@ pub struct LedgeRevision {
     /// What is armed and waiting for its second press. It never leaves the
     /// client, so nothing else here moves when it changes.
     pub(super) armed: Option<crate::Armed>,
-    /// The taps staged in this seat's payment window, which decide whether
-    /// the confirm is "Pay now" or Go and whether "Untap all" stands. Like
-    /// `armed`, they never leave the client before Go, so nothing else here
-    /// moves when one is staged.
+    /// The draft of the payment being made — the taps the player chose and
+    /// the sources struck — which decides what the pay row's pips, count and
+    /// reset say. Like `armed`, it never leaves the client before Pay, so
+    /// nothing else here moves when it changes.
     pub(super) staged: baylee_client_core::paystage::Staging,
+    /// The draft's suggestion (`Duel::owed_plan`) while a payment is
+    /// drafted: a struck source changes what it taps without changing what
+    /// the player chose.
+    pub(super) suggestion: Option<baylee_client_core::manaplan::Plan>,
     /// Whether the client's own cast chooser is standing, which takes the
     /// answers away: the engine's window behind it is an ordinary priority,
     /// and "Pass priority" under "Choose how it is cast" is two primary
@@ -351,25 +354,17 @@ const RIGHT_RESERVED: f32 = EDGE + menu::BURGER + tray::WIDTH;
 /// it once and afterwards reads only what stands beside it.
 const POOL_LABEL_PT: f32 = 11.0;
 
-/// An owed mana's disc.
-const POOL_PIP: f32 = 16.0;
-
-/// From the word `Owed` to the first pip: a wider step than between the
-/// pips, because the word names the row and is not part of it.
-const POOL_LABEL_GAP: f32 = 10.0;
-
-/// Between two owed pips.
-const POOL_ENTRY_GAP: f32 = 6.0;
-
 mod answers;
 mod buttons;
 mod clock;
+mod payrow;
 mod shelf;
 mod sync;
 
 pub(super) use answers::*;
 pub use buttons::*;
 pub use clock::*;
+pub(super) use payrow::{NARROW_PAY, PayRow, paid_for, spawn_pay_row};
 pub use shelf::*;
 pub use sync::*;
 

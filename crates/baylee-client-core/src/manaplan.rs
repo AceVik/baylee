@@ -309,20 +309,7 @@ pub fn prioritize(
     wanted: &[ManaCost],
     beyond_mana: &dyn Fn(baylee_view::RulesFace) -> baylee_cards_dsl::UseBeyondMana,
 ) {
-    let mut supply = [0_u32; 6];
-    let mut demand = [0_u32; 6];
-    for (index, color) in ManaColor::ALL.into_iter().enumerate() {
-        supply[index] = u32::try_from(sources.iter().filter(|s| s.colors.contains(&color)).count())
-            .unwrap_or(u32::MAX);
-        demand[index] = u32::try_from(
-            wanted
-                .iter()
-                .flat_map(ManaCost::symbols)
-                .filter(|symbol| mask_of_set(symbol.colors()).holds(color))
-                .count(),
-        )
-        .unwrap_or(u32::MAX);
-    }
+    let (supply, demand) = supply_and_demand(sources, wanted);
     for source in sources {
         let colour_value: u32 = ManaColor::ALL
             .into_iter()
@@ -343,6 +330,51 @@ pub fn prioritize(
         };
         source.preserve = creature_value.max(utility_value) + colour_value.min(9_000);
     }
+}
+
+/// How many sources make each colour, and how many symbols of `wanted` ask
+/// for it, by `ManaColor::index`: the scarcity [`prioritize`] ranks by.
+fn supply_and_demand(sources: &[Source], wanted: &[ManaCost]) -> ([u32; 6], [u32; 6]) {
+    let mut supply = [0_u32; 6];
+    let mut demand = [0_u32; 6];
+    for (index, color) in ManaColor::ALL.into_iter().enumerate() {
+        supply[index] = u32::try_from(sources.iter().filter(|s| s.colors.contains(&color)).count())
+            .unwrap_or(u32::MAX);
+        demand[index] = u32::try_from(
+            wanted
+                .iter()
+                .flat_map(ManaCost::symbols)
+                .filter(|symbol| mask_of_set(symbol.colors()).holds(color))
+                .count(),
+        )
+        .unwrap_or(u32::MAX);
+    }
+    (supply, demand)
+}
+
+/// The colour of `colors` the rest of the hand wants most, by the same
+/// scarcity [`prioritize`] keeps sources for: what `wanted` asks of a colour
+/// over how many `sources` make it. Mana that pays only generic, or floats,
+/// is best made in the colour least easily made again. `None` when `colors`
+/// is empty; the first of them where nothing in `wanted` asks for any.
+#[must_use]
+pub fn colour_the_hand_wants(
+    colors: &[ManaColor],
+    wanted: &[ManaCost],
+    sources: &[Source],
+) -> Option<ManaColor> {
+    let (supply, demand) = supply_and_demand(sources, wanted);
+    let worth = |color: ManaColor| {
+        let index = color.index();
+        100_u32.saturating_mul(demand[index]) / supply[index].max(1)
+    };
+    // `max_by_key` keeps the last of equals, so the colours are walked
+    // backwards for the first of a tie to win, in the order offered.
+    colors
+        .iter()
+        .rev()
+        .copied()
+        .max_by_key(|&color| worth(color))
 }
 
 /// One activation the plan calls for.
@@ -3396,5 +3428,33 @@ mod tests {
             plan(&cost("{5}{U}{U}"), &empty(), &sources).is_some_and(|p| tapped(&p).contains(&1)),
             "and a cost only the Lotus reaches still gets it"
         );
+    }
+
+    /// Mana that pays only generic, or floats, is made in the colour the rest
+    /// of the hand wants most for the sources that make it: one Mountain and
+    /// two red cards in hand want red over the white four Plains already
+    /// make; with nothing wanted, the first colour offered.
+    #[test]
+    fn generic_mana_is_made_in_the_colour_the_hand_wants_most() {
+        let sources = [
+            land(1, ManaColor::White),
+            land(2, ManaColor::White),
+            land(3, ManaColor::White),
+            land(4, ManaColor::White),
+            land(5, ManaColor::Red),
+        ];
+        let offered = [ManaColor::White, ManaColor::Red, ManaColor::Green];
+        let hand = [cost("{1}{R}"), cost("{R}{W}")];
+        assert_eq!(
+            colour_the_hand_wants(&offered, &hand, &sources),
+            Some(ManaColor::Red),
+            "two red pips over one Mountain outweigh one white over four Plains"
+        );
+        assert_eq!(
+            colour_the_hand_wants(&offered, &[], &sources),
+            Some(ManaColor::White),
+            "nothing wanted: the first offered"
+        );
+        assert_eq!(colour_the_hand_wants(&[], &hand, &sources), None);
     }
 }

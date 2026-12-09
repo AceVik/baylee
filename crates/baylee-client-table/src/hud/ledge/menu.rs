@@ -13,7 +13,7 @@
 //! The button is drawn by [`super::sync_ledge`] like every other control on
 //! the shelf, because it carries no state: it is a door, and a door looks the
 //! same whichever side of it you are on. The **panel** cannot be, and the
-//! reason is the same one [`super::pool`] gives one door along: the shelf's
+//! reason is the same one the old owed strip (`ledge::pool`, gone since 09.12.2026) gives one door along: the shelf's
 //! columns are despawned and rebuilt whenever [`super::LedgeRevision`]
 //! changes, and `concede_armed` is one of that revision's fields. A panel
 //! living in the right column would therefore be despawned by the very click
@@ -158,7 +158,7 @@ pub struct MenuPanel;
 
 /// How far the panel's own arrival or departure has run.
 ///
-/// [`super::pool::StripZoom`]'s twin, and separate from it for the reason
+/// the old owed strip's `StripZoom`'s twin, and separate from it for the reason
 /// `motion.rs` gives about every `t` in this HUD: the two are shown and
 /// hidden by different systems reading different conditions, and one
 /// component would have to be told which of them it belonged to.
@@ -332,7 +332,7 @@ pub(super) fn burger(commands: &mut Commands, fonts: &UiFonts, open: bool) -> En
 /// Fills the panel, or redraws it when what its rows say has changed.
 ///
 /// Nothing here shows or hides the panel — [`grow_the_menu`] does both, at
-/// the ends of the movement, for [`super::pool::sync_pool`]'s reason: a panel
+/// the ends of the movement, for the old owed strip's `sync_pool`'s reason: a panel
 /// taken off the screen on the frame it was dismissed never folds.
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)] // one panel, row by row
 pub fn sync_menu(
@@ -645,7 +645,7 @@ fn version_block(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> [Entit
 
 /// Opens the panel and shuts it, and is the only thing that shows or hides it.
 ///
-/// [`super::pool::grow_the_pool`] with one corner changed, and the same three
+/// the old owed strip's `grow_the_pool` with one corner changed, and the same three
 /// claims: it is shown on the **first** frame of an arrival, so a panel is
 /// never drawn full size before it has arrived; it is hidden on the **last**
 /// frame of a fold, so it is never taken off the screen in the middle of its

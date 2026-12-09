@@ -159,7 +159,7 @@ fn a_fold_leaves_the_table_to_pick_on_and_the_question_standing() {
 #[test]
 fn a_cast_first_target_question_is_one_sentence() {
     let (mut duel, source) = targeting();
-    duel.mana_run = Some(crate::ManaRun::cast_first(source).sent());
+    duel.mana_run = Some(crate::ManaRun::cast_first(source, None).sent());
     let mut app = bar_of(duel);
     app.update();
     let titles: Vec<String> = app

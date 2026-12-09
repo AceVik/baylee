@@ -23,8 +23,8 @@ Two consequences worth knowing before changing anything here:
 |---|---|---|
 | The click (a sheet holding the question → card under cursor → phase toggle → pass) | `Enter` | implemented |
 | Confirm / pass (ticks a row on a sheet holding the question, toggles nothing else, and does not declare an empty attack or block) | `Space` | implemented |
-| In this seat's payment window (CR 605.3a): pay — sends the staged taps as one `PayWindow` when they and the pool cover the cost, otherwise "Pay now", which stages the plan for the rest and sends nothing. A click (or `Enter`/`E` on a card) stages a land and takes a staged one back | `Space` / `Enter` | implemented |
-| Cancel: armed deed, then preview, then cards another seat revealed (one reveal a press), then the game menu, then the game log, then the zone browser *if the player may put it away*, then phase selection, then every tap staged in this seat's payment window (all at once; nothing was sent), then half-built answer, then a visit (home), then — only while the view names a cast (`PlayerView::casting`: its own questions and its payment window) — the cast itself (CR 734; the shelf's last answer "Abbrechen" / "Cancel cast" is the same door) | `Esc` | implemented |
+| While a payment is drafted (an armed spell or ability that taps for its mana, or this seat's CR 605.3a window): Pay — the chosen taps and the suggestion's, as one `PayWindow` in a window. A click (or `Enter`/`E` with the card cursor on it) on a source that taps strikes it, on any other source of the payment chooses it, its colour settled where one answer will do | `Space` / `Enter` | implemented |
+| Cancel: a corrected payment draft back to its suggestion (nothing was sent), then the armed deed, then preview, then cards another seat revealed (one reveal a press), then the game menu, then the game log, then the zone browser *if the player may put it away*, then phase selection, then a corrected draft in this seat's payment window back to its suggestion (all at once; nothing was sent), then half-built answer, then a visit (home), then — only while the view names a cast (`PlayerView::casting`: its own questions and its payment window) — the cast itself (CR 734; the shelf's last answer "Abbrechen" / "Cancel cast" is the same door) | `Esc` | implemented |
 | Put away cards another seat revealed (the sheet at the top; it also goes by itself after 7 s, longer for more cards) | `Esc`, or a press on the sheet | implemented |
 | Send what is armed (a second tap on the card does the same) | `Enter` / `Space` / `E` | implemented |
 | Move the card cursor (hand → own board → opponents) | `W A S D` | implemented |
@@ -224,12 +224,16 @@ list, which reduces a permanent to the one tap it usually has.
 An armed deed is re-checked against the engine's *current* offer everywhere it
 is read — the two keys, the button, and the row that draws it — so a deed the
 engine has withdrawn between the taps disarms and says so rather than being
-sent. A `Run` is re-read too, and can come back a different answer: between the
-two taps this seat holds priority, so the one thing that can have changed is
-its own manual land tap, after which the spell is castable outright and the run
-would float mana nobody asked for. Picking a row of the ability sheet arms
-rather than sends: the sheet disambiguates, it does not confirm. §"The ability
-sheet" below is the whole of that.
+sent. A `Run` is a **payment's draft** between the two taps (`docs/client.md`
+§"One payment draft"): its plan is the suggestion, lit on the table, and a
+click on one of its mana sources corrects it instead of disarming — a lit
+source is struck and the suggestion reaches for another, a dark one is
+chosen. `Esc` first puts a corrected draft back as it was suggested, and
+disarms only from there. An uncorrected run is re-read when it is sent: the
+pool may pay it outright by then, and the run would float mana nobody asked
+for. A corrected one taps what the player left in. Picking a row of the
+ability sheet arms rather than sends: the sheet disambiguates, it does not
+confirm. §"The ability sheet" below is the whole of that.
 
 **Suspending is a fourth deed, and a run has two ends.** "Rather than cast this
 card from your hand, pay {U} and exile it with four time counters on it"
@@ -240,9 +244,9 @@ order in `input.rs` asks about casting first. A `Deed::Run` therefore carries a
 That choice is made when the run is armed and never when it lands: at the end
 the engine's answer is a `LegalActions` with the card in *both* lists, and a run
 that guessed there would cast a spell the player meant to suspend, which is not
-an action anything can take back. The prompt bar says which — "Pay {U} and cast"
-against "Pay {U} and suspend", the cost drawn as its own pips rather than
-counted as a number of cards to tap.
+an action anything can take back. The shelf's pay row says the price as pips,
+filled where the draft pays a symbol and a ring where it does not, and the
+card named beside it says what it is for.
 
 **An armed deed is drawn as a sentence in two halves.** The card wears
 `glow::ARMED` — a bright ring held tight against its printed edge, breathing in

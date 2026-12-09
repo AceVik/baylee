@@ -277,7 +277,6 @@ pub fn sync_overlay(
                 && !tree.veil.contains(*child)
                 && !tree.panel.contains(*child)
                 && !tree.tray.contains(*child)
-                && !tree.pool.contains(*child)
                 && !tree.players.contains(*child)
                 && !tree.menu.contains(*child)
                 && !tree.log.contains(*child)
@@ -331,14 +330,6 @@ pub fn sync_overlay(
         // owner asked for a button that is always there. See [`ledge::tray`].
         let tray = ledge::tray::spawn_tray_strip(&mut commands);
         commands.entity(root).add_child(tray);
-        // And the mana pool, which is the tray's mirror down to the node the
-        // two of them spawn — it hangs off the shelf's left end instead. It
-        // was a retained *column on* the shelf until the owner asked for the
-        // symmetry; it has always had to outlive this rebuild, because a mana
-        // arriving is drawn arriving and a question changes under it.
-        // See [`ledge::pool`].
-        let pool = ledge::pool::spawn_pool_strip(&mut commands);
-        commands.entity(root).add_child(pool);
         // And the game menu's panel, which is the fifth and the only one that
         // is usually not on the screen at all. What it has to outlive is not
         // this rebuild but the *shelf's*: arming a concession changes

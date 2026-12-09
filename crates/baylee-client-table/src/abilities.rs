@@ -281,6 +281,28 @@ pub fn options(
     options_for(lang, view, interaction, object, None)
 }
 
+/// A sheet's options narrowed to the pips of `colors`, while a payment's
+/// draft asks which colour a hand-chosen source is tapped for
+/// (`Duel::bubble_colours`): the bubble offers what the payment still
+/// misses and nothing else. Unchanged without `colors`, and unchanged where
+/// none of its pips is one of them — a sheet with nothing to press would be
+/// a dead end, where the whole sheet is only a longer one.
+#[must_use]
+pub fn only_colours(
+    options: Vec<AbilityOption>,
+    colors: Option<&[baylee_core::mana::ManaColor]>,
+) -> Vec<AbilityOption> {
+    let Some(colors) = colors else {
+        return options;
+    };
+    let kept: Vec<AbilityOption> = options
+        .iter()
+        .filter(|option| option.pour.is_some_and(|pour| colors.contains(&pour.color)))
+        .cloned()
+        .collect();
+    if kept.is_empty() { options } else { kept }
+}
+
 /// The same list, or the colours of **one** tap on it.
 ///
 /// `asking` is [`crate::Duel::asking_tap`]: the ability whose colour the

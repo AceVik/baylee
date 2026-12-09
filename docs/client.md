@@ -6197,8 +6197,9 @@ is three things that say what is happening:
   beats `Turn` rather than sitting inside it. It says what the window *is* and
   not what is owed, and stops short of what declining costs, because whether
   it is a countered spell or an unpaid tax is the engine's sentence.
-- **The number**, on the shelf's right-end strip rather than in its middle
-  column, drawn by the same `manapip` as the plates' pools (since 08.10.2026
+- **The number** (since 09.12.2026 the pay row's pips, §"One payment
+  draft"; before, a strip at the shelf's right end rather than in its middle
+  column), drawn by the same `manapip` as the plates' pools (since 08.10.2026
   the strip says only this; the pool is on each seat's plate, §"Two lines, and
   a plate at the mat's end"). It is the **remainder**, not the cost: `manaplan::remainder`
   subtracts the pool by the planner's own matching (a hybrid by either half,
@@ -6251,16 +6252,16 @@ owes a fixed cost (`Duel::paying`): a spell's own (the `payable` road), an
 activation's, a tax, a pact, ward.
 
 - **Staging** is `client-core::paystage::Staging` on `Duel::pay_staged`, in
-  the order the player made it, one tap per permanent. A click on a land in
-  the window (`activate_card` → `arm_ability`) stages it instead of sending
-  it: a mana-bubble pip carries its colour, which is the answer the tap will
-  ask; a written row stages only when the planner's reading says its tap
-  asks nothing (`staging_step`), and anything else is sent one action at a
-  time as before, which the window still accepts. A click on a staged land,
-  `Esc` (above the cast's own rung) or the shelf's "Untap all" takes taps
-  back; nothing was sent, so nothing else changes. A plan that activates one
-  permanent twice (Druids' Repository, a counter each) stages both
-  (`Staging::extend`).
+  the order the player made it, one tap per permanent — since 09.12.2026 the
+  draft every payment shares (§"One payment draft" below): a click on a
+  source corrects it, and nothing is sent. A mana-bubble pip carries its
+  colour, which is the answer the tap will ask; a written row stages only
+  when the planner's reading says its tap asks nothing (`staging_step`), and
+  anything else is sent one action at a time as before, which the window
+  still accepts. `Esc` (above the cast's own rung) or the pay row's reset
+  puts the suggestion back; nothing was sent, so nothing else changes. A
+  plan that activates one permanent twice (Druids' Repository, a counter
+  each) stages both (`Staging::extend`).
 - **What it is planned from** is the shared planner's reading of the window
   (`baylee_ai::spend::inputs_for`, `paystage::WindowMana`): the unrestricted
   pool, every source (each restricted tap the engine names for the window),
@@ -6271,25 +6272,22 @@ activation's, a tax, a pact, ward.
   planned no conversion beside restricted mana (Carbon b9, c1).
 - **Drawn** as `Proposal::Staged`: the permanent splits from its pile and
   lies turned (`board::card_group` sets the tapped bit on the group, never on
-  the view) with `WILL_TAP` on the felt; the suggestion "Pay now" would add
-  is lit and upright, as the owed plan always was (`Proposing::Owed { plan,
-  staged }`).
-- **What is owed**: the shelf's strip says the cost and, once anything pays
-  part of it, what is still open (`Duel::payment_remaining`: the pool plus
-  each staged tap's worth by the planner's reading of its source,
-  `paystage::worth`, which never over-counts).
-- **The confirm** (`Duel::confirm_payment`, `Space`/`Enter`, the shelf's
-  primary) is one of two answers by one predicate: Go (`send_payment`) once
-  the pool and the staged taps cover the cost, else "Pay now (tap N)"
-  (`stage_owed_plan`), which stages the lit plan for the rest and, once that
-  covers the cost, pays in the same press (QA 06.12.2026, #6: a "Pay now"
-  that only staged fell back to "Pay" and read as a press that did
-  nothing). Go names its taps, "Pay (tap N)", and how many the cost does not
-  need (`Staging::spare_in`, "Pay (tap 3, 1 more than needed)", #8): every
-  staged tap is made and a spare one's mana floats, so the player sees that
-  before pressing rather than after. Go sends `PayWindow { steps }`: each
-  staged tap as the engine offers it (`paystage::tap_action`), followed by
-  `ChooseColor` exactly where the step carries a colour.
+  the view) with `WILL_TAP` on the felt; the suggestion is lit and upright,
+  as the owed plan always was (`Proposing::Paying { plan, staged, .. }`).
+- **What is owed** is the pay row's pips (§"One payment draft"), filled
+  where the draft pays a symbol (`Duel::draft_remaining`: the pool plus each
+  tap's worth by the planner's reading of its source, `paystage::worth`,
+  which never over-counts).
+- **The confirm** (`Duel::confirm_payment`, `Space`/`Enter`, the pay row's
+  ✓) sends the chosen taps and the suggestion's: it stages the lit plan for
+  the rest (`stage_owed_plan`) and pays in the same press (QA 06.12.2026,
+  #6: a "Pay now" that only staged read as a press that did nothing). How
+  many taps the cost does not need (`Staging::spare_in`, #8) stands in the
+  row as `+N`: every chosen tap is made and a spare one's mana floats, so
+  the player sees that before pressing rather than after. It sends
+  `PayWindow { steps }`: each tap as the engine offers it
+  (`paystage::tap_action`), followed by `ChooseColor` exactly where the step
+  carries a colour.
 - **A refusal** comes back as the engine's sentence with the same window
   re-asked (`reask`, both hosts). `Duel::keep_staging` keeps the staging for
   the same window — same owed cost — and drops only the taps no longer
@@ -6300,15 +6298,95 @@ activation's, a tax, a pact, ward.
   (`Duel::declining_costs`, from the `YesNoPrompt` the seat said yes to).
 
 A spell paid in its own window does not stop there for a third press: the
-armed card with its lit lands was the staging, and the click that confirmed
-it is the Go (`advance_cast_first`). The tap-first runs that are not windows
-(a cast not in `payable`, an `unpaid_abilities` activation, a mana bubble
-outside a window) keep `ManaRun`; the house AI and the seat bridge keep
-paying one action at a time. A granted mana action (a fixed `AddMana`
-paid with life) is staged like a tap from its sheet — confirming it again
-takes it back — and goes out after the taps as `TakeGrantedAction` inside
-the same `PayWindow`; one that costs mana would spend the pool being
+armed card's draft was the staging, and the click that confirmed it is the
+Go (`advance_cast_first`, §"One payment draft"). The tap-first runs that are
+not windows (a cast not in `payable`, an `unpaid_abilities` activation, a
+mana bubble outside a window) keep `ManaRun`; the house AI and the seat
+bridge keep paying one action at a time. A granted mana action (a fixed
+`AddMana` paid with life) is staged like a tap from its sheet — confirming
+it again takes it back — and goes out after the taps as `TakeGrantedAction`
+inside the same `PayWindow`; one that costs mana would spend the pool being
 counted, and is still taken at once.
+
+## One payment draft: correct the taps, then Pay (09.12.2026)
+
+The owner (09.12.2026): after the automatic tapping there should be a step
+where the player sees the proposed taps, deselects single ones, taps other
+sources instead and confirms with "Bezahlen"; the variants that already
+existed are to become one, with no redundancy, compact, with mana symbols
+and no large labels. Two had grown apart: an armed spell lit the lands it
+would tap and a click on any land **disarmed it and tapped that land for
+real**, while a window staged taps one click at a time behind "Pay now (tap
+N)", "Untap all" and an "Owed … left …" strip. Now every payment this
+client proposes taps for is one **draft** (`paystage::Staging`,
+`Duel::pay_staged`), whether it is for a deed armed before it is cast
+(`Deed::Run`: a spell, an ability, suspend, foretell) or for a window the
+engine holds open. `Duel::draft_owner` names whose it is (`PayFor`), an
+armed deed before a window; another payment starts with an empty draft.
+
+- **Three states of a source.** The planner's *suggestion*
+  (`Duel::owed_plan`) is lit and upright. A tap the player *chose* lies
+  turned (`Proposal::Staged`). A source the player *struck* is dark: the
+  suggestion no longer reaches for it until the draft is reset
+  (`Staging::strike`, `free`). An idle usable source keeps its amber
+  `ACTIVATABLE`; one that taps drops it, because one card carries one claim
+  (`cardmat::Offer::on`). No glow bit is new.
+- **A click corrects, never taps** (`input::edit_draft_on_click`, before
+  the disarm in `activate_card`; the card cursor's `Enter`/`E` in
+  `armed_keys`). On a source that taps it strikes it; on any other source
+  of the payment it chooses it. A pile stands for its members: the lit part
+  strikes one, the dark part chooses one. The suggestion is planned again
+  around the edit and reaches **first for a different kind** than any
+  struck (`Duel::suggest_around_struck`): striking one of five Forests
+  would otherwise relight its twin and read as a click that did nothing.
+  Only where nothing else pays does a twin come back. An untouched armed
+  draft is exactly the plan it was armed with (`compute_owed_plan`), so a
+  player who never clicks pays as before.
+- **Colour without a question where one answer will do**
+  (`choose_by_hand`, `Staging::colour_for`, `paystage::hand_tap`). Each
+  colour a hand-chosen source makes is tried by choosing it in that colour
+  and asking the same matching the row and Pay read (`remaining_in`,
+  `suggest_in`) — no second arithmetic. A colour is *missing* when it pays
+  a symbol that is not generic, *viable* when the rest still plans beside
+  it. One viable colour is taken; several open the permanent's own mana
+  bubble with those and only those (`Duel::pay_colours`,
+  `abilities::only_colours`, read by both the sheet and the keys so a pick
+  by position picks the pip drawn there); none missing takes the free
+  colour the rest of the hand wants most (`manaplan::colour_the_hand_wants`
+  over `manasources::wanted`, the hand without the card being paid for, by
+  the scarcity `prioritize` already ranks by). A painland's coloured,
+  damaging mode is reached only where its colour is missing.
+- **The pay row** (`hud/ledge/payrow.rs`, Fable's design) stands in the
+  shelf's middle in place of the armed row and the window's answers: the
+  way out (✕; icon alone where it takes back a cast or an armed deed,
+  with its words where declining is a loss), a capsule of glass holding
+  the cost as mana pips — filled where the draft pays a symbol, a ring in
+  the symbol's colour where it does not (`manaui::spawn_pip_open`; shape,
+  not hue alone), a generic symbol counting down — then the tap symbol and
+  how many permanents Pay taps, `+N` spare in candle ink, the reset (live
+  once the draft was touched), the granted actions where offered, and the
+  primary ✓ with one word, dead while nothing plans the rest. Its words are
+  `Hint`s. The sentence beside it names what is paid for. Below 960 px the
+  primary keeps only its ✓ and the pips shrink. The "Owed … left …" strip
+  and the labels "Pay now (tap N)", "Pay (tap N, 1 more than needed)" and
+  "Untap all" are gone.
+- **Pay** sends what the draft taps. In a window that is one `PayWindow`
+  (above). An armed deed's draft is read before the deed is taken
+  (`Duel::confirmed_draft`, `Confirmed`): a tap-first run taps the
+  corrected plan, and a cast-first cast carries it to the window the cast
+  opens (`Duel::take_confirmed`): struck stays struck, chosen stays chosen,
+  the suggestion's taps the player saw are added only while the window
+  still owes anything — a window owing less than the draft was priced at
+  taps no land the player did not choose for nothing — and the window's
+  own suggestion pays whatever it owes beyond them. An uncorrected draft is
+  paid exactly as before.
+- **`Esc`** puts a corrected draft back first (`Duel::unstage_all`), and
+  only then disarms or goes on down the window's rungs.
+
+Nothing reaches the engine or the wire that did not before: the draft is
+this client's, and what it sends is the actions it always sent. The
+choices a player makes here are in every hosted game's record as the
+`PayWindow` steps and taps they were.
 
 ## Tapping lands for a spell
 
@@ -8020,8 +8098,9 @@ the left side."*
 - **The mana pool** hung off the shelf's right end (`ledge::pool`, still
   `strip_node`, `StripSide::Right`, grown from its bottom-right corner) until
   08.10.2026, when it moved onto every seat's plate; the strip now stands only
-  while this seat owes in a payment window. The game log's panel stands on
-  that strip's top edge, as it stood on the tray's.
+  while this seat owed in a payment window, and since 09.12.2026 not at all:
+  the pay row says what is owed (§"One payment draft"). The game log's panel
+  stands on the tray's top edge.
 - **The log's and the zones' doors** stand in the bar's own row, directly left
   of the burger and its size (`ledge::tray::root_node`; the right column
   reserves `tray::WIDTH` for them). They are still a retained node of their
@@ -12931,6 +13010,13 @@ declaration is being built from, beside the `focus` they are aimed at —
 necessary because `selected` is **empty** in both combat modes, an attack and
 a block being pairs rather than a set. A caller watching `selected` watches a
 whole declaration go together and sees nothing move.
+
+`pay` is the payment's draft while one is drafted (§"One payment draft"),
+`null` otherwise: the slots of the taps the player `chosen`, the
+`suggested` ones beside them, the `struck` sources, and how many symbols
+are still `open`. A click on a land while a spell is armed changes these
+and sends nothing, which a caller watching `outbox` alone would read as a
+dead click.
 
 `focus` is combat's own, and `aim` is the same question asked of every mode
 that has an answer to it — including the row a dialog's keyboard is standing
