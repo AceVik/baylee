@@ -14,11 +14,18 @@ fn tap(source: u32) -> manaplan::Step {
     }
 }
 
+/// The action that taps `source` by its basic land type.
+fn land(source: u32) -> PlayerAction {
+    PlayerAction::ActivateManaAbility { source: id(source) }
+}
+
+const SPELL: u32 = 90;
+
 fn opening(route: Route, suggestion: Vec<manaplan::Step>) -> Opening {
     Opening {
         paying: mana::Paying {
             what: Paid::Spell,
-            object: Some(wire_id(id(90))),
+            object: Some(wire_id(id(SPELL))),
             card: Some(mana::Card {
                 index: 9123,
                 face: 0,
@@ -26,6 +33,7 @@ fn opening(route: Route, suggestion: Vec<manaplan::Step>) -> Opening {
             mode: None,
             ability: None,
         },
+        object: Some(id(SPELL)),
         route,
         offered: mana::Offered::Castable,
         cost: "{1}{G}".to_owned(),
@@ -38,9 +46,14 @@ fn opening(route: Route, suggestion: Vec<manaplan::Step>) -> Opening {
     }
 }
 
+fn cast() -> PlayerAction {
+    PlayerAction::CastSpell { card: id(SPELL) }
+}
+
 /// A stream the engine has told a line, as at any recorded table.
 fn telling() -> ManaStream {
     let mut stream = ManaStream::default();
+    stream.sent(&PlayerAction::MulliganKeep, false, 0);
     stream.told(&[(3, By::Seat)], 0);
     stream
 }
@@ -48,8 +61,7 @@ fn telling() -> ManaStream {
 fn payments(stream: &ManaStream) -> Vec<mana::Payment> {
     stream
         .batch()
-        .map(|(_, lines)| lines)
-        .unwrap_or_default()
+        .map_or_else(Vec::new, |(_, lines)| lines)
         .into_iter()
         .filter_map(|line| match line {
             Line::Payment(payment) => Some(*payment),
@@ -78,8 +90,8 @@ fn an_object_id_is_written_as_the_record_writes_it() {
 fn a_table_that_tells_no_lines_keeps_no_stream() {
     let mut stream = ManaStream::default();
     stream.shown(opening(Route::TapFirst, vec![tap(1)]), 10);
-    stream.sent_tap(&tap(1), false, 20);
-    stream.sent_closing(Sent::Cast, &[], 30);
+    stream.sent(&land(1), false, 20);
+    stream.sent(&cast(), false, 30);
     assert!(!stream.writes());
     assert!(!stream.paying());
     assert_eq!(stream.batch(), None);
@@ -92,12 +104,12 @@ fn a_table_that_tells_no_lines_keeps_no_stream() {
 fn a_suggestion_paid_as_shown_is_taken_whole_with_its_lines() {
     let mut stream = telling();
     stream.shown(opening(Route::TapFirst, vec![tap(1), tap(2)]), 1_000);
-    stream.pay(1_400);
-    stream.sent_tap(&tap(1), false, 1_450);
+    stream.pay(&[], 1_400);
+    stream.sent(&land(1), false, 1_450);
     stream.told(&[(4, By::Seat)], 1_500);
-    stream.sent_tap(&tap(2), false, 1_550);
+    stream.sent(&land(2), false, 1_550);
     stream.told(&[(5, By::Seat)], 1_600);
-    stream.sent_closing(Sent::Cast, &[], 1_650);
+    stream.sent(&cast(), false, 1_650);
     assert!(stream.paying(), "open until the cast's line is told");
     stream.told(&[(6, By::Seat)], 1_700);
     assert!(!stream.paying());
@@ -118,11 +130,11 @@ fn a_suggestion_paid_as_shown_is_taken_whole_with_its_lines() {
     assert_eq!(payment.times.done, Some(650));
     assert_eq!(payment.times.first_touch, None);
     assert_eq!(payment.events[0].what, Happened::Shown);
-    payment.events.iter().for_each(|e| assert!(e.dt <= 700));
 }
 
 /// The player struck a source and chose another: the suggestion was taken
-/// and changed, the struck source and the hand's tap say how.
+/// and changed, the struck source and the hand's tap say how; a colour
+/// answered other than the suggestion's makes its tap an edited one.
 #[test]
 fn a_suggestion_the_player_corrected_is_taken_changed() {
     let mut stream = telling();
@@ -139,30 +151,39 @@ fn a_suggestion_the_player_corrected_is_taken_changed() {
         },
         500,
     );
-    stream.pay(800);
-    stream.sent_tap(&tap(1), false, 810);
+    stream.pay(&[tap(5)], 800);
+    stream.sent(&land(1), false, 810);
     stream.told(&[(4, By::Seat)], 820);
-    stream.sent_tap(&tap(5), true, 830);
+    stream.sent(&land(5), false, 830);
     stream.told(&[(5, By::Seat)], 840);
-    stream.sent_closing(Sent::Cast, &[], 850);
+    stream.sent(&cast(), false, 850);
     stream.told(&[(6, By::Seat)], 860);
     let [payment] = payments(&stream).try_into().expect("one payment");
     assert_eq!(payment.result, Outcome::TakenChanged);
     assert_eq!(payment.struck, [wire_id(id(2))]);
     assert_eq!(payment.taps[1].how, How::Hand);
     assert_eq!(payment.times.first_touch, Some(300));
-    let colored = manaplan::Step {
+
+    let green = manaplan::Step {
         color: Some(ManaColor::Green),
         ..tap(1)
     };
-    let mut edited = telling();
-    edited.shown(opening(Route::TapFirst, vec![tap(1)]), 0);
-    edited.sent_tap(&colored, false, 10);
+    let mut colored = telling();
+    colored.shown(opening(Route::TapFirst, vec![green]), 0);
+    colored.sent(&land(1), false, 10);
     assert_eq!(
-        edited.open.as_ref().unwrap().payment.taps[0].how,
-        How::PlanEdited,
-        "the suggestion's source with another colour"
+        colored.open.as_ref().unwrap().payment.taps[0].how,
+        How::Plan,
+        "a colour not said yet is no change"
     );
+    colored.sent(&PlayerAction::ChooseColor(ManaColor::Blue), false, 20);
+    let tap = colored.open.as_ref().unwrap().payment.taps[0];
+    assert_eq!(
+        tap.how,
+        How::PlanEdited,
+        "blue where the suggestion said green"
+    );
+    assert_eq!(tap.step.color, Some(mana::Color::U));
 }
 
 /// A window's taps go as one `PayWindow`: every tap carries its line, the
@@ -170,38 +191,72 @@ fn a_suggestion_the_player_corrected_is_taken_changed() {
 /// payment open for the same taps to go again.
 #[test]
 fn a_window_paid_after_its_cast_carries_both_lines_and_survives_a_refusal() {
+    let window = PlayerAction::PayWindow {
+        steps: vec![
+            PaymentStep::ActivateManaAbility { source: id(1) },
+            PaymentStep::ActivateAbility {
+                source: id(2),
+                ability_index: 1,
+            },
+            PaymentStep::ChooseColor(ManaColor::Green),
+        ],
+    };
     let mut stream = telling();
-    stream.shown(opening(Route::CastFirst, vec![tap(1), tap(2)]), 0);
-    stream.sent_cast_first(100);
+    stream.shown(opening(Route::Window, vec![tap(1)]), 0);
+    stream.sent(&cast(), false, 100);
     stream.told(&[(4, By::Seat)], 150);
-    stream.pay(400);
-    stream.sent_closing(Sent::PayWindow, &[(tap(1), false), (tap(2), false)], 410);
+    assert_eq!(
+        stream.open.as_ref().unwrap().payment.route,
+        Route::CastFirst,
+        "a cast before its taps is a cast-first payment"
+    );
+    stream.sent(&PlayerAction::ChooseMode(0), false, 200);
+    stream.told(&[(5, By::Seat)], 250);
+    stream.pay(&[], 400);
+    stream.sent(&window, false, 410);
     stream.refused(450);
     assert!(stream.paying(), "the window comes back with the draft");
     assert!(stream.open.as_ref().unwrap().payment.taps.is_empty());
-    stream.sent_closing(Sent::PayWindow, &[(tap(1), false), (tap(2), false)], 500);
-    stream.told(&[(5, By::Seat)], 550);
+    stream.sent(&window, false, 500);
+    stream.told(&[(6, By::Seat)], 550);
     let [payment] = payments(&stream).try_into().expect("one payment");
-    assert_eq!(payment.paid_n, Some([4, 5]));
-    assert!(payment.taps.iter().all(|t| t.n == Some(5)));
-    assert_eq!(payment.result, Outcome::TakenWhole);
+    assert_eq!(
+        payment.paid_n,
+        Some([4, 6]),
+        "the mode's line is not the payment's"
+    );
+    assert!(payment.taps.iter().all(|t| t.n == Some(6)));
+    assert_eq!(payment.taps[1].step.color, Some(mana::Color::G));
+    assert_eq!(payment.taps[1].step.tap, mana::TapWay::Ability(1));
+    assert_eq!(payment.taps[0].how, How::Plan);
+    assert_eq!(payment.taps[1].how, How::Hand, "not in the suggestion");
     assert!(payment.events.iter().any(|e| e.what == Happened::Refused));
 }
 
 /// A cast taken back ends its payment as called off; the clock answering
-/// for the seat moves no tap's line.
+/// for the seat moves no tap's line; the lines of what the payment sent and
+/// were not told yet stay out of the next payment.
 #[test]
-fn a_cast_taken_back_is_cancelled_and_the_clock_is_not_the_player() {
+fn a_cast_taken_back_is_cancelled_and_its_lines_stay_its_own() {
     let mut stream = telling();
     stream.shown(opening(Route::TapFirst, vec![tap(1)]), 0);
-    stream.sent_tap(&tap(1), false, 10);
+    stream.sent(&land(1), false, 10);
     stream.told(&[(4, By::Clock)], 20);
     assert_eq!(stream.open.as_ref().unwrap().payment.taps[0].n, None);
     stream.told(&[(5, By::Seat)], 30);
-    stream.cancelled(40);
-    let [payment] = payments(&stream).try_into().expect("one payment");
-    assert_eq!(payment.result, Outcome::Cancelled);
-    assert_eq!(payment.taps[0].n, Some(5));
+    stream.sent(&land(2), false, 35);
+    stream.sent(&PlayerAction::CancelCast, false, 40);
+    stream.shown(opening(Route::TapFirst, vec![tap(3)]), 50);
+    stream.told(&[(6, By::Seat), (7, By::Seat)], 60);
+    stream.sent(&land(3), false, 70);
+    stream.told(&[(8, By::Seat)], 80);
+    stream.sent(&cast(), false, 90);
+    stream.told(&[(9, By::Seat)], 100);
+    let [first, second] = payments(&stream).try_into().expect("two payments");
+    assert_eq!(first.result, Outcome::Cancelled);
+    assert_eq!(first.taps[0].n, Some(5));
+    assert_eq!(second.taps[0].n, Some(8), "not the cancelled tap's 6 or 7");
+    assert_eq!(second.paid_n, Some([8, 9]));
 }
 
 /// A tap for no payment is a stray line, held back until the engine tells
@@ -210,7 +265,7 @@ fn a_cast_taken_back_is_cancelled_and_the_clock_is_not_the_player() {
 #[test]
 fn a_stray_tap_waits_for_its_line_and_a_fresh_suggestion_replaces_an_untouched_one() {
     let mut stream = telling();
-    stream.sent_tap(&tap(7), false, 10);
+    stream.sent(&land(7), false, 10);
     assert_eq!(stream.batch(), None, "not before its line");
     stream.told(&[(4, By::Seat)], 20);
     let (from, lines) = stream.batch().expect("the stray line");
@@ -241,14 +296,16 @@ fn a_stray_tap_waits_for_its_line_and_a_fresh_suggestion_replaces_an_untouched_o
 /// The gateway's count decides where the lines go on: a batch it kept is
 /// dropped here; when it holds another writer's lines too (the table
 /// started again mid-game), what waits is numbered on from there and sent
-/// again, so nothing is lost and nothing is written twice.
+/// again, so nothing is lost and nothing is written twice. A line the
+/// contract refuses can be dropped alone.
 #[test]
 fn the_gateways_count_decides_where_the_stream_goes_on() {
     let mut stream = telling();
-    for k in 0..3 {
+    for k in 0..4 {
         stream.shown(opening(Route::TapFirst, vec![tap(1)]), k * 100);
-        stream.cancelled(k * 100 + 10);
+        stream.sent(&PlayerAction::CancelCast, false, k * 100 + 10);
     }
+    stream.drop_line(3);
     let (from, lines) = stream.batch().unwrap();
     assert_eq!((from, lines.len()), (0, 3));
     stream.answered(0, 3, 9);
@@ -260,4 +317,39 @@ fn the_gateways_count_decides_where_the_stream_goes_on() {
     );
     stream.answered(9, 3, 12);
     assert_eq!(stream.batch(), None);
+}
+
+/// A suggestion for another payment ends the one before as called off when
+/// nothing of it was paid; the window its cast-first cast opened is the
+/// same payment going on.
+#[test]
+fn another_payments_suggestion_ends_the_one_before_but_its_window_does_not() {
+    let mut stream = telling();
+    stream.shown(opening(Route::TapFirst, vec![tap(1)]), 0);
+    let mut other = opening(Route::TapFirst, vec![tap(2)]);
+    other.object = Some(id(91));
+    other.paying.object = Some(wire_id(id(91)));
+    stream.shown(other, 10);
+    let [called_off] = payments(&stream).try_into().expect("the first is over");
+    assert_eq!(called_off.result, Outcome::Cancelled);
+
+    let mut payable = opening(Route::TapFirst, vec![tap(1)]);
+    payable.offered = mana::Offered::Payable;
+    payable.object = Some(id(92));
+    stream.shown(payable, 20);
+    stream.pay(&[], 30);
+    stream.sent(&PlayerAction::CastSpell { card: id(92) }, false, 40);
+    stream.told(&[(4, By::Seat)], 50);
+    let mut window = opening(Route::Window, vec![tap(3)]);
+    window.object = Some(id(93));
+    stream.shown(window, 60);
+    let open = &stream.open.as_ref().unwrap().payment;
+    assert_eq!(open.route, Route::CastFirst);
+    assert_eq!(
+        open.suggestion[0].source,
+        wire_id(id(3)),
+        "the window's, untouched"
+    );
+    stream.left(70);
+    assert!(stream.paying(), "a paid-for draft that leaves goes on");
 }

@@ -20,6 +20,7 @@ use std::collections::VecDeque;
 use baylee_client_core::manaplan;
 use baylee_core::ids::ObjectId;
 use baylee_core::mana::ManaColor;
+use baylee_engine::choice::{PaymentStep, PlayerAction};
 use baylee_protocol::mana::{self, By, Happened, How, Outcome, Sent};
 
 /// The most finished lines kept while they cannot be sent (no gateway, a
@@ -130,11 +131,49 @@ pub fn notation(cost: &baylee_core::mana::ManaCost) -> String {
     }
 }
 
+/// The taps of a `PayWindow`, in order, each with the colour its answer
+/// gave, where one followed it.
+fn window_taps(steps: &[PaymentStep]) -> Vec<manaplan::Step> {
+    let mut taps: Vec<manaplan::Step> = Vec::new();
+    for payment_step in steps {
+        match payment_step {
+            PaymentStep::ActivateManaAbility { source } => taps.push(manaplan::Step {
+                source: *source,
+                tap: manaplan::Tap::Intrinsic,
+                color: None,
+                second: None,
+            }),
+            PaymentStep::ActivateAbility {
+                source,
+                ability_index,
+            } => taps.push(manaplan::Step {
+                source: *source,
+                tap: manaplan::Tap::Ability(*ability_index),
+                color: None,
+                second: None,
+            }),
+            PaymentStep::ChooseColor(answer) => {
+                if let Some(last) = taps.last_mut() {
+                    if last.color.is_none() {
+                        last.color = Some(*answer);
+                    } else if last.second.is_none() {
+                        last.second = Some(*answer);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    taps
+}
+
 /// What a payment is, read off the view as its suggestion is first shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Opening {
     /// What it pays for.
     pub paying: mana::Paying,
+    /// The spell or the permanent paid for, as the engine names it.
+    pub object: Option<ObjectId>,
     /// How it goes to the engine.
     pub route: mana::Route,
     /// Whether the engine offered it.
@@ -166,6 +205,9 @@ enum Waiting {
     Other,
     /// A tap for no payment, by its place among the finished lines.
     Stray(usize),
+    /// An action that is no part of a payment: its line is told too, and
+    /// must not be taken for a payment's.
+    Foreign,
 }
 
 /// A payment being made.
@@ -178,6 +220,12 @@ struct Open {
     edited: bool,
     /// Whether the closing action was sent.
     closing_sent: bool,
+    /// Whether a cast-first payment's cast was sent.
+    cast_sent: bool,
+    /// The taps the player chose themselves, as they stood at Pay.
+    chosen: Vec<manaplan::Step>,
+    /// The object paid for, as the engine names it.
+    object: Option<ObjectId>,
 }
 
 /// One seat's mana stream for one game.
@@ -265,7 +313,7 @@ impl ManaStream {
                         stray.n = Some(n);
                     }
                 }
-                None => {}
+                Some(Waiting::Foreign) | None => {}
             }
         }
     }
@@ -291,6 +339,16 @@ impl ManaStream {
         opening.suggestion.truncate(mana::MAX_STEPS);
         opening.sources.truncate(mana::MAX_SOURCES);
         opening.hand.truncate(mana::MAX_HAND);
+        // Another payment's suggestion: the one before is over. The window a
+        // cast-first cast opened is the same payment going on.
+        let another = self.open.as_ref().is_some_and(|open| {
+            let same =
+                open.object == opening.object && open.payment.paying.what == opening.paying.what;
+            !(same || (open.cast_sent && opening.paying.what == mana::Paid::Spell))
+        });
+        if another {
+            self.finish(Outcome::Cancelled, now_ms);
+        }
         let t = self.since(now_ms);
         if let Some(open) = &mut self.open {
             if !open.edited && open.payment.taps.is_empty() && !open.closing_sent {
@@ -308,6 +366,7 @@ impl ManaStream {
         }
         let id = self.next_id;
         self.next_id += 1;
+        let object = opening.object;
         self.open = Some(Open {
             payment: mana::Payment {
                 id,
@@ -336,6 +395,9 @@ impl ManaStream {
             suggestion: opening.suggestion,
             edited: false,
             closing_sent: false,
+            cast_sent: false,
+            chosen: Vec::new(),
+            object,
         });
     }
 
@@ -360,14 +422,118 @@ impl ManaStream {
         self.event(now_ms, what);
     }
 
-    /// The player said Pay (or armed the payment with a click).
-    pub fn pay(&mut self, now_ms: u64) {
+    /// The player said Pay (or armed the payment with a click), with the
+    /// taps they had chosen themselves by then: what tells a hand's tap from
+    /// the suggestion's when the taps go.
+    pub fn pay(&mut self, chosen: &[manaplan::Step], now_ms: u64) {
         let t = self.since(now_ms);
         if let Some(open) = &mut self.open {
             let dt = Self::dt(open, t);
             open.payment.times.pay.get_or_insert(dt);
+            open.chosen = chosen.to_vec();
         }
         self.event(now_ms, Happened::Pay);
+    }
+
+    /// Whether the player chose `source` themselves.
+    fn chose(&self, source: ObjectId) -> bool {
+        self.open
+            .as_ref()
+            .is_some_and(|o| o.chosen.iter().any(|s| s.source == source))
+    }
+
+    /// An action left the client: every one the seat sends, because the
+    /// engine tells a record line for each, and a line must be matched to
+    /// its own action. `mana_tap` says whether a `ActivateAbility` is a mana
+    /// ability (the client reads that off `LegalActions`).
+    pub fn sent(&mut self, action: &PlayerAction, mana_tap: bool, now_ms: u64) {
+        if !self.told {
+            self.queue(Waiting::Foreign);
+            return;
+        }
+        let object = self.open.as_ref().and_then(|o| o.object);
+        let paid = self.open.as_ref().map(|o| o.payment.paying.clone());
+        match action {
+            PlayerAction::PayWindow { steps } if self.open.is_some() => {
+                let taps = window_taps(steps);
+                let taps: Vec<(manaplan::Step, bool)> = taps
+                    .into_iter()
+                    .map(|tap| {
+                        let chosen = self.chose(tap.source);
+                        (tap, chosen)
+                    })
+                    .collect();
+                self.sent_closing(Sent::PayWindow, &taps, now_ms);
+            }
+            PlayerAction::CastSpell { card }
+            | PlayerAction::Suspend { card, .. }
+            | PlayerAction::Foretell { card, .. }
+                if object == Some(*card) =>
+            {
+                // Cast before its mana: a card offered as payable only, or one
+                // whose payment is a window already. A castable card cast with
+                // no tap made was paid from the pool, and its cast ends it.
+                let first = self.open.as_ref().is_some_and(|o| {
+                    o.payment.taps.is_empty()
+                        && !o.cast_sent
+                        && (o.payment.route != mana::Route::TapFirst
+                            || o.payment.offered == mana::Offered::Payable)
+                });
+                if first {
+                    self.sent_cast_first(now_ms);
+                } else {
+                    self.sent_closing(Sent::Cast, &[], now_ms);
+                }
+            }
+            PlayerAction::ActivateAbility {
+                source,
+                ability_index,
+            } if object == Some(*source)
+                && paid.as_ref().is_some_and(|p| {
+                    p.what == mana::Paid::Ability && p.ability == Some(*ability_index)
+                }) =>
+            {
+                self.sent_closing(Sent::Activate, &[], now_ms);
+            }
+            PlayerAction::ActivateManaAbility { source } => {
+                let tap = manaplan::Step {
+                    source: *source,
+                    tap: manaplan::Tap::Intrinsic,
+                    color: None,
+                    second: None,
+                };
+                let chosen = self.chose(*source);
+                self.sent_tap(&tap, chosen, now_ms);
+            }
+            PlayerAction::ActivateAbility {
+                source,
+                ability_index,
+            } if mana_tap => {
+                let tap = manaplan::Step {
+                    source: *source,
+                    tap: manaplan::Tap::Ability(*ability_index),
+                    color: None,
+                    second: None,
+                };
+                let chosen = self.chose(*source);
+                self.sent_tap(&tap, chosen, now_ms);
+            }
+            PlayerAction::ChooseColor(answer) if self.open.is_some() => {
+                self.sent_color(*answer, now_ms);
+            }
+            PlayerAction::CancelCast if self.open.is_some() => {
+                self.queue(Waiting::Foreign);
+                self.cancelled(now_ms);
+            }
+            _ => self.queue(Waiting::Foreign),
+        }
+    }
+
+    /// Remembers an action sent, while there is room.
+    fn queue(&mut self, waiting: Waiting) {
+        if self.sent.len() < MAX_OUTSTANDING {
+            self.sent.push_back(waiting);
+        }
     }
 
     /// How a tap of the open payment was chosen: a step of the suggestion as
@@ -377,8 +543,16 @@ impl ManaStream {
         if chosen {
             return How::Hand;
         }
+        // A colour not said yet (a tap whose question comes after it) is not
+        // a change: the answer, when it comes, says ([`Self::sent_color`]).
         match open.suggestion.iter().find(|s| s.source == tap.source) {
-            Some(s) if s == tap => How::Plan,
+            Some(s)
+                if s.tap == tap.tap
+                    && (tap.color.is_none() || s.color == tap.color)
+                    && (tap.second.is_none() || s.second == tap.second) =>
+            {
+                How::Plan
+            }
             Some(_) => How::PlanEdited,
             None => How::Hand,
         }
@@ -387,7 +561,7 @@ impl ManaStream {
     /// A tap of the open payment left the client; `chosen` when the player
     /// chose that source themselves. A tap with no payment open is a stray
     /// one (mana asked for by itself).
-    pub fn sent_tap(&mut self, tap: &manaplan::Step, chosen: bool, now_ms: u64) {
+    fn sent_tap(&mut self, tap: &manaplan::Step, chosen: bool, now_ms: u64) {
         if !self.told {
             return;
         }
@@ -412,9 +586,9 @@ impl ManaStream {
                 n: None,
             });
             let at = open.payment.taps.len() - 1;
-            if self.sent.len() < MAX_OUTSTANDING {
-                self.sent.push_back(Waiting::Tap(at));
-            }
+            self.queue(Waiting::Tap(at));
+        } else {
+            self.queue(Waiting::Foreign);
         }
         self.event(
             now_ms,
@@ -426,9 +600,24 @@ impl ManaStream {
     }
 
     /// A colour answer of the open payment left the client.
-    pub fn sent_color(&mut self, answer: ManaColor, now_ms: u64) {
-        if self.open.is_none() {
+    fn sent_color(&mut self, answer: ManaColor, now_ms: u64) {
+        let Some(open) = &mut self.open else {
             return;
+        };
+        // The colour a tap that asks was made for: its step says it now.
+        if let Some(last) = open.payment.taps.last_mut()
+            && last.n.is_none()
+            && last.step.color.is_none()
+        {
+            last.step.color = Some(color(answer));
+            let plan = open
+                .suggestion
+                .iter()
+                .find(|s| wire_id(s.source) == last.step.source)
+                .map(step);
+            if last.how == How::Plan && plan.is_some_and(|p| p.color != last.step.color) {
+                last.how = How::PlanEdited;
+            }
         }
         if self.sent.len() < MAX_OUTSTANDING {
             self.sent.push_back(Waiting::Other);
@@ -450,10 +639,12 @@ impl ManaStream {
 
     /// The cast of a cast-first payment left the client: the window it
     /// opens is where the taps go.
-    pub fn sent_cast_first(&mut self, now_ms: u64) {
-        if self.open.is_none() {
+    fn sent_cast_first(&mut self, now_ms: u64) {
+        let Some(open) = &mut self.open else {
             return;
-        }
+        };
+        open.cast_sent = true;
+        open.payment.route = mana::Route::CastFirst;
         if self.sent.len() < MAX_OUTSTANDING {
             self.sent.push_back(Waiting::Other);
         }
@@ -469,7 +660,7 @@ impl ManaStream {
     /// The action that ends the open payment left the client: the cast or
     /// activation after the taps, or a window's taps as one `PayWindow`
     /// (`taps`, each with whether the player chose it).
-    pub fn sent_closing(&mut self, action: Sent, taps: &[(manaplan::Step, bool)], now_ms: u64) {
+    fn sent_closing(&mut self, action: Sent, taps: &[(manaplan::Step, bool)], now_ms: u64) {
         let t = self.since(now_ms);
         let Some(open) = &mut self.open else {
             return;
@@ -527,7 +718,23 @@ impl ManaStream {
                     open.payment.taps.pop();
                 }
             }
-            Waiting::Other | Waiting::Stray(_) => {}
+            Waiting::Other | Waiting::Stray(_) | Waiting::Foreign => {}
+        }
+    }
+
+    /// The draft went without being paid (another deed armed, the window
+    /// closed): a payment nothing was sent for is called off. One whose
+    /// Pay was said, or whose cast went first, goes on as its run or its
+    /// window does.
+    pub fn left(&mut self, now_ms: u64) {
+        let idle = self.open.as_ref().is_some_and(|o| {
+            o.payment.times.pay.is_none()
+                && o.payment.taps.is_empty()
+                && !o.cast_sent
+                && !o.closing_sent
+        });
+        if idle {
+            self.finish(Outcome::Cancelled, now_ms);
         }
     }
 

@@ -6403,6 +6403,39 @@ this client's, and what it sends is the actions it always sent. The
 choices a player makes here are in every hosted game's record as the
 `PayWindow` steps and taps they were.
 
+## The mana stream: how the player paid, for the Mana-AI (#574, 09.12.2026)
+
+At a hosted table the client writes what the record cannot say about each
+payment (`docs/protocol.md` §"Mana payments for training", contract
+`mana_payment_v1`): the suggestion as the draft first showed it, the
+sources as this client read them, the hand, every edit (`stage`, `strike`,
+`unstage`, the reset), Pay with the taps the player had chosen, each action
+as it leaves, the engine's refusals, a cast taken back, and the times. The
+owner decided it is always on; there is no switch.
+
+- **Where it is told.** `mana_hooks.rs` is the table's side:
+  `refresh_owed_plan` opens a payment (`note_mana_shown`), the draft's edits
+  and Pay report themselves, `keep_staging` calls off a draft that went
+  unpaid, and `flush_outbox` hands it every action it sends, because the
+  engine tells a record line for each (`SeatInputs`, `HostMessage::Applied`)
+  and a line has to meet its own action. `mana_stream.rs` is a pure state
+  machine that builds the lines from that; its tests and
+  `mana_hooks_tests.rs` (an armed ability paid against a real engine) hold
+  it.
+- **How a tap was chosen** is the suggestion's (`plan`), the player's own
+  (`hand`, chosen before Pay), or the suggestion's source answered another
+  colour (`plan_edited`). The result is `taken_whole`, `taken_changed`,
+  `declined` (no tap of the suggestion), `cancelled` or `refused`.
+- **Only where it can be joined.** A table that tells no record line (the
+  client's own game against the house, Tower, an older engine) keeps no
+  stream. `mana_sender.rs` in `baylee-client` sends it, one batch at a time,
+  to the lobby's gateway with the lobby's session, and hands the gateway's
+  count back (`ManaStream::answered`). A `404` (no collection there) stops it
+  for that game; another refusal (a record not stored yet, a ranked game
+  another host plays) pauses it twenty seconds, and eight in a row stop it.
+  Without a session at most 256 finished lines wait; nothing is written to
+  disk.
+
 ## Tapping lands for a spell
 
 The engine offers a spell as castable only when the mana is **already

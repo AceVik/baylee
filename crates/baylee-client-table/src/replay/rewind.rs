@@ -58,6 +58,10 @@ impl Duel {
             priority_legal: None,
             outbox: Vec::new(),
             seat_settings_outbox: Vec::new(),
+            // A replay is no table the player pays at: its stream starts
+            // empty and never writes (no record tells a replay any line).
+            mana_stream: Default::default(),
+            mana_clock: None,
             subtype_filter: String::new(),
             naming: Default::default(),
             pool_facts: Default::default(),

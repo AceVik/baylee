@@ -690,6 +690,7 @@ impl Duel {
             self.pay_reason = None;
         }
         if self.pay_for != owner {
+            self.note_mana_left();
             self.pay_for = owner;
             self.pay_staged.clear();
             self.pay_colours = None;
@@ -909,6 +910,9 @@ impl Duel {
         }
         self.pay_staged.choose(step);
         self.draft_changed();
+        self.note_mana_edit(baylee_protocol::mana::Happened::Stage {
+            source: crate::mana_stream::wire_id(step.source),
+        });
         true
     }
 
@@ -921,6 +925,9 @@ impl Duel {
             return false;
         }
         self.draft_changed();
+        self.note_mana_edit(baylee_protocol::mana::Happened::Strike {
+            source: crate::mana_stream::wire_id(source),
+        });
         true
     }
 
@@ -992,6 +999,7 @@ impl Duel {
         {
             self.pay_first = Some((owner, plan.steps.clone()));
         }
+        self.note_mana_shown();
     }
 
     /// Hands the window a cast-first cast opened the suggestion the player
@@ -1099,6 +1107,9 @@ impl Duel {
             return false;
         }
         self.draft_changed();
+        self.note_mana_edit(baylee_protocol::mana::Happened::Unstage {
+            source: crate::mana_stream::wire_id(source),
+        });
         true
     }
 
@@ -1111,6 +1122,7 @@ impl Duel {
         }
         self.pay_staged.clear();
         self.draft_changed();
+        self.note_mana_edit(baylee_protocol::mana::Happened::Reset);
         true
     }
 
@@ -1121,6 +1133,9 @@ impl Duel {
         let Some(plan) = self.owed_plan.clone().filter(|p| !p.is_empty()) else {
             return false;
         };
+        // What the player chose themselves, before the suggestion joins it.
+        let chosen = self.pay_staged.steps().to_vec();
+        self.note_mana_pay(&chosen);
         self.pay_staged.extend(&plan);
         self.draft_changed();
         true

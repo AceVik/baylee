@@ -139,6 +139,7 @@ impl Table {
                 | HostMessage::Curtain
                 | HostMessage::Jump
                 | HostMessage::Preparing { .. }
+                | HostMessage::Applied(_)
                 | HostMessage::AiLog(_)
                 | HostMessage::Spectators(_)
                 | HostMessage::Closed(_) => {}

@@ -90,6 +90,24 @@ pub fn host_message(envelope: Envelope, views: &mut SeatViews) -> Option<HostMes
         v1::envelope::Msg::AiLog(ai_log) => HostMessage::AiLog(ai_log),
         v1::envelope::Msg::Spectators(s) => HostMessage::Spectators(s.count),
         v1::envelope::Msg::GameClosed(closed) => HostMessage::Closed(one_line(&closed.reason)),
+        // What the mana stream joins the record on (#574); a line of a kind
+        // this client does not know names nobody it answers for.
+        v1::envelope::Msg::SeatInputs(inputs) => HostMessage::Applied(
+            inputs
+                .applied
+                .iter()
+                .filter_map(|input| {
+                    let by = match input.by() {
+                        v1::InputBy::Seat => baylee_protocol::mana::By::Seat,
+                        v1::InputBy::Clock => baylee_protocol::mana::By::Clock,
+                        v1::InputBy::House => baylee_protocol::mana::By::House,
+                        v1::InputBy::StandIn => baylee_protocol::mana::By::StandIn,
+                        v1::InputBy::Unspecified => return None,
+                    };
+                    Some(crate::messages::Applied { n: input.n, by })
+                })
+                .collect(),
+        ),
         _ => return None,
     })
 }

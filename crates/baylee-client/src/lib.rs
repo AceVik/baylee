@@ -36,6 +36,7 @@ pub(crate) mod advent_duel;
 mod arrival;
 pub mod buildui;
 pub(crate) mod cursor;
+// How the player paid for things, sent to the game's gateway for the Mana-AI (#574).
 /// The dev-control harness. Native dev builds only; see the module docs for
 /// why it is a compile-time feature rather than a runtime switch.
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
@@ -43,6 +44,7 @@ pub mod devctl;
 /// `baylee:` links from the website: how they reach the client.
 pub mod links;
 pub mod lobby;
+pub(crate) mod mana_sender;
 pub mod music;
 // Profile pictures from Baylee Central, where `baylee-avif` builds.
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]

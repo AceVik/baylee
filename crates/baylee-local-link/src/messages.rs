@@ -52,6 +52,20 @@ pub enum HostMessage {
         /// Seconds until the common portal departure; none also cancels it.
         starts_in: Option<f64>,
     },
+    /// The record lines this seat's inputs became since it was last sent a
+    /// view (`v1::SeatInputs`, #574), oldest first: what the mana stream
+    /// joins the game's record on. Last, as every variant added after the
+    /// others: a worker frame names a variant by its place.
+    Applied(Vec<Applied>),
+}
+
+/// One record line a seat's input became, and who answered it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Applied {
+    /// The record line's `n`.
+    pub n: u64,
+    /// Who answered for the seat.
+    pub by: baylee_protocol::mana::By,
 }
 
 /// What a restart needs to rebuild a game this client hosts

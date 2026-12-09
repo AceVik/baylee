@@ -1,6 +1,6 @@
 //! Private desktop engine messages and the seat envelopes they carry.
 mod messages;
-pub use messages::{HostMessage, ResumePoint};
+pub use messages::{Applied, HostMessage, ResumePoint};
 
 pub mod envelopes;
 pub mod external;

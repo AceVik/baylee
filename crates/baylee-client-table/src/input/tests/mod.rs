@@ -560,6 +560,7 @@ fn duel_in_main_phase() -> (crate::Duel, crate::host::LocalHost) {
                 HostMessage::Failed(why) => panic!("the host refused: {why}"),
                 HostMessage::Curtain => duel.curtain_up = true,
                 HostMessage::Preparing { .. }
+                | HostMessage::Applied(_)
                 | HostMessage::Jump
                 | HostMessage::AiLog(_)
                 | HostMessage::Spectators(_)

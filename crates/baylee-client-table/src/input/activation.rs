@@ -944,6 +944,8 @@ pub fn fire_armed(duel: &mut Duel) {
     // The draft the player said Pay to, read before its deed is taken: the
     // taps it makes and the sources it struck.
     let confirmed = duel.confirmed_draft();
+    // The mana stream hears the Pay, with the taps the player chose (#574).
+    duel.note_mana_pay(confirmed.as_ref().map_or(&[][..], |c| c.chosen.as_slice()));
     let edited = confirmed
         .as_ref()
         .filter(|c| c.edited)

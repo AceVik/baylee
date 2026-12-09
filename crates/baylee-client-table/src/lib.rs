@@ -90,6 +90,7 @@ pub mod keyboard_focus;
 pub mod keys;
 pub mod lifeflash;
 pub mod loading;
+mod mana_hooks;
 pub mod mana_stream;
 pub mod manasources;
 pub use baylee_client_kit::manaui;
@@ -1074,6 +1075,11 @@ pub struct Duel {
     pub priority_legal: Option<(PlayerId, baylee_engine::choice::LegalActions)>,
     /// Actions waiting to be sent.
     pub outbox: Vec<PlayerAction>,
+    /// How the player paid for things, for the Mana-AI (#574): the stream
+    /// the table writes ([`mana_stream`]) and the interface around it sends.
+    pub mana_stream: mana_stream::ManaStream,
+    /// When the mana stream began counting, on this client's own clock.
+    pub mana_clock: Option<web_time::Instant>,
     /// Seat-level settings (`ShareHand`, `ShareHandOnce`, `RequestHand`,
     /// `DeclineHand`) waiting to be sent over `SeatSettingMsg`.
     pub seat_settings_outbox: Vec<baylee_view::SeatSetting>,
@@ -1273,6 +1279,17 @@ fn poll_host(
                 }
             }
             HostMessage::Curtain => duel.curtain_up = true,
+            // The record lines this seat's actions became (#574): what the
+            // mana stream joins the game's record on.
+            // Only a networked table: a game this client hosts itself has no
+            // gateway to keep its stream.
+            HostMessage::Applied(applied) if !matches!(host.link(), LinkState::Local) => {
+                let now = duel.mana_now();
+                let applied: Vec<(u64, baylee_protocol::mana::By)> =
+                    applied.iter().map(|a| (a.n, a.by)).collect();
+                duel.mana_stream.told(&applied, now);
+            }
+            HostMessage::Applied(_) => {}
             // An admin ended the game: nobody won or lost, and the end
             // screen says why. The game is over as any other is, so the
             // way out is the end screen's.
@@ -1322,6 +1339,11 @@ fn poll_host(
             }
             HostMessage::Failed(reason) => {
                 sent.write(Sent::Refused);
+                // The action last sent was refused: the mana stream hears it.
+                if duel.mana_stream.writes() {
+                    let now = duel.mana_now();
+                    duel.mana_stream.refused(now);
+                }
                 // Gated the way the prompt bar's refusal line is: a game that
                 // has ended keeps none of the things that answer a question,
                 // and a refusal chiming over the end screen would be the
@@ -1752,6 +1774,7 @@ fn flush_outbox(
     for action in std::mem::take(&mut duel.outbox) {
         answered |= answers_the_question(&action);
         sent.write(Sent::Submitted(action.clone()));
+        duel.note_mana_sent(&action);
         host.0.submit(action);
     }
     if !answered {
@@ -2029,6 +2052,8 @@ mod library_owner_tests;
 
 #[cfg(test)]
 mod activation_payment_tests;
+#[cfg(test)]
+mod mana_hooks_tests;
 #[cfg(test)]
 mod controlled_turn_tests;
 #[cfg(test)]
