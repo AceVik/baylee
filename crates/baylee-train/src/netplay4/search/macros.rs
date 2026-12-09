@@ -25,8 +25,8 @@ use baylee_view::{CardIdentity, Phase};
 
 use super::rollout::{follow_script, world};
 use super::{
-    Candidate4, ForkSource4, Pending, PlayerAction, PlayerView, Ranked4, RootDecision4, Script4,
-    SearchPlayer4, SearchSkip4, ViewContext4,
+    Candidate4, Deny4, ForkSource4, Pending, PlayerAction, PlayerView, Ranked4, RootDecision4,
+    Script4, SearchPlayer4, SearchSkip4, ViewContext4,
 };
 use crate::netplay4::menu::reachable;
 use crate::netplay4::tactics::{is_mana_ability_entry, lookup_card_identity};
@@ -149,6 +149,7 @@ pub(in crate::netplay4) fn candidates(
     pending: &Pending,
     decision: &RootDecision4,
     limit: usize,
+    deny: Deny4,
 ) -> Vec<Candidate4> {
     let own = &decision.answer.action;
     let mut out = vec![Candidate4::plain(ranked(decision, own.clone()))];
@@ -156,7 +157,7 @@ pub(in crate::netplay4) fn candidates(
         return out;
     };
     let single = |action: PlayerAction, out: &mut Vec<Candidate4>| {
-        if action != *own && pending.answer_fault(&action).is_none() {
+        if action != *own && !deny.denies(own, &action) && pending.answer_fault(&action).is_none() {
             out.push(Candidate4::plain(ranked(decision, action)));
         }
     };
@@ -168,6 +169,11 @@ pub(in crate::netplay4) fn candidates(
         let Some((_, plan)) = planned.iter().find(|(id, _)| *id == card) else {
             continue;
         };
+        // A planned cast is a cast, not a pass: only a class that denies every
+        // non-pass alternative (or the policy's pass replaced by anything) leaves it out.
+        if deny.denies(own, &PlayerAction::CastSpell { card }) {
+            continue;
+        }
         if let Some((first, script)) = Script4::begin(view, plan, PlayerAction::CastSpell { card })
         {
             out.push(Candidate4 {
@@ -205,13 +211,14 @@ pub(super) fn playable<T: ForkSource4>(
     pending: &Pending,
     decision: &RootDecision4,
     limit: usize,
+    deny: Deny4,
     seed: u64,
 ) -> Result<Vec<Candidate4>, ForkRefusal> {
     check_candidates(
         table,
         context,
         view.seat,
-        candidates(view, pending, decision, limit),
+        candidates(view, pending, decision, limit, deny),
         seed,
     )
 }
@@ -224,9 +231,10 @@ pub(super) fn payable_pair<T: ForkSource4>(
     view: &PlayerView,
     pending: &Pending,
     decision: &RootDecision4,
+    deny: Deny4,
     seed: u64,
 ) -> Result<Vec<Candidate4>, ForkRefusal> {
-    let mut available = candidates(view, pending, decision, usize::MAX).into_iter();
+    let mut available = candidates(view, pending, decision, usize::MAX, deny).into_iter();
     let Some(anchor) = available.next() else {
         return Ok(Vec::new());
     };

@@ -143,6 +143,9 @@ pub struct SearchConfig4 {
     taken_back: TakenBackAtRoots4,
     stepping: Stepping4,
     rival: Rival4,
+    /// Classes of alternative left out of every root's candidates.
+    #[serde(skip_serializing_if = "Deny4::is_empty")]
+    deny: Deny4,
 }
 
 /// How a searched decision's rollouts step ([`SearchConfig4::with_lockstep`]).
@@ -260,6 +263,7 @@ impl SearchConfig4 {
             taken_back: TakenBackAtRoots4::Compared,
             stepping: Stepping4::Free,
             rival: Rival4::Ranking,
+            deny: Deny4::default(),
         })
     }
 
@@ -329,6 +333,21 @@ impl SearchConfig4 {
             until_game_over: enabled,
             ..self
         }
+    }
+
+    /// The same search without the classes of alternative `deny` names
+    /// (`search/deny.rs`): they are no candidates, so no rollout is spent on
+    /// them. A root left with the policy's answer alone is skipped
+    /// ([`SearchSkip4::Denied`]).
+    #[must_use]
+    pub const fn with_deny(self, deny: Deny4) -> Self {
+        Self { deny, ..self }
+    }
+
+    /// The classes of alternative this search leaves out.
+    #[must_use]
+    pub const fn deny(&self) -> Deny4 {
+        self.deny
     }
 
     /// The same search with macro candidates at priority (`search/macros.rs`):
@@ -703,6 +722,9 @@ impl SearchConfig4 {
                 json!("the_policys_own_answer_with_its_own_provenance_worlds_reported_only");
             metadata["provenance"] = json!("the_policys_own");
         }
+        if let Some(deny) = self.deny.metadata() {
+            metadata["deny"] = deny;
+        }
         if self.stall_guard() {
             metadata["stall_guard"] = json!(
                 "an_answer_the_table_took_back_from_a_position_is_dropped_there_\
@@ -1049,6 +1071,9 @@ pub enum SearchSkip4 {
     MidChain,
     /// Nothing to compare the policy's answer with.
     NoAlternative,
+    /// Nothing to compare once the classes the search denies ([`Deny4`])
+    /// are left out.
+    Denied,
     /// Nothing to compare once the answers the table took back from this
     /// position are set aside ([`SearchConfig4::with_stall_guard`]).
     TakenBack,
@@ -1072,6 +1097,7 @@ impl SearchSkip4 {
             Self::Roots => "roots",
             Self::MidChain => "mid_chain",
             Self::NoAlternative => "no_alternative",
+            Self::Denied => "denied",
             Self::TakenBack => "taken_back",
             Self::NoRival => "no_rival",
             Self::ManaOnly => "mana_only",
@@ -1477,8 +1503,9 @@ fn is_strategic_alternative(
 }
 
 /// The policy's own answer, then the next `k - 1` strategic legal answers
-/// by its ranking.
-fn candidates(view: &PlayerView, decision: &RootDecision4, k: usize) -> Vec<Ranked4> {
+/// by its ranking, those
+/// of the classes `deny` names left out.
+fn candidates(view: &PlayerView, decision: &RootDecision4, k: usize, deny: Deny4) -> Vec<Ranked4> {
     let own = &decision.answer.action;
     let ranking = decision.ranking.as_deref().unwrap_or_default();
     let first = ranking
@@ -1495,6 +1522,7 @@ fn candidates(view: &PlayerView, decision: &RootDecision4, k: usize) -> Vec<Rank
         ranking
             .iter()
             .filter(|r| is_strategic_alternative(view, own, &r.action))
+            .filter(|r| !deny.denies(own, &r.action))
             .take(k.saturating_sub(1))
             .cloned(),
     );
@@ -1509,6 +1537,7 @@ fn candidates(view: &PlayerView, decision: &RootDecision4, k: usize) -> Vec<Rank
         && let Some(pass) = ranking.iter().find(|r| {
             matches!(r.action, PlayerAction::PassPriority)
                 && is_strategic_alternative(view, own, &r.action)
+                && !deny.denies(own, &r.action)
         })
     {
         if out.len() < k {
@@ -1805,15 +1834,18 @@ fn search_decided<P: SearchPlayer4 + Send, T: ForkSource4>(
         rival,
     }
     .candidates(player, table, config, search_seed);
-    let needs_two = declaration || config.macros || config.rival == Rival4::Distill;
+    let needs_two =
+        declaration || config.macros || config.rival == Rival4::Distill || !config.deny.is_empty();
     let candidates = match expanded {
         // A declaration the policy alone may make (or the table refuses), or
         // nothing the table takes beside the policy's answer at priority.
         Ok(candidates) if needs_two && candidates.len() < 2 => {
             let skip = SearchOutcome4::Skipped(if declaration {
                 SearchSkip4::CandidateRefused
-            } else {
+            } else if config.deny.is_empty() {
                 SearchSkip4::NoAlternative
+            } else {
+                SearchSkip4::Denied
             });
             return Ok(unsearched(player, view, decision, skip));
         }
@@ -1897,6 +1929,18 @@ struct Root<'a, S> {
 }
 
 impl<S> Root<'_, S> {
+    /// `candidates` without the retargets (the policy's own answer at another
+    /// target) that `deny` leaves out; the policy's own answer stays first.
+    fn without_denied(&self, candidates: Vec<Candidate4>, deny: Deny4) -> Vec<Candidate4> {
+        let own = &self.decision.answer.action;
+        candidates
+            .into_iter()
+            .enumerate()
+            .filter(|(at, candidate)| *at == 0 || !deny.denies(own, &candidate.root.action))
+            .map(|(_, candidate)| candidate)
+            .collect()
+    }
+
     /// The root's candidates, the policy's own first: the policy's answer
     /// and the layer's for a [`Rival4::Distill`] search, at a declaration
     /// the others built from it (v4), with macro candidates those read off
@@ -1939,6 +1983,7 @@ impl<S> Root<'_, S> {
                 self.view,
                 self.pending,
                 self.decision,
+                config.deny,
                 first_world,
             )
             .map_err(Stop::Refused)
@@ -1950,12 +1995,13 @@ impl<S> Root<'_, S> {
                 self.pending,
                 self.decision,
                 config.candidates,
+                config.deny,
                 first_world,
             )
             .map_err(Stop::Refused)
         } else {
-            let ranked = candidates(self.view, self.decision, config.candidates);
-            targets::Probe {
+            let ranked = candidates(self.view, self.decision, config.candidates, config.deny);
+            let expanded = targets::Probe {
                 view: self.view,
                 teams: self.teams,
                 decision: self.decision,
@@ -1963,7 +2009,8 @@ impl<S> Root<'_, S> {
                 targets: config.targets,
                 seed: first_world,
             }
-            .expand(player, table, ranked)
+            .expand(player, table, ranked);
+            Ok(self.without_denied(expanded?, config.deny))
         }
     }
 }
@@ -2230,7 +2277,9 @@ use rollout::{Played, Rounds, Stop};
 mod rolloutnet;
 pub use rolloutnet::{RolloutLeaf4, RolloutNet4, RolloutSnapshot4};
 mod combat;
+mod deny;
 mod macros;
+pub use deny::Deny4;
 /// The macro roots and their candidates, as the search student reads them
 /// at the table (`netplay4::student`).
 pub(in crate::netplay4) use macros::{candidates as macro_candidates, macro_root_skip};
