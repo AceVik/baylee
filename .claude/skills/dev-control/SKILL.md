@@ -1,6 +1,6 @@
 ---
 name: dev-control
-description: Drive, photograph and record the Bevy desktop client through its loopback HTTP harness; inspect real input, rendered frames, animations and flicker without OS input.
+description: Drive, photograph and record the Bevy desktop client through its loopback HTTP harness or the Dev MCP adapter (baylee-client --mcp-dev); deal test boards, inspect real input, rendered frames, animations and flicker without OS input, and play a chair over the Game Seat MCP.
 ---
 
 # Driving and recording the client
@@ -8,6 +8,14 @@ description: Drive, photograph and record the Bevy desktop client through its lo
 Read `docs/client.md` §"Driving the client without its window" for the full
 protocol and §"Recording real render frames" for capture limits. The harness
 is in `crates/baylee-client/src/devctl.rs`, compiled only with `dev-control`.
+There are two ways in, over the same loopback port:
+
+- **The HTTP harness** (`curl`, `cargo tools shell devctl <route>`, the
+  e2e framework's `Devctl`): every route below. Use it whenever a shell is
+  at hand.
+- **The Dev MCP adapter** (`baylee-client --mcp-dev PORT`, below): five
+  tools for an agent that only speaks MCP.
+
 The native Rust helper is `cargo tools …` (the alias for
 `cargo run --locked --profile tools -p baylee-tools -- …`); Python and Pillow are not needed. The PyTorch
 trainer under `tools/trainer` is a separate, intentionally Python workflow.
@@ -46,23 +54,85 @@ works on the external screens). The main display there is external, so
 `primary` is wrong, and the built-in display's index changes with the screens
 attached (it was 1 with two external screens, 0 with one, the same day).
 `/monitors` names every screen `Monitor #…`, and its pixel size follows the
-owner's resolution setting (3456×2234 and 4112×2658 were both seen), so find
-it by asking macOS: `CGGetActiveDisplayList` with `CGDisplayIsBuiltin` (a short
-Swift script, no client needed) gives its index and bounds, which match one
-`/monitors` rectangle. Confirm right after launch that the window is on it,
-and close the client at once if it opened anywhere else.
+owner's resolution setting (3456×2234 and 4112×2658 were both seen). The
+e2e framework finds it (`cargo dev e2e --monitor builtin`,
+`BAYLEE_E2E_MONITOR=builtin`: `CGGetActiveDisplayList` with
+`CGDisplayIsBuiltin`, `crates/baylee-client-e2e/src/monitor.rs`); with only
+the built-in display attached it is index 0. Confirm right after launch that
+the window is on it, and close the client at once if it opened anywhere else.
+
+Build once, under the shared Cargo lock (`~/.baylee-locks/with-cargo-lock.sh`,
+with a time limit inside it), the client and the engine it starts beside it.
+The feature is named bare, so cargo enables it on each package that declares
+it (`crates/baylee-dev/src/e2e.rs` says why `baylee-client/dev-control` is
+wrong); add `-p baylee-seat` when a room seats a language model:
 
 ```bash
-XDG_CONFIG_HOME=/tmp/baylee-qa/config XDG_CACHE_HOME=/tmp/baylee-qa/cache \
-XDG_DATA_HOME=/tmp/baylee-qa/data BAYLEE_DEV_PASSIVE=1 \
-BAYLEE_DEV_CONTROL=28770 cargo run -p baylee-client --features dev-control
+cargo build -p baylee-client -p baylee-engine-local --features dev-control
 ```
 
-An empty configuration opens the lobby. "Play offline", then "Play the
-house" reaches `LocalHost`, an in-process duel requiring no gateway or
-account. `/state.view` is null before the duel. A networked test uses only an
-explicitly authorised staging gateway and isolated test accounts. Keep
-secrets out of command transcripts, dumps and screenshots.
+Copy `baylee-client` and `baylee-engine-local` together into a directory of
+the run (`cp -c` clones on APFS): a copied client without its engine ends
+every local game at once, and a later build replaces shared executables.
+Then launch the copy with its own directories, a dead gateway and updater,
+silent and passive (the e2e framework's `Client::launch` is the reference):
+
+```bash
+R=/tmp/baylee-qa/run1; mkdir -p $R/config/baylee $R/cache $R/data
+echo '{"lang":"de","feedback_url":"","report_url":"","usage_count":false,"gateways":[]}' \
+  > $R/config/baylee/client-settings.json
+XDG_CONFIG_HOME=$R/config XDG_CACHE_HOME=$R/cache XDG_DATA_HOME=$R/data \
+BAYLEE_DEV_CONTROL=28771 BAYLEE_DEV_PASSIVE=1 BAYLEE_DEV_SOUND= \
+BAYLEE_DEV_SCALE=1 BAYLEE_DEV_WINDOW=1440x900 BAYLEE_DEV_IDLE_EXIT=900 \
+BAYLEE_GATEWAY=http://127.0.0.1:9 BAYLEE_UPDATE_API=http://127.0.0.1:9/updates-disabled \
+$R/bin/baylee-client > $R/stdout.log 2> $R/stderr.log
+```
+
+An empty configuration opens the lobby. "Play offline"
+(`Front(PlayOffline)`), then "Play the house" (`Play(PlayHouse)`) reaches
+`LocalHost`, an in-process duel requiring no gateway or account; "Table"
+(`Play(CreateTable)`, `Play(Players(2))`, `Play(Open)`) opens an offline
+room whose chairs take the house or a paired MCP agent. `/state.view` is null
+before the duel. The very first click after startup can be eaten while the
+front door settles: read `/state` and press again rather than assuming the
+screen moved. A networked test uses only an explicitly authorised staging
+gateway and isolated test accounts. Keep secrets out of command transcripts,
+dumps and screenshots.
+
+## Test boards
+
+A `dev-control` client deals a position into every local game it starts
+(the house duel and offline rooms; `host::deal_the_dev_board`, `docs/client.md`
+§"The position is dealt, not played into"):
+
+| Variable | Deals |
+| --- | --- |
+| `BAYLEE_DEV_SEAT_BOARD` | Permanents onto the battlefield before turn one. |
+| `BAYLEE_DEV_SEAT_HAND` | The opening hand; it **replaces** the deal. |
+| `BAYLEE_DEV_SEAT_COMMANDER` | A card into the command zone as a commander, beside the deck's own. |
+| `BAYLEE_DEV_SEED` | The game's seed, so a board plays the same game again. |
+
+Lists are **semicolon**-separated card names (commas are part of names),
+each optionally prefixed with a zero-based seat: `0:` is the player at
+the house duel and the host's chair in a room, `1:` the next chair. An unknown
+name is refused loudly. Both built-in decks (Allytifact, Victory) are
+Commander decks, so a house duel is a Commander game at the current rules
+revision. Lands dealt this way are untapped and creatures are not summoning
+sick on turn one; the opening hand still asks keep or mulligan (`K`). A
+gateway built with `dev-table` reads only `BAYLEE_DEV_SEAT_BOARD`. For
+example, a commander that a cost, a put-back and a draw ask home:
+
+```bash
+BAYLEE_DEV_SEED=4242 BAYLEE_DEV_SEAT_COMMANDER="0:Llanowar Elves" \
+BAYLEE_DEV_SEAT_BOARD="0:Forest;0:Forest;0:Island;0:Island;0:Swamp;0:Swamp;0:Mountain;0:Wirewood Symbiote" \
+BAYLEE_DEV_SEAT_HAND="0:Brainstorm;0:Demonic Tutor;0:Unsummon;0:Thunderous Wrath;0:Island;0:Forest;0:Swamp"
+```
+
+Read what the board became from `/state.cards` (`object`, `name`, `zone`
+`hand`/`table`, `at_x`/`at_y`, `count` for a pile), the engine's offer from
+`/state.interaction.pending`, the payment draft from `/state.pay`, an armed
+deed from `/state.armed`, and each seat's plate (`/state.plates[].rect`,
+where a click targets that player; it moves when the stack panel opens).
 
 A networked test always sets `BAYLEE_GATEWAY` to the QA gateway: without it
 the client takes the production gateway. The front door also lists the
@@ -76,19 +146,21 @@ test stops instead of signing in anywhere (29.10.2026: a run picked the
 production row by index after a QA restart and tried throwaway test
 credentials there).
 
-Build once under the shared Cargo lock, then run the binary for repeated
-checks. If worktrees share a target directory, copy the finished client and
-helper into a directory for this run; later builds can replace the shared
-executables. Pass the matching checkout as the helper's `--root`.
-Record its commit, features and settings. Wait for `/health` with a
-bounded deadline and inspect stderr if it fails; never loop forever. The
-passive macOS window stands behind the owner's windows and comes above them
-only while a screenshot or recording captures (`/health` says `"on_top"`),
-without focusing or taking OS pointer input. A passive client closes itself
-after `BAYLEE_DEV_IDLE_EXIT` seconds without a request (600 by default; set a
+Run the copied binary for repeated checks and pass the matching checkout as
+the helper's `--root`. Record its commit, features and settings. Wait for
+`/health` with a bounded deadline and inspect stderr if it fails; never loop
+forever. The passive macOS window stands behind the owner's windows and comes
+above them only while a screenshot or recording captures (`/health` says
+`"on_top"`), without focusing or taking OS pointer input. A screenshot asked
+while it stands behind waits about a quarter of a second for the lift
+(`window::release_held_shots`; before 09.12.2026 the first shot of a wholly
+covered window came back black). A passive client closes itself after
+`BAYLEE_DEV_IDLE_EXIT` seconds without a request (600 by default; set a
 longer one only for a long recording run, never `0` for an agent run); that
 is the backstop, not the way to close it. A black screenshot is not proof
-of a shader defect: inspect the actual surface and window state first.
+of a shader defect: inspect the actual surface and window state first, and
+the display (`ioreg -c IOHIDSystem` `HIDIdleTime`: asleep after the owner has
+been away a while).
 
 ## Protocol and coordinates
 
@@ -114,6 +186,60 @@ POST /recording/start {"duration_ms":3000,"fps":15}
 GET  /recording/status
 POST /recording/stop {"cancel":true}
 ```
+
+The measuring routes (`/perf`, `/hide`, `/changed`, `/allocs`, `/executor`,
+`/msaa`) are `docs/perf-client.md`'s; `/music`, `/replay`, `/shell`,
+`/reveal` and `/advent` stage the screens `docs/client.md` names them for.
+
+## The Dev MCP adapter
+
+A `dev-control` build serves the harness as an MCP server over stdio:
+`baylee-client --mcp-dev PORT` (`crates/baylee-client-mcp/src/dev.rs`,
+`docs/client-mcp.md` §"Use the Dev MCP fixture"). It is a second process of
+the same binary that talks to the running client's loopback port, and it
+refuses to start when nothing answers there ("No development fixture
+answered on that loopback port."): start the client first, then register
+or reconnect the server, with the port fixed in the registration:
+
+```bash
+claude mcp add --transport stdio baylee-dev -- /tmp/baylee-qa/run1/bin/baylee-client --mcp-dev 28771
+```
+
+| Tool | Does | HTTP route |
+| --- | --- | --- |
+| `dev_state` | Reads the whole `/state` | `GET /state` |
+| `dev_key` `{"name","shift"}` | Presses and releases one key | `POST /key` |
+| `dev_click` `{"x","y"}` | One left click at logical coordinates | `POST /pointer` with `press` |
+| `dev_text` `{"text"}` | Types into the focused field (≤ 4096 bytes) | `POST /text` |
+| `dev_screenshot` | Returns the window as an inline PNG (≤ 8 MiB) | `POST /screenshot` |
+
+What it cannot do goes over HTTP: hover, hold and drag, the wheel, the
+window's size, the clock (`/timescale`, `/pause`, `/step`), recordings and
+the measuring routes. `dev_state` carries the whole `/state` as structured
+content and again as text (63 KB at the lobby, 09.12.2026), so an agent with
+a shell reads `/state` through `jq` instead and keeps the adapter for what
+needs MCP. The adapter is the client's development fixture only; the
+**Game Seat** MCP (`--mcp-seat PAIRING_ID`) is the one that plays a chair.
+
+## Playing a chair over the Game Seat MCP
+
+The same narrator and wake rules a language-model seat plays by (offers,
+`until`, stops) can be checked offline without a key or a gateway: open an
+offline table, choose *Pair an MCP agent* on a chair (`Room(Mcp(Pair(n)))`),
+read the pairing ID from the room's text, and run the companion with the
+client's own `XDG_*` directories, fed from a file so each request is one
+appended line:
+
+```bash
+tail -f $R/seat-in.jsonl | XDG_CONFIG_HOME=$R/config XDG_CACHE_HOME=$R/cache \
+  XDG_DATA_HOME=$R/data $R/bin/baylee-client --mcp-seat PAIRING_ID > $R/seat-out.jsonl
+```
+
+Append `initialize`, `notifications/initialized`, then `tools/call`s
+(`seat_ready`, which waits for the host: press `Room(Mcp(Approve(…)))`;
+`seat_stops`; `seat_next`; `seat_submit`) and read the replies by `id`. A
+board dealt with `1:` lands in that chair. Kill the companion and the
+`tail` with the client.
 
 Always read the JSON response, including `error`: older routes may report a
 refusal with HTTP 200. Recording routes also enforce method, request size,
@@ -196,7 +322,10 @@ speed and pause state. The request time is not a presentation timestamp and
 the samples are not every displayed frame. Normal screenshots can occupy the
 same target. Never hide drops or silently interpolate evidence. An
 incomplete recording is refused unless recovery is explicitly requested;
-keep its incomplete status visible.
+keep its incomplete status visible. A debug build's readback is the limit in
+practice: at 1440 × 900 one kept up with about six samples a second
+(09.12.2026, 126 of 180 dropped at 20 FPS), so slow the clock with
+`/timescale` or record a smaller window.
 
 `/timescale` slows `Time<Virtual>`; zero is refused (use `/pause`). `/step`
 counts rendered frames but its first delta can hit Bevy's 0.25 s clamp, so it
