@@ -3277,7 +3277,7 @@ pub(crate) fn can_begin_suspend(
         && object_timing_allows(state, player, obj)
         && printed.is_none_or(|def| spell_condition_allows(state, player, card, def, 0))
 }
-/// Does `player` control one of their own commanders right now?
+/// Does `player` control a commander right now?
 ///
 /// This is card text, not a rule — "if you control a commander" is what
 /// Fierce Guardianship and Flawless Maneuver print — but it lives here
@@ -3286,8 +3286,23 @@ pub(crate) fn can_begin_suspend(
 /// offers a spell the wizard then refuses to cast, which is exactly the bug
 /// this replaces. It reads the marker list rather than the command zone,
 /// since a commander on the battlefield has left that zone by definition.
+///
+/// "Controlling a commander" means a permanent on the battlefield that is a
+/// commander (CR 903.3d): anyone's, an opponent's taken one too, and a
+/// merged permanent one of whose cards is a commander (CR 903.3c). From
+/// rules revision 1.
 #[must_use]
 pub fn controls_a_commander(state: &GameState, player: PlayerId) -> bool {
+    if state.rules_revision >= 1 {
+        return state.battlefield_seen().any(|id| {
+            state
+                .object(id)
+                .is_some_and(|o| o.controller == player && state.holds_commander(o))
+        });
+    }
+    // COMPAT(rules_revision 1): below it only the player's own commanders
+    // counted, and a merged one only as its top card, as every record from
+    // before the revision was played.
     state
         .commanders
         .get(player.get() as usize)

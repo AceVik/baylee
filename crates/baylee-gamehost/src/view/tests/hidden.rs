@@ -677,3 +677,68 @@ fn a_miracle_reveal_shows_the_opponent_only_the_revealed_card() {
         }
     }
 }
+
+/// A commander about to be drawn (CR 903.9b, rules revision 1 on) is shown
+/// to its owner, who is asked about it, and to nobody else: the opponent and
+/// a spectator see no library top and no extra object. Below the revision
+/// the same question added nothing to any view, and a record from then
+/// must keep its views byte for byte (`COMPAT(rules_revision 1)`).
+#[test]
+fn a_commander_replacement_offer_shows_only_its_commander_to_the_owner() {
+    use baylee_engine::choice::YesNoPrompt;
+    use baylee_engine::event::Cause;
+    use baylee_engine::zone::ZonePosition;
+
+    for revision in [0, baylee_core::preset::RULES_REVISION] {
+        let mut preset = mixed_print_preset();
+        preset.house_rules.rules_revision = revision;
+        preset.seats[0].commanders.push(DeckEntry {
+            card: katara(),
+            print: PrintRef::new(0),
+            rule_print: None,
+            choices: baylee_core::card_metadata::DeckChoices::default(),
+        });
+        let mut engine = Engine::new(&preset, Registry).expect("game starts");
+        let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+        let state = engine.dev_state_mut(me).unwrap();
+        let card = state.zones.list(ZoneLocation::Command(me))[0];
+        state
+            .move_object(
+                card,
+                ZoneLocation::Library(me),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
+            .unwrap();
+        let pending = Pending::YesNo {
+            player: me,
+            prompt: YesNoPrompt::CommanderReplace {
+                card,
+                to_library: false,
+            },
+            source: None,
+        };
+        let viewer =
+            |seat| player_view(state, seat, 1, Some(&pending), &SeatContext::default(), &[]);
+        let own = viewer(me);
+        let shown: Vec<ObjectId> = own.looking_at.iter().map(|object| object.id).collect();
+        if revision == 0 {
+            assert!(shown.is_empty(), "revision 0 shows nothing extra");
+        } else {
+            assert_eq!(shown, [card]);
+        }
+        assert!(own.library_tops.is_empty());
+        let opponent = viewer(them);
+        assert!(opponent.looking_at.is_empty());
+        assert!(opponent.object(card).is_none());
+        let spectator = spectator_view(state, 1, None, SeatSet::new(), SeatSet::new(), &[], &[]);
+        assert!(spectator.library_tops.is_empty());
+        assert!(
+            spectator
+                .command
+                .iter()
+                .flatten()
+                .all(|object| object.id != card)
+        );
+    }
+}

@@ -1786,6 +1786,30 @@ impl GameState {
             .map(PlayerId::new)
     }
 
+    /// The question to `player`, the owner, whether their commander goes to
+    /// the command zone instead of their hand or library (CR 903.9b), asked
+    /// before the move.
+    pub(crate) fn commander_replace_question(
+        &self,
+        player: PlayerId,
+        card: ObjectId,
+        to_library: bool,
+    ) -> crate::choice::Pending {
+        crate::choice::Pending::YesNo {
+            player,
+            prompt: crate::choice::YesNoPrompt::CommanderReplace { card, to_library },
+            // A card-scoped handle, so "always send Katara home" is an answer
+            // a seat can keep — and its own reserved index, because agreeing
+            // to that for a graveyard is not agreeing to it for a bounce.
+            source: self.object(card).and_then(|o| o.card).map(|c| {
+                baylee_core::ids::AbilityRef::new(
+                    c.index,
+                    baylee_core::ids::AbilityRef::COMMANDER_REPLACE,
+                )
+            }),
+        }
+    }
+
     /// Consumes the answer recorded for `id` and says where it really goes.
     ///
     /// A missing entry means nobody was asked — every non-commander move,
@@ -1901,13 +1925,17 @@ impl GameState {
     /// and so does every draw behind one already waiting, so that the order
     /// the instructions gave holds (CR 121.2c). From rules revision 1 so does
     /// a draw whose next card may be a miracle to reveal as it is drawn
-    /// ([`Self::next_draw_may_reveal_miracle`]). Nothing is returned for a
-    /// draw that waits.
+    /// ([`Self::next_draw_may_reveal_miracle`]), and a draw that would put
+    /// the drawer's own commander into their hand, which its owner may send
+    /// to the command zone instead (CR 903.9b,
+    /// [`Self::commander_in_draw_prefix`]). Nothing is returned for a draw
+    /// that waits.
     pub fn draw_cards(&mut self, player: PlayerId, n: usize) -> Vec<ObjectId> {
         if n > 0
             && (!self.draws_to_offer.is_empty()
                 || self.draw_may_be_replaced(player)
-                || self.next_draw_may_reveal_miracle(player))
+                || self.next_draw_may_reveal_miracle(player)
+                || self.commander_in_draw_prefix(player, n))
         {
             self.draws_to_offer
                 .push_back((player, u32::try_from(n).unwrap_or(u32::MAX)));

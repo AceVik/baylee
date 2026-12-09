@@ -1603,7 +1603,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     /// The condition Fierce Guardianship and Flawless Maneuver print — "if
     /// you control a commander", which is card text and not a rule of the
-    /// format: does this player control their own commander right now?
+    /// format: does this player control a commander right now (CR 903.3d:
+    /// anyone's, from rules revision 1)?
     ///
     /// This read the command *zone* until now, and so was always false: a
     /// commander on the battlefield is no longer listed in the zone it left,

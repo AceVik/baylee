@@ -590,14 +590,21 @@ fn condition_holds(view: &PlayerView, condition: AltCondition) -> bool {
         AltCondition::NotYourTurn => view.active != resource_player(view),
         // `casting::controls_a_commander`, in the words a view has: a
         // commander handle follows its card through every zone (CR 400.7), so
-        // the battlefield is asked rather than the handle believed.
-        AltCondition::CommanderControlled => view.seat(resource_player(view)).is_some_and(|seat| {
-            seat.commanders.iter().any(|c| {
-                view.battlefield
-                    .iter()
-                    .any(|o| o.id == c.object && o.controller == seat.player)
+        // the battlefield is asked rather than the handle believed. Any
+        // seat's commander counts, an opponent's taken one too (CR 903.3d,
+        // the engine's rule from rules revision 1, which every new table
+        // plays; the view does not say the revision, and a game below it
+        // refuses the rare taken-commander case in the wizard).
+        AltCondition::CommanderControlled => {
+            let payer = resource_player(view);
+            view.seats.iter().any(|seat| {
+                seat.commanders.iter().any(|c| {
+                    view.battlefield
+                        .iter()
+                        .any(|o| o.id == c.object && o.controller == payer)
+                })
             })
-        }),
+        }
         AltCondition::If(condition) => match condition {
             baylee_cards_dsl::Condition::ControlCount(filter, min)
                 if !uses_self_identity(filter) =>

@@ -1464,14 +1464,28 @@ CR 903.9a's question is the later state-based action, not this replacement.
 The direct public/private resolver tests and Malevolent Rumble's two-commander
 card test pin those boundaries.
 
-Where it does **not** reach yet, all of them paths where the move happens
-inside a choice that has already been answered or outside a resolution
-altogether: the turn-based and effect draws (`GameState::draw_cards`), a
-search or wish that finds a commander in a library, the hand-to-library
-put-backs (`AwaitingOp::PutBackOnTop`, `BottomFromHand`),
-`CostPart::ReturnSelfToHand`, and `AwaitingOp::ReturnChosen` (the bounce
-land's "return a land you control to its owner's hand"). Each fails safe — no
-entry in `commander_redirect` means the printed move stands and no question is
+From rules revision 1 (`HouseRules::rules_revision`) it also reaches the
+moves that happen inside a choice already answered: the selection is kept
+and the owners are asked before the continuation moves anything
+(`answers::ask_commander_for_selection`, `resume::commander_first`, the
+`AwaitingOp::SelectedCommander` protocol above), for a search that finds a
+commander for the hand, the hand-to-library put-backs (`PutBackOnTop`,
+`BottomFromHand`, `HandToBottom`, Sylvan Library's `PayOrPutBack`), a look
+at the library that keeps one (`KeepThenBottom`), a milled card taken back
+(`TakeMilled`), a wish from exile (`WishToHand`) and `OnePerType`. A draw is
+asked a card at a time in the draw queue (`DrawReplacement::Commander`,
+below). Below the revision none of them asks, and every record from before
+it replays as it was (`COMPAT(rules_revision 1)`).
+
+Where it does **not** reach yet: the costs that return a permanent to its
+owner's hand (`CostPart::ReturnSelfToHand`, `ReturnToHand`,
+`ReturnUnblockedAttacker` for ninjutsu, a spell's additional cost and an
+attack cost), which are paid outside a resolution;
+`AwaitingOp::ReturnChosenLinked`'s other cards, which move after the picked
+one has; a card Sylvan Library sends back because the life total cannot
+cover it; and `AwaitingOp::ReturnChosen` (the bounce land's "return a land
+you control to its owner's hand"). Each fails safe — no entry in
+`commander_redirect` means the printed move stands and no question is
 asked.
 
 The last of those is the one with a reason rather than an oversight, and it
@@ -1550,7 +1564,15 @@ the cards a Lamp is looking at), hashed, and reset when the card is done
    hand. A Lamp looks at the top `count` and, with two or more, asks
    `ChooseCards { prompt: PutOnBottom, min = max = len - 1 }`; the rest go
    to the bottom in a random order. A Ring asks its `Wish`.
-5. Nothing: the card is drawn (a whole multiple draw at once when no
+5. From rules revision 1, when the surviving draw would move the drawer's
+   own commander from the top of their library into their hand, the owner
+   is asked whether it goes to the command zone instead (CR 903.9b,
+   `DrawReplacement::Commander`); the view shows them, and only them, the
+   card. Yes replaces that one draw, so no card is drawn for it and the
+   next draw is still the turn's first; no draws it. A draw any card of
+   which could be the commander goes a card at a time
+   (`GameState::commander_in_draw_prefix`).
+6. Nothing: the card is drawn (a whole multiple draw at once when no
    replacement has begun on it and no Chains could treat its cards
    differently).
 

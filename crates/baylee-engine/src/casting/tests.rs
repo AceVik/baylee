@@ -797,6 +797,38 @@ fn controlling_a_commander_is_asked_of_the_marker_list() {
     );
 }
 
+/// "If an effect refers to controlling a commander, it refers to a
+/// permanent on the battlefield that is a commander" (CR 903.3d): an
+/// opponent's commander you have taken is one you control, and its owner
+/// no longer controls it. From rules revision 1; below it only a player's
+/// own commanders counted (`COMPAT(rules_revision 1)`).
+#[test]
+fn a_taken_commander_is_a_commander_its_new_controller_controls() {
+    for revision in [0, 1] {
+        let mut state = state();
+        state.rules_revision = revision;
+        let general = permanent(&mut state, them(), "General");
+        state.commanders[them().get() as usize].push(Commander {
+            object: general,
+            casts: 0,
+            answered: 0,
+        });
+        assert!(controls_a_commander(&state, them()));
+        assert!(!controls_a_commander(&state, me()));
+
+        state
+            .object_mut(general)
+            .expect("on the battlefield")
+            .set_controller(me());
+        assert_eq!(
+            controls_a_commander(&state, me()),
+            revision >= 1,
+            "revision {revision}"
+        );
+        assert!(!controls_a_commander(&state, them()));
+    }
+}
+
 /// One land a turn (CR 305.2a), and the extra drops are a fold rather
 /// than a flag. The predicate beside it is the one both ends ask — the
 /// offer that puts a land in `legal.lands` and the play that refuses an

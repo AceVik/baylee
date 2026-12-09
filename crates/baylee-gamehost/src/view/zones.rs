@@ -138,8 +138,12 @@ pub(super) fn mana_pool(state: &GameState, player: PlayerId) -> baylee_view::Man
 /// card — a miracle is revealed from the hand it was drawn into, and that is
 /// the asking seat's own hand. A pile choice ([`Pending::ChoosePile`]) names
 /// every card of every pile: all of them were revealed, and the pile taken
-/// is chosen by what is in it.
-fn offered(pending: &Pending) -> Vec<ObjectId> {
+/// is chosen by what is in it. A commander question
+/// ([`YesNoPrompt::CommanderReplace`](baylee_engine::choice::YesNoPrompt))
+/// is asked of the commander's owner alone, and from rules revision 1 can
+/// name it on top of their library, about to be drawn (CR 903.9b): the
+/// owner is shown the card the question is about.
+fn offered(pending: &Pending, rules_revision: u16) -> Vec<ObjectId> {
     match pending {
         Pending::ChooseCards { options, .. }
         | Pending::ChooseTargets { options, .. }
@@ -150,6 +154,13 @@ fn offered(pending: &Pending) -> Vec<ObjectId> {
             prompt: baylee_engine::choice::YesNoPrompt::ClashBottom { card },
             ..
         } => vec![*card],
+        // COMPAT(rules_revision 1): below it the commander question named
+        // no card the view did not already carry, and a view of a record
+        // from before the revision must stay byte for byte what it was.
+        Pending::YesNo {
+            prompt: baylee_engine::choice::YesNoPrompt::CommanderReplace { card, .. },
+            ..
+        } if rules_revision >= 1 => vec![*card],
         _ => Vec::new(),
     }
 }
@@ -203,7 +214,7 @@ pub(super) fn looking_at(
     {
         ctx.inspected_cards.to_vec()
     } else {
-        offered(pending)
+        offered(pending, state.rules_revision)
     };
     shown
         .into_iter()

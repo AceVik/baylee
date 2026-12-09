@@ -466,6 +466,31 @@ pub(super) fn ask_commander_replace(
     Some(pending)
 }
 
+/// [`ask_commander_replace`] for a choice already made: the owner of every
+/// commander among `moves` is asked before anything of `operation` happens,
+/// and the last answer re-enters `operation` with the same `chosen`, which
+/// then finds every answer waiting in `commander_redirect` and asks nothing.
+/// `None` when no commander is among them.
+pub(super) fn ask_commander_for_selection(
+    state: &GameState,
+    res: &mut Resolution,
+    operation: AwaitingOp,
+    chosen: &[ObjectId],
+    moves: &[(ObjectId, ZoneLocation)],
+) -> Option<Pending> {
+    let pending = ask_commander_replace(state, res, moves)?;
+    let Some(AwaitingOp::CommanderReplace { asked, remaining }) = res.awaiting.take() else {
+        unreachable!("commander replacement continuation")
+    };
+    res.awaiting = Some(AwaitingOp::SelectedCommander {
+        operation: Box::new(operation),
+        chosen: chosen.to_vec(),
+        asked,
+        remaining,
+    });
+    Some(pending)
+}
+
 /// Takes the next owner off the list and builds their question.
 pub(super) fn next_commander_ask(
     state: &GameState,
@@ -475,20 +500,10 @@ pub(super) fn next_commander_ask(
         return None;
     }
     let (player, card, to_library) = remaining.remove(0);
-    let pending = Pending::YesNo {
-        player,
-        prompt: YesNoPrompt::CommanderReplace { card, to_library },
-        // A card-scoped handle, so "always send Katara home" is an answer a
-        // seat can keep — and its own reserved index, because agreeing to
-        // that for a graveyard is not agreeing to it for a bounce.
-        source: state.object(card).and_then(|o| o.card).map(|c| {
-            baylee_core::ids::AbilityRef::new(
-                c.index,
-                baylee_core::ids::AbilityRef::COMMANDER_REPLACE,
-            )
-        }),
-    };
-    Some((card, pending))
+    Some((
+        card,
+        state.commander_replace_question(player, card, to_library),
+    ))
 }
 
 /// The card types a "for each card type" asks about, in CR 205.2a's order:
