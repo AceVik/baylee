@@ -2575,25 +2575,42 @@ impl Tx<'_> {
         let add_p = p.take("AddPower");
         let add_t = p.take("AddToughness");
         if add_p.is_some() || add_t.is_some() {
-            if filter != "Filter::This"
-                && [add_p.as_deref(), add_t.as_deref()]
-                    .into_iter()
-                    .flatten()
-                    .any(|raw| {
-                        raw.trim().trim_start_matches(['+', '-']) == "AffectedX"
-                            && self
-                                .svars
-                                .get("AffectedX")
-                                .is_some_and(|body| body.trim().starts_with("Count$CardCounters."))
-                    })
-            {
-                return self.deny(
-                    "a static P/T adjustment counting the affected object's counters".into(),
-                );
-            }
             let mut emitted_pt = false;
-            if let Some(modifier) =
-                self.attached_color_pt(add_p.as_deref(), add_t.as_deref(), filter)
+            let power = add_p.as_deref().map(str::trim);
+            let toughness = add_t.as_deref().map(str::trim);
+            if [power, toughness]
+                .into_iter()
+                .flatten()
+                .any(|raw| raw.trim_start_matches(['+', '-']) == "AffectedX")
+                && let Some(counter) = self
+                    .svars
+                    .get("AffectedX")
+                    .and_then(|body| body.trim().strip_prefix("Count$CardCounters."))
+            {
+                let Some(kind) = super::counter_kind(counter) else {
+                    return self.deny(format!("counter {counter}"));
+                };
+                let count = format!("PtCount::CountersOnAffected({kind})");
+                let modifier = match (power, toughness) {
+                    (Some("AffectedX" | "+AffectedX"), Some("AffectedX" | "+AffectedX")) => {
+                        format!("Modifier::ModifyPTByCount({count})")
+                    }
+                    (Some("-AffectedX"), Some("-AffectedX")) => format!(
+                        "Modifier::ReducePTByCount {{ count: {count}, minimum_toughness: None }}"
+                    ),
+                    _ => {
+                        return self.deny(
+                            "a static P/T adjustment with unequal affected-object counter terms"
+                                .into(),
+                        );
+                    }
+                };
+                out.push(Self::static_expr(filter, &modifier));
+                emitted_pt = true;
+            }
+            if !emitted_pt
+                && let Some(modifier) =
+                    self.attached_color_pt(add_p.as_deref(), add_t.as_deref(), filter)
             {
                 out.push(Self::static_expr(filter, &modifier));
                 emitted_pt = true;

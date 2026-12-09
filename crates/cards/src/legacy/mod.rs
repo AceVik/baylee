@@ -21,6 +21,7 @@ use baylee_cards_dsl::CardDef;
 use baylee_core::ids::CardIndex;
 
 mod r0_binding_agony;
+mod r0_clamavus;
 mod r0_ebony_charm;
 mod r0_elephant_grass;
 mod r0_mangara_s_blessing;
@@ -32,6 +33,7 @@ mod r0_soldevi_heretic;
 mod r0_stature_size_shifter;
 mod r0_tetsuko_umezawa_fugitive;
 mod r0_thieves_tools;
+mod r0_toxrill_the_corrosive;
 mod r0_undergrowth;
 mod r0_urza_s_saga;
 
@@ -49,6 +51,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::BINDING_AGONY,
         fixed_in: 1,
         old: &r0_binding_agony::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::CLAMAVUS,
+        fixed_in: 1,
+        old: &r0_clamavus::CARD,
     },
     Row {
         card: baylee_core::generated::index::EBONY_CHARM,
@@ -104,6 +111,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::THIEVES_TOOLS,
         fixed_in: 1,
         old: &r0_thieves_tools::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::TOXRILL_THE_CORROSIVE,
+        fixed_in: 1,
+        old: &r0_toxrill_the_corrosive::CARD,
     },
     Row {
         card: baylee_core::generated::index::UNDERGROWTH,

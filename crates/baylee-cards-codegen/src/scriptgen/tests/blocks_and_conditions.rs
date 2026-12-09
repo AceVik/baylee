@@ -37,7 +37,24 @@ fn computed_pt_does_not_substitute_source_counters_for_affected_counters() {
     let script = "Name:Charge Drill\nTypes:Artifact\n\
                   S:Mode$ Continuous | Affected$ Creature.YouCtrl | AddPower$ AffectedX | AddToughness$ AffectedX\n\
                   SVar:AffectedX:Count$CardCounters.CHARGE";
-    assert!(refused(script));
+    assert_eq!(
+        read(script).abilities,
+        [
+            "static_ability!(Filter::YOUR_CREATURE, Modifier::ModifyPTByCount(\
+          PtCount::CountersOnAffected(CounterKind::Charge)))"
+        ]
+    );
+    assert_eq!(
+        read(&script.replace(
+            "AddPower$ AffectedX | AddToughness$ AffectedX",
+            "AddPower$ -AffectedX | AddToughness$ -AffectedX"
+        ))
+        .abilities,
+        [
+            "static_ability!(Filter::YOUR_CREATURE, Modifier::ReducePTByCount { \
+          count: PtCount::CountersOnAffected(CounterKind::Charge), minimum_toughness: None })"
+        ]
+    );
     assert!(refused(&script.replace(
         "AddPower$ AffectedX | AddToughness$ AffectedX",
         "AddPower$ -AffectedX"

@@ -8931,6 +8931,15 @@ unfiltered cards. The eight additional cards come from typecycling and dredge.
   the target choice preserves both the exiled copy and the mana for another
   attempt. A completed cast consumes both.
 
+## 2026-12-03 — P/T adjustments from counters on each affected object
+
+- Read the affected object's counters when one static ability adjusts each
+  permanent by its own count. Keep the effect's source as the subject for
+  abilities that count counters on their own card, such as Banshee's Blade.
+- With the previous generated definitions, Clamavus made an allied 2/2 with
+  one +1/+1 counter into a 5/5 when Clamavus had two counters. Toxrill's end
+  step left a marked opposing 2/1 alive. Play tests exercise both failures.
+
 ## 2026-12-04 — Scoped Wave 2 paper drain
 
 - The pinned Forge corpus gave 27 new reads at the merged Wave 2 reader
