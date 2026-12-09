@@ -11,7 +11,7 @@ card!(
     oracle_id = "380a1fbf-68bc-4456-9a67-f01c0174944c",
     scryfall_id = "140457ff-ee7d-48ec-8b91-ef5c2cc1ed74",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Corrosive Mentor",
         mana_cost = mana!("{2}{B}"),

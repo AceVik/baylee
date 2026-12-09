@@ -21,7 +21,7 @@ card!(
     oracle_id = "d512d4ae-5db3-4fe5-8017-6a942004712d",
     scryfall_id = "d796119a-f1eb-4de9-a9ca-d322017e9c5e",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Frenzy Sliver",
         mana_cost = mana!("{1}{B}"),

@@ -18,7 +18,7 @@ card!(
     scryfall_id = "f0a38737-22e6-469f-94d8-12b9a62f4495",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::WITHER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Midnight Banshee",
         mana_cost = mana!("{3}{B}{B}{B}"),

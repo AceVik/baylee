@@ -13,7 +13,7 @@ card!(
     scryfall_id = "f48fda3d-5e6f-4f32-8fca-030521f6df98",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
     keywords = KeywordSet::WITHER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Duergar Cave-Guard",
         mana_cost = mana!("{3}{R}"),

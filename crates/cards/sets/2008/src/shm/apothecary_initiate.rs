@@ -13,7 +13,7 @@ card!(
     oracle_id = "a74d80ec-9f42-418d-ab98-897acc23c319",
     scryfall_id = "9b6ae637-bdb7-4117-8539-e424159bad6f",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Apothecary Initiate",
         mana_cost = mana!("{W}"),

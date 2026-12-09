@@ -10,7 +10,7 @@ card!(
     oracle_id = "5f725d51-e133-488c-9ca9-1c7b0523b5bd",
     scryfall_id = "83ed7ebe-48be-4e6e-a293-b81484f85142",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Split Decision",
         mana_cost = mana!("{1}{U}"),

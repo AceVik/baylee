@@ -13,7 +13,7 @@ card!(
     oracle_id = "78064301-f81e-4737-9cfe-b1e8757d0dd6",
     scryfall_id = "2330c78d-1655-4074-a650-27740be4cee1",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nurturer Initiate",
         mana_cost = mana!("{G}"),

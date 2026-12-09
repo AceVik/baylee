@@ -19,7 +19,7 @@ card!(
     scryfall_id = "4d5f0939-6b99-401d-99c9-e4339a9c5822",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::DEFENDER.union(KeywordSet::FLYING),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wakestone Gargoyle",
         mana_cost = mana!("{3}{W}"),

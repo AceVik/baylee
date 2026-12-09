@@ -15,7 +15,7 @@ card!(
     oracle_id = "cf319bc8-2aed-4c2c-8ae0-b669d2cf613e",
     scryfall_id = "077ae521-a176-4d93-92b1-89ba674f86e4",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Everbark Shaman",
         mana_cost = mana!("{4}{G}"),

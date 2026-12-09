@@ -11,7 +11,7 @@ card!(
     index = index::SCUTTLEMUTT,
     oracle_id = "564c785b-c2fb-4857-a5bf-a14ae2cf6c93",
     scryfall_id = "5fbd8e7c-13cb-4aea-a3cb-c7ed29d43163",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scuttlemutt",
         mana_cost = mana!("{3}"),

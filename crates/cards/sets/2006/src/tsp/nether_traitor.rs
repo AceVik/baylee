@@ -16,7 +16,7 @@ card!(
     scryfall_id = "fae5d1cb-ead9-41e1-84ce-2f06dc8cf6ba",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::HASTE.union(KeywordSet::SHADOW),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nether Traitor",
         mana_cost = mana!("{B}{B}"),

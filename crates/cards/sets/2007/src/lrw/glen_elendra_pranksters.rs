@@ -13,7 +13,7 @@ card!(
     scryfall_id = "2a71800f-3e67-4cfb-a3b1-8c073a91b909",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Glen Elendra Pranksters",
         mana_cost = mana!("{3}{U}"),

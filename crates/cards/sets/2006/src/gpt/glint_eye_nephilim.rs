@@ -12,7 +12,7 @@ card!(
     oracle_id = "d6b6d965-1401-4566-adb3-90b03218af8d",
     scryfall_id = "a4f00d2b-d616-455a-bf9b-5bd82b690121",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green, Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Glint-Eye Nephilim",
         mana_cost = mana!("{U}{B}{R}{G}"),

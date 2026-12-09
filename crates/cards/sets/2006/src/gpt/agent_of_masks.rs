@@ -11,7 +11,7 @@ card!(
     oracle_id = "632ccf7e-eaf4-42a6-9069-6ad915d03a5b",
     scryfall_id = "7d6ace1f-c056-494d-a41f-75efa54312a5",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Agent of Masks",
         mana_cost = mana!("{3}{W}{B}"),

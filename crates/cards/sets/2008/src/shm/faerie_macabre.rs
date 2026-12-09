@@ -13,7 +13,7 @@ card!(
     scryfall_id = "62103ceb-b16d-48ea-af42-d3df88d1ee4c",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Faerie Macabre",
         mana_cost = mana!("{1}{B}{B}"),

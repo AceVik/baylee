@@ -10,7 +10,7 @@ card!(
     index = index::BONTU_S_MONUMENT,
     oracle_id = "940ba435-7abc-40f8-a5af-c1c653b3284e",
     scryfall_id = "171a9a3f-6278-4921-9848-2b8459869d6c",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bontu's Monument",
         mana_cost = mana!("{3}"),

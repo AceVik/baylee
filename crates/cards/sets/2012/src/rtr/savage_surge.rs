@@ -10,7 +10,7 @@ card!(
     oracle_id = "0acbc9a6-0de0-4096-b35c-1a586a1312ea",
     scryfall_id = "5916d5e7-0825-4d72-82e4-1e4c86d1fafe",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Savage Surge",
         mana_cost = mana!("{1}{G}"),

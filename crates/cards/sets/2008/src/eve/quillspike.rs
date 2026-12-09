@@ -11,7 +11,7 @@ card!(
     oracle_id = "b8c748ed-7ba2-4f92-a9de-5080382c2fc2",
     scryfall_id = "14cb4054-d5d6-4015-ae86-6f99280afe0a",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Quillspike",
         mana_cost = mana!("{2}{B/G}"),

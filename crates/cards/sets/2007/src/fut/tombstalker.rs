@@ -13,7 +13,7 @@ card!(
     scryfall_id = "78f02d59-0786-41c8-940b-4ef6ef01c646",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tombstalker",
         mana_cost = mana!("{6}{B}{B}"),

@@ -12,7 +12,7 @@ card!(
     oracle_id = "7e3fe8e4-e56a-4109-a314-96c44bbe7d22",
     scryfall_id = "6b40108a-c9b6-4364-9d5a-c87a9cc4e94b",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fall of the Hammer",
         mana_cost = mana!("{1}{R}"),

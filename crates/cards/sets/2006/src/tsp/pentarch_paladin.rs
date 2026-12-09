@@ -14,7 +14,7 @@ card!(
     scryfall_id = "ced01039-e19f-466b-bbc6-9bcb8d3ae845",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLANKING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pentarch Paladin",
         mana_cost = mana!("{2}{W}{W}{W}"),

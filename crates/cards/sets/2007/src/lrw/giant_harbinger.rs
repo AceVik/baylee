@@ -13,7 +13,7 @@ card!(
     oracle_id = "2445e58b-87ed-4ab2-8209-a5e1f566fba7",
     scryfall_id = "1f72f461-98d7-45e0-9968-9afb240fbf1e",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Giant Harbinger",
         mana_cost = mana!("{4}{R}"),

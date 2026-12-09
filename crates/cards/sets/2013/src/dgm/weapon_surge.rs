@@ -11,7 +11,7 @@ card!(
     oracle_id = "2c46bc05-1133-4eaf-8865-eb8a1d880bd9",
     scryfall_id = "19330317-0c5e-44fc-bb87-89b3f6dd3704",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Weapon Surge",
         mana_cost = mana!("{R}"),

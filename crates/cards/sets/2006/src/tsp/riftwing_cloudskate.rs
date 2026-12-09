@@ -14,7 +14,7 @@ card!(
     scryfall_id = "1a2b228d-db4d-44a3-b208-6cf7a9f57da6",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Riftwing Cloudskate",
         mana_cost = mana!("{3}{U}{U}"),

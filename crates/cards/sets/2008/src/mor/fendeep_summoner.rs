@@ -13,7 +13,7 @@ card!(
     oracle_id = "7f207f0d-0834-45fc-aec3-534ec73cdc58",
     scryfall_id = "10fb2b62-eea7-469f-b237-fdce20b8bdcf",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fendeep Summoner",
         mana_cost = mana!("{4}{B}"),

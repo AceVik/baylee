@@ -13,7 +13,7 @@ card!(
     scryfall_id = "f4213f45-e8b6-4d90-a3b0-e3d37f745c97",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Demon's Jester",
         mana_cost = mana!("{3}{B}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "bda496f9-5362-46f2-ad4f-cd96410c3c61",
     scryfall_id = "aa8fa025-56e6-4d24-a615-a51b6be937e9",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Volition Reins",
         mana_cost = mana!("{3}{U}{U}{U}"),

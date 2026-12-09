@@ -14,7 +14,7 @@ card!(
     oracle_id = "3871cad2-e793-4c41-ac79-f84cbc2634a5",
     scryfall_id = "a3370c6d-a743-49b3-b869-da65b49391d9",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nantuko Shaman",
         mana_cost = mana!("{2}{G}"),

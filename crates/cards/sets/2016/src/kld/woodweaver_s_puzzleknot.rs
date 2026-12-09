@@ -11,7 +11,7 @@ card!(
     oracle_id = "3334b218-01e3-47a3-8a28-5cc2decbedea",
     scryfall_id = "899d7420-f16d-4910-adf7-6deff47ecf1e",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Woodweaver's Puzzleknot",
         mana_cost = mana!("{2}"),

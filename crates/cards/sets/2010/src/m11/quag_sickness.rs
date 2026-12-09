@@ -17,7 +17,7 @@ card!(
     oracle_id = "c7f2c629-0d3a-4556-951e-6bc5d74fd7bc",
     scryfall_id = "a759dcd2-ca07-4428-a3ea-b2e829b1fcb4",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Quag Sickness",
         mana_cost = mana!("{2}{B}"),

@@ -10,7 +10,7 @@ card!(
     index = index::CORRUPTED_GRAFSTONE,
     oracle_id = "4c702b96-3288-435d-9154-5b7454419896",
     scryfall_id = "1ffa34cc-4042-4d2b-a7a0-eca0b593eeb6",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Corrupted Grafstone",
         mana_cost = mana!("{2}"),

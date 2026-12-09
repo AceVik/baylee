@@ -14,7 +14,7 @@ card!(
     scryfall_id = "924976cf-9b46-4cbf-ab27-07ca72a21608",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::DEVOUR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mycoloth",
         mana_cost = mana!("{3}{G}{G}"),

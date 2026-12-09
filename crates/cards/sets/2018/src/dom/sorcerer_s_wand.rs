@@ -50,7 +50,7 @@ card!(
     index = index::SORCERER_S_WAND,
     oracle_id = "0edc8ad3-2920-4b25-8a86-98ce216111d1",
     scryfall_id = "69ee3692-54e3-42de-85c6-0a3b5c6a2402",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sorcerer's Wand",
         mana_cost = mana!("{1}"),

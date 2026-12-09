@@ -15,7 +15,7 @@ card!(
     oracle_id = "8d13fabc-1e0f-41f2-8873-9f44b68f7e43",
     scryfall_id = "bab0c821-965c-4086-b787-f30a6da86ff8",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hindervines",
         mana_cost = mana!("{2}{G}"),

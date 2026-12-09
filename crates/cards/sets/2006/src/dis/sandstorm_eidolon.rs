@@ -20,7 +20,7 @@ card!(
     oracle_id = "84fe1c59-3f7b-4c1c-9bc4-78a185cfcc0c",
     scryfall_id = "49e61ce3-e2cc-401c-b998-8baf8836e83a",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sandstorm Eidolon",
         mana_cost = mana!("{3}{R}"),

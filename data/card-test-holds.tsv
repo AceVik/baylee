@@ -1,3 +1,10 @@
 # Test acceptance holds: Oracle ID<TAB>known rules gap.
 # Useful tests remain enabled; machine-owned cards stay Generated until the hold is removed.
 # This does not fix or disable the known behavior; Generated remains untrusted.
+9d3136da-3efa-4103-9d35-8da87d318544	Glarewielder: wave 5 test plays haste and the enter trigger, not evoke (09.12.2026)
+56a80bd3-b81b-428d-96e1-f03ab6199cf3	Mantle of Tides: wave 6 test plays the second-draw attach and the bonus, not equip {3} (09.12.2026)
+9dc65ffe-17fc-4280-b4bd-78073ac7e12b	Leyline of Anticipation: wave 6 test never answers the opening-hand question (09.12.2026)
+492e0e6c-8c27-4376-938b-f8a8b6205810	Leyline of Sanctity: wave 6 test never answers the opening-hand question (09.12.2026)
+cbf2b19e-32a3-489f-9979-ba2748c52845	Leyline of Vitality: wave 6 test never answers the opening-hand question (09.12.2026)
+e552cab2-cee0-4420-9419-4bada4b2f241	Gruul Charm: tested in wave 5, but promoting it rewrites its first mode from AddKeyword(CANT_BLOCK) to CantBlock, which changes old records; needs a rules revision (09.12.2026)
+17b4778b-82b1-4845-ad08-00f3ff66877b	Perpetual Timepiece: tested in wave 5, but promoting it rewrites ShuffleTargetsIntoOwnersLibraries to ShuffleTargetsIntoYourLibrary, which changes old records; needs a rules revision (09.12.2026)

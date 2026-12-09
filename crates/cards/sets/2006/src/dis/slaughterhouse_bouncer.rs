@@ -11,7 +11,7 @@ card!(
     oracle_id = "82076865-7917-4d3b-8fe8-c21bfcd64d29",
     scryfall_id = "b70e71c1-5d95-44f3-99f1-b3b6eda8b26c",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Slaughterhouse Bouncer",
         mana_cost = mana!("{4}{B}"),

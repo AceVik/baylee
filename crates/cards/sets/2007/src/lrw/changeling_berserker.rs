@@ -16,7 +16,7 @@ card!(
     keywords = KeywordSet::CHANGELING
         .union(KeywordSet::HASTE)
         .union(KeywordSet::CHAMPION),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Changeling Berserker",
         mana_cost = mana!("{3}{R}"),

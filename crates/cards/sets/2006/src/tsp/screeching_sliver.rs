@@ -20,7 +20,7 @@ card!(
     oracle_id = "88485575-e491-4ab7-a020-e52dd92ae085",
     scryfall_id = "313e71da-ce72-4976-8286-f4495ea56485",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Screeching Sliver",
         mana_cost = mana!("{U}"),

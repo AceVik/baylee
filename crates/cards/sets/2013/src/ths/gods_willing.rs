@@ -11,7 +11,7 @@ card!(
     oracle_id = "48e603a2-b965-4fbc-ad57-4388bce5ac8b",
     scryfall_id = "138f0e49-71d5-4582-92be-797e753f0f42",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gods Willing",
         mana_cost = mana!("{W}"),

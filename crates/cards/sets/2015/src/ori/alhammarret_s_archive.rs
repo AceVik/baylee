@@ -10,7 +10,7 @@ card!(
     index = index::ALHAMMARRET_S_ARCHIVE,
     oracle_id = "d5c4d36c-54b3-4149-906b-a57a670260fc",
     scryfall_id = "abe6d2a2-3bc7-4998-bd46-50af74344b5d",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Alhammarret's Archive",
         mana_cost = mana!("{5}"),

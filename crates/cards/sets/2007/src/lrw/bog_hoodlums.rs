@@ -12,7 +12,7 @@ card!(
     oracle_id = "c48ce36d-46c3-4432-8711-1b10f12efc90",
     scryfall_id = "f2459953-a4b5-4a9c-85ed-928b684d7240",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bog Hoodlums",
         mana_cost = mana!("{5}{B}"),

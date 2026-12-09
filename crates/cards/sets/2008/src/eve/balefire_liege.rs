@@ -24,7 +24,7 @@ card!(
     oracle_id = "ee35ed62-d5a2-4e65-a7eb-fcdcb3665532",
     scryfall_id = "6f236f33-f6d2-4b07-a69d-42165670bd45",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Balefire Liege",
         mana_cost = mana!("{2}{R/W}{R/W}{R/W}"),

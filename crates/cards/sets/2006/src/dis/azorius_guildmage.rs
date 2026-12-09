@@ -14,7 +14,7 @@ card!(
     oracle_id = "16f61f69-cdde-4b6c-b855-c74db9038ceb",
     scryfall_id = "288c751e-a042-45a9-adce-7001bb0ce512",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Azorius Guildmage",
         mana_cost = mana!("{W/U}{W/U}"),

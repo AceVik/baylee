@@ -10,7 +10,7 @@ card!(
     index = index::IRONTREAD_CRUSHER,
     oracle_id = "c951fca7-f333-4ca3-b5d6-83967d1d093d",
     scryfall_id = "81873223-29c7-466b-b922-6717ec84afff",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Irontread Crusher",
         mana_cost = mana!("{4}"),

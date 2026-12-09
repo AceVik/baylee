@@ -11,7 +11,7 @@ card!(
     oracle_id = "40832734-fa83-4c02-9fbf-4614ce2919b7",
     scryfall_id = "cc7aa01f-c647-43d2-8c4a-b93a198d03b4",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Flaring Flame-Kin",
         mana_cost = mana!("{2}{R}"),

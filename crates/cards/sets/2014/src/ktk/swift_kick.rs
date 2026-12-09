@@ -15,7 +15,7 @@ card!(
     oracle_id = "8c54fd75-e89f-490e-90dd-788f22b6e316",
     scryfall_id = "2dc3120c-7e04-4c4a-af16-da264593a1d1",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Swift Kick",
         mana_cost = mana!("{3}{R}"),

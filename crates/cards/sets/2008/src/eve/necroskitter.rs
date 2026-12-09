@@ -19,7 +19,7 @@ card!(
     scryfall_id = "1743ff46-7bfe-46f7-a2cf-170dd92bf28f",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::WITHER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Necroskitter",
         mana_cost = mana!("{1}{B}{B}"),

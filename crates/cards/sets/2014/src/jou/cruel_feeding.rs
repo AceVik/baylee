@@ -11,7 +11,7 @@ card!(
     oracle_id = "ef60bb5b-7cf5-4b4d-a725-4531fc0c852a",
     scryfall_id = "a53624ee-2925-4a56-8706-e278db5d963d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cruel Feeding",
         mana_cost = mana!("{B}"),

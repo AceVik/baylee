@@ -13,7 +13,7 @@ card!(
     scryfall_id = "b82f763a-c960-4b59-8c77-f3bea7bd8c8b",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::BLOODTHIRST,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gristleback",
         mana_cost = mana!("{2}{G}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "925a0b9b-a1fa-4aad-89d9-e2698ac3582f",
     scryfall_id = "e77e2fd5-5c46-4f6b-ac43-ec23fab57a1a",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ajani's Presence",
         mana_cost = mana!("{W}"),

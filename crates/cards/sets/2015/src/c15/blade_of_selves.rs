@@ -11,7 +11,7 @@ card!(
     index = index::BLADE_OF_SELVES,
     oracle_id = "9c329f3d-4d0a-4012-8aa6-92afdd120a52",
     scryfall_id = "d0ca6a34-724f-47bb-b12d-c4998ffc3bf7",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blade of Selves",
         mana_cost = mana!("{2}"),

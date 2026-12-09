@@ -10,7 +10,7 @@ card!(
     index = index::RHONAS_S_MONUMENT,
     oracle_id = "b9a7c722-6b24-4383-ac6e-2a30f7834269",
     scryfall_id = "7d24b200-5cab-406a-a0e6-71a4d33b26fb",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rhonas's Monument",
         mana_cost = mana!("{3}"),

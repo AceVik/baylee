@@ -13,7 +13,7 @@ card!(
     oracle_id = "7b6b9c5a-d2ba-48b9-8efc-a3003c610130",
     scryfall_id = "5fdaca1e-5741-456e-ae98-e2c45fd1731b",
     keywords = KeywordSet::TRAMPLE.union(KeywordSet::HASTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fleetwheel Cruiser",
         mana_cost = mana!("{4}"),

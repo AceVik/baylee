@@ -14,7 +14,7 @@ card!(
     scryfall_id = "f3a2ec16-bee4-4dfd-81cb-cb81b017170c",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::UMBRA_ARMOR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Eland Umbra",
         mana_cost = mana!("{1}{W}"),

@@ -14,7 +14,7 @@ card!(
     scryfall_id = "5c216194-0c6b-4c03-9262-bd2613e17d9a",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::DEFENDER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Slithering Shade",
         mana_cost = mana!("{B}"),

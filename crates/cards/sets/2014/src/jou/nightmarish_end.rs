@@ -10,7 +10,7 @@ card!(
     oracle_id = "70f5e932-0dc5-4c34-b7be-16cd80ec10b7",
     scryfall_id = "4bab0e0a-7eb9-4422-a1d4-82cc05b4374d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nightmarish End",
         mana_cost = mana!("{2}{B}"),

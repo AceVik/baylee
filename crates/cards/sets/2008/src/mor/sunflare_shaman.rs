@@ -13,7 +13,7 @@ card!(
     oracle_id = "0391691f-6708-481a-93a5-6677e6fa2ff3",
     scryfall_id = "6db24aa7-4922-4b39-9964-f76df09cba12",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sunflare Shaman",
         mana_cost = mana!("{1}{R}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "7e9d61d3-6ba7-45ac-a55c-a2f36595c5d2",
     scryfall_id = "0247d76c-dee4-4d1b-9c25-faa56171541e",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red, Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Yore-Tiller Nephilim",
         mana_cost = mana!("{W}{U}{B}{R}"),

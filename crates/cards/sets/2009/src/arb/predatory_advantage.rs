@@ -19,7 +19,7 @@ card!(
     oracle_id = "24547885-2e2c-4118-9d5e-4058471f289b",
     scryfall_id = "595ae3af-cc28-407a-a045-a6d71cd6be60",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Predatory Advantage",
         mana_cost = mana!("{3}{R}{G}"),

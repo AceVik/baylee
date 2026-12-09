@@ -18,7 +18,7 @@ card!(
     index = index::PIRATE_S_CUTLASS,
     oracle_id = "ac77591c-39d7-4fd1-a6e9-805f57c6614a",
     scryfall_id = "d9d20aef-d35b-4353-a241-e6cfa9730975",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pirate's Cutlass",
         mana_cost = mana!("{3}"),

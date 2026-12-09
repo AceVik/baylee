@@ -12,7 +12,7 @@ card!(
     oracle_id = "d3fb83af-8fc4-4f26-b2df-be5dd3ac56b2",
     scryfall_id = "e5b4b14c-e6fa-4cd2-9be7-fa2a2df05de1",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ronom Hulk",
         mana_cost = mana!("{4}{G}"),

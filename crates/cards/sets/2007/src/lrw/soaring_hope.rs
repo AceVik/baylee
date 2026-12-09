@@ -14,7 +14,7 @@ card!(
     oracle_id = "0d09049a-6786-4b69-b448-35efaa926a71",
     scryfall_id = "7f6c24b1-af9d-4a9c-9167-faa8a397a361",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Soaring Hope",
         mana_cost = mana!("{4}{W}"),

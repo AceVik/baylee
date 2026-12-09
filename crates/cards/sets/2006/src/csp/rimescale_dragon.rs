@@ -14,7 +14,7 @@ card!(
     scryfall_id = "113d0342-0ba2-46b0-bda5-6a9fe4dcad3e",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rimescale Dragon",
         mana_cost = mana!("{5}{R}{R}"),

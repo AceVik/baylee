@@ -10,7 +10,7 @@ card!(
     index = index::CONSULATE_DREADNOUGHT,
     oracle_id = "bc822c9a-633f-4830-9cb3-9af6a80622e4",
     scryfall_id = "11eff338-1940-4684-94c7-ef90e56dea99",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Consulate Dreadnought",
         mana_cost = mana!("{1}"),

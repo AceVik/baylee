@@ -13,7 +13,7 @@ card!(
     scryfall_id = "2d5b9719-2861-477e-bb78-225fd03d7bbc",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::CHANGELING.union(KeywordSet::CHAMPION),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Changeling Titan",
         mana_cost = mana!("{4}{G}"),

@@ -17,7 +17,7 @@ card!(
     oracle_id = "4d99e786-585d-4026-9253-19741fb357de",
     scryfall_id = "f3f4cfa7-8ee4-4a85-9e6a-65a7541f62c1",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dimir Charm",
         mana_cost = mana!("{U}{B}"),

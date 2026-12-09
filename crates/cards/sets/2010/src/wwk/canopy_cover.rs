@@ -19,7 +19,7 @@ card!(
     oracle_id = "5b84101e-7e23-437d-835c-409bc061ecbb",
     scryfall_id = "4fcc34db-60be-4017-adfa-6bdfacec793f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Canopy Cover",
         mana_cost = mana!("{1}{G}"),

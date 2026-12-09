@@ -10,7 +10,7 @@ card!(
     oracle_id = "c2459c41-82b4-4ca2-b634-11b55ddb63d9",
     scryfall_id = "9830b9e9-950c-4763-9396-8194d08bf8df",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Electropotence",
         mana_cost = mana!("{2}{R}"),

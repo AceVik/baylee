@@ -27,7 +27,7 @@ card!(
     oracle_id = "f6175cca-0e19-4db8-a175-3369fb650f24",
     scryfall_id = "18e3e459-992c-4990-8305-fa479c7870ac",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Predatory Urge",
         mana_cost = mana!("{3}{G}"),

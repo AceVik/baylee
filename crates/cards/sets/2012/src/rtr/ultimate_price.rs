@@ -12,7 +12,7 @@ card!(
     oracle_id = "d740453b-d8f8-48d0-8c50-72a7cdb791b5",
     scryfall_id = "253c6342-fec3-459c-8376-8ccf8aea2905",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ultimate Price",
         mana_cost = mana!("{1}{B}"),

@@ -14,7 +14,7 @@ card!(
     scryfall_id = "0fd09615-bcd2-4a2e-b9bf-8b4fd83291ce",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Briarhorn",
         mana_cost = mana!("{3}{G}"),

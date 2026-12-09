@@ -11,7 +11,7 @@ card!(
     oracle_id = "8ac493f2-9519-44d7-b6ac-8c020ad2cede",
     scryfall_id = "54cb25b6-049c-46dd-88a4-f3890e018db0",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Consign to Dust",
         mana_cost = mana!("{2}{G}"),

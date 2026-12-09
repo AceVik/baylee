@@ -27,7 +27,7 @@ card!(
     scryfall_id = "b8ca900d-767d-4461-aba3-107dd17d8326",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Teysa, Orzhov Scion",
         mana_cost = mana!("{1}{W}{B}"),

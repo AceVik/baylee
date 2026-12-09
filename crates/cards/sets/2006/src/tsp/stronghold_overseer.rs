@@ -21,7 +21,7 @@ card!(
     scryfall_id = "e0722fa2-53df-4217-a592-fcaf239f717a",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING.union(KeywordSet::SHADOW),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stronghold Overseer",
         mana_cost = mana!("{3}{B}{B}{B}"),

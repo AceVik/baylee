@@ -12,7 +12,7 @@ card!(
     scryfall_id = "92ecd6d2-f052-4dc6-823b-a1997a911cf9",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::DEVOUR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thunder-Thrash Elder",
         mana_cost = mana!("{2}{R}"),

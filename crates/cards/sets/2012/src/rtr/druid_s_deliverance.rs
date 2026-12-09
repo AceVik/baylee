@@ -13,7 +13,7 @@ card!(
     oracle_id = "fde7645a-5f02-4d5f-b38c-8390f325899e",
     scryfall_id = "eabb6ba4-4256-401c-96eb-6e2a14c50602",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Druid's Deliverance",
         mana_cost = mana!("{1}{G}"),

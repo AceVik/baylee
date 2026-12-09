@@ -13,7 +13,7 @@ card!(
     scryfall_id = "70aea782-f054-41bc-8681-7e2246e6f3fd",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
     keywords = KeywordSet::PERSIST,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Restless Apparition",
         mana_cost = mana!("{W/B}{W/B}{W/B}"),

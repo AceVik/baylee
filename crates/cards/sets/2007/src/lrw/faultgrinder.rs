@@ -14,7 +14,7 @@ card!(
     scryfall_id = "b66ca1a0-d638-48df-8474-143228c23382",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Faultgrinder",
         mana_cost = mana!("{6}{R}"),

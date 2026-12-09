@@ -10,7 +10,7 @@ card!(
     oracle_id = "fcfb96d7-9b3b-4f60-8714-eebe4d9c002b",
     scryfall_id = "9f70224d-e723-436d-8493-dcec5049f1a0",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Time of Heroes",
         mana_cost = mana!("{1}{W}"),

@@ -17,7 +17,7 @@ card!(
     oracle_id = "95921d1e-0487-4274-b797-8652e94fc4bc",
     scryfall_id = "48b0776b-d1ed-4b0d-9684-99978e3e3b46",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kjeldoran Javelineer",
         mana_cost = mana!("{W}"),

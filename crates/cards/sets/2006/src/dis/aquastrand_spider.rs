@@ -18,7 +18,7 @@ card!(
     scryfall_id = "af9dd8d6-013a-4018-9186-988f5e8d0ab9",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::GRAFT,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aquastrand Spider",
         mana_cost = mana!("{1}{G}"),

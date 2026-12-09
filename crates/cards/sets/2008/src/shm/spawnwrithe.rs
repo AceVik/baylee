@@ -13,7 +13,7 @@ card!(
     scryfall_id = "5ba6ee29-fc77-4300-9c5e-1557cabd05e5",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spawnwrithe",
         mana_cost = mana!("{2}{G}"),

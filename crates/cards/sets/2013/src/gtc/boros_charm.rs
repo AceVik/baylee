@@ -13,7 +13,7 @@ card!(
     oracle_id = "2679d0dd-ba30-4a1c-b6a0-b3ac6c790496",
     scryfall_id = "e0d8c9f6-cbbd-4694-b100-01cfb81036cc",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Boros Charm",
         mana_cost = mana!("{R}{W}"),

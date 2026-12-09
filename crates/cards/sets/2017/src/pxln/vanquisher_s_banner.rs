@@ -17,7 +17,7 @@ card!(
     index = index::VANQUISHER_S_BANNER,
     oracle_id = "8cf38025-5821-45a0-9483-266353b7e82d",
     scryfall_id = "efa6944e-b5e2-4584-ae37-f5b59a8ec75e",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vanquisher's Banner",
         mana_cost = mana!("{5}"),

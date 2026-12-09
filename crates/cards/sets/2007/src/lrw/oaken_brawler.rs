@@ -11,7 +11,7 @@ card!(
     oracle_id = "819351c6-b0d6-42dc-9bd9-d1a3851aad7c",
     scryfall_id = "e9fdb060-8f4d-453a-9516-92c390fbc85a",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Oaken Brawler",
         mana_cost = mana!("{3}{W}"),

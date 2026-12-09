@@ -12,7 +12,7 @@ card!(
     index = index::ENCHANTED_CARRIAGE,
     oracle_id = "4f4a3c9e-80c4-4fa1-940d-2c57065901a3",
     scryfall_id = "0057c2ae-ea4f-404a-ab95-f3979efd1b3b",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Enchanted Carriage",
         mana_cost = mana!("{5}"),

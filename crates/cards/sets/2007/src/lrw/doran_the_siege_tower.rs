@@ -12,7 +12,7 @@ card!(
     scryfall_id = "e0ad8e7f-cda0-4529-94fc-dd3709158a94",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Doran, the Siege Tower",
         mana_cost = mana!("{W}{B}{G}"),

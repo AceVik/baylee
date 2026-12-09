@@ -11,7 +11,7 @@ card!(
     oracle_id = "d0d7250b-70d2-43f9-ae15-837227061ccb",
     scryfall_id = "2721724d-92ae-4c0c-88dd-628888c468bf",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Life and Limb",
         mana_cost = mana!("{3}{G}"),

@@ -17,7 +17,7 @@ card!(
     oracle_id = "e264ffe3-0252-49d6-b990-dbb3654325a5",
     scryfall_id = "9c24fe81-a8b7-4b20-b5dd-1d1c91ff057f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Regal Force",
         mana_cost = mana!("{4}{G}{G}{G}"),

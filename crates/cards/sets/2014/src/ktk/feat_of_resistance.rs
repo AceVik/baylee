@@ -10,7 +10,7 @@ card!(
     oracle_id = "2038f505-7b03-4c63-bc44-c5139729dd05",
     scryfall_id = "73148b3b-73d3-4f57-8b67-1e91fbe112b9",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Feat of Resistance",
         mana_cost = mana!("{1}{W}"),

@@ -15,7 +15,7 @@ card!(
     index = index::FANG_SKULKIN,
     oracle_id = "54bed864-fe2e-4359-b0ac-c27a2c225487",
     scryfall_id = "ff5ed574-4ff2-4f67-8989-d3e47ba1d750",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fang Skulkin",
         mana_cost = mana!("{2}"),

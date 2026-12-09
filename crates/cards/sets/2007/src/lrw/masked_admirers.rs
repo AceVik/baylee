@@ -12,7 +12,7 @@ card!(
     oracle_id = "ea97fc76-3a32-414c-aa12-87be1a0eb9f3",
     scryfall_id = "b8cc3361-046c-4908-8b8d-a0502bfc173a",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Masked Admirers",
         mana_cost = mana!("{2}{G}{G}"),

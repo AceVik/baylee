@@ -12,7 +12,7 @@ card!(
     scryfall_id = "95c5bd95-b483-4dfb-9010-cfee47d22468",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kaervek the Merciless",
         mana_cost = mana!("{5}{B}{R}"),

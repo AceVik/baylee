@@ -13,7 +13,7 @@ card!(
     scryfall_id = "fd872395-f351-4f7e-9290-c34d1c98a567",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING.union(KeywordSet::REINFORCE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Burrenton Bombardier",
         mana_cost = mana!("{2}{W}"),

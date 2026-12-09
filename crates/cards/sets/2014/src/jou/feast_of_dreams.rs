@@ -15,7 +15,7 @@ card!(
     oracle_id = "e86870b1-4028-4111-9717-7005f86afe85",
     scryfall_id = "de07e21e-c12a-47a6-ad2c-ef6fed343407",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Feast of Dreams",
         mana_cost = mana!("{1}{B}"),

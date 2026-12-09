@@ -20,7 +20,7 @@ card!(
     scryfall_id = "caf9d87a-533c-4641-9738-e7b98d92b015",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Briarberry Cohort",
         mana_cost = mana!("{1}{U}"),

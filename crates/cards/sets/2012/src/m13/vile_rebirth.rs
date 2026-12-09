@@ -11,7 +11,7 @@ card!(
     oracle_id = "6845a62f-e0f1-448c-beeb-abac2dabd975",
     scryfall_id = "3fd46f2b-1458-44b1-9c65-960b261b81a5",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vile Rebirth",
         mana_cost = mana!("{B}"),

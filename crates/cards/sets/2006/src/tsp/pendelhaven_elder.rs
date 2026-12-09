@@ -18,7 +18,7 @@ card!(
     oracle_id = "867379cb-a084-4c84-97ee-557fb60814cd",
     scryfall_id = "aafc1724-af33-491e-b834-9a3cf30039ca",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pendelhaven Elder",
         mana_cost = mana!("{1}{G}"),

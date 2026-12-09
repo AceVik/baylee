@@ -14,7 +14,7 @@ card!(
     oracle_id = "176508ba-c107-4694-8dd7-ea34fca3b299",
     scryfall_id = "8fdaedf0-c4d2-4c2c-a183-026f06f3c360",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Allosaurus Rider",
         mana_cost = mana!("{5}{G}{G}"),

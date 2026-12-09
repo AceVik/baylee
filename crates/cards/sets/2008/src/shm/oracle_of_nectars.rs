@@ -11,7 +11,7 @@ card!(
     oracle_id = "f7ea8725-db0e-4ce5-ac77-7dfc2a4e9286",
     scryfall_id = "9f6bb004-b8ef-45a0-b9bf-5a3d513689b9",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Oracle of Nectars",
         mana_cost = mana!("{2}{G/W}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "8b7b62ea-39cb-4150-965d-930344705033",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Daggerclaw Imp",
         mana_cost = mana!("{2}{B}"),

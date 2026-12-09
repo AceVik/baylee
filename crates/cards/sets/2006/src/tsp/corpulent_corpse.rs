@@ -13,7 +13,7 @@ card!(
     scryfall_id = "c8680e7c-f180-45b9-9af6-a8e93037b851",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FEAR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Corpulent Corpse",
         mana_cost = mana!("{5}{B}"),

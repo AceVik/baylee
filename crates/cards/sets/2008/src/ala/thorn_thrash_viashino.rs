@@ -13,7 +13,7 @@ card!(
     scryfall_id = "ade3218d-f429-47dc-b282-6413f1ffb4c9",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
     keywords = KeywordSet::DEVOUR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thorn-Thrash Viashino",
         mana_cost = mana!("{3}{R}"),

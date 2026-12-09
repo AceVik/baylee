@@ -10,7 +10,7 @@ card!(
     index = index::HEAP_DOLL,
     oracle_id = "aa7f0f15-bcbb-4af5-ad31-ff215dd81e71",
     scryfall_id = "8d09a887-958c-4a63-81d6-f5ec484223c2",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Heap Doll",
         mana_cost = mana!("{1}"),

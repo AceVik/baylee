@@ -13,7 +13,7 @@ card!(
     oracle_id = "917652c7-ac12-4cd7-ab2d-f2260a620d02",
     scryfall_id = "55dcec32-6ff2-4f47-b3e2-ab621f58d498",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Utopia Vow",
         mana_cost = mana!("{1}{G}"),

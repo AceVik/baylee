@@ -16,7 +16,7 @@ card!(
     index = index::SCYTHECLAW,
     oracle_id = "a75ddd9c-2574-46e9-ac85-58082789ff3e",
     scryfall_id = "a1fc07f5-170f-43a1-9f65-a3f702655226",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scytheclaw",
         mana_cost = mana!("{5}"),

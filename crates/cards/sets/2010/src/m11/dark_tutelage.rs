@@ -10,7 +10,7 @@ card!(
     oracle_id = "0c6ce7c9-316b-4171-a8fa-ca26af1eecb7",
     scryfall_id = "9ec3dd9f-3969-4fd7-97f7-e9868eb19a64",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dark Tutelage",
         mana_cost = mana!("{2}{B}"),

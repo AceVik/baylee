@@ -22,7 +22,7 @@ card!(
     oracle_id = "16069935-4aeb-481f-98f2-46387775540f",
     scryfall_id = "497e1713-dd2d-4f25-8c8c-0c515eec7040",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Noggle Hedge-Mage",
         mana_cost = mana!("{2}{U/R}"),

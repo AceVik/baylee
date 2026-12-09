@@ -17,7 +17,7 @@ card!(
     oracle_id = "9c4a3ca6-dcf9-4986-81da-bcfd46414bee",
     scryfall_id = "d998c949-4791-477f-ab8d-e625199623ad",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cenn's Tactician",
         mana_cost = mana!("{W}"),

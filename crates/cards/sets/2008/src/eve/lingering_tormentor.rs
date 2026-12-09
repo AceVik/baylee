@@ -13,7 +13,7 @@ card!(
     scryfall_id = "f5165880-9727-4f52-9633-fd5cecce7f01",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FEAR.union(KeywordSet::PERSIST),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lingering Tormentor",
         mana_cost = mana!("{3}{B}"),

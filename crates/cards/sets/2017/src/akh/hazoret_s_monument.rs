@@ -10,7 +10,7 @@ card!(
     index = index::HAZORET_S_MONUMENT,
     oracle_id = "f02a4cbf-f0bb-4bc7-99c2-6afa1b41ebb8",
     scryfall_id = "3c862fc4-e2fe-4fad-8bc1-a53f1fecc4de",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hazoret's Monument",
         mana_cost = mana!("{3}"),

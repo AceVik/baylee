@@ -11,7 +11,7 @@ card!(
     oracle_id = "a73757e5-3430-42ed-8d1a-922c414c7f21",
     scryfall_id = "ed9150c4-4f02-4c42-9bad-1dcf13530854",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Glory of Warfare",
         mana_cost = mana!("{2}{R}{W}"),

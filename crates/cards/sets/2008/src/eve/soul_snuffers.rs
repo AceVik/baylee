@@ -11,7 +11,7 @@ card!(
     oracle_id = "cdd227fc-0809-45d6-bed0-e85c0c0b6c94",
     scryfall_id = "c3313376-cda8-4458-baa8-be3eac236192",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Soul Snuffers",
         mana_cost = mana!("{2}{B}{B}"),

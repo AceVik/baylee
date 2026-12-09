@@ -23,7 +23,7 @@ card!(
     scryfall_id = "366c5992-e97f-4f15-bea9-8a62675e46a5",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Talara's Battalion",
         mana_cost = mana!("{1}{G}"),

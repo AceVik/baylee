@@ -18,7 +18,7 @@ card!(
     scryfall_id = "f68f5ac9-0345-4052-9f93-d9f7afc66932",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::CHAMPION,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lightning Crafter",
         mana_cost = mana!("{3}{R}"),

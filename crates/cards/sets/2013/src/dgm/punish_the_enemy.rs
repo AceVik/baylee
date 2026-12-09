@@ -10,7 +10,7 @@ card!(
     oracle_id = "09f73f77-a9bc-4718-be7d-ba6e08576e3a",
     scryfall_id = "4179a72b-8482-46ec-9815-f5d6d94b5aa5",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Punish the Enemy",
         mana_cost = mana!("{4}{R}"),

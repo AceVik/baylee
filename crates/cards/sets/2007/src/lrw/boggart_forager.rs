@@ -11,7 +11,7 @@ card!(
     oracle_id = "cef9e0d3-5e28-4c5f-88fc-0d78af5a4db1",
     scryfall_id = "fbc26374-d8de-4740-b1ec-ac92cfedbebc",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Boggart Forager",
         mana_cost = mana!("{R}"),

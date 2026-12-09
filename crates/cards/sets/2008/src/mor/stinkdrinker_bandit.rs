@@ -17,7 +17,7 @@ card!(
     oracle_id = "dadae60e-b91e-435f-85e0-518dfa419530",
     scryfall_id = "dd75155b-a13d-4bed-8014-70f27175aa74",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stinkdrinker Bandit",
         mana_cost = mana!("{3}{B}"),

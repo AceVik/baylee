@@ -13,7 +13,7 @@ card!(
     oracle_id = "3f85b92d-7212-4fc7-a5e8-6350e1acfdd3",
     scryfall_id = "85bba39e-73bd-48e5-97ce-4b4661bab71b",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vedalken Plotter",
         mana_cost = mana!("{2}{U}"),

@@ -10,7 +10,7 @@ card!(
     oracle_id = "6d19e2bb-2e5f-4e55-bb86-de01ea35263d",
     scryfall_id = "f5b55fa6-4c94-4ab4-bc30-4fb8b1d3e38f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sylvan Echoes",
         mana_cost = mana!("{G}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "aa254e74-583d-4681-8169-5ac0dbdb10e5",
     scryfall_id = "649bd603-5686-42e8-bb31-8578d6a245fe",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gobhobbler Rats",
         mana_cost = mana!("{B}{R}"),

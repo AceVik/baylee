@@ -13,7 +13,7 @@ card!(
     scryfall_id = "cb44df5b-6c89-46ae-b068-5056b8c4c189",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::REINFORCE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Brighthearth Banneret",
         mana_cost = mana!("{1}{R}"),

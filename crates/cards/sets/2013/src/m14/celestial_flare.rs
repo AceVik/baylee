@@ -15,7 +15,7 @@ card!(
     oracle_id = "efdaa3eb-e5d1-4438-b21d-2ec0fff44721",
     scryfall_id = "89bb3b06-b33b-4897-882e-75b75790ea02",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Celestial Flare",
         mana_cost = mana!("{W}{W}"),

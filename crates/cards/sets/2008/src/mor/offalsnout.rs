@@ -14,7 +14,7 @@ card!(
     scryfall_id = "737679bd-b38f-402e-a6b2-7964da0f8d2f",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Offalsnout",
         mana_cost = mana!("{2}{B}"),

@@ -15,7 +15,7 @@ card!(
     scryfall_id = "07f97507-abbe-4c8b-9683-f044e38f8d4b",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::TRAMPLE.union(KeywordSet::CHAMPION),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nova Chaser",
         mana_cost = mana!("{3}{R}"),

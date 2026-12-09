@@ -11,7 +11,7 @@ card!(
     oracle_id = "a035f865-b4db-4b9f-bccc-8572acd2033c",
     scryfall_id = "20dcdda9-66a2-401f-9e1b-5603f771f56f",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Magus of the Moat",
         mana_cost = mana!("{2}{W}{W}"),

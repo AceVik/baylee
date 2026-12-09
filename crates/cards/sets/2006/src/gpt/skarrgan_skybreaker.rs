@@ -13,7 +13,7 @@ card!(
     scryfall_id = "c9767e0b-1284-4c9e-9d0c-fb0d17c35044",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
     keywords = KeywordSet::BLOODTHIRST,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Skarrgan Skybreaker",
         mana_cost = mana!("{4}{R}{R}{G}"),

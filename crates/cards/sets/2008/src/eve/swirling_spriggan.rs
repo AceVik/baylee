@@ -11,7 +11,7 @@ card!(
     oracle_id = "3b0cea17-9baf-43c7-9f01-44f255e9d687",
     scryfall_id = "303d057c-c51c-46bb-b8fe-aabe7f3b07b6",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Swirling Spriggan",
         mana_cost = mana!("{2}{G}{G}"),

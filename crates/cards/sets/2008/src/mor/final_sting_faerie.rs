@@ -15,7 +15,7 @@ card!(
     scryfall_id = "fb237de0-bf73-445f-a42b-c3da4cd35973",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Final-Sting Faerie",
         mana_cost = mana!("{3}{B}"),

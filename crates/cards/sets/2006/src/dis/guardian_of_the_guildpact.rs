@@ -11,7 +11,7 @@ card!(
     oracle_id = "20822aa7-5f84-442d-add3-b56167e6eb38",
     scryfall_id = "c8dd004b-01e4-4fe1-a164-9f2ea8d7d88e",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Guardian of the Guildpact",
         mana_cost = mana!("{3}{W}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "f713a6b4-bd9c-4bc3-9e00-26ecf16e4a92",
     scryfall_id = "a49b95d9-2b64-4f33-97b1-db350026aa95",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Launch Party",
         mana_cost = mana!("{3}{B}"),

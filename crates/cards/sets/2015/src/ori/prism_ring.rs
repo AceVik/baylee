@@ -12,7 +12,7 @@ card!(
     index = index::PRISM_RING,
     oracle_id = "129ee7d6-e3df-40ef-9502-7aad10183031",
     scryfall_id = "403f99de-493a-4f0f-81e4-fcd29d6e9340",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Prism Ring",
         mana_cost = mana!("{1}"),

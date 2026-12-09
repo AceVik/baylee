@@ -18,7 +18,7 @@ card!(
     oracle_id = "c627f1a8-9a57-4eb9-a8a5-2c285446fe97",
     scryfall_id = "ebdef552-17d0-4b48-868e-058af02101be",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ashenmoor Cohort",
         mana_cost = mana!("{5}{B}"),

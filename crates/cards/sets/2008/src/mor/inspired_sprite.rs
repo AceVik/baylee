@@ -20,7 +20,7 @@ card!(
     scryfall_id = "0960dc0a-907b-4e02-a0b5-dd2613be8e65",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLASH.union(KeywordSet::FLYING),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Inspired Sprite",
         mana_cost = mana!("{3}{U}"),

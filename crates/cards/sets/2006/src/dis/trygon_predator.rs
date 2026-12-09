@@ -13,7 +13,7 @@ card!(
     scryfall_id = "cdb88a22-8086-4bf7-89e8-cce929440dd8",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Trygon Predator",
         mana_cost = mana!("{1}{G}{U}"),

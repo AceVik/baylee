@@ -15,7 +15,7 @@ card!(
     scryfall_id = "30991c55-f39d-41f3-b584-f535f5f70f5a",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::BLOODTHIRST,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Skarrgan Pit-Skulk",
         mana_cost = mana!("{G}"),

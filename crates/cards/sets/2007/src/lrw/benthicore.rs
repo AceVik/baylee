@@ -18,7 +18,7 @@ card!(
     oracle_id = "68eb3566-c74d-42a6-89a6-b468677fc485",
     scryfall_id = "f240d225-9fbf-438a-93c3-5fef325035e8",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Benthicore",
         mana_cost = mana!("{6}{U}"),

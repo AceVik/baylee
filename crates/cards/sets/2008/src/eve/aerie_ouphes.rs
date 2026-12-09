@@ -15,7 +15,7 @@ card!(
     scryfall_id = "b2e4cb09-c99f-4a17-a6fd-55c9a169a808",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::PERSIST,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aerie Ouphes",
         mana_cost = mana!("{4}{G}"),

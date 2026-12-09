@@ -10,7 +10,7 @@ card!(
     oracle_id = "ce29f71a-6662-4be4-9915-5a4be87288e0",
     scryfall_id = "6f64fc1b-e22c-499c-91a8-6cd4dac719c7",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dauntless Onslaught",
         mana_cost = mana!("{2}{W}"),

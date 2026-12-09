@@ -25,7 +25,7 @@ card!(
     scryfall_id = "898fd93f-05f2-4523-a3f5-18b48a7365a2",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
     keywords = KeywordSet::WITHER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Noxious Hatchling",
         mana_cost = mana!("{3}{B/G}"),

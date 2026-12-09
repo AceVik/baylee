@@ -17,7 +17,7 @@ card!(
     oracle_id = "934bd9f9-937b-4c6b-a849-012ae6bd3321",
     scryfall_id = "c1597a95-3175-42f7-abce-2f6f969c5faa",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Incandescent Soulstoke",
         mana_cost = mana!("{2}{R}"),

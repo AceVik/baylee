@@ -19,7 +19,7 @@ card!(
     scryfall_id = "25d25e02-a266-4fad-bc8c-aa45487fab90",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wilderness Elemental",
         mana_cost = mana!("{1}{R}{G}"),

@@ -12,7 +12,7 @@ card!(
     scryfall_id = "8e2ed66f-75bd-43d8-90c4-cb0a5827b2f0",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
     keywords = KeywordSet::WITHER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scuzzback Scrapper",
         mana_cost = mana!("{R/G}"),

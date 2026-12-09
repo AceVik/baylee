@@ -18,7 +18,7 @@ card!(
     index = index::SCARECRONE,
     oracle_id = "f45716dc-c613-4b14-865d-419395fb02f6",
     scryfall_id = "a8c9d86a-54a3-457c-b9b4-61f914de6e14",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scarecrone",
         mana_cost = mana!("{3}"),

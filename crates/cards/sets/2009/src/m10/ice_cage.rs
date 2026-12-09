@@ -13,7 +13,7 @@ card!(
     oracle_id = "e37416cc-f343-44cd-8676-4ce4d4068e85",
     scryfall_id = "a5e14b62-c050-4d43-aeee-873f46d1e295",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ice Cage",
         mana_cost = mana!("{1}{U}"),

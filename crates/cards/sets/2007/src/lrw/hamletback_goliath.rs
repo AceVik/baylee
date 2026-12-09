@@ -11,7 +11,7 @@ card!(
     oracle_id = "ae45b04e-c52d-45e1-a752-0b76f64d7c8d",
     scryfall_id = "368ee4e3-c9eb-4898-99cd-bbe148936f99",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hamletback Goliath",
         mana_cost = mana!("{6}{R}"),

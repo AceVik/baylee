@@ -11,7 +11,7 @@ card!(
     oracle_id = "ee334bd7-d344-4684-85c8-d0464bbaf2b4",
     scryfall_id = "63492d71-c891-4c70-b050-ceb361e0844d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tormented Soul",
         mana_cost = mana!("{B}"),

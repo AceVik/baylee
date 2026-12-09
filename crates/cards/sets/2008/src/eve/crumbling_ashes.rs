@@ -15,7 +15,7 @@ card!(
     oracle_id = "2e4030eb-c74f-4f81-8d35-8f1d080b15cf",
     scryfall_id = "3e73ac3c-bd5a-4993-be65-76396b7d38ad",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Crumbling Ashes",
         mana_cost = mana!("{1}{B}"),

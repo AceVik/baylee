@@ -12,7 +12,7 @@ card!(
     scryfall_id = "831462c0-476b-4106-8381-e4177626b570",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::WITHER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sickle Ripper",
         mana_cost = mana!("{1}{B}"),

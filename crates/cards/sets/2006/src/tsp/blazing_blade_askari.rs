@@ -13,7 +13,7 @@ card!(
     scryfall_id = "cabf35d5-de8a-4d9d-be59-7ad7039873c6",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLANKING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blazing Blade Askari",
         mana_cost = mana!("{2}{R}"),

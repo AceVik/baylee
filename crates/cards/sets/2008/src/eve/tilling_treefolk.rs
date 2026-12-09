@@ -11,7 +11,7 @@ card!(
     oracle_id = "8a011d0d-da29-4287-b50c-12746abfa38c",
     scryfall_id = "8e4a10d0-214d-4e7b-9683-c84034f8f6b7",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tilling Treefolk",
         mana_cost = mana!("{2}{G}"),

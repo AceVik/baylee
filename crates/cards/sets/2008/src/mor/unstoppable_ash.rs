@@ -19,7 +19,7 @@ card!(
     scryfall_id = "c9de6380-6203-41ae-b134-8633eb5df076",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::TRAMPLE.union(KeywordSet::CHAMPION),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Unstoppable Ash",
         mana_cost = mana!("{3}{G}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "0ad27d0e-b6c3-4c3f-a389-285d889b6a65",
     scryfall_id = "b18a7daa-a112-4728-9123-594366694915",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ballyrush Banneret",
         mana_cost = mana!("{1}{W}"),

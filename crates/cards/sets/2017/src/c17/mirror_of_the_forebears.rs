@@ -16,7 +16,7 @@ card!(
     index = index::MIRROR_OF_THE_FOREBEARS,
     oracle_id = "9eaeb54b-73a8-43cc-b4d8-ed8b5eb19646",
     scryfall_id = "82e96f29-ce98-4e2d-8035-da3994ab66db",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mirror of the Forebears",
         mana_cost = mana!("{2}"),

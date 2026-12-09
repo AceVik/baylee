@@ -13,7 +13,7 @@ card!(
     index = index::CAPTAIN_S_CLAWS,
     oracle_id = "4cacd7de-83ac-4767-b6f2-f5a89f04a0b9",
     scryfall_id = "521ee576-5a51-4353-af38-c461f05d66ce",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Captain's Claws",
         mana_cost = mana!("{2}"),

@@ -11,7 +11,7 @@ card!(
     index = index::PARADOX_ENGINE,
     oracle_id = "d38937a6-ab1c-4de8-a278-d81a6ce0d921",
     scryfall_id = "fd8ccd81-9e11-47fa-8e16-064c52c24506",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Paradox Engine",
         mana_cost = mana!("{5}"),

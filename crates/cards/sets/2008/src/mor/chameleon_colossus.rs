@@ -14,7 +14,7 @@ card!(
     scryfall_id = "15401ca4-f6cd-400e-8e5e-ea47493b56a4",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::CHANGELING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chameleon Colossus",
         mana_cost = mana!("{2}{G}{G}"),

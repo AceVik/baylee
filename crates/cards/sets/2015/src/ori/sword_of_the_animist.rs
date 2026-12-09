@@ -14,7 +14,7 @@ card!(
     index = index::SWORD_OF_THE_ANIMIST,
     oracle_id = "d79cbc61-6c15-48ea-bbba-3cffb819ccba",
     scryfall_id = "64401acc-d080-4763-b67a-95164c11c69e",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sword of the Animist",
         mana_cost = mana!("{2}"),

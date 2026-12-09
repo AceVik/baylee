@@ -13,7 +13,7 @@ card!(
     scryfall_id = "b259c6cd-43c8-415e-baca-b31e2374631f",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::WITHER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Slinking Giant",
         mana_cost = mana!("{2}{R}{R}"),

@@ -17,7 +17,7 @@ card!(
     oracle_id = "5c367b7d-3cb4-45db-b836-dad953efce15",
     scryfall_id = "3f290ed2-d1a8-4a90-a3a7-8240652dc109",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nettle Sentinel",
         mana_cost = mana!("{G}"),

@@ -17,7 +17,7 @@ card!(
     oracle_id = "47bfee3e-34b4-4b89-aaf8-f74e0c3d3c62",
     scryfall_id = "b6125689-0098-4e52-bed8-24840d22cdc1",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cinder Pyromancer",
         mana_cost = mana!("{2}{R}"),

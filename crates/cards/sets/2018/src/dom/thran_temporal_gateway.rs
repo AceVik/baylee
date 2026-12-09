@@ -21,7 +21,7 @@ card!(
     index = index::THRAN_TEMPORAL_GATEWAY,
     oracle_id = "36282c29-a44b-4156-9441-03aa4bf386a8",
     scryfall_id = "72806f4f-74e8-4621-92b0-5c63bb898884",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thran Temporal Gateway",
         mana_cost = mana!("{4}"),

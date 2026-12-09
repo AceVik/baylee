@@ -21,7 +21,7 @@ card!(
     oracle_id = "1c06c093-18ab-49e6-a82d-38e826d25016",
     scryfall_id = "1228d068-a5cb-4fd5-9e6a-5dc6ac9376a4",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Harmonic Sliver",
         mana_cost = mana!("{1}{G}{W}"),

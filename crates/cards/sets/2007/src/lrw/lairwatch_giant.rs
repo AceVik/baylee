@@ -14,7 +14,7 @@ card!(
     oracle_id = "dac0dc4c-acf3-40de-b6b5-963ff4176d3a",
     scryfall_id = "c64ba1c8-b93a-4169-9ba0-d3fc5bf57676",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lairwatch Giant",
         mana_cost = mana!("{5}{W}"),

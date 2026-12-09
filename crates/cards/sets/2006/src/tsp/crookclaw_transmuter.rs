@@ -14,7 +14,7 @@ card!(
     scryfall_id = "aba5f411-668b-4344-be2f-c8f6cc3255e8",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLASH.union(KeywordSet::FLYING),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Crookclaw Transmuter",
         mana_cost = mana!("{3}{U}"),

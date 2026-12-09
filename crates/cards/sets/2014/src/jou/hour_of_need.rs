@@ -12,7 +12,7 @@ card!(
     oracle_id = "2002dd67-2347-4869-98de-299074206684",
     scryfall_id = "737b859d-d81e-4da3-a8bf-9a8f23c75a50",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hour of Need",
         mana_cost = mana!("{2}{U}"),

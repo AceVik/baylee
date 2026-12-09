@@ -13,7 +13,7 @@ card!(
     scryfall_id = "3a2a2740-68cb-48c9-9716-081d369075e0",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::SHADOW,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Zealot il-Vec",
         mana_cost = mana!("{2}{W}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "1efe7ed8-4e4a-48db-b1f2-6dfe349b98f5",
     scryfall_id = "caf3643a-502f-4736-8063-5b567bdfbcc4",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spike Tiller",
         mana_cost = mana!("{3}{G}{G}"),

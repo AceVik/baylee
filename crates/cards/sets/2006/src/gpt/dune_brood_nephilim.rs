@@ -12,7 +12,7 @@ card!(
     oracle_id = "634bd800-8caa-47ae-8b70-2c66baf9a355",
     scryfall_id = "15b4ee44-28c4-4a39-9c06-aca43787954f",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green, Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dune-Brood Nephilim",
         mana_cost = mana!("{B}{R}{G}{W}"),

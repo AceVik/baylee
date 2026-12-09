@@ -13,7 +13,7 @@ card!(
     oracle_id = "52d34007-38c0-4858-8ec8-c622da916277",
     scryfall_id = "ca51786a-d58c-455f-910d-01efa5ef8470",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Demonic Appetite",
         mana_cost = mana!("{B}"),

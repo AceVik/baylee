@@ -16,7 +16,7 @@ card!(
     scryfall_id = "f9bdc319-4e06-420b-ba54-6cb994d4e279",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING.union(KeywordSet::FLASH),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Faerie Harbinger",
         mana_cost = mana!("{3}{U}"),

@@ -12,7 +12,7 @@ card!(
     scryfall_id = "8197cc43-c787-4372-81dc-759a9fe24708",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::BLOODTHIRST,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bloodscale Prowler",
         mana_cost = mana!("{2}{R}"),

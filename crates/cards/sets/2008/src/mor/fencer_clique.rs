@@ -13,7 +13,7 @@ card!(
     scryfall_id = "77c0929f-bee6-416d-8571-6540ae4f6e4f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fencer Clique",
         mana_cost = mana!("{2}{U}{U}"),

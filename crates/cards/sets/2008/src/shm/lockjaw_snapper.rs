@@ -17,7 +17,7 @@ card!(
     oracle_id = "fadb0d89-0345-4edd-9546-dd4664e751f7",
     scryfall_id = "fae1cc40-12c0-4300-b6fa-7af32167a158",
     keywords = KeywordSet::WITHER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lockjaw Snapper",
         mana_cost = mana!("{4}"),

@@ -25,7 +25,7 @@ card!(
     oracle_id = "cd51cc2d-0d39-4aba-b0ea-70e8118149bc",
     scryfall_id = "6d779966-4bd4-4315-8b45-d3a4492f2bb2",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Figure of Destiny",
         mana_cost = mana!("{R/W}"),

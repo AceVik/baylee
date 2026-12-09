@@ -11,7 +11,7 @@ card!(
     oracle_id = "0fbe0610-8565-4910-bf35-2c10e38b633a",
     scryfall_id = "7d123031-6702-4d49-a788-42eb6dbc569e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Glassblower's Puzzleknot",
         mana_cost = mana!("{2}"),

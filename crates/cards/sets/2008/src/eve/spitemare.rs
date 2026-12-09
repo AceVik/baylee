@@ -11,7 +11,7 @@ card!(
     oracle_id = "cf4d8b19-fd11-4200-9871-896772019f4c",
     scryfall_id = "8c9b3151-bc77-499c-85a1-4ce021a4351a",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spitemare",
         mana_cost = mana!("{2}{R/W}{R/W}"),

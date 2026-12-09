@@ -12,7 +12,7 @@ card!(
     oracle_id = "38132f50-9e2d-433b-9f2f-9bd0a7925b68",
     scryfall_id = "c1b1b580-4a2c-41a4-a1e0-85b659b3a30e",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ivory Giant",
         mana_cost = mana!("{5}{W}{W}"),

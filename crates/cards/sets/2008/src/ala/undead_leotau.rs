@@ -12,7 +12,7 @@ card!(
     oracle_id = "dd7df06c-9434-46ce-893c-80081fbc2df7",
     scryfall_id = "7ab9a62a-5503-430d-8b67-061a46b5c22c",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Undead Leotau",
         mana_cost = mana!("{5}{B}"),

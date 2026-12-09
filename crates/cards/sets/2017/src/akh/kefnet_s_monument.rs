@@ -10,7 +10,7 @@ card!(
     index = index::KEFNET_S_MONUMENT,
     oracle_id = "b6294891-79e6-4f2a-a82d-6cffce968356",
     scryfall_id = "f5d20f0a-aa7c-4d40-acb2-2b86666afd53",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kefnet's Monument",
         mana_cost = mana!("{3}"),

@@ -20,7 +20,7 @@ card!(
     scryfall_id = "4b768940-409a-4876-809f-ef311002b944",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Impelled Giant",
         mana_cost = mana!("{4}{R}{R}"),

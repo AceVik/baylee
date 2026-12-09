@@ -13,7 +13,7 @@ card!(
     oracle_id = "0300d8a1-ff4e-4e05-a097-4822f80c47e1",
     scryfall_id = "16ecbed3-3a41-4823-8cd2-498daaaa0d4f",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Smolder Initiate",
         mana_cost = mana!("{B}"),

@@ -14,7 +14,7 @@ card!(
     scryfall_id = "f8968bc0-518f-4c41-bf00-2bf295065e33",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dawnfluke",
         mana_cost = mana!("{3}{W}"),

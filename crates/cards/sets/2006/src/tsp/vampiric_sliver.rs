@@ -19,7 +19,7 @@ card!(
     oracle_id = "448037c0-20b5-4ca4-9d8f-2702b4697127",
     scryfall_id = "28c56db1-bb2d-4383-90aa-72d00fe476b2",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vampiric Sliver",
         mana_cost = mana!("{3}{B}"),

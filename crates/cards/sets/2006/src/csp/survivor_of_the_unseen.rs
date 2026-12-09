@@ -12,7 +12,7 @@ card!(
     oracle_id = "ea96c8c6-b77b-4fc0-8b11-6b31e1ed9554",
     scryfall_id = "8a28c9cb-ae41-4f9c-b3f6-151ef95c81b3",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Survivor of the Unseen",
         mana_cost = mana!("{2}{U}"),

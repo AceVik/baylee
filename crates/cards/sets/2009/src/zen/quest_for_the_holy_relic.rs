@@ -14,7 +14,7 @@ card!(
     oracle_id = "0fa5803b-3604-46c7-9774-bf70e4a2b925",
     scryfall_id = "00d6b8bb-ec11-4ded-a7fc-fa4ea0bb96cc",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Quest for the Holy Relic",
         mana_cost = mana!("{W}"),

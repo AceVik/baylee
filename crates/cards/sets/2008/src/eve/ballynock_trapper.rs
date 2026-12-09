@@ -17,7 +17,7 @@ card!(
     oracle_id = "96232342-3ec7-4740-a114-969537b8f2fc",
     scryfall_id = "6b10d37b-2cbc-4061-b25a-ad8ff3944ad3",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ballynock Trapper",
         mana_cost = mana!("{3}{W}"),

@@ -14,7 +14,7 @@ card!(
     oracle_id = "21f1c6d7-8289-44b2-b88f-c09e202be200",
     scryfall_id = "2d73ea23-52ab-4b92-b263-dc8b9e5a1010",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fertilid",
         mana_cost = mana!("{2}{G}"),

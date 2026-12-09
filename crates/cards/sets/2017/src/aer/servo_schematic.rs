@@ -10,7 +10,7 @@ card!(
     index = index::SERVO_SCHEMATIC,
     oracle_id = "6b8c6104-c537-4025-83e2-e89c8668f3ba",
     scryfall_id = "af2299e0-d31f-4ec4-9497-16e494ee21e6",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Servo Schematic",
         mana_cost = mana!("{2}"),

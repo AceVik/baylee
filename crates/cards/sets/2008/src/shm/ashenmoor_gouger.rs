@@ -11,7 +11,7 @@ card!(
     oracle_id = "eaedc09f-43b8-42db-a645-0ac3baf1de12",
     scryfall_id = "89ad79a3-050a-43f0-81ea-7f8c2ae00abf",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ashenmoor Gouger",
         mana_cost = mana!("{B/R}{B/R}{B/R}"),

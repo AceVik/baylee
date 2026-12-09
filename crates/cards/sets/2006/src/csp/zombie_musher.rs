@@ -14,7 +14,7 @@ card!(
     oracle_id = "89f87341-c18f-4dc7-ba2e-81305383231e",
     scryfall_id = "51cf9ade-1c3d-4104-98fa-3c6a8cccc088",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Zombie Musher",
         mana_cost = mana!("{3}{B}"),

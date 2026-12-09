@@ -13,7 +13,7 @@ card!(
     scryfall_id = "3779a76a-0171-4714-9713-a65dc173a33f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Errant Ephemeron",
         mana_cost = mana!("{6}{U}"),

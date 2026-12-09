@@ -29,7 +29,7 @@ card!(
     oracle_id = "2b08e5f7-c771-4e03-8560-15de6a8bec71",
     scryfall_id = "c62ee3ea-8b85-4b14-87ae-7fca1d98b98b",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cloven Casting",
         mana_cost = mana!("{5}{U}{R}"),

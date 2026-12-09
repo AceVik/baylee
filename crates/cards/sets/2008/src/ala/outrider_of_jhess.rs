@@ -11,7 +11,7 @@ card!(
     oracle_id = "ccfe72b2-8a9a-4ad6-ab1d-676bb376b0ac",
     scryfall_id = "d3b681c8-6d20-4e43-95f8-e83d34626145",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Outrider of Jhess",
         mana_cost = mana!("{3}{U}"),

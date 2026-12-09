@@ -15,7 +15,7 @@ card!(
     index = index::DYNAVOLT_TOWER,
     oracle_id = "59f56dd9-cc82-4f0d-a522-0d8ed274fa40",
     scryfall_id = "c45fd2ae-0f91-47ca-99bd-22ddf946df9f",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dynavolt Tower",
         mana_cost = mana!("{3}"),

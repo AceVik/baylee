@@ -15,7 +15,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::VIGILANCE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ith, High Arcanist",
         mana_cost = mana!("{5}{W}{U}"),

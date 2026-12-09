@@ -11,7 +11,7 @@ card!(
     index = index::RENEGADE_FREIGHTER,
     oracle_id = "5e73c8d2-5cad-4201-b9ef-32be82797e3b",
     scryfall_id = "7a10e2c3-0132-4eb2-94f0-5915caca2a17",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Renegade Freighter",
         mana_cost = mana!("{3}"),

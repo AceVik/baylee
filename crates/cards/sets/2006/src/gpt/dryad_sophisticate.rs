@@ -11,7 +11,7 @@ card!(
     oracle_id = "7cf59255-0ad7-4ca8-bc95-f3a8cc2643d5",
     scryfall_id = "0b5bf5ce-f7f8-47cb-abb8-f14ce5f1af67",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dryad Sophisticate",
         mana_cost = mana!("{1}{G}"),

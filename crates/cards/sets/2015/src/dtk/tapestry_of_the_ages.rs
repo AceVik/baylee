@@ -9,7 +9,7 @@ card!(
     index = index::TAPESTRY_OF_THE_AGES,
     oracle_id = "9248f9b9-ddaa-459c-91e6-9045a65b0f07",
     scryfall_id = "122e5e24-d704-4f1c-9577-0f25aaabb7ed",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tapestry of the Ages",
         mana_cost = mana!("{4}"),

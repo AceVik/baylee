@@ -11,7 +11,7 @@ card!(
     oracle_id = "61869f52-51a8-4126-af06-5f5c3d80c28c",
     scryfall_id = "a9e530cc-21b9-43c2-a6a9-f1d96e06c2cd",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dynacharge",
         mana_cost = mana!("{R}"),

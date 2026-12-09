@@ -13,7 +13,7 @@ card!(
     scryfall_id = "6e1eb937-21d4-44b1-85e7-b95995865f44",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hellhole Rats",
         mana_cost = mana!("{2}{B}{R}"),

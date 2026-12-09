@@ -9,7 +9,7 @@ card!(
     index = index::BOOMPILE,
     oracle_id = "85b8902f-2515-4ded-b28a-a83334f089f1",
     scryfall_id = "dbfe710f-5e92-4be9-9f2f-363af767a91e",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Boompile",
         mana_cost = mana!("{4}"),

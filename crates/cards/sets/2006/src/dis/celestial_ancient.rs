@@ -15,7 +15,7 @@ card!(
     scryfall_id = "b942e6ca-fd5a-4462-9413-c82483601b61",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Celestial Ancient",
         mana_cost = mana!("{3}{W}{W}"),

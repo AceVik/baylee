@@ -15,7 +15,7 @@ card!(
     oracle_id = "86da33ac-f8ac-48c8-a50b-22fd761dff8f",
     scryfall_id = "3b5e940b-e247-4ee3-939b-679e4f8ea771",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Domestication",
         mana_cost = mana!("{2}{U}{U}"),

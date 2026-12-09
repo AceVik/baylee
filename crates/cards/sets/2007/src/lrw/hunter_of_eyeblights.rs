@@ -16,7 +16,7 @@ card!(
     oracle_id = "34d5f249-df46-49d1-a692-da2348fbc51e",
     scryfall_id = "bbd5b8db-4a56-45bd-9704-a1316016ec5b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hunter of Eyeblights",
         mana_cost = mana!("{3}{B}{B}"),

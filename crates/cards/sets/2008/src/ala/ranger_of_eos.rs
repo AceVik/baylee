@@ -13,7 +13,7 @@ card!(
     oracle_id = "b9c8b929-f3ee-457f-9cbc-9de18eb69dc5",
     scryfall_id = "7c3ba78b-c66a-4a93-abc6-18b63779eda3",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ranger of Eos",
         mana_cost = mana!("{3}{W}"),

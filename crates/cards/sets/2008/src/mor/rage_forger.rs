@@ -25,7 +25,7 @@ card!(
     oracle_id = "669830ea-f55c-447a-aa3a-8965fa6d2a33",
     scryfall_id = "fe140361-93b2-4382-b85e-8c263d2f446e",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rage Forger",
         mana_cost = mana!("{2}{R}"),

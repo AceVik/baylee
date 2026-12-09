@@ -21,7 +21,7 @@ card!(
     scryfall_id = "a7f95370-69b0-448a-a9f8-5aa8f42e9f24",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sprite Noble",
         mana_cost = mana!("{1}{U}{U}"),

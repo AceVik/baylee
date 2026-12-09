@@ -11,7 +11,7 @@ card!(
     oracle_id = "e6788809-6b34-4701-89af-b422ba35efb2",
     scryfall_id = "63005c92-fc0b-45dc-b488-489350527453",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Magus of the Vineyard",
         mana_cost = mana!("{G}"),

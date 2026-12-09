@@ -10,7 +10,7 @@ card!(
     oracle_id = "87cc3a67-b4f0-41f0-9e34-745ef23aa479",
     scryfall_id = "f241e5f7-3168-4bd2-b586-185aad3ae9d9",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Glimpse the Sun God",
         mana_cost = mana!("{X}{W}"),

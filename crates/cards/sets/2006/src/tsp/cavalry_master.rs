@@ -13,7 +13,7 @@ card!(
     scryfall_id = "f7b19194-87bf-432c-8d34-91dd9520cbd2",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLANKING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cavalry Master",
         mana_cost = mana!("{2}{W}{W}"),

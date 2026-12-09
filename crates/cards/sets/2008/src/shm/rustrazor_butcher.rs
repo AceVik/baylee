@@ -13,7 +13,7 @@ card!(
     scryfall_id = "daa0dd3e-51d1-4d75-b0f4-835992f420d6",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FIRST_STRIKE.union(KeywordSet::WITHER),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rustrazor Butcher",
         mana_cost = mana!("{1}{R}"),

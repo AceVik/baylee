@@ -13,7 +13,7 @@ card!(
     scryfall_id = "0e893376-f82b-49b5-b641-85d2458ae261",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dreamspoiler Witches",
         mana_cost = mana!("{3}{B}"),

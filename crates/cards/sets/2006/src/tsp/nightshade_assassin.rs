@@ -16,7 +16,7 @@ card!(
     scryfall_id = "cd610675-f8ab-47a7-a4db-c1bfb0e9d5c8",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FIRST_STRIKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nightshade Assassin",
         mana_cost = mana!("{2}{B}{B}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "bc8b2b89-7118-4662-beda-9108cd08491b",
     scryfall_id = "64a07e7d-e203-4ecd-98bf-f8ef08c38d78",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rouse the Mob",
         mana_cost = mana!("{R}"),

@@ -16,7 +16,7 @@ card!(
     oracle_id = "e6e38bd4-e6dc-400b-8e08-956726842dc4",
     scryfall_id = "d9208db8-1ba5-4f9c-90a4-03e377ae6f86",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Immaculate Magistrate",
         mana_cost = mana!("{3}{G}"),

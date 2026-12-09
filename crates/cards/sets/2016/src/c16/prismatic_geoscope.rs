@@ -10,7 +10,7 @@ card!(
     index = index::PRISMATIC_GEOSCOPE,
     oracle_id = "be838f57-4e74-44ad-aee1-506e63b0ff37",
     scryfall_id = "02a992ad-8f34-41c5-b66e-d4ca659d0e27",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Prismatic Geoscope",
         mana_cost = mana!("{5}"),

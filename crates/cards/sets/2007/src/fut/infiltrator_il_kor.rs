@@ -13,7 +13,7 @@ card!(
     scryfall_id = "c3ab190b-c96f-4b00-8e97-33a11bb2ed08",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::SHADOW,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Infiltrator il-Kor",
         mana_cost = mana!("{4}{U}"),

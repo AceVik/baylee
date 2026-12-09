@@ -15,7 +15,7 @@ card!(
     oracle_id = "c854f9e8-6a1c-4515-9912-3847978bf5d5",
     scryfall_id = "bc9acc14-24e0-4c03-a09a-2afee351f2cc",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Renounce the Guilds",
         mana_cost = mana!("{1}{W}"),

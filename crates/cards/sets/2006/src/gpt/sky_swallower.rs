@@ -15,7 +15,7 @@ card!(
     scryfall_id = "05189964-5ad0-48b7-a3af-67c7f46fe89e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sky Swallower",
         mana_cost = mana!("{3}{U}{U}"),

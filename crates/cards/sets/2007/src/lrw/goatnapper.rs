@@ -13,7 +13,7 @@ card!(
     oracle_id = "6875839a-9815-4ed2-adcf-b4d097c9bafd",
     scryfall_id = "78f32852-2a18-453d-910a-829c3a2b5b1b",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Goatnapper",
         mana_cost = mana!("{2}{R}"),

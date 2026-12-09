@@ -14,7 +14,7 @@ card!(
     scryfall_id = "f43748ea-1d65-4ee8-9c66-221412a284c0",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Grand Arbiter Augustin IV",
         mana_cost = mana!("{2}{W}{U}"),

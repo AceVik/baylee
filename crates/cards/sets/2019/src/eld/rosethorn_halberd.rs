@@ -19,7 +19,7 @@ card!(
     oracle_id = "94848b02-757c-456c-a12c-b0be193221d0",
     scryfall_id = "d4a66e33-af5c-42b5-bef6-0ff0197ecc14",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rosethorn Halberd",
         mana_cost = mana!("{G}"),

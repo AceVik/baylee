@@ -10,7 +10,7 @@ card!(
     oracle_id = "15fbb7b1-c62d-4f82-9f35-2c10299779f4",
     scryfall_id = "9952da7c-3cfc-413f-8849-0f10e9c8dceb",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lurking Predators",
         mana_cost = mana!("{4}{G}{G}"),

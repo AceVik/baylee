@@ -12,7 +12,7 @@ card!(
     oracle_id = "fce163aa-c5d0-4147-8566-512321c0be8e",
     scryfall_id = "8b118200-55e0-4d06-9e7e-ecde2814d24e",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ghastlord of Fugue",
         mana_cost = mana!("{U/B}{U/B}{U/B}{U/B}{U/B}"),

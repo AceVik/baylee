@@ -12,7 +12,7 @@ card!(
     oracle_id = "0fbec99f-0e49-4211-a06e-edd783cf47da",
     scryfall_id = "91e67cab-496b-4b07-a045-b332d378ae74",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sparkspitter",
         mana_cost = mana!("{2}{R}"),

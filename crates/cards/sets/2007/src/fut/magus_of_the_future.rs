@@ -12,7 +12,7 @@ card!(
     oracle_id = "10758aa7-0f64-499f-8010-514e8fc31b7e",
     scryfall_id = "27ba1ea5-c861-4bb4-a681-fc0633268bd9",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Magus of the Future",
         mana_cost = mana!("{2}{U}{U}{U}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "1b3bc8fd-97bd-4383-9ce4-8cfe7a6c1e62",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::ISLANDWALK,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stonybrook Banneret",
         mana_cost = mana!("{1}{U}"),

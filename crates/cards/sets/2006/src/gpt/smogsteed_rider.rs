@@ -13,7 +13,7 @@ card!(
     oracle_id = "a23cb875-2ef8-4457-81eb-e66b67a3c477",
     scryfall_id = "04d2b2bf-92bc-4362-b232-8a403b9a7ade",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Smogsteed Rider",
         mana_cost = mana!("{2}{B}{B}"),

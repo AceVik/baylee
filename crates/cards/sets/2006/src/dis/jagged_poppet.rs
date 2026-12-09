@@ -12,7 +12,7 @@ card!(
     oracle_id = "4beec1a6-a9c6-471f-b6fa-c754a42ad227",
     scryfall_id = "e796a838-3599-4769-b90b-9bbbaad76fcb",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jagged Poppet",
         mana_cost = mana!("{1}{B}{R}"),

@@ -12,7 +12,7 @@ card!(
     oracle_id = "90646d77-9b35-4f87-94ee-255c9f150456",
     scryfall_id = "da3ecfc6-1f9e-443e-a445-51df518025a5",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Realm Razer",
         mana_cost = mana!("{3}{R}{G}{W}"),

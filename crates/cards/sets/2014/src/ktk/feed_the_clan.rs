@@ -17,7 +17,7 @@ card!(
     oracle_id = "f70f1f2e-7277-4bc9-b0bb-b44a1da2c62f",
     scryfall_id = "52f7c53d-0b53-400f-aa67-967547f3e394",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Feed the Clan",
         mana_cost = mana!("{1}{G}"),

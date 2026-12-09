@@ -10,7 +10,7 @@ card!(
     oracle_id = "af6d6844-c612-4731-86da-59a8fa02956b",
     scryfall_id = "f48f7f79-fc49-4d1e-a84f-c630ba238e83",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Furnace Celebration",
         mana_cost = mana!("{1}{R}{R}"),

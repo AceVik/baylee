@@ -13,7 +13,7 @@ card!(
     scryfall_id = "88d90bc4-7f70-4203-b554-800c70c775ef",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Boldwyr Heavyweights",
         mana_cost = mana!("{2}{R}{R}"),

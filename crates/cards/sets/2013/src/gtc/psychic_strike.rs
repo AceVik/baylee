@@ -10,7 +10,7 @@ card!(
     oracle_id = "17694111-5623-48b3-8c54-c383418e8d2b",
     scryfall_id = "0d87927c-80a6-4146-92a5-58c510ce7958",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Psychic Strike",
         mana_cost = mana!("{1}{U}{B}"),

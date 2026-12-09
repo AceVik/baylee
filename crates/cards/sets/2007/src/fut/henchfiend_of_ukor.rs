@@ -14,7 +14,7 @@ card!(
     scryfall_id = "d6a8f7ae-bb2b-4ecc-b020-427486315855",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Henchfiend of Ukor",
         mana_cost = mana!("{3}{R}"),

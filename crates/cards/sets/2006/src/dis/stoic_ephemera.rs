@@ -14,7 +14,7 @@ card!(
     scryfall_id = "066bff58-e7cd-4787-a2c1-1afd6ed1b4ff",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::DEFENDER.union(KeywordSet::FLYING),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stoic Ephemera",
         mana_cost = mana!("{2}{W}"),

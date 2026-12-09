@@ -12,7 +12,7 @@ card!(
     oracle_id = "127795e6-3f0e-4318-95ad-ccb1912580ac",
     scryfall_id = "c2086d4e-c202-4677-8dee-ecabd61cf921",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ingot Chewer",
         mana_cost = mana!("{4}{R}"),

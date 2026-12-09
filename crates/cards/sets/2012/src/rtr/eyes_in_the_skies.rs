@@ -14,7 +14,7 @@ card!(
     oracle_id = "9697cd05-474e-46f3-8bcc-d4b6fb2059a1",
     scryfall_id = "077aafc3-d94c-4ac0-8b7e-aadbb114e4c7",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Eyes in the Skies",
         mana_cost = mana!("{3}{W}"),

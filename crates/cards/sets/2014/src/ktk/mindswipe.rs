@@ -10,7 +10,7 @@ card!(
     oracle_id = "4682c39e-c21a-4c8b-bc63-9cbac59dc563",
     scryfall_id = "557e8303-a021-4257-b41a-7d25f04618c8",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mindswipe",
         mana_cost = mana!("{X}{U}{R}"),

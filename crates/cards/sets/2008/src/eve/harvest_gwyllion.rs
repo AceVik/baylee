@@ -12,7 +12,7 @@ card!(
     scryfall_id = "1a0491d1-343d-453e-aa52-a3d3daa1478e",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
     keywords = KeywordSet::WITHER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Harvest Gwyllion",
         mana_cost = mana!("{2}{W/B}{W/B}"),

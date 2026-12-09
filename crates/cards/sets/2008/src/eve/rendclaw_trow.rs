@@ -13,7 +13,7 @@ card!(
     scryfall_id = "bc293a4b-abd6-47b6-99d1-578bc22580de",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
     keywords = KeywordSet::PERSIST.union(KeywordSet::WITHER),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rendclaw Trow",
         mana_cost = mana!("{2}{B/G}"),

@@ -12,7 +12,7 @@ card!(
     scryfall_id = "8b4b3c5f-32ea-4208-86d4-bb86e3b8d7d5",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green, Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kresh the Bloodbraided",
         mana_cost = mana!("{2}{B}{R}{G}"),

@@ -25,7 +25,7 @@ card!(
     scryfall_id = "b66b1a84-ab15-48d8-909c-08116dc71c76",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
     keywords = KeywordSet::LIFELINK,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Voracious Hatchling",
         mana_cost = mana!("{3}{W/B}"),

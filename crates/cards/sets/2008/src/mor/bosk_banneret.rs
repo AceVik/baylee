@@ -11,7 +11,7 @@ card!(
     oracle_id = "b84dedfd-4020-444f-ac5a-54c65c0d0378",
     scryfall_id = "203f41a7-ecf5-4757-9162-01ffd2a42ee9",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bosk Banneret",
         mana_cost = mana!("{1}{G}"),

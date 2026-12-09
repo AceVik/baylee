@@ -12,7 +12,7 @@ card!(
     oracle_id = "10277cc5-f53b-4b33-bd68-edb0534a2040",
     scryfall_id = "3a62a282-5f94-444b-9095-4c36fabdad57",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mournwhelk",
         mana_cost = mana!("{6}{B}"),

@@ -10,7 +10,7 @@ card!(
     oracle_id = "0a911cb2-caae-4378-bf09-1c5b0751dd35",
     scryfall_id = "c9850489-c056-4b17-8743-a5b514d8edf4",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cast Through Time",
         mana_cost = mana!("{4}{U}{U}{U}"),

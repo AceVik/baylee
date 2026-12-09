@@ -12,7 +12,7 @@ card!(
     index = index::JOUSTING_LANCE,
     oracle_id = "ab747483-2aa1-4b25-b2fa-cf7372a1b1dc",
     scryfall_id = "446579ab-5e36-44e2-84d7-cfa537619146",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jousting Lance",
         mana_cost = mana!("{2}"),

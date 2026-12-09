@@ -12,7 +12,7 @@ card!(
     scryfall_id = "a0fd40fa-4144-41b4-b441-a71d09a11305",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLANKING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Benalish Cavalry",
         mana_cost = mana!("{1}{W}"),

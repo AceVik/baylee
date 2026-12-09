@@ -13,7 +13,7 @@ card!(
     scryfall_id = "4d7ac836-07c9-469d-9ed0-4a0aab457e31",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Prismwake Merrow",
         mana_cost = mana!("{2}{U}"),

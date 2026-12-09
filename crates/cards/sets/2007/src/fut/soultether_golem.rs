@@ -14,7 +14,7 @@ card!(
     index = index::SOULTETHER_GOLEM,
     oracle_id = "0544de10-b409-469b-ae96-b88e9452f26f",
     scryfall_id = "6efa61f0-c7bd-49e2-9d66-bf15ad0e9d03",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Soultether Golem",
         mana_cost = mana!("{2}"),

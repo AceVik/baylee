@@ -12,7 +12,7 @@ card!(
     oracle_id = "11a163cc-ade3-4b55-b50e-3b3bf7e1962c",
     scryfall_id = "b8eacbc6-362e-4257-b29f-78682f4130c1",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Coral Trickster",
         mana_cost = mana!("{1}{U}"),

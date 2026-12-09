@@ -10,7 +10,7 @@ card!(
     oracle_id = "58853200-efbe-41cc-87f1-720841308f4d",
     scryfall_id = "adacc68a-0bc5-49ee-b5f8-d61024952ce9",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tower Defense",
         mana_cost = mana!("{1}{G}"),

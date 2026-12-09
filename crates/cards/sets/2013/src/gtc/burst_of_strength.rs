@@ -10,7 +10,7 @@ card!(
     oracle_id = "1ab592fa-adfb-4879-af6c-0204eab323fb",
     scryfall_id = "d1cbd617-9f2e-4882-b8f0-dfc2fced2281",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Burst of Strength",
         mana_cost = mana!("{G}"),

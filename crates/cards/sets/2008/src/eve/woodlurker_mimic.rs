@@ -17,7 +17,7 @@ card!(
     oracle_id = "5f4ddd52-4940-4557-8531-40c66857d4cd",
     scryfall_id = "d86dd5a9-4793-4ca2-b94d-4333781b1468",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Woodlurker Mimic",
         mana_cost = mana!("{1}{B/G}"),

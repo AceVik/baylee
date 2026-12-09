@@ -12,7 +12,7 @@ card!(
     oracle_id = "1c2cc166-dc59-44ce-86d5-ed6013b0bf67",
     scryfall_id = "fce69f5c-c4c4-4c8b-aa29-8cc8a84587d1",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dusk Urchins",
         mana_cost = mana!("{2}{B}"),

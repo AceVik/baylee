@@ -23,7 +23,7 @@ card!(
     index = index::BLAZETHORN_SCARECROW,
     oracle_id = "5f7a4ffb-83f7-46e5-b0a7-c8b068af6969",
     scryfall_id = "44793043-82b4-415b-a9ab-d564fdbcd314",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blazethorn Scarecrow",
         mana_cost = mana!("{5}"),

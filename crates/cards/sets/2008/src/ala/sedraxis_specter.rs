@@ -14,7 +14,7 @@ card!(
     scryfall_id = "89a0fe75-cfaf-483e-8412-9ffb5d96ae25",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red, Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sedraxis Specter",
         mana_cost = mana!("{U}{B}{R}"),

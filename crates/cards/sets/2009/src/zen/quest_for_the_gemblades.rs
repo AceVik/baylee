@@ -11,7 +11,7 @@ card!(
     oracle_id = "c762361a-0b72-4db5-8b6f-715ca42d5067",
     scryfall_id = "ea12a160-9c05-4f66-bd80-035ea52f415b",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Quest for the Gemblades",
         mana_cost = mana!("{1}{G}"),

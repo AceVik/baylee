@@ -10,7 +10,7 @@ card!(
     oracle_id = "f51ed0b4-c144-458e-b97c-618b9e1cf25d",
     scryfall_id = "a98609dc-ea90-4c7e-a191-5e5d0ba16847",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Essence Backlash",
         mana_cost = mana!("{2}{U}{R}"),

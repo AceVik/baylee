@@ -11,7 +11,7 @@ card!(
     oracle_id = "06ada754-da78-4eda-8be7-3ac4f06115c4",
     scryfall_id = "8c9af048-43c2-44ff-9ca0-2a81609a4e91",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thoughtcutter Agent",
         mana_cost = mana!("{U}{B}"),

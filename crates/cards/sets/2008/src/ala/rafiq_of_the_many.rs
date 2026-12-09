@@ -13,7 +13,7 @@ card!(
     scryfall_id = "ebdd967d-b364-47ad-a1c2-49b155f72c5b",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rafiq of the Many",
         mana_cost = mana!("{1}{G}{W}{U}"),

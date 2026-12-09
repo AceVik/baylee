@@ -13,7 +13,7 @@ card!(
     oracle_id = "dd1b4235-f053-4c46-8993-ae8d7860a0f3",
     scryfall_id = "f04d5eef-da88-496b-a902-b87b0b386f96",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fire Juggler",
         mana_cost = mana!("{2}{R}"),

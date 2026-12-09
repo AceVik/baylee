@@ -25,7 +25,7 @@ card!(
     scryfall_id = "bede410a-8b5c-48c0-8f5d-d8bd17e0b86b",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scourge of Kher Ridges",
         mana_cost = mana!("{6}{R}{R}"),

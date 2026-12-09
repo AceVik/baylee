@@ -10,7 +10,7 @@ card!(
     oracle_id = "0aa556a6-66aa-42f1-ba41-0001e10c20a4",
     scryfall_id = "3bb510af-2cc7-4992-aeef-556e8a63f146",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Steam Augury",
         mana_cost = mana!("{2}{U}{R}"),

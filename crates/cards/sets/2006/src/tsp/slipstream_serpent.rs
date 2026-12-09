@@ -22,7 +22,7 @@ card!(
     oracle_id = "aa1152cb-255f-43fa-81f5-430304ce4d98",
     scryfall_id = "f16dac30-52d2-4b87-90b4-4bc7f8f729ee",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Slipstream Serpent",
         mana_cost = mana!("{7}{U}"),

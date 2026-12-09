@@ -11,7 +11,7 @@ card!(
     oracle_id = "cbb030aa-ba4f-4d9e-920d-001a40982f5e",
     scryfall_id = "f6b80a10-a9a9-445e-8040-6cc0155271d8",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cultbrand Cinder",
         mana_cost = mana!("{4}{B/R}"),

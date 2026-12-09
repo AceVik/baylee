@@ -11,7 +11,7 @@ card!(
     oracle_id = "767c896d-4ff6-4cd4-b3a4-80179e84e1cd",
     scryfall_id = "d5082a2a-e8b1-4799-ad29-a632d95ae1da",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Virulent Sliver",
         mana_cost = mana!("{G}"),

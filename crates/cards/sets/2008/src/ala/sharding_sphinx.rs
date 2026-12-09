@@ -17,7 +17,7 @@ card!(
     scryfall_id = "1d93d905-cc36-4a78-b07c-07f8bbf39a47",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sharding Sphinx",
         mana_cost = mana!("{4}{U}{U}"),

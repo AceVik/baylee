@@ -11,7 +11,7 @@ card!(
     oracle_id = "2b43c7de-8c21-4137-b6b8-45965e4bb558",
     scryfall_id = "28854f0f-48d3-4a54-8811-c6329ad2e88e",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Inkfathom Infiltrator",
         mana_cost = mana!("{U/B}{U/B}"),

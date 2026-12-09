@@ -10,7 +10,7 @@ card!(
     oracle_id = "2dbe8aaa-2e34-4552-8da7-cf8ecbbaa7b6",
     scryfall_id = "9894bed2-c5dc-4569-9ed9-1d40df906f58",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Biomass Mutation",
         mana_cost = mana!("{X}{G/U}{G/U}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "2e40c246-276b-45f1-ac86-f15c0df62a08",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
     keywords = KeywordSet::FLYING.union(KeywordSet::LIFELINK),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Divinity of Pride",
         mana_cost = mana!("{W/B}{W/B}{W/B}{W/B}{W/B}"),

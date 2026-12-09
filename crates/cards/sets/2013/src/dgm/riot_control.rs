@@ -10,7 +10,7 @@ card!(
     oracle_id = "a189e20f-1072-4608-9e50-da2a9d7a7ee3",
     scryfall_id = "d7886607-86db-4221-8752-296104aaaef2",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Riot Control",
         mana_cost = mana!("{2}{W}"),

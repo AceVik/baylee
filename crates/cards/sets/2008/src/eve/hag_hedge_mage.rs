@@ -22,7 +22,7 @@ card!(
     oracle_id = "364e8bd6-52e5-4397-8d2a-10c4706e5a45",
     scryfall_id = "1d461d67-8554-4b55-8f01-909a54d23117",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hag Hedge-Mage",
         mana_cost = mana!("{2}{B/G}"),

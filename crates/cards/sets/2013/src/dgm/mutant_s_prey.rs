@@ -16,7 +16,7 @@ card!(
     oracle_id = "3836cf33-bd1d-485d-94a2-85ea210ddf7a",
     scryfall_id = "d9e32d47-2796-4eac-b373-a93506d8d6b7",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mutant's Prey",
         mana_cost = mana!("{G}"),

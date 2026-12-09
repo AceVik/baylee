@@ -12,7 +12,7 @@ card!(
     oracle_id = "3a869ec0-c3ea-49a8-8586-d7e54e62a734",
     scryfall_id = "10c77d2d-ca35-4021-9e29-95be41385fd4",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Daily Regimen",
         mana_cost = mana!("{W}"),

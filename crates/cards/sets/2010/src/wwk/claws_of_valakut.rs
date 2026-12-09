@@ -17,7 +17,7 @@ card!(
     oracle_id = "94b86278-bfa6-4be4-8114-09b6c6c85724",
     scryfall_id = "1bd90bc0-93b6-427f-96ad-b303dcc0383f",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Claws of Valakut",
         mana_cost = mana!("{1}{R}{R}"),

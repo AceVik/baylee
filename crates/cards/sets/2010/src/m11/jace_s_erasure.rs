@@ -10,7 +10,7 @@ card!(
     oracle_id = "bb7c069b-8d3f-4ba2-874b-8ec575fd6dd4",
     scryfall_id = "970f4f34-f834-41a7-aff1-7cef82cefc74",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jace's Erasure",
         mana_cost = mana!("{1}{U}"),

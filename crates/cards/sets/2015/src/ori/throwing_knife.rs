@@ -12,7 +12,7 @@ card!(
     index = index::THROWING_KNIFE,
     oracle_id = "c3973121-ed59-48b3-8efa-754a1b2c704d",
     scryfall_id = "5dfce9be-67a2-4e8a-a71f-e88f64067691",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Throwing Knife",
         mana_cost = mana!("{2}"),

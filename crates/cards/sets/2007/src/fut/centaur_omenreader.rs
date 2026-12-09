@@ -17,7 +17,7 @@ card!(
     oracle_id = "76b65b2a-9905-4857-806a-6dbcf195fc81",
     scryfall_id = "5807814f-7b18-431a-8031-898ff70ad69f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Centaur Omenreader",
         mana_cost = mana!("{3}{G}"),

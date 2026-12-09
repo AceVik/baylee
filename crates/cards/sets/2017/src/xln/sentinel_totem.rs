@@ -10,7 +10,7 @@ card!(
     index = index::SENTINEL_TOTEM,
     oracle_id = "5432bd43-e92c-464b-9ad2-3515f3042799",
     scryfall_id = "0d8097eb-518a-4b8e-8d6a-a139d4ddcc8f",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sentinel Totem",
         mana_cost = mana!("{1}"),

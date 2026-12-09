@@ -11,7 +11,7 @@ card!(
     oracle_id = "d6608efe-b014-4b4d-a995-0be5047567c5",
     scryfall_id = "cf857d76-f2ca-4323-9611-cb20b9615202",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Urborg Syphon-Mage",
         mana_cost = mana!("{2}{B}"),

@@ -12,7 +12,7 @@ card!(
     index = index::SCROLL_OF_THE_MASTERS,
     oracle_id = "f2c7adde-492b-4585-8385-42d7e0d6e914",
     scryfall_id = "d6c7f24e-5ead-4b32-a804-4c89929508f6",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scroll of the Masters",
         mana_cost = mana!("{2}"),

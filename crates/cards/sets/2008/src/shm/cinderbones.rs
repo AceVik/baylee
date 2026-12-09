@@ -13,7 +13,7 @@ card!(
     scryfall_id = "22dcf40c-62fb-4205-807e-71655066a61b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::WITHER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cinderbones",
         mana_cost = mana!("{2}{B}"),

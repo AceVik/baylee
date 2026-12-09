@@ -23,7 +23,7 @@ card!(
     oracle_id = "e7c3bd74-959c-4b07-b13d-30fe0f0ede2a",
     scryfall_id = "e172b353-7a16-4831-b735-206230b22e59",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hostile Realm",
         mana_cost = mana!("{2}{R}"),

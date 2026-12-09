@@ -11,7 +11,7 @@ card!(
     oracle_id = "f2d1e991-e13a-43c7-85aa-d53dd14822e6",
     scryfall_id = "7340b21f-726d-47e8-a2bf-1cde21be70f4",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wake Thrasher",
         mana_cost = mana!("{2}{U}"),

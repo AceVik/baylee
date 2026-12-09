@@ -15,7 +15,7 @@ card!(
     scryfall_id = "b47af11c-1090-4f0a-8eea-64a3b639e535",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::ISLANDWALK,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Merrow Harbinger",
         mana_cost = mana!("{3}{U}"),

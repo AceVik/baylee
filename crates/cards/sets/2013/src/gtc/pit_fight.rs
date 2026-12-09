@@ -12,7 +12,7 @@ card!(
     oracle_id = "ef4b0ced-70a1-41d8-9aed-34e75f979c5f",
     scryfall_id = "4459499c-099b-47d5-b73d-774ff120230f",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pit Fight",
         mana_cost = mana!("{1}{R/G}"),

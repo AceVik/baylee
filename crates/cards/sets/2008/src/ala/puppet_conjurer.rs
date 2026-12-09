@@ -15,7 +15,7 @@ card!(
     oracle_id = "06494c26-3822-43ee-bedf-611c9ec7cc6b",
     scryfall_id = "cc6ee904-95ca-4ec3-ad7d-ee084aa0c00f",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Puppet Conjurer",
         mana_cost = mana!("{1}{B}"),

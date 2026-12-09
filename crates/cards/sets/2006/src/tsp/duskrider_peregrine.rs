@@ -13,7 +13,7 @@ card!(
     scryfall_id = "321ff631-54f0-4501-852a-569790d05cf1",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Duskrider Peregrine",
         mana_cost = mana!("{5}{W}"),

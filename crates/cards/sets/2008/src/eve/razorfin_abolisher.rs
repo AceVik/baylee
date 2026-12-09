@@ -13,7 +13,7 @@ card!(
     oracle_id = "38a2ded4-77c5-4d2b-b411-7dca8108aa02",
     scryfall_id = "ed978036-c473-46d8-8302-3707d222aff5",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Razorfin Abolisher",
         mana_cost = mana!("{2}{U}"),

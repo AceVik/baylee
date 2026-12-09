@@ -11,7 +11,7 @@ card!(
     oracle_id = "be5a65fd-0d06-4771-bee7-0e42cc9871da",
     scryfall_id = "a9cf106f-f547-4323-b8bf-0340c6308007",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Augury Adept",
         mana_cost = mana!("{1}{W/U}{W/U}"),

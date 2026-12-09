@@ -13,7 +13,7 @@ card!(
     oracle_id = "881c3dd4-49df-48c3-b514-509990332e25",
     scryfall_id = "01f9de40-af40-4b94-8517-da9f12fb61c4",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mace of the Valiant",
         mana_cost = mana!("{2}{W}"),

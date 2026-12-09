@@ -13,7 +13,7 @@ card!(
     scryfall_id = "d0fc130e-57ed-40a7-a9ba-d689e7dc3698",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue, Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sphinx Sovereign",
         mana_cost = mana!("{4}{W}{U}{U}{B}"),

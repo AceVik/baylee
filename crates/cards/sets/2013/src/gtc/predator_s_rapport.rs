@@ -10,7 +10,7 @@ card!(
     oracle_id = "7121b877-d262-4627-acd8-a159f8a779b1",
     scryfall_id = "47324ab7-df78-4859-be0b-2eef5d4f8082",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Predator's Rapport",
         mana_cost = mana!("{2}{G}"),

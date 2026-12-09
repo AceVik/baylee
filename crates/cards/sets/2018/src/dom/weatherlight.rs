@@ -14,7 +14,7 @@ card!(
     scryfall_id = "c86cf087-c50a-487a-bc1a-eee5410f14d9",
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Weatherlight",
         mana_cost = mana!("{4}"),

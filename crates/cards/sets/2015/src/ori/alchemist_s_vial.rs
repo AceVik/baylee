@@ -10,7 +10,7 @@ card!(
     index = index::ALCHEMIST_S_VIAL,
     oracle_id = "f574bd9f-4246-42cb-bf4e-d2888daa44c9",
     scryfall_id = "251f89c5-d4da-4754-83fa-218c8864ef41",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Alchemist's Vial",
         mana_cost = mana!("{2}"),

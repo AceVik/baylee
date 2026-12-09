@@ -13,7 +13,7 @@ card!(
     scryfall_id = "ba98d363-194b-4bc0-b9fe-987c498ab6fa",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Maralen of the Mornsong",
         mana_cost = mana!("{1}{B}{B}"),

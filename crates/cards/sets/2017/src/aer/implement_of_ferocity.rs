@@ -11,7 +11,7 @@ card!(
     oracle_id = "b92629c0-1619-4214-929f-4404992fabeb",
     scryfall_id = "bcdee084-0d1a-486a-8361-680d394a5e23",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Implement of Ferocity",
         mana_cost = mana!("{1}"),

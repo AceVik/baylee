@@ -14,7 +14,7 @@ card!(
     scryfall_id = "e1fa77d1-cd61-4ef8-a71f-7c92b1f3b074",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nevermaker",
         mana_cost = mana!("{3}{U}"),

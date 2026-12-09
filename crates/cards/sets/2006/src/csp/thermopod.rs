@@ -12,7 +12,7 @@ card!(
     oracle_id = "c886fa01-bcee-4c73-9c46-2328711fc4f0",
     scryfall_id = "c09475e9-d6c1-4d4b-905e-40bc30405725",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thermopod",
         mana_cost = mana!("{4}{R}"),

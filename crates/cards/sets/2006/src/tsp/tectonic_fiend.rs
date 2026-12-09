@@ -12,7 +12,7 @@ card!(
     oracle_id = "ead1bcc4-6bf7-4ace-b705-e3095e6a716c",
     scryfall_id = "9c8aaf09-312f-4c82-9e0a-bd797e7f26c3",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tectonic Fiend",
         mana_cost = mana!("{4}{R}{R}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "860affd6-8f48-4630-b613-d147299b0355",
     scryfall_id = "1d99d1c2-3c24-47b6-97eb-ae1d8726948e",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hatchet Bully",
         mana_cost = mana!("{3}{R}"),

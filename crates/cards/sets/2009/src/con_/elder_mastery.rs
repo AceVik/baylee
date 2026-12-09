@@ -13,7 +13,7 @@ card!(
     oracle_id = "f99f44b4-a88f-403b-bbc8-bf1a45557124",
     scryfall_id = "58cc3ec9-b4ad-4106-b5e9-66ee58e90150",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Elder Mastery",
         mana_cost = mana!("{3}{U}{B}{R}"),

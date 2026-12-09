@@ -14,7 +14,7 @@ card!(
     oracle_id = "7b3e74ad-0179-480b-871c-9e3bc30a43ff",
     scryfall_id = "4160bb5f-4b49-4535-94f5-776d7abd1d1a",
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aethersphere Harvester",
         mana_cost = mana!("{3}"),

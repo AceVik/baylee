@@ -14,7 +14,7 @@ card!(
     scryfall_id = "309d95ad-e46c-4407-894d-d4cfdc7017f8",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mayael the Anima",
         mana_cost = mana!("{R}{G}{W}"),

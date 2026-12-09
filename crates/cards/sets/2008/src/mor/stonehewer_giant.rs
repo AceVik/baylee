@@ -15,7 +15,7 @@ card!(
     scryfall_id = "0efda05d-01ea-4478-b075-00a31d7037f8",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::VIGILANCE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stonehewer Giant",
         mana_cost = mana!("{3}{W}{W}"),

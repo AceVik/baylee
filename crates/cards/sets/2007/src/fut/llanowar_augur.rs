@@ -11,7 +11,7 @@ card!(
     oracle_id = "b3052531-f7cf-44a7-9492-eb155d75268c",
     scryfall_id = "1c8c9473-97f4-4875-8f06-d3a70d4cbe6d",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Llanowar Augur",
         mana_cost = mana!("{G}"),

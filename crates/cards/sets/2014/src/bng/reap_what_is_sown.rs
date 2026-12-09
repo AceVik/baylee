@@ -10,7 +10,7 @@ card!(
     oracle_id = "dd6cec11-5c66-4f0e-a12f-9b483a09a777",
     scryfall_id = "120babed-841f-4bf1-ac2d-3ab097c0760b",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reap What Is Sown",
         mana_cost = mana!("{1}{G}{W}"),

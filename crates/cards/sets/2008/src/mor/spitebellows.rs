@@ -12,7 +12,7 @@ card!(
     oracle_id = "fee18f57-4ae5-4df8-af3b-f82ed2157ac3",
     scryfall_id = "e35c0bea-c956-412a-b30b-9f75207cd493",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spitebellows",
         mana_cost = mana!("{5}{R}"),

@@ -11,7 +11,7 @@ card!(
     index = index::GRIM_POPPET,
     oracle_id = "43e0dbaf-3c81-47e2-b0c2-364f7ac7295f",
     scryfall_id = "7b23f412-c5eb-48f1-ad84-ae42171944c8",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Grim Poppet",
         mana_cost = mana!("{7}"),

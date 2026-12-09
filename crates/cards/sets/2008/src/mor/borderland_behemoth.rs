@@ -19,7 +19,7 @@ card!(
     scryfall_id = "e4cbde6a-fbc8-403a-98ad-769d25aa4732",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Borderland Behemoth",
         mana_cost = mana!("{5}{R}{R}"),

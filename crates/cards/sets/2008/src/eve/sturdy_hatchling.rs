@@ -24,7 +24,7 @@ card!(
     oracle_id = "08e95b6c-9f4c-42d9-ad64-2d905d781d49",
     scryfall_id = "e41330e2-c6e8-47af-831d-b2d2bd1d06a3",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sturdy Hatchling",
         mana_cost = mana!("{3}{G/U}"),

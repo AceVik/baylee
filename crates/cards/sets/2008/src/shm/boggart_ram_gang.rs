@@ -13,7 +13,7 @@ card!(
     scryfall_id = "63e25b70-fa21-4663-aabd-34b7e0b75c34",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
     keywords = KeywordSet::HASTE.union(KeywordSet::WITHER),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Boggart Ram-Gang",
         mana_cost = mana!("{R/G}{R/G}{R/G}"),

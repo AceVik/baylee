@@ -14,7 +14,7 @@ card!(
     oracle_id = "70bb275b-3458-4690-a50f-b231fbf0bccb",
     scryfall_id = "40dd31ae-f252-449b-9d79-749a9a255763",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Burrenton Forge-Tender",
         mana_cost = mana!("{W}"),

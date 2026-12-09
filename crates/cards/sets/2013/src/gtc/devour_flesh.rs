@@ -10,7 +10,7 @@ card!(
     oracle_id = "6c40f825-836e-4b76-8e43-267b4abf013b",
     scryfall_id = "88c42ebd-114a-430d-b3a4-ff2fb3093bf5",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Devour Flesh",
         mana_cost = mana!("{1}{B}"),

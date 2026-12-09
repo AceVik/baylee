@@ -10,7 +10,7 @@ card!(
     oracle_id = "dc1711cf-c62b-436b-ba35-56bef8ef14d0",
     scryfall_id = "2bff6e03-b6af-4f54-b365-9a6db2dbb595",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Baneful Omen",
         mana_cost = mana!("{4}{B}{B}{B}"),

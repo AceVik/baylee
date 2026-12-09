@@ -19,7 +19,7 @@ card!(
     oracle_id = "f7139c70-dfcc-41ae-9d0d-b6e8c07a063d",
     scryfall_id = "71c4346a-a330-49ca-909e-08fd8aec7b3f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jagged-Scar Archers",
         mana_cost = mana!("{1}{G}{G}"),

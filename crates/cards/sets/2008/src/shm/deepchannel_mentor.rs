@@ -11,7 +11,7 @@ card!(
     oracle_id = "53b121df-3040-4ad0-a25d-587a299b4f8b",
     scryfall_id = "e8ae429d-c09d-4818-8eb8-7e1c97e4b0c9",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Deepchannel Mentor",
         mana_cost = mana!("{5}{U}"),

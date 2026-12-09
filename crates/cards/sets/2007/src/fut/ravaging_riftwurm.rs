@@ -13,7 +13,7 @@ card!(
     oracle_id = "a71448ce-8d57-418e-b862-bd526726074d",
     scryfall_id = "5e09949e-c8cd-4bb4-9ed4-699abbc7ad3c",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ravaging Riftwurm",
         mana_cost = mana!("{1}{G}{G}"),

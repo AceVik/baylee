@@ -11,7 +11,7 @@ card!(
     oracle_id = "dd05fd8e-f25e-4b9e-b162-afea1b248282",
     scryfall_id = "15fecad6-5f0f-4d40-98ba-7849cda9ec4d",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scorched Rusalka",
         mana_cost = mana!("{R}"),

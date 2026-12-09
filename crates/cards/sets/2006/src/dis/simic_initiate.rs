@@ -12,7 +12,7 @@ card!(
     scryfall_id = "68896747-bab9-4c29-9fd0-764bebde96c4",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::GRAFT,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Simic Initiate",
         mana_cost = mana!("{G}"),

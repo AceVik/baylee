@@ -13,7 +13,7 @@ card!(
     oracle_id = "02d69413-e040-46b1-8f58-69bde666329d",
     scryfall_id = "ab879034-2400-4451-9ba2-0325f61db537",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Walker of the Grove",
         mana_cost = mana!("{6}{G}{G}"),

@@ -20,7 +20,7 @@ card!(
     oracle_id = "a3acc388-4015-42e4-88ff-b35a91134d12",
     scryfall_id = "0878d18d-aff7-4b49-b849-9dab0e4949ca",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Verdant Eidolon",
         mana_cost = mana!("{3}{G}"),

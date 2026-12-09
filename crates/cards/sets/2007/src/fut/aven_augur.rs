@@ -13,7 +13,7 @@ card!(
     scryfall_id = "c7599618-cbd9-4013-b0a5-4ba77fd52ab4",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aven Augur",
         mana_cost = mana!("{3}{U}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "a7f7927b-64ae-4448-9540-8d7bbe88c9cc",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLANKING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Skulking Knight",
         mana_cost = mana!("{2}{B}"),

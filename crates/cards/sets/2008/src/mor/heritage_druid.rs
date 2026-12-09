@@ -16,7 +16,7 @@ card!(
     oracle_id = "0b7f9c71-6f3c-4056-9bed-04b9f2296f3b",
     scryfall_id = "57948c65-4324-42bc-97ae-7cc700eb3817",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Heritage Druid",
         mana_cost = mana!("{G}"),

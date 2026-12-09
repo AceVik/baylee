@@ -11,7 +11,7 @@ card!(
     oracle_id = "d3cb9b08-16d2-4574-afb5-068239dbd152",
     scryfall_id = "3bb8fb53-000a-4a04-afdf-38f2cd052c72",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dragon Appeasement",
         mana_cost = mana!("{3}{B}{R}{G}"),

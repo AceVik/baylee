@@ -18,7 +18,7 @@ card!(
     scryfall_id = "cfb6b06d-b132-44e9-a743-61187afb6152",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::GRAFT,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cytoplast Manipulator",
         mana_cost = mana!("{2}{U}{U}"),

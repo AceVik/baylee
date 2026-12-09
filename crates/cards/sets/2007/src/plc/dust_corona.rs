@@ -14,7 +14,7 @@ card!(
     oracle_id = "3f9ab49b-81fc-487e-8613-e30afcae164d",
     scryfall_id = "bb554768-d908-474d-832d-d4e36d293712",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dust Corona",
         mana_cost = mana!("{R}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "c6877862-f7c5-493d-baaf-41a91d4c7982",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::BLOODTHIRST,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rabble-Rouser",
         mana_cost = mana!("{3}{R}"),

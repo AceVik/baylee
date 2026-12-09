@@ -10,7 +10,7 @@ card!(
     oracle_id = "40ec0a47-badf-4074-b0a8-749bb7c17b95",
     scryfall_id = "40441345-23ca-47e4-b349-bd13d986e41e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Inexorable Tide",
         mana_cost = mana!("{3}{U}{U}"),

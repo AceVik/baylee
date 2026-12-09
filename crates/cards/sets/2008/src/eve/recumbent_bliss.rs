@@ -13,7 +13,7 @@ card!(
     oracle_id = "aaea9b83-3db5-4cdb-8e45-5c00a102c3ba",
     scryfall_id = "93ed3155-b96b-4297-8aec-b93d79c607f4",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Recumbent Bliss",
         mana_cost = mana!("{2}{W}"),

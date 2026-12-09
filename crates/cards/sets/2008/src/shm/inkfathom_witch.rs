@@ -15,7 +15,7 @@ card!(
     scryfall_id = "fe2837c6-8fb8-4ab6-97f3-3602a92374ec",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
     keywords = KeywordSet::FEAR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Inkfathom Witch",
         mana_cost = mana!("{1}{U/B}"),

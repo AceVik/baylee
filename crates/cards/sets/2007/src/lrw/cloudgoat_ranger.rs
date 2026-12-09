@@ -18,7 +18,7 @@ card!(
     oracle_id = "e1c13a19-46cd-474b-a46b-a483be6b91bb",
     scryfall_id = "6dfaa74a-0ef0-44bb-b8b5-6d121278b5a2",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cloudgoat Ranger",
         mana_cost = mana!("{3}{W}{W}"),

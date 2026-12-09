@@ -13,7 +13,7 @@ card!(
     scryfall_id = "1c1fdf86-22aa-4c18-a971-8ff1fd8b3de1",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::SHADOW,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Augur il-Vec",
         mana_cost = mana!("{1}{W}"),

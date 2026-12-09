@@ -11,7 +11,7 @@ card!(
     oracle_id = "799e7bb4-b03c-4568-b321-7810868bdcd7",
     scryfall_id = "7e9aaba1-e480-4667-b3c9-d5665a3b4806",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Phalanx Formation",
         mana_cost = mana!("{2}{W}"),

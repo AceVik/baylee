@@ -10,7 +10,7 @@ card!(
     oracle_id = "9707ac4f-6493-47fe-9c31-4daf469b5c6e",
     scryfall_id = "d040791e-eee4-4eef-ace1-507216a5d268",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vicious Shadows",
         mana_cost = mana!("{6}{R}"),

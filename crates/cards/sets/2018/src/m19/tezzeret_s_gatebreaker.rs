@@ -16,7 +16,7 @@ card!(
     oracle_id = "eb35d7e5-eddd-4e02-99ac-1a42cd575041",
     scryfall_id = "584e0528-01c2-49fb-aa4a-098172bb17a7",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tezzeret's Gatebreaker",
         mana_cost = mana!("{4}"),

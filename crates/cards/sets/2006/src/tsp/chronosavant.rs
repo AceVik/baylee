@@ -11,7 +11,7 @@ card!(
     oracle_id = "969c9864-f78b-46b2-b35b-c9adaf355c2d",
     scryfall_id = "d6264d4f-adf1-4d7b-b17a-fd7122e9b2cd",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chronosavant",
         mana_cost = mana!("{5}{W}"),

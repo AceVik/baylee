@@ -12,7 +12,7 @@ card!(
     oracle_id = "8c83d21a-6138-409f-8e00-75dcd14388e2",
     scryfall_id = "3ce3816e-0f81-40b6-a592-ba2c65243c6d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Grisly Spectacle",
         mana_cost = mana!("{2}{B}{B}"),

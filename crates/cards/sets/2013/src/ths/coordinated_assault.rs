@@ -10,7 +10,7 @@ card!(
     oracle_id = "ba14843d-6b7f-4e3d-b5ba-fc573fa8bf50",
     scryfall_id = "fa8a8568-7af1-4c3c-b1f4-142526f9db30",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Coordinated Assault",
         mana_cost = mana!("{R}"),

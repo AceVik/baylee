@@ -13,7 +13,7 @@ card!(
     scryfall_id = "22353590-f248-460e-a1a5-0b7431a4c82d",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Knacksaw Clique",
         mana_cost = mana!("{3}{U}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "24b11ede-26c8-40ed-b874-c0f6b21572c3",
     scryfall_id = "902d03cd-2df7-4f87-ab99-fd52f0df6339",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Soul Stair Expedition",
         mana_cost = mana!("{B}"),

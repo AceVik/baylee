@@ -12,7 +12,7 @@ card!(
     oracle_id = "2445fb97-a9c9-4078-8a8e-64b8c3951c4a",
     scryfall_id = "f2a2b029-02ba-46b0-88a2-99025727cc56",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nath's Elite",
         mana_cost = mana!("{4}{G}"),

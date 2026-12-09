@@ -13,7 +13,7 @@ card!(
     oracle_id = "f779754a-3de9-4621-b190-cf32949da0e8",
     scryfall_id = "3bac7744-ba18-4fc5-8a6f-840dad28f6c0",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ashenmoor Liege",
         mana_cost = mana!("{1}{B/R}{B/R}{B/R}"),

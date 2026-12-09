@@ -13,7 +13,7 @@ card!(
     oracle_id = "04046ae4-5c51-434b-930c-f3b1d348bf4b",
     scryfall_id = "50f1b7ba-7888-4f0d-a515-23dcf96bf87e",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rootborn Defenses",
         mana_cost = mana!("{2}{W}"),

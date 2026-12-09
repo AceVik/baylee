@@ -10,7 +10,7 @@ card!(
     oracle_id = "629b3aee-b8fd-495a-a988-815a0aaf3e82",
     scryfall_id = "5aadb382-f912-4ccb-98bc-1abdef733126",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dragonscale Boon",
         mana_cost = mana!("{3}{G}"),

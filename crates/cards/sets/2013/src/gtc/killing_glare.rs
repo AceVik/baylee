@@ -12,7 +12,7 @@ card!(
     oracle_id = "7b47891f-130a-4d76-b262-53f5e3bb6b95",
     scryfall_id = "19c88255-36f2-460c-b6b8-943fa4532a97",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Killing Glare",
         mana_cost = mana!("{X}{B}"),

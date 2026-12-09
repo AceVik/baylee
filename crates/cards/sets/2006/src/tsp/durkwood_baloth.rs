@@ -11,7 +11,7 @@ card!(
     oracle_id = "1732cd31-1393-426f-a2fe-9b6b3f27136b",
     scryfall_id = "dce39dd1-ca51-420f-a627-1511192d34c2",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Durkwood Baloth",
         mana_cost = mana!("{4}{G}{G}"),

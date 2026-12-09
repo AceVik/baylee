@@ -10,7 +10,7 @@ card!(
     oracle_id = "b86d3142-568a-4eea-b1ae-5fcfc1453533",
     scryfall_id = "0d4032a7-600c-4b30-a012-fe3cde1be9c9",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Boon Reflection",
         mana_cost = mana!("{4}{W}"),

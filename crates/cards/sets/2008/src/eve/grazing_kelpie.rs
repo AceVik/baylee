@@ -13,7 +13,7 @@ card!(
     scryfall_id = "68ccef2d-9a1f-4011-89e1-911bcc109b9d",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
     keywords = KeywordSet::PERSIST,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Grazing Kelpie",
         mana_cost = mana!("{3}{G/U}"),

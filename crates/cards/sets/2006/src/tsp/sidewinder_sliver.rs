@@ -11,7 +11,7 @@ card!(
     oracle_id = "de8ccd32-f537-4a11-8dc4-e48836a0b139",
     scryfall_id = "5616e0c7-1f1d-4716-95e5-773a8e3ae5e3",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sidewinder Sliver",
         mana_cost = mana!("{W}"),

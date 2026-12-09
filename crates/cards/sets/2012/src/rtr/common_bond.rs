@@ -11,7 +11,7 @@ card!(
     oracle_id = "d52e9255-62e7-479f-8def-e92b96efdb89",
     scryfall_id = "59965953-1522-4103-9a6c-5534205d34d9",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Common Bond",
         mana_cost = mana!("{1}{G}{W}"),

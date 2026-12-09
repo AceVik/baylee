@@ -16,7 +16,7 @@ card!(
     oracle_id = "20d09deb-6b78-4aa9-93c2-81385e0091a9",
     scryfall_id = "2db5cccc-e9e4-4db8-affb-93d629d67b91",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ragamuffyn",
         mana_cost = mana!("{2}{B}"),

@@ -12,7 +12,7 @@ card!(
     oracle_id = "f9921c9e-3248-488d-ad7b-8b064c5387e7",
     scryfall_id = "d07e2d4c-a33b-42b1-9576-2269d137a868",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sighted-Caste Sorcerer",
         mana_cost = mana!("{1}{W}"),

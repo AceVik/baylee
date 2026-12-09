@@ -15,7 +15,7 @@ card!(
     oracle_id = "6e9fe674-44c8-4ab4-a0ef-ae71d65bbcc0",
     scryfall_id = "f3731491-097c-4915-acab-1da2d5176b37",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Elvish Branchbender",
         mana_cost = mana!("{2}{G}"),

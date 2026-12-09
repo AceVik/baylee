@@ -13,7 +13,7 @@ card!(
     index = index::HELM_OF_THE_GODS,
     oracle_id = "52804094-47b9-40b9-999d-7c050d220e63",
     scryfall_id = "1ba006c8-0ffc-4e68-9a55-c7b842d3add9",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Helm of the Gods",
         mana_cost = mana!("{1}"),

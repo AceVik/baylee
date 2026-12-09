@@ -20,7 +20,7 @@ card!(
     scryfall_id = "7791f46e-f772-4d3f-824e-52b4fc721b58",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shining Armor",
         mana_cost = mana!("{1}{W}"),

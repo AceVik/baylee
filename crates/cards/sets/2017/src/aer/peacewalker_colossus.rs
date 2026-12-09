@@ -18,7 +18,7 @@ card!(
     oracle_id = "f89f7c7d-6eb3-4335-b9df-0ccaa9c50558",
     scryfall_id = "e66a27a1-f15d-46d6-8247-f098603957f1",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Peacewalker Colossus",
         mana_cost = mana!("{3}"),

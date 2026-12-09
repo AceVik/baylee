@@ -10,7 +10,7 @@ card!(
     index = index::CONSULATE_TURRET,
     oracle_id = "14d71432-c2e6-4c81-92ef-cf98e1fcf5f8",
     scryfall_id = "e0c55b5b-58fd-4340-b089-8e271633e8dd",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Consulate Turret",
         mana_cost = mana!("{3}"),

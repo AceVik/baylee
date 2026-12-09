@@ -13,7 +13,7 @@ card!(
     scryfall_id = "8c39dc54-611e-48a8-adba-9cc31afa87d0",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
     keywords = KeywordSet::ISLANDWALK,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cold-Eyed Selkie",
         mana_cost = mana!("{1}{G/U}{G/U}"),

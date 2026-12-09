@@ -17,7 +17,7 @@ card!(
     oracle_id = "dad36dc0-39aa-46f9-819b-cad7a578c037",
     scryfall_id = "09e49aa4-ac23-49b1-b9b7-49d45b56b21d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Merrow Bonegnawer",
         mana_cost = mana!("{B}"),

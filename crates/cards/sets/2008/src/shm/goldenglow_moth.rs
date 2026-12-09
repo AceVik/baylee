@@ -13,7 +13,7 @@ card!(
     scryfall_id = "8d6e31cb-98c5-4145-bdef-666f3cea7eab",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Goldenglow Moth",
         mana_cost = mana!("{W}"),

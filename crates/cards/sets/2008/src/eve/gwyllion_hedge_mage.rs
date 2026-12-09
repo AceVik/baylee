@@ -23,7 +23,7 @@ card!(
     oracle_id = "b89b285d-62d3-4013-b881-23f0f236337d",
     scryfall_id = "e77fb4ee-7595-47e9-846a-73dc0f55bd33",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gwyllion Hedge-Mage",
         mana_cost = mana!("{2}{W/B}"),

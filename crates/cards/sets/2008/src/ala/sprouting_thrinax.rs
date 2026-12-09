@@ -12,7 +12,7 @@ card!(
     oracle_id = "ea74e89e-0724-4744-a6c9-e35c415624fb",
     scryfall_id = "41b05cf1-1bc2-43e1-b383-9cbb69517389",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sprouting Thrinax",
         mana_cost = mana!("{B}{R}{G}"),

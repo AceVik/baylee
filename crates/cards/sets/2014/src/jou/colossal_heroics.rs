@@ -11,7 +11,7 @@ card!(
     oracle_id = "5b01acaf-bcf4-4ac1-ac62-2f25a45c2589",
     scryfall_id = "c6139443-e31c-4eea-a99e-df9498fe18a8",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Colossal Heroics",
         mana_cost = mana!("{2}{G}"),

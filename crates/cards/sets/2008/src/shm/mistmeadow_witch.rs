@@ -11,7 +11,7 @@ card!(
     oracle_id = "38e274e2-bd04-48de-a1df-44f0ee987ba8",
     scryfall_id = "c0119777-70da-4cba-8104-a7e78604d515",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mistmeadow Witch",
         mana_cost = mana!("{1}{W/U}"),

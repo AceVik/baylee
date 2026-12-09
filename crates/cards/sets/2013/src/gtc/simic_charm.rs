@@ -13,7 +13,7 @@ card!(
     oracle_id = "c767aa2e-0a95-401f-8e36-d90a87648eab",
     scryfall_id = "3384ee4e-738f-4442-bccd-4f96022b7219",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Simic Charm",
         mana_cost = mana!("{G}{U}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "d8f2c12c-d463-42dc-95f1-2daf68f99873",
     scryfall_id = "cbe3a68e-c29e-48a8-a2d7-49c8bff3dd8a",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Deep-Slumber Titan",
         mana_cost = mana!("{2}{R}{R}"),

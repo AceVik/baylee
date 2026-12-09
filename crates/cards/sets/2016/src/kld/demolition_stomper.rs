@@ -13,7 +13,7 @@ card!(
     index = index::DEMOLITION_STOMPER,
     oracle_id = "282e5e5f-365a-4e11-aeac-ead71d1cf68a",
     scryfall_id = "e9af13a0-a9c1-454c-992d-ce79ff161187",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Demolition Stomper",
         mana_cost = mana!("{6}"),

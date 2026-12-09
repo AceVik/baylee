@@ -12,7 +12,7 @@ card!(
     oracle_id = "823cd586-92db-4e44-ba1f-394b2404cafc",
     scryfall_id = "7175febd-ae8e-4945-91ab-b6c67c40f04b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Salvage Titan",
         mana_cost = mana!("{4}{B}{B}"),

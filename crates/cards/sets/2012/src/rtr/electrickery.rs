@@ -13,7 +13,7 @@ card!(
     oracle_id = "99fd4b51-1698-4168-9366-a6ea2df22361",
     scryfall_id = "5ed81ee8-d5e4-4127-876e-9bff81f9c726",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Electrickery",
         mana_cost = mana!("{R}"),

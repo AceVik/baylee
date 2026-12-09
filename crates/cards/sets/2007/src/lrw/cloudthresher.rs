@@ -17,7 +17,7 @@ card!(
     scryfall_id = "4e18bff6-bf0b-48f8-93e2-09d435247596",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::FLASH.union(KeywordSet::REACH),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cloudthresher",
         mana_cost = mana!("{2}{G}{G}{G}{G}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "8aaae6a3-ae3c-4b7e-82e8-69147f61ee18",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rhox Charger",
         mana_cost = mana!("{3}{G}"),

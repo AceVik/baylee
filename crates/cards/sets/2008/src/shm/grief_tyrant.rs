@@ -12,7 +12,7 @@ card!(
     oracle_id = "ce855b35-4a31-4e42-9dbc-fea8d244fbe0",
     scryfall_id = "971a3b39-5b4b-41a4-9f67-1f24c48ba621",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Grief Tyrant",
         mana_cost = mana!("{5}{B/R}"),

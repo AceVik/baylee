@@ -17,7 +17,7 @@ card!(
     oracle_id = "31ec6a73-f742-4dc6-809d-28d3c461c2a0",
     scryfall_id = "61b934ad-4858-4680-924a-53ea4f250f9e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Telekinetic Sliver",
         mana_cost = mana!("{2}{U}{U}"),

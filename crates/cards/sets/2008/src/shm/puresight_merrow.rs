@@ -11,7 +11,7 @@ card!(
     oracle_id = "012c665c-24b1-49d6-b575-2b4ee1c3a833",
     scryfall_id = "77f25680-d1b3-4bf6-83e2-2eea0b5419ad",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Puresight Merrow",
         mana_cost = mana!("{W/U}{W/U}"),

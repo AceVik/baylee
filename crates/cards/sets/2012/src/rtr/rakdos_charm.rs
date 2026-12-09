@@ -13,7 +13,7 @@ card!(
     oracle_id = "5e62b51d-faec-4aa0-9504-cf2c282d08ea",
     scryfall_id = "64b67170-1602-4050-80c0-ade2a6cac211",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rakdos Charm",
         mana_cost = mana!("{B}{R}"),

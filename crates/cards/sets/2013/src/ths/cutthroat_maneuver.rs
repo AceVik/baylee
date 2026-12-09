@@ -10,7 +10,7 @@ card!(
     oracle_id = "28a24aeb-1ede-4331-adae-6b2dfcd3e4da",
     scryfall_id = "62497880-64dc-4911-8513-f95b73086136",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cutthroat Maneuver",
         mana_cost = mana!("{3}{B}"),

@@ -26,7 +26,7 @@ card!(
     oracle_id = "caf89756-fb78-4e58-a730-001393ffa0a8",
     scryfall_id = "f72d5f2f-7e54-4538-9f0a-eed464a74016",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Deathbringer Liege",
         mana_cost = mana!("{2}{W/B}{W/B}{W/B}"),

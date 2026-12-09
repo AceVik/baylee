@@ -14,7 +14,7 @@ card!(
     scryfall_id = "bd9af767-42da-46c7-a2b8-3957b2e3063f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING.union(KeywordSet::PERSIST),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Glen Elendra Archmage",
         mana_cost = mana!("{3}{U}"),

@@ -11,7 +11,7 @@ card!(
     index = index::BALLISTA_CHARGER,
     oracle_id = "b4862430-e3d3-4f29-90ca-50141e36e2f1",
     scryfall_id = "fbd3f376-1075-42c9-91df-80dc2d5faacf",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ballista Charger",
         mana_cost = mana!("{5}"),

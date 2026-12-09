@@ -11,7 +11,7 @@ card!(
     oracle_id = "4e1efd99-8bfc-4650-a430-a754578facbd",
     scryfall_id = "b6618713-0573-44f6-82d9-dfc16dfef052",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hollowsage",
         mana_cost = mana!("{3}{B}"),

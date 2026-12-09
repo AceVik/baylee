@@ -14,7 +14,7 @@ card!(
     scryfall_id = "71547cb8-b275-4ff2-a7fa-327cb493ce04",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING.union(KeywordSet::PERSIST),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kithkin Spellduster",
         mana_cost = mana!("{4}{W}"),

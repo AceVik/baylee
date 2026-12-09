@@ -12,7 +12,7 @@ card!(
     scryfall_id = "7f764936-fceb-4a3d-ac32-15397d7ce664",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::WITHER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Smoldering Butcher",
         mana_cost = mana!("{3}{B}"),

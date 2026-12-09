@@ -12,7 +12,7 @@ card!(
     scryfall_id = "5efc174a-f710-4602-aace-c2165473f6c2",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
     keywords = KeywordSet::PERSIST,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gravelgill Axeshark",
         mana_cost = mana!("{4}{U/B}"),

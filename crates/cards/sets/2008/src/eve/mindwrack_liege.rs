@@ -24,7 +24,7 @@ card!(
     oracle_id = "c24b3135-5f23-461c-9e57-de747ca8978a",
     scryfall_id = "8f6dd439-78f6-480b-bdc3-1cb3481bcaf1",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mindwrack Liege",
         mana_cost = mana!("{3}{U/R}{U/R}{U/R}"),

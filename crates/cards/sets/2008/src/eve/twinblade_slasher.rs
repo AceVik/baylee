@@ -13,7 +13,7 @@ card!(
     scryfall_id = "0092d7a0-bd00-45e5-a052-c0a9d970bc2e",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::WITHER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Twinblade Slasher",
         mana_cost = mana!("{G}"),

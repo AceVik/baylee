@@ -11,7 +11,7 @@ card!(
     oracle_id = "b51d2c70-204b-4321-a589-f00a3e49fab4",
     scryfall_id = "25c11707-1ded-4891-82b4-9827a7dfc489",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Crag Puca",
         mana_cost = mana!("{U/R}{U/R}{U/R}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "b0168b7e-a8b8-4ce3-af12-a43f3818b6a1",
     scryfall_id = "fce86785-bc03-451e-8422-8bb53082cc12",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aerial Formation",
         mana_cost = mana!("{U}"),

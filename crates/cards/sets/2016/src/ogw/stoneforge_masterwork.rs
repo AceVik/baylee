@@ -18,7 +18,7 @@ card!(
     index = index::STONEFORGE_MASTERWORK,
     oracle_id = "83db5c28-e172-4a4d-9324-ed5ade5255bc",
     scryfall_id = "ae5b78f5-6a49-4433-a42b-5abf5ea60919",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stoneforge Masterwork",
         mana_cost = mana!("{1}"),

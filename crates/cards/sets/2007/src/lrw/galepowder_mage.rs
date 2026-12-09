@@ -15,7 +15,7 @@ card!(
     scryfall_id = "222b4c5a-2cd0-4851-9f2f-8685a658ebb4",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Galepowder Mage",
         mana_cost = mana!("{3}{W}"),

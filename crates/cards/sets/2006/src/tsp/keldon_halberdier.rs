@@ -13,7 +13,7 @@ card!(
     scryfall_id = "55e0caef-215a-4433-8a85-322e62e3590d",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FIRST_STRIKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Keldon Halberdier",
         mana_cost = mana!("{4}{R}"),

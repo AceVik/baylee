@@ -10,7 +10,7 @@ card!(
     oracle_id = "128e0bd1-ed1d-4f53-8dae-83ee95f6fa2a",
     scryfall_id = "5584c26f-62ac-4d0b-9142-5159f2a05734",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Unravel the Aether",
         mana_cost = mana!("{1}{G}"),

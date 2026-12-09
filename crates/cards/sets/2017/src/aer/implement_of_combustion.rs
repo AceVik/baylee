@@ -11,7 +11,7 @@ card!(
     oracle_id = "f4bd26d5-4448-451f-9909-b6dea1551af7",
     scryfall_id = "15b1c8da-604a-42f0-8658-82580700dd31",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Implement of Combustion",
         mana_cost = mana!("{1}"),

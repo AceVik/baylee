@@ -15,7 +15,7 @@ card!(
     scryfall_id = "e9cb08a7-cfcf-49ee-948b-4be859c1d256",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FEAR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ratcatcher",
         mana_cost = mana!("{4}{B}{B}"),

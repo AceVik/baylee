@@ -13,7 +13,7 @@ card!(
     scryfall_id = "e3cdad60-3a73-49ac-bbbd-679254b6ba9e",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dread Slag",
         mana_cost = mana!("{3}{B}{R}"),

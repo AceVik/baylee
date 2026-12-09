@@ -11,7 +11,7 @@ card!(
     index = index::CULTIVATOR_S_CARAVAN,
     oracle_id = "c1eb530c-dd36-40ae-8617-6bb6969565e1",
     scryfall_id = "249aa94c-85ab-4606-aa2c-c902bd83ac21",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cultivator's Caravan",
         mana_cost = mana!("{3}"),

@@ -16,7 +16,7 @@ card!(
     keywords = KeywordSet::CHANGELING
         .union(KeywordSet::LIFELINK)
         .union(KeywordSet::CHAMPION),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Changeling Hero",
         mana_cost = mana!("{4}{W}"),

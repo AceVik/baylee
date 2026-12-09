@@ -10,7 +10,7 @@ card!(
     index = index::DECOCTION_MODULE,
     oracle_id = "1daba4f6-2a7d-426a-97d1-0298a7100c45",
     scryfall_id = "b08ae769-0070-47a6-aae0-1a3bcfd40d07",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Decoction Module",
         mana_cost = mana!("{2}"),

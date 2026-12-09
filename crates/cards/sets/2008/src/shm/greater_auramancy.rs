@@ -11,7 +11,7 @@ card!(
     oracle_id = "e6e888ea-9935-4df2-a344-c54637e55f43",
     scryfall_id = "1177787f-bf1e-438b-9615-97d03b04128c",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Greater Auramancy",
         mana_cost = mana!("{1}{W}"),

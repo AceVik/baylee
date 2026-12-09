@@ -11,7 +11,7 @@ card!(
     oracle_id = "beebed34-3a9b-4b51-aacb-1e85d76cf326",
     scryfall_id = "108a9ef2-c74a-450b-8148-4fdf9f09843f",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Feral Animist",
         mana_cost = mana!("{1}{R}{G}"),

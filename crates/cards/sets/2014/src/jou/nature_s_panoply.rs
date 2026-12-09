@@ -11,7 +11,7 @@ card!(
     oracle_id = "b3126751-27fe-42d3-a001-33ecee72b528",
     scryfall_id = "32177b9c-eef3-4eea-b623-74bfea1afad6",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nature's Panoply",
         mana_cost = mana!("{G}"),

@@ -10,7 +10,7 @@ card!(
     oracle_id = "7165fade-ea96-4026-bc80-620729b8f70c",
     scryfall_id = "798af7cb-645f-4526-8a19-6e4595b93964",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Destructive Revelry",
         mana_cost = mana!("{R}{G}"),

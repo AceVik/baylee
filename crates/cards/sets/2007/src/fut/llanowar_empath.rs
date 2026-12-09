@@ -11,7 +11,7 @@ card!(
     oracle_id = "0f71416c-e244-48b4-acbe-2a8ef540db0f",
     scryfall_id = "8ad19d75-b506-4d5c-bd94-40e8a1be7f27",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Llanowar Empath",
         mana_cost = mana!("{3}{G}"),

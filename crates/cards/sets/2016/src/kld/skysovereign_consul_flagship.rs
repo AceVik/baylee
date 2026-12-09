@@ -19,7 +19,7 @@ card!(
     scryfall_id = "4f8075be-8932-49b3-990b-4b365fa27e94",
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Skysovereign, Consul Flagship",
         mana_cost = mana!("{5}"),

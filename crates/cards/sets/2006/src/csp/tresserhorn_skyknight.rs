@@ -19,7 +19,7 @@ card!(
     scryfall_id = "b852d9f9-069d-419a-b8d1-db30c72aaac6",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tresserhorn Skyknight",
         mana_cost = mana!("{5}{B}{B}"),

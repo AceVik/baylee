@@ -10,7 +10,7 @@ card!(
     oracle_id = "44cf99b0-8a5e-4df9-abc5-552f8b838c56",
     scryfall_id = "f1ba7efe-ae5a-4d11-b535-1c2e5e6f5982",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Flying Crane Technique",
         mana_cost = mana!("{3}{U}{R}{W}"),

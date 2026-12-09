@@ -11,7 +11,7 @@ card!(
     oracle_id = "cfc58887-859d-4ba5-8507-1fb1aa4d37c0",
     scryfall_id = "6877469b-f14e-4121-aa5d-6cea92ab7278",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rimebound Dead",
         mana_cost = mana!("{B}"),

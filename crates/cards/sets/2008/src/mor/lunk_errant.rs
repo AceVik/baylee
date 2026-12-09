@@ -11,7 +11,7 @@ card!(
     oracle_id = "1c2445b4-e8be-452c-950d-f42e549daf9a",
     scryfall_id = "f459acfa-a9db-43c6-b0e9-ed66d772a335",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lunk Errant",
         mana_cost = mana!("{5}{R}"),

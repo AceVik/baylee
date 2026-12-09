@@ -18,7 +18,7 @@ card!(
     oracle_id = "23c881f8-37c7-4899-890e-9f6e26f9f560",
     scryfall_id = "4433653d-5ba9-4cdb-8a0b-69026301bc6f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rimewind Cryomancer",
         mana_cost = mana!("{3}{U}"),

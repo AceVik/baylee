@@ -18,7 +18,7 @@ card!(
     scryfall_id = "547f9f53-0a54-4097-9bb5-8a39732c7016",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING.union(KeywordSet::DEFENDER),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Loyal Gyrfalcon",
         mana_cost = mana!("{3}{W}"),

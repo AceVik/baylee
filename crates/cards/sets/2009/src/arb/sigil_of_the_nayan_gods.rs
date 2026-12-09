@@ -13,7 +13,7 @@ card!(
     oracle_id = "92017087-18f4-46ee-8808-5959d31d0011",
     scryfall_id = "a856dec4-fe4f-477c-9300-e9de86d3cc95",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sigil of the Nayan Gods",
         mana_cost = mana!("{1}{G}{W}"),

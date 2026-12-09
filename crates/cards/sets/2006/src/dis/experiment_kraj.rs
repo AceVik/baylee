@@ -19,7 +19,7 @@ card!(
     scryfall_id = "6d938197-2557-421a-985e-5add932d4bac",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Experiment Kraj",
         mana_cost = mana!("{2}{G}{G}{U}{U}"),

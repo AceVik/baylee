@@ -12,7 +12,7 @@ card!(
     index = index::STORMRIDER_RIG,
     oracle_id = "51c7beca-ca19-4a4d-9512-0255146a9cd0",
     scryfall_id = "38b08344-780d-4bd7-882a-dcadeb40f159",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stormrider Rig",
         mana_cost = mana!("{2}"),

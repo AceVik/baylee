@@ -13,7 +13,7 @@ card!(
     scryfall_id = "acadf575-2076-4f0c-b66e-994898adf375",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
     keywords = KeywordSet::PERSIST,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Murderous Redcap",
         mana_cost = mana!("{2}{B/R}{B/R}"),

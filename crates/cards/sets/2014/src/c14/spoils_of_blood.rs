@@ -11,7 +11,7 @@ card!(
     oracle_id = "26516566-c837-428d-bc81-582c74da2c28",
     scryfall_id = "d9df391c-eb76-45b1-a58d-8211538a22ac",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spoils of Blood",
         mana_cost = mana!("{B}"),

@@ -18,7 +18,7 @@ card!(
     oracle_id = "470f0043-3ffe-470b-981f-425f0583a87e",
     scryfall_id = "8c17b102-a25d-4fff-8718-3bdd53092552",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Crabapple Cohort",
         mana_cost = mana!("{4}{G}"),

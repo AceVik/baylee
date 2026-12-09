@@ -16,7 +16,7 @@ card!(
     oracle_id = "e7f038af-977a-42ff-bebb-718b7490188a",
     scryfall_id = "8ee66318-4dbb-49a3-a3c8-ee0e1a9f02b7",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mighty Emergence",
         mana_cost = mana!("{2}{G}"),

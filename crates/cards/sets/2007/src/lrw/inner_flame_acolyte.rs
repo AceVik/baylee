@@ -12,7 +12,7 @@ card!(
     oracle_id = "699812af-4dba-49dc-987d-67e472a68971",
     scryfall_id = "70ec84e5-2a49-4738-9594-f51c76387d33",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Inner-Flame Acolyte",
         mana_cost = mana!("{1}{R}{R}"),

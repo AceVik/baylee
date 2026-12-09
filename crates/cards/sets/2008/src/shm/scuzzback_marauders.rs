@@ -13,7 +13,7 @@ card!(
     scryfall_id = "0e013b28-7a90-4b4e-a91c-7d864105d28b",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
     keywords = KeywordSet::TRAMPLE.union(KeywordSet::PERSIST),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scuzzback Marauders",
         mana_cost = mana!("{4}{R/G}"),

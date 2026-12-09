@@ -13,7 +13,7 @@ card!(
     oracle_id = "14440669-ddf0-46ac-b140-13948a8113b8",
     scryfall_id = "6d32955b-cbf6-429b-9513-17ca75d4ec2c",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tamanoa",
         mana_cost = mana!("{R}{G}{W}"),

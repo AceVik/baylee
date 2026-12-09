@@ -15,7 +15,7 @@ card!(
     scryfall_id = "2bea92ba-d6e3-4fba-be81-86b10852a9d1",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING.union(KeywordSet::CHAMPION),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Supreme Exemplar",
         mana_cost = mana!("{6}{U}"),

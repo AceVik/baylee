@@ -11,7 +11,7 @@ card!(
     oracle_id = "88ce2017-83a6-4b55-afba-371875bf2172",
     scryfall_id = "9b588355-c349-458d-aeb7-0e2780caa3f9",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blinding Spray",
         mana_cost = mana!("{4}{U}"),

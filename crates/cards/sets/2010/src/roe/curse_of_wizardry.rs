@@ -11,7 +11,7 @@ card!(
     oracle_id = "e0d78210-ba85-439f-bf1f-92ef80b6030d",
     scryfall_id = "162535ea-87be-4ea7-a006-b63ae981f453",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Curse of Wizardry",
         mana_cost = mana!("{2}{B}{B}"),

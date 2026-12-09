@@ -12,7 +12,7 @@ card!(
     oracle_id = "f2c43b85-8c42-4b23-84c2-bec8d6230039",
     scryfall_id = "cf4a4939-130b-40d7-8a0f-e31eb931d2d5",
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sky Skiff",
         mana_cost = mana!("{2}"),

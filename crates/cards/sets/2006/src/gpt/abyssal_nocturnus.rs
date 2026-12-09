@@ -11,7 +11,7 @@ card!(
     oracle_id = "b79c4066-66a9-4a53-8716-23f7a340a85f",
     scryfall_id = "fe094903-45a6-4b11-b80e-aabe915c4b7c",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Abyssal Nocturnus",
         mana_cost = mana!("{1}{B}{B}"),

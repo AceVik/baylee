@@ -13,7 +13,7 @@ card!(
     oracle_id = "be6155de-c5b2-415c-ad83-142f9926462a",
     scryfall_id = "159c309c-568d-4780-9db5-b50a997e7bb2",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Khalni Heart Expedition",
         mana_cost = mana!("{1}{G}"),

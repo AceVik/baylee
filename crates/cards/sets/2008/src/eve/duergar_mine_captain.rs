@@ -11,7 +11,7 @@ card!(
     oracle_id = "3ac276ca-91d5-4c7d-a355-e56c67ac3ba9",
     scryfall_id = "e97983b9-6c93-41ce-8deb-ac08811a0834",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Duergar Mine-Captain",
         mana_cost = mana!("{2}{R/W}"),

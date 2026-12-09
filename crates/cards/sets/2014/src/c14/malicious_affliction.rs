@@ -16,7 +16,7 @@ card!(
     oracle_id = "18f22cc4-e10b-4af0-9c1f-d7d15dbcce63",
     scryfall_id = "127f3f4d-93f4-4e52-b3c1-325c3981e0e1",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Malicious Affliction",
         mana_cost = mana!("{B}{B}"),

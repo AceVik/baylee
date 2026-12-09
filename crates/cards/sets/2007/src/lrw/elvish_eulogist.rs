@@ -13,7 +13,7 @@ card!(
     oracle_id = "21017dc0-9b79-48b8-8eae-561abfad31d5",
     scryfall_id = "df88baac-0d92-4b67-a417-aac79c74aa64",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Elvish Eulogist",
         mana_cost = mana!("{G}"),

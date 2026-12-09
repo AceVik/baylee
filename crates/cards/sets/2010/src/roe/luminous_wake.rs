@@ -12,7 +12,7 @@ card!(
     oracle_id = "950e345d-455e-4bd4-be8e-bc3381ac3050",
     scryfall_id = "4f8d5a36-cc29-47fc-bdf7-b753f3bc5197",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Luminous Wake",
         mana_cost = mana!("{2}{W}"),

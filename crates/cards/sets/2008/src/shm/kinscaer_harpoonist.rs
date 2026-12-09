@@ -13,7 +13,7 @@ card!(
     scryfall_id = "13cfde34-f76b-47ab-b83e-1c188d61a613",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kinscaer Harpoonist",
         mana_cost = mana!("{3}{U}"),

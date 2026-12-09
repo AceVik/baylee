@@ -13,7 +13,7 @@ card!(
     scryfall_id = "7e50384b-7b06-4e59-8d70-c03a61ff64aa",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::DEFENDER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vertigo Spawn",
         mana_cost = mana!("{1}{U}"),

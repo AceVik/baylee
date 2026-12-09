@@ -14,7 +14,7 @@ card!(
     scryfall_id = "c36a5462-3a21-4d64-af92-b541b425cdf5",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLANKING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gustcloak Cavalier",
         mana_cost = mana!("{3}{W}{W}"),

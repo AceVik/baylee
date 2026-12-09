@@ -11,7 +11,7 @@ card!(
     oracle_id = "94c47804-bb64-4a91-85c5-9241c39685aa",
     scryfall_id = "3d4e94d3-0df5-4d2b-a5d9-178fe1350ceb",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Creakwood Ghoul",
         mana_cost = mana!("{4}{B}"),

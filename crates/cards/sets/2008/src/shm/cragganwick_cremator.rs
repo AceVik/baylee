@@ -11,7 +11,7 @@ card!(
     oracle_id = "f8ea46e2-84ca-4dcb-b675-a2374bc967bc",
     scryfall_id = "4b13d612-f5d4-4423-99bc-359c47a8aa99",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cragganwick Cremator",
         mana_cost = mana!("{2}{R}{R}"),

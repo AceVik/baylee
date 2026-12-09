@@ -13,7 +13,7 @@ card!(
     oracle_id = "75645b1f-0e12-4a05-b47f-0d2e2616c3ca",
     scryfall_id = "80c29287-d32e-4f7d-8602-240921314804",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gruul Guildmage",
         mana_cost = mana!("{R/G}{R/G}"),

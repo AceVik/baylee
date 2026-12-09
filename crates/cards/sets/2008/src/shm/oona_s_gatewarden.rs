@@ -15,7 +15,7 @@ card!(
     keywords = KeywordSet::FLYING
         .union(KeywordSet::DEFENDER)
         .union(KeywordSet::WITHER),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Oona's Gatewarden",
         mana_cost = mana!("{U/B}"),

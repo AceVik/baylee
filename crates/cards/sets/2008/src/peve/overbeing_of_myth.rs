@@ -12,7 +12,7 @@ card!(
     oracle_id = "5391f601-b778-413f-a31f-9f8b23b40f5c",
     scryfall_id = "11bbc404-a456-4a4b-af88-23921d80d671",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Overbeing of Myth",
         mana_cost = mana!("{G/U}{G/U}{G/U}{G/U}{G/U}"),

@@ -21,7 +21,7 @@ card!(
     oracle_id = "0441a901-31ce-419f-a898-e9a9ad4ab351",
     scryfall_id = "2fd1f68b-3f16-484e-95c9-5cfa8da218c9",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Showstopper",
         mana_cost = mana!("{1}{B}{R}"),

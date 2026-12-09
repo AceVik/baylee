@@ -16,7 +16,7 @@ card!(
     oracle_id = "d9167046-7908-4d16-8cc1-3eb02d1ba547",
     scryfall_id = "02c5c395-ee8b-47fd-ac52-256354c19cdf",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Glass Casket",
         mana_cost = mana!("{1}{W}"),

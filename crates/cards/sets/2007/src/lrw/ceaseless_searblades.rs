@@ -16,7 +16,7 @@ card!(
     oracle_id = "bbed284c-987a-4765-b3a8-4f18a228ad0e",
     scryfall_id = "a7e103a3-555c-4b68-9768-42637bfd2478",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ceaseless Searblades",
         mana_cost = mana!("{3}{R}"),

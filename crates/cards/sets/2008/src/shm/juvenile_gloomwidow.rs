@@ -13,7 +13,7 @@ card!(
     scryfall_id = "d7f323d5-f26c-46e9-9d6a-be5c254fe8b6",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::REACH.union(KeywordSet::WITHER),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Juvenile Gloomwidow",
         mana_cost = mana!("{G}{G}"),

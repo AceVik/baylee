@@ -10,7 +10,7 @@ card!(
     oracle_id = "65dcad6b-9a87-4313-bc71-682e1de262d0",
     scryfall_id = "b09c774a-0ea0-4bb8-9195-ea2d83461e75",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Burn Away",
         mana_cost = mana!("{4}{R}"),

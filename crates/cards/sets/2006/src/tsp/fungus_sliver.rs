@@ -19,7 +19,7 @@ card!(
     oracle_id = "885c47cb-64fb-4c83-a9ca-4f2eecb7d3e5",
     scryfall_id = "864a67e4-5deb-45d5-bd42-3078716e142b",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fungus Sliver",
         mana_cost = mana!("{3}{G}"),

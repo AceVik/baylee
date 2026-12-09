@@ -21,7 +21,7 @@ card!(
     scryfall_id = "106d17d6-5ef2-4634-8dd6-790b12574042",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::UMBRA_ARMOR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Snake Umbra",
         mana_cost = mana!("{2}{G}"),

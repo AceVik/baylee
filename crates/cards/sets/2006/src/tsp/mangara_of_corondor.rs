@@ -12,7 +12,7 @@ card!(
     scryfall_id = "db5686b7-4b7b-4127-9330-9282f36bd70b",
     color_identity = ColorSet::from_slice(&[Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mangara of Corondor",
         mana_cost = mana!("{1}{W}{W}"),

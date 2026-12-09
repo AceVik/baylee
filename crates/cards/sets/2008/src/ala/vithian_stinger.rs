@@ -12,7 +12,7 @@ card!(
     oracle_id = "1c329131-bef2-41c6-823a-136c110ff0ad",
     scryfall_id = "dbca500a-f349-4873-a2d5-f8dfbd957a3d",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vithian Stinger",
         mana_cost = mana!("{2}{R}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "4b22520d-c495-4528-9b24-4aa19e046a9e",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FIRST_STRIKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sigiled Paladin",
         mana_cost = mana!("{W}{W}"),

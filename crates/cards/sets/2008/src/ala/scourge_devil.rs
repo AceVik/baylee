@@ -12,7 +12,7 @@ card!(
     oracle_id = "3ee65210-547f-4375-8f9a-3484d963339f",
     scryfall_id = "565033d2-7cb9-4ee2-b952-45745b9a2ecc",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scourge Devil",
         mana_cost = mana!("{4}{R}"),

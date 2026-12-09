@@ -13,7 +13,7 @@ card!(
     oracle_id = "63dd611e-1c36-4e5d-ba45-87c7f629cd54",
     scryfall_id = "6afb2e91-a864-4f77-9da5-2bae3f66a8a6",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rakdos Pit Dragon",
         mana_cost = mana!("{2}{R}{R}"),

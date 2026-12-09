@@ -23,7 +23,7 @@ card!(
     index = index::RATTLEBLAZE_SCARECROW,
     oracle_id = "313130ab-13db-4d0a-b3f3-b60e060b303c",
     scryfall_id = "4b46425f-516c-42f5-8df1-79af17d02a4a",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rattleblaze Scarecrow",
         mana_cost = mana!("{6}"),

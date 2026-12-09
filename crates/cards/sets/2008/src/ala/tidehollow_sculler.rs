@@ -12,7 +12,7 @@ card!(
     oracle_id = "51b55057-8b14-4277-894b-4813b4f7eb39",
     scryfall_id = "09521f23-52d6-482d-9f3b-c4d12fcc08cc",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tidehollow Sculler",
         mana_cost = mana!("{W}{B}"),

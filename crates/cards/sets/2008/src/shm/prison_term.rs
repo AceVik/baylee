@@ -13,7 +13,7 @@ card!(
     oracle_id = "31caa417-12f7-468b-9f3a-ccfb80e5bc2f",
     scryfall_id = "b9effd90-c774-4bcd-87b4-6536aff4f825",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Prison Term",
         mana_cost = mana!("{1}{W}{W}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "7e93ea61-bc16-4d22-a5e5-e6ba0f7ae14f",
     scryfall_id = "eec3b06b-d8c5-459c-aae5-3e51059cfdf1",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cemetery Puca",
         mana_cost = mana!("{1}{U/B}{U/B}"),

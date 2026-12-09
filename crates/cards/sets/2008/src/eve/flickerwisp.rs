@@ -13,7 +13,7 @@ card!(
     scryfall_id = "f6cccf30-2025-49bb-9b1e-240bbef03f27",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Flickerwisp",
         mana_cost = mana!("{1}{W}{W}"),

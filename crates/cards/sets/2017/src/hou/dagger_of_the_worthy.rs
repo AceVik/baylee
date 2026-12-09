@@ -11,7 +11,7 @@ card!(
     index = index::DAGGER_OF_THE_WORTHY,
     oracle_id = "459d7385-11b9-4f81-a6c1-0a77d163a0e5",
     scryfall_id = "abe9d9d7-bc4e-4367-b27c-e8d6e430467e",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dagger of the Worthy",
         mana_cost = mana!("{2}"),

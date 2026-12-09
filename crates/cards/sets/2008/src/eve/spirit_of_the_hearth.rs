@@ -13,7 +13,7 @@ card!(
     scryfall_id = "93fb7e08-ff15-49b9-bed8-0faadfa8338f",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spirit of the Hearth",
         mana_cost = mana!("{4}{W}{W}"),

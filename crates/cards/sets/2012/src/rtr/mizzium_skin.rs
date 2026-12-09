@@ -11,7 +11,7 @@ card!(
     oracle_id = "02d998a6-0afd-4be1-a209-05618fcc43ea",
     scryfall_id = "d9859344-4efc-4b87-a3fb-147e496cee68",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mizzium Skin",
         mana_cost = mana!("{U}"),

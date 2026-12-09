@@ -13,7 +13,7 @@ card!(
     oracle_id = "56508ae7-6013-4149-8935-96b8d5091baa",
     scryfall_id = "8ea8d2b8-bcac-410d-aa5a-e4a74f7d5315",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Boggart Harbinger",
         mana_cost = mana!("{2}{B}"),

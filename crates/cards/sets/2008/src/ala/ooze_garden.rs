@@ -18,7 +18,7 @@ card!(
     oracle_id = "ed1e065d-93b8-4017-9e12-427443548fc5",
     scryfall_id = "623e57ed-7ed7-4283-b48f-77ecacad70b0",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ooze Garden",
         mana_cost = mana!("{1}{G}"),

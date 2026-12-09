@@ -11,7 +11,7 @@ card!(
     index = index::OKETRA_S_MONUMENT,
     oracle_id = "0370afa0-07d3-4787-8a5b-10272cb3a486",
     scryfall_id = "a7f1d5a6-bdf2-4b12-b11e-70f58b59dd80",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Oketra's Monument",
         mana_cost = mana!("{3}"),

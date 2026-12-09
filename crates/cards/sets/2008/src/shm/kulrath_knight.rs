@@ -14,7 +14,7 @@ card!(
     scryfall_id = "c28c15bd-6fb3-4250-81c4-d42f3efdb6f6",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
     keywords = KeywordSet::FLYING.union(KeywordSet::WITHER),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kulrath Knight",
         mana_cost = mana!("{3}{B/R}{B/R}"),

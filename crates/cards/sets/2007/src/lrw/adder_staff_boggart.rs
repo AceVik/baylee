@@ -11,7 +11,7 @@ card!(
     oracle_id = "c95e75fb-2bf2-431c-b7ca-d84236bffe5c",
     scryfall_id = "d116839f-6a3a-4a2e-a3ab-ea177c012746",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Adder-Staff Boggart",
         mana_cost = mana!("{1}{R}"),

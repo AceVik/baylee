@@ -17,7 +17,7 @@ card!(
     oracle_id = "a4154dac-3f6d-4f8f-a769-9f5b8acecda7",
     scryfall_id = "e2b2f122-0406-44f4-82b0-9f46b52e7d99",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Merrow Levitator",
         mana_cost = mana!("{3}{U}"),

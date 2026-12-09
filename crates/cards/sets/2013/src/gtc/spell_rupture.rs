@@ -10,7 +10,7 @@ card!(
     oracle_id = "934c50aa-7d2e-4c9e-b91b-1e8c4055e1c6",
     scryfall_id = "7267fcec-0879-4743-a45f-35057ccb2596",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spell Rupture",
         mana_cost = mana!("{1}{U}"),

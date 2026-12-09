@@ -13,7 +13,7 @@ card!(
     oracle_id = "2a9a05b4-1910-4f97-a0fe-0f57017f6df0",
     scryfall_id = "d4c0fcdb-a312-4976-bcfb-73930c0a556c",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jeskai Charm",
         mana_cost = mana!("{U}{R}{W}"),

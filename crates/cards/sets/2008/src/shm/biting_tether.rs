@@ -13,7 +13,7 @@ card!(
     oracle_id = "1ea20ecb-1919-4be7-b0bb-d79d2dec98fd",
     scryfall_id = "52ed9c9f-37d1-4f33-b62f-11ed2c208763",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Biting Tether",
         mana_cost = mana!("{4}{U}"),

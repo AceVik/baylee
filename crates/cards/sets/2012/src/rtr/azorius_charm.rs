@@ -18,7 +18,7 @@ card!(
     oracle_id = "e7592863-4aee-47b3-9abf-4b863ab0b6ec",
     scryfall_id = "9740ceaf-4ef9-48dd-ab7d-cd5eb3be8cec",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Azorius Charm",
         mana_cost = mana!("{W}{U}"),

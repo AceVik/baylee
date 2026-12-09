@@ -11,7 +11,7 @@ card!(
     index = index::PHYREXIAN_SNOWCRUSHER,
     oracle_id = "f20aa69a-e2eb-4103-9684-12390ef07c6c",
     scryfall_id = "9f3cf3d3-101e-4649-9495-8a95507d0283",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Phyrexian Snowcrusher",
         mana_cost = mana!("{6}"),

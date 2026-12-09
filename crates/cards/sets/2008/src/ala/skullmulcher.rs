@@ -13,7 +13,7 @@ card!(
     scryfall_id = "5a88f730-2817-4f15-b785-c0dccbb6bf11",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::DEVOUR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Skullmulcher",
         mana_cost = mana!("{4}{G}"),

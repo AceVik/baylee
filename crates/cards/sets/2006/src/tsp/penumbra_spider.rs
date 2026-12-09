@@ -14,7 +14,7 @@ card!(
     scryfall_id = "c862a2f7-673e-44bd-b8ee-e4295da1e0d5",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::REACH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Penumbra Spider",
         mana_cost = mana!("{2}{G}{G}"),

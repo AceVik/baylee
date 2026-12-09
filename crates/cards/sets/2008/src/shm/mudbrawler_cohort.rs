@@ -20,7 +20,7 @@ card!(
     scryfall_id = "8fcb1f26-9a2a-40bd-b291-4ef8ce375cdf",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mudbrawler Cohort",
         mana_cost = mana!("{1}{R}"),

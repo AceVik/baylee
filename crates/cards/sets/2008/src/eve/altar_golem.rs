@@ -14,7 +14,7 @@ card!(
     oracle_id = "ac143b8e-f993-4989-8833-e26dc9faffa4",
     scryfall_id = "fed81c72-743d-4d2a-97a6-22f5651e15d5",
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Altar Golem",
         mana_cost = mana!("{7}"),

@@ -12,7 +12,7 @@ card!(
     oracle_id = "77630700-3828-4063-95a7-f6283f0f9da5",
     scryfall_id = "6d6d2d84-7141-4485-8379-b3c71af47cd1",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Viscera Dragger",
         mana_cost = mana!("{3}{B}"),

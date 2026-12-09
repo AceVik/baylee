@@ -12,7 +12,7 @@ card!(
     oracle_id = "181e6b3e-c33e-49e7-acb8-67473289a856",
     scryfall_id = "3efa70d4-d58c-4a43-bc4e-ffa9a91b0e5e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Master of Etherium",
         mana_cost = mana!("{2}{U}"),

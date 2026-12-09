@@ -25,7 +25,7 @@ card!(
     oracle_id = "beb39342-5272-41a4-a470-9f2bf0cd0f92",
     scryfall_id = "72486240-eabb-4b37-99cc-ab13413683fa",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Quilled Sliver",
         mana_cost = mana!("{1}{W}"),

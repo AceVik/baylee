@@ -14,7 +14,7 @@ card!(
     scryfall_id = "249ec37d-c4ed-4af6-8c30-bcec13c108fd",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::HASTE.union(KeywordSet::PERSIST),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thunderblust",
         mana_cost = mana!("{2}{R}{R}{R}"),

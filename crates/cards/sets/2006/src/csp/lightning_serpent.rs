@@ -14,7 +14,7 @@ card!(
     scryfall_id = "f6b4f4b6-51cd-4ae0-9585-82ad964853ba",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::TRAMPLE.union(KeywordSet::HASTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lightning Serpent",
         mana_cost = mana!("{X}{R}"),

@@ -15,7 +15,7 @@ card!(
     scryfall_id = "5a0fb683-2e9b-465c-9fb5-2eb334c2739a",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::BLOODTHIRST,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Battering Wurm",
         mana_cost = mana!("{6}{G}"),

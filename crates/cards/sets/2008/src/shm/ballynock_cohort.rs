@@ -20,7 +20,7 @@ card!(
     scryfall_id = "d191b8f7-40e0-47f3-8395-659f26a12851",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FIRST_STRIKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ballynock Cohort",
         mana_cost = mana!("{2}{W}"),

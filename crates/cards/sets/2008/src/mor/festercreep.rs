@@ -12,7 +12,7 @@ card!(
     oracle_id = "0f7f841a-1913-4396-9c94-bbd49dfdb9d1",
     scryfall_id = "0ef14ea0-4aa1-4267-ad9a-03402f07fef6",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Festercreep",
         mana_cost = mana!("{1}{B}"),

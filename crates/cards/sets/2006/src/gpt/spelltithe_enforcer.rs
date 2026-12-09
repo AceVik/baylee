@@ -11,7 +11,7 @@ card!(
     oracle_id = "0da4988f-47ca-4786-ac33-edbc9cfd6785",
     scryfall_id = "0dd5682a-ca93-4b5f-af21-e1ff4439361b",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spelltithe Enforcer",
         mana_cost = mana!("{3}{W}{W}"),

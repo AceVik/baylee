@@ -11,7 +11,7 @@ card!(
     oracle_id = "06692cd9-ac2f-4a32-8fd1-043ba3c0fe71",
     scryfall_id = "ccda5bda-5afd-4548-bd48-12c780bfa68b",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rapid Hybridization",
         mana_cost = mana!("{U}"),

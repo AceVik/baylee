@@ -12,7 +12,7 @@ card!(
     oracle_id = "879fdcd8-62ea-4d39-abd4-44e6d82adf4d",
     scryfall_id = "2dd1d028-0c7c-450b-a1ae-812b1212fef6",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ohran Viper",
         mana_cost = mana!("{1}{G}{G}"),

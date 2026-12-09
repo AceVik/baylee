@@ -14,7 +14,7 @@ card!(
     scryfall_id = "25ad3372-51cb-4b82-a23c-81938b7c01b6",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vein Drinker",
         mana_cost = mana!("{4}{B}{B}"),

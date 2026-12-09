@@ -13,7 +13,7 @@ card!(
     oracle_id = "a3d68848-e8cc-497c-951b-e7111f6d5142",
     scryfall_id = "64735178-3dc5-4a95-92fa-e15bd04e5733",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kithkin Harbinger",
         mana_cost = mana!("{2}{W}"),

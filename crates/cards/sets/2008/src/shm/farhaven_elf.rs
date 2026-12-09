@@ -13,7 +13,7 @@ card!(
     oracle_id = "4ce2357f-93e6-40ca-beca-8f4e15adc464",
     scryfall_id = "320d0a4c-c556-4468-b934-bfdf17961a53",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Farhaven Elf",
         mana_cost = mana!("{2}{G}"),

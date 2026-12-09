@@ -10,7 +10,7 @@ card!(
     oracle_id = "f45fdef0-15b1-472b-9485-465c49a48a85",
     scryfall_id = "134802b2-7c5c-4eda-a879-b29bc06faaed",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Warped Physique",
         mana_cost = mana!("{U}{B}"),

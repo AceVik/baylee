@@ -11,7 +11,7 @@ card!(
     index = index::BOMAT_BAZAAR_BARGE,
     oracle_id = "c46a7dc0-88d7-4fbe-8d63-a40688bb5861",
     scryfall_id = "0f32be75-979d-43a9-9132-2cf013ddaf3b",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bomat Bazaar Barge",
         mana_cost = mana!("{4}"),

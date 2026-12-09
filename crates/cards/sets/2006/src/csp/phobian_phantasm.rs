@@ -13,7 +13,7 @@ card!(
     scryfall_id = "a14802be-f9d4-4984-86e0-537467f37fd7",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING.union(KeywordSet::FEAR),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Phobian Phantasm",
         mana_cost = mana!("{1}{B}{B}"),

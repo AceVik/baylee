@@ -12,7 +12,7 @@ card!(
     index = index::FOREBEAR_S_BLADE,
     oracle_id = "f9af02f3-6ab1-469c-9d37-e8f6fa9608c4",
     scryfall_id = "2570fb88-358f-4f36-87e3-d8375824d126",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Forebear's Blade",
         mana_cost = mana!("{3}"),

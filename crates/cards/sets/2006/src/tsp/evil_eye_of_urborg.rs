@@ -12,7 +12,7 @@ card!(
     oracle_id = "752b5a97-e2f7-43c0-b8c8-2c1efbbfbd2a",
     scryfall_id = "fc17fe31-11f1-48e0-9b0d-7c7dcda417a6",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Evil Eye of Urborg",
         mana_cost = mana!("{4}{B}"),

@@ -16,7 +16,7 @@ card!(
     index = index::GLAIVE_OF_THE_GUILDPACT,
     oracle_id = "178a1b0b-30af-4afd-8976-4a0e2133007a",
     scryfall_id = "e19723ad-7bd2-49ee-a57a-ece99018f4e8",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Glaive of the Guildpact",
         mana_cost = mana!("{2}"),

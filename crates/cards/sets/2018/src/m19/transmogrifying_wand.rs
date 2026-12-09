@@ -11,7 +11,7 @@ card!(
     index = index::TRANSMOGRIFYING_WAND,
     oracle_id = "921345ce-2eaf-4b95-b65d-1c27204665ed",
     scryfall_id = "30bbb789-82e3-4c41-997f-2dc829e2a29d",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Transmogrifying Wand",
         mana_cost = mana!("{3}"),

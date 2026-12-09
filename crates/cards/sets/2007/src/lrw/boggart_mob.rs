@@ -21,7 +21,7 @@ card!(
     scryfall_id = "a61990de-0daf-4340-8e6b-c49852d46980",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::CHAMPION,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Boggart Mob",
         mana_cost = mana!("{3}{B}"),

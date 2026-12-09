@@ -15,7 +15,7 @@ card!(
     keywords = KeywordSet::FLYING
         .union(KeywordSet::HASTE)
         .union(KeywordSet::DEVOUR),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Predator Dragon",
         mana_cost = mana!("{3}{R}{R}{R}"),

@@ -14,7 +14,7 @@ card!(
     scryfall_id = "41981edd-df29-4ded-85d6-0d1a2a3a7a59",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::DEFENDER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Order of the Stars",
         mana_cost = mana!("{W}"),

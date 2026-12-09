@@ -11,7 +11,7 @@ card!(
     oracle_id = "69658c2c-2c46-4d62-945e-1a5176869b05",
     scryfall_id = "1f059cd0-7924-495e-bac4-021f0e46bb87",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Circle of Affliction",
         mana_cost = mana!("{1}{B}"),

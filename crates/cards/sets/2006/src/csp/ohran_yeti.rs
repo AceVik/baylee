@@ -13,7 +13,7 @@ card!(
     oracle_id = "e606cba7-7e3c-4834-b2cd-56e51cedccb7",
     scryfall_id = "8d6cfa21-75b1-4380-b0fc-a7450699660f",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ohran Yeti",
         mana_cost = mana!("{3}{R}"),

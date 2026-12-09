@@ -10,7 +10,7 @@ card!(
     oracle_id = "1dd64972-5713-4c25-b7a5-a35a56886ef4",
     scryfall_id = "c3e4c4c3-db3c-49d4-8080-1c93470f8b4d",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Defend the Hearth",
         mana_cost = mana!("{1}{G}"),

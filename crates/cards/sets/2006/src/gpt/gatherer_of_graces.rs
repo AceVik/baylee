@@ -22,7 +22,7 @@ card!(
     oracle_id = "3b19054c-ba33-44b4-b328-bb8ea3f52dab",
     scryfall_id = "68d75367-88e7-44e6-9234-590dc143fd1d",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gatherer of Graces",
         mana_cost = mana!("{1}{G}"),

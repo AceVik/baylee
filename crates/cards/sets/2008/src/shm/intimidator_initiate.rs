@@ -13,7 +13,7 @@ card!(
     oracle_id = "227f95ba-65b1-4399-8b12-39f8b1327d62",
     scryfall_id = "c19dd557-dd49-450d-8446-71ce351d4f52",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Intimidator Initiate",
         mana_cost = mana!("{R}"),

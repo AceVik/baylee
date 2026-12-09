@@ -25,7 +25,7 @@ card!(
     scryfall_id = "5b102dc6-d7ef-48dd-8b77-2ce43955f7fa",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::PERSIST,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Furystoke Giant",
         mana_cost = mana!("{3}{R}{R}"),

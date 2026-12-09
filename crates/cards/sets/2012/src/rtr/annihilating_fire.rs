@@ -12,7 +12,7 @@ card!(
     oracle_id = "762f891e-5d88-42b0-8abf-c69f3421011b",
     scryfall_id = "ae12fd10-c13e-4777-a233-96204ec75ac1",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Annihilating Fire",
         mana_cost = mana!("{1}{R}{R}"),

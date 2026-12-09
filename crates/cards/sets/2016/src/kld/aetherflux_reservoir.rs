@@ -10,7 +10,7 @@ card!(
     index = index::AETHERFLUX_RESERVOIR,
     oracle_id = "5f15125e-ae89-471e-b055-226a783bc7c1",
     scryfall_id = "96b6b2e1-c3e6-464c-8a13-b15deb34e862",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aetherflux Reservoir",
         mana_cost = mana!("{4}"),

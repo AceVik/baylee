@@ -13,7 +13,7 @@ card!(
     oracle_id = "2dfad8c3-1973-4fc8-971d-f66cacd88070",
     scryfall_id = "1736aaf7-b61d-426e-af5e-f70272e7b07e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blustersquall",
         mana_cost = mana!("{U}"),

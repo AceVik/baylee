@@ -14,7 +14,7 @@ card!(
     oracle_id = "fcfbe3b8-a955-45d8-9329-3af565a3b53c",
     scryfall_id = "1e63238d-a022-4ea1-a83d-0b2260d56a17",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mire Blight",
         mana_cost = mana!("{B}"),

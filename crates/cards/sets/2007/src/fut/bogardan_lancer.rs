@@ -13,7 +13,7 @@ card!(
     scryfall_id = "44814464-e5b6-46c6-ac2e-d7234add43f4",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::BLOODTHIRST.union(KeywordSet::FLANKING),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bogardan Lancer",
         mana_cost = mana!("{1}{R}"),

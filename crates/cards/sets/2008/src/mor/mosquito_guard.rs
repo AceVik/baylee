@@ -13,7 +13,7 @@ card!(
     scryfall_id = "626040ca-adb0-49c8-82cd-d1e27926cb79",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FIRST_STRIKE.union(KeywordSet::REINFORCE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mosquito Guard",
         mana_cost = mana!("{W}"),
