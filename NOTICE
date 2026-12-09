@@ -23,6 +23,18 @@ covers and to every work based on them.
    "Baylee" and "Baylee Central", the Baylee logo or the domain baylee.app,
    except to say truthfully where a work comes from (for example "based on
    Baylee").
+4. Indemnification (section 7(f)). Whoever conveys Baylee or a modified
+   version of it with contractual assumptions of liability to the recipient
+   indemnifies the licensor and the authors for any liability that these
+   contractual assumptions directly impose on them.
+
+The copyright holder runs only the official services (gateway.baylee.app,
+baylee.app, central.baylee.app and feedback.baylee.app) and publishes only
+the releases of this repository; only these can the copyright holder
+change or take offline. Whoever runs a copy, a modified version or a
+gateway of their own does so on their own responsibility, also towards
+Wizards of the Coast and other rights holders. That is a statement of
+fact, not a term of this licence.
 
 Using Baylee Central, the project's account service, is governed by its own
 terms of use, which admit only the official clients. That is a rule of the

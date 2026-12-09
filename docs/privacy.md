@@ -1094,10 +1094,10 @@ Kept apart from the table above so the two strands' rows merge cleanly.
   the account, so a player's games can be told apart from another's
   (training is split by player) without saying whose they are. The key
   is made under `BAYLEE_TRAINING_KEY`, which never leaves the gateway; the
-  account's deletion empties it. The official terms (§9.4) say the
-  training extract carries no link to an account; a key that ties one
-  account's games together is such a link without a name, and the terms'
-  text is the owner's to align.
+  account's deletion empties it. The official terms' draft (§ 9.1,
+  § 9.4, § 16.3, § 16.5) describes the mana record and its player key as
+  such a link without a name (09.12.2026); its legal basis without a
+  switch is an open point of that draft.
 - **What reaches the feedback service** is `docs/feedback.md`'s list: the
   gateway's name, public URL and build, the pseudonym (HMAC-SHA256 of the
   account id under `BAYLEE_FEEDBACK_KEY`, which the service does not hold;
