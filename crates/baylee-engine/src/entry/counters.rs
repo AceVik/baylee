@@ -365,6 +365,10 @@ fn own_caps(state: &GameState, object: &crate::object::GameObject) -> Vec<(Count
 }
 
 pub(super) fn commit(state: &mut GameState, entry: Attempt) {
+    if entry.counter_plans.is_empty() {
+        return;
+    }
+    let recipient = crate::replacement::counter_order::counter_recipient(state, entry.object);
     for mut plan in entry.counter_plans {
         for (kind, amount) in &mut plan.counters {
             if let Some(maximum) = entry
@@ -379,6 +383,6 @@ pub(super) fn commit(state: &mut GameState, entry: Attempt) {
                 *amount = (*amount).min(maximum.saturating_sub(already));
             }
         }
-        crate::replacement::counter_order::commit_plan(state, plan);
+        crate::replacement::counter_order::commit_plan(state, plan, recipient);
     }
 }

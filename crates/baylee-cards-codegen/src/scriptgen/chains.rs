@@ -3524,6 +3524,12 @@ impl Tx<'_> {
         if let Some(wrapped) = self.wave28a_wrap_remembered_svar_condition(p, &effects) {
             return Some(wrapped);
         }
+        if let Some(cond) = self.take_life_total_line_condition(p) {
+            return Some(vec![format!(
+                "Effect::IfCondition {{ condition: {cond}, then: &[{}], otherwise: &[] }}",
+                effects.join(", ")
+            )]);
+        }
         if !p.has("ConditionPresent") {
             if let Some(cond_raw) = p.peek("Condition")
                 && let Some(cond) = Self::named_condition(cond_raw)

@@ -5552,6 +5552,14 @@ pub(super) fn resolution_condition(
                 by_you,
             )
         }
+        Condition::CountersPlacedThisTurn { .. } => eval::condition_with_event(
+            state,
+            res.controller,
+            res.rule_context(),
+            condition,
+            source_version(state, res),
+            None,
+        ),
         Condition::WasForetold => state
             .object(res.on_stack)
             .filter(|o| o.kind == crate::object::ObjectKind::Spell)

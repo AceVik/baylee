@@ -24,6 +24,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
         });
         if !first_turn {
+            self.remember_completed_turn_life_loss();
             self.remember_completed_turn_attackers();
             // Turn order goes on from the last normal turn that ended or
             // was skipped (CR 614.10).
@@ -796,6 +797,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 1,
             );
         }
+    }
+
+    /// The seats that lost life in the turn that just ended, for "if a player
+    /// lost life last turn" (`Condition::LifeLostLastTurn`).
+    fn remember_completed_turn_life_loss(&mut self) {
+        let history = &mut self.state.per_turn.life_lost_last_turn.items;
+        history.clear();
+        history.extend(
+            self.state
+                .players
+                .iter()
+                .zip(&self.state.per_turn.life_lost)
+                .filter_map(|(player, lost)| lost.then_some(player.id)),
+        );
     }
 
     /// Queues delayed actions that fire at the beginning of the end step

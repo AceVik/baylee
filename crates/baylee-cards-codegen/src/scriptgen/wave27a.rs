@@ -41,7 +41,7 @@ pub(super) fn static_amount_atom(head: &str) -> Option<&'static str> {
 }
 
 /// Parses a two-letter Forge `SVarCompare$` operator prefix into an `AmountCmp`.
-fn parse_amount_cmp(code: &str) -> Option<&'static str> {
+pub(super) fn parse_amount_cmp(code: &str) -> Option<&'static str> {
     Some(match code {
         "GE" => "AmountCmp::AtLeast",
         "GT" => "AmountCmp::GreaterThan",
@@ -682,6 +682,9 @@ impl Tx<'_> {
         let cmp = cmp.trim();
         if let Some(cond) = counters_placed_on_source_condition(raw, cmp) {
             return Some(cond);
+        }
+        if let Some(condition) = self.numeric_svar_condition(raw, cmp) {
+            return Some(condition);
         }
         if let Some(cond) = self.wave27a_limit_max_sum_condition(raw, cmp) {
             return Some(cond);

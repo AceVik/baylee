@@ -551,15 +551,15 @@ fn wave27a_honest_refusals_and_non_paper_guards() {
          T:Mode$ Phase | Phase$ End of Turn | TriggerZones$ Battlefield | CheckSVar$ X | Execute$ D\n\
          SVar:D:DB$ Draw\n\
          SVar:X:Count$ThisTurnEntered_Battlefield_Card.tokenCreated+RememberedPlayerCtrl",
-        // `CountersAddedThisTurn` with `Any` counter kind (`Wakka`, `Fractal Tender`).
-        "Name:Wakka Shape\nManaCost:2 G W\nTypes:Creature\nPT:4/4\n\
+        // An opponent as the placer requires a narrower binding than any player.
+        "Name:Opponent Counter Watcher\nManaCost:2 G W\nTypes:Creature\nPT:4/4\n\
          T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | TriggerZones$ Battlefield | CheckSVar$ X | Execute$ D\n\
          SVar:D:DB$ Draw\n\
-         SVar:X:Count$CountersAddedThisTurn Any Player Card.Self",
-        // `CountersAddedThisTurn` targeting non-self (`Sigardian Paladin`, `Fairgrounds Trumpeter`).
-        "Name:Sigardian Shape\nManaCost:2 G W\nTypes:Creature\nPT:4/4\n\
+         SVar:X:Count$CountersAddedThisTurn Any Opponent Card.Self",
+        // A subtype filter requires more than the recipient's creature status.
+        "Name:Subtype Counter Watcher\nManaCost:2 G W\nTypes:Creature\nPT:4/4\n\
          S:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Trample | CheckSVar$ X\n\
-         SVar:X:Count$CountersAddedThisTurn P1P1 You Creature",
+         SVar:X:Count$CountersAddedThisTurn P1P1 You Creature.Elf",
         // `CountersAddedThisTurn` with count > 1 (`GE2` cannot lower to boolean condition).
         "Name:Two Counters Self\nManaCost:2 G\nTypes:Creature\nPT:2/2\n\
          S:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ X | SVarCompare$ GE2\n\

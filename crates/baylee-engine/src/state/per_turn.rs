@@ -252,6 +252,8 @@ pub struct PerTurn {
     pub life_lost: Vec<bool>,
     /// Cumulative loss, independent of later life gains, for counted costs.
     pub life_lost_amount: Vec<u32>,
+    /// Seats that lost life in the most recent completed turn.
+    pub life_lost_last_turn: PerTurnTracked<PlayerId>,
     /// Cumulative life actually gained this turn; later losses do not subtract.
     pub life_gained_amount: Vec<u32>,
     /// The damage dealt to each player this turn, per seat ("the damage
@@ -389,6 +391,8 @@ pub struct PerTurn {
     /// (`Condition::CountersPlacedOnSourceThisTurn { by_you: true, .. }`),
     /// each triple once. Hashed when tracked.
     pub counter_placers: PerTurnTracked<CounterPlacerRecord>,
+    /// Positive counter placements, with the recipient's controller and type at placement.
+    pub(crate) counter_placement_facts: PerTurnTracked<CounterPlacementFact>,
     /// Spells cast this turn, with frozen stack-time snapshots for
     /// [`baylee_cards_dsl::Modifier::FirstSpellEachTurnCostAdjust`].
     pub cast_spells_this_turn: PerTurnTracked<CastSpellRecord>,
@@ -468,6 +472,16 @@ impl std::hash::Hash for CounterPlacerRecord {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         (373_u16, self.target, self.kind, self.by).hash(state);
     }
+}
+
+/// Characteristics relevant to conditions at the time a permanent gained a counter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct CounterPlacementFact {
+    pub target: baylee_core::ids::DamageSourceRef,
+    pub kind: CounterKind,
+    pub by: PlayerId,
+    pub controller: PlayerId,
+    pub was_creature: bool,
 }
 
 /// One zone change this turn ([`PerTurn::zone_changes`]).
@@ -923,6 +937,7 @@ impl PerTurn {
             no_more_spells: vec![false; players],
             life_lost: vec![false; players],
             life_lost_amount: vec![0; players],
+            life_lost_last_turn: PerTurnTracked::default(),
             life_gained_amount: vec![0; players],
             damage_dealt_to: vec![0; players],
             permanent_damage: Vec::new(),
@@ -965,6 +980,7 @@ impl PerTurn {
             zone_changes: PerTurnTracked::default(),
             spells_cast_log: PerTurnTracked::default(),
             counter_placers: PerTurnTracked::default(),
+            counter_placement_facts: PerTurnTracked::default(),
             cast_spells_this_turn: PerTurnTracked::default(),
             track_mana_types_spent: PerTurnTrackedFlag::default(),
             track_cast_origin_zone: PerTurnTrackedFlag::default(),
@@ -1149,6 +1165,7 @@ impl PerTurn {
         self.zone_changes.items.clear();
         self.spells_cast_log.items.clear();
         self.counter_placers.items.clear();
+        self.counter_placement_facts.items.clear();
         self.cast_spells_this_turn.items.clear();
         self.surveilled_cards.items.clear();
         self.surveilled_seats.items.clear();
@@ -1192,6 +1209,7 @@ impl PerTurn {
             no_more_spells,
             life_lost,
             life_lost_amount,
+            life_lost_last_turn: _,
             life_gained_amount,
             damage_dealt_to,
             creatures_died,
@@ -1233,6 +1251,7 @@ impl PerTurn {
             zone_changes: _,
             spells_cast_log: _,
             counter_placers: _,
+            counter_placement_facts: _,
             cast_spells_this_turn: _,
             track_mana_types_spent: _,
             track_cast_origin_zone: _,

@@ -493,6 +493,10 @@ impl GameState {
             {
                 continue;
             }
+            self.per_turn.life_lost_last_turn.tracked |=
+                super::reads::card_reads_life_lost_last_turn(def);
+            self.per_turn.counter_placement_facts.tracked |=
+                super::reads::card_reads_counter_placement_facts(def);
             for face in 0..def.faces.len() {
                 for ability in def.abilities_for_face(face) {
                     if let baylee_cards_dsl::AbilityDef::Prepared { card, .. } = ability

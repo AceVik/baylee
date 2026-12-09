@@ -198,15 +198,49 @@ impl AmountCmp {
     /// Evaluates `left <op> right`.
     #[must_use]
     pub const fn holds(self, left: u32, right: u32) -> bool {
+        use core::cmp::Ordering;
+
+        self.holds_ordering(if left < right {
+            Ordering::Less
+        } else if left > right {
+            Ordering::Greater
+        } else {
+            Ordering::Equal
+        })
+    }
+
+    /// Applies this operator to the ordering of two numeric operands.
+    #[must_use]
+    pub const fn holds_ordering(self, ordering: core::cmp::Ordering) -> bool {
         match self {
-            Self::AtLeast => left >= right,
-            Self::GreaterThan => left > right,
-            Self::AtMost => left <= right,
-            Self::LessThan => left < right,
-            Self::Equal => left == right,
-            Self::NotEqual => left != right,
+            Self::AtLeast => ordering.is_ge(),
+            Self::GreaterThan => ordering.is_gt(),
+            Self::AtMost => ordering.is_le(),
+            Self::LessThan => ordering.is_lt(),
+            Self::Equal => ordering.is_eq(),
+            Self::NotEqual => ordering.is_ne(),
         }
     }
+}
+
+/// A signed life total read when a condition is checked (CR 107.1b).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum LifeTotalOperand {
+    /// The ability or spell controller's life total.
+    You,
+    /// The lowest life total among that controller's opponents still in the game.
+    LowestOpponent,
+}
+
+/// A recipient of a historical counter placement (CR 122.6).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum CounterPlacementSubject {
+    /// The exact incarnation of the ability's source.
+    Source,
+    /// A battlefield creature at the time of placement.
+    Creature,
+    /// A permanent the ability controller controlled at the time of placement.
+    YourPermanent,
 }
 
 /// A sentence a card states about the game, for an ability that only does
@@ -868,6 +902,33 @@ pub enum Condition {
     /// (vacuously true when zero permanents match). Appended to preserve replay
     /// identities.
     AllMatchShareColor(&'static Filter),
+    /// Compare live, signed life totals. A comparison requiring an opponent
+    /// fails when there are no opponents in the game. Appended to preserve
+    /// replay identities.
+    LifeTotalCompare {
+        /// Life total on the left of the comparison.
+        left: LifeTotalOperand,
+        /// Comparison to perform.
+        op: AmountCmp,
+        /// Life total on the right of the comparison.
+        right: LifeTotalOperand,
+    },
+    /// There was an actual life loss on the previous turn that took place.
+    /// With no previous turn the condition is false. Appended for replay stability.
+    LifeLostLastTurn {
+        /// Check for an opponent's loss instead of the controller's loss.
+        by_opponent: bool,
+    },
+    /// At least one counter was put on a matching permanent this turn.
+    /// Appended for replay stability.
+    CountersPlacedThisTurn {
+        /// A specific counter kind, or any kind when absent.
+        kind: Option<crate::CounterKind>,
+        /// Whether the ability controller must have put the counter there.
+        by_you: bool,
+        /// Which historical recipient counts.
+        on: CounterPlacementSubject,
+    },
 }
 
 /// Trigger conditions for triggered abilities.

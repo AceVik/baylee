@@ -755,6 +755,14 @@ impl GameState {
 
     fn hash_turn_history(&self, h: &mut Hasher, position: &impl Fn(ObjectId) -> u32) {
         self.hash_previous_combat_history(h, position);
+        let last_turn = &self.per_turn.life_lost_last_turn;
+        if last_turn.tracked
+            && (!last_turn.items.is_empty() || self.per_turn.life_lost.contains(&true))
+        {
+            h.u16(615);
+            last_turn.items.hash(h);
+            self.per_turn.life_lost.hash(h);
+        }
         self.per_turn.revolt.hash(h);
         self.per_turn.put_nontoken_permanent.hash(h);
         self.per_turn.improvise_next_spell.hash(h);
@@ -940,6 +948,29 @@ impl GameState {
             placers.sort_unstable();
             h.u16(373);
             placers.hash(h);
+        }
+        let facts = &self.per_turn.counter_placement_facts;
+        if facts.tracked && !facts.items.is_empty() {
+            let mut placements: Vec<_> = facts
+                .items
+                .iter()
+                .map(|fact| {
+                    (
+                        position(fact.target.object),
+                        moves_since(
+                            self.object_or_departed(fact.target.object),
+                            fact.target.version,
+                        ),
+                        fact.kind,
+                        fact.by,
+                        fact.controller,
+                        fact.was_creature,
+                    )
+                })
+                .collect();
+            placements.sort_unstable();
+            h.u16(616);
+            placements.hash(h);
         }
         if self.per_turn.cast_spells_this_turn.tracked
             && !self.per_turn.cast_spells_this_turn.items.is_empty()
