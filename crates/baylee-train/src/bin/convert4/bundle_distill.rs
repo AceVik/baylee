@@ -720,6 +720,7 @@ mod tests {
             distill: None,
             cand_classes: None,
             search_root: None,
+            record_input_n: None,
         }
     }
 

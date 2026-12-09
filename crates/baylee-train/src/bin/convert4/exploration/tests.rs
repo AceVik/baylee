@@ -281,6 +281,7 @@ fn frame(is_decision: bool, mixture: Option<StepExploration>) -> Step4 {
         cand_classes: None,
         behavior_mixture: mixture,
         search_root: None,
+        record_input_n: None,
     }
 }
 

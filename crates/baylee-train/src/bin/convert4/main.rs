@@ -821,6 +821,8 @@ fn main() -> anyhow::Result<()> {
     ));
     let unencoded_total = Arc::new(AtomicUsize::new(0));
     let rejected = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let search_counts = Arc::new(Mutex::new(search_distill::Counts::default()));
+    let search_misaligned = Arc::new(AtomicUsize::new(0));
     let converted = Arc::new(AtomicUsize::new(0));
     // `--live-bc`: the decision frames the policy loss reads, and their weights.
     let live_weight = Arc::new(Mutex::new((0_u64, 0.0_f64)));
@@ -1042,6 +1044,8 @@ fn main() -> anyhow::Result<()> {
             .then(|| probability_coverage.clone());
         let unencoded_total = unencoded_total.clone();
         let rejected = rejected.clone();
+        let search_counts = search_counts.clone();
+        let search_misaligned = search_misaligned.clone();
         let converted = converted.clone();
         let live_weight = live_weight.clone();
         let replay_checks = replay_checks.clone();
@@ -1182,6 +1186,23 @@ fn main() -> anyhow::Result<()> {
                         continue;
                     }
                 };
+                // The searched roots must have been answered one by one; a
+                // game whose events do not align is rejected by name, and
+                // the run publishes no dataset (below).
+                let game_search_counts = match search_cursor.take().map(search_distill::GameCursor::finish).transpose() {
+                    Ok(counts) => counts,
+                    Err(e) => {
+                        let reason = format!("{e:#}");
+                        eprintln!("[convert4] quarantining game {}: {reason}", gref.game_id);
+                        search_misaligned.fetch_add(1, Ordering::Relaxed);
+                        rejected.lock().expect("rejection lock").push(json!({
+                            "game_id": gref.game_id, "shard": gref.shard_path, "source": gref.source,
+                            "offset": gref.offset, "len": gref.len, "reason": reason,
+                        }));
+                        journal_worker(&journal, gref, "rejected")?;
+                        continue;
+                    }
+                };
                 unencoded_total
                     .fetch_add(extracted.unencoded_decisions as usize, Ordering::Relaxed);
                 {
@@ -1210,6 +1231,9 @@ fn main() -> anyhow::Result<()> {
                     }));
                     journal_worker(&journal, gref, "rejected")?;
                     continue;
+                }
+                if let Some(counts) = &game_search_counts {
+                    search_counts.lock().expect("search count lock").add(counts);
                 }
                 if let Some(cursor) = &distill_cursor {
                     distill_counts.lock().expect("distillation count lock").add(&cursor.counts);
@@ -1486,6 +1510,15 @@ fn main() -> anyhow::Result<()> {
         for line in value_tally.lock().expect("value-only tally lock").lines() {
             eprintln!("{line}");
         }
+    }
+    if search_targets.is_some() {
+        let misaligned = search_misaligned.load(Ordering::Relaxed);
+        anyhow::ensure!(
+            misaligned == 0,
+            "search distillation: {misaligned} games whose search events do not align with the replay (see rejected-games.json); no completed meta.json published"
+        );
+        meta["search_distillation"]["roots"] =
+            search_counts.lock().expect("search count lock").metadata();
     }
     if args.llm_bc {
         eprintln!(
