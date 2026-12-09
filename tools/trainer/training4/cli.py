@@ -91,6 +91,11 @@ def parse_args(default_architecture="v4"):
     ap.add_argument("--compile-readouts", action="store_true", help="Also compile recurrent updates and action/value readouts; requires --compile-regions")
     ap.add_argument("--cache-thinking-kv", action="store_true", help="Reuse this decision's board attention projections across thinking steps")
     ap.add_argument("--prune-unused-policy-heads", action="store_true", help="Skip only policy heads that contribute nothing to this frame's loss")
+    ap.add_argument("--long-menu-candidates", type=int, default=512,
+                    help="A step sends the lanes whose longest menu has more candidates than this through the net apart "
+                         "(narrow lane batches), so one name-a-card frame no longer pads every lane; 0 = whole batch. "
+                         "Not for distillation, window training, the passive gradient window or the thinking loss")
+    ap.add_argument("--long-menu-lanes", type=int, default=2, help="Lanes in one part of long-menu lanes")
     ap.add_argument("--decision-chunk", type=int, default=1, help="Group independent readouts after causal memory updates; requires grouped boards and dropout=0")
     ap.add_argument("--gpu-prefetch", type=int, choices=range(4), default=0, help="Future CUDA input batches on a separate copy stream (0=off, 1=double buffer)")
     ap.add_argument("--freeze-trunk", action="store_true", help="Freeze board encoder, transformer trunk, recurrent memory, and critic; train only action/policy heads")
@@ -255,6 +260,8 @@ def parse_args(default_architecture="v4"):
     if args.bc_advantage_weights and (not args.bc_advantage_beta > 0 or not args.bc_advantage_clip > 0
                                       or args.bc_advantage_other_weight < 0 or not 0 <= args.bc_advantage_min_ess <= 1):
         ap.error("Invalid --bc-advantage settings")
+    if args.long_menu_candidates < 0 or args.long_menu_lanes < 1:
+        ap.error("--long-menu-candidates is nonnegative and --long-menu-lanes positive")
     if args.batch_size < 1 or args.validation_batch_size < 0:
         ap.error("Training batch size must be positive; validation batch size must be nonnegative")
     if args.bc_epoch_batches < 0 or (args.bc_epoch_batches and not args.bc_replay_data):
