@@ -15,6 +15,7 @@ using bf16 mixed precision on CUDA:
 from __future__ import annotations
 
 import contextlib
+import functools
 import json
 import os
 import time
@@ -186,8 +187,11 @@ def main(default_architecture="v4") -> None:
         train_ds if windows is None else windows.lanes,
         batch_sampler=train_sampler,
         generator=torch.Generator().manual_seed(args.seed + 1000),
-        collate_fn=D4.collate_trajectories,
+        # Lanes with a long menu travel apart from the others' padded inputs (B17); the loop puts a batch
+        # that is not split back together.
+        collate_fn=functools.partial(D4.collate_trajectories, menu_limit=args.long_menu_candidates),
         num_workers=nw,
+        timeout=args.loader_timeout if nw else 0,
         pin_memory=(device.type == "cuda"),
         persistent_workers=(nw > 0),
     )
@@ -197,6 +201,7 @@ def main(default_architecture="v4") -> None:
         generator=torch.Generator().manual_seed(args.seed + 2000),
         collate_fn=D4.collate_trajectories,
         num_workers=min(nw, 2),
+        timeout=args.loader_timeout if nw else 0,
         pin_memory=(device.type == "cuda"),
     )
 
@@ -711,6 +716,8 @@ def main(default_architecture="v4") -> None:
                     if split_lanes:
                         print(f"[long-menus] step={step_num} largest menu {int(menu_sizes(host).max())} candidates: "
                               f"lanes {split_lanes.apart} go through the net apart", flush=True)
+                if not split_lanes and "long_lane" in host:
+                    host, staged = D4.expand_menus(host), None
                 batch = host if split_lanes else transfer_batch(host, device) if staged is None else staged
                 B, U = batch["step_valid"].shape
                 opt.zero_grad(set_to_none=True)

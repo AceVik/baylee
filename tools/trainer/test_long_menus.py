@@ -159,6 +159,26 @@ class LongMenuLanes(unittest.TestCase):
             for name, grad in records[0]["grads"].items():
                 self.assertTrue(torch.equal(grad, records[1]["grads"][name]), name)
 
+    def test_a_batch_collated_with_the_menu_limit_trains_as_the_whole_one_bit_for_bit(self):
+        """B17: the loader hands over long lanes apart; the loop splits the step or puts the batch back together."""
+        fixture = menu_fixture(long_lanes=(1, 3))
+        lanes = [{key: value[i].numpy() for key, value in fixture.items()} for i in range(4)]
+        whole = driver.D4.collate_trajectories(lanes)
+        compact = driver.D4.collate_trajectories(lanes, LIMIT)
+        self.assertEqual(compact["long_lane"].tolist(), [1, 3])
+        with tempfile.TemporaryDirectory() as temporary:
+            records = {}
+            for name, batch, limit in (("whole", whole, "0"), ("whole split", whole, str(LIMIT)),
+                                       ("split", compact, str(LIMIT)), ("rejoined", compact, "0")):
+                records[name] = {}
+                run(arguments(Path(temporary) / name.replace(" ", "-"), "--long-menu-candidates", limit), batch, records[name])
+        # Fed apart, a step is the step of the whole batch, bit for bit: split like it, or not split at all.
+        for name, same in (("split", "whole split"), ("rejoined", "whole")):
+            with self.subTest(name):
+                self.assertEqual(records[name]["loss"], records[same]["loss"])
+                for key, grad in records[same]["grads"].items():
+                    self.assertTrue(torch.equal(records[name]["grads"][key], grad), key)
+
     def test_a_run_that_cannot_split_says_so_and_runs_whole(self):
         blockers = long_menus.blockers(distillation=True, windows=False, passive_window=False, think_loss=False,
                                        reference_execution=True)
