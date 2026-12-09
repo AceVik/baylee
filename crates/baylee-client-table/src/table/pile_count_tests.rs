@@ -125,6 +125,7 @@ fn running(seats: u8, holds: Holds) -> App {
                 library_shown: 0,
                 places: places_of(&pod.piles),
                 mood: Mood::of(pod),
+                lit: MatLight::of(Mood::of(pod)),
                 accent: seat_accent(&slot),
             },
         );

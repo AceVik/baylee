@@ -178,9 +178,6 @@ pub(super) struct AppState {
     /// Chair tickets asked for, per host, and redemptions tried, per
     /// address (`chair.rs`).
     pub(super) chair_limiter: auth::RateLimiter,
-    /// Payment samples sent in the last hour, per account and in all
-    /// (`routes::payments`), in memory only.
-    pub(super) payment_samples: crate::routes::payments::Allowance,
     /// Whether hosts may hand chairs to seat bridges at all
     /// (`BAYLEE_CHAIR_TICKETS=off` to disable), read by [`switched_on`].
     pub(super) chair_tickets_enabled: bool,

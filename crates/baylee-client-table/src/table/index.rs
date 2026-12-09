@@ -348,6 +348,9 @@ pub(super) struct Zone {
     pub(super) places: u8,
     /// What the mat was last drawn for.
     pub(super) mood: Mood,
+    /// The light the mat is drawn in, easing toward its mood's
+    /// ([`MatLight`]): what its material and its glow were last written from.
+    pub(super) lit: MatLight,
     /// The seat colour in the mat's rim.
     ///
     /// Kept so a seat whose accent changes is redrawn rather than keeping the
@@ -418,12 +421,21 @@ pub(super) enum Standing {
 
 impl Mood {
     /// How a seat's pod reads right now.
+    #[cfg(test)]
     pub(super) fn of(pod: &baylee_client_core::board::SeatPod) -> Self {
+        Self::shown(pod, pod.is_awaited)
+    }
+
+    /// How a seat's pod reads with the table's settled wait in the place of
+    /// the view's: `awaited` is [`crate::hud::rail::shows_awaited`], so a
+    /// seat the game waited on for a frame or two is drawn as it was
+    /// (`client-core::phasepace`'s `WaitPace`, owner 09.12.2026).
+    pub(super) fn shown(pod: &baylee_client_core::board::SeatPod, awaited: bool) -> Self {
         Self {
             local: pod.is_local,
             standing: if pod.has_lost {
                 Standing::Lost
-            } else if pod.is_awaited {
+            } else if awaited {
                 Standing::Asked
             } else if pod.is_active {
                 Standing::Active

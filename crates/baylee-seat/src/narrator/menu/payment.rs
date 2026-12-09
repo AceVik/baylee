@@ -334,7 +334,9 @@ pub(super) fn hybrid_others(view: &PlayerView, legal: &LegalActions, reach: &Rea
 ///    when the primary plan did not use it;
 /// 3. a bounded preservation alternative when a priced/colorless source
 ///    (e.g. Ancient Tomb) or another untapped source lets the player keep a
-///    needed colored source (e.g. Mountain for red spells in hand) untapped.
+///    needed colored source (e.g. Mountain for red spells in hand) untapped;
+/// 4. the cost paid leaving other mana up ([`leaving_other_mana`]), as a
+///    payment window lists it: which lands stay open is the caster's call.
 #[allow(clippy::too_many_lines)]
 pub(super) fn cast_others(view: &PlayerView, legal: &LegalActions, reach: &Reach) -> Vec<Plan> {
     if reach.face_down || reach.plan.steps.is_empty() {
@@ -466,6 +468,31 @@ pub(super) fn cast_others(view: &PlayerView, legal: &LegalActions, reach: &Reach
             let key = step_key(&plan);
             if !seen_steps.contains(&key) {
                 seen_left.push(alt_left);
+                seen_steps.push(key);
+                out.push(plan);
+            }
+        }
+    }
+
+    // 3. The cost paid leaving other mana up, as a payment window lists it
+    //    ([`leaving_other_mana`]): the planner keeps what the hand needs, and
+    //    which mana stays up through the other side's turn is the caster's
+    //    call too. Two Islands kept for a Counterspell in hand, or for the
+    //    bluff of one, were never a choice the seat could make: it was
+    //    shown one way to tap, and took it (owner, 09.12.2026).
+    if out.len() < OTHERS {
+        for plan in leaving_other_mana(&reach.plan.cost, &pool, &sources, &reach.plan) {
+            if out.len() >= OTHERS {
+                break;
+            }
+            if cost_guard
+                .as_ref()
+                .is_some_and(|guard| !guard.plan_valid(view, &plan))
+            {
+                continue;
+            }
+            let key = step_key(&plan);
+            if !seen_steps.contains(&key) {
                 seen_steps.push(key);
                 out.push(plan);
             }

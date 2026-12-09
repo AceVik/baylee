@@ -6375,7 +6375,7 @@ armed deed before a window; another payment starts with an empty draft.
   how many permanents Pay taps, `+N` spare in candle ink, the reset (live
   once the draft was touched), the granted actions where offered, and the
   primary ✓ with one word, dead while nothing plans the rest. Its words are
-  `Hint`s. The sentence beside it names what is paid for. Below 960 px the
+  `Hint`s; the capsule's says how the draft is corrected. The sentence beside it names what is paid for, and stands empty where nothing is named (a miracle's cost, a ward: the long sentence ran over the hand's tools at 1440 px). Below 960 px the
   primary keeps only its ✓ and the pips shrink. The "Owed … left …" strip
   and the labels "Pay now (tap N)", "Pay (tap N, 1 more than needed)" and
   "Untap all" are gone.
@@ -6389,6 +6389,12 @@ armed deed before a window; another payment starts with an empty draft.
   taps no land the player did not choose for nothing — and the window's
   own suggestion pays whatever it owes beyond them. An uncorrected draft is
   paid exactly as before.
+- **What the player corrected** stays readable after the fact: the
+  suggestion as the player saw it before touching the draft
+  (`Duel::first_suggestion`, noted on every plan until the first edit and
+  carried into a cast-first window as `Confirmed::first`), beside what Pay
+  sends (`Duel::drafted_steps`) and what was struck (`Staging::struck`).
+  Nothing reads it yet; it is the hook for recording payments (#574).
 - **`Esc`** puts a corrected draft back first (`Duel::unstage_all`), and
   only then disarms or goes on down the window's rungs.
 
@@ -6396,16 +6402,6 @@ Nothing reaches the engine or the wire that did not before: the draft is
 this client's, and what it sends is the actions it always sent. The
 choices a player makes here are in every hosted game's record as the
 `PayWindow` steps and taps they were.
-
-Beside that, each payment that leaves the client is a sample for a better
-auto-tap (`payment_sample.rs`, `docs/protocol.md` §"Payment samples"): the
-suggestion as the draft opened (`Duel::pay_first`, noted on the first plan
-for a payment before the player touches it, and carried into a cast-first
-window), the taps paid, the sources struck, and what could have paid. The
-table puts it in `Duel::payment_samples` where the payment is sent
-(`send_payment`, and `fire_armed` for a run that taps first); the client
-(`payment_samples.rs`) sends it to the gateway the lobby is signed in to
-with an account and drops it otherwise, reading no answer.
 
 ## Tapping lands for a spell
 
@@ -8114,6 +8110,32 @@ step and the light lived on the tile.
   gilded, as before (CR 502.4, CR 514.3a). Every write is compared first;
   settled, it writes nothing (`the_gold_passes_from_the_step_left_to_the_step_shown`).
   Reduced motion cuts.
+- **The wait** (owner, 09.12.2026: the battlefield's highlight must not
+  flicker while every seat passes; `client-core::phasepace::WaitPace`,
+  `hud::WaitPace`, `rail::pace_the_wait`): where every seat passes, the seat
+  the game waits on goes to the house and back within a few frames at every
+  step, and to this seat for the frame its standing orders take to answer.
+  The mats' brightness and teal, their glow, the dial's priority hand and
+  the chips' and plates' teal line and breath (`players::show_the_tags`,
+  `glow_the_players`) followed it and blinked at every pass. They now follow
+  the settled seat (`rail::shown_awaiting`, `rail::shows_awaited`): a new seat is
+  shown once the views have named it for `WAIT_SETTLE` (0.25 s), so a wait
+  over before a person could see it is never drawn, and this seat's own
+  question, still unanswered once the standing orders and the autopilot have
+  run (`pace_the_wait` runs after `flush_outbox`, which takes the answered
+  interaction away), is shown on its first frame. Several seats deciding
+  their opening hands are shown as they stand. Reduced motion keeps the
+  settling, which removes a flash rather than adding motion. A turn going
+  backwards starts it over.
+- **The mats' light** (`table::MatLight`, `sync_zones`): a mat's brightness
+  (`zone_brightness`), the turn's light round its rim and the wait's teal,
+  and the glow under it, ease toward the seat's mood at `MOOD_RATE` (5/s,
+  nine tenths in half a second) instead of being written from it, so the
+  waits that do settle fade rather than cut; a new mat is lit as its mood is.
+  Both materials are compared before every write, and a settled mat writes
+  nothing. Reduced motion cuts. Where the felt's lamp enters the rail
+  (`FeltParams::source`, the active seat's shore) moves at the lamp's own
+  `WASH_RATE` when the turn passes, instead of crossing the table in a frame.
 
 ## The players' strip, and the bar's right end (#264)
 
@@ -10256,6 +10278,16 @@ red (`controls::hard_chip`). The pair is stored beside `skip` as `hard`, read
 only where `skip` is off and left out of a blob that has none: a client from
 before it reads a hard stop as a stop, and drops it when it saves the
 account's preferences, after which it is a stop.
+
+**A fresh account starts with three red steps** (owner, 09.12.2026, for
+0.3.4): its own two main phases and an opponent's end step
+(`automation::STANDARD_HARD`, part of `RailPreset::Standard`, so the default
+still lights that chip). Only as the start: a blob without `hard` reads back
+with none (`#[serde(default)]` on the field, not the struct's default), so a
+rail a player has stored, every rail from before and every one whose red
+steps were put out, keeps its own (`the_default_red_steps_never_reach_a_stored_rail`).
+An account still below `DEFAULTS_EPOCH` takes the whole default, red steps
+included, as it always did; the epoch was not raised.
 
 `settings::ClientSettings` is the screen's: preview size, interface language,
 the text-view latch, and the gateway address. Those are properties of a
@@ -12683,6 +12715,18 @@ screenshots does not bob it up and down. `/health` says which it is
 (`"on_top"`). Measured on the M1 Max: 60 frames a second at rest behind the
 owner's windows, a `/screenshot` of the lobby drawn (mean luma 141 of 255),
 `"on_top":true` right after it and `false` two seconds later.
+
+That measurement had the window only partly covered. Wholly covered (live QA
+09.12.2026: a full-screen window over it on the MacBook's only screen), the
+first `/screenshot` after the lift came back black every time, the Dev MCP's
+`dev_screenshot` included, while a second one taken at once, the window still
+up, drew the table; a recording's first sample was black the same way. A
+screenshot asked while a passive window stands at the normal level
+(`window::lift_first`) now waits in `DevControl::held_shots`: the request lifts
+the window, and `window::release_held_shots` hands it to the renderer once the
+window has stood above the others for three frames and 250 ms
+(`SETTLE_FRAMES`, `SETTLE`). A screenshot of a window still up from the last
+capture is taken at once, as before.
 
 **A forgotten client closes itself.** Agents close every client they start
 (owner, 19.10.2026), and still left them open between iterations

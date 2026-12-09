@@ -146,7 +146,7 @@ fn a_chair_handed_to_the_house_changes_the_mat_it_is_drawn_on() {
         mat_params(
             bevy::prelude::Color::WHITE,
             size,
-            mood,
+            (mood, MatLight::of(mood)),
             false,
             baylee_client_core::layout::LEDGE_IS_OUTER,
         )

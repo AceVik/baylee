@@ -18,7 +18,6 @@ pub(super) fn build(state: &Shared) -> Router {
         .merge(banlists::routes())
         .merge(report::routes())
         .merge(report::direct::routes())
-        .merge(routes::payments::routes())
         .merge(social::routes::routes())
         .route("/social/ws", get(social::socket::social_ws))
         .route("/lobby/games", get(list_games).post(create_game))

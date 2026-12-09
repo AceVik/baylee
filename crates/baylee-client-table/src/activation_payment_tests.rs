@@ -437,71 +437,69 @@ fn a_lantern_a_plains_a_fetch_and_two_duals_are_five_one_mana_sources_that_pay_f
     assert_eq!(found.taps(), 5, "{found:?} from {sources:?}");
 }
 
-/// An armed ability that taps before it is sent is one payment sample: the
-/// suggestion as it was armed, the Forest the player struck from it, and the
-/// taps the run then makes — never the struck Forest. The sample names the
-/// cards by their rules identity and nobody's account, seat or name.
+/// `Enter` with the pointer resting on a land pays the draft: the land the
+/// mouse just corrected is no request to click it again (live QA,
+/// 09.12.2026, where it chose a second Forest instead of casting). The
+/// keyboard's card cursor on the same land, which names no place on the
+/// screen, still corrects the draft as a click would.
 #[test]
-fn an_armed_payment_the_player_corrected_is_kept_as_one_sample() {
-    use baylee_protocol::payments::PaidFor;
-    let mut engine = table(&["Maskwood Nexus", "Forest", "Forest", "Forest", "Forest"]);
+fn enter_with_the_pointer_on_a_land_pays_and_the_card_cursor_corrects() {
+    use crate::keys::Fired;
+    use baylee_client_core::prefs::Action;
+    let enter = || Fired::of_actions(&[Action::Primary]);
+
+    let engine = table(&["Maskwood Nexus", "Forest", "Forest", "Forest", "Forest"]);
     let mut duel = Duel::default();
     sync(&mut duel, &engine);
     let nexus = object(&duel, "Maskwood Nexus");
     input::activate_card(&mut duel, nexus);
-    let Some(Armed {
-        deed: Deed::Run { plan, .. },
-        ..
-    }) = duel.armed.clone()
-    else {
-        panic!("armed automatic payment")
-    };
-    let struck = plan.steps[0].source;
-    assert!(duel.strike(struck), "the player strikes a lit Forest");
+    let lit = duel.drafted_steps()[0].source;
+    duel.hovered = Some(lit);
+    duel.hovered_at = Some(HoverSpot::Point(bevy::math::Vec2::new(400.0, 500.0)));
+    assert!(input::armed_keys(enter(), &mut duel));
     assert!(
-        duel.payment_samples.is_empty(),
-        "nothing is kept before Pay"
+        duel.armed.is_none(),
+        "the pointer's land took the key: {:?}",
+        duel.armed
     );
+    assert!(duel.mana_run.is_some(), "Enter paid");
 
-    input::fire_armed(&mut duel);
-    let [sample] = duel.payment_samples.as_slice() else {
-        panic!("one sample: {:?}", duel.payment_samples)
-    };
-    assert_eq!(sample.paying, PaidFor::Ability);
+    let engine = table(&["Maskwood Nexus", "Forest", "Forest", "Forest", "Forest"]);
+    let mut duel = Duel::default();
+    sync(&mut duel, &engine);
+    let nexus = object(&duel, "Maskwood Nexus");
+    input::activate_card(&mut duel, nexus);
+    let lit = duel.drafted_steps()[0].source;
+    duel.hovered = Some(lit);
+    duel.hovered_at = None;
+    assert!(input::armed_keys(enter(), &mut duel));
+    assert!(duel.armed.is_some(), "the cursor's Enter is a correction");
     assert_eq!(
-        sample.card.map(|c| c.index),
-        Some(baylee_core::generated::index::MASKWOOD_NEXUS.get())
-    );
-    assert_eq!(sample.cost, plan.cost.to_string());
-    assert_eq!(sample.first.len(), 3, "the suggestion as armed");
-    assert_eq!(sample.paid.len(), 3, "and the taps paid");
-    let forest = baylee_core::generated::index::FOREST.get();
-    assert!(
-        sample
-            .sources
-            .iter()
-            .all(|s| s.card.map(|c| c.index) == Some(forest)),
-        "the Nexus is not one of its own sources: {:?}",
-        sample.sources
-    );
-    let [struck_at] = sample.struck.as_slice() else {
-        panic!("one struck source: {:?}", sample.struck)
-    };
-    assert!(
-        sample.first.iter().any(|t| t.source == *struck_at),
-        "the suggestion tapped the Forest the player struck"
-    );
-    assert!(
-        sample.paid.iter().all(|t| t.source != *struck_at),
-        "the payment did not"
-    );
-    assert_eq!(sample.check(), Ok(()));
-
-    run(&mut duel, &mut engine);
-    assert!(duel.last_error.is_none());
-    assert_eq!(
-        duel.payment_samples.len(),
+        duel.pay_staged.struck().len(),
         1,
-        "the run's taps add no sample"
+        "a Forest of the pile it stands on is struck"
+    );
+    assert!(duel.mana_run.is_none() && duel.outbox.is_empty());
+}
+
+/// An armed deed's draft keeps the suggestion it was armed with beside the
+/// correction (`Confirmed::first`), for the window a cast-first cast opens.
+#[test]
+fn an_armed_draft_confirms_the_suggestion_it_was_armed_with() {
+    let engine = table(&["Maskwood Nexus", "Forest", "Forest", "Forest", "Forest"]);
+    let mut duel = Duel::default();
+    sync(&mut duel, &engine);
+    let nexus = object(&duel, "Maskwood Nexus");
+    input::activate_card(&mut duel, nexus);
+    let armed = duel.drafted_steps();
+    assert_eq!(duel.first_suggestion(), armed, "untouched, the two are one");
+    let struck = armed[0].source;
+    assert!(duel.strike(struck));
+    let confirmed = duel.confirmed_draft().expect("an armed draft");
+    assert_eq!(confirmed.first, armed, "the suggestion as armed");
+    assert!(confirmed.struck.contains(&struck));
+    assert!(
+        confirmed.plan().steps.iter().all(|s| s.source != struck),
+        "and the corrected taps without the struck Forest"
     );
 }

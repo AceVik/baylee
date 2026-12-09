@@ -61,6 +61,7 @@ pub(super) fn add_present_systems(app: &mut App) {
         .init_resource::<hud::LogRevision>()
         .init_resource::<hud::LogFolds>()
         .init_resource::<hud::StepPace>()
+        .init_resource::<hud::WaitPace>()
         .init_resource::<hud::StepLights>()
         .init_resource::<hud::revealed::RevealRevision>()
         .init_resource::<hud::TrayCarry>()
@@ -616,6 +617,10 @@ impl Plugin for DuelPlugin {
                     answer_the_chosen_cast_mode,
                     run_autopilot,
                     flush_outbox,
+                    // After the answer went out, so a question answered by
+                    // the standing orders this frame reads as answered, and
+                    // before anything is drawn from the seat it settles.
+                    hud::pace_the_wait,
                     cardtext::request,
                     cardtext::poll,
                     cardtext::poll_scryfall,

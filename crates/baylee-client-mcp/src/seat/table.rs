@@ -603,6 +603,14 @@ impl Hub {
             Call::Import(input) => self.import_deck(id, input).await,
             Call::Select(input) => self.select_deck(id, &input.deck_id).await,
             Call::Profile(input) => self.profile(id, input.into()).await,
+            Call::Stops(input) => {
+                let mut state = self.state();
+                state
+                    .bindings
+                    .get_mut(&id.seat)
+                    .filter(|binding| binding.id == id)
+                    .map_or_else(|| status("expired"), |binding| binding.stops(&input))
+            }
             Call::Ready(_) => status("waiting"),
         }
     }
@@ -649,12 +657,23 @@ impl Hub {
                     }
                     binding.confirmed = true;
                     binding.changed();
-                    if options.priority_rail {
-                        binding.rail.get_or_insert_with(WakeFilter::default);
-                    } else {
-                        binding.rail = None;
+                    // Left out, the rail stays as it is: a seat that set its
+                    // stops and then calls `seat_ready` again after an edit
+                    // keeps them.
+                    match options.priority_rail {
+                        Some(true) => {
+                            binding.rail.get_or_insert_with(WakeFilter::default);
+                        }
+                        Some(false) => binding.rail = None,
+                        None => {}
                     }
-                    return json!({ "status": "ready", "seat": format!("P{}", id.seat + 1), "reports": binding.reports, "priority_rail": options.priority_rail });
+                    return json!({
+                        "status": "ready",
+                        "seat": format!("P{}", id.seat + 1),
+                        "reports": binding.reports,
+                        "priority_rail": binding.rail.is_some(),
+                        "stops": binding::stops_value(binding.rail.as_ref()),
+                    });
                 }
             }
             if !changed(&mut changes, deadline).await {

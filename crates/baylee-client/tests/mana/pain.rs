@@ -319,58 +319,10 @@ fn a_painland_pays_a_spell_inside_one_pay_window() {
 /// and the Blue pip lookup fails instead.
 #[test]
 fn a_painlands_written_row_in_a_payment_window_waits_for_go() {
-    use baylee_client::Duel;
-    use baylee_client::input::activate_card;
     use baylee_client_core::manaplan::{Step, Tap};
     use baylee_core::mana::ManaColor;
 
-    let mut table = table_with(&[ZEALOT], &[ADARKAR]);
-    let wastes = table
-        .view()
-        .battlefield
-        .iter()
-        .find(|o| o.name == "Adarkar Wastes")
-        .expect("the Wastes")
-        .id;
-    let before = life(&table);
-
-    // The window, opened by the cast alone: the client's own run does not pay.
-    let zealot = id_in_hand(&table, "Serra Zealot");
-    assert!(
-        table.legal().payable.contains(&zealot),
-        "the Zealot is payable off the Wastes"
-    );
-    table.submit(PlayerAction::CastSpell { card: zealot });
-    let mut duel = Duel::default();
-    refresh(&mut duel, &table);
-    assert!(duel.paying(), "the cast opened a fixed-cost payment window");
-
-    // A click on the lit Wastes corrects the draft and sends nothing: the
-    // first strikes it, the second chooses it again, and the colour the
-    // Zealot misses is settled without a question — White, from the priced
-    // tap, the only one that makes it (`Staging::colour_for`).
-    activate_card(&mut duel, wastes);
-    assert!(
-        duel.pay_staged.is_struck(wastes),
-        "the click struck the Wastes"
-    );
-    activate_card(&mut duel, wastes);
-    assert_eq!(
-        duel.pay_staged.steps(),
-        [Step {
-            source: wastes,
-            tap: Tap::Ability(1),
-            color: Some(ManaColor::White),
-            second: None,
-        }],
-        "chosen again, in the one colour still missing"
-    );
-    assert_eq!(duel.ability_menu, None, "no colour was asked");
-    assert!(
-        duel.take_outbox().is_empty(),
-        "correcting the draft sends nothing"
-    );
-    duel.unstage_all();
+    let (mut table, mut duel, wastes, before) = zealot_window();
 
     // The land's sheet, opened over the window, and nothing yet on the wire.
     duel.ability_menu = Some(wastes);
@@ -443,6 +395,65 @@ fn a_painlands_written_row_in_a_payment_window_waits_for_go() {
         "the damage lands at Go, not before"
     );
     assert!(on_stack_or_battlefield(&table, "Serra Zealot"));
+}
+
+/// Serra Zealot cast off Adarkar Wastes alone: the window the cast opened,
+/// the client's draft of it, the Wastes and the player's life before.
+fn zealot_window() -> (Table, baylee_client::Duel, baylee_core::ids::ObjectId, i32) {
+    let mut table = table_with(&[ZEALOT], &[ADARKAR]);
+    let wastes = table
+        .view()
+        .battlefield
+        .iter()
+        .find(|o| o.name == "Adarkar Wastes")
+        .expect("the Wastes")
+        .id;
+    let before = life(&table);
+    // The window, opened by the cast alone: the client's own run does not pay.
+    let zealot = id_in_hand(&table, "Serra Zealot");
+    assert!(
+        table.legal().payable.contains(&zealot),
+        "the Zealot is payable off the Wastes"
+    );
+    table.submit(PlayerAction::CastSpell { card: zealot });
+    let mut duel = baylee_client::Duel::default();
+    refresh(&mut duel, &table);
+    assert!(duel.paying(), "the cast opened a fixed-cost payment window");
+    (table, duel, wastes, before)
+}
+
+/// A click on the lit painland in its window corrects the draft and sends
+/// nothing: the first strikes it, the second chooses it again, and the
+/// colour the Zealot misses is settled without a question — White, from the
+/// priced tap, the only one that makes it (`Staging::colour_for`).
+#[test]
+fn a_click_on_a_painland_in_its_window_strikes_then_chooses_the_missing_colour() {
+    use baylee_client::input::activate_card;
+    use baylee_client_core::manaplan::{Step, Tap};
+    use baylee_core::mana::ManaColor;
+
+    let (_table, mut duel, wastes, _) = zealot_window();
+    activate_card(&mut duel, wastes);
+    assert!(
+        duel.pay_staged.is_struck(wastes),
+        "the click struck the Wastes"
+    );
+    activate_card(&mut duel, wastes);
+    assert_eq!(
+        duel.pay_staged.steps(),
+        [Step {
+            source: wastes,
+            tap: Tap::Ability(1),
+            color: Some(ManaColor::White),
+            second: None,
+        }],
+        "chosen again, in the one colour still missing"
+    );
+    assert_eq!(duel.ability_menu, None, "no colour was asked");
+    assert!(
+        duel.take_outbox().is_empty(),
+        "correcting the draft sends nothing"
+    );
 }
 
 /// Moves the sheet's cursor down to `row` and presses confirm, as a player

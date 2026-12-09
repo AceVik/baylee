@@ -256,7 +256,6 @@ pub(super) async fn run() {
         legacy_until,
         chair_tickets: wsticket::Tickets::new(chair_ticket_ttl),
         chair_limiter: auth::RateLimiter::new(chair::LIMIT_WINDOW, chair::LIMIT_TRIES),
-        payment_samples: crate::routes::payments::Allowance::default(),
         chair_tickets_enabled: switched_on(std::env::var("BAYLEE_CHAIR_TICKETS").ok().as_deref()),
         names: namebook::NameBook::default(),
         presence: presence::Presence::with_notifier(lobby_changed),

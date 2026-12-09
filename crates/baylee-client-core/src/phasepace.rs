@@ -19,6 +19,20 @@
 //! 30.10.2026). Reduced motion goes straight to where the game is. And it
 //! never falls far behind: past [`MAX_BEHIND`] waiting steps the oldest are
 //! dropped, so a long run of passes is shown as its last few.
+//!
+//! # Who the table waits on
+//!
+//! The seat the game waits on moves faster still. Where every seat passes,
+//! it goes to the house and back within a few frames at every step, and to
+//! this seat for the frame its standing orders take to answer; the mats,
+//! their glow and the dial's priority hand, which follow that seat, blinked
+//! at every pass (owner, 09.12.2026: smooth, no flicker). [`WaitPace`] shows
+//! a new seat only once the game has waited on it for [`WAIT_SETTLE`], so a
+//! wait that is over before a person could see it is never drawn. A
+//! question this seat must answer itself, still unanswered, is shown at
+//! once: the table never lags behind a player's own turn to act. Reduced
+//! motion keeps the settling, because it is what removes a flash, and a
+//! flash is the last thing a player who asked for less motion wants.
 
 use std::collections::VecDeque;
 
@@ -116,6 +130,85 @@ impl PhasePace {
         let changed = self.shown != Some(step);
         self.shown = Some(step);
         self.at = now;
+        changed
+    }
+}
+
+/// How long the game must wait on a seat before the table shows it as the
+/// seat waited on, in seconds.
+///
+/// Longer than the round trip of a pass (the house answers within a few
+/// frames, a standing order within one, a gateway within a tenth of a
+/// second or so) and short beside a person deciding something.
+pub const WAIT_SETTLE: f32 = 0.25;
+
+/// What the table shows the game waiting on ([`WaitPace::shown`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum WaitShown {
+    /// Nothing yet: the view's own word stands.
+    #[default]
+    Unsettled,
+    /// The seat shown as waited on, or nobody.
+    On(Option<PlayerId>),
+}
+
+/// The seat the table shows the game waiting on, settled ([`WAIT_SETTLE`]):
+/// the module's second half.
+#[derive(Clone, Debug, Default)]
+pub struct WaitPace {
+    /// What is shown.
+    shown: WaitShown,
+    /// Another seat the views have named, and since when.
+    pending: Option<(Option<PlayerId>, f32)>,
+    /// The turn the views were last in: a turn going backwards (a replay
+    /// that went back, a new game) starts over.
+    turn: u32,
+}
+
+impl WaitPace {
+    /// The seat shown as waited on, once anything has been shown.
+    #[must_use]
+    pub const fn shown(&self) -> WaitShown {
+        self.shown
+    }
+
+    /// Takes the seat the view waits on (`seen`) in `turn`, at `now`
+    /// seconds, and shows it once the views have named it for
+    /// [`WAIT_SETTLE`]. `at_once` shows it on this call: this seat must
+    /// answer and has not, or the views name no one seat (several deciding
+    /// their opening hands). Whether what is shown changed.
+    pub fn follow(&mut self, now: f32, turn: u32, seen: Option<PlayerId>, at_once: bool) -> bool {
+        if turn < self.turn {
+            *self = Self::default();
+        }
+        self.turn = turn;
+        if self.shown == WaitShown::Unsettled || at_once || self.shown == WaitShown::On(seen) {
+            self.pending = None;
+            return self.show(seen);
+        }
+        let since = match self.pending {
+            Some((named, since)) if named == seen => since,
+            _ => {
+                self.pending = Some((seen, now));
+                now
+            }
+        };
+        if now - since >= WAIT_SETTLE {
+            self.pending = None;
+            return self.show(seen);
+        }
+        false
+    }
+
+    /// Whether a seat the views named is still waiting to be shown.
+    #[must_use]
+    pub const fn settling(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    fn show(&mut self, seen: Option<PlayerId>) -> bool {
+        let changed = self.shown != WaitShown::On(seen);
+        self.shown = WaitShown::On(seen);
         changed
     }
 }
@@ -236,5 +329,93 @@ mod tests {
         }
         assert_eq!(walked.len(), MAX_BEHIND);
         assert_eq!(walked.last(), Some(&RailRow::Main2));
+    }
+
+    fn seat(n: u8) -> PlayerId {
+        PlayerId::new(n)
+    }
+
+    /// Every seat passes, one frame apart: the wait goes to the house and
+    /// back at every step, and to this seat for the frame its standing
+    /// orders take. None of it is shown; the table goes on showing the seat
+    /// it showed.
+    #[test]
+    fn a_wait_shorter_than_the_settle_is_never_shown() {
+        let mut pace = WaitPace::default();
+        assert!(
+            pace.follow(0.0, 3, Some(seat(1)), false),
+            "the first is shown"
+        );
+        let frame = 1.0 / 60.0;
+        let mut now = 0.0;
+        for i in 0..600 {
+            now += frame;
+            // Three frames on the house, one on this seat, and so on.
+            let seen = if i % 4 == 3 {
+                Some(seat(0))
+            } else {
+                Some(seat(1))
+            };
+            assert!(
+                !pace.follow(now, 3, seen, false),
+                "shown {:?} at {now} s",
+                pace.shown()
+            );
+        }
+        assert_eq!(pace.shown(), WaitShown::On(Some(seat(1))));
+    }
+
+    /// A wait that lasts is shown, and no earlier than the settle.
+    #[test]
+    fn a_wait_that_stands_is_shown_after_the_settle() {
+        let mut pace = WaitPace::default();
+        pace.follow(0.0, 3, Some(seat(0)), false);
+        let mut now = 1.0;
+        let mut at = None;
+        while at.is_none() && now < 2.0 {
+            if pace.follow(now, 3, Some(seat(1)), false) {
+                at = Some(now);
+            }
+            now += 0.01;
+        }
+        let at = at.expect("the house's wait is shown");
+        assert!(
+            (1.0 + WAIT_SETTLE..1.0 + WAIT_SETTLE + 0.02).contains(&at),
+            "shown at {at} s"
+        );
+        assert!(!pace.settling());
+        // And waiting on nobody is a wait like any other.
+        assert!(!pace.follow(3.0, 3, None, false));
+        assert!(pace.follow(3.0 + WAIT_SETTLE, 3, None, false));
+        assert_eq!(pace.shown(), WaitShown::On(None));
+    }
+
+    /// This seat's own unanswered question is shown on the frame it is
+    /// asked, and a seat that came back before its rival settled cancels it.
+    #[test]
+    fn this_seats_own_question_is_shown_at_once() {
+        let mut pace = WaitPace::default();
+        pace.follow(0.0, 3, Some(seat(1)), false);
+        assert!(pace.follow(1.0, 3, Some(seat(0)), true));
+        assert_eq!(pace.shown(), WaitShown::On(Some(seat(0))));
+        pace.follow(2.0, 3, Some(seat(1)), false);
+        assert!(pace.settling());
+        assert!(
+            !pace.follow(2.1, 3, Some(seat(0)), false),
+            "back where it was"
+        );
+        assert!(!pace.settling(), "the rival is forgotten");
+        assert!(!pace.follow(2.2 + WAIT_SETTLE, 3, Some(seat(0)), false));
+        assert_eq!(pace.shown(), WaitShown::On(Some(seat(0))));
+    }
+
+    /// A turn going backwards, a replay rewound or a new game, starts over:
+    /// the first wait is shown at once.
+    #[test]
+    fn a_turn_going_backwards_starts_over() {
+        let mut pace = WaitPace::default();
+        pace.follow(0.0, 7, Some(seat(1)), false);
+        assert!(pace.follow(0.1, 2, Some(seat(0)), false));
+        assert_eq!(pace.shown(), WaitShown::On(Some(seat(0))));
     }
 }

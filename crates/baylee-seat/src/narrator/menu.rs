@@ -268,16 +268,88 @@ pub struct Decision {
     pub lookup: Option<String>,
 }
 
-/// The phases or steps the model wants to be woken in.
+/// The phases or steps the model wants to be woken in: the table's
+/// three-way phase toggles, as a mind sets them. A step named on neither
+/// list is passed (dim); one on `mine` or `theirs` is a stop (lit), where
+/// an `until` of the mind's still passes; one on `hard_mine` or
+/// `hard_theirs` is a hard stop (red), where the mind is woken even while
+/// an `until` holds. A hard stop is a stop too, and is on both lists.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Stops {
     /// On its own turns.
     pub mine: Vec<String>,
     /// On the other side's turns.
     pub theirs: Vec<String>,
+    /// The hard stops among [`Self::mine`].
+    pub hard_mine: Vec<String>,
+    /// The hard stops among [`Self::theirs`].
+    pub hard_theirs: Vec<String>,
 }
 
 impl Stops {
+    /// The stops a model wrote, each list read by [`Self::named`], and each
+    /// hard stop put on its side's list of stops too if it was left off.
+    #[must_use]
+    pub fn written(
+        mine: &[String],
+        theirs: &[String],
+        hard_mine: &[String],
+        hard_theirs: &[String],
+    ) -> Self {
+        let hard_mine = Self::named(hard_mine);
+        let hard_theirs = Self::named(hard_theirs);
+        let with = |lit: &[String], hard: &[String]| {
+            let mut named = Self::named(lit);
+            for id in hard {
+                if !named.contains(id) {
+                    named.push(id.clone());
+                }
+            }
+            named
+        };
+        Self {
+            mine: with(mine, &hard_mine),
+            theirs: with(theirs, &hard_theirs),
+            hard_mine,
+            hard_theirs,
+        }
+    }
+
+    /// Reads a `stops` object: `mine` and `theirs`, and `hard` with its own
+    /// `mine` and `theirs`. A field left out is an empty list.
+    #[must_use]
+    pub fn read(value: &Value) -> Option<Self> {
+        let stops = value.as_object()?;
+        let names =
+            |of: Option<&Value>, key: &str| of.and_then(|of| of.get(key)).map_or_default(list);
+        let hard = stops.get("hard");
+        Some(Self::written(
+            &names(Some(value), "mine"),
+            &names(Some(value), "theirs"),
+            &names(hard, "mine"),
+            &names(hard, "theirs"),
+        ))
+    }
+
+    /// The header's line for these stops: `stops: mine [...], theirs [...]`,
+    /// and the hard ones after it where there are any.
+    #[must_use]
+    pub fn summary(&self) -> String {
+        let line = format!(
+            "stops: mine [{}], theirs [{}]",
+            self.mine.join(", "),
+            self.theirs.join(", ")
+        );
+        if self.hard_mine.is_empty() && self.hard_theirs.is_empty() {
+            return line;
+        }
+        format!(
+            "{line}; hard (asked even under until): mine [{}], theirs [{}]",
+            self.hard_mine.join(", "),
+            self.hard_theirs.join(", ")
+        )
+    }
+
     /// The steps `written` names, by the names the header uses
     /// ([`crate::wake::stop_row`] reads the rules' names too), each once,
     /// in the order written. A name that is no step is left out, so the
@@ -339,16 +411,7 @@ impl Decision {
                 .and_then(|then| then.get("targets"))
                 .map_or_default(list),
             say: text("say"),
-            stops: map.get("stops").and_then(Value::as_object).map(|s| Stops {
-                mine: s
-                    .get("mine")
-                    .map(list)
-                    .map_or_default(|names| Stops::named(&names)),
-                theirs: s
-                    .get("theirs")
-                    .map(list)
-                    .map_or_default(|names| Stops::named(&names)),
-            }),
+            stops: map.get("stops").and_then(Stops::read),
             plan: map.get("plan").map_or_default(list),
             until: text("until").or_else(|| text("hold")),
             react: text("react"),

@@ -143,14 +143,3 @@ removes rows of complete records (`running::forget_finished`) and reads the
 rest back (`keep::restore`). `records::stored_pieces` refuses a record that
 misses a piece, so a resume never goes on from a gap. The `schema::running`
 tests exercise it.
-
-## Payment samples
-
-`payment_sample` (migration 37) keeps one row a payment a player confirmed
-at a table, as `POST /training/payments` read it (`docs/protocol.md`
-§"Payment samples"): `id` for order, `format` for the shape of `body`, and
-`body` as `jsonb`. No column names an account, a game or a time
-(`docs/privacy.md` §"Payment samples"). `baylee_db::payments` writes and
-counts it; the `schema::payments` test exercises it. Training reads it
-directly, for example `SELECT body FROM payment_sample WHERE format = 1
-ORDER BY id`; there is nothing in it to strip first.

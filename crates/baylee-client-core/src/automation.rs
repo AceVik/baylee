@@ -331,8 +331,9 @@ impl RailStop {
 ///
 /// A fresh account starts on [`RailPreset::Standard`]: the owner's word of
 /// 12.11.2026, that every player starts as his own account plays on the live
-/// server. It stopped at every priority window before (#130), which is
-/// [`RailPreset::EveryStep`] and one press away.
+/// server, with its own main phases and an opponent's end step red since his
+/// word of 09.12.2026. It stopped at every priority window before (#130),
+/// which is [`RailPreset::EveryStep`] and one press away.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct PhaseOrders {
@@ -345,8 +346,10 @@ pub struct PhaseOrders {
     /// the account's preferences, and the hard stops are plain stops again.
     ///
     /// Left out of a stored blob that has none, which is every blob from
-    /// before it.
-    #[serde(skip_serializing_if = "none_hard")]
+    /// before it, and read back as none: not from [`PhaseOrders::default`],
+    /// whose red steps are a fresh account's start (owner, 09.12.2026: "only
+    /// initially"), never something laid over a rail a player has stored.
+    #[serde(default, skip_serializing_if = "none_hard")]
     hard: [[bool; 12]; 2],
     /// The keyboard-selected button (side + row), for Shift+W/S + Space.
     ///
@@ -373,7 +376,7 @@ impl PhaseOrders {
     pub fn of(preset: RailPreset) -> Self {
         Self {
             skip: preset.table(),
-            hard: [[false; 12]; 2],
+            hard: preset.hard_table(),
             selected: None,
         }
     }
@@ -511,11 +514,11 @@ impl PhaseOrders {
         self.skip == other.skip && self.hard == other.hard && self.selected == other.selected
     }
 
-    /// Puts the whole rail to a preset, leaving the keyboard selection alone.
-    /// A preset has no hard stops, so it takes them all down.
+    /// Puts the whole rail to a preset, leaving the keyboard selection alone:
+    /// its stops and its hard stops, and every other hard stop taken down.
     pub fn set_to(&mut self, preset: RailPreset) {
         self.skip = preset.table();
-        self.hard = [[false; 12]; 2];
+        self.hard = preset.hard_table();
     }
 
     /// Whether the rail is exactly this preset.
@@ -523,13 +526,14 @@ impl PhaseOrders {
     /// Which is how the chips are drawn lit: a preset is a starting point, and
     /// the moment one button is toggled by hand the rail is the player's own
     /// again and no chip should go on claiming it. A hard stop is such a
-    /// press: no preset has one.
+    /// press, and so is a stop where the preset has a hard one.
     ///
     /// Read row by row as the rail is drawn ([`Self::stop`]), not as the
     /// table is stored: untap and cleanup skip whatever a blob says of them,
     /// so a stored rail that differs from a preset only there is that
-    /// preset. The owner's own stored rail is the case: it says `false` on
-    /// both, and it is [`RailPreset::Standard`].
+    /// preset. The owner's own stored rail of 12.11.2026 says `false` on
+    /// both; it is [`RailPreset::Standard`]'s stops, without the red steps
+    /// that preset has had since 09.12.2026.
     #[must_use]
     pub fn is(&self, preset: RailPreset) -> bool {
         let preset = Self::of(preset);
@@ -559,8 +563,9 @@ pub enum RailPreset {
     QuietSteps,
     /// The stops a game is played at, and no others: a player's own two main
     /// phases and both declarations, and on another player's turn their two
-    /// main phases, both declarations and the end step. The default
-    /// ([`STANDARD_STOPS`]).
+    /// main phases, both declarations and the end step; its own two main
+    /// phases and an opponent's end step red ([`STANDARD_HARD`]). The
+    /// default ([`STANDARD_STOPS`]).
     Standard,
     /// The windows a player used to a competitive client expects to be asked
     /// about, and no others.
@@ -616,6 +621,18 @@ impl RailPreset {
             Self::Competitive => red_but_at(&COMPETITIVE_STOPS),
         }
     }
+
+    /// The preset's hard stops ([`RailStop::Hard`]), as the `hard` table:
+    /// [`Self::Standard`]'s, and none in the others.
+    fn hard_table(self) -> [[bool; 12]; 2] {
+        let mut hard = [[false; 12]; 2];
+        if self == Self::Standard {
+            for (side, row) in STANDARD_HARD {
+                hard[side.index()][row.index()] = true;
+            }
+        }
+        hard
+    }
 }
 
 /// The rail that skips everywhere but at `stops`.
@@ -646,6 +663,17 @@ const STANDARD_STOPS: [(RailSide, RailRow); 9] = [
     (RailSide::Theirs, RailRow::Attackers),
     (RailSide::Theirs, RailRow::Blockers),
     (RailSide::Theirs, RailRow::Main2),
+    (RailSide::Theirs, RailRow::EndStep),
+];
+
+/// The three of [`STANDARD_STOPS`] that are hard stops ([`RailStop::Hard`]):
+/// a player's own two main phases and an opponent's end step, so a fresh
+/// account is asked there even while it skips ahead or passes through an
+/// opponent's turn (owner, 09.12.2026, for 0.3.4: on by default, and only as
+/// the start; a rail a player has stored keeps its own, see `PhaseOrders::hard`).
+const STANDARD_HARD: [(RailSide, RailRow); 3] = [
+    (RailSide::Mine, RailRow::Main1),
+    (RailSide::Mine, RailRow::Main2),
     (RailSide::Theirs, RailRow::EndStep),
 ];
 
@@ -1241,6 +1269,10 @@ mod tests {
     /// Compared on the rows a player can set. The blob says `false` on untap
     /// and on cleanup, which read as skipped whatever is stored
     /// ([`RailRow::grants_priority`]); the preset writes them skipped.
+    ///
+    /// Since 09.12.2026 the preset has three red steps the blob has not
+    /// ([`STANDARD_HARD`]): a fresh account starts with them, and the stored
+    /// rail reads back as it was stored, without them, so its chip is out.
     #[test]
     fn a_fresh_account_starts_on_the_owners_own_rail() {
         const LIVE: &str = r#"{"skip": [
@@ -1249,10 +1281,19 @@ mod tests {
         ]}"#;
         let live: PhaseOrders = serde_json::from_str(LIVE).expect("the stored rail reads");
         assert!(
-            live.is(RailPreset::Standard),
-            "the owner's own stored rail lights no chip"
+            live.rows_for(RailSide::Mine)
+                .chain(live.rows_for(RailSide::Theirs))
+                .all(|(_, stop)| stop != RailStop::Hard),
+            "a stored rail took the default's red steps"
+        );
+        assert!(
+            !live.is(RailPreset::Standard),
+            "a rail without the red steps lights the preset that has them"
         );
         let fresh = PhaseOrders::default();
+        for (side, row) in STANDARD_HARD {
+            assert_eq!(fresh.stop(side, row), RailStop::Hard, "{side:?} {row:?}");
+        }
         for side in RailSide::BOTH {
             for row in RAIL_ROWS {
                 assert_eq!(
@@ -1793,15 +1834,19 @@ mod tests {
         assert_eq!(orders.stop(side, row), RailStop::Skip);
         assert!(orders.is(RailPreset::Standard), "the full round is no edit");
 
-        orders.set(side, RailRow::Main1, RailStop::Hard);
+        orders.set(side, RailRow::Attackers, RailStop::Hard);
         assert!(
             !orders.is(RailPreset::Standard),
-            "no preset has a hard stop"
+            "a hard stop the preset does not have"
         );
         assert!(!orders.same_as(&PhaseOrders::default()));
         orders.set_to(RailPreset::Standard);
-        assert_eq!(orders.stop(side, RailRow::Main1), RailStop::Stop);
+        assert_eq!(orders.stop(side, RailRow::Attackers), RailStop::Stop);
         assert!(orders.same_as(&PhaseOrders::default()));
+        // And one the preset has, put back to a plain stop, is an edit too.
+        assert_eq!(orders.stop(side, RailRow::Main1), RailStop::Hard);
+        orders.set(side, RailRow::Main1, RailStop::Stop);
+        assert!(!orders.is(RailPreset::Standard), "a red step put out");
 
         for dead in [RailRow::Untap, RailRow::Cleanup] {
             orders.set(side, dead, RailStop::Hard);
@@ -1815,7 +1860,7 @@ mod tests {
     /// hard at once) reads as the skip a client of two states sees in it.
     #[test]
     fn hard_stops_are_stored_beside_the_rail_and_only_when_there_are_any() {
-        let plain = PhaseOrders::of(RailPreset::Standard);
+        let plain = PhaseOrders::of(RailPreset::Competitive);
         let blob = serde_json::to_string(&plain).expect("writes");
         assert!(!blob.contains("hard"), "{blob}");
         let back: PhaseOrders = serde_json::from_str(&blob).expect("reads");
@@ -1834,6 +1879,33 @@ mod tests {
         both.skip[RailSide::Mine.index()][RailRow::Upkeep.index()] = true;
         both.hard[RailSide::Mine.index()][RailRow::Upkeep.index()] = true;
         assert_eq!(both.stop(RailSide::Mine, RailRow::Upkeep), RailStop::Skip);
+    }
+
+    /// The red steps a fresh account starts with (owner, 09.12.2026) are a
+    /// start only: they are stored with the account like any other, and a
+    /// rail stored without hard stops, which is every rail from before them
+    /// and every one a player has put out, reads back without, never with
+    /// the default's laid over it.
+    #[test]
+    fn the_default_red_steps_never_reach_a_stored_rail() {
+        let fresh = PhaseOrders::default();
+        let blob = serde_json::to_string(&fresh).expect("writes");
+        assert!(blob.contains("hard"), "{blob}");
+        let back: PhaseOrders = serde_json::from_str(&blob).expect("reads");
+        assert!(back.same_as(&fresh) && back.is(RailPreset::Standard));
+
+        // Each red step put back to a plain stop, and saved.
+        let mut lit = fresh;
+        for (side, row) in STANDARD_HARD {
+            lit.set(side, row, RailStop::Stop);
+        }
+        let blob = serde_json::to_string(&lit).expect("writes");
+        assert!(!blob.contains("hard"), "{blob}");
+        let back: PhaseOrders = serde_json::from_str(&blob).expect("reads");
+        for (side, row) in STANDARD_HARD {
+            assert_eq!(back.stop(side, row), RailStop::Stop, "{side:?} {row:?}");
+        }
+        assert!(back.same_as(&lit));
     }
 
     /// The point of the third state: the autopilot and `skip_opponent_turns`

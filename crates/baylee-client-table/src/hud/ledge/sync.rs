@@ -226,11 +226,15 @@ pub fn sync_ledge(
             .map(|text| (text, false))
         });
     // Beside the pay row the sentence names what is being paid for, in the
-    // soft ink of a label — the row says the rest in symbols. A refusal
-    // still takes the place, as it does over any answer.
+    // soft ink of a label — the row says the rest in symbols, and how to
+    // correct it in its capsule's hint. A payment that names nothing (a
+    // miracle's cost, a ward) has no sentence: the question before its
+    // window named it, and the window's long one ran over the hand's tools
+    // at 1440 px (live QA, 09.12.2026). A refusal still takes the place, as
+    // it does over any answer.
     let sentence = match (&pay, sentence) {
         (Some(_), Some((text, true))) => Some((text, true)),
-        (Some(_), quiet) => paid_for(&duel).map(|name| (name, false)).or(quiet),
+        (Some(_), _) => paid_for(&duel).map(|name| (name, false)),
         (None, sentence) => sentence,
     };
 
@@ -261,7 +265,8 @@ pub fn sync_ledge(
         &answers,
     );
     let mid = if let Some(pay) = pay.as_ref() {
-        mid_width(sentence.as_ref().map(|(t, _)| t.as_str()), clock, &[], &[]) + pay.width(narrow)
+        mid_width(sentence.as_ref().map(|(t, _)| t.as_str()), clock, &[], &[])
+            + pay.width(narrow, lang)
     } else {
         mid_width(
             sentence.as_ref().map(|(t, _)| t.as_str()),

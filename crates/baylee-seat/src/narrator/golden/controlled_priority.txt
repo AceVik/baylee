@@ -44,4 +44,5 @@ Options:
   a1  Play land Island #72
   a2  Cast Unsummon #70 {U} (taps Island #42)
   a3  Cast Pacifism #71 {1}{W} (taps Plains #40, Plains #41)
+  a4  Cast Pacifism #71 {1}{W} (taps Plains #40, Island #42)
   p   Pass priority (moves on to combat, where you declare P2's attackers)

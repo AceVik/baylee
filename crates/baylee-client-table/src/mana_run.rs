@@ -57,9 +57,9 @@ pub struct Confirmed {
     pub edited: bool,
     /// The price the draft was made for.
     pub cost: baylee_core::mana::ManaCost,
-    /// The suggestion as the draft opened, before the player touched it:
-    /// the window the cast opens samples its payment against it
-    /// (`payment_sample.rs`).
+    /// The suggestion as the player saw it before touching the draft
+    /// ([`Duel::first_suggestion`]): the window the cast opens keeps it as
+    /// its own.
     pub first: Vec<baylee_client_core::manaplan::Step>,
 }
 
@@ -112,15 +112,6 @@ impl ManaRun {
             cast_first: Some(CastFirst::Unsent),
             carried,
         }
-    }
-
-    /// The taps a run that taps first makes for `card`, in order: what its
-    /// payment sends. `None` for a run for another card, a cast paid in the
-    /// window it opens, and a pour, which pays for nothing.
-    #[must_use]
-    pub fn tap_first_for(&self, card: ObjectId) -> Option<Vec<baylee_client_core::manaplan::Step>> {
-        (self.card == card && self.cast_first.is_none() && self.then != RunEnd::Float)
-            .then(|| self.steps.iter().copied().collect())
     }
 
     /// The action a completed plan is paying for.

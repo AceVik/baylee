@@ -224,6 +224,7 @@ pub fn turn_the_dial(
     mut slabs: Query<(&mut DialFace, &MeshMaterial3d<crate::feltmat::FeltMaterial>)>,
     mut materials: ResMut<Assets<crate::feltmat::FeltMaterial>>,
     mut report: ResMut<DialReport>,
+    wait: Option<Res<crate::hud::WaitPace>>,
 ) {
     let (Some(view), Some(layout)) = (duel.view.as_ref(), duel.layout.as_ref()) else {
         return;
@@ -236,8 +237,10 @@ pub fn turn_the_dial(
         |player: PlayerId| statics.and_then(|s| s.seats.iter().find(|i| i.player == player)?.team);
     let DialFace(hands, facts) = face.bypass_change_detection();
     // The table's bearings, deciding seats and size, read again only when the
-    // duel changed: a settled table asks nothing per frame.
-    if duel.is_changed() || facts.scale <= 0.0 {
+    // duel changed or the seat the table shows it waiting on did: a settled
+    // table asks nothing per frame.
+    let awaiting = crate::hud::rail::shown_awaiting(view, wait.as_deref());
+    if duel.is_changed() || wait.as_ref().is_some_and(Res::is_changed) || facts.scale <= 0.0 {
         let seats: Vec<_> = layout
             .slots
             .iter()
@@ -250,7 +253,9 @@ pub fn turn_the_dial(
         *facts = DialFacts {
             jewels: dial::bearings(&seats),
             active: Some(view.active),
-            awaiting: view.awaiting,
+            // The settled seat and not the view's: a hand that followed
+            // every pass swung to the house and back at every step.
+            awaiting,
             deciding: view.deciding.iter().collect(),
             me: Some(view.seat),
             over,
@@ -264,7 +269,7 @@ pub fn turn_the_dial(
 
     let (jewels, tints, teams) = jewel_uniforms(facts, view, layout, &team);
     let (hand_vectors, dial_times, pulse, trail) =
-        hand_uniforms(hands, view.awaiting == Some(view.seat));
+        hand_uniforms(hands, awaiting == Some(view.seat));
     #[allow(clippy::cast_precision_loss)] // eight seats at most
     let seat_count = facts.jewels.len().min(8) as f32;
     let want = (

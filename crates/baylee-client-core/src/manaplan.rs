@@ -44,12 +44,6 @@ use baylee_core::ids::ObjectId;
 use baylee_core::mana::{ManaColor, ManaCost, ManaSymbol};
 use baylee_view::ManaPoolView;
 
-/// The revision of the choices [`plan`] makes, as a payment sample names it
-/// (`baylee_protocol::payments::PaymentSample::planner`): raised with every
-/// change to which taps it suggests, so the samples it suggested can be
-/// told from the ones the next revision does. `1`: the plan of 09.12.2026.
-pub const REVISION: u16 = 1;
-
 mod convert;
 mod fodder;
 mod remainder;

@@ -75,7 +75,6 @@ pub mod guests;
 pub mod import;
 pub mod llm_access;
 pub mod migration;
-pub mod payments;
 pub mod pictures;
 pub mod precons;
 pub mod ranked;

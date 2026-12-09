@@ -631,36 +631,6 @@ own.
   key is gone only when a client removes it or with the account.
 - **Removed:** only with the account.
 
-## Payment samples (09.12.2026)
-
-- **Stored:** `payment_sample(id, format, body)` in the gateway's
-  PostgreSQL: one row a payment a player confirmed at a table, as the
-  client described it (`docs/protocol.md` §"Payment samples"). `body` holds
-  the cost, the floating mana, the payer's life and whether it was their
-  turn, the sources that could pay (cards by rules identity), the payer's
-  other cards in hand, the taps the client suggested, the taps paid and the
-  sources the player struck. No column and nothing in `body` names an
-  account, game, seat, player or time; `id` only orders the rows. The
-  route does not log the account.
-- **Sent by:** a client signed in to a gateway with an account, for each
-  payment it sends. Offline, signed out or as a guest nothing is sent and
-  nothing is kept on the device. A self-hosted gateway keeps its own
-  players' samples.
-- **Counted:** samples per account and in all, in the gateway's memory, for
-  an hour (300 an account, 5000 in all); a restart forgets them, and they
-  are never written down.
-- **Kept:** indefinitely, to make the client's auto-tap better (possibly
-  by training a small model on them). A sample cannot be joined to an
-  account by any column; its contents (a hand beside a board) can match
-  the game record of a game hosted on the same gateway, as the record
-  itself can, so they are kept and read under the same rule as records:
-  for training and balancing only.
-- **Removed:** nothing removes a row, and deleting an account leaves no
-  row that names it.
-- **Consent:** the same as for game records. Players registered after
-  28.10.2026 are not yet covered by an opt-out from training use; that
-  owed opt-out covers these samples too.
-
 ## Uploaded sleeves and mats
 
 `crates/baylee-gateway/src/cosmetics.rs`.

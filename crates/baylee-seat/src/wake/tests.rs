@@ -755,6 +755,7 @@ fn combat_begin_stop_accepts_beginning_combat_aliases() {
     let stops = crate::narrator::Stops {
         mine: vec!["beginning_combat".into()],
         theirs: vec!["begin_combat".into()],
+        ..Default::default()
     };
     filter.apply_orders(Some(&stops), None, 0, &view, &[]);
     assert!(filter.stops_at(RailSide::Mine, RailRow::CombatBegin));
@@ -1052,4 +1053,84 @@ fn the_window_after_their_ability_resolves_in_blockers_is_the_seats() {
         passes(Standing::QuietWindow),
         "after it resolved the seat decides"
     );
+}
+
+/// The table's three-way toggle, as a mind sets it: an `until` passes a
+/// lit stop and wakes the mind at a hard one (and ends there, as at every
+/// wake), while a hard stop with nothing to do in it is still passed.
+#[test]
+fn an_until_passes_a_stop_and_wakes_at_a_hard_stop() {
+    let (mut view, legal) = table(&["Forest"], &["Giant Growth"]);
+    view.turn = 3;
+    their(&mut view, Phase::Ending, Step::End);
+    let lit = crate::narrator::Stops::written(&["main1".into()], &["end_step".into()], &[], &[]);
+    let hard = crate::narrator::Stops::written(&["main1".into()], &[], &[], &["end".into()]);
+    assert_eq!(hard.theirs, ["end_step"], "a hard stop is a stop too");
+
+    let mut passing = holding(Until::MyTurn, React::All, &view);
+    passing.apply_stops(Some(&lit));
+    assert_eq!(
+        passing.stop(RailSide::Theirs, RailRow::EndStep),
+        RailStop::Stop
+    );
+    assert_eq!(
+        passing.judge(&view, &priority(legal.clone()), &[]),
+        passes(Standing::QuietWindow)
+    );
+
+    let mut woken = holding(Until::MyTurn, React::All, &view);
+    woken.apply_stops(Some(&hard));
+    assert_eq!(
+        woken.stop(RailSide::Theirs, RailRow::EndStep),
+        RailStop::Hard
+    );
+    assert_eq!(
+        woken.judge(&view, &priority(legal), &[]),
+        Verdict::Wake(Why::RailStop)
+    );
+    assert_eq!(
+        woken.take_held(),
+        Some(Held {
+            until: Until::MyTurn,
+            windows: 0,
+            woke: Some(Why::RailStop),
+        })
+    );
+
+    // Nothing to do there: a hard stop passes it as any stop does.
+    let (mut empty, nothing) = table(&["Forest"], &[]);
+    their(&mut empty, Phase::Ending, Step::End);
+    let mut idle = holding(Until::MyTurn, React::All, &empty);
+    idle.apply_stops(Some(&hard));
+    assert_eq!(
+        idle.judge(&empty, &priority(nothing), &[]),
+        passes(Standing::NothingToDo)
+    );
+}
+
+/// What the rail keeps reads back as the stops that would make it again,
+/// in rail order, with the dead steps and unknown names left off.
+#[test]
+fn the_rail_reads_back_as_the_stops_that_make_it() {
+    let mut filter = WakeFilter::default();
+    let written = crate::narrator::Stops::written(
+        &[
+            "main2".into(),
+            "untap".into(),
+            "nonsense".into(),
+            "main1".into(),
+        ],
+        &["attackers".into()],
+        &["main2".into()],
+        &["end_step".into()],
+    );
+    filter.apply_stops(Some(&written));
+    let read = filter.stops();
+    assert_eq!(read.mine, ["main1", "main2"]);
+    assert_eq!(read.theirs, ["attackers", "end_step"]);
+    assert_eq!(read.hard_mine, ["main2"]);
+    assert_eq!(read.hard_theirs, ["end_step"]);
+    let mut again = WakeFilter::default();
+    again.apply_stops(Some(&read));
+    assert_eq!(again.stops(), read);
 }

@@ -52,7 +52,6 @@ mod e2e_local_agents;
 mod e2e_lost_connection;
 mod e2e_moderation;
 mod e2e_participation;
-mod e2e_payments;
 mod e2e_play;
 mod e2e_pool_facts;
 mod e2e_processes;

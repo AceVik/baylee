@@ -775,7 +775,7 @@ pub(crate) fn beat_while_offline(
 }
 
 /// The session the report is sent with, and the gateway it belongs to.
-pub(crate) fn session(lobby: Option<&LobbyState>) -> Option<(String, String)> {
+fn session(lobby: Option<&LobbyState>) -> Option<(String, String)> {
     let lobby = lobby?;
     if lobby.offline.is_some() {
         return None;

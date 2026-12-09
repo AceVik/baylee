@@ -107,6 +107,14 @@ pub struct PlayerTab {
 #[derive(Resource, Default, Debug)]
 pub struct StepPace(pub baylee_client_core::phasepace::PhasePace);
 
+/// The seat the table shows the game waiting on, settled so a pass that is
+/// over within a few frames is never drawn (`client-core::phasepace`'s
+/// `WaitPace`, owner 09.12.2026). The mats, their glow, the dial's priority
+/// hand and the chips' and plates' teal line follow it rather than the
+/// view's `awaiting` ([`rail::pace_the_wait`], [`rail::shows_awaited`]).
+#[derive(Resource, Default, Debug)]
+pub struct WaitPace(pub baylee_client_core::phasepace::WaitPace);
+
 /// The light on every step tile of every bar, by seat and step, kept across
 /// the bars' rebuilds so it can fade from the step the table left onto the
 /// one it shows instead of cutting ([`rail::glow_the_steps`]).
@@ -1768,7 +1776,9 @@ pub use lostbanner::{spawn_lost_banner, tick_lost_banner};
 pub use overlay::answer_button;
 pub use overlay::{PreviewPop, despawn_overlay, pop_the_preview, sync_overlay};
 pub use rail::same_team;
-pub use rail::{DesignationFlash, flash_the_designation, glow_the_steps, pace_the_steps};
+pub use rail::{
+    DesignationFlash, flash_the_designation, glow_the_steps, pace_the_steps, pace_the_wait,
+};
 pub use scroll::scrolled;
 pub use scroll::{
     HandScroll, PreviewScroll, Scrolls, follow_the_hover, keep_the_preview_scrolled, scrolls,

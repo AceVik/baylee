@@ -104,8 +104,6 @@ impl Duel {
             // ---- kept: the table itself, the player's arrangement and
             // camera, laid out again from the next view.
             table_pattern: old.table_pattern,
-            // Payments confirmed before the jump, still to be sent.
-            payment_samples: old.payment_samples,
             hand_order: old.hand_order,
             hand_groups: old.hand_groups,
             statics: old.statics,

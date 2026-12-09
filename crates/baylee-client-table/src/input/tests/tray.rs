@@ -716,3 +716,57 @@ fn compact_target_touch_row_selects_without_submitting() {
     assert!(duel.interaction.as_ref().unwrap().is_selected(obj(1)));
     assert!(duel.outbox.is_empty());
 }
+
+/// A commander drawn and asked home (CR 903.9b) is shown in the sheet, and
+/// the question about it names nothing there: the sheet stands, its filter
+/// box does not take the keyboard, and `Y` answers the question. Live QA
+/// 09.12.2026: the box took the keyboard, `Y` became its filter and the
+/// question stood until the pointer pressed "Ja".
+#[test]
+fn a_question_about_a_shown_card_keeps_its_yes_and_no_keys() {
+    use baylee_client_core::test_support::{ViewBuilder, printed};
+    use baylee_engine::choice::YesNoPrompt;
+    use bevy::prelude::*;
+
+    let mut view = ViewBuilder::new(2).build();
+    view.looking_at = vec![printed(20, 0, "Llanowar Elves", 1)];
+    let mut duel = crate::Duel {
+        view: Some(view),
+        ..crate::Duel::default()
+    };
+    duel.receive_choice(Pending::YesNo {
+        player: PlayerId::new(0),
+        prompt: YesNoPrompt::CommanderReplace {
+            card: obj(20),
+            to_library: false,
+        },
+        source: None,
+    });
+    let mut app = App::new();
+    app.init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<crate::prefs::Prefs>()
+        .init_resource::<crate::table::CameraRig>()
+        .init_resource::<crate::settings::ClientSettings>()
+        .add_message::<bevy::input::keyboard::KeyboardInput>()
+        .insert_resource(duel)
+        .add_systems(Update, (browser_takes_the_keyboard, keyboard).chain());
+    app.update();
+    app.update();
+    let duel = app.world().resource::<crate::Duel>();
+    assert!(
+        duel.browser.is_open(),
+        "the drawn commander is shown to its owner"
+    );
+    assert!(
+        !duel.browser.is_typing(),
+        "the filter box took the keyboard from a question it cannot answer"
+    );
+
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyY);
+    app.update();
+    let duel = app.world().resource::<crate::Duel>();
+    assert_eq!(duel.browser.filter(), "", "Y was typed into the filter");
+    assert_eq!(duel.outbox(), [PlayerAction::YesNo(true)]);
+}

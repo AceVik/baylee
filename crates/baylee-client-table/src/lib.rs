@@ -1053,17 +1053,12 @@ pub struct Duel {
     /// (`Staging::colour_for`). Read only while that permanent's sheet
     /// stands ([`Self::bubble_colours`]); every edit of the draft clears it.
     pub pay_colours: Option<(ObjectId, Vec<baylee_core::mana::ManaColor>)>,
-    /// The taps the client suggested when the draft for this payment
-    /// opened, before the player touched it: the half of a payment sample
-    /// the draft itself no longer holds once the player corrects it
-    /// (`payment_sample.rs`).
+    /// The taps the client suggested for this payment while the player had
+    /// not touched its draft: the suggestion as the player saw it, which
+    /// the draft itself no longer holds once it is corrected
+    /// ([`Self::first_suggestion`]). Carried into the window a cast-first
+    /// cast opens, when the player corrected the draft before the cast.
     pub pay_first: Option<(PayFor, Vec<baylee_client_core::manaplan::Step>)>,
-    /// Payments the player confirmed, as samples for the gateway the client
-    /// is signed in to (`docs/protocol.md` §"Payment samples"). The table
-    /// only fills it; the interface around it sends and empties it, and
-    /// drops what it cannot send. Bounded by
-    /// [`payment_sample::MAX_WAITING`].
-    pub payment_samples: Vec<baylee_protocol::payments::PaymentSample>,
     /// What this seat said yes to just before its window opened — a pact's
     /// debt, a tax — so "Don't pay" can say what declining costs. The window
     /// itself is a bare priority and carries none of it.
@@ -1532,7 +1527,6 @@ fn requested_batch_answer(duel: &mut Duel) -> Option<PlayerAction> {
 }
 
 pub mod mana_run;
-pub mod payment_sample;
 pub mod triggersheet;
 pub use mana_run::{
     Confirmed, ManaRun, advance_mana_run, foretell_mana_for, mana_for, suspend_mana_for,

@@ -47,7 +47,6 @@ mod m20261122_000033_ranked;
 mod m20261123_000034_ranked_replication;
 mod m20261125_000035_drop_old_friends;
 mod m20261126_000036_running_games;
-mod m20261209_000037_payment_samples;
 
 /// The migrator the gateway runs on connect.
 pub struct Migrator;
@@ -97,7 +96,6 @@ impl MigratorTrait for Migrator {
             Box::new(m20261123_000034_ranked_replication::Migration),
             Box::new(m20261125_000035_drop_old_friends::Migration),
             Box::new(m20261126_000036_running_games::Migration),
-            Box::new(m20261209_000037_payment_samples::Migration),
         ]
     }
 }

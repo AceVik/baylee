@@ -12,7 +12,6 @@ mod info;
 mod listing;
 mod lobby_feed;
 pub(crate) mod participation;
-pub(crate) mod payments;
 mod rematch;
 mod replays;
 pub(crate) mod room_list;

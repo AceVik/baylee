@@ -705,51 +705,35 @@ fn the_pact_memory_goes_with_its_window_and_a_no_never_makes_one() {
     );
 }
 
-/// A window's payment is one sample when it is sent: the suggestion as the
-/// window opened (the Forest the player then struck), what was paid (its
-/// twin) and the struck Forest; an untouched payment's suggestion and taps
-/// are the same. Nothing is kept until Pay.
+/// The suggestion as the player saw it stays known after they correct the
+/// draft (`Duel::first_suggestion`): the Forest they struck is still in it,
+/// while what Pay sends has its twin. Untouched, the two are the same, and
+/// a window for another payment forgets the last one's.
 #[test]
-fn a_window_payment_is_kept_as_a_sample_of_what_was_suggested_and_paid() {
-    use baylee_protocol::payments::PaidFor;
+fn the_first_suggestion_outlives_the_correction_of_its_draft() {
     let mut duel = seat_with_two_forests(Some(ManaCost::parse("{1}")));
-    let (lit, _) = lit_and_dark(&duel);
-    crate::input::activate_card(&mut duel, lit);
-    assert!(duel.payment_samples.is_empty(), "nothing before Pay");
-    duel.confirm_payment();
-    let [sample] = duel.payment_samples.as_slice() else {
-        panic!("one sample: {:?}", duel.payment_samples)
-    };
-    assert_eq!(sample.paying, PaidFor::Window);
-    assert_eq!(sample.card, None, "a window pays for no card of its own");
-    assert_eq!(sample.cost, "{1}");
-    assert_eq!(sample.sources.len(), 2);
-    assert!(
-        sample
-            .sources
-            .iter()
-            .all(|s| s.colors == 1 << 4 && s.ability.is_none())
-    );
-    assert_eq!(sample.first.len(), 1);
-    assert_eq!(sample.paid.len(), 1);
-    assert_eq!(
-        sample.struck,
-        [sample.first[0].source],
-        "the suggestion's Forest was struck"
-    );
-    assert_ne!(
-        sample.paid[0].source, sample.first[0].source,
-        "and its twin paid"
-    );
+    let (lit, dark) = lit_and_dark(&duel);
+    assert_eq!(duel.first_suggestion(), [forest_tap(lit)]);
+    assert_eq!(duel.first_suggestion(), duel.drafted_steps(), "untouched");
 
-    let mut duel = seat_with_two_forests(Some(ManaCost::parse("{1}")));
-    duel.confirm_payment();
-    let [sample] = duel.payment_samples.as_slice() else {
-        panic!("one sample: {:?}", duel.payment_samples)
-    };
+    crate::input::activate_card(&mut duel, lit);
     assert_eq!(
-        sample.first, sample.paid,
-        "an untouched payment pays the suggestion"
+        duel.first_suggestion(),
+        [forest_tap(lit)],
+        "as it was shown"
     );
-    assert!(sample.struck.is_empty());
+    assert_eq!(
+        duel.drafted_steps(),
+        [forest_tap(dark)],
+        "and what Pay sends"
+    );
+    assert_eq!(duel.pay_staged.struck(), [lit]);
+
+    owe(&mut duel, Some("{2}"));
+    let first = duel.first_suggestion();
+    assert_eq!(
+        first.len(),
+        2,
+        "another payment, its own suggestion: {first:?}"
+    );
 }

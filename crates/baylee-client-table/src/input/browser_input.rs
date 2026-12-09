@@ -18,13 +18,17 @@ use super::*;
 /// goes on standing — that half of the bargain is untouched, and it is what
 /// lets a graveyard stay open through a turn.
 ///
-/// Two things it will not do. **Not on a platform that owns the typing**,
+/// Three things it will not do. **Not on a platform that owns the typing**,
 /// because there `is_typing` is what raises a phone's keyboard
 /// ([`browser_softkeys`]) and a tap on a pile would put it over the graveyard
-/// the player meant to read. And **not for an ordering**, which draws no
+/// the player meant to read. **Not for an ordering**, which draws no
 /// filter box at all (`hud::tray`: the row says what to do instead) — a
 /// keyboard handed to a field that is not on screen is a keyboard nobody can
-/// get back.
+/// get back. And **not for a question about cards the sheet only shows**
+/// (`Browser::about_the_shown`: a commander drawn and asked home, CR 903.9b;
+/// Fact or Fiction's piles), which nothing in the sheet answers: the shelf's
+/// `Y` and `N` were typed into the box and the question stood unanswered
+/// (live QA 09.12.2026, Llanowar Elves drawn as a commander).
 pub fn browser_takes_the_keyboard(mut duel: ResMut<Duel>, mut was_open: Local<bool>) {
     let open = duel.browser.is_open();
     let opening = open && !*was_open;
@@ -45,6 +49,11 @@ pub fn browser_takes_the_keyboard(mut duel: ResMut<Duel>, mut was_open: Local<bo
         .interaction
         .as_ref()
         .is_some_and(Interaction::is_ordering)
+    {
+        return;
+    }
+    if let (Some(view), Some(interaction)) = (duel.view.as_ref(), duel.interaction.as_ref())
+        && baylee_client_core::browser::Browser::about_the_shown(view, interaction)
     {
         return;
     }

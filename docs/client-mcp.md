@@ -126,10 +126,38 @@ their standard tool result.
    result or revoked pairing. Local tables stay untimed.
 
 Direct delivery is the default. To use the existing LLM priority stops,
-call `seat_ready {"priority_rail":true}`. This allows opted-in standing
-passes and empty combat declarations. An answer can also set Baylee's
-existing `until` and `react` controls. Results count automatic actions
-since the last delivered decision. If a cast first needs automatic mana
+call `seat_ready {"priority_rail":true}` or set stops with `seat_stops`.
+This allows opted-in standing passes and empty combat declarations. An
+answer can also set Baylee's existing `until` and `react` controls.
+Results count automatic actions since the last delivered decision.
+`seat_ready {}` without the field keeps the rail and its stops as they
+are, and `{"priority_rail":false}` turns both off.
+
+### Choose where you are asked
+
+`seat_stops` is the table's three-way phase toggle for an agent. Call it
+with `{}` to read the stops in force. Set them with the steps of your own
+turns (`mine`) and of the other players' turns (`theirs`):
+
+```json
+{"mine": ["main1", "blockers", "main2"],
+ "theirs": ["attackers", "blockers", "end_step"],
+ "hard": {"theirs": ["end_step"]}}
+```
+
+A step you leave out is passed (dim). A listed step is a stop (lit):
+you are asked there when you could do something. A step under `hard` is
+a hard stop (red): you are asked there even while an answer's `until`
+holds, which otherwise passes your stops. The steps are `upkeep`,
+`draw`, `main1`, `combat_begin`, `attackers`, `blockers`, `damage`,
+`combat_end`, `main2` and `end_step`. Untap and cleanup grant no
+priority you can arrange in advance. Setting replaces every stop, turns
+the priority rail on, and returns the stops now in force, with any name
+it could not place under `ignored`. Before you set any, the rail stops
+at your `main1`, `blockers` and `main2` and at the other side's
+`attackers`, `blockers` and `end_step`. The rules behind each stop are
+those of `docs/llm-protocol.md` §"Stops". A Ranked seat offers
+`seat_stops` too. If a cast first needs automatic mana
 taps, a receipt with `effect: "mana_step_only"` confirms the first tap.
 Follow the next offer to finish payment and casting.
 

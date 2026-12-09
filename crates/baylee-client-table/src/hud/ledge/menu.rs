@@ -381,7 +381,7 @@ pub fn sync_menu(
     // in the middle of folding away is still on the screen and is already
     // answered for. Reading `Visibility` alone would start the same close on
     // every frame until it finished, which is a fold that never gets past its
-    // first frame. The same pair `sync_pool` and `sync_tray` both keep.
+    // first frame. `sync_tray` keeps the same pair.
     let showing = *seen != Visibility::Hidden && !fold.closing;
     // And the tree beside the counter, for the reason `sync_tray_strip`
     // records: the overlay can take this node away and spawn a fresh one, and

@@ -144,8 +144,10 @@ impl PayRow {
     }
 
     /// How wide the row stands, for the shelf's arrangement
-    /// (`baylee_client_core::ledge::arrange`), before it is laid out.
-    pub(in crate::hud) fn width(&self, narrow: bool) -> f32 {
+    /// (`baylee_client_core::ledge::arrange`), before it is laid out: its
+    /// key caps left out, which the arrangement reckons on its own, as it
+    /// does for every answer.
+    pub(in crate::hud) fn width(&self, narrow: bool, lang: Lang) -> f32 {
         let pip = if narrow { PIP_NARROW } else { PIP };
         #[allow(clippy::cast_precision_loss)] // a cost has a handful of symbols
         let pips = self.pips.len() as f32 * (pip + 4.0);
@@ -154,11 +156,28 @@ impl PayRow {
                 .out
                 .1
                 .as_deref()
+                .filter(|_| !narrow)
                 .map_or(0.0, |words| super::text_width(words, LABEL_PT, true) + 8.0);
-        let primary = if narrow { BUTTON_H } else { PRIMARY_W };
+        let primary = primary_width(lang, None, narrow);
         out + pips + CAPSULE_FIXED + primary + 3.0 * baylee_client_core::ledge::BUTTON_GAP
     }
 }
+
+/// The primary's width: its ✓, its word and the key cap it shows while the
+/// draft pays, never less than [`PRIMARY_W`]. Reckoned with the cap whether
+/// or not it shows, so the row never moves when the payment becomes payable,
+/// a count changes or the language does. Narrow, the ✓ alone.
+fn primary_width(lang: Lang, cap: Option<&str>, narrow: bool) -> f32 {
+    if narrow {
+        return BUTTON_H;
+    }
+    let word = super::text_width(Phrase::PayGo.text(lang), LABEL_PT, true);
+    let cap = cap.map_or(0.0, |cap| super::buttons::cap_width(cap) + super::CAP_GAP);
+    PRIMARY_W.max(ICON_W + super::CAP_GAP + word + 2.0 * super::BUTTON_PAD_X) + cap
+}
+
+/// How wide one icon of the row ([`icon`]) stands.
+const ICON_W: f32 = 13.0;
 
 /// What the payment is for, by name, for the shelf's sentence beside the
 /// row: the armed card or permanent, or the spell whose window is open.
@@ -181,8 +200,7 @@ pub(in crate::hud) fn paid_for(duel: &Duel) -> Option<String> {
 /// the pips shrink (a phone at 844 × 390, a narrow window).
 pub(in crate::hud) const NARROW_PAY: i32 = 960;
 
-/// The primary's width: fixed, so the row never moves under a language or a
-/// count.
+/// The primary's least width ([`primary_width`] widens it for a long word).
 const PRIMARY_W: f32 = 112.0;
 
 /// What the capsule holds besides its pips: the tap count, the spare slot,
@@ -205,8 +223,8 @@ pub(in crate::hud) fn spawn_pay_row(
     let tag = |commands: &mut Commands, button: Entity, says: Says| match says {
         Says::Answer(action) => {
             commands.entity(button).insert(PromptButton {
-                action,
                 decision_id,
+                action,
             });
         }
         Says::Command(action) => {
@@ -231,7 +249,75 @@ pub(in crate::hud) fn spawn_pay_row(
     tag(commands, out, pay.out.0);
     commands.entity(row).add_child(out);
 
-    // The capsule: what the payment costs, and what the draft does about it.
+    let capsule = spawn_capsule(commands, fonts, lang, pay, narrow);
+    commands.entity(row).add_child(capsule);
+
+    if pay.granted {
+        let more = answer(commands, fonts, "", Weight::Secondary, None);
+        let mark = icon(commands, fonts, glyph::MORE, palette::DIALOG_INK);
+        commands.entity(more).add_child(mark);
+        commands.entity(more).insert((
+            crate::hud::Hint(Phrase::GrantedActions.text(lang).to_string()),
+            super::MenuButton {
+                action: super::MenuAction::ToggleGrantedActions,
+            },
+        ));
+        commands.entity(row).add_child(more);
+    }
+
+    // The primary: ✓ and one word, always the same; dead while the draft
+    // pays short and nothing plans the rest.
+    let weight = if pay.payable {
+        Weight::Candle
+    } else {
+        Weight::Dead
+    };
+    let width = primary_width(lang, caps[0], narrow);
+    let primary = answer(
+        commands,
+        fonts,
+        if narrow { "" } else { Phrase::PayGo.text(lang) },
+        weight,
+        caps[0].filter(|_| !narrow && pay.payable),
+    );
+    let (_, _, ink) = weight.colours();
+    let check = icon(commands, fonts, glyph::CHECK, ink);
+    commands.entity(primary).insert_children(0, &[check]);
+    commands
+        .entity(primary)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.width = px(width);
+            node.justify_content = JustifyContent::Center;
+        });
+    if pay.payable {
+        tag(commands, primary, pay.primary);
+    }
+    commands.entity(row).add_child(primary);
+}
+
+/// One icon of the interface's own font, sized for the row.
+fn icon(commands: &mut Commands, fonts: &UiFonts, mark: char, ink: Color) -> Entity {
+    commands
+        .spawn((
+            Text::new(mark.to_string()),
+            super::icon_tf(fonts, 13.0),
+            TextColor(ink),
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
+/// The capsule of glass in the middle of the pay row: what the payment
+/// costs, and what the draft does about it — the cost as pips, the tap
+/// count, the spare mana and the reset.
+fn spawn_capsule(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    pay: &PayRow,
+    narrow: bool,
+) -> Entity {
     let capsule = commands
         .spawn((
             Node {
@@ -315,6 +401,14 @@ pub(in crate::hud) fn spawn_pay_row(
     }
     commands.entity(capsule).add_child(spare);
     // The reset: always in its place, live only once the draft was touched.
+    let reset = spawn_reset(commands, fonts, lang, pay.edited);
+    commands.entity(capsule).add_child(reset);
+    capsule
+}
+
+/// The pay row's reset: restores the suggestion, live only once the
+/// player touched the draft (`edited`).
+fn spawn_reset(commands: &mut Commands, fonts: &UiFonts, lang: Lang, edited: bool) -> Entity {
     let reset = commands
         .spawn((
             Node {
@@ -328,14 +422,14 @@ pub(in crate::hud) fn spawn_pay_row(
             BackgroundColor(Color::NONE),
         ))
         .id();
-    let ink = if pay.edited {
+    let ink = if edited {
         palette::DIALOG_INK
     } else {
         palette::DIALOG_INK.with_alpha(0.3)
     };
     let mark = icon(commands, fonts, glyph::HISTORY, ink);
     commands.entity(reset).add_child(mark);
-    if pay.edited {
+    if edited {
         commands.entity(reset).insert((
             Feel::new(Color::NONE),
             crate::hud::Hint(Phrase::PayResetHint.text(lang).to_string()),
@@ -346,62 +440,7 @@ pub(in crate::hud) fn spawn_pay_row(
     } else {
         commands.entity(reset).insert(Pickable::IGNORE);
     }
-    commands.entity(capsule).add_child(reset);
-    commands.entity(row).add_child(capsule);
-
-    if pay.granted {
-        let more = answer(commands, fonts, "", Weight::Secondary, None);
-        let mark = icon(commands, fonts, glyph::MORE, palette::DIALOG_INK);
-        commands.entity(more).add_child(mark);
-        commands.entity(more).insert((
-            crate::hud::Hint(Phrase::GrantedActions.text(lang).to_string()),
-            super::MenuButton {
-                action: super::MenuAction::ToggleGrantedActions,
-            },
-        ));
-        commands.entity(row).add_child(more);
-    }
-
-    // The primary: ✓ and one word, always the same; dead while the draft
-    // pays short and nothing plans the rest.
-    let weight = if pay.payable {
-        Weight::Candle
-    } else {
-        Weight::Dead
-    };
-    let primary = answer(
-        commands,
-        fonts,
-        if narrow { "" } else { Phrase::PayGo.text(lang) },
-        weight,
-        caps[0].filter(|_| !narrow && pay.payable),
-    );
-    let (_, _, ink) = weight.colours();
-    let check = icon(commands, fonts, glyph::CHECK, ink);
-    commands.entity(primary).insert_children(0, &[check]);
-    commands
-        .entity(primary)
-        .entry::<Node>()
-        .and_modify(move |mut node| {
-            node.width = px(if narrow { BUTTON_H } else { PRIMARY_W });
-            node.justify_content = JustifyContent::Center;
-        });
-    if pay.payable {
-        tag(commands, primary, pay.primary);
-    }
-    commands.entity(row).add_child(primary);
-}
-
-/// One icon of the interface's own font, sized for the row.
-fn icon(commands: &mut Commands, fonts: &UiFonts, mark: char, ink: Color) -> Entity {
-    commands
-        .spawn((
-            Text::new(mark.to_string()),
-            super::icon_tf(fonts, 13.0),
-            TextColor(ink),
-            Pickable::IGNORE,
-        ))
-        .id()
+    reset
 }
 
 #[cfg(test)]

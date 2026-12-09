@@ -432,12 +432,16 @@ fn floor_light(uv: vec2<f32>, glow: u32, t: f32, m: f32, now: f32) -> vec3<f32> 
         let hold = 0.86 + 0.14 * sin(t * 2.2);
         out = out + vec3<f32>(1.00, 0.87, 0.54) * pow(band, 0.45) * 0.52 * hold;
     }
-    // On the unscaled clock, damped by the motion rather than stopped by it:
-    // a plan's taps have to read as *pending* on a still table too, and a
+    // A land the plan will tap. It has to be found at a glance in a row of
+    // lands that will not (owner, 09.12.2026: the old dim blue on the blue
+    // felt was barely there): a bright azure as wide as the armed card's
+    // gold, whose breath never falls below most of its strength. On the
+    // unscaled clock, damped by the motion rather than stopped by it: a
+    // plan's taps have to read as *pending* on a still table too, and a
     // pulse frozen at a trough would not say anything.
     if (glow & GLOW_WILL_TAP) != 0u {
-        let pulse = 0.70 + 0.30 * sin(now * 2.2 - 0.9) * m;
-        out = out + vec3<f32>(0.56, 0.60, 0.98) * band * 0.40 * pulse;
+        let breath = 0.85 + 0.15 * sin(now * 2.2 - 0.9) * m;
+        out = out + vec3<f32>(0.40, 0.78, 1.00) * pow(band, 0.40) * 0.95 * breath;
     }
     // A card the question will take: a steady pale ring that breathes, on
     // the unscaled clock and damped by the motion like the plan's taps, so

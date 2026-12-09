@@ -1590,8 +1590,11 @@ impl Browser {
     /// while it names none of them: a pile choice (Fact or Fiction), which
     /// is answered by position. `looking_at` holds only what the seat's own
     /// question is about, so shown cards and nothing to click is exactly
-    /// that, and the sheet the reveal opened stays open under it.
-    fn about_the_shown(view: &PlayerView, interaction: &Interaction) -> bool {
+    /// that, and the sheet the reveal opened stays open under it. Its
+    /// answer is the shelf's, so the sheet's filter box does not take the
+    /// keyboard for it (`input::browser_takes_the_keyboard`).
+    #[must_use]
+    pub fn about_the_shown(view: &PlayerView, interaction: &Interaction) -> bool {
         interaction.is_mine() && interaction.selectable().is_empty() && !view.looking_at.is_empty()
     }
 
