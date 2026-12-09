@@ -1755,11 +1755,12 @@ fn main() -> anyhow::Result<()> {
     if let Some(config) = search_config {
         let counts = &st.search;
         eprintln!(
-            "[eval4] search K,P,H={},{},{} {:?} | decisions={} searched={} changed={} changes={:?} skipped={:?} refused={:?}",
+            "[eval4] search K,P,H={},{},{} {:?} | deny={} decisions={} searched={} changed={} changes={:?} skipped={:?} refused={:?}",
             config.candidates(),
             config.particles(),
             config.horizon(),
             config.selection(),
+            config.deny(),
             counts.decisions,
             counts.searched,
             counts.changed,

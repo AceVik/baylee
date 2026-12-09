@@ -1311,6 +1311,7 @@ fn a_searched_game_answers_legally_and_names_every_root_it_skips() {
                         panic!("no search here compares macro candidates")
                     }
                     SearchSkip4::TakenBack => panic!("no search here is told of a taking back"),
+                    SearchSkip4::Denied => panic!("no search here denies a class"),
                     SearchSkip4::NoRival | SearchSkip4::ManaOnly => {
                         panic!("no search here has the layer for a rival")
                     }

@@ -498,3 +498,103 @@ fn a_bare_tap_is_followed_to_what_it_pays_for() {
     }
     assert!(taps > 0, "the steady house starts a cast with a tap");
 }
+
+/// What `deny` leaves of a game's roots: the alternatives of every report
+/// (never the policy's own answer at 0), and the skip reasons.
+fn denied_game(
+    preset: &GamePreset,
+    player: Mock,
+    config: SearchConfig4,
+) -> (Vec<(PlayerAction, Vec<PlayerAction>)>, Played) {
+    let played = play(preset, player, config);
+    let roots = played
+        .reports
+        .iter()
+        .map(|r| (r.actions[0].clone(), r.actions[1..].to_vec()))
+        .collect();
+    (roots, played)
+}
+
+fn is_pass(action: &PlayerAction) -> bool {
+    matches!(action, PlayerAction::PassPriority)
+}
+
+/// `--search-deny` on macro candidates: `pass` leaves no pass beside an
+/// answer that is not one (and keeps the others, the freed slot going to the
+/// next candidate), `non-pass` leaves only passes, `act` leaves nothing
+/// beside the policy's pass; the config records it.
+#[test]
+fn a_denied_class_is_no_macro_candidate() {
+    let preset = deal(12, &opponent("Grizzly Bears"));
+    let mock = || Mock::new(steady, creatures);
+    let (open, _) = denied_game(&preset, mock(), foresight(4, 2));
+    assert!(
+        open.iter()
+            .any(|(own, alts)| !is_pass(own) && alts.iter().any(is_pass)),
+        "without a deny some root sets a pass against an act: {open:?}"
+    );
+
+    let no_pass: Deny4 = "pass".parse().unwrap();
+    let (roots, played) = denied_game(&preset, mock(), foresight(4, 2).with_deny(no_pass));
+    assert!(roots.len() > 3, "{:?}", played.answers);
+    for (own, alts) in &roots {
+        assert!(
+            is_pass(own) || !alts.iter().any(is_pass),
+            "{own:?} {alts:?}"
+        );
+        assert!(!alts.is_empty());
+    }
+
+    let only_pass: Deny4 = "non-pass".parse().unwrap();
+    let (roots, played) = denied_game(&preset, mock(), foresight(4, 2).with_deny(only_pass));
+    assert!(!roots.is_empty(), "{:?}", played.answers);
+    for (own, alts) in &roots {
+        assert!(!is_pass(own), "a pass has no alternative left: {own:?}");
+        assert_eq!(alts.len(), 1);
+        assert!(alts.iter().all(is_pass), "{alts:?}");
+    }
+
+    // A policy that only passes: `act` denies every alternative of it.
+    let act: Deny4 = "act".parse().unwrap();
+    let (roots, played) = denied_game(
+        &preset,
+        Mock::new(passes, permanents),
+        foresight(6, 2).with_deny(act),
+    );
+    assert!(roots.is_empty(), "{roots:?}");
+    assert!(played.answers.iter().any(|(_, how)| how == "denied"));
+
+    let config = foresight(4, 2).with_deny("pass,act".parse().unwrap());
+    assert_eq!(
+        config.metadata()["deny"],
+        serde_json::json!(["pass", "act"])
+    );
+    assert!(foresight(4, 2).metadata().get("deny").is_none());
+}
+
+/// The same on the policy's ranking (no macro candidates): a denied
+/// alternative is not a candidate at all.
+#[test]
+fn a_denied_class_is_no_ranked_candidate() {
+    let preset = deal(12, &opponent("Grizzly Bears"));
+    let plain = |deny: &str| {
+        foresight(4, 2)
+            .with_macros(false)
+            .with_deny(deny.parse().unwrap())
+    };
+    let (open, _) = denied_game(&preset, Mock::new(steady, creatures), plain(""));
+    assert!(!open.is_empty());
+    for (deny, keep) in [("pass", true), ("non-pass", false)] {
+        let (roots, _) = denied_game(&preset, Mock::new(steady, creatures), plain(deny));
+        for (own, alts) in &roots {
+            if keep {
+                assert!(
+                    is_pass(own) || !alts.iter().any(is_pass),
+                    "{own:?} {alts:?}"
+                );
+            } else {
+                assert!(alts.iter().all(is_pass), "{own:?} {alts:?}");
+            }
+        }
+    }
+}
