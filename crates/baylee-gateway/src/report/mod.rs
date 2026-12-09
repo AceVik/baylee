@@ -233,7 +233,7 @@ impl Feedback {
 }
 
 /// HMAC-SHA256 (RFC 2104), from the hash the gateway already links.
-fn hmac_sha256(key: &[u8; 32], message: &[u8]) -> [u8; 32] {
+pub(crate) fn hmac_sha256(key: &[u8; 32], message: &[u8]) -> [u8; 32] {
     const BLOCK: usize = 64;
     let mut inner = [0x36_u8; BLOCK];
     let mut outer = [0x5c_u8; BLOCK];
@@ -252,7 +252,7 @@ fn hmac_sha256(key: &[u8; 32], message: &[u8]) -> [u8; 32] {
         .into()
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     bytes
         .iter()

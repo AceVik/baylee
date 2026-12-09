@@ -11,6 +11,7 @@ pub(crate) mod event_looks;
 mod info;
 mod listing;
 mod lobby_feed;
+pub(crate) mod mana;
 pub(crate) mod participation;
 mod rematch;
 mod replays;

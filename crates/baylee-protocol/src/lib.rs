@@ -9,6 +9,7 @@
 #![warn(missing_docs)]
 
 pub mod execution;
+pub mod mana;
 pub mod mind;
 pub mod names;
 pub mod refusal;

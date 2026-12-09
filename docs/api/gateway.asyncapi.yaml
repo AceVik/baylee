@@ -331,6 +331,40 @@ channels:
               bytes log = 4;
             }
 
+            // Engine → seat (inside a SeatFrame), just before the state frame that
+            // shows what they did: the game record's lines this seat's inputs became
+            // since the seat was last sent a view, oldest first. Each is an action the
+            // engine applied for this seat, by its socket, its clock, the house or a
+            // stand-in. Never to a spectator, and never from a table that keeps no
+            // record. It is how a client names the record line an action of its
+            // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+            // training", #574). A client from before it passes over it.
+            message SeatInputs {
+              repeated AppliedInput applied = 1;
+            }
+
+            // One input of a seat's, as the game record wrote it.
+            message AppliedInput {
+              // The record line's `n`: its position among the record's lines after the
+              // header, from 0.
+              uint64 n = 1;
+              // Who produced it, as the record line's `by` says.
+              InputBy by = 2;
+            }
+
+            // baylee_record::Source.
+            enum InputBy {
+              INPUT_BY_UNSPECIFIED = 0;
+              // The seat's own socket.
+              INPUT_BY_SEAT = 1;
+              // The decision clock, when the seat let it run out.
+              INPUT_BY_CLOCK = 2;
+              // The house, for a chair it plays.
+              INPUT_BY_HOUSE = 3;
+              // The house standing in for a player who left.
+              INPUT_BY_STAND_IN = 4;
+            }
+
             // ------------------------------------------------- control and engine planes
             //
             // The gateway runs no rules of its own. A game lives in an engine process that
@@ -803,6 +837,9 @@ channels:
                 RankedAuthorityEvent ranked_authority_event = 50;
                 GuardedAction guarded_action = 51;
                 ActionReceipt action_receipt = 52;
+                // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+                // became (#574). A client from before it passes over it.
+                SeatInputs seat_inputs = 53;
               }
 
             }
@@ -1213,6 +1250,40 @@ channels:
               bytes log = 4;
             }
 
+            // Engine → seat (inside a SeatFrame), just before the state frame that
+            // shows what they did: the game record's lines this seat's inputs became
+            // since the seat was last sent a view, oldest first. Each is an action the
+            // engine applied for this seat, by its socket, its clock, the house or a
+            // stand-in. Never to a spectator, and never from a table that keeps no
+            // record. It is how a client names the record line an action of its
+            // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+            // training", #574). A client from before it passes over it.
+            message SeatInputs {
+              repeated AppliedInput applied = 1;
+            }
+
+            // One input of a seat's, as the game record wrote it.
+            message AppliedInput {
+              // The record line's `n`: its position among the record's lines after the
+              // header, from 0.
+              uint64 n = 1;
+              // Who produced it, as the record line's `by` says.
+              InputBy by = 2;
+            }
+
+            // baylee_record::Source.
+            enum InputBy {
+              INPUT_BY_UNSPECIFIED = 0;
+              // The seat's own socket.
+              INPUT_BY_SEAT = 1;
+              // The decision clock, when the seat let it run out.
+              INPUT_BY_CLOCK = 2;
+              // The house, for a chair it plays.
+              INPUT_BY_HOUSE = 3;
+              // The house standing in for a player who left.
+              INPUT_BY_STAND_IN = 4;
+            }
+
             // ------------------------------------------------- control and engine planes
             //
             // The gateway runs no rules of its own. A game lives in an engine process that
@@ -1685,6 +1756,9 @@ channels:
                 RankedAuthorityEvent ranked_authority_event = 50;
                 GuardedAction guarded_action = 51;
                 ActionReceipt action_receipt = 52;
+                // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+                // became (#574). A client from before it passes over it.
+                SeatInputs seat_inputs = 53;
               }
 
             }
@@ -2104,6 +2178,40 @@ channels:
               bytes log = 4;
             }
 
+            // Engine → seat (inside a SeatFrame), just before the state frame that
+            // shows what they did: the game record's lines this seat's inputs became
+            // since the seat was last sent a view, oldest first. Each is an action the
+            // engine applied for this seat, by its socket, its clock, the house or a
+            // stand-in. Never to a spectator, and never from a table that keeps no
+            // record. It is how a client names the record line an action of its
+            // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+            // training", #574). A client from before it passes over it.
+            message SeatInputs {
+              repeated AppliedInput applied = 1;
+            }
+
+            // One input of a seat's, as the game record wrote it.
+            message AppliedInput {
+              // The record line's `n`: its position among the record's lines after the
+              // header, from 0.
+              uint64 n = 1;
+              // Who produced it, as the record line's `by` says.
+              InputBy by = 2;
+            }
+
+            // baylee_record::Source.
+            enum InputBy {
+              INPUT_BY_UNSPECIFIED = 0;
+              // The seat's own socket.
+              INPUT_BY_SEAT = 1;
+              // The decision clock, when the seat let it run out.
+              INPUT_BY_CLOCK = 2;
+              // The house, for a chair it plays.
+              INPUT_BY_HOUSE = 3;
+              // The house standing in for a player who left.
+              INPUT_BY_STAND_IN = 4;
+            }
+
             // ------------------------------------------------- control and engine planes
             //
             // The gateway runs no rules of its own. A game lives in an engine process that
@@ -2576,6 +2684,9 @@ channels:
                 RankedAuthorityEvent ranked_authority_event = 50;
                 GuardedAction guarded_action = 51;
                 ActionReceipt action_receipt = 52;
+                // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+                // became (#574). A client from before it passes over it.
+                SeatInputs seat_inputs = 53;
               }
 
             }
@@ -2937,6 +3048,40 @@ channels:
               bytes log = 4;
             }
 
+            // Engine → seat (inside a SeatFrame), just before the state frame that
+            // shows what they did: the game record's lines this seat's inputs became
+            // since the seat was last sent a view, oldest first. Each is an action the
+            // engine applied for this seat, by its socket, its clock, the house or a
+            // stand-in. Never to a spectator, and never from a table that keeps no
+            // record. It is how a client names the record line an action of its
+            // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+            // training", #574). A client from before it passes over it.
+            message SeatInputs {
+              repeated AppliedInput applied = 1;
+            }
+
+            // One input of a seat's, as the game record wrote it.
+            message AppliedInput {
+              // The record line's `n`: its position among the record's lines after the
+              // header, from 0.
+              uint64 n = 1;
+              // Who produced it, as the record line's `by` says.
+              InputBy by = 2;
+            }
+
+            // baylee_record::Source.
+            enum InputBy {
+              INPUT_BY_UNSPECIFIED = 0;
+              // The seat's own socket.
+              INPUT_BY_SEAT = 1;
+              // The decision clock, when the seat let it run out.
+              INPUT_BY_CLOCK = 2;
+              // The house, for a chair it plays.
+              INPUT_BY_HOUSE = 3;
+              // The house standing in for a player who left.
+              INPUT_BY_STAND_IN = 4;
+            }
+
             // ------------------------------------------------- control and engine planes
             //
             // The gateway runs no rules of its own. A game lives in an engine process that
@@ -3409,6 +3554,9 @@ channels:
                 RankedAuthorityEvent ranked_authority_event = 50;
                 GuardedAction guarded_action = 51;
                 ActionReceipt action_receipt = 52;
+                // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+                // became (#574). A client from before it passes over it.
+                SeatInputs seat_inputs = 53;
               }
 
             }
@@ -3770,6 +3918,40 @@ channels:
               bytes log = 4;
             }
 
+            // Engine → seat (inside a SeatFrame), just before the state frame that
+            // shows what they did: the game record's lines this seat's inputs became
+            // since the seat was last sent a view, oldest first. Each is an action the
+            // engine applied for this seat, by its socket, its clock, the house or a
+            // stand-in. Never to a spectator, and never from a table that keeps no
+            // record. It is how a client names the record line an action of its
+            // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+            // training", #574). A client from before it passes over it.
+            message SeatInputs {
+              repeated AppliedInput applied = 1;
+            }
+
+            // One input of a seat's, as the game record wrote it.
+            message AppliedInput {
+              // The record line's `n`: its position among the record's lines after the
+              // header, from 0.
+              uint64 n = 1;
+              // Who produced it, as the record line's `by` says.
+              InputBy by = 2;
+            }
+
+            // baylee_record::Source.
+            enum InputBy {
+              INPUT_BY_UNSPECIFIED = 0;
+              // The seat's own socket.
+              INPUT_BY_SEAT = 1;
+              // The decision clock, when the seat let it run out.
+              INPUT_BY_CLOCK = 2;
+              // The house, for a chair it plays.
+              INPUT_BY_HOUSE = 3;
+              // The house standing in for a player who left.
+              INPUT_BY_STAND_IN = 4;
+            }
+
             // ------------------------------------------------- control and engine planes
             //
             // The gateway runs no rules of its own. A game lives in an engine process that
@@ -4242,6 +4424,9 @@ channels:
                 RankedAuthorityEvent ranked_authority_event = 50;
                 GuardedAction guarded_action = 51;
                 ActionReceipt action_receipt = 52;
+                // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+                // became (#574). A client from before it passes over it.
+                SeatInputs seat_inputs = 53;
               }
 
             }
@@ -4607,6 +4792,40 @@ channels:
               bytes log = 4;
             }
 
+            // Engine → seat (inside a SeatFrame), just before the state frame that
+            // shows what they did: the game record's lines this seat's inputs became
+            // since the seat was last sent a view, oldest first. Each is an action the
+            // engine applied for this seat, by its socket, its clock, the house or a
+            // stand-in. Never to a spectator, and never from a table that keeps no
+            // record. It is how a client names the record line an action of its
+            // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+            // training", #574). A client from before it passes over it.
+            message SeatInputs {
+              repeated AppliedInput applied = 1;
+            }
+
+            // One input of a seat's, as the game record wrote it.
+            message AppliedInput {
+              // The record line's `n`: its position among the record's lines after the
+              // header, from 0.
+              uint64 n = 1;
+              // Who produced it, as the record line's `by` says.
+              InputBy by = 2;
+            }
+
+            // baylee_record::Source.
+            enum InputBy {
+              INPUT_BY_UNSPECIFIED = 0;
+              // The seat's own socket.
+              INPUT_BY_SEAT = 1;
+              // The decision clock, when the seat let it run out.
+              INPUT_BY_CLOCK = 2;
+              // The house, for a chair it plays.
+              INPUT_BY_HOUSE = 3;
+              // The house standing in for a player who left.
+              INPUT_BY_STAND_IN = 4;
+            }
+
             // ------------------------------------------------- control and engine planes
             //
             // The gateway runs no rules of its own. A game lives in an engine process that
@@ -5079,6 +5298,9 @@ channels:
                 RankedAuthorityEvent ranked_authority_event = 50;
                 GuardedAction guarded_action = 51;
                 ActionReceipt action_receipt = 52;
+                // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+                // became (#574). A client from before it passes over it.
+                SeatInputs seat_inputs = 53;
               }
 
             }
@@ -5444,6 +5666,40 @@ channels:
               bytes log = 4;
             }
 
+            // Engine → seat (inside a SeatFrame), just before the state frame that
+            // shows what they did: the game record's lines this seat's inputs became
+            // since the seat was last sent a view, oldest first. Each is an action the
+            // engine applied for this seat, by its socket, its clock, the house or a
+            // stand-in. Never to a spectator, and never from a table that keeps no
+            // record. It is how a client names the record line an action of its
+            // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+            // training", #574). A client from before it passes over it.
+            message SeatInputs {
+              repeated AppliedInput applied = 1;
+            }
+
+            // One input of a seat's, as the game record wrote it.
+            message AppliedInput {
+              // The record line's `n`: its position among the record's lines after the
+              // header, from 0.
+              uint64 n = 1;
+              // Who produced it, as the record line's `by` says.
+              InputBy by = 2;
+            }
+
+            // baylee_record::Source.
+            enum InputBy {
+              INPUT_BY_UNSPECIFIED = 0;
+              // The seat's own socket.
+              INPUT_BY_SEAT = 1;
+              // The decision clock, when the seat let it run out.
+              INPUT_BY_CLOCK = 2;
+              // The house, for a chair it plays.
+              INPUT_BY_HOUSE = 3;
+              // The house standing in for a player who left.
+              INPUT_BY_STAND_IN = 4;
+            }
+
             // ------------------------------------------------- control and engine planes
             //
             // The gateway runs no rules of its own. A game lives in an engine process that
@@ -5916,6 +6172,9 @@ channels:
                 RankedAuthorityEvent ranked_authority_event = 50;
                 GuardedAction guarded_action = 51;
                 ActionReceipt action_receipt = 52;
+                // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+                // became (#574). A client from before it passes over it.
+                SeatInputs seat_inputs = 53;
               }
 
             }
@@ -6336,6 +6595,40 @@ channels:
               bytes log = 4;
             }
 
+            // Engine → seat (inside a SeatFrame), just before the state frame that
+            // shows what they did: the game record's lines this seat's inputs became
+            // since the seat was last sent a view, oldest first. Each is an action the
+            // engine applied for this seat, by its socket, its clock, the house or a
+            // stand-in. Never to a spectator, and never from a table that keeps no
+            // record. It is how a client names the record line an action of its
+            // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+            // training", #574). A client from before it passes over it.
+            message SeatInputs {
+              repeated AppliedInput applied = 1;
+            }
+
+            // One input of a seat's, as the game record wrote it.
+            message AppliedInput {
+              // The record line's `n`: its position among the record's lines after the
+              // header, from 0.
+              uint64 n = 1;
+              // Who produced it, as the record line's `by` says.
+              InputBy by = 2;
+            }
+
+            // baylee_record::Source.
+            enum InputBy {
+              INPUT_BY_UNSPECIFIED = 0;
+              // The seat's own socket.
+              INPUT_BY_SEAT = 1;
+              // The decision clock, when the seat let it run out.
+              INPUT_BY_CLOCK = 2;
+              // The house, for a chair it plays.
+              INPUT_BY_HOUSE = 3;
+              // The house standing in for a player who left.
+              INPUT_BY_STAND_IN = 4;
+            }
+
             // ------------------------------------------------- control and engine planes
             //
             // The gateway runs no rules of its own. A game lives in an engine process that
@@ -6808,6 +7101,9 @@ channels:
                 RankedAuthorityEvent ranked_authority_event = 50;
                 GuardedAction guarded_action = 51;
                 ActionReceipt action_receipt = 52;
+                // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+                // became (#574). A client from before it passes over it.
+                SeatInputs seat_inputs = 53;
               }
 
             }
@@ -7169,6 +7465,40 @@ channels:
               bytes log = 4;
             }
 
+            // Engine → seat (inside a SeatFrame), just before the state frame that
+            // shows what they did: the game record's lines this seat's inputs became
+            // since the seat was last sent a view, oldest first. Each is an action the
+            // engine applied for this seat, by its socket, its clock, the house or a
+            // stand-in. Never to a spectator, and never from a table that keeps no
+            // record. It is how a client names the record line an action of its
+            // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+            // training", #574). A client from before it passes over it.
+            message SeatInputs {
+              repeated AppliedInput applied = 1;
+            }
+
+            // One input of a seat's, as the game record wrote it.
+            message AppliedInput {
+              // The record line's `n`: its position among the record's lines after the
+              // header, from 0.
+              uint64 n = 1;
+              // Who produced it, as the record line's `by` says.
+              InputBy by = 2;
+            }
+
+            // baylee_record::Source.
+            enum InputBy {
+              INPUT_BY_UNSPECIFIED = 0;
+              // The seat's own socket.
+              INPUT_BY_SEAT = 1;
+              // The decision clock, when the seat let it run out.
+              INPUT_BY_CLOCK = 2;
+              // The house, for a chair it plays.
+              INPUT_BY_HOUSE = 3;
+              // The house standing in for a player who left.
+              INPUT_BY_STAND_IN = 4;
+            }
+
             // ------------------------------------------------- control and engine planes
             //
             // The gateway runs no rules of its own. A game lives in an engine process that
@@ -7641,6 +7971,9 @@ channels:
                 RankedAuthorityEvent ranked_authority_event = 50;
                 GuardedAction guarded_action = 51;
                 ActionReceipt action_receipt = 52;
+                // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+                // became (#574). A client from before it passes over it.
+                SeatInputs seat_inputs = 53;
               }
 
             }
@@ -8002,6 +8335,40 @@ channels:
               bytes log = 4;
             }
 
+            // Engine → seat (inside a SeatFrame), just before the state frame that
+            // shows what they did: the game record's lines this seat's inputs became
+            // since the seat was last sent a view, oldest first. Each is an action the
+            // engine applied for this seat, by its socket, its clock, the house or a
+            // stand-in. Never to a spectator, and never from a table that keeps no
+            // record. It is how a client names the record line an action of its
+            // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+            // training", #574). A client from before it passes over it.
+            message SeatInputs {
+              repeated AppliedInput applied = 1;
+            }
+
+            // One input of a seat's, as the game record wrote it.
+            message AppliedInput {
+              // The record line's `n`: its position among the record's lines after the
+              // header, from 0.
+              uint64 n = 1;
+              // Who produced it, as the record line's `by` says.
+              InputBy by = 2;
+            }
+
+            // baylee_record::Source.
+            enum InputBy {
+              INPUT_BY_UNSPECIFIED = 0;
+              // The seat's own socket.
+              INPUT_BY_SEAT = 1;
+              // The decision clock, when the seat let it run out.
+              INPUT_BY_CLOCK = 2;
+              // The house, for a chair it plays.
+              INPUT_BY_HOUSE = 3;
+              // The house standing in for a player who left.
+              INPUT_BY_STAND_IN = 4;
+            }
+
             // ------------------------------------------------- control and engine planes
             //
             // The gateway runs no rules of its own. A game lives in an engine process that
@@ -8474,6 +8841,9 @@ channels:
                 RankedAuthorityEvent ranked_authority_event = 50;
                 GuardedAction guarded_action = 51;
                 ActionReceipt action_receipt = 52;
+                // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+                // became (#574). A client from before it passes over it.
+                SeatInputs seat_inputs = 53;
               }
 
             }
@@ -8837,6 +9207,40 @@ channels:
               bytes log = 4;
             }
 
+            // Engine → seat (inside a SeatFrame), just before the state frame that
+            // shows what they did: the game record's lines this seat's inputs became
+            // since the seat was last sent a view, oldest first. Each is an action the
+            // engine applied for this seat, by its socket, its clock, the house or a
+            // stand-in. Never to a spectator, and never from a table that keeps no
+            // record. It is how a client names the record line an action of its
+            // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+            // training", #574). A client from before it passes over it.
+            message SeatInputs {
+              repeated AppliedInput applied = 1;
+            }
+
+            // One input of a seat's, as the game record wrote it.
+            message AppliedInput {
+              // The record line's `n`: its position among the record's lines after the
+              // header, from 0.
+              uint64 n = 1;
+              // Who produced it, as the record line's `by` says.
+              InputBy by = 2;
+            }
+
+            // baylee_record::Source.
+            enum InputBy {
+              INPUT_BY_UNSPECIFIED = 0;
+              // The seat's own socket.
+              INPUT_BY_SEAT = 1;
+              // The decision clock, when the seat let it run out.
+              INPUT_BY_CLOCK = 2;
+              // The house, for a chair it plays.
+              INPUT_BY_HOUSE = 3;
+              // The house standing in for a player who left.
+              INPUT_BY_STAND_IN = 4;
+            }
+
             // ------------------------------------------------- control and engine planes
             //
             // The gateway runs no rules of its own. A game lives in an engine process that
@@ -9309,6 +9713,9 @@ channels:
                 RankedAuthorityEvent ranked_authority_event = 50;
                 GuardedAction guarded_action = 51;
                 ActionReceipt action_receipt = 52;
+                // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+                // became (#574). A client from before it passes over it.
+                SeatInputs seat_inputs = 53;
               }
 
             }
@@ -10278,6 +10685,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -10750,6 +11191,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -11117,6 +11561,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -11589,6 +12067,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -11950,6 +12431,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -12422,6 +12937,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -12783,6 +13301,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -13255,6 +13807,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -13616,6 +14171,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -14088,6 +14677,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -14449,6 +15041,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -14921,6 +15547,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -15282,6 +15911,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -15754,6 +16417,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -16115,6 +16781,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -16587,6 +17287,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -16954,6 +17657,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -17426,6 +18163,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -17787,6 +18527,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -18259,6 +19033,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -18620,6 +19397,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -19092,6 +19903,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -19453,6 +20267,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -19925,6 +20773,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -20286,6 +21137,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -20758,6 +21643,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -21119,6 +22007,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -21591,6 +22513,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -21952,6 +22877,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -22424,6 +23383,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -22791,6 +23753,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -23263,6 +24259,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -23624,6 +24623,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -24096,6 +25129,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -24457,6 +25493,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -24929,6 +25999,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -25296,6 +26369,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -25768,6 +26875,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -26129,6 +27239,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -26601,6 +27745,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -26962,6 +28109,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -27434,6 +28615,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -27795,6 +28979,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -28267,6 +29485,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -28628,6 +29849,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -29100,6 +30355,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -29461,6 +30719,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -29933,6 +31225,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -30294,6 +31589,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -30766,6 +32095,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -31127,6 +32459,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -31599,6 +32965,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -31960,6 +33329,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -32432,6 +33835,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -32793,6 +34199,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -33265,6 +34705,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -33626,6 +35069,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -34098,6 +35575,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -34459,6 +35939,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -34931,6 +36445,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -35292,6 +36809,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -35764,6 +37315,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -36125,6 +37679,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -36597,6 +38185,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -36958,6 +38549,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -37430,6 +39055,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -37791,6 +39419,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -38263,6 +39925,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -38624,6 +40289,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -39096,6 +40795,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -39457,6 +41159,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -39929,6 +41665,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -40290,6 +42029,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -40762,6 +42535,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -41123,6 +42899,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -41595,6 +43405,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -41956,6 +43769,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -42428,6 +44275,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -42789,6 +44639,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -43261,6 +45145,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -43622,6 +45509,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -44094,6 +46015,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }
@@ -44455,6 +46379,40 @@ components:
             bytes log = 4;
           }
 
+          // Engine → seat (inside a SeatFrame), just before the state frame that
+          // shows what they did: the game record's lines this seat's inputs became
+          // since the seat was last sent a view, oldest first. Each is an action the
+          // engine applied for this seat, by its socket, its clock, the house or a
+          // stand-in. Never to a spectator, and never from a table that keeps no
+          // record. It is how a client names the record line an action of its
+          // became, the join of the mana stream (docs/protocol.md, "Mana payments for
+          // training", #574). A client from before it passes over it.
+          message SeatInputs {
+            repeated AppliedInput applied = 1;
+          }
+
+          // One input of a seat's, as the game record wrote it.
+          message AppliedInput {
+            // The record line's `n`: its position among the record's lines after the
+            // header, from 0.
+            uint64 n = 1;
+            // Who produced it, as the record line's `by` says.
+            InputBy by = 2;
+          }
+
+          // baylee_record::Source.
+          enum InputBy {
+            INPUT_BY_UNSPECIFIED = 0;
+            // The seat's own socket.
+            INPUT_BY_SEAT = 1;
+            // The decision clock, when the seat let it run out.
+            INPUT_BY_CLOCK = 2;
+            // The house, for a chair it plays.
+            INPUT_BY_HOUSE = 3;
+            // The house standing in for a player who left.
+            INPUT_BY_STAND_IN = 4;
+          }
+
           // ------------------------------------------------- control and engine planes
           //
           // The gateway runs no rules of its own. A game lives in an engine process that
@@ -44927,6 +46885,9 @@ components:
               RankedAuthorityEvent ranked_authority_event = 50;
               GuardedAction guarded_action = 51;
               ActionReceipt action_receipt = 52;
+              // Engine → seat (inside a SeatFrame): the record lines a seat's inputs
+              // became (#574). A client from before it passes over it.
+              SeatInputs seat_inputs = 53;
             }
 
           }

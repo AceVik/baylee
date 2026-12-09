@@ -74,6 +74,7 @@ pub mod entity;
 pub mod guests;
 pub mod import;
 pub mod llm_access;
+pub mod mana;
 pub mod migration;
 pub mod pictures;
 pub mod precons;

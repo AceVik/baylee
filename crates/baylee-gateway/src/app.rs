@@ -2,7 +2,7 @@
 use super::{
     Arc, IpAddr, Lobby, Mutex, admission, art, auth, authmode, banlists, blocks, central,
     cosmetics, engine, keep, metrics, namebook, poolfacts, presence, record, registration, replays,
-    report, seathost, sessions, social, terms, texts, tower, wsticket,
+    report, routes, seathost, sessions, social, terms, texts, tower, wsticket,
 };
 
 /// Shared gateway state.
@@ -162,6 +162,9 @@ pub(super) struct AppState {
     /// Reports waiting for a game's engine to send its record as it stands
     /// (#323); see `record.rs`.
     pub(super) record_flushes: record::Flushes,
+    /// The mana streams for the Mana-AI (#574): `BAYLEE_TRAINING_KEY`, which
+    /// the player keys are made under, and the hour's allowances.
+    pub(super) training: routes::mana::Training,
     /// The running games kept in the database across a restart (`keep/`).
     pub(super) keeper: keep::Keeper,
     /// The unspent tickets a socket may be opened with (#294), in memory

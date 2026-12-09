@@ -86,6 +86,16 @@ pub async fn depart(
         forget_pictures(state, &gone.pictures, &held).await;
         gone
     };
+    // Its games are no longer tied together in the mana streams (#574): the
+    // pseudonymous key is emptied wherever a stream holds it. Under a
+    // training key changed since, the old key is not found; the key stays.
+    for account in &gone.accounts {
+        if let Some(key) = state.training.player_key(account)
+            && let Err(e) = baylee_db::mana::forget_player(&state.db, &key).await
+        {
+            tracing::warn!("mana streams: a departed player's key stayed: {e}");
+        }
+    }
     // A group its owner left passes to the member who joined first, and a
     // group nobody is left in goes (`docs/protocol.md` §"Friends and chat").
     if !gone.accounts.is_empty()

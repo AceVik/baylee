@@ -3424,6 +3424,94 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  "/games/{game}/mana":
+    post:
+      summary: Keep lines of a mana stream
+      description: |-
+        Lines of the caller's own seat's mana stream for the
+        Mana-AI (#574, contract `mana_payment_v1`): each payment's suggestion,
+        the sources as the client read them, how each tap was made, the
+        corrections and their times, joined to the game's record by the record
+        lines the engine told the seat. The gateway writes the stream's head
+        (a pseudonymous player key, the games played before, the terms it was
+        kept under). At most 64 KiB and 32 lines, 2,000 lines a stream, 600
+        batches an hour for an account and 20,000 for the whole gateway.
+      operationId: keep_mana
+      tags:
+      - Training
+      parameters:
+      - name: game
+        in: path
+        required: true
+        description: The game's id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Batch"
+        required: true
+        description: Lines of the stream, from index `from`
+      responses:
+        "200":
+          description: Kept; how many lines the stream holds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KeptBody"
+        "400":
+          description: Not a batch of the contract, or one over its bounds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - The account did not sit at that seat of that game; or it is banned (`ban`) or must accept the terms in force first (`terms_required`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: This gateway collects no mana streams
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: The batch starts past the stream's end; nothing was kept
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KeptBody"
+        "413":
+          description: Over 64 KiB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Over the account's or the gateway's allowance for the hour
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   "/lobby/games/{id}/rematch":
     post:
       summary: Play the same table again
@@ -6950,6 +7038,42 @@ components:
       required:
       - lists
       description: "`GET /banlists`."
+    Batch:
+      type: object
+      properties:
+        contract:
+          type: string
+          description: "[`CONTRACT`]."
+        seat:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: "The seat the stream is of: the sender's own."
+        from:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: >-
+            The index of `lines[0]` in the seat's stream, from 0. A batch sent again keeps
+            nothing twice.
+        client:
+          $ref: "#/components/schemas/Client"
+          description: The client that wrote it.
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/Line"
+          description: The lines, in order.
+      required:
+      - contract
+      - seat
+      - from
+      - client
+      - lines
+      additionalProperties: false
+      description: A batch of one seat's stream, as a client sends it.
     BlockedCard:
       type: object
       properties:
@@ -7032,6 +7156,34 @@ components:
       - version
       additionalProperties: false
       description: The client's build as the body names it.
+    By:
+      type: string
+      enum:
+      - seat
+      - clock
+      - house
+      - stand_in
+      description: Who answered for a seat, as the record line's `by` says.
+    Card:
+      type: object
+      properties:
+        index:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The `CardIndex`.
+        face:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: The face it shows; a back face is `1`.
+      required:
+      - index
+      - face
+      additionalProperties: false
+      description: A card, as the rules know it.
     CardTextEntry:
       type: object
       properties:
@@ -7464,6 +7616,47 @@ components:
       - mk
       - body
       description: "One delivered message, revealed by its recipient: the message as it arrived, its message key and the body it decrypted to. Revealing the key reveals this one message and nothing else."
+    Client:
+      type: object
+      properties:
+        build:
+          type: string
+          description: "`baylee_build::short` of the client."
+        planner:
+          type: string
+          description: >-
+            The planner that made the suggestions (`manaplan`; later the Mana-net and its
+            weights).
+        planner_revision:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The planner's revision.
+        input:
+          anyOf:
+          - $ref: "#/components/schemas/Device"
+          - type: "null"
+          description: What the player taps with, as far as the client can tell (N5).
+        autopay_default:
+          type:
+          - boolean
+          - "null"
+          description: Whether the player's auto-pay rules are the defaults (N5).
+        rating:
+          anyOf:
+          - $ref: "#/components/schemas/Rating"
+          - type: "null"
+          description: >-
+            The player's standing in the game's format, as Baylee Central showed it to the
+            client; `None` when it showed none. Read by the client, not vouched for by the
+            gateway.
+      required:
+      - build
+      - planner
+      - planner_revision
+      additionalProperties: false
+      description: The client that wrote a stream, and what it knew of its player.
     ClockOffer:
       type: object
       properties:
@@ -7491,6 +7684,45 @@ components:
       - reconnect_secs
       - blurb
       description: One clock a room may be opened at.
+    Color:
+      type: string
+      enum:
+      - W
+      - U
+      - B
+      - R
+      - G
+      - C
+      description: A colour of mana.
+    Converter:
+      type: object
+      properties:
+        tap:
+          $ref: "#/components/schemas/TapWay"
+          description: The action.
+        cost:
+          type: string
+          description: What it costs, in mana notation.
+        colors:
+          type: string
+          description: The colours, `WUBRGC` letters.
+        bundle:
+          type: boolean
+          description: Whether it makes all of them at once.
+        picks:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: How many it picks.
+      required:
+      - tap
+      - cost
+      - colors
+      - bundle
+      - picks
+      additionalProperties: false
+      description: A source's paid ability that turns mana into other mana.
     Counted:
       type: object
       properties:
@@ -7590,6 +7822,27 @@ components:
       description: >-
         The answer to `POST /social/devices` (`201`), and to anything else that creates
         something with an id.
+    Dear:
+      type: object
+      properties:
+        tap:
+          $ref: "#/components/schemas/TapWay"
+          description: The action.
+        colors:
+          type: string
+          description: The colours, `WUBRGC` letters.
+        amount:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: How much one tap makes.
+      required:
+      - tap
+      - colors
+      - amount
+      additionalProperties: false
+      description: A source's priced way to make mana.
     DeckBody:
       type: object
       properties:
@@ -8319,6 +8572,13 @@ components:
       - sig
       - k
       description: "A sealed message as one device received it: the sender's header, the sealed body and its signature, and the message key wrapped for that device. Every field is base64url without padding; the gateway cannot open it."
+    Device:
+      type: string
+      enum:
+      - pointer
+      - touch
+      - keyboard
+      description: What the player taps with.
     DeviceKey:
       type: object
       properties:
@@ -8482,6 +8742,20 @@ components:
       required:
       - error
       description: "A refusal: one English sentence in `error`, and the parts a client words itself where a refusal has them."
+    Event:
+      type: object
+      properties:
+        dt:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Milliseconds after the payment's `t`.
+      required:
+      - dt
+      allOf:
+      - $ref: "#/components/schemas/Happened"
+      description: What happened during a payment, in order (M5).
     EventArt:
       type: object
       properties:
@@ -8602,6 +8876,25 @@ components:
       - Galaxy
       default: Normal
       description: "The finish of a printing, which only changes how it is drawn: `Normal` (non-foil), `Foil`, `Etched` (etched foil), or the cosmetic treatments `Holographic`, `Glitter` and `Galaxy`."
+    Fodder:
+      type: object
+      properties:
+        candidates:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 4294967295
+          description: The permanents it may tap.
+        taps_self:
+          type: boolean
+          description: Whether it may tap itself.
+      required:
+      - candidates
+      - taps_self
+      additionalProperties: false
+      description: The permanents a source's cost taps.
     FormatId:
       type: string
       enum:
@@ -8799,6 +9092,223 @@ components:
       - guest
       - handle
       description: What `POST /auth/guest` answers.
+    Happened:
+      type: object
+      oneOf:
+      - $ref: "#/components/schemas/HappenedShown"
+      - $ref: "#/components/schemas/HappenedStage"
+      - $ref: "#/components/schemas/HappenedStrike"
+      - $ref: "#/components/schemas/HappenedUnstage"
+      - $ref: "#/components/schemas/HappenedReset"
+      - $ref: "#/components/schemas/HappenedColor"
+      - $ref: "#/components/schemas/HappenedPay"
+      - $ref: "#/components/schemas/HappenedSent"
+      - $ref: "#/components/schemas/HappenedApplied"
+      - $ref: "#/components/schemas/HappenedRefused"
+      - $ref: "#/components/schemas/HappenedCancelCast"
+      - $ref: "#/components/schemas/HappenedInspect"
+      discriminator:
+        propertyName: e
+        mapping:
+          shown: "#/components/schemas/HappenedShown"
+          stage: "#/components/schemas/HappenedStage"
+          strike: "#/components/schemas/HappenedStrike"
+          unstage: "#/components/schemas/HappenedUnstage"
+          reset: "#/components/schemas/HappenedReset"
+          color: "#/components/schemas/HappenedColor"
+          pay: "#/components/schemas/HappenedPay"
+          sent: "#/components/schemas/HappenedSent"
+          applied: "#/components/schemas/HappenedApplied"
+          refused: "#/components/schemas/HappenedRefused"
+          cancel_cast: "#/components/schemas/HappenedCancelCast"
+          inspect: "#/components/schemas/HappenedInspect"
+      description: What happened.
+    HappenedApplied:
+      type: object
+      properties:
+        e:
+          type: string
+          enum:
+          - applied
+          description: "Discriminator: applied"
+        "n":
+          type: integer
+          format: int64
+          minimum: 0
+          description: The record line.
+        by:
+          $ref: "#/components/schemas/By"
+          description: Who answered.
+      required:
+      - e
+      - "n"
+      - by
+      description: "The engine told the seat a record line of its: an action it applied, by whom."
+    HappenedCancelCast:
+      type: object
+      properties:
+        e:
+          type: string
+          enum:
+          - cancel_cast
+          description: "Discriminator: cancel_cast"
+      required:
+      - e
+      description: The player took the cast back before it was paid.
+    HappenedColor:
+      type: object
+      properties:
+        e:
+          type: string
+          enum:
+          - color
+          description: "Discriminator: color"
+        color:
+          $ref: "#/components/schemas/Color"
+          description: The colour.
+      required:
+      - e
+      - color
+      description: The player answered which colour.
+    HappenedInspect:
+      type: object
+      properties:
+        e:
+          type: string
+          enum:
+          - inspect
+          description: "Discriminator: inspect"
+        object:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The object.
+      required:
+      - e
+      - object
+      description: The player looked at a permanent or a card in hand (N4).
+    HappenedPay:
+      type: object
+      properties:
+        e:
+          type: string
+          enum:
+          - pay
+          description: "Discriminator: pay"
+      required:
+      - e
+      description: The player pressed Pay.
+    HappenedRefused:
+      type: object
+      properties:
+        e:
+          type: string
+          enum:
+          - refused
+          description: "Discriminator: refused"
+      required:
+      - e
+      description: The engine refused the action last sent.
+    HappenedReset:
+      type: object
+      properties:
+        e:
+          type: string
+          enum:
+          - reset
+          description: "Discriminator: reset"
+      required:
+      - e
+      description: The player cleared everything chosen and struck.
+    HappenedSent:
+      type: object
+      properties:
+        e:
+          type: string
+          enum:
+          - sent
+          description: "Discriminator: sent"
+        action:
+          $ref: "#/components/schemas/Sent"
+          description: What it was.
+        source:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The permanent, for a tap.
+      required:
+      - e
+      - action
+      description: An action of the payment left the client.
+    HappenedShown:
+      type: object
+      properties:
+        e:
+          type: string
+          enum:
+          - shown
+          description: "Discriminator: shown"
+      required:
+      - e
+      description: The suggestion was shown, or shown again before the player touched it.
+    HappenedStage:
+      type: object
+      properties:
+        e:
+          type: string
+          enum:
+          - stage
+          description: "Discriminator: stage"
+        source:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The permanent.
+      required:
+      - e
+      - source
+      description: The player chose a source by hand.
+    HappenedStrike:
+      type: object
+      properties:
+        e:
+          type: string
+          enum:
+          - strike
+          description: "Discriminator: strike"
+        source:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The permanent.
+      required:
+      - e
+      - source
+      description: The player struck a source from the suggestion.
+    HappenedUnstage:
+      type: object
+      properties:
+        e:
+          type: string
+          enum:
+          - unstage
+          description: "Discriminator: unstage"
+        source:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The permanent.
+      required:
+      - e
+      - source
+      description: The player took a chosen source back.
     Health:
       type: object
       properties:
@@ -9010,6 +9520,13 @@ components:
       - state
       - until_unix
       description: "A profile that cannot be seated now: unknown here, or not available."
+    How:
+      type: string
+      enum:
+      - plan
+      - hand
+      - plan_edited
+      description: How a paid tap was chosen.
     Identity:
       type: object
       properties:
@@ -9235,6 +9752,18 @@ components:
       description: >-
         Which chair to take, the deck to bring, and the room's password or an invite to
         it.
+    KeptBody:
+      type: object
+      properties:
+        kept:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: "How many lines the seat's stream holds now: where the next batch starts."
+      required:
+      - kept
+      description: What the route answers a kept batch, or one past the stream's end.
     KeysAnswer:
       type: object
       properties:
@@ -9251,6 +9780,43 @@ components:
       enum:
       - sleeve
       - playmat
+    Line:
+      type: object
+      oneOf:
+      - $ref: "#/components/schemas/LinePayment"
+      - $ref: "#/components/schemas/LineStray"
+      discriminator:
+        propertyName: kind
+        mapping:
+          payment: "#/components/schemas/LinePayment"
+          stray: "#/components/schemas/LineStray"
+      description: One line of a stream after its head.
+    LinePayment:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - payment
+          description: "Discriminator: payment"
+      required:
+      - kind
+      allOf:
+      - $ref: "#/components/schemas/Payment"
+      description: One payment, from the suggestion to the action that ended it.
+    LineStray:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - stray
+          description: "Discriminator: stray"
+      required:
+      - kind
+      allOf:
+      - $ref: "#/components/schemas/Stray"
+      description: "A tap made for no payment: mana the player asked for by itself."
     ListBody:
       type: object
       properties:
@@ -9858,6 +10424,13 @@ components:
       - oracle_id
       - status
       description: One card of a list being written.
+    Offered:
+      type: string
+      enum:
+      - castable
+      - payable
+      - not_offered
+      description: Whether the engine offered the thing paid for.
     OptionalEventItem:
       type:
       - array
@@ -9884,6 +10457,184 @@ components:
       - profile
       additionalProperties: false
       description: The profile to seat, and the deck it plays.
+    Outcome:
+      type: string
+      enum:
+      - taken_whole
+      - taken_changed
+      - declined
+      - cancelled
+      - refused
+      description: How a payment ended (M4).
+    Paid:
+      type: string
+      enum:
+      - spell
+      - ability
+      - window
+      description: A payment's kind.
+    Paying:
+      type: object
+      properties:
+        what:
+          $ref: "#/components/schemas/Paid"
+          description: Its kind.
+        object:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: >-
+            The spell, or the permanent whose ability it is; `None` for a payment an effect
+            asked for.
+        card:
+          anyOf:
+          - $ref: "#/components/schemas/Card"
+          - type: "null"
+          description: That object's card.
+        mode:
+          type:
+          - string
+          - "null"
+          description: The cast mode, for a spell cast other than plainly (`flashback`).
+        ability:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The printed ability, by index, for an ability.
+      required:
+      - what
+      additionalProperties: false
+      description: What a payment paid for.
+    Payment:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Its number in the stream, from 0.
+        t:
+          type: integer
+          format: int64
+          minimum: 0
+          description: "When the suggestion was shown: milliseconds since the stream began."
+        for:
+          $ref: "#/components/schemas/Paying"
+          description: What it paid for.
+        route:
+          $ref: "#/components/schemas/Route"
+          description: How it was paid.
+        offered:
+          $ref: "#/components/schemas/Offered"
+          description: Whether the card was offered as castable at all (M3).
+        after_n:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: "The record line after which the view the suggestion was made on was sent: the last one the seat had been told of; `None` before any."
+        cost:
+          type: string
+          description: What was owed, in mana notation, as planned (`Plan.cost`).
+        pool:
+          type: array
+          items:
+            type: integer
+            format: int32
+            minimum: 0
+            maximum: 255
+          minItems: 6
+          maxItems: 6
+          description: The mana floating at the start, `W U B R G C`.
+        life:
+          type: integer
+          format: int32
+          description: The payer's life.
+        own_turn:
+          type: boolean
+          description: Whether it was the payer's own turn.
+        suggestion:
+          type: array
+          items:
+            $ref: "#/components/schemas/Step"
+          description: The suggestion as the player first saw it (M3).
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/Source"
+          description: Every way to make mana the client read off `LegalActions` (M6).
+        hand:
+          type: array
+          items:
+            $ref: "#/components/schemas/Card"
+          description: "The payer's other cards in hand: its own view, never another's."
+        taps:
+          type: array
+          items:
+            $ref: "#/components/schemas/Tap"
+          description: >-
+            The taps paid, in the order sent, each with how it was chosen and its record
+            line (M4).
+        struck:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 4294967295
+          description: The sources the player struck from the suggestion.
+        paid_n:
+          type:
+          - array
+          - "null"
+          items:
+            type: integer
+            format: int64
+            minimum: 0
+          minItems: 2
+          maxItems: 2
+          description: >-
+            The first and the last record line the payment covers (M2); `None` when the
+            engine told the seat neither.
+        result:
+          $ref: "#/components/schemas/Outcome"
+          description: How it ended (M4).
+        times:
+          $ref: "#/components/schemas/Times"
+          description: How long the player took (N3).
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/Event"
+          description: What happened, in order (M5).
+      required:
+      - id
+      - t
+      - for
+      - route
+      - offered
+      - cost
+      - pool
+      - life
+      - own_turn
+      - suggestion
+      - sources
+      - hand
+      - taps
+      - struck
+      - result
+      - times
+      - events
+      additionalProperties: false
+      description: One payment.
     Play:
       type: object
     PlayerLookup:
@@ -10670,6 +11421,29 @@ components:
             format: uuid
         required:
         - game
+    Rating:
+      type: object
+      properties:
+        format:
+          type: string
+          description: The format the standing is in.
+        elo:
+          type: integer
+          format: int32
+          description: The Elo.
+        games:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The ranked games behind it, when known.
+      required:
+      - format
+      - elo
+      additionalProperties: false
+      description: A player's standing, as Central showed it.
     ReadyBody:
       type: object
       properties:
@@ -11111,6 +11885,13 @@ components:
       - chairs
       - setup
       description: "A host's edit of a waiting room, made whole or not at all: its name, chairs, password and shared rules."
+    Route:
+      type: string
+      enum:
+      - tap_first
+      - cast_first
+      - window
+      description: How a payment went to the engine.
     SearchHit:
       type: object
       properties:
@@ -11266,6 +12047,16 @@ components:
       - human
       - ai
       description: "What a chair is for: a person (`human`), once one takes it, or the house AI (`ai`), which fills it the moment it is configured."
+    Sent:
+      type: string
+      enum:
+      - tap
+      - color
+      - cast
+      - activate
+      - pay_window
+      - cancel_cast
+      description: An action of a payment.
     SettingsStored:
       type: object
       properties:
@@ -11410,6 +12201,77 @@ components:
       - requests_open
       - share_table
       description: The settings the gateway enforces for an account.
+    Source:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The permanent.
+        card:
+          anyOf:
+          - $ref: "#/components/schemas/Card"
+          - type: "null"
+          description: Its card; `None` for a token.
+        tap:
+          $ref: "#/components/schemas/TapWay"
+          description: The action that taps it.
+        colors:
+          type: string
+          description: The colours it may make, `WUBRGC` letters.
+        amount:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: How much one tap makes.
+        bundle:
+          type: boolean
+          description: Whether `colors` is what one tap makes all of (a Karoo).
+        priced:
+          type: boolean
+          description: Whether the tap costs more than the tap.
+        snow:
+          type: boolean
+          description: Whether it makes snow mana.
+        dear:
+          anyOf:
+          - $ref: "#/components/schemas/Dear"
+          - type: "null"
+          description: Its priced way to more colours, when it has one.
+        converter:
+          anyOf:
+          - $ref: "#/components/schemas/Converter"
+          - type: "null"
+          description: Its paid ability that turns mana into other mana, when it has one.
+        bonus:
+          type: string
+          description: Mana a trigger adds whenever it is tapped, `WUBRGC` letters.
+        fodder:
+          anyOf:
+          - $ref: "#/components/schemas/Fodder"
+          - type: "null"
+          description: Other permanents its cost taps, when it taps one.
+        preserve:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The planner's opportunity cost of tapping it.
+      required:
+      - id
+      - tap
+      - colors
+      - amount
+      - bundle
+      - priced
+      - snow
+      - bonus
+      - preserve
+      additionalProperties: false
+      description: One way to make mana, as the client read it (`manaplan::Source`).
     SourceOffer:
       type: object
       properties:
@@ -11447,6 +12309,53 @@ components:
       - kind
       - amount
       description: One kind of counter a starting permanent carries, and how many.
+    Step:
+      type: object
+      properties:
+        source:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The permanent.
+        tap:
+          $ref: "#/components/schemas/TapWay"
+          description: The action.
+        color:
+          anyOf:
+          - $ref: "#/components/schemas/Color"
+          - type: "null"
+          description: The colour to answer with, where the ability asks.
+        second:
+          anyOf:
+          - $ref: "#/components/schemas/Color"
+          - type: "null"
+          description: The colour of its second question, where it asks two.
+      required:
+      - source
+      - tap
+      additionalProperties: false
+      description: "One tap of a plan: a source, the action, and the colour answers."
+    Stray:
+      type: object
+      properties:
+        t:
+          type: integer
+          format: int64
+          minimum: 0
+          description: "When: milliseconds since the stream began."
+        "n":
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: The record line it became.
+      required:
+      - t
+      allOf:
+      - $ref: "#/components/schemas/Step"
+      description: A tap made for no payment.
     SubmittedDeck:
       type: object
       properties:
@@ -11575,6 +12484,41 @@ components:
       required:
       - tag
       description: One account, by tag.
+    Tap:
+      type: object
+      properties:
+        how:
+          $ref: "#/components/schemas/How"
+          description: How it was chosen.
+        "n":
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: The record line it became; `None` when the engine told none.
+      required:
+      - how
+      allOf:
+      - $ref: "#/components/schemas/Step"
+      description: A tap that was paid.
+    TapWay:
+      oneOf:
+      - type: string
+        enum:
+        - intrinsic
+      - type: object
+        properties:
+          ability:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 4294967295
+        required:
+        - ability
+        additionalProperties: false
+        description: "`ActivateAbility` with this printed ability's index."
+      description: Which action taps a source.
     TapeAsk:
       type: object
       properties:
@@ -11752,6 +12696,43 @@ components:
       - expires_in
       - ticket
       description: A single-use ticket and how long it lives.
+    Times:
+      type: object
+      properties:
+        first_touch:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The player's first edit of the suggestion.
+        pay:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The press of Pay (or the click that armed the payment).
+        first_tap:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The first tap sent.
+        done:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: The action that ended the payment sent.
+      additionalProperties: false
+      description: How long a payment took, in milliseconds after its `t` (N3).
     Variant:
       type: string
       enum:

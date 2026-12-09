@@ -59,8 +59,10 @@ const SHORTEST_SEARCHED: usize = 3;
 const USAGE: &str = "usage: baylee-gateway records export --out <directory>
 
 Writes every complete game record, anonymised, as <directory>/NNNNNN.jsonl.gz:
-no game id, no time, no account. Needs DATABASE_URL. The directory must be
-new or empty.";
+no game id, no time, no account; beside a record played to its end, each
+seat's mana stream as NNNNNN.mana.<seat>.jsonl.gz (#574); and builds.json,
+the builds the records were played on. Needs DATABASE_URL. The directory
+must be new or empty.";
 
 /// A record with nothing left in it that ties it to an account, or why it
 /// cannot be exported. `jsonl` is the record's text (JSON Lines), `names`
@@ -196,6 +198,125 @@ fn ungzip(data: &[u8]) -> Result<String, String> {
     Ok(text)
 }
 
+/// Whether a record's text ends in its `end` line: a game that was played
+/// to its end, which is the only kind whose mana streams are exported
+/// (#574, M1). An admin's close or an engine that died leaves none.
+fn ends(text: &str) -> bool {
+    text.lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .and_then(|line| serde_json::from_str::<Value>(line).ok())
+        .is_some_and(|line| line["kind"] == "end")
+}
+
+/// The fields of a mana stream a client fills with text of its own: the
+/// only places a name could be put. Every other string is one of the
+/// contract's words, mana notation or colour letters.
+const STREAM_TEXTS: [&str; 4] = ["build", "planner", "format", "mode"];
+
+/// Whether `value` holds `name` under one of [`STREAM_TEXTS`], ignoring
+/// case.
+fn names_in_stream(value: &Value, name: &str) -> bool {
+    let name = name.to_lowercase();
+    let mut stack = vec![value];
+    while let Some(value) = stack.pop() {
+        match value {
+            Value::Object(fields) => {
+                for (key, field) in fields {
+                    match field {
+                        Value::String(text) if STREAM_TEXTS.contains(&key.as_str()) => {
+                            if text.to_lowercase().contains(&name) {
+                                return true;
+                            }
+                        }
+                        _ => stack.push(field),
+                    }
+                }
+            }
+            Value::Array(items) => stack.extend(items),
+            _ => {}
+        }
+    }
+    false
+}
+
+/// The mana streams of one exported game (`docs/protocol.md` §"Mana
+/// payments for training"), one file a seat, as `(seat, JSON Lines)`: the
+/// head first, its `game` the export's file `stem` (the export keeps no
+/// game id), then the stream's lines as they were kept. A stream in which a
+/// seated account's name occurs is left out.
+fn mana_streams(
+    stem: &str,
+    streams: &[baylee_db::mana::Stream],
+    names: &[String],
+) -> Vec<(u8, String)> {
+    let names: Vec<&str> = names
+        .iter()
+        .map(String::as_str)
+        .filter(|n| n.chars().count() >= SHORTEST_SEARCHED)
+        .collect();
+    let mut out = Vec::with_capacity(streams.len());
+    'streams: for stream in streams {
+        let Ok(mut head) = serde_json::from_str::<Value>(&stream.head) else {
+            continue;
+        };
+        head["game"] = Value::from(stem);
+        let mut text = String::new();
+        for line in std::iter::once(Ok(head)).chain(
+            stream
+                .lines
+                .iter()
+                .map(|line| serde_json::from_str::<Value>(line)),
+        ) {
+            let Ok(line) = line else {
+                continue 'streams;
+            };
+            if names.iter().any(|name| names_in_stream(&line, name)) {
+                continue 'streams;
+            }
+            text.push_str(&line.to_string());
+            text.push('\n');
+        }
+        out.push((stream.seat, text));
+    }
+    out
+}
+
+/// Every build the exported records were played on, with the engine
+/// artifact each names (`builds.json`): what the training side checks out
+/// to replay a record on the build that wrote it (#574, M1).
+#[derive(Default)]
+struct Builds(std::collections::BTreeMap<String, Value>);
+
+impl Builds {
+    /// Notes the build a record's header names.
+    fn note(&mut self, text: &str) {
+        let Some(header) = text
+            .lines()
+            .next()
+            .and_then(|line| serde_json::from_str::<Value>(line).ok())
+        else {
+            return;
+        };
+        if let Some(build) = header["build"].as_str() {
+            self.0
+                .entry(build.to_owned())
+                .or_insert_with(|| header.get("execution").cloned().unwrap_or(Value::Null));
+        }
+    }
+
+    /// The manifest: each build and its execution identity (`null` for a
+    /// record from before it).
+    fn json(&self) -> String {
+        let builds: Vec<Value> = self
+            .0
+            .iter()
+            .map(|(build, execution)| serde_json::json!({"build": build, "execution": execution}))
+            .collect();
+        serde_json::json!({ "builds": builds }).to_string()
+    }
+}
+
 /// One gzip member.
 fn gzip(text: &str) -> std::io::Result<Vec<u8>> {
     let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
@@ -262,6 +383,7 @@ async fn export(db: &sea_orm::DatabaseConnection, out: &Path) -> Result<(usize, 
         .map(|i| ids[i].clone())
         .collect();
     let (mut written, mut refused) = (0usize, 0usize);
+    let mut builds = Builds::default();
     for id in ids {
         let Some(record) = baylee_db::records::for_export(db, &id)
             .await
@@ -278,11 +400,27 @@ async fn export(db: &sea_orm::DatabaseConnection, out: &Path) -> Result<(usize, 
             continue;
         };
         written += 1;
-        let path = out.join(format!("{written:06}.jsonl.gz"));
+        let stem = format!("{written:06}");
+        let path = out.join(format!("{stem}.jsonl.gz"));
         let bytes = gzip(&text).map_err(|e| format!("compressing: {e}"))?;
         std::fs::write(&path, bytes)
             .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        builds.note(&text);
+        if ends(&text) {
+            let streams = baylee_db::mana::streams_of(db, &id)
+                .await
+                .map_err(|e| format!("a record's mana streams: {e}"))?;
+            for (seat, mana) in mana_streams(&stem, &streams, &names) {
+                let path = out.join(format!("{stem}.mana.{seat}.jsonl.gz"));
+                let bytes = gzip(&mana).map_err(|e| format!("compressing: {e}"))?;
+                std::fs::write(&path, bytes)
+                    .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+            }
+        }
     }
+    let path = out.join("builds.json");
+    std::fs::write(&path, builds.json())
+        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     Ok((written, refused))
 }
 
@@ -476,6 +614,74 @@ mod tests {
             "claude-sonnet-5-5@20261001"
         );
         assert_eq!(model_of("claude-sonnet-5-5"), "claude-sonnet-5-5");
+    }
+
+    /// A record played to its end takes its mana streams along; one an
+    /// admin closed, or whose engine died, ends without an `end` and does
+    /// not.
+    #[test]
+    fn only_a_record_played_to_its_end_takes_its_streams() {
+        let played = record(&[
+            HEADER,
+            r#"{"kind":"end","n":0,"at":0,"winners":[1],"reason":"concede"}"#,
+        ]);
+        assert!(ends(&played));
+        let closed = record(&[
+            HEADER,
+            r#"{"kind":"input","n":0,"at":0,"seat":0,"by":"seat","action":"PassPriority","hash":"h"}"#,
+        ]);
+        assert!(!ends(&closed));
+        assert!(!ends(""));
+    }
+
+    fn stream(seat: u8, build: &str) -> baylee_db::mana::Stream {
+        baylee_db::mana::Stream {
+            seat,
+            head: format!(
+                r#"{{"contract":"mana_payment_v1","game":"019b2f6c-0000-7000-8000-000000000000","seat":{seat},"client":{{"build":"{build}","planner":"manaplan","planner_revision":1}}}}"#
+            ),
+            lines: vec![
+                r#"{"kind":"stray","t":5,"source":7,"tap":"intrinsic","color":null,"second":null,"n":3}"#
+                    .to_owned(),
+            ],
+        }
+    }
+
+    /// Each seat's stream is its own file's lines: the head first with the
+    /// file stem for the game (no game id leaves), then the lines as kept.
+    /// A stream whose client-written text holds a seated account's name is
+    /// left out; a name that only occurs in the contract's own words (a
+    /// player called `plan`, `spell` or `human`) leaves it be.
+    #[test]
+    fn a_seats_stream_names_its_game_by_the_file_stem_and_nobody() {
+        let streams = [stream(0, "0.3.4 (abc)"), stream(1, "0.3.4 Alice's build")];
+        let names = ["alice".to_owned(), "intrinsic".to_owned()];
+        let out = mana_streams("000042", &streams, &names);
+        assert_eq!(out.len(), 1, "the stream naming Alice is left out");
+        let (seat, text) = &out[0];
+        assert_eq!(*seat, 0);
+        let lines = lines(text);
+        assert_eq!(lines[0]["game"], "000042");
+        assert!(!text.contains("019b2f6c"), "no game id leaves");
+        assert_eq!(lines[1]["kind"], "stray");
+        assert_eq!(lines[1]["n"], 3);
+    }
+
+    /// The manifest names every build once, with the artifact the first
+    /// record of it names.
+    #[test]
+    fn the_build_manifest_names_every_build_once() {
+        let mut builds = Builds::default();
+        builds.note(r#"{"kind":"header","build":"0.3.3 (fe53112e8)","execution":{"cards":"registry@fe53112e8"}}"#);
+        builds.note(r#"{"kind":"header","build":"0.3.3 (fe53112e8)"}"#);
+        builds.note(r#"{"kind":"header","build":"0.3.2 (9938d6171)"}"#);
+        builds.note("not json");
+        let manifest: Value = serde_json::from_str(&builds.json()).unwrap();
+        let listed = manifest["builds"].as_array().unwrap();
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0]["build"], "0.3.2 (9938d6171)");
+        assert_eq!(listed[0]["execution"], Value::Null);
+        assert_eq!(listed[1]["execution"]["cards"], "registry@fe53112e8");
     }
 
     #[test]

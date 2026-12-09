@@ -156,6 +156,17 @@ pub(super) async fn run() {
         ],
     )
     .unwrap_or_else(|why| panic!("{why}"));
+    let training = routes::mana::Training::from_env(
+        var("BAYLEE_TRAINING_KEY").as_deref(),
+        &[
+            var("BAYLEE_AGENT_TOKEN").as_deref(),
+            var("BAYLEE_FEEDBACK_TOKEN").as_deref(),
+            var("BAYLEE_FEEDBACK_KEY").as_deref(),
+            var("BAYLEE_ADMIN_TOKEN").as_deref(),
+            var("BAYLEE_SEATHOST_TOKEN").as_deref(),
+        ],
+    )
+    .unwrap_or_else(|why| panic!("{why}"));
     let store_path = std::env::var("STORE_PATH")
         .map_or_else(|_| PathBuf::from("gateway-store.json"), PathBuf::from);
     let db = open_database(&store_path).await;
@@ -251,6 +262,7 @@ pub(super) async fn run() {
         deck_images: Arc::new(cosmetics::Store::from_env()),
         feedback,
         record_flushes: record::Flushes::default(),
+        training,
         keeper: keep::Keeper::default(),
         tickets: wsticket::Tickets::new(ticket_ttl),
         legacy_until,

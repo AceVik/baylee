@@ -2979,6 +2979,61 @@ Put the file somewhere root owns and the gateway's service user may read
 (`/var/lib/baylee-deploy/admission-hold`, say), not under a `RuntimeDirectory`
 the gateway's unit removes when it stops.
 
+## Mana payments for training (#574)
+
+From 0.3.4 on, a hosted game keeps beside its record a stream of how each
+player paid for things, for the Mana-AI: the suggestion the client showed,
+the sources as it read them, how each tap was made, the corrections, the
+timing. The record stays the ground truth for the state; the stream carries
+what never reaches the engine. Contract `mana_payment_v1`
+(`baylee_protocol::mana`); the issue is its specification.
+
+**The join.** A record line and a stream line meet on `(game, seat, n)`,
+`n` the record line's position after its header. A client cannot count
+the record's lines, so the engine tells it: just before the state frame
+that shows an action, a seat is sent `SeatInputs` (envelope field 53),
+the record lines its inputs became since it was last sent a view, oldest
+first, each with who answered (its socket, the clock, the house, a
+stand-in). At most 64 wait for a seat that is sent no view
+(`MAX_APPLIED`); a spectator is sent none, and a table without a record
+(the client's own against the house, a Tower or replicated Ranked engine)
+sends none. It is an envelope of its own rather than a field of
+`StateDelta`, so no view, no frame and no protocol number moved: a client
+or seat from before it passes over it. A client writes a stream only for a
+game that tells it lines.
+
+**The stream.** The game client sends `POST /games/{game}/mana` with its
+session's bearer: a `Batch` of at most 32 lines of its own seat's stream,
+at most 64 KiB, `from` the index of its first line. The gateway keeps it
+when the account sat at that seat of that game (`game_record_seat`), the
+session accepted the terms in force (as every route asks), the gateway has
+a training key (`BAYLEE_TRAINING_KEY`), and the batch keeps to its contract
+and bounds (`Batch::check`). It answers `200` with `{"kept": <lines the
+stream now holds>}`; a batch from beyond that count is refused (`409`, with
+the count) and one sent again keeps nothing twice. A stream holds at most
+2,000 lines. Without a training key the route answers `404` and the client
+stops sending for that game. The owner decided (09.12.2026) that the
+collection is always on and cannot be switched off: the terms of use and
+their AI training policy cover it.
+
+The gateway writes the stream's head itself, never the client: the player
+as HMAC-SHA256 of the account id under the training key (the same for
+every game of the account, nothing without the key, which never leaves the
+gateway), the account's recorded games before this one, the seat's kind,
+the client the first batch named, and the terms version it was kept under.
+
+**The export.** `baylee-gateway records export` writes, beside a game's
+`NNNNNN.jsonl.gz`, each kept seat's stream as `NNNNNN.mana.<seat>.jsonl.gz`:
+the head first, its `game` the file stem since the export keeps no game id,
+then the lines as kept. Only a record that ends in its `end` line takes its
+streams along, and a stream whose client-written text (`build`, `planner`,
+`format`, `mode`) holds a seated account's name is left out. `builds.json`
+lists every build the exported records were played on with the execution
+identity it names, the commit to check out to replay a record on its own
+build.
+Times in a stream are milliseconds since the stream began on the client's
+monotonic clock, never a wall clock, and stay as they are.
+
 ## Replays
 
 A signed-in account (guests too) can watch again every hosted game it sat

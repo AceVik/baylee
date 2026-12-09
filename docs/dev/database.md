@@ -143,3 +143,17 @@ removes rows of complete records (`running::forget_finished`) and reads the
 rest back (`keep::restore`). `records::stored_pieces` refuses a record that
 misses a piece, so a resume never goes on from a gap. The `schema::running`
 tests exercise it.
+
+## Mana streams
+
+`mana_stream` and `mana_line` (migration 37, #574, `docs/protocol.md`
+§"Mana payments for training") keep each seat's mana stream beside its
+game's record: one `mana_stream` row a seat with the head the gateway
+wrote and, in a column of its own, the player's pseudonymous key, and the
+stream's lines in `mana_line` by index. A batch is kept in one transaction
+under the stream row's lock: lines already kept at their index are not
+written again, and a batch that starts past the stream's end keeps
+nothing (`mana::Kept::Gap`), so a stream has neither holes nor doubles.
+Both tables go with the game's record (`ON DELETE CASCADE`); an account's
+deletion empties its key (`mana::forget_player`). The export reads them
+through `mana::streams_of` only. The `schema::mana` test exercises it.

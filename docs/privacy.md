@@ -1007,6 +1007,8 @@ Kept apart from the table above so the two strands' rows merge cleanly.
 | --- | --- | --- | --- |
 | Game record (every input, all hands and libraries) | gateway Postgres `game_record`, `game_record_chunk` | indefinitely, for training the house AI and balancing decks (the owner's decision, 13.10.2026: never deleted) | nothing: a player archives it in their list, an account's deletion anonymises it |
 | Who sat in which seat of a recorded game | gateway Postgres `game_record_seat` (account id) | until the account is deleted | the account's deletion sets it to `NULL`; the record stays |
+| A seat's mana stream (#574): how its player paid for spells and abilities, as the game client wrote it (each payment's suggestion, the sources, the hand, the taps and how each was chosen, the corrections, their times in milliseconds since the stream began, the record lines they became; the client's build and planner; the Elo Central showed the client, when it showed one) | gateway Postgres `mana_stream`, `mana_line` (game, seat, lines; no account id) | with the record, without a limit | the record's removal; nothing else deletes it |
+| The player key of a mana stream: HMAC-SHA256 of the account id under `BAYLEE_TRAINING_KEY`, the same for every game of the account, and how many recorded games the account had played before | gateway Postgres `mana_stream.player_key` and its head | until the account is deleted | the account's deletion empties the key wherever a stream holds it (`mana::forget_player`); the stream stays, tied to no other game |
 | A seat's choice to show its hidden cards in that game's replays (`shared`; no row = the default: yes for a game recorded from the beta.7 deploy on, no before) | gateway Postgres `game_record_share` (game, seat, yes/no, when) | with the record, also after the account is deleted (the seat is anonymous then) | nothing; the player changes it (`PUT /replays/{game}/share`) |
 | The moment from which an unsaid choice reads yes (the beta.7 deploy) | gateway Postgres `replay_share_cutoff` (one time) | indefinitely | nothing |
 | A game an account archived in its replay list | gateway Postgres `replay_archived` (account id, game id, when) | while archived, at most until the account is deleted | unarchiving, or the account's deletion |
@@ -1080,6 +1082,22 @@ Kept apart from the table above so the two strands' rows merge cleanly.
   through `game_record_seat`, which replays keep (owner, 13.10.2026).
   Opting a player out of training is not built
   (`tools/trainer/HANDOVER.md`).
+- **The mana streams (#574) are pseudonymous, not anonymous.** The owner
+  decided on 09.12.2026 that the game client writes one for every hosted
+  game it plays, always, with no switch to turn it off: the terms of use
+  and their AI training policy cover it, and a gateway keeps a stream only
+  from a session that accepted the terms in force, which the stream's head
+  names. The stream holds no name, no chat and no free text of a player's;
+  its times are milliseconds since it began, never a wall clock, and the
+  export names its game by the record's file stem. Unlike a record, an
+  exported stream keeps a player key that is the same for every game of
+  the account, so a player's games can be told apart from another's
+  (training is split by player) without saying whose they are. The key
+  is made under `BAYLEE_TRAINING_KEY`, which never leaves the gateway; the
+  account's deletion empties it. The official terms (§9.4) say the
+  training extract carries no link to an account; a key that ties one
+  account's games together is such a link without a name, and the terms'
+  text is the owner's to align.
 - **What reaches the feedback service** is `docs/feedback.md`'s list: the
   gateway's name, public URL and build, the pseudonym (HMAC-SHA256 of the
   account id under `BAYLEE_FEEDBACK_KEY`, which the service does not hold;
