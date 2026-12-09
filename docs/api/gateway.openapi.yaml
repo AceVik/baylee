@@ -9107,6 +9107,7 @@ components:
       - $ref: "#/components/schemas/HappenedRefused"
       - $ref: "#/components/schemas/HappenedCancelCast"
       - $ref: "#/components/schemas/HappenedInspect"
+      - $ref: "#/components/schemas/HappenedGranted"
       discriminator:
         propertyName: e
         mapping:
@@ -9122,6 +9123,7 @@ components:
           refused: "#/components/schemas/HappenedRefused"
           cancel_cast: "#/components/schemas/HappenedCancelCast"
           inspect: "#/components/schemas/HappenedInspect"
+          granted: "#/components/schemas/HappenedGranted"
       description: What happened.
     HappenedApplied:
       type: object
@@ -9170,6 +9172,28 @@ components:
       - e
       - color
       description: The player answered which colour.
+    HappenedGranted:
+      type: object
+      properties:
+        e:
+          type: string
+          enum:
+          - granted
+          description: "Discriminator: granted"
+        color:
+          $ref: "#/components/schemas/Color"
+          description: The colour it adds.
+        amount:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 65535
+          description: How much.
+      required:
+      - e
+      - color
+      - amount
+      description: "The player staged mana an effect lets them add (a granted action: no permanent, no tap), or took it back."
     HappenedInspect:
       type: object
       properties:

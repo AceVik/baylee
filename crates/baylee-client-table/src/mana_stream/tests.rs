@@ -391,3 +391,32 @@ fn a_cast_first_window_shown_again_and_paid_by_the_draft_adds_no_events() {
     assert_eq!(payment.result, Outcome::TakenWhole);
     assert_eq!(payment.paid_n, Some([4, 5]));
 }
+
+/// Mana an effect lets the player add, staged in the draft, is the
+/// player's change: the payment is not the suggestion taken whole.
+#[test]
+fn granted_mana_staged_in_the_draft_is_a_change() {
+    let mut stream = telling();
+    stream.shown(opening(Route::TapFirst, vec![tap(1)]), 0);
+    stream.edited(
+        Happened::Granted {
+            color: mana::Color::R,
+            amount: 1,
+        },
+        50,
+    );
+    stream.pay(&[], 80);
+    stream.sent(&land(1), false, 90);
+    stream.told(&[(4, By::Seat)], 100);
+    stream.sent(&cast(), false, 110);
+    stream.told(&[(5, By::Seat)], 120);
+    let [payment] = payments(&stream).try_into().expect("one payment");
+    assert_eq!(payment.result, Outcome::TakenChanged);
+    assert_eq!(payment.times.first_touch, Some(50));
+    assert!(
+        payment
+            .events
+            .iter()
+            .any(|e| matches!(e.what, Happened::Granted { amount: 1, .. }))
+    );
+}

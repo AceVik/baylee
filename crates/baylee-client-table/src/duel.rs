@@ -1097,6 +1097,10 @@ impl Duel {
         }
         self.pay_staged.toggle_granted(granted);
         self.draft_changed();
+        self.note_mana_edit(baylee_protocol::mana::Happened::Granted {
+            color: crate::mana_stream::color(granted.color),
+            amount: granted.amount,
+        });
         true
     }
 

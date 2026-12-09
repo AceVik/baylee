@@ -590,6 +590,14 @@ pub enum Happened {
         /// The object.
         object: u32,
     },
+    /// The player staged mana an effect lets them add (a granted action:
+    /// no permanent, no tap), or took it back.
+    Granted {
+        /// The colour it adds.
+        color: Color,
+        /// How much.
+        amount: u16,
+    },
 }
 
 /// An action of a payment.
