@@ -86,14 +86,17 @@ impl StopsInput {
     /// Every name written, with whether it is for the seat's own turns.
     fn names(&self) -> Vec<(bool, &String)> {
         let hard = self.hard.as_ref();
-        let side = |mine: bool, list: Option<&Vec<String>>| {
-            list.into_iter().flatten().map(move |name| (mine, name))
-        };
-        side(true, self.mine.as_ref())
-            .chain(side(false, self.theirs.as_ref()))
-            .chain(side(true, hard.and_then(|hard| hard.mine.as_ref())))
-            .chain(side(false, hard.and_then(|hard| hard.theirs.as_ref())))
-            .collect()
+        let lists = [
+            (true, self.mine.as_ref()),
+            (false, self.theirs.as_ref()),
+            (true, hard.and_then(|hard| hard.mine.as_ref())),
+            (false, hard.and_then(|hard| hard.theirs.as_ref())),
+        ];
+        let mut names = Vec::new();
+        for (mine, list) in lists {
+            names.extend(list.into_iter().flatten().map(|name| (mine, name)));
+        }
+        names
     }
 }
 
