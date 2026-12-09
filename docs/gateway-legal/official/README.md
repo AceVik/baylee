@@ -56,8 +56,10 @@ the gateway refuses it from a file, and it must not be published as it is.
   § 9.1, § 9.4 (their pseudonymous player key, which ties one account's
   games together without naming it, replacing the claim that every
   training extract is free of any link to an account), § 16.3, § 16.5 and
-  § 16.12, with an `[OFFEN: …]` on the legal basis without a switch and how
-  an objection is carried out; notices from rights holders in a new
+  § 16.12; the owner then decided the same day that the mana records are
+  part of the contract (Art. 6(1)(b)), serving the training of Baylee's AIs
+  that § 9.3 now names, with no objection, and that exported records keep
+  their key; notices from rights holders in a new
   § 14.6, with § 11.3 naming any rights holder's request; responsibility
   only for the services the operator runs in § 2.2 and § 15.4. Not legal
   advice; the owner's review is still to come.
