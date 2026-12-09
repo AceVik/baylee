@@ -1292,6 +1292,13 @@ impl HeuristicAgent {
                 Aim::Object(id),
             ) => view.object(id).map(|o| vec![o.controller]),
             (PlayerRel::OwnerOfTarget, Aim::Object(id)) => view.object(id).map(|o| vec![o.owner]),
+            // "You and target opponent each draw": the seat, then its target.
+            (PlayerRel::YouAndTargetOpponent, Aim::Player(p)) => Some(
+                std::iter::once(view.seat)
+                    .chain((p != view.seat).then_some(p))
+                    .collect(),
+            ),
+            (PlayerRel::YouAndTargetOpponent, _) => Some(vec![view.seat]),
             (PlayerRel::Chosen | PlayerRel::ControllerOfTarget | PlayerRel::OwnerOfTarget, _) => {
                 Some(Vec::new())
             }

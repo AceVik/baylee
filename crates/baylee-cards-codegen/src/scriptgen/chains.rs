@@ -6054,6 +6054,19 @@ impl Tx<'_> {
                     p.take("Optional");
                     may = true;
                 }
+                // One instruction to both seats draws in active-player order (CR 121.2c).
+                if targets_here
+                    && single_target
+                    && target == Some("TargetSpec::AnyOpponent")
+                    && p.peek("Defined") == Some("TargetedAndYou")
+                    && !may
+                    && n.starts_with("Amount::Fixed(")
+                {
+                    p.take("Defined");
+                    return Some(vec![format!(
+                        "Effect::DrawCardsFor {{ amount: {n}, who: PlayerRel::YouAndTargetOpponent }}"
+                    )]);
+                }
                 if let Some(other_rel) =
                     self.split_you_and_player(p.peek("Defined"), target, targets_a_player)
                 {

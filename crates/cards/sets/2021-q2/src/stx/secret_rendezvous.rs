@@ -10,20 +10,17 @@ card!(
     oracle_id = "34b90d3e-f48c-41ff-b3e4-5cab7a9cd597",
     scryfall_id = "9be712b3-14ed-4a73-b3d3-5b76b2c5db64",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Secret Rendezvous",
         mana_cost = mana!("{1}{W}{W}"),
         types = TypeSet::SORCERY,
     ),],
     abilities = &[spell!(
-        &[
-            Effect::draw(3),
-            Effect::DrawCardsFor {
-                amount: Amount::Fixed(3),
-                who: PlayerRel::Chosen
-            }
-        ],
+        &[Effect::DrawCardsFor {
+            amount: Amount::Fixed(3),
+            who: PlayerRel::YouAndTargetOpponent
+        }],
         targets = Some(TargetReq::one(TargetSpec::AnyOpponent))
     ),],
 );

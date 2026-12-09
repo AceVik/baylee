@@ -21,6 +21,7 @@ use baylee_cards_dsl::CardDef;
 use baylee_core::ids::CardIndex;
 
 mod r0_nurturing_pixie;
+mod r0_secret_rendezvous;
 mod r0_stature_size_shifter;
 mod r0_tetsuko_umezawa_fugitive;
 mod r0_thieves_tools;
@@ -40,6 +41,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::NURTURING_PIXIE,
         fixed_in: 1,
         old: &r0_nurturing_pixie::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SECRET_RENDEZVOUS,
+        fixed_in: 1,
+        old: &r0_secret_rendezvous::CARD,
     },
     Row {
         card: baylee_core::generated::index::STATURE_SIZE_SHIFTER,
