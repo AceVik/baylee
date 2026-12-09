@@ -161,8 +161,10 @@ def parse_args(default_architecture="v4"):
         import model4 as M
     identity = ({"architecture": M.ARCHITECTURE, "model_family": "v5"}
                 if args.architecture == "v5" else {})
-    if sum(bool(v) for v in (args.init, args.init_state, args.resume)) > 1:
-        ap.error("Choose one of --init, --init-state or --resume")
+    # --resume with --init is for an anchored run (`--anchor-l2`): its anchor is the --init weights.
+    if sum(bool(v) for v in (args.init, args.init_state, args.resume)) > 1 and not (
+            args.anchor_l2 and args.init and args.resume and not args.init_state):
+        ap.error("Choose one of --init, --init-state or --resume (--resume with --init only with --anchor-l2)")
     from encoder_contract import validate_encoder
     try:
         validate_encoder(args.encoder_version, model_version=M.MODEL_VERSION,
@@ -196,8 +198,9 @@ def parse_args(default_architecture="v4"):
                      "--train-candidate-column or relational rates")
         identity["train_parts"] = "rules"
     if args.anchor_l2:
-        if not math.isfinite(args.anchor_l2) or args.anchor_l2 < 0 or not args.init or args.resume or args.init_state:
-            ap.error("--anchor-l2 needs a finite nonnegative weight and --init only: its anchor is the --init weights")
+        if not math.isfinite(args.anchor_l2) or args.anchor_l2 < 0 or not args.init or args.init_state:
+            ap.error("--anchor-l2 needs a finite nonnegative weight and --init, without --init-state: its anchor is the "
+                     "--init weights, which a --resume of the run names again")
         identity["anchor_l2"] = args.anchor_l2
     if args.encoder_warmstart_to9 and (args.encoder_version != 9 or not args.init or args.resume or args.init_state or args.encoder_warmstart_from7 or args.candidate_context_warmstart or args.freeze_trunk):
         ap.error("--encoder-warmstart-to9 requires Encoder9 and --init only, with trainable trunk and no simultaneous transfer")
