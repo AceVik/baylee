@@ -93,8 +93,9 @@ def summarize(values):
 
 
 class Collector:
-    def __init__(self, provenance):
+    def __init__(self, provenance, decisions=None):
         self.provenance = provenance
+        self.decisions = decisions  # optional DecisionWriter (--decisions-out)
         self.total = np.zeros(len(FIELDS), np.float64)
         self.groups = {kind:{} for kind in ('head','pending_kind','format','game','head_pending_format')}
         self.games = {}
@@ -111,12 +112,16 @@ class Collector:
 
     def step(self, batch, t, output):
         self._steps.append(step_statistics(batch, t, output, None if self._heads is None else self._heads[t]))
+        if self.decisions is not None:
+            self.decisions.step(output)
 
     def finish_batch(self, host):
         # One device-to-host transfer per complete unroll batch, never per frame.
         stats = torch.stack(self._steps, 1).detach().cpu().numpy()
         self._steps.clear()
         self.add_cpu(host, stats)
+        if self.decisions is not None:
+            self.decisions.finish_batch(host)
 
     def _state(self):
         return dict(total=self.total.tolist(),groups={kind:{

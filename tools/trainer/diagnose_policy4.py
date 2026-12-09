@@ -10,6 +10,7 @@ from sampler4 import StatefulBatchSampler4
 from dataset4 import collate_trajectories
 from torch_io4 import atomic_json
 from training4.diagnostics import DiagnosticDataset, Provenance, Collector
+from training4.diagnostics.decisions import DecisionWriter
 from training4.diagnostics.data import file_hash, PENDING_IDS
 from training4.validation_device import evaluate_device
 from training4.objective import LOSS_VERSION
@@ -37,11 +38,17 @@ def main():
     parser.add_argument('--gpu-prefetch',type=int,choices=range(4),default=1)
     parser.add_argument('--num-workers',type=int,default=0)
     parser.add_argument('--cpu-threads',type=int,default=2)
+    parser.add_argument('--decisions-out',type=Path,default=None,
+                        help='Write one JSON Lines row per scored decision (for policy_flips4); report unchanged')
     parser.add_argument('--progress-every',type=int,default=100)
     args=parser.parse_args()
     if min(args.batch_size,args.unroll,args.board_chunk,args.decision_chunk,args.cpu_threads)<1 or args.num_workers<0:
         parser.error('Positive batching/chunk/thread sizes and nonnegative workers required')
     args.model=args.model.expanduser();args.data=args.data.expanduser();args.out=args.out.expanduser()
+    if args.decisions_out is not None:
+        args.decisions_out=args.decisions_out.expanduser()
+        if args.decisions_out.exists() or args.decisions_out.is_symlink():
+            raise FileExistsError('Preserving existing decisions file')
     if args.out.exists() or args.out.is_symlink():
         raise FileExistsError('Preserving existing diagnostic report')
     checkpoint=args.model if args.model.is_file() else args.model/'net.pt'
@@ -64,7 +71,8 @@ def main():
     if data.structure.digest != net.rules.digest:
         raise ValueError('Checkpoint and diagnostic data use different public catalogs')
     provenance=Provenance(data)
-    collector=Collector(provenance)
+    decisions=DecisionWriter(provenance) if args.decisions_out is not None else None
+    collector=Collector(provenance,decisions)
     source_inputs={str(data.data_dir/'meta.json'):file_hash(data.data_dir/'meta.json'), **provenance.inputs}
     loader=diagnostic_loader(data,args,device)
     try:
@@ -82,7 +90,7 @@ def main():
             namespace=provenance.namespace,namespace_id=provenance.namespace_id,
             data=str(data.data_dir.resolve()),split=args.split,data_fingerprint=data.fingerprint,
             metadata_input_sha256=source_inputs,
-            settings={**{key:value for key,value in vars(args).items() if not isinstance(value,Path)},
+            settings={**{key:value for key,value in vars(args).items() if not isinstance(value,Path) and key!='decisions_out'},
                       'actual_device':str(device),'precision':'bf16' if args.bf16 else 'fp32'},
             history='Every complete seat trajectory from cursor0 through its terminal; K0 observations, K>=1 decisions; persistent memory across segments.',
             head_names={'0':'SingleChoice','1':'SubsetPick','2':'PairPick','3':'ScalarValue'},pending_kind_ids=PENDING_IDS,
@@ -91,6 +99,11 @@ def main():
             validation_metrics_existing_objective=validation,diagnostics=collector.report())
         args.out.parent.mkdir(parents=True,exist_ok=True)
         atomic_json(args.out,report)
+        if decisions is not None:
+            args.decisions_out.parent.mkdir(parents=True,exist_ok=True)
+            decisions.write(args.decisions_out,dict(checkpoint_sha256=before,data_fingerprint=data.fingerprint,
+                namespace_id=provenance.namespace_id,split=args.split,encoder_version=saved['encoder_version'],
+                cand_feat_width=int(net.cfg.cand_feat_width),precision='bf16' if args.bf16 else 'fp32'))
         print(json.dumps(dict(report=str(args.out),frames=report['diagnostics']['global_metrics']['sums']['frames'],
                               games=len(report['diagnostics']['per_game']))),flush=True)
     finally:
