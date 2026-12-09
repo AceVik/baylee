@@ -1897,6 +1897,13 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                     })
                 })
                 .collect();
+            // They enter together: an Aura among them can't enchant another
+            // arrival (CR 303.4f).
+            // COMPAT(rules_revision 1): below it each card entered on its own,
+            // and an Aura could take an earlier arrival as its host.
+            if state.rules_revision >= 1 && cards.len() > 1 {
+                state.entries.stage_simultaneous(&cards);
+            }
             for card in cards {
                 if let Some(obj) = state.object_mut(card) {
                     obj.kind = ObjectKind::Permanent;

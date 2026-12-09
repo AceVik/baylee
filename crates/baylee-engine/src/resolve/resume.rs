@@ -543,6 +543,24 @@ pub(super) fn resume_inner(
                     cards: chosen.to_vec(),
                 });
             }
+            // "Put it onto the battlefield, then that player shuffles": the
+            // card enters before the shuffle.
+            // COMPAT(rules_revision 1): below it the library was shuffled first.
+            if state.rules_revision >= 1
+                && search::is_foreign_battlefield_find(res, library, receiver, finds)
+            {
+                if search::put_foreign_battlefield_find(
+                    state,
+                    res,
+                    library,
+                    receiver,
+                    chosen.first().copied(),
+                ) {
+                    crate::graveyard_order::capture(state, since);
+                    return Flow::Enter;
+                }
+                return finish_choice(state, res, since);
+            }
             // The shuffle comes **before** the cards are placed, and that is
             // the whole of what Mystical Tutor prints: "search your library
             // for an instant or sorcery card, reveal it, then shuffle and put

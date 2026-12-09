@@ -1502,6 +1502,13 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
     /// entitlement as `information_pending_for` before exposing this slice.
     #[must_use]
     pub fn inspected_cards(&self) -> &[ObjectId] {
+        if let Some(aura) = self
+            .resolution
+            .as_ref()
+            .and_then(|res| res.inspected_aura_for(&self.state, self.pending.asked()))
+        {
+            return std::slice::from_ref(aura);
+        }
         if !matches!(self.pending, Pending::ChooseCards { .. }) {
             return &[];
         }

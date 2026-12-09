@@ -58,8 +58,8 @@ pub fn advance(state: &mut GameState) -> Option<Pending> {
         if let Some(pending) = crate::replacement::counter_order::pending(state) {
             return Some(pending);
         }
-        if completed(state) {
-            return None;
+        if state.entries.pending.is_empty() {
+            return finish_ready(state);
         }
         if let Some(pending) = before_next_entry(state) {
             return Some(pending);
@@ -613,7 +613,8 @@ pub fn advance(state: &mut GameState) -> Option<Pending> {
 }
 
 fn finish_or_suspend(state: &mut GameState, mut entry: Attempt) -> Option<Pending> {
-    if let Some((question, pending)) = super::auras::question(state, &mut entry) {
+    let simultaneous = state.entries.simultaneous_members.contains(&entry.object);
+    if !simultaneous && let Some((question, pending)) = super::auras::question(state, &mut entry) {
         return Some(ask(state, entry, question, pending));
     }
     if let Some((question, pending)) = super::battles::question(state, &mut entry) {
@@ -634,7 +635,7 @@ fn finish_or_suspend(state: &mut GameState, mut entry: Attempt) -> Option<Pendin
     }
     state.entries.evaluating_player = None;
     state.entries.chosen_entry = None;
-    if state.entries.counter_transaction {
+    if state.entries.counter_transaction || simultaneous {
         state.entries.ready.push_back(entry);
     } else {
         finish(state, entry);
@@ -936,7 +937,11 @@ pub fn answer(state: &mut GameState, action: &PlayerAction) {
         }
         _ => unreachable!("entry answer shape was validated"),
     }
-    state.entries.pending.push_front(entry);
+    if let Some(index) = state.entries.aura_host_index.take() {
+        state.entries.ready.insert(index, entry);
+    } else {
+        state.entries.pending.push_front(entry);
+    }
 }
 
 /// Hand cards eligible to be revealed for `EnterModifier::Amplify` (CR 702.38a,
@@ -1107,19 +1112,34 @@ fn discard_stale(state: &mut GameState, entry: &Attempt) -> bool {
     }
 }
 
-fn completed(state: &mut GameState) -> bool {
-    if !state.entries.pending.is_empty() {
-        return false;
+fn finish_ready(state: &mut GameState) -> Option<Pending> {
+    // All entry replacements and their payments have settled. The original
+    // battlefield is still present, apart from events caused by those payments.
+    while let Some(index) = state.entries.ready.iter().position(|entry| {
+        state.entries.simultaneous_members.contains(&entry.object)
+            && !entry.is_cancelled()
+            && state
+                .object(entry.object)
+                .is_some_and(|o| o.version == entry.version)
+            && super::auras::needs_choice(state, entry.object)
+    }) {
+        let mut entry = state.entries.ready.remove(index).expect("cohort entrant");
+        if let Some((question, pending)) = super::auras::question(state, &mut entry) {
+            state.entries.aura_host_index = Some(index);
+            return Some(ask(state, entry, question, pending));
+        }
+        state.entries.ready.insert(index, entry);
     }
     while let Some(entry) = state.entries.ready.pop_front() {
         finish(state, entry);
     }
     state.entries.counter_transaction = false;
+    state.entries.simultaneous_members.clear();
     state.entries.pending_objects.clear();
     state.entries.order_prepared = false;
     state.entries.putter = None;
     state.entries.chosen_entry = None;
-    true
+    None
 }
 
 fn initial_question(state: &mut GameState, entry: &mut Attempt) -> Option<(Question, Pending)> {

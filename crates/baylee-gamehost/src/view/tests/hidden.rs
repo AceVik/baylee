@@ -75,6 +75,31 @@ fn no_library_card_reaches_any_view() {
     }
 }
 
+#[test]
+fn private_library_find_stays_visible_only_to_the_deciding_seat() {
+    let engine = Engine::new(&mixed_print_preset(), Registry).expect("game starts");
+    let searcher = PlayerId::new(0);
+    let owner = PlayerId::new(1);
+    let found = engine.state().zones.list(ZoneLocation::Library(owner))[0];
+    let inspected = [found];
+    let context = SeatContext {
+        inspected_cards: &inspected,
+        ..SeatContext::default()
+    };
+    let question = Pending::ChoosePlayer {
+        player: searcher,
+        options: vec![owner],
+    };
+    let seen = |viewer, pending| player_view(engine.state(), viewer, 1, pending, &context, &[]);
+
+    let visible = seen(searcher, Some(&question));
+    assert_eq!(visible.looking_at.len(), 1);
+    assert_eq!(visible.looking_at[0].id, found);
+    assert!(visible.looking_at[0].card.is_some());
+    assert!(seen(owner, Some(&question)).looking_at.is_empty());
+    assert!(seen(searcher, None).looking_at.is_empty());
+}
+
 /// A two-seat table dealt seven cards each, with the mulligans open.
 fn a_table_deciding_its_mulligans() -> Engine<Registry> {
     let mut preset = mixed_print_preset();

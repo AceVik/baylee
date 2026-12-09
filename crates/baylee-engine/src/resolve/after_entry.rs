@@ -1,6 +1,6 @@
 //! Remaining work within an instruction that first creates a permanent.
 use super::{GameState, Pending, Resolution};
-use baylee_core::ids::{Defender, ObjectId, SubtypeId};
+use baylee_core::ids::{Defender, ObjectId, PlayerId, SubtypeId};
 
 /// An instruction cannot inspect its entrants until their replacements finish.
 #[derive(Clone, Copy, Debug, Hash)]
@@ -38,6 +38,15 @@ pub enum AfterEntry {
         /// Intended recipient permanent or player.
         host: baylee_core::ids::TargetRef,
     },
+    /// Shuffle a foreign library after the found card's entry attempt settles.
+    ShuffleAfterForeignFind {
+        /// Owner of the searched library.
+        library: PlayerId,
+        /// Player who privately inspected the card.
+        searcher: PlayerId,
+        /// Original incarnation and control, in case the move is refused.
+        find: super::search::BattlefieldFind,
+    },
 }
 
 pub(super) fn resume(
@@ -61,6 +70,10 @@ pub(super) fn resume(
         AfterEntry::FinishAttackingFound => super::wave15b::after_entry_attacking_found(state, res),
         AfterEntry::AttachEntered { object, host } => {
             super::wave15b::after_entry_attach(state, object, host);
+            None
+        }
+        AfterEntry::ShuffleAfterForeignFind { library, find, .. } => {
+            super::search::finish_battlefield_find(state, res, library, find);
             None
         }
     }

@@ -210,11 +210,10 @@ pub(super) fn looking_at(
     if pending_player(pending) != Some(seat) && ctx.awaiting != Some(seat) {
         return Vec::new();
     }
-    let shown = if matches!(pending, Pending::ChooseCards { .. }) && !ctx.inspected_cards.is_empty()
-    {
-        ctx.inspected_cards.to_vec()
-    } else {
+    let shown = if ctx.inspected_cards.is_empty() {
         offered(pending, state.rules_revision)
+    } else {
+        ctx.inspected_cards.to_vec()
     };
     shown
         .into_iter()

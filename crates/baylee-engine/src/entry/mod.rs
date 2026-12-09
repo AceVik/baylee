@@ -39,9 +39,12 @@ use crate::{
 #[doc(hidden)]
 pub struct Entries {
     pending: VecDeque<Attempt>,
-    /// Fully decided co-arrivals, retained until the whole counter transaction is ready.
+    /// Co-arrivals retained until every pre-entry decision has been made.
     ready: VecDeque<Attempt>,
     counter_transaction: bool,
+    simultaneous_members: BTreeSet<ObjectId>,
+    /// Restore the entrant's place in the cohort after its final host decision.
+    aura_host_index: Option<usize>,
     /// Lookup only; the queue is the authoritative ordered pending state.
     pending_objects: BTreeSet<ObjectId>,
     /// Derived queue caches: insertion/departure invalidates the APNAP order.
@@ -468,6 +471,10 @@ impl Hash for Entries {
         // cleared before a question or a committed state can be observed.
         self.after.hash(h);
         self.chosen_entry.hash(h);
+        if !self.simultaneous_members.is_empty() {
+            self.simultaneous_members.hash(h);
+            self.aura_host_index.hash(h);
+        }
         // Event participants affect replacement choices only while an arrival is pending.
         if !self.pending.is_empty() {
             self.event_objects.hash(h);
@@ -489,9 +496,21 @@ impl Entries {
         if self.pending.is_empty() && self.ready.is_empty() && self.question.is_none() {
             self.event_objects.clear();
             self.counter_transaction = false;
+            self.simultaneous_members.clear();
             self.putter = putter;
         }
     }
+    /// Stage an explicit simultaneous entry instead of letting ordinary
+    /// entrants move before a sibling's pre-entry choices (CR 303.4f, 614.12).
+    pub(crate) fn stage_simultaneous(&mut self, cards: &[ObjectId]) {
+        self.simultaneous_members.extend(cards.iter().copied());
+        self.event_objects.extend(cards.iter().copied());
+    }
+
+    pub(crate) fn committing_simultaneous(&self, id: ObjectId) -> bool {
+        self.committing == Some(id) && self.simultaneous_members.contains(&id)
+    }
+
     pub(crate) fn copying(&self) -> Option<(ObjectId, &'static [CopyMod])> {
         let Question::Copy { mods, .. } = self.question.as_ref()? else {
             return None;
@@ -506,6 +525,14 @@ impl Entries {
         let entry = self.pending.front()?;
         Some((entry.object, entry.controller))
     }
+
+    pub(crate) fn choosing_aura_host(&self) -> Option<ObjectId> {
+        if matches!(self.question, Some(Question::AuraHost)) {
+            return self.pending.front().map(|entry| entry.object);
+        }
+        None
+    }
+
     pub(crate) fn has_after(&self) -> bool {
         !self.after.is_empty()
     }
@@ -697,12 +724,16 @@ pub(crate) fn defer(
         || sagas::needs_entry(state, id);
     let maybe_kw_entry = may_have_keyword_entry(state, id);
     state.entries.counter_transaction |= counter_entry;
-    if !aura
+    let simultaneous = state.entries.simultaneous_members.contains(&id);
+    if !simultaneous
+        && !aura
         && !external
         && !counter_entry
         && !maybe_kw_entry
         && copy.is_none()
-        && !modifiers.iter().any(|modifier| needs_before_entry(state, modifier))
+        && !modifiers
+            .iter()
+            .any(|modifier| needs_before_entry(state, modifier))
     {
         return false;
     }
@@ -719,8 +750,11 @@ pub(crate) fn defer(
     if lost {
         modifiers = &[];
     }
-    if (lost || copy.is_none())
-        && !modifiers.iter().any(|modifier| needs_before_entry(state, modifier))
+    if !simultaneous
+        && (lost || copy.is_none())
+        && !modifiers
+            .iter()
+            .any(|modifier| needs_before_entry(state, modifier))
         && !external
         && !aura
         && !counter_entry
