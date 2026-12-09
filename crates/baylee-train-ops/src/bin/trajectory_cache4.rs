@@ -98,6 +98,27 @@ enum Task {
         #[arg(long)]
         roots: Option<PathBuf>,
     },
+    /// Pack the frames a planned run reads (`train_critic5 --plan-out`) into
+    /// sets that open as the full ones do, with their small files and caches.
+    #[cfg(target_os = "linux")]
+    PackRun {
+        /// The plan of one run.
+        #[arg(long)]
+        plan: PathBuf,
+        /// The pack's directory; it must not exist.
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Check a pack against its manifests (hashes and row bounds), as after a copy.
+    #[cfg(target_os = "linux")]
+    PackVerify {
+        /// The pack's directory.
+        #[arg(long)]
+        dir: PathBuf,
+        /// Also compare every kept frame with the set it was taken from.
+        #[arg(long)]
+        sources: bool,
+    },
     /// Build one unpublished cache part for package recovery.
     BuildPart {
         #[arg(long)]
@@ -224,6 +245,15 @@ fn main() -> Result<()> {
         Task::BuildPart { shard, data, index } => println!(
             "{}",
             json!({"records":cache::build_part(&shard,&data,&index)?})
+        ),
+        #[cfg(target_os = "linux")]
+        Task::PackRun { plan, out } => {
+            println!("{}", baylee_train_ops::trajectory::pack::pack(&plan, &out)?)
+        }
+        #[cfg(target_os = "linux")]
+        Task::PackVerify { dir, sources } => println!(
+            "{}",
+            baylee_train_ops::trajectory::pack::verify(&dir, sources)?
         ),
         #[cfg(target_os = "linux")]
         Task::Collate {

@@ -7,6 +7,8 @@ pub mod cache;
 #[cfg(target_os = "linux")]
 pub mod collate;
 pub mod contracts;
+#[cfg(target_os = "linux")]
+pub mod pack;
 pub mod packing;
 mod reader;
 pub use reader::{read_shard, read_twins};

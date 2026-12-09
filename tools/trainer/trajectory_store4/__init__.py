@@ -27,6 +27,12 @@ BST4_HDR = struct.Struct("<4s10I2i9f12I")
 DISTILL_BLOCK = struct.Struct("<4sB3sQ")
 DISTILL_BLOCK_MAGIC = b"BDX1"
 NO_SUBTYPE = 255
+# The index offset of a row whose frame a packed set does not hold (`trajectory::pack`).
+ABSENT = 2 ** 64 - 1
+
+
+class AbsentFrame(LookupError):
+    """A packed set was asked for a frame it does not hold."""
 
 
 def bst4_payload_end(header) -> int:
@@ -96,6 +102,9 @@ class TrajectoryStore4(torch.utils.data.Dataset):
         self.fingerprint = receipt["fingerprint"]
         self.data_path = Path(receipt["data_path"])
         self.index_path = Path(receipt["index_path"])
+        # A packed set (`trajectory_cache4 pack-run`) holds the frames one planned run reads and
+        # the whole index of the set they were taken from, under that set's fingerprint.
+        self.packed = bool(receipt.get("packed"))
         self.index = (np.memmap(self.index_path, mode="r", dtype=INDEX)
                       if receipt["records"] else np.empty(0, dtype=INDEX))
         self._pid = self._file = self._map = None
@@ -116,7 +125,8 @@ class TrajectoryStore4(torch.utils.data.Dataset):
             raise ValueError("Trajectory frame has no BST4 header")
         return BST4_HDR.unpack_from(raw)
 
-    def _compressed(self, row):
+    def _open(self):
+        """Verify the source and map its frames in this process, once."""
         if self._pid != os.getpid():
             self.close()
             receipt = json.loads(_native(self._cache_command))
@@ -125,10 +135,19 @@ class TrajectoryStore4(torch.utils.data.Dataset):
             self.index = (np.memmap(self.index_path, mode='r', dtype=INDEX)
                           if receipt['records'] else np.empty(0, dtype=INDEX))
             self._file = self.data_path.open("rb")
-            self._map = mmap.mmap(self._file.fileno(), 0, access=mmap.ACCESS_READ)
+            # A packed set may hold no frame at all, and an empty file cannot be mapped.
+            self._map = (mmap.mmap(self._file.fileno(), 0, access=mmap.ACCESS_READ)
+                         if os.fstat(self._file.fileno()).st_size else None)
             self._pid = os.getpid()
+
+    def _compressed(self, row):
+        self._open()
         record = self.index[row]
         start, length = int(record["offset"]), int(record["length"])
+        if start == ABSENT:
+            raise AbsentFrame(f"{self.data_path.parent}: the pack holds no frame for row {int(row)} (game "
+                              f"{int(record['game'])}, seat {int(record['seat'])}, cursor {int(record['cursor'])}): "
+                              f"the run reads a history its plan did not")
         return self._map[start:start + length]
 
     def read(self, row):
@@ -149,7 +168,7 @@ class TrajectoryStore4(torch.utils.data.Dataset):
         A worker that adopts it (`adopt_forked`) skips its own receipt: the native build
         rehashes every shard under one lock, seconds per worker and pass, in series."""
         if len(self.index):
-            self.read_raw(0)
+            self._open()
 
     def adopt_forked(self):
         """In a worker forked after `open_for_forked_workers`: read through the inherited,
@@ -163,5 +182,6 @@ class TrajectoryStore4(torch.utils.data.Dataset):
     def close(self):
         if self._map is not None:
             self._map.close()
+        if self._file is not None:
             self._file.close()
         self._pid = self._file = self._map = None

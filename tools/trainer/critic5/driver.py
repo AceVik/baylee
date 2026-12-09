@@ -17,9 +17,9 @@ from recurrent_ppo4.checkpoint import load_policy
 from value_calibration4.checkpoint import file_digest
 from value_calibration4.model_identity import source_identity
 
-from . import crossfit, metrics, pilots, rates
+from . import crossfit, metrics, pack, pilots, rates
 from .data import (SEATS, DECK_HOLD_OUT, GAME_HOLD_OUT, OTHER_FOLD, TRAIN, Mixture, assign_splits, held_out_decks, holdout_floor,
-                   open_part, parse_spec, Spec)
+                   long_menu_cache, open_part, parse_spec, Spec)
 from .feed import Steps
 from .fit import (BF16, FP32, LONG_MENU_LANES, PRECISIONS, Heads, LaneWeights, Settings, collect, group_step, parse_pilot_weights,
                   precision_gap, step_parts)
@@ -143,6 +143,15 @@ def arguments(argv=None):
                     help='Where the frames of the "before" pass are kept, by the reference, the data, the splits and '
                          'the settings that reach them, so that a run over the same ones reads them back '
                          '(default: beside --out; `off` keeps none)')
+    ap.add_argument('--plan-out', metavar='FILE.json',
+                    help='Train nothing: write which frames of the sets this run reads (its steps up to --plan-steps '
+                         'and its measuring passes), for `trajectory_cache4 pack-run` to pack them (see critic5.pack)')
+    ap.add_argument('--plan-steps', type=int, default=0, metavar='N',
+                    help='The optimizer steps a plan covers (default: a fifth more than --max-steps; all without one)')
+    ap.add_argument('--pack', metavar='DIR',
+                    help='Read the sets from the pack at DIR (`trajectory_cache4 pack-run`): the frames its plan '
+                         'named, with the fingerprints, histories and caches of the sets they were taken from. '
+                         '--data may be left out (the plan\'s sets) and --before-cache defaults to DIR/cache')
     ap.add_argument('--checkpoint-every', type=int, default=0, metavar='N',
                     help='Every N optimizer steps write the whole training state to --checkpoint (0: never)')
     ap.add_argument('--checkpoint', metavar='FILE', help='The training state\'s file (default: --out with .resume)')
@@ -171,10 +180,27 @@ def arguments(argv=None):
         return args
     if not args.init:
         ap.error('--init is required')
+    args.pack_plan = None
+    if args.pack:
+        if args.rate_only or args.rate_out or args.search_advantage or args.sanity_rows or args.plan_out:
+            ap.error('--pack holds the frames of a planned training run: no --rate-out, --rate-only, '
+                     '--search-advantage, --sanity-rows or --plan-out reads from it')
+        try:
+            args.data, args.pack_plan = pack.pack_data(args.pack, args.data)
+        except (OSError, ValueError) as error:
+            ap.error(str(error))
+        args.before_cache = args.before_cache or str(Path(args.pack).expanduser() / 'cache')
     try:
         args.specs = [parse_spec(text) for text in args.data]
     except ValueError as error:
         ap.error(str(error))
+    if args.plan_out and (args.rate_only or args.rate_out or args.search_advantage or args.sanity_rows
+                          or args.measure_only or args.precision_gap or args.resume or not args.fold
+                          or args.before_cache == 'off' or args.plan_steps < 0
+                          or 0 < args.plan_steps < args.max_steps):
+        ap.error('--plan-out plans a --fold training run (its --data, --seed, hold-out settings and --max-steps), '
+                 'with --plan-steps of at least --max-steps and a cache directory; a pack holds no frames for '
+                 '--rate-out, --search-advantage or --sanity-rows')
     if args.lr is not None:
         args.lr_lower = args.lr_upper = args.lr_heads = args.lr
     if (args.epochs < 1 or args.histories_per_step < 1 or args.lanes < 1 or args.unroll < 1 or args.max_steps < 0
@@ -205,7 +231,7 @@ def arguments(argv=None):
             ap.error('--data is required')
         if not args.specs[0].hold:
             ap.error('The first --data is measured on its game hold-out: give it a HOLD above 0')
-        if not (args.out or args.measure_only or args.precision_gap):
+        if not (args.out or args.measure_only or args.precision_gap or args.plan_out):
             ap.error('--out is required')
     if (args.resume or args.checkpoint_every) and (args.rate_only or args.measure_only):
         ap.error('--resume and --checkpoint-every belong to a training run')
@@ -226,8 +252,17 @@ def arguments(argv=None):
     return args
 
 
-def open_parts(specs, saved, net, args, resources):
-    parts, seen = [], {}
+def cache_directory(args):
+    """Where a run keeps what a later one over the same data reads back (the opened parts, the
+    long-menu rows, the "before" frames): `--before-cache`, else beside `--out`; None with `off`."""
+    if args.before_cache:
+        return None if args.before_cache == 'off' else Path(args.before_cache).expanduser()
+    beside = args.out or args.plan_out
+    return Path(beside).expanduser().parent if beside else None
+
+
+def open_datasets(specs, saved, net, args, resources):
+    datasets, seen = [], {}
     for spec in specs:
         dataset = D.TrajectoryDataset4(spec.path, split='train', encoder_version=saved['encoder_version'],
                                        unroll_len=args.unroll, max_shards=0)
@@ -237,8 +272,8 @@ def open_parts(specs, saved, net, args, resources):
         if dataset.fingerprint in seen:
             raise ValueError(f'{spec.path} is the same dataset as {seen[dataset.fingerprint]}')
         seen[dataset.fingerprint] = spec.path
-        parts.append(open_part(spec, dataset))
-    return parts
+        datasets.append(dataset)
+    return datasets
 
 
 def _plain(value):
@@ -530,8 +565,8 @@ def main(argv=None):
     with ExitStack() as resources:
         if args.rate_only:
             return rate_only(args, saved, net, init, workers, resources, device)
-        parts = open_parts(args.specs, saved, net, args, resources)
-        duplicates = {} if args.keep_duplicates else crossfit.drop_duplicates(parts)
+        parts, duplicates = pack.open_parts(args.specs, open_datasets(args.specs, saved, net, args, resources),
+                                            args, cache_directory(args))
         vocabulary = pilots.Vocabulary([name for part in parts for pair in part.classes for name in pair])
         held = held_out_decks(parts, args.deck_hold_out_every, args.hold_out_deck)
         unknown = assign_splits(parts, held, args.allow_games_without_decks, args.fold, args.hold_by)
@@ -551,10 +586,7 @@ def main(argv=None):
         resources.callback(mixture.close)
         mixture.threads, mixture.record = workers, args.collation_record
         # Each set's long-menu rows are kept beside the "before" frames.
-        if args.before_cache:
-            mixture.long_cache = None if args.before_cache == 'off' else Path(args.before_cache).expanduser()
-        elif args.out:
-            mixture.long_cache = Path(args.out).expanduser().parent
+        mixture.long_cache = cache_directory(args)
         prefixes = mixture.prefixes()
         training = [history for number in range(len(parts)) for history in mixture.histories(number, TRAIN)]
         if not training:
@@ -607,6 +639,15 @@ def main(argv=None):
                 Path(args.report).expanduser().write_text(json.dumps(dict(kind=KIND + '_precision_gap', **gap),
                                                                      indent=1, sort_keys=True))
             return gap
+        if args.plan_out:
+            reference = Path(args.reference).expanduser() if args.reference else init
+            mixture.long_menus([])
+            caches = [pack.parts_cache(mixture.long_cache, args.specs, [part.dataset for part in parts], args),
+                      *(long_menu_cache(mixture.long_cache, part.dataset) for part in parts)]
+            return pack.write_plan(args, mixture, training, measured, data_identity(args, parts), caches,
+                                   before_cache(args, file_digest(reference), parts, measured, vocabulary, contract))
+        # A pack that lacks a frame of this run is refused here, not at the step that reads it.
+        pack.check_cover(args, mixture, training, measured, args.pack_plan)
         if args.measure_only:
             return measure_only(args, init, read, vocabulary)
         init_sha = file_digest(init)
@@ -633,6 +674,12 @@ def main(argv=None):
                                  vocabulary, contract)
             before_frames = None if cache is None else read_frames(cache)
             if before_frames is None:
+                if cache is not None:
+                    differ = (pack.explain_miss(args, data_identity(args, parts), args.pack_plan)
+                              if args.pack_plan else [])
+                    print(f'[critic5] before: no frames kept at {cache}; reading the hold-outs'
+                          + (f' (settings that differ from the pack\'s plan: {", ".join(differ)})' if differ else ''),
+                          flush=True)
                 before_frames = {name: read(name, model=reference_net) for name in ('game_hold_out', 'deck_hold_out')}
                 if cache is not None:
                     write_frames(cache, before_frames)
@@ -667,11 +714,8 @@ def main(argv=None):
             else:
                 order, position = order_rng.permutation(len(training)), 0
                 losses, moves, pairs, norms = [], [], [], []
-            starts = list(range(position, len(order), args.histories_per_step))
-            if args.max_steps:
-                starts = starts[:max(0, args.max_steps - steps)]
-            step_groups = [[training[index] for index in order[start:start + args.histories_per_step]]
-                           for start in starts]
+            starts, step_groups = pack.epoch_steps(training, order, position, steps, args.max_steps,
+                                                   args.histories_per_step)
             step_lanes = [step_parts(group, args.lanes, long) for group in step_groups]
             # One stream for the epoch's steps: the service collates the next step while this one trains.
             feed = (Steps(mixture, step_lanes, device, args.prefetch_chunks)
@@ -797,7 +841,8 @@ def write_rates(args, saved, net, heads, mixture, prefixes, weights, device, sha
     """Rate the other fold's histories: those of `--rate-data`, else of the training sets."""
     fold = args.fold
     if args.rate_specs:
-        rate_parts = open_parts(args.rate_specs, saved, net, args, resources)
+        rate_parts = [open_part(spec, dataset) for spec, dataset in
+                      zip(args.rate_specs, open_datasets(args.rate_specs, saved, net, args, resources))]
         extended = pilots.Vocabulary(list(vocabulary.classes) + [name for part in rate_parts
                                                                   for pair in part.classes for name in pair])
         rated = Mixture(rate_parts)
@@ -856,7 +901,8 @@ def rate_only(args, saved, net, init, workers, resources, device):
     if HEADS_KEY not in saved or saved[HEADS_KEY].get('fold') is None:
         raise ValueError('--rate-only needs a critic5 checkpoint trained with --fold')
     args.fold = saved[HEADS_KEY]['fold']
-    parts = open_parts(args.rate_specs, saved, net, args, resources)
+    parts = [open_part(spec, dataset) for spec, dataset in
+             zip(args.rate_specs, open_datasets(args.rate_specs, saved, net, args, resources))]
     vocabulary = pilots.Vocabulary(list(saved[HEADS_KEY]['pilots']['classes'])
                                    + [name for part in parts for pair in part.classes for name in pair])
     assign_splits(parts, [], True, args.fold)

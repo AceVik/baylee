@@ -130,6 +130,11 @@ def game_formats(dataset, split='train'):
         return named
 
 
+def long_menu_cache(cache, dataset):
+    """The file in the directory `cache` that keeps `dataset`'s long-menu rows."""
+    return Path(cache) / f'critic5-long-menus-{dataset.fingerprint[:24]}-{MENU_LIMIT}-{MENU_SUSPECT_BYTES}.json'
+
+
 def long_menu_rows(dataset, cache=None, name=''):
     """The store rows of `dataset` whose frame has more than `MENU_LIMIT` candidates, ascending.
 
@@ -140,7 +145,7 @@ def long_menu_rows(dataset, cache=None, name=''):
     started = time.monotonic()
     path = None
     if cache is not None:
-        path = Path(cache) / f'critic5-long-menus-{dataset.fingerprint[:24]}-{MENU_LIMIT}-{MENU_SUSPECT_BYTES}.json'
+        path = long_menu_cache(cache, dataset)
         try:
             kept = json.loads(path.read_text())
         except (OSError, ValueError):   # not there, or not whole: scan again
