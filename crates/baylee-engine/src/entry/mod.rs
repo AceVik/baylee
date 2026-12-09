@@ -52,6 +52,9 @@ pub struct Entries {
     event_objects: BTreeSet<ObjectId>,
     question: Option<Question>,
     committing: Option<ObjectId>,
+    /// A choice being evaluated synchronously for one prospective entry.
+    /// Cleared before publishing any question or committing an arrival.
+    evaluating_player: Option<(baylee_core::ids::DamageSourceRef, PlayerId)>,
 
     putter: Option<PlayerId>,
     after: VecDeque<AfterEntry>,
@@ -461,6 +464,8 @@ impl Hash for Entries {
         self.counter_transaction.hash(h);
         self.question.hash(h);
         self.committing.hash(h);
+        // `evaluating_player` is scoped to synchronous entry evaluation and
+        // cleared before a question or a committed state can be observed.
         self.after.hash(h);
         self.chosen_entry.hash(h);
         // Event participants affect replacement choices only while an arrival is pending.
@@ -471,6 +476,14 @@ impl Hash for Entries {
 }
 
 impl Entries {
+    pub(crate) fn evaluating_player(
+        &self,
+        source: baylee_core::ids::DamageSourceRef,
+    ) -> Option<PlayerId> {
+        self.evaluating_player
+            .and_then(|(reference, player)| (reference == source).then_some(player))
+    }
+
     #[doc(hidden)]
     pub fn begin_event(&mut self, _seq: u64, putter: Option<PlayerId>) {
         if self.pending.is_empty() && self.ready.is_empty() && self.question.is_none() {
@@ -484,6 +497,14 @@ impl Entries {
             return None;
         };
         Some((self.pending.front()?.object, mods))
+    }
+    /// The permanent whose pre-entry player choice is currently being asked.
+    pub(crate) fn choosing_player(&self) -> Option<(ObjectId, PlayerId)> {
+        if !matches!(self.question, Some(Question::EntryPlayer)) {
+            return None;
+        }
+        let entry = self.pending.front()?;
+        Some((entry.object, entry.controller))
     }
     pub(crate) fn has_after(&self) -> bool {
         !self.after.is_empty()
@@ -599,8 +620,17 @@ pub(crate) fn has_pre_counter_choice(modifiers: &[EnterModifier]) -> bool {
         })
 }
 
-fn needs_before_entry(modifier: &EnterModifier) -> bool {
-    tapping::handles(modifier)
+fn needs_before_entry(state: &GameState, modifier: &EnterModifier) -> bool {
+    // "As this enters, choose a player" is a replacement effect whose choice
+    // is made before the permanent enters (CR 614.1c, 614.12a).
+    // COMPAT(rules_revision 1): below it the player was chosen after the
+    // move, unless a counter choice of the same permanent waited for it.
+    (state.rules_revision >= 1
+        && matches!(
+            modifier,
+            EnterModifier::ChooseOpponent | EnterModifier::ChooseAnyPlayer
+        ))
+        || tapping::handles(modifier)
         || matches!(
             modifier,
             EnterModifier::ChooseNumber { .. }
@@ -672,7 +702,7 @@ pub(crate) fn defer(
         && !counter_entry
         && !maybe_kw_entry
         && copy.is_none()
-        && !modifiers.iter().any(needs_before_entry)
+        && !modifiers.iter().any(|modifier| needs_before_entry(state, modifier))
     {
         return false;
     }
@@ -690,7 +720,7 @@ pub(crate) fn defer(
         modifiers = &[];
     }
     if (lost || copy.is_none())
-        && !modifiers.iter().any(needs_before_entry)
+        && !modifiers.iter().any(|modifier| needs_before_entry(state, modifier))
         && !external
         && !aura
         && !counter_entry

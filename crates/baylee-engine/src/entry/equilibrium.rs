@@ -564,7 +564,7 @@ pub(super) fn replacement_order(
             return None;
         }
         let own = entry.modifiers[entry.next..].iter().any(|modifier| {
-            needs_before_entry(modifier)
+            needs_before_entry(state, modifier)
                 && !matches!(modifier, EnterModifier::EntersUnderChosenOpponentControl)
         });
         if !own && candidates.len() == 1 {
@@ -574,7 +574,7 @@ pub(super) fn replacement_order(
         // Orientation does not change the land counts Equilibrium compares. Its
         // appended sacrifices therefore commute with printed orientation clauses.
         let own_changes_counts = entry.modifiers[entry.next..].iter().any(|modifier| {
-            needs_before_entry(modifier)
+            needs_before_entry(state, modifier)
                 && !tapping::handles(modifier)
                 && !matches!(modifier, EnterModifier::EntersUnderChosenOpponentControl)
         });
@@ -628,7 +628,10 @@ fn prepare_order(state: &mut GameState) {
     let active = usize::from(state.turn.active.get());
     let seats = state.players.len();
     state.entries.simple_order = state.entries.pending.iter().all(|entry| {
-        !entry.modifiers.iter().any(needs_before_entry)
+        !entry
+            .modifiers
+            .iter()
+            .any(|modifier| needs_before_entry(state, modifier))
             && copy_clause(state, entry.object).is_none()
     });
     state
@@ -670,7 +673,10 @@ pub(super) fn entry_order(state: &mut GameState) -> Option<Pending> {
         .iter()
         .take_while(|entry| entry.controller == controller)
         .any(|entry| {
-            entry.modifiers.iter().any(needs_before_entry)
+            entry
+                .modifiers
+                .iter()
+                .any(|modifier| needs_before_entry(state, modifier))
                 || copy_clause(state, entry.object).is_some()
         });
     if options.len() < 2 || !interacting {
@@ -712,7 +718,7 @@ pub(super) fn answer_special(
                 .expect("replacement entry");
             let own = has_pending_own_control(&entry)
                 || entry.modifiers[entry.next..].iter().any(|modifier| {
-                    needs_before_entry(modifier)
+                    needs_before_entry(state, modifier)
                         && !matches!(modifier, EnterModifier::EntersUnderChosenOpponentControl)
                 });
             if chosen == entry.object && own {

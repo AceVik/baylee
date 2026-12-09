@@ -100,12 +100,17 @@ pub fn players_for_source(
             source
                 .and_then(|s| {
                     state
-                        .object(s)
-                        .and_then(crate::object::GameObject::chosen_opponent_for_rules)
+                        .source_identity(s)
+                        .and_then(|reference| state.entries.evaluating_player(reference))
                         .or_else(|| {
                             state
-                                .damage_source(s, None)
+                                .object(s)
                                 .and_then(crate::object::GameObject::chosen_opponent_for_rules)
+                                .or_else(|| {
+                                    state.damage_source(s, None).and_then(
+                                        crate::object::GameObject::chosen_opponent_for_rules,
+                                    )
+                                })
                         })
                 })
                 .filter(|p| !state.has_left(*p))

@@ -288,10 +288,31 @@ fn entry(card: u32) -> DeckEntry {
     }
 }
 
+/// [`bench`] at the current rules revision
+/// ([`baylee_core::preset::RULES_REVISION`]), as a new table plays it;
+/// [`bench`] plays revision 0, as training and every older record do.
+pub(super) fn bench_now<const N: usize>(
+    seed: u64,
+    cards: Vec<&'static CardDef>,
+    seats: [Seat; N],
+) -> Bench {
+    bench_at(baylee_core::preset::RULES_REVISION, seed, cards, seats)
+}
+
 /// A game over these cards, one seat per entry (two, or three where a test
 /// needs a player who is neither attacking nor attacked): the seats as given,
 /// Forests in every library, and every opening hand kept.
 pub(super) fn bench<const N: usize>(
+    seed: u64,
+    cards: Vec<&'static CardDef>,
+    seats: [Seat; N],
+) -> Bench {
+    bench_at(0, seed, cards, seats)
+}
+
+/// [`bench`] at rules revision `revision`.
+pub(super) fn bench_at<const N: usize>(
+    revision: u16,
     seed: u64,
     cards: Vec<&'static CardDef>,
     seats: [Seat; N],
@@ -318,6 +339,7 @@ pub(super) fn bench<const N: usize>(
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
+            rules_revision: revision,
             ..HouseRules::default()
         },
         modifiers: vec![],

@@ -215,7 +215,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             //
             // Asked after the scan like every other question, and it still
             // stands in for this permanent's own modifiers, as it always has.
-            if from_zone != Zone::Stack
+            // COMPAT(rules_revision 1): below it an arrival that made its
+            // choices before the move was asked for the copy here as well.
+            if (self.state.rules_revision < 1 || !orientation_applied)
+                && from_zone != Zone::Stack
                 && self
                     .copy_on_enter_question(id)
                     .is_some_and(|(options, _)| options.iter().any(|&o| o != id))
@@ -264,7 +267,25 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             //
             // Keep every question in order: Temple of the Dragon Queen
             // can reveal a card and must still choose its mana color.
+            let revised = self.state.rules_revision >= 1;
             for modifier in face.enter_modifiers {
+                // A permanent that enters without its abilities makes no
+                // "as this enters" choice (CR 614.12).
+                // COMPAT(rules_revision 1): below it the player was chosen
+                // anyway, here after the move unless a counter choice of the
+                // same permanent had asked before it (the skip below).
+                if revised
+                    && matches!(
+                        modifier,
+                        EnterModifier::ChooseOpponent | EnterModifier::ChooseAnyPlayer
+                    )
+                    && self.state.object(id).is_some_and(|object| {
+                        let c = object.characteristics();
+                        c.rules_text_lost || c.abilities_lost.is_some()
+                    })
+                {
+                    continue;
+                }
                 if orientation_applied
                     && (crate::entry::is_orientation_modifier(modifier)
                         || matches!(
@@ -273,6 +294,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                 | EnterModifier::WithCountersIf { .. }
                                 | EnterModifier::Bloodthirst(_)
                         )
+                        || (revised
+                            && matches!(
+                                modifier,
+                                EnterModifier::ChooseOpponent | EnterModifier::ChooseAnyPlayer
+                            ))
                         || (crate::entry::has_pre_counter_choice(face.enter_modifiers)
                             && matches!(
                                 modifier,

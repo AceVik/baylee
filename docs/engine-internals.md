@@ -276,6 +276,18 @@ and a planeswalker behind a shockland entered with no loyalty and died
 `shocklands_of_two_players_entering_together_are_asked_in_apnap_order`;
 `mechanics_tests::transforms::a_question_asked_as_permanents_enter_waits_for_the_ones_behind_it`.
 
+From rules revision 1, "as this enters, choose a player" (an opponent or any
+player) is made before the zone move (CR 614.12a), and a permanent entering
+without its abilities makes no such choice; below it the player was chosen
+after the move unless a counter choice of the same permanent asked first
+(`COMPAT(rules_revision 1)`). A choice made before the move remains on the
+pending entry, not on the old hand or stack incarnation. While the
+transaction computes replacement effects and entry counters, a synchronous,
+version-bound evaluation context supplies that choice; the context is cleared
+before a question or committed state is shown. From revision 1 the prospective
+body's own P/T-defining ability takes part in its layer projection, also when
+a copy supplied that ability (CR 614.12).
+
 Animate Artifact is one continuous effect with two layer parts.
 `AnimateNoncreatureArtifact` is registered at layer 4; `LayerPlan` also places
 its index in layer 7b. Each object projection remembers which such effects

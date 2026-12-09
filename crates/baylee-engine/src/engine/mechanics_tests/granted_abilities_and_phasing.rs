@@ -740,7 +740,7 @@ fn self_counter_trigger_requires_its_phased_in_incarnation() {
     );
 
     for (response, expected) in [(None, 1), (Some(PROBE_B), 0), (Some(PROBE_C), 0)] {
-        let mut engine = bench(
+        let mut engine = bench_now(
             116,
             vec![creature, blink, phase_out],
             [
@@ -748,7 +748,6 @@ fn self_counter_trigger_requires_its_phased_in_incarnation() {
                 Seat::default(),
             ],
         );
-        engine.state.rules_revision = baylee_core::preset::RULES_REVISION;
         to_main(&mut engine, me());
         let source = the(&engine, ZoneLocation::Battlefield, PROBE_A);
         let original = engine.state().source_identity(source).unwrap();
@@ -822,7 +821,7 @@ fn self_counter_doubling_requires_original_source() {
     );
 
     for (respond_with_blink, expected) in [(false, 6), (true, 3)] {
-        let mut engine = bench(
+        let mut engine = bench_now(
             117,
             vec![creature, blink],
             [
@@ -830,7 +829,6 @@ fn self_counter_doubling_requires_original_source() {
                 Seat::default(),
             ],
         );
-        engine.state.rules_revision = baylee_core::preset::RULES_REVISION;
         to_main(&mut engine, me());
         let spell = the(&engine, ZoneLocation::Hand(me()), PROBE_A);
         engine
