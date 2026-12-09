@@ -272,10 +272,13 @@ class Reference:
         finally:
             net.rules = rules
 
-    def __init__(self, copied, student, trainable_from_layer=-1):
+    def __init__(self, copied, student, trainable_from_layer=-1, own_rules=False, own_boards=False):
+        """`own_rules` gives r1 its own copy of the rule table even where the student's is frozen, and
+        `own_boards` makes it encode its own boards and carry its own memory whatever the student freezes
+        (`training4.anchor` runs r1 on whole lane batches by itself and must not touch the student's table)."""
         from .partial import upstream_frozen, below_layer_frozen
         rules = student.rules
-        rules_frozen = not any(p.requires_grad for p in rules.parameters())
+        rules_frozen = not any(p.requires_grad for p in rules.parameters()) and not own_rules
         copied.rules = rules if rules_frozen else copy.deepcopy(rules)
         self.net = copied
         self.own_rules = not rules_frozen
@@ -287,10 +290,10 @@ class Reference:
         for parameter in self.net.parameters():
             parameter.requires_grad_(False)
         # Stage A: everything before the heads is frozen, so boards and memory are r1's.
-        self.shared_trunk = upstream_frozen(student)
+        self.shared_trunk = not own_boards and upstream_frozen(student)
         # Stage B: what feeds layer L is frozen, so r1 differs from layer L on.
         self.shared_lower = (trainable_from_layer if not self.shared_trunk and trainable_from_layer >= 0
-                             and below_layer_frozen(student, trainable_from_layer) else None)
+                             and not own_boards and below_layer_frozen(student, trainable_from_layer) else None)
         self.captured = []
         self.hidden = None
 
@@ -356,6 +359,17 @@ def _bernoulli_kl(student, reference):
             + (1 - p) * (F.logsigmoid(-reference) - F.logsigmoid(-student)))
 
 
+def log_policies(student, reference, mask):
+    """Log-softmax of the student's and the reference's logits over the legal options."""
+    return (torch.log_softmax(torch.where(mask, student, -1e9), -1),
+            torch.log_softmax(torch.where(mask, reference, -1e9), -1))
+
+
+def categorical_kl(log_student, log_reference, mask):
+    """KL(reference || student) over the legal options of each row (shared with `training4.anchor`)."""
+    return torch.where(mask, log_reference.exp() * (log_reference - log_student), 0.).sum(-1)
+
+
 def distill_loss(prepared, reference, batch, plans, scope, extra=None):
     """Returns (loss, stats [STATS_WIDTH]): per term weighted sum, then weight, then
     the house teacher's per-kind block (zero here)."""
@@ -386,10 +400,9 @@ def distill_loss(prepared, reference, batch, plans, scope, extra=None):
                 genuine = selected & (mask.sum(-1) > 1)
                 distilled = genuine & in_scope[:, t]
                 target = torch.where(distilled & differs[:, t], get("single_idx")[:, t], 0)
-                log_s = torch.log_softmax(torch.where(mask, student, -1e9), -1)
-                log_r = torch.log_softmax(torch.where(mask, ref, -1e9), -1)
+                log_s, log_r = log_policies(student, ref, mask)
                 ce = -log_s.gather(1, target[:, None])[:, 0]
-                kl = torch.where(mask, log_r.exp() * (log_r - log_s), 0.).sum(-1)
+                kl = categorical_kl(log_s, log_r, mask)
                 outside = genuine & in_kind[:, t] & ~in_scope[:, t]
                 to_r = distilled & differs[:, t]
                 coarse_routes = []

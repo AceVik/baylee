@@ -117,6 +117,16 @@ def parse_args(default_architecture="v4"):
                     help="Train only the rule encoder (rules.*) through the network as --init gave it; every other weight stays frozen")
     ap.add_argument("--anchor-l2", type=float, default=0.,
                     help="Add this times the squared distance of every trainable weight from its --init value (L2-SP); replaces weight decay in the plain optimizer groups (relational groups keep theirs); needs --init")
+    ap.add_argument("--anchor-kl", type=float, default=0.,
+                    help="Add this times KL(r1 || student) at the net seat's decisions that carry no positive policy "
+                         "weight (source Net or Search, a genuine choice; House, Forced and External frames never), r1 "
+                         "being a frozen copy of the --init weights on the same inputs and its own memory stream "
+                         "(training4.anchor). Holds the net's own answers while a search-distillation dataset moves "
+                         "the few it changes; needs --init; its --resume names --init again, like --anchor-l2. "
+                         "0 = off")
+    ap.add_argument("--precision", choices=("bf16", "fp32"), default="bf16",
+                    help="bf16: autocast on CUDA where supported (as ever); fp32: no autocast, in training and in "
+                         "the validation this trainer runs")
     ap.add_argument("--encoder-warmstart-to9", action="store_true", help="Fresh E7/E8 weights-only transfer; zero new trainable global columns, no behavior-equivalence claim")
     ap.add_argument("--encoder-warmstart-from7", action="store_true", help="Explicit new Encoder8 experiment: load Encoder7 weights only; never resume/relabel")
     ap.add_argument("--architecture", choices=("v4", "v5"), default=default_architecture)
@@ -167,8 +177,9 @@ def parse_args(default_architecture="v4"):
                 if args.architecture == "v5" else {})
     # --resume with --init is for an anchored run (`--anchor-l2`): its anchor is the --init weights.
     if sum(bool(v) for v in (args.init, args.init_state, args.resume)) > 1 and not (
-            args.anchor_l2 and args.init and args.resume and not args.init_state):
-        ap.error("Choose one of --init, --init-state or --resume (--resume with --init only with --anchor-l2)")
+            (args.anchor_l2 or args.anchor_kl) and args.init and args.resume and not args.init_state):
+        ap.error("Choose one of --init, --init-state or --resume (--resume with --init only with --anchor-l2 "
+                 "or --anchor-kl)")
     from encoder_contract import validate_encoder
     try:
         validate_encoder(args.encoder_version, model_version=M.MODEL_VERSION,
@@ -206,6 +217,24 @@ def parse_args(default_architecture="v4"):
             ap.error("--anchor-l2 needs a finite nonnegative weight and --init, without --init-state: its anchor is the "
                      "--init weights, which a --resume of the run names again")
         identity["anchor_l2"] = args.anchor_l2
+    if args.anchor_kl:
+        if not math.isfinite(args.anchor_kl) or args.anchor_kl < 0 or not args.init or args.init_state:
+            ap.error("--anchor-kl needs a finite nonnegative weight and --init, without --init-state: its reference "
+                     "is the --init weights, which a --resume of the run names again")
+        if (args.distill_bundle or args.reference_execution or args.window_burn_in >= 0 or args.passive_grad_window >= 0
+                or args.thinking_revision == 2 or args.bc_replay_data or args.freeze_trunk
+                or args.train_candidate_column is not None or args.train_rules_only):
+            ap.error("--anchor-kl is not combined with --distill-bundle (it has its own KL), --reference-execution, "
+                     "window training, --passive-grad-window, --thinking-revision 2, --bc-replay-data, --freeze-trunk, "
+                     "--train-candidate-column or --train-rules-only")
+        identity["anchor_kl"] = args.anchor_kl
+    elif args.anchor_kl < 0:
+        ap.error("--anchor-kl must be nonnegative")
+    if args.precision != "bf16":
+        identity["precision"] = args.precision
+    loss_weights = (args.value_weight, args.auxiliary_weight)
+    if loss_weights != (.5, .25):
+        identity["loss_weights"] = dict(value=args.value_weight, auxiliary=args.auxiliary_weight)
     if args.encoder_warmstart_to9 and (args.encoder_version != 9 or not args.init or args.resume or args.init_state or args.encoder_warmstart_from7 or args.candidate_context_warmstart or args.freeze_trunk):
         ap.error("--encoder-warmstart-to9 requires Encoder9 and --init only, with trainable trunk and no simultaneous transfer")
     if args.candidate_context_revision >= 2 and (args.architecture != "v5" or args.relational_revision != 2):

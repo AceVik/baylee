@@ -22,6 +22,9 @@ its graph and the leaves' gradients go through it (`after_backward`, called by
 `optimizer_step.update_parameters`). So a step's peak is the larger of its parts', not their sum,
 for one extra forward of the long lanes.
 
+A frozen reference of `--anchor-kl` (`training4.anchor`) goes through the same parts, without a graph, and its
+outputs are put back in the lanes' places; the anchor's loss is then one more term of the whole batch's loss.
+
 Not split (the caller falls back to the whole batch): a distillation reference, window
 training, a passive-gradient window, the thinking loss and reference execution; they keep
 state or per-batch inputs that follow the whole batch.
@@ -56,6 +59,28 @@ def blockers(*, distillation, windows, passive_window, think_loss, reference_exe
                                         ("passive gradient window", passive_window), ("thinking loss", think_loss),
                                         ("reference execution", reference_execution), ("dropout", dropout),
                                         ("frozen weights", frozen_weights)) if present]
+
+
+class Expanded:
+    """A loader whose batches (collated with a menu limit) come back as the batch every lane's width gives.
+
+    Validation batches are small and its evaluators read whole-width inputs; the narrow collation only spares
+    the workers' hand-over. The result is the unlimited collation's batch, entry for entry
+    (`D4.expand_menus`); `len` and `dataset` are the loader's."""
+
+    def __init__(self, loader):
+        self.loader = loader
+
+    def __len__(self):
+        return len(self.loader)
+
+    @property
+    def dataset(self):
+        return self.loader.dataset
+
+    def __iter__(self):
+        for batch in self.loader:
+            yield D4.expand_menus(batch)
 
 
 def menu_sizes(host):
@@ -121,15 +146,24 @@ def _frames(net, M, host, part_lanes, hidden, plans, *, device, bf16, depth_sche
     """One part's per-frame `(memory, candidate logits, pair logits, scalar, value)` and its final
     memory: the net over the part's lanes alone, as `driver.main` runs it over a whole batch."""
     part = take_lanes(host, part_lanes)
+    rows = torch.as_tensor(part_lanes, dtype=torch.long, device=device)
+    return run_part(net, M, part, hidden.index_select(0, rows), device=device, bf16=bf16,
+                    depth_schedule=depth_schedule, step_num=step_num, board_chunk=board_chunk,
+                    decision_chunk=decision_chunk, prune_heads=prune_heads)
+
+
+def run_part(net, M, part, h, *, device, bf16, depth_schedule, step_num, board_chunk, decision_chunk,
+             prune_heads, rules=True):
+    """The net over `part` (a batch of its own, `h` the memory entering it); `rules` False leaves the
+    net's rule table as the caller prepared it (validation reads the whole table)."""
     # The rule table of the part's own cards: a long menu names every card, and its table (with its
     # graph) would ride along in every other part's memory.
-    net.clear_structure()
-    with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=bf16):
-        net.prepare_structure((part["entity_rules"], part["cand_rules"]))
+    if rules:
+        net.clear_structure()
+        with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=bf16):
+            net.prepare_structure((part["entity_rules"], part["cand_rules"]))
     part_plans = plan_batch(part, step_num, schedule=depth_schedule)
     batch = transfer_batch(part, device)
-    rows = torch.as_tensor(part_lanes, dtype=torch.long, device=device)
-    h = hidden.index_select(0, rows)
     with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=bf16):
         boards = encode_boards(net, batch, board_chunk, device)
     if decision_chunk > 1:
@@ -149,7 +183,7 @@ def _frames(net, M, host, part_lanes, hidden, plans, *, device, bf16, depth_sche
 
 
 def split_step(net, M, host, plans, hidden, parts, *, device, bf16, depth_schedule, step_num,
-               loss_config, auxiliary_readout, board_chunk, decision_chunk, prune_heads):
+               loss_config, auxiliary_readout, board_chunk, decision_chunk, prune_heads, anchor=None):
     """The step's loss with the lanes of `parts` (`Parts`) through the net apart.
 
     `host` is the whole batch on the host, `plans` its execution plans, `hidden` the memory
@@ -173,6 +207,8 @@ def split_step(net, M, host, plans, hidden, parts, *, device, bf16, depth_schedu
         raise ValueError("The parts of a step are not its lanes")
     options = dict(device=device, bf16=bf16, depth_schedule=depth_schedule, step_num=step_num, board_chunk=board_chunk,
                    decision_chunk=decision_chunk, prune_heads=prune_heads)
+    # The frozen reference (`--anchor-kl`) goes through the same parts first, without a graph.
+    anchored = None if anchor is None else anchor.frames(host, parts, **options)
     # The long parts first: their transient memory then adds to no graph.
     apart, outputs, memory = [], [], []
     for part_lanes in parts.apart:
@@ -207,6 +243,8 @@ def split_step(net, M, host, plans, hidden, parts, *, device, bf16, depth_schedu
             loss = loss + loss_t / unroll
             stats[:3] += st[:3] / unroll
             stats[3:] += st[3:]
+    if anchor is not None:
+        loss = loss + anchor.loss(prepared, anchored, host, plans)
 
     def after_backward():
         for part_lanes, leaves in apart:

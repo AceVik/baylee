@@ -13,13 +13,15 @@ def evaluate(
     loader: DataLoader,
     device: torch.device,
     thinking_steps: int,
+    use_bf16: bool | None = None,
 ) -> dict[str, float]:
     net.eval()
     net.clear_structure()
     net.prepare_structure()
     state = dict(calibration=None, totals=None)
     choices = torch.zeros(3, dtype=torch.float64, device=device)
-    use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
+    supported = device.type == "cuda" and torch.cuda.is_bf16_supported()
+    use_bf16 = supported if use_bf16 is None else bool(use_bf16) and supported
     h: torch.Tensor | None = None
 
     for batch in loader:

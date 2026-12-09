@@ -16,7 +16,9 @@ from .objective import choice_statistics
 
 @torch.no_grad()
 def evaluate_device(net, loader, device, thinking_steps, board_chunk=8, progress_every=0,
-                    diagnostic_collector=None, use_bf16=None):
+                    diagnostic_collector=None, use_bf16=None, anchor=None):
+    """`anchor` (an `anchor.AnchorReference` stream of its own) adds `val_anchor_*`: the KL to the frozen
+    --init policy over the held-out anchored decisions (`training4.anchor`), same terms as training's."""
     net.eval()
     net.clear_structure()
     net.prepare_structure()
@@ -28,6 +30,19 @@ def evaluate_device(net, loader, device, thinking_steps, board_chunk=8, progress
     if use_bf16 is not None:
         bf16 = bool(use_bf16) and device.type == "cuda" and torch.cuda.is_bf16_supported()
     started = time.perf_counter()
+    anchor_stats = None
+    if anchor is not None:
+        from types import SimpleNamespace
+        from .anchor import STATS, anchor_terms
+        anchor_stats = torch.zeros(STATS, dtype=torch.float64, device=device)
+        # The student reads the whole rule table here; so does r1.
+        anchor.net.clear_structure()
+        anchor.net.prepare_structure()
+        fixed = SimpleNamespace(depth=lambda step, frame: thinking_steps)
+        reference_frames = lambda host: anchor.frames(
+            host, None, device=device, bf16=bf16, depth_schedule=fixed, step_num=0, board_chunk=board_chunk,
+            decision_chunk=getattr(net, "decision_chunk", 1),
+            prune_heads=getattr(net, "prune_unused_policy_heads", False), rules=False)
     for batch_index, (host, staged) in enumerate(prefetch_batches(loader, device, getattr(net, "gpu_prefetch", 0)), start=1):
         if diagnostic_collector is not None:
             diagnostic_collector.start_batch(host)
@@ -90,8 +105,11 @@ def evaluate_device(net, loader, device, thinking_steps, board_chunk=8, progress
             if diagnostic_collector is not None:
                 for t, output in enumerate(prepared):
                     diagnostic_collector.step(batch, t, output)
+            if anchor is not None:
+                anchor_stats += anchor_terms(prepared, reference_frames(host), batch, plans)[2].double()
             h = final_hidden
         else:
+            outputs = []
             for t in range(u):
                 at = lambda key: batch[key][:, t].to(device, non_blocking=True)
                 thinking = at("is_decision").long() * thinking_steps
@@ -102,6 +120,7 @@ def evaluate_device(net, loader, device, thinking_steps, board_chunk=8, progress
                     auxiliary = net.aux_head(output[0][:, 0])
                 if diagnostic_collector is not None:
                     diagnostic_collector.step(batch, t, output)
+                outputs.append(output)
                 _, stats = compute_device_loss(*[v.float() for v in output[1:]], auxiliary.float(), batch, t, plans[t])
                 valid = at("step_valid")
                 h = torch.where(valid[:, None, None], output[0].float(), h)
@@ -126,6 +145,8 @@ def evaluate_device(net, loader, device, thinking_steps, board_chunk=8, progress
                 calibration[0].scatter_add_(0, bins, valid.double())
                 calibration[1].scatter_add_(0, bins, prediction.double()*valid)
                 calibration[2].scatter_add_(0, bins, truth.double()*valid)
+            if anchor is not None:
+                anchor_stats += anchor_terms(outputs, reference_frames(host), batch, plans)[2].double()
         if diagnostic_collector is not None:
             diagnostic_collector.finish_batch(host)
         if progress_every and batch_index % progress_every == 0:
@@ -134,7 +155,15 @@ def evaluate_device(net, loader, device, thinking_steps, board_chunk=8, progress
     pol, val, aux, frames, correct, singles, baseline, predicted, truth, active, active_correct = values
     denominator = max(frames, 1)
     choice_nll, choice_correct, choice_count = choices.cpu().tolist()
+    extra = {}
+    if anchor_stats is not None:
+        from .anchor import means
+        report = means(anchor_stats)
+        extra = {"val_anchor_kl": report["kl"], "val_anchor_rows": report["rows"],
+                 **{f"val_anchor_kl_{name}": report[f"kl_{name}"] for name in ("single", "subset", "pair", "scalar")},
+                 "val_anchor_skipped_genuine_by_source": report["skipped_genuine_by_source"]}
     return {
+        **extra,
         "val_choice_nll": choice_nll / max(choice_count, 1),
         "val_choice_top1_acc": choice_correct / max(choice_count, 1),
         "val_choices": int(choice_count),
