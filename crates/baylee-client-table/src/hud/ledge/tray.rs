@@ -17,7 +17,7 @@
 //! # What it is
 //!
 //! The third retained attachment on this ledge, after [`super::drawer`] and
-//! [`super::pool`], and it is one for the same reason both of those are: it
+//! the old owed strip (`ledge::pool`, gone since 09.12.2026), and it is one for the same reason both of those are: it
 //! outlives [`super::sync_ledge`]'s rebuild, which despawns every child of
 //! the shelf on every sentence. A button that came and went with the
 //! question above it could not be *always visible*, which is the one thing
@@ -33,7 +33,7 @@
 //! **on** the shelf, in its button row, directly left of the burger
 //! ([`super::menu::burger`]) and the same size and ground as it: three doors
 //! at the bar's right end that read as one set. The mana pool took the
-//! right-hand strip ([`super::pool`]) and the players the left.
+//! right-hand strip (the old owed strip (`ledge::pool`, gone since 09.12.2026)) and the players the left.
 //!
 //! It is still its own retained node and not a child the shelf rebuilds, for
 //! the reason above: an absolute node in the HUD root, laid over the shelf's
@@ -141,7 +141,7 @@ pub struct TrayZones;
 /// What the strip was last drawn from.
 ///
 /// The fourth revision counter in this client and the second on this ledge,
-/// for [`super::pool`]'s reason: the strip changes on the browser's clock and
+/// for the old owed strip (`ledge::pool`, gone since 09.12.2026)'s reason: the strip changes on the browser's clock and
 /// the shelf changes on the question's, and one counter would have to lie
 /// about one of them.
 #[allow(clippy::struct_excessive_bools)] // independent facts about five doors, not states of one machine

@@ -740,3 +740,116 @@ fn spare_counts_the_staged_taps_the_cost_does_not_need() {
         "the Island pays {{U}} and is never the spare one"
     );
 }
+
+/// A struck source is out of the suggestion until the draft is reset, and
+/// choosing it again puts it back in: the two edits a click makes.
+#[test]
+fn a_struck_source_is_never_suggested_and_choosing_it_unstrikes_it() {
+    let sources = three_lands();
+    let mut staging = Staging::default();
+    let first = staging
+        .suggest(&cost("{G}"), &ManaPoolView::default(), &sources)
+        .expect("a Forest pays {G}");
+    let lit = first.steps[0].source;
+    assert!(staging.strike(lit), "the lit Forest is struck");
+    assert!(staging.is_edited() && staging.is_empty());
+    let after = staging
+        .suggest(&cost("{G}"), &ManaPoolView::default(), &sources)
+        .expect("the other Forest still pays {G}");
+    assert_ne!(after.steps[0].source, lit, "the struck Forest is left out");
+    assert!(!staging.strike(lit), "striking twice changes nothing");
+
+    assert!(staging.choose(step(lit.slot())));
+    assert!(!staging.is_struck(lit), "choosing it takes the strike back");
+    assert!(staging.holds(lit));
+    assert!(
+        staging.strike(lit),
+        "and striking a chosen tap takes it back"
+    );
+    assert!(!staging.holds(lit));
+    staging.clear();
+    assert!(!staging.is_edited(), "a reset forgets every strike");
+}
+
+/// A five-colour source chosen by hand: one colour still missing is taken
+/// without a question; two are asked about, and only those; none missing
+/// takes the colour the hand wants.
+#[test]
+fn a_hand_chosen_colour_is_asked_only_between_the_colours_still_missing() {
+    let tower = five_colour(9);
+    let forest = land(1, ManaColor::Green);
+    let window = WindowMana {
+        sources: vec![forest, tower.clone()],
+        ..WindowMana::default()
+    };
+    let step_for = |color| Step {
+        source: id(9),
+        tap: Tap::Ability(0),
+        color: Some(color),
+        second: None,
+    };
+    let colors = ManaColor::ALL[..5].to_vec();
+    let red = |_: &[ManaColor]| Some(ManaColor::Red);
+    let staging = Staging::default();
+
+    // `{G}{B}` with a Forest beside: the Tower is the only black there is.
+    assert_eq!(
+        staging.colour_for(&cost("{G}{B}"), &window, &colors, &step_for, &red),
+        Some(ColourAnswer::One(ManaColor::Black)),
+        "black is the one colour nothing else pays"
+    );
+    // `{W}{U}` with no other source of either: both are missing, and the
+    // rest cannot be paid either way, so both are asked about.
+    let alone = WindowMana {
+        sources: vec![tower],
+        ..WindowMana::default()
+    };
+    assert_eq!(
+        staging.colour_for(&cost("{W}{U}"), &alone, &colors, &step_for, &red),
+        Some(ColourAnswer::Ask(vec![ManaColor::White, ManaColor::Blue])),
+        "two colours missing, two asked; the other three never"
+    );
+    // `{3}`: nothing coloured is owed, and the hand decides.
+    assert_eq!(
+        staging.colour_for(&cost("{3}"), &window, &colors, &step_for, &red),
+        Some(ColourAnswer::One(ManaColor::Red)),
+        "generic only: the colour the rest of the hand wants"
+    );
+}
+
+/// A painland chosen by hand reads as its two modes: the free `{C}` and the
+/// priced `{W}` or `{U}`, each tap asking its colour exactly where the
+/// engine will ask.
+#[test]
+fn a_hand_tap_of_a_painland_offers_both_modes() {
+    let HandTap::Colours(taps) = hand_tap(&painland(4)).expect("a painland makes mana") else {
+        panic!("three colours to settle");
+    };
+    let read: Vec<_> = taps
+        .iter()
+        .map(|(c, s, free)| (*c, s.tap, s.color, *free))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            (ManaColor::Colorless, Tap::Ability(0), None, true),
+            (
+                ManaColor::White,
+                Tap::Ability(1),
+                Some(ManaColor::White),
+                false
+            ),
+            (
+                ManaColor::Blue,
+                Tap::Ability(1),
+                Some(ManaColor::Blue),
+                false
+            ),
+        ]
+    );
+    assert_eq!(
+        hand_tap(&land(1, ManaColor::Green)),
+        Some(HandTap::Fixed(step(1))),
+        "a Forest asks nothing"
+    );
+}

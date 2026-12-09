@@ -6,7 +6,7 @@
 //! informations (nice styled and with icons + Teamcolored). With hover/click
 //! effect, at turn effect, has prio effect — all effects animated."* (the
 //! owner, 25.09.2026). The mana pool went to the right end for it, and since
-//! 08.10.2026 to each seat's plate on the table ([`super::pool`] keeps only
+//! 08.10.2026 to each seat's plate on the table (the old owed strip (`ledge::pool`, gone since 09.12.2026) keeps only
 //! what is owed).
 //!
 //! # Two lines (the owner, 08.10.2026)

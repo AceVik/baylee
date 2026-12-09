@@ -95,11 +95,16 @@ fn arm_foretell(duel: &mut Duel, object: ObjectId) -> bool {
     false
 }
 
-/// Fires an armed foretell against the current offer and mana sources.
-fn fire_foretell(duel: &mut Duel, object: ObjectId) {
+/// Fires an armed foretell against the current offer and mana sources, or
+/// with the taps the player corrected (`edited`).
+fn fire_foretell(
+    duel: &mut Duel,
+    object: ObjectId,
+    edited: Option<baylee_client_core::manaplan::Plan>,
+) {
     if let Some(action) = duel.interaction.as_ref().and_then(|i| i.foretell(object)) {
         duel.submit(action);
-    } else if let Some(plan) = crate::foretell_mana_for(duel, object) {
+    } else if let Some(plan) = edited.or_else(|| crate::foretell_mana_for(duel, object)) {
         duel.last_error = None;
         duel.mana_run = Some(crate::ManaRun::new(plan, object, crate::RunEnd::Foretell));
     } else {
@@ -145,13 +150,18 @@ fn fire_foretell(duel: &mut Duel, object: ObjectId) {
 /// reading of these branches, kept in step with them by hand. See
 /// [`baylee_client_core::touch`].
 pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
-    if select_stack_stop(duel, object) || unstage_on_click(duel, object) {
+    if select_stack_stop(duel, object) {
         return Answer::Took;
     }
     // A second tap on the same card is the send. A tap on a different one is
-    // a change of mind and not a confirmation, so it disarms and arms afresh.
+    // a change of mind and not a confirmation, so it disarms and arms afresh
+    // — unless it is a mana source of the payment being drafted, which the
+    // tap corrects instead of tapping it.
     if duel.armed.as_ref().is_some_and(|a| a.object == object) {
         fire_armed(duel);
+        return Answer::Took;
+    }
+    if edit_draft_on_click(duel, object) {
         return Answer::Took;
     }
     duel.armed = None;
@@ -457,8 +467,13 @@ pub(super) fn cast_menu_for(duel: &Duel, object: ObjectId) -> Option<crate::Cast
 }
 
 /// Arms a deed. The prompt bar draws what is armed, and the way out of it.
+///
+/// A deed that taps for its mana opens a payment's draft at once: its plan
+/// is the suggestion, lit on the table, and the player corrects it before
+/// saying Pay.
 pub(super) fn arm(duel: &mut Duel, object: ObjectId, deed: Deed) {
     duel.armed = Some(crate::Armed { object, deed });
+    duel.refresh_owed_plan();
 }
 
 /// Re-read the chosen spell mode after any manual mana taps. A land face in
@@ -618,28 +633,143 @@ pub(super) fn arm_ability(
     }
 }
 
-/// In a payment window a staged permanent is a tap not made yet, and a
-/// click on it takes the tap back: nothing was sent, so nothing has to be
-/// undone. An unstaged one goes on down to its abilities, where
-/// [`arm_ability`] stages the mana instead of sending it. Returns whether
-/// the click was spent.
-fn unstage_on_click(duel: &mut Duel, object: ObjectId) -> bool {
-    if !duel.paying() || duel.armed.is_some() || duel.mana_run.is_some() {
+/// While a payment is drafted — a deed armed that taps for its mana, or an
+/// open window — a click on one of its mana sources corrects the draft
+/// instead of tapping the source. Nothing was sent, so nothing has to be
+/// undone:
+///
+/// - a source that taps in the draft (the suggestion's, or one the player
+///   chose) is **struck**: it no longer taps, and the suggestion reaches
+///   for another kind of source where one pays;
+/// - any other source of the payment, struck before or never lit, is
+///   **chosen**, in the colour [`choose_by_hand`] settles.
+///
+/// A pile stands for its members: the lit part strikes one that taps, the
+/// dark part chooses one that does not. Anything that is no source of the
+/// payment goes on down as before. Returns whether the click was spent.
+pub(super) fn edit_draft_on_click(duel: &mut Duel, object: ObjectId) -> bool {
+    if !duel.drafting() || duel.mana_run.is_some() {
         return false;
     }
-    let staged = members_of(duel, object)
-        .into_iter()
-        .find(|member| duel.pay_staged.holds(*member));
-    let Some(member) = staged else {
+    // The draft is corrected only as it stands for this payment: one kept
+    // for another, or never planned, is planned now, so the click strikes
+    // what the player sees lit.
+    if duel.pay_for != duel.draft_owner() {
+        duel.refresh_owed_plan();
+    }
+    let Some((cost, window)) = duel.payment_inputs() else {
         return false;
     };
-    duel.ability_menu = None;
-    duel.unstage(member);
-    true
+    let members = members_of(duel, object);
+    if let Some(&member) = members.iter().rev().find(|m| duel.will_tap(**m)) {
+        duel.ability_menu = None;
+        duel.pay_colours = None;
+        return duel.strike(member);
+    }
+    let Some(source) = members
+        .iter()
+        .filter_map(|m| window.sources.iter().find(|s| s.id == *m))
+        .min_by_key(|s| duel.pay_staged.is_struck(s.id))
+        .cloned()
+    else {
+        return false;
+    };
+    choose_by_hand(duel, &cost, &window, &source)
 }
 
-/// [`arm_ability`]'s answer inside a payment window: `Some(whether the
-/// sheet is done)` when the press staged a tap or stepped into a colour
+/// Chooses `source` for the payment being drafted, settling its colour
+/// without a question wherever one answer will do (`Staging::colour_for`):
+/// the one colour the cost still misses, or, with none missing, the free
+/// colour the rest of the hand wants most. Where several colours are still
+/// missing, the permanent's own mana bubble opens with those and only those
+/// ([`Duel::pay_colours`]). Returns whether the click was spent.
+fn choose_by_hand(
+    duel: &mut Duel,
+    cost: &baylee_core::mana::ManaCost,
+    window: &baylee_client_core::paystage::WindowMana,
+    source: &baylee_client_core::manaplan::Source,
+) -> bool {
+    use baylee_client_core::paystage::{ColourAnswer, HandTap, hand_tap};
+    duel.pay_colours = None;
+    let taps = match hand_tap(source) {
+        None => return false,
+        Some(HandTap::Fixed(step)) => {
+            duel.ability_menu = None;
+            return duel.stage(step);
+        }
+        Some(HandTap::Colours(taps)) => taps,
+    };
+    let (Some(view), Some(legal)) = (
+        duel.view.as_ref(),
+        duel.interaction
+            .as_ref()
+            .and_then(Interaction::legal_actions),
+    ) else {
+        return false;
+    };
+    // What the rest of the hand wants is asked without the card being paid
+    // for: its colours are the ones being paid now.
+    let paying_for = match duel.draft_owner() {
+        Some(crate::PayFor::Armed(card, _)) => Some(card),
+        _ => view.casting,
+    };
+    let wanted = crate::manasources::wanted(view, legal, paying_for);
+    // Mana that pays only generic is made by the free tap: a painland's
+    // `{C}`, never its coloured damage for a colour no cost asks.
+    let free: Vec<_> = taps
+        .iter()
+        .filter(|(_, _, free)| *free)
+        .map(|(c, ..)| *c)
+        .collect();
+    let colors: Vec<_> = taps.iter().map(|(c, ..)| *c).collect();
+    let step_for = |color| {
+        taps.iter()
+            .find(|(c, ..)| *c == color)
+            .map_or(taps[0].1, |(_, step, _)| *step)
+    };
+    let hand = |offered: &[baylee_core::mana::ManaColor]| {
+        let pool = if free.is_empty() { offered } else { &free };
+        baylee_client_core::manaplan::colour_the_hand_wants(pool, &wanted, &window.sources)
+    };
+    match duel
+        .pay_staged
+        .colour_for(cost, window, &colors, &step_for, &hand)
+    {
+        None => false,
+        Some(ColourAnswer::One(color)) => {
+            duel.ability_menu = None;
+            duel.stage(step_for(color))
+        }
+        Some(ColourAnswer::Ask(colors)) => {
+            let tap = step_for(colors[0]).tap;
+            duel.ability_menu = Some(source.id);
+            duel.ability_tap = match tap {
+                baylee_client_core::manaplan::Tap::Ability(index)
+                    if colors.iter().all(|c| step_for(*c).tap == tap) =>
+                {
+                    Some(index)
+                }
+                _ => None,
+            };
+            duel.ability_pick = 0;
+            duel.ability_page = 0;
+            duel.pay_colours = Some((source.id, colors));
+            true
+        }
+    }
+}
+
+/// Disarms whatever deed stands, unless it is the deed the payment being
+/// drafted is for: a pip pressed in a bubble that a draft opened chooses a
+/// tap of that payment and leaves its deed armed.
+fn keep_the_armed_payment(duel: &mut Duel) {
+    if !matches!(duel.draft_owner(), Some(crate::PayFor::Armed(..))) {
+        duel.armed = None;
+    }
+}
+
+/// [`arm_ability`]'s answer while a payment is drafted: `Some(whether the
+/// sheet is done)` when the press chose a tap or stepped into a colour
 /// bubble, `None` when it goes on as it does outside one.
 fn stage_in_window(
     duel: &mut Duel,
@@ -652,11 +782,11 @@ fn stage_in_window(
     // an unanswered colour would refuse the whole payment. Anything else
     // falls through and is sent as it always was, which the window still
     // takes one action at a time.
-    if duel.paying()
+    if duel.drafting()
         && duel.mana_run.is_none()
         && let Some(step) = staging_step(duel, object, option)
     {
-        duel.armed = None;
+        keep_the_armed_payment(duel);
         duel.ability_tap = None;
         duel.stage(step);
         return Some(true);
@@ -665,7 +795,7 @@ fn stage_in_window(
     // {U}", 1 damage) steps into that tap's own bubble, whose pips carry
     // the colour and so stage: sent from here it would tap the land, and
     // deal its damage, before the player had said Go.
-    if duel.paying()
+    if duel.drafting()
         && duel.mana_run.is_none()
         && duel.ability_tap.is_none()
         && let PlayerAction::ActivateAbility {
@@ -685,7 +815,7 @@ fn stage_in_window(
         .iter()
         .any(|o| o.pour.is_some())
     {
-        duel.armed = None;
+        keep_the_armed_payment(duel);
         duel.ability_menu = Some(object);
         duel.ability_tap = Some(ability_index);
         duel.ability_pick = 0;
@@ -739,7 +869,12 @@ fn staging_step(
 }
 
 /// Confirm the chosen spell independently of any land play the same card offers.
-fn fire_cast_payment(duel: &mut Duel, object: ObjectId, plan: baylee_client_core::manaplan::Plan) {
+fn fire_cast_payment(
+    duel: &mut Duel,
+    object: ObjectId,
+    plan: baylee_client_core::manaplan::Plan,
+    confirmed: Option<crate::Confirmed>,
+) {
     // The short-circuit below is for the *manual* land tap that may
     // have happened between the two clicks, and it must not fire when
     // the player has chosen a way to cast: the engine's answer with
@@ -761,6 +896,12 @@ fn fire_cast_payment(duel: &mut Duel, object: ObjectId, plan: baylee_client_core
         .as_ref()
         .and_then(Interaction::legal_actions)
         .is_some_and(|legal| legal.payable.contains(&object));
+    // The taps the player corrected stand for the plan: tapped first, or
+    // carried into the window the cast opens and paid there.
+    let edited = confirmed
+        .as_ref()
+        .filter(|c| c.edited)
+        .map(crate::Confirmed::plan);
     if chosen {
         let Some(plan) = chosen_cast_plan(duel, object) else {
             duel.cast_answer = None;
@@ -769,9 +910,9 @@ fn fire_cast_payment(duel: &mut Duel, object: ObjectId, plan: baylee_client_core
         };
         duel.last_error = None;
         duel.mana_run = Some(if payable {
-            crate::ManaRun::cast_first(object)
+            crate::ManaRun::cast_first(object, confirmed)
         } else {
-            crate::ManaRun::new(plan, object, crate::RunEnd::Cast)
+            crate::ManaRun::new(edited.unwrap_or(plan), object, crate::RunEnd::Cast)
         });
     } else if let Some(action) = duel
         .interaction
@@ -784,9 +925,9 @@ fn fire_cast_payment(duel: &mut Duel, object: ObjectId, plan: baylee_client_core
     } else if duel.reachable.contains(&object) {
         duel.last_error = None;
         duel.mana_run = Some(if payable {
-            crate::ManaRun::cast_first(object)
+            crate::ManaRun::cast_first(object, confirmed)
         } else {
-            crate::ManaRun::new(plan, object, crate::RunEnd::Cast)
+            crate::ManaRun::new(edited.unwrap_or(plan), object, crate::RunEnd::Cast)
         });
     } else {
         duel.last_error = Some(Refusal::Said(Phrase::DeedWithdrawn));
@@ -800,6 +941,13 @@ fn fire_cast_payment(duel: &mut Duel, object: ObjectId, plan: baylee_client_core
 /// [`crate::ManaRun`] both already follow. A deed that has gone stale leaves
 /// nothing on the wire and says why.
 pub fn fire_armed(duel: &mut Duel) {
+    // The draft the player said Pay to, read before its deed is taken: the
+    // taps it makes and the sources it struck.
+    let confirmed = duel.confirmed_draft();
+    let edited = confirmed
+        .as_ref()
+        .filter(|c| c.edited)
+        .map(crate::Confirmed::plan);
     let Some(armed) = duel.armed.take() else {
         return;
     };
@@ -834,11 +982,11 @@ pub fn fire_armed(duel: &mut Duel) {
         Deed::Run {
             then: crate::RunEnd::Ability(index),
             ..
-        } => fire_ability_payment(duel, armed.object, index),
+        } => fire_ability_payment(duel, armed.object, index, edited),
         Deed::Run {
             plan,
             then: crate::RunEnd::Cast,
-        } => fire_cast_payment(duel, armed.object, plan),
+        } => fire_cast_payment(duel, armed.object, plan, confirmed),
         // Manual taps between choosing and confirming can fund all or part
         // of the suspend. Pay only what remains.
         Deed::Suspend
@@ -852,7 +1000,9 @@ pub fn fire_armed(duel: &mut Duel) {
                 .and_then(|i| i.suspend(armed.object))
             {
                 duel.submit(action);
-            } else if let Some(plan) = crate::suspend_mana_for(duel, armed.object) {
+            } else if let Some(plan) =
+                edited.or_else(|| crate::suspend_mana_for(duel, armed.object))
+            {
                 duel.last_error = None;
                 duel.mana_run = Some(crate::ManaRun::new(
                     plan,
@@ -867,7 +1017,7 @@ pub fn fire_armed(duel: &mut Duel) {
         | Deed::Run {
             then: crate::RunEnd::Foretell,
             ..
-        } => fire_foretell(duel, armed.object),
+        } => fire_foretell(duel, armed.object, edited),
         // A pour is never armed — [`arm_ability`] starts its run on the press
         // that picks the colour, which is the whole of "the card taps once
         // the mana has been chosen". Nothing arranges this deed today; it
@@ -891,7 +1041,12 @@ fn open_ability_sheet(duel: &mut Duel, object: ObjectId) {
     duel.ability_tap = None;
 }
 
-fn fire_ability_payment(duel: &mut Duel, object: ObjectId, index: u32) {
+fn fire_ability_payment(
+    duel: &mut Duel,
+    object: ObjectId,
+    index: u32,
+    edited: Option<baylee_client_core::manaplan::Plan>,
+) {
     let offered = duel
         .interaction
         .as_ref()
@@ -902,13 +1057,14 @@ fn fire_ability_payment(duel: &mut Duel, object: ObjectId, index: u32) {
             source: object,
             ability_index: index,
         });
-    } else if let (Some(view), Some(legal)) = (
-        duel.view.as_ref(),
-        duel.interaction
+    } else if let Some(plan) = edited.or_else(|| {
+        let view = duel.view.as_ref()?;
+        let legal = duel
+            .interaction
             .as_ref()
-            .and_then(Interaction::legal_actions),
-    ) && let Some(plan) = crate::abilities::mana_for(view, legal, object, index)
-    {
+            .and_then(Interaction::legal_actions)?;
+        crate::abilities::mana_for(view, legal, object, index)
+    }) {
         duel.last_error = None;
         duel.mana_run = Some(crate::ManaRun::new(
             plan,
@@ -930,16 +1086,21 @@ pub(super) fn abilities_of(
 ) -> Option<Vec<crate::abilities::AbilityOption>> {
     let view = duel.view.as_ref()?;
     let interaction = duel.interaction.as_ref()?;
-    Some(crate::abilities::options_for(
-        baylee_client_core::Lang::En,
-        view,
-        interaction,
-        object,
-        // Only about the permanent whose sheet is standing. `activate_card`
-        // asks this of whatever was clicked, and a sub-bubble opened over a
-        // stranger would be the last sheet's question drawn on a new card.
-        (duel.ability_menu == Some(object))
-            .then(|| duel.asking_tap())
-            .flatten(),
+    Some(crate::abilities::only_colours(
+        crate::abilities::options_for(
+            baylee_client_core::Lang::En,
+            view,
+            interaction,
+            object,
+            // Only about the permanent whose sheet is standing. `activate_card`
+            // asks this of whatever was clicked, and a sub-bubble opened over a
+            // stranger would be the last sheet's question drawn on a new card.
+            (duel.ability_menu == Some(object))
+                .then(|| duel.asking_tap())
+                .flatten(),
+        ),
+        // The same narrowing the sheet draws, so a pick by position picks
+        // the pip that was drawn there.
+        duel.bubble_colours(object),
     ))
 }

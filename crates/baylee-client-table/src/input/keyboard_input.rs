@@ -691,11 +691,23 @@ pub fn disarm(duel: &mut Duel) {
 /// reason — an armed deed is the cheapest thing in the client to undo,
 /// because it is the only one with nothing on the wire yet.
 pub fn armed_keys(fired: Fired, duel: &mut Duel) -> bool {
-    if duel.armed.is_none() {
+    let Some(armed) = duel.armed.as_ref().map(|a| a.object) else {
         return false;
-    }
+    };
     if fired.has(Action::Cancel) {
-        disarm(duel);
+        // A corrected draft is put back first: the suggestion is the
+        // cheapest thing to restore, and the deed stays armed for it.
+        if !(duel.drafting() && duel.unstage_all()) {
+            disarm(duel);
+        }
+        return true;
+    }
+    // The card cursor on a mana source of the draft corrects the draft, as
+    // a click on it does; on anything else the key says Pay.
+    if (fired.has(Action::Primary) || fired.has(Action::ActivateCard))
+        && let Some(object) = duel.hovered.filter(|o| *o != armed)
+        && edit_draft_on_click(duel, object)
+    {
         return true;
     }
     if fired.has(Action::Primary) || fired.has(Action::Confirm) || fired.has(Action::ActivateCard) {

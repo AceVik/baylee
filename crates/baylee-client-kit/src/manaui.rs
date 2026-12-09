@@ -407,6 +407,68 @@ pub fn spawn_identity(
     row
 }
 
+/// How much of its disc's colour an open pip's ground keeps: enough to read
+/// the colour, far too little to be mistaken for a paid one.
+const OPEN_GROUND: f32 = 0.14;
+
+/// How much of its disc's colour an open pip's glyph keeps.
+const OPEN_GLYPH: f32 = 0.72;
+
+/// Spawns one mana symbol **still to be paid**: the same size and place as
+/// [`spawn_pip`]'s disc, drawn as a ring in the disc's colour round the
+/// glyph in that colour, over a faint wash of it. Paid and open differ in
+/// shape — a filled disc against a ring — and not in hue alone, so the two
+/// stay apart for a player who cannot tell the colours apart either. A
+/// hybrid is drawn on its first half's ring.
+pub fn spawn_pip_open(commands: &mut Commands, fonts: &UiFonts, pip: Pip, size: f32) -> Entity {
+    let (glyph, ring) = match pip {
+        Pip::Solid { glyph, disc } => (Some(glyph), disc),
+        Pip::Split { left, .. } => (Some(left.0), left.1),
+        Pip::Number { .. } | Pip::Loyalty(_) => (None, Disc::Generic),
+    };
+    let ring = disc_color(ring);
+    let disc = commands
+        .spawn((
+            Node {
+                width: px(size),
+                min_width: px(size),
+                height: px(size),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: bevy::ui::UiRect::all(px((size * 0.09).max(1.0))),
+                border_radius: BorderRadius::all(px(size / 2.0)),
+                ..default()
+            },
+            BackgroundColor(ring.with_alpha(OPEN_GROUND)),
+            BorderColor::all(ring),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let mark = match (glyph, pip) {
+        (Some(glyph), _) => commands
+            .spawn((
+                Text::new(glyph.to_string()),
+                mana_tf(fonts, size * GLYPH_SHARE),
+                TextColor(ring.with_alpha(OPEN_GLYPH)),
+                ManaInk::on_disc(glyph, size),
+                Pickable::IGNORE,
+            ))
+            .id(),
+        (None, Pip::Number { value }) => commands
+            .spawn((
+                Text::new(value.to_string()),
+                crate::fonts::tf(fonts, size * 0.62),
+                TextColor(ring.with_alpha(OPEN_GLYPH)),
+                Pickable::IGNORE,
+            ))
+            .id(),
+        (None, _) => return disc,
+    };
+    commands.entity(disc).add_child(mark);
+    disc
+}
+
 /// A generic cost the font has no glyph for, set as digits on a wider disc.
 ///
 /// `{1000000}` has no symbol, and a disc wide enough to hold the number is

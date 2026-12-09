@@ -63,8 +63,8 @@ fn the_ledge_speaks_only_dialog() {
 /// joins whole.
 ///
 /// The pool joined it in step 6b, on the same argument and on the day it
-/// still *passed*: its three inks are `DIALOG_SOFT`, `LEDGE_DEAD` and
-/// `DIALOG`, every one of them a pair this module already measures. A scan
+/// still *passed*; since 09.12.2026 the pay row stands where the pool's
+/// strip did, and is scanned in its place. A scan
 /// is worth widening while it is green — widening one to make a failure go
 /// away is how a bound gets loosened to fit what it found.
 fn drawn() -> String {
@@ -75,7 +75,7 @@ fn drawn() -> String {
     format!(
         "{shelf}{}{}",
         include_str!("../drawer.rs"),
-        include_str!("../pool.rs")
+        include_str!("../payrow.rs")
     )
 }
 

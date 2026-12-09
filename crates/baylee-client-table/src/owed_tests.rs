@@ -134,7 +134,7 @@ fn a_quiet_priority_window_over_untapped_lands_lights_nothing() {
 fn an_open_payment_window_lights_the_lands_that_would_settle_it() {
     let duel = seat_with_two_forests(Some(ManaCost::parse("{1}")));
     assert!(
-        matches!(duel.proposing(), Proposing::Owed { .. }),
+        matches!(duel.proposing(), Proposing::Paying { armed: None, .. }),
         "a window owing {{1}} is proposing nothing"
     );
     let lit = lands(&duel)
@@ -241,24 +241,23 @@ fn pay_now_stages_the_plan_and_sends_one_pay_window_in_one_press() {
     );
 }
 
-/// The Ward case of #6: two lands the player clicked in the window count
-/// toward what is owed, so the confirm is Go and one press pays with
-/// exactly those two — "Pay now" never tops a covering staging up with
-/// the plan's lands.
+/// The Ward case of #6: two lands the player chose in the window count
+/// toward what is owed, so one press pays with exactly those two — the
+/// suggestion never tops a covering draft up with more lands.
 #[test]
 fn lands_staged_by_hand_cover_the_window_and_one_press_pays_with_them() {
     let mut duel = seat_with_two_forests(Some(ManaCost::parse("{2}")));
     let (first, second) = two_forests(&duel);
+    assert!(duel.stage(forest_tap(first)), "the first Forest is chosen");
+    assert!(duel.stage(forest_tap(second)), "and so is the second");
+    assert!(duel.take_outbox().is_empty(), "choosing sends nothing");
+    assert_eq!(duel.pay_staged.steps().len(), 2, "both Forests chosen");
     assert!(
-        crate::input::activate_card(&mut duel, first) == baylee_client_core::touch::Answer::Took,
-        "a click on a Forest in the window is taken"
+        duel.owed_plan
+            .as_ref()
+            .is_some_and(baylee_client_core::manaplan::Plan::is_empty),
+        "and the suggestion adds nothing to them"
     );
-    assert!(
-        crate::input::activate_card(&mut duel, second) == baylee_client_core::touch::Answer::Took,
-        "and so is the second"
-    );
-    assert!(duel.take_outbox().is_empty(), "staging sends nothing");
-    assert_eq!(duel.pay_staged.steps().len(), 2, "both clicks staged");
     assert!(duel.staged_covers(), "and the two cover {{2}}");
     duel.confirm_payment();
     let sent = duel.take_outbox();
@@ -385,33 +384,98 @@ fn owe(duel: &mut Duel, cost: Option<&str>) {
     duel.receive_view(view);
 }
 
-/// Clicking an untapped land in the seat's own window stages it and sends
-/// nothing; the board draws it as a staged proposal; a second click takes
-/// it back, again without sending anything. The old click tapped for real
-/// the moment it landed, so a land tapped by mistake stayed tapped.
+/// Which of the two Forests the window's suggestion taps, and which not.
+fn lit_and_dark(duel: &Duel) -> (ObjectId, ObjectId) {
+    let (first, second) = two_forests(duel);
+    if suggests(duel, first) {
+        (first, second)
+    } else {
+        (second, first)
+    }
+}
+
+/// Whether the draft's suggestion taps `land`.
+fn suggests(duel: &Duel, land: ObjectId) -> bool {
+    duel.owed_plan
+        .as_ref()
+        .is_some_and(|plan| plan.steps.iter().any(|s| s.source == land))
+}
+
+/// Clicking the land the suggestion left dark chooses it and sends
+/// nothing; the board draws it as a chosen tap, turned, and the suggestion
+/// lets its twin go, since `{1}` is paid; a second click strikes it, again
+/// without sending anything, and the twin pays instead. The old click
+/// tapped for real the moment it landed, so a land tapped by mistake stayed
+/// tapped.
 #[test]
-fn a_click_in_a_window_stages_the_land_and_a_second_click_takes_it_back() {
+fn a_click_in_a_window_chooses_the_dark_land_and_a_second_click_strikes_it() {
     use baylee_client_core::board::Proposal;
     let mut duel = seat_with_two_forests(Some(ManaCost::parse("{1}")));
-    let (first, second) = two_forests(&duel);
+    let (lit, dark) = lit_and_dark(&duel);
+    assert!(suggests(&duel, lit) && !suggests(&duel, dark));
 
-    crate::input::activate_card(&mut duel, first);
-    assert!(duel.pay_staged.holds(first), "the click staged the Forest");
-    assert!(!duel.pay_staged.holds(second));
-    assert!(duel.take_outbox().is_empty(), "staging sends nothing");
+    crate::input::activate_card(&mut duel, dark);
+    assert!(
+        duel.pay_staged.holds(dark),
+        "the click chose the dark Forest"
+    );
+    assert!(!suggests(&duel, lit), "and the suggestion let its twin go");
+    assert!(duel.take_outbox().is_empty(), "choosing sends nothing");
     assert!(duel.mana_run.is_none(), "and starts no run");
     let proposed = crate::proposals(&duel);
-    assert_eq!(proposed.get(&first), Some(&Proposal::Staged));
-    assert_ne!(proposed.get(&second), Some(&Proposal::Staged));
+    assert_eq!(proposed.get(&dark), Some(&Proposal::Staged));
+    assert_eq!(proposed.get(&lit), None, "the twin is idle now");
 
-    crate::input::activate_card(&mut duel, first);
-    assert!(duel.pay_staged.is_empty(), "the second click un-staged it");
+    crate::input::activate_card(&mut duel, dark);
+    assert!(
+        duel.pay_staged.is_empty(),
+        "the second click took the tap back"
+    );
+    assert!(duel.pay_staged.is_struck(dark), "and struck the Forest");
+    assert!(suggests(&duel, lit), "its twin pays instead");
     assert!(duel.take_outbox().is_empty(), "and sent nothing either");
     assert_ne!(
-        crate::proposals(&duel).get(&first),
+        crate::proposals(&duel).get(&dark),
         Some(&Proposal::Staged),
-        "no longer drawn as staged"
+        "no longer drawn as chosen"
     );
+}
+
+/// Clicking the land the suggestion lit strikes it: nothing is chosen, the
+/// suggestion reaches for the other Forest, and Pay pays with that one.
+#[test]
+fn a_click_on_a_lit_land_strikes_it_and_the_suggestion_moves() {
+    let mut duel = seat_with_two_forests(Some(ManaCost::parse("{1}")));
+    let (lit, dark) = lit_and_dark(&duel);
+
+    crate::input::activate_card(&mut duel, lit);
+    assert!(duel.pay_staged.is_struck(lit), "the lit Forest is struck");
+    assert!(duel.pay_staged.steps().is_empty(), "and nothing was chosen");
+    assert!(suggests(&duel, dark), "the other Forest pays instead");
+    assert!(!suggests(&duel, lit));
+    assert!(duel.take_outbox().is_empty(), "striking sends nothing");
+
+    duel.confirm_payment();
+    assert_eq!(
+        duel.take_outbox(),
+        [PlayerAction::PayWindow {
+            steps: vec![baylee_engine::choice::PaymentStep::ActivateManaAbility { source: dark }],
+        }],
+        "Pay taps the Forest the player left in"
+    );
+}
+
+/// `Esc`'s first rung puts a corrected draft back as it was suggested.
+#[test]
+fn the_reset_restores_the_suggestion() {
+    let mut duel = seat_with_two_forests(Some(ManaCost::parse("{1}")));
+    let (lit, _) = lit_and_dark(&duel);
+    crate::input::activate_card(&mut duel, lit);
+    assert!(duel.pay_staged.is_edited());
+    assert!(duel.unstage_all(), "the draft was corrected");
+    assert!(!duel.pay_staged.is_edited());
+    assert!(suggests(&duel, lit), "the suggestion is back");
+    assert!(!duel.unstage_all(), "and a second reset has nothing to do");
 }
 
 /// A staged land is drawn tapped (the preview of the payment) while the

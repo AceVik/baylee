@@ -187,7 +187,7 @@ pub(in crate::hud) fn spawn_ledge(
 /// What [`sync_ledge`] leaves alone: everything the shelf was spawned with.
 ///
 /// One marker rather than two since the mana pool left this node for a strip
-/// of its own ([`pool`]). It stays an alias, and stays a one-armed `Or`,
+/// of its own (the old owed strip (`ledge::pool`, gone since 09.12.2026)). It stays an alias, and stays a one-armed `Or`,
 /// because the shelf has spawned something a rebuild must not touch twice
 /// already and the next one should be a name added here rather than a filter
 /// rewritten at the query.
@@ -361,7 +361,7 @@ const _: () = assert!(LEDGE_PAD_Y * 2.0 + BUTTON_H == hand::LEDGE_H);
 
 // ------------------------------------------------------ the two attachments
 //
-// [`players`] hangs off the shelf's left end and [`pool`] off its right
+// [`players`] hangs off the shelf's left end and the old owed strip (`ledge::pool`, gone since 09.12.2026) off its right
 // (#264). The pair were the tray and the pool until the owner put the tray's
 // doors into the bar on 25.09.2026, and the owner had asked for the pool in
 // terms of the tray: *"Es soll symetrisch zum Tray aussehen nur auf der

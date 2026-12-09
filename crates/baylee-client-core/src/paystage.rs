@@ -56,7 +56,16 @@ impl WindowMana {
     }
 }
 
-/// The taps staged in one payment window, in the order they were staged.
+/// One payment's draft: the taps the player chose, in the order they were
+/// chosen, and the sources the player struck from the plan.
+///
+/// The same draft serves every payment this client proposes taps for: a
+/// spell or an ability armed before it is cast (its plan is the suggestion
+/// until the player edits it) and an open CR 605.3a window. What the
+/// suggestion adds is never held here — it is planned afresh over the
+/// sources neither chosen nor struck ([`Self::suggest_in`]) — so a struck
+/// source is one the planner stops reaching for, and the gap it leaves is
+/// filled from another source where one pays.
 ///
 /// The order is the order they are sent in: a painland's damage and a mana
 /// ability's trigger happen in it, so it is the player's and never sorted.
@@ -70,6 +79,21 @@ pub struct Staging {
     /// a fixed `AddMana` paid with life), in staging order; sent after the
     /// taps. See [`Self::toggle_granted`].
     granted: Vec<GrantedMana>,
+    /// The sources the player took out of this payment ([`Self::strike`]):
+    /// never chosen and never suggested again until the draft is reset.
+    struck: Vec<ObjectId>,
+}
+
+/// How the colour of a tap the player chose by hand is settled
+/// ([`Staging::colour_for`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ColourAnswer {
+    /// Settled without asking: the one colour still missing, or, with none
+    /// missing, the one the rest of the hand wants most.
+    One(ManaColor),
+    /// More than one colour is still missing and this source makes each:
+    /// the player picks among these, and only these.
+    Ask(Vec<ManaColor>),
 }
 
 /// One granted special action that adds a fixed amount of mana, staged.
@@ -119,6 +143,51 @@ impl Staging {
         self.steps.is_empty() && self.granted.is_empty()
     }
 
+    /// Whether the player has touched this draft at all: chosen a tap,
+    /// staged a granted action or struck a source. An untouched draft over
+    /// an armed deed pays exactly the plan the deed was armed with.
+    #[must_use]
+    pub fn is_edited(&self) -> bool {
+        !self.is_empty() || !self.struck.is_empty()
+    }
+
+    /// The sources struck from this payment, in the order they were struck.
+    #[must_use]
+    pub fn struck(&self) -> &[ObjectId] {
+        &self.struck
+    }
+
+    /// Whether `source` was struck from this payment.
+    #[must_use]
+    pub fn is_struck(&self, source: ObjectId) -> bool {
+        self.struck.contains(&source)
+    }
+
+    /// Takes `source` out of this payment: its chosen tap, if it had one,
+    /// is taken back, and the planner no longer reaches for it. Returns
+    /// whether anything changed.
+    pub fn strike(&mut self, source: ObjectId) -> bool {
+        let unstaged = self.unstage(source);
+        if self.struck.contains(&source) {
+            return unstaged;
+        }
+        self.struck.push(source);
+        true
+    }
+
+    /// Chooses `step` for this payment: staged behind the others, and no
+    /// longer struck. A permanent already chosen keeps its first tap.
+    /// Returns whether anything changed.
+    pub fn choose(&mut self, step: Step) -> bool {
+        let was_struck = self.struck.len();
+        self.struck.retain(|s| *s != step.source);
+        if self.holds(step.source) {
+            return self.struck.len() != was_struck;
+        }
+        self.steps.push(step);
+        true
+    }
+
     /// Stages a granted mana action, or takes it back when it is staged
     /// already. Returns whether it is staged afterwards.
     pub fn toggle_granted(&mut self, granted: GrantedMana) -> bool {
@@ -160,10 +229,12 @@ impl Staging {
         self.steps.len() != before
     }
 
-    /// Takes every tap back.
+    /// Takes every tap back and forgets every struck source: the draft as
+    /// it was before the player touched it.
     pub fn clear(&mut self) {
         self.steps.clear();
         self.granted.clear();
+        self.struck.clear();
     }
 
     /// Appends a plan's taps behind what is staged, skipping any permanent
@@ -231,9 +302,17 @@ impl Staging {
         manaplan::plan(cost, &self.pool_with(pool, sources), &[]).is_some()
     }
 
-    /// The taps "Pay now" would add: a plan for what the pool and the staged
-    /// taps leave owing, over the sources not staged yet. `None` when nothing
-    /// here pays the rest; an empty plan when nothing is left to tap.
+    /// Whether the planner may still reach for `source`: neither chosen nor
+    /// struck.
+    #[must_use]
+    pub fn free(&self, source: ObjectId) -> bool {
+        !self.holds(source) && !self.is_struck(source)
+    }
+
+    /// The taps the suggestion adds: a plan for what the pool and the
+    /// chosen taps leave owing, over the sources neither chosen nor struck.
+    /// `None` when nothing here pays the rest; an empty plan when nothing is
+    /// left to tap.
     #[must_use]
     pub fn suggest(
         &self,
@@ -243,7 +322,7 @@ impl Staging {
     ) -> Option<Plan> {
         let free: Vec<Source> = sources
             .iter()
-            .filter(|s| !self.holds(s.id))
+            .filter(|s| self.free(s.id))
             .cloned()
             .collect();
         manaplan::plan(cost, &self.pool_with(pool, sources), &free)
@@ -302,7 +381,7 @@ impl Staging {
         let free: Vec<Source> = window
             .sources
             .iter()
-            .filter(|s| !self.holds(s.id))
+            .filter(|s| self.free(s.id))
             .cloned()
             .collect();
         manaplan::plan_earmarked(
@@ -311,6 +390,58 @@ impl Staging {
             window.earmarked(),
             &free,
         )
+    }
+
+    /// The colour a tap the player chose by hand answers with, when the
+    /// permanent offers more than one: `colors` are what it offers, and
+    /// `step_for` is the tap that makes each (a painland's free `{C}` and its
+    /// priced `{W}` or `{U}` are two modes of one permanent).
+    ///
+    /// No arithmetic of its own: each colour is tried by choosing the tap in
+    /// it and asking the same matching the strip and the confirm read
+    /// ([`Self::remaining_in`], [`Self::suggest_in`]). A colour is *missing*
+    /// when it pays a symbol that is not generic, and *viable* when the rest
+    /// can still be planned beside it. One viable colour is the answer; more
+    /// than one are asked about, and only they; where none is missing the
+    /// mana pays only generic or floats, and the colour the rest of the hand
+    /// wants most is taken (`hand`, ranked over `colors`). `None` only for a
+    /// permanent that offers no colour at all.
+    #[must_use]
+    pub fn colour_for(
+        &self,
+        cost: &ManaCost,
+        window: &WindowMana,
+        colors: &[ManaColor],
+        step_for: &dyn Fn(ManaColor) -> Step,
+        hand: &dyn Fn(&[ManaColor]) -> Option<ManaColor>,
+    ) -> Option<ColourAnswer> {
+        let specific = |rest: &[ManaSymbol]| {
+            rest.iter()
+                .filter(|symbol| !matches!(symbol, ManaSymbol::Generic(_)))
+                .count()
+        };
+        let before = specific(&self.remaining_in(cost, window));
+        let mut missing = Vec::new();
+        let mut viable = Vec::new();
+        for &color in colors {
+            let mut trial = self.clone();
+            trial.choose(step_for(color));
+            if specific(&trial.remaining_in(cost, window)) >= before {
+                continue;
+            }
+            missing.push(color);
+            if trial.suggest_in(cost, window).is_some() {
+                viable.push(color);
+            }
+        }
+        let asked = if viable.is_empty() { missing } else { viable };
+        match asked.as_slice() {
+            [] => hand(colors)
+                .or_else(|| colors.first().copied())
+                .map(ColourAnswer::One),
+            [one] => Some(ColourAnswer::One(*one)),
+            _ => Some(ColourAnswer::Ask(asked)),
+        }
     }
 
     /// The `PlayerAction::PayWindow` steps: each tap as the engine offers it,
@@ -341,6 +472,63 @@ impl Staging {
             out.push(PaymentStep::TakeGrantedAction { id: granted.id });
         }
         Some(out)
+    }
+}
+
+/// What tapping `source` by hand can be, read off the planner's own source:
+/// the tap that makes each colour it offers, with [`Step::color`] set
+/// exactly where that tap asks one. A painland's free `{C}` and its priced
+/// `{W}` or `{U}` are two modes of one permanent, and both are here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HandTap {
+    /// One tap, nothing to choose: a single colour, or a fixed mixture.
+    Fixed(Step),
+    /// A colour to settle (`Staging::colour_for`): each one offered, the
+    /// tap that makes it, and whether that tap is free of any price.
+    Colours(Vec<(ManaColor, Step, bool)>),
+}
+
+/// [`HandTap`] for `source`; `None` for a source whose mana this side does
+/// not read as plain taps (a paid mana ability, whose cost a hand-chosen tap
+/// could not settle).
+#[must_use]
+pub fn hand_tap(source: &Source) -> Option<HandTap> {
+    let step = |tap: Tap, color: Option<ManaColor>| Step {
+        source: source.id,
+        tap,
+        color,
+        second: None,
+    };
+    if source.bundle && !source.colors.is_empty() {
+        return Some(HandTap::Fixed(step(source.tap, None)));
+    }
+    let asks = source.colors.len() > 1;
+    let mut out: Vec<(ManaColor, Step, bool)> = source
+        .colors
+        .iter()
+        .map(|&color| {
+            (
+                color,
+                step(source.tap, asks.then_some(color)),
+                !source.priced,
+            )
+        })
+        .collect();
+    if let Some(dear) = source.dear.as_ref() {
+        let asks = dear.colors.len() > 1;
+        for &color in &dear.colors {
+            if !out.iter().any(|(c, ..)| *c == color) {
+                out.push((color, step(dear.tap, asks.then_some(color)), false));
+            }
+        }
+    }
+    match out.as_slice() {
+        [] => None,
+        [(_, only, _)] => Some(HandTap::Fixed(Step {
+            color: None,
+            ..*only
+        })),
+        _ => Some(HandTap::Colours(out)),
     }
 }
 

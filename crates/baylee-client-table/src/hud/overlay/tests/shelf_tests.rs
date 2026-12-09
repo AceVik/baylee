@@ -29,7 +29,6 @@ fn nodes_the_rebuild_rebuilds(app: &mut App) -> Vec<Entity> {
             With<TableVeil>,
             With<TrayBand>,
             With<ledge::tray::TrayStrip>,
-            With<ledge::pool::PoolStrip>,
             With<ledge::players::PlayersStrip>,
             With<ledge::menu::MenuPanel>,
             With<ledge::log::LogPanel>,
@@ -126,7 +125,7 @@ fn the_shelf_and_its_attachments_outlive_a_rebuild_and_nothing_else_does() {
     // hole behind it: a strip despawned here is spawned again on the same
     // frame, by the branch below that builds the root. So the count is
     // one either way, the picture is right on the next frame, and what is
-    // actually lost is the `MenuZoom` or the `PoolReveal` that was on the
+    // actually lost is the `MenuZoom` or the players' movements that were on the
     // old entity — which is why removing any one of those three
     // conditions from the sweep passed every test in this file.
     let strips = |app: &mut App| {
@@ -134,10 +133,6 @@ fn the_shelf_and_its_attachments_outlive_a_rebuild_and_nothing_else_does() {
             .world_mut()
             .query_filtered::<Entity, With<ledge::tray::TrayStrip>>();
         let tray = tray.iter(app.world()).collect::<Vec<_>>();
-        let mut pool = app
-            .world_mut()
-            .query_filtered::<Entity, With<ledge::pool::PoolStrip>>();
-        let pool = pool.iter(app.world()).collect::<Vec<_>>();
         let mut players = app
             .world_mut()
             .query_filtered::<Entity, With<ledge::players::PlayersStrip>>();
@@ -154,7 +149,6 @@ fn the_shelf_and_its_attachments_outlive_a_rebuild_and_nothing_else_does() {
         let hand = hand.iter(app.world()).collect::<Vec<_>>();
         [
             ("tray", tray),
-            ("mana pool", pool),
             ("players' strip", players),
             ("game menu", menu),
             ("game log", log),

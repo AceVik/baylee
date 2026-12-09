@@ -654,39 +654,69 @@ impl Duel {
         }
     }
 
-    /// Keeps the staging in step with the window it is for: emptied when the
-    /// window closes or another opens, and rid of every tap the engine no
-    /// longer offers. A refused payment hands the same window back with the
-    /// same sources, so what the player staged survives it.
-    fn keep_staging(&mut self) {
-        let Some(cost) = self.owed_cost() else {
-            if self.pay_window.take().is_some() {
-                self.pay_reason = None;
-            }
-            self.pay_staged.clear();
-            return;
-        };
-        if self.pay_window != Some(cost) {
-            self.pay_window = Some(cost);
-            self.pay_staged.clear();
+    /// The payment this client drafts taps for, if any: an armed deed that
+    /// taps for its mana ([`Deed::Run`]), which wins, or this seat's own open
+    /// fixed-cost window. A pour is no payment: it is one tap the player
+    /// already chose.
+    #[must_use]
+    pub fn draft_owner(&self) -> Option<PayFor> {
+        if let Some(Armed {
+            object,
+            deed: Deed::Run { then, .. },
+        }) = self.armed.as_ref()
+            && *then != RunEnd::Float
+        {
+            return Some(PayFor::Armed(*object, *then));
         }
-        if let Some(legal) = self
-            .interaction
-            .as_ref()
-            .and_then(Interaction::legal_actions)
+        self.owed_cost().map(PayFor::Window)
+    }
+
+    /// Whether a payment is being drafted: the taps it would make are on the
+    /// table, and a click on a source corrects them instead of tapping it.
+    #[must_use]
+    pub fn drafting(&self) -> bool {
+        self.draft_owner().is_some()
+    }
+
+    /// Keeps the draft in step with the payment it is for: emptied when that
+    /// payment ends or another begins (a window closes or opens, another
+    /// deed is armed), and rid of every tap the engine no longer offers. A
+    /// refused payment hands the same window back with the same sources, so
+    /// what the player chose survives it.
+    fn keep_staging(&mut self) {
+        let owner = self.draft_owner();
+        if self.owed_cost().is_none() && matches!(self.pay_for, Some(PayFor::Window(_))) {
+            self.pay_reason = None;
+        }
+        if self.pay_for != owner {
+            self.pay_for = owner;
+            self.pay_staged.clear();
+            self.pay_colours = None;
+        }
+        if owner.is_some()
+            && let Some(legal) = self
+                .interaction
+                .as_ref()
+                .and_then(Interaction::legal_actions)
         {
             self.pay_staged.keep_offered(legal);
         }
     }
 
-    /// What this seat owes, and the mana it could pay with.
-    fn payment_inputs(
+    /// What the payment being drafted costs, and the mana it could be paid
+    /// with: an armed deed's price as it was armed and the mana the engine
+    /// says may pay that deed, or what the open window owes and the mana
+    /// that may pay it.
+    pub(crate) fn payment_inputs(
         &self,
     ) -> Option<(
         baylee_core::mana::ManaCost,
         baylee_client_core::paystage::WindowMana,
     )> {
-        let cost = self.owed_cost()?;
+        let cost = match self.draft_owner()? {
+            PayFor::Armed(object, then) => return self.armed_inputs(object, then),
+            PayFor::Window(cost) => cost,
+        };
         let view = self.view.as_ref()?;
         let pool = view
             .seat(baylee_client_core::decision::resource_player(view))?
@@ -709,21 +739,139 @@ impl Duel {
         Some((cost, manasources::window_inputs(view, legal, &pool)))
     }
 
-    /// What "Pay now" would stage: the taps that pay what the pool and the
-    /// staged taps leave owing, over the sources not staged yet.
-    fn compute_owed_plan(&self) -> Option<baylee_client_core::manaplan::Plan> {
-        self.interaction.as_ref()?.legal_actions()?;
-        let (cost, window) = self.payment_inputs()?;
-        self.pay_staged.suggest_in(&cost, &window)
+    /// [`Self::payment_inputs`] for an armed deed: the price it was armed
+    /// with (`Plan::cost`, which a commander's tax or a chosen way is already
+    /// in), and the mana the engine names for that deed — a cast's, or an
+    /// activation's, whose own permanent is never one of its sources.
+    fn armed_inputs(
+        &self,
+        object: ObjectId,
+        then: RunEnd,
+    ) -> Option<(
+        baylee_core::mana::ManaCost,
+        baylee_client_core::paystage::WindowMana,
+    )> {
+        let Some(Armed {
+            deed: Deed::Run { plan, .. },
+            ..
+        }) = self.armed.as_ref()
+        else {
+            return None;
+        };
+        let view = self.view.as_ref()?;
+        let legal = self.interaction.as_ref()?.legal_actions()?;
+        let pool = view
+            .seat(baylee_client_core::decision::resource_player(view))?
+            .mana_pool;
+        let spend = match then {
+            RunEnd::Cast => baylee_engine::choice::Spend::cast(
+                object,
+                self.cast_answer
+                    .filter(|(card, _)| *card == object)
+                    .map_or(baylee_engine::choice::CastModeKind::Normal, |(_, kind)| {
+                        kind
+                    }),
+            ),
+            RunEnd::Ability(_) | RunEnd::Suspend | RunEnd::Foretell => {
+                baylee_engine::choice::Spend::Activate(object)
+            }
+            RunEnd::Float => return None,
+        };
+        let mut window = manasources::spend_inputs(view, legal, &pool, spend);
+        window.sources.retain(|source| source.id != object);
+        Some((plan.cost, window))
     }
 
-    /// What the window still owes once the pool and the staged taps have
-    /// paid what they can; empty when they cover it. `None` outside this
-    /// seat's own fixed-cost window.
+    /// The suggestion of the payment being drafted: for an armed deed nobody
+    /// has corrected, exactly the plan it was armed with; otherwise the taps
+    /// that pay what the pool and the chosen taps leave owing, over the
+    /// sources neither chosen nor struck ([`Self::suggest_around_struck`]).
+    fn compute_owed_plan(&self) -> Option<baylee_client_core::manaplan::Plan> {
+        if let Some(PayFor::Armed(..)) = self.draft_owner()
+            && !self.pay_staged.is_edited()
+            && let Some(Armed {
+                deed: Deed::Run { plan, .. },
+                ..
+            }) = self.armed.as_ref()
+        {
+            return Some(plan.clone());
+        }
+        self.interaction.as_ref()?.legal_actions()?;
+        let (cost, window) = self.payment_inputs()?;
+        self.suggest_around_struck(&cost, &window)
+    }
+
+    /// The suggestion over `window`, reaching first for a **different kind**
+    /// of source than any the player struck: a struck Forest of five would
+    /// otherwise be replaced by its twin, the pile would light the same, and
+    /// the click would read as one that did nothing. Only where nothing else
+    /// pays does a twin of a struck source come back.
+    fn suggest_around_struck(
+        &self,
+        cost: &baylee_core::mana::ManaCost,
+        window: &baylee_client_core::paystage::WindowMana,
+    ) -> Option<baylee_client_core::manaplan::Plan> {
+        let staging = &self.pay_staged;
+        if let Some(view) = self.view.as_ref()
+            && !staging.struck().is_empty()
+        {
+            let kinds: Vec<_> = staging
+                .struck()
+                .iter()
+                .filter_map(|id| view.object(*id))
+                .map(baylee_view::PublicObject::summary_key)
+                .collect();
+            let mut narrow = window.clone();
+            narrow.sources.retain(|source| {
+                staging.holds(source.id)
+                    || !view
+                        .object(source.id)
+                        .is_some_and(|o| kinds.contains(&o.summary_key()))
+            });
+            if let Some(plan) = staging.suggest_in(cost, &narrow) {
+                return Some(plan);
+            }
+        }
+        staging.suggest_in(cost, window)
+    }
+
+    /// What the payment still owes once the pool and the chosen taps have
+    /// paid what they can; empty when they cover it. `None` while nothing is
+    /// drafted.
     #[must_use]
     pub fn payment_remaining(&self) -> Option<Vec<baylee_core::mana::ManaSymbol>> {
         let (cost, window) = self.payment_inputs()?;
         Some(self.pay_staged.remaining_in(&cost, &window))
+    }
+
+    /// What the payment being drafted costs: an armed deed's price as it was
+    /// armed, or what the open window owes.
+    #[must_use]
+    pub fn draft_cost(&self) -> Option<baylee_core::mana::ManaCost> {
+        match self.draft_owner()? {
+            PayFor::Window(cost) => Some(cost),
+            PayFor::Armed(..) => match self.armed.as_ref()? {
+                Armed {
+                    deed: Deed::Run { plan, .. },
+                    ..
+                } => Some(plan.cost),
+                _ => None,
+            },
+        }
+    }
+
+    /// What the payment would still owe once **all** its taps were made —
+    /// the chosen ones and the suggestion's: empty when Pay pays it, the
+    /// symbols nothing plans for when it would not. What the pay row draws
+    /// open.
+    #[must_use]
+    pub fn draft_remaining(&self) -> Option<Vec<baylee_core::mana::ManaSymbol>> {
+        let (cost, window) = self.payment_inputs()?;
+        let mut all = self.pay_staged.clone();
+        if let Some(plan) = self.owed_plan.as_ref() {
+            all.extend(plan);
+        }
+        Some(all.remaining_in(&cost, &window))
     }
 
     /// Whether the pool and the staged taps pay what is owed, so that Go is
@@ -742,16 +890,160 @@ impl Duel {
             .map_or(0, |(cost, window)| self.pay_staged.spare_in(&cost, &window))
     }
 
-    /// Stages a tap in the open window, or takes it back when its permanent
-    /// is staged already. Nothing is sent. Returns whether anything changed.
+    /// Chooses a tap for the payment being drafted, or — a permanent chosen
+    /// already — chooses it again in the mode and colour `step` says (a
+    /// colour picked in its bubble). Nothing is sent. Returns whether the
+    /// draft took it.
     pub fn stage(&mut self, step: baylee_client_core::manaplan::Step) -> bool {
-        if !self.paying() || self.mana_run.is_some() {
+        if !self.drafting() || self.mana_run.is_some() {
             return false;
         }
-        self.pay_staged.toggle(step);
-        self.last_error = None;
-        self.owed_plan = self.compute_owed_plan();
+        if self
+            .pay_staged
+            .steps()
+            .iter()
+            .any(|s| s.source == step.source && *s != step)
+        {
+            self.pay_staged.unstage(step.source);
+        }
+        self.pay_staged.choose(step);
+        self.draft_changed();
         true
+    }
+
+    /// Strikes `source` from the payment being drafted: its chosen tap is
+    /// taken back, and the suggestion reaches for another source where one
+    /// pays (another kind first, [`Self::suggest_around_struck`]). Returns
+    /// whether the draft changed.
+    pub fn strike(&mut self, source: ObjectId) -> bool {
+        if !self.drafting() || self.mana_run.is_some() || !self.pay_staged.strike(source) {
+            return false;
+        }
+        self.draft_changed();
+        true
+    }
+
+    /// What every edit of the draft does after it: the last refusal was about
+    /// the draft before, and the suggestion is planned again around it.
+    fn draft_changed(&mut self) {
+        self.last_error = None;
+        self.pay_colours = None;
+        self.owed_plan = self.compute_owed_plan();
+    }
+
+    /// Whether `source` taps in the payment being drafted: chosen by the
+    /// player or in the suggestion.
+    #[must_use]
+    pub fn will_tap(&self, source: ObjectId) -> bool {
+        self.pay_staged.holds(source)
+            || self
+                .owed_plan
+                .as_ref()
+                .is_some_and(|plan| plan.steps.iter().any(|s| s.source == source))
+    }
+
+    /// The armed deed's draft as it stands, for the press that says Pay to
+    /// it: `None` when nothing armed taps for its mana, or the draft was
+    /// kept for another payment.
+    #[must_use]
+    pub fn confirmed_draft(&self) -> Option<crate::Confirmed> {
+        let owner = self.draft_owner()?;
+        let PayFor::Armed(..) = owner else {
+            return None;
+        };
+        if self.pay_for != Some(owner) {
+            return None;
+        }
+        let Some(Armed {
+            deed: Deed::Run { plan, .. },
+            ..
+        }) = self.armed.as_ref()
+        else {
+            return None;
+        };
+        Some(crate::Confirmed {
+            chosen: self.pay_staged.steps().to_vec(),
+            suggested: self
+                .owed_plan
+                .as_ref()
+                .map(|p| {
+                    p.steps
+                        .iter()
+                        .filter(|s| !self.pay_staged.holds(s.source))
+                        .copied()
+                        .collect()
+                })
+                .unwrap_or_default(),
+            struck: self.pay_staged.struck().to_vec(),
+            edited: self.pay_staged.is_edited(),
+            cost: plan.cost,
+        })
+    }
+
+    /// Takes a draft the player confirmed before a cast into the window the
+    /// cast opened: the sources struck stay struck, the taps chosen are
+    /// chosen, and the suggestion's taps the player saw are added only while
+    /// the window still owes anything — a window that owes less than the
+    /// draft was priced at (a reduction applied on casting) taps no land the
+    /// player did not choose for nothing. What it owes beyond them is the
+    /// window's own suggestion's, around what was struck.
+    pub fn take_confirmed(&mut self, confirmed: &crate::Confirmed) {
+        if !matches!(self.draft_owner(), Some(PayFor::Window(_))) {
+            return;
+        }
+        for &source in &confirmed.struck {
+            self.pay_staged.strike(source);
+        }
+        for &step in &confirmed.chosen {
+            self.pay_staged.choose(step);
+        }
+        let legal = self
+            .interaction
+            .as_ref()
+            .and_then(Interaction::legal_actions)
+            .cloned();
+        if let Some(legal) = legal.as_ref() {
+            self.pay_staged.keep_offered(legal);
+        }
+        for &step in &confirmed.suggested {
+            if self.staged_covers() {
+                break;
+            }
+            let offered = legal
+                .as_ref()
+                .is_some_and(|l| baylee_client_core::paystage::tap_action(&step, l).is_some());
+            if offered && self.pay_staged.free(step.source) {
+                self.pay_staged.choose(step);
+            }
+        }
+        self.draft_changed();
+    }
+
+    /// The colours `object`'s mana bubble may offer while a draft asks
+    /// which one to tap it for (`pay_colours`): `None` where it may offer
+    /// every colour it makes.
+    #[must_use]
+    pub fn bubble_colours(&self, object: ObjectId) -> Option<&[baylee_core::mana::ManaColor]> {
+        self.pay_colours
+            .as_ref()
+            .filter(|(source, _)| *source == object && self.ability_menu == Some(object))
+            .filter(|_| self.drafting())
+            .map(|(_, colors)| colors.as_slice())
+    }
+
+    /// The taps the payment being drafted makes, in the order they would be
+    /// made: the chosen ones, then the suggestion's.
+    #[must_use]
+    pub fn drafted_steps(&self) -> Vec<baylee_client_core::manaplan::Step> {
+        let mut steps = self.pay_staged.steps().to_vec();
+        if let Some(plan) = self.owed_plan.as_ref() {
+            steps.extend(
+                plan.steps
+                    .iter()
+                    .filter(|s| !self.pay_staged.holds(s.source)),
+            );
+        }
+        steps
     }
 
     /// Stages a granted mana action in the open window, or takes it back.
@@ -761,30 +1053,29 @@ impl Duel {
             return false;
         }
         self.pay_staged.toggle_granted(granted);
-        self.last_error = None;
-        self.owed_plan = self.compute_owed_plan();
+        self.draft_changed();
         true
     }
 
-    /// Takes back the staged tap of `source`, if there is one.
+    /// Takes back the chosen tap of `source`, if there is one, without
+    /// striking it: the suggestion may reach for it again.
     pub fn unstage(&mut self, source: ObjectId) -> bool {
         if !self.pay_staged.unstage(source) {
             return false;
         }
-        self.last_error = None;
-        self.owed_plan = self.compute_owed_plan();
+        self.draft_changed();
         true
     }
 
-    /// Takes back every staged tap (`Esc`, the shelf's undo). Returns whether
-    /// anything was staged.
+    /// Restores the suggestion (`Esc`'s first rung, the reset on the pay
+    /// row): every chosen tap taken back and every struck source forgotten.
+    /// Returns whether the player had touched the draft at all.
     pub fn unstage_all(&mut self) -> bool {
-        if self.pay_staged.is_empty() {
+        if !self.pay_staged.is_edited() {
             return false;
         }
         self.pay_staged.clear();
-        self.last_error = None;
-        self.owed_plan = self.compute_owed_plan();
+        self.draft_changed();
         true
     }
 
@@ -796,8 +1087,7 @@ impl Duel {
             return false;
         };
         self.pay_staged.extend(&plan);
-        self.last_error = None;
-        self.owed_plan = self.compute_owed_plan();
+        self.draft_changed();
         true
     }
 
@@ -907,14 +1197,34 @@ impl Duel {
     /// reader re-resolves an `Armed` before it fires one.
     #[must_use]
     pub fn proposing(&self) -> Proposing<'_> {
+        let owner = self.draft_owner();
+        // The draft is read only for the payment it was kept for: a deed
+        // armed a moment ago, before anything refreshed it, is drawn with
+        // the plan it was armed with.
+        let current = owner.is_some() && self.pay_for == owner;
+        let draft = |armed| Proposing::Paying {
+            armed,
+            plan: self.owed_plan.as_ref(),
+            staged: self.pay_staged.steps(),
+            struck: self.pay_staged.struck(),
+        };
         if let Some(armed) = self.armed.as_ref() {
-            return Proposing::Armed(armed);
+            return match &armed.deed {
+                Deed::Run { then, .. } if *then == RunEnd::Float => Proposing::Armed(armed),
+                Deed::Run { .. } if current => draft(Some(armed)),
+                Deed::Run { plan, .. } => Proposing::Paying {
+                    armed: Some(armed),
+                    plan: Some(plan),
+                    staged: &[],
+                    struck: &[],
+                },
+                Deed::Play | Deed::Ability(_) | Deed::Suspend | Deed::Foretell => {
+                    Proposing::Armed(armed)
+                }
+            };
         }
-        if self.paying() && (self.owed_plan.is_some() || !self.pay_staged.is_empty()) {
-            Proposing::Owed {
-                plan: self.owed_plan.as_ref(),
-                staged: self.pay_staged.steps(),
-            }
+        if current && (self.owed_plan.is_some() || self.pay_staged.is_edited()) {
+            draft(None)
         } else {
             Proposing::Nothing
         }

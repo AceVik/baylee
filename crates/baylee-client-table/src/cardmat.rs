@@ -248,34 +248,34 @@ impl Offer {
                 reachable: false,
                 armed: members.contains(&armed.object),
                 choosable: false,
-                will_tap: match &armed.deed {
-                    // Whichever end the run has: a land the plan spends is a
-                    // land the player has to see marked before the second
-                    // click.
-                    crate::Deed::Run { plan, .. } => spends(plan),
-                    crate::Deed::Play
-                    | crate::Deed::Ability(_)
-                    | crate::Deed::Suspend
-                    | crate::Deed::Foretell => false,
-                },
+                will_tap: false,
             },
-            // The same light for a different claim, deliberately. `WILL_TAP`
-            // means "the plan would spend this", and that is exactly as true
-            // of a payment window as of an armed spell — what differs is what
-            // happens on the next tap, and the next tap is the player's
-            // either way. Nothing is `armed` here, because nothing was: a
-            // mana ability is one tap and the arming contract exempts it.
-            // A staged permanent is lit too — it taps when the player says Go
-            // — and is told apart from the suggestion by lying turned
-            // (`Proposal::Staged`).
-            crate::Proposing::Owed { plan, staged } => Self {
-                activatable,
-                reachable: false,
-                armed: false,
-                will_tap: plan.is_some_and(spends)
-                    || staged.iter().any(|step| members.contains(&step.source)),
-                choosable: false,
-            },
+            // One light for one claim, whoever the payment is for. `WILL_TAP`
+            // means "this payment taps it" — the suggestion upright, a tap the
+            // player chose lying turned (`Proposal::Staged`) — and a source
+            // that taps drops the amber invitation, which would be a second
+            // claim on the same card. A struck source says nothing at all: it
+            // differs from an idle one by the missing amber and from the
+            // suggestion by the missing light. An armed deed's card holds
+            // still in `ARMED`; nothing is armed in a window, because a mana
+            // ability is one tap and the arming contract exempts it.
+            crate::Proposing::Paying {
+                armed,
+                plan,
+                staged,
+                struck,
+            } => {
+                let will_tap = plan.is_some_and(spends)
+                    || staged.iter().any(|step| members.contains(&step.source));
+                let left_out = members.iter().all(|member| struck.contains(member));
+                Self {
+                    activatable: activatable && !will_tap && !left_out,
+                    reachable: false,
+                    armed: armed.is_some_and(|armed| members.contains(&armed.object)),
+                    will_tap,
+                    choosable: false,
+                }
+            }
         }
     }
 }

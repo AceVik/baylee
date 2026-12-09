@@ -3034,27 +3034,11 @@ WaitingForHeldSeat = Waiting for the house — { $player } is away
 # have to keep in step. It also stops short of what declining costs —
 # countered, or a tax unpaid — because that is the engine's sentence and
 # this client does not know which it is.
-PayOrPass = You owe mana. Click lands to stage them or choose "Pay now"; nothing taps until you pay.
+PayOrPass = You owe mana. Click a land to swap it in or out; nothing taps until you pay.
 
-# "Pay now" in a payment window: stages the client's plan for what is
-# still owed and pays with it in the same press.
-# Arguments: count
-PayStage = Pay now (tap { $count })
-
-# Go: sends the staged taps and pays the window in one action.
+# The pay row's primary: sends the draft's taps, the chosen ones and the
+# suggestion's, and pays in one action.
 PayGo = Pay
-
-# Go with taps staged: how many lands and sources the press taps.
-# Arguments: count
-PayGoTaps = Pay (tap { $count })
-
-# Go with more taps staged than the cost needs: the spare ones are tapped
-# too, and their mana floats.
-# Arguments: count, spare
-PayGoSpare = Pay (tap { $count }, { $spare } more than needed)
-
-# Take back every tap staged in a payment window.
-UnstagePayment = Untap all
 
 # Pass a payment window without paying it.
 DeclinePayment = Don't pay
@@ -3065,9 +3049,23 @@ DeclinePaymentCast = Don't pay — the spell goes back
 # Pass a pact's payment window: "If you don't, you lose the game."
 DeclinePact = Don't pay — you lose the game
 
+# The pay row's capsule, as its tooltip: what its symbols are.
+PayCostHint = The cost: filled symbols are paid, rings are still open
+
+# The pay row's way out while a deed is armed: nothing has been sent.
+PayCancelHint = Cancel
+
+# The pay row's spare count, as its tooltip: taps chosen beyond the cost.
+# Arguments: spare
+PaySpareHint = { $spare } more than needed: their mana floats
+
+# The pay row's reset, as its tooltip: chosen taps taken back, struck
+# sources forgotten.
+PayResetHint = Restore the suggestion
+
 # A payment the client could not complete: it leaves the window open
 # rather than pass it short, which would refuse the payment (#01).
-PaymentShort = Not enough mana to pay. Stage more lands, or choose "Don't pay".
+PaymentShort = Not enough mana: no source is left for the open symbols.
 
 # The AI log's heading line for one entry: whose mind it is.
 # Arguments: player
@@ -3358,19 +3356,6 @@ OptionalPayment = Optional payment
 # $player is the player who must sacrifice the chosen permanents.
 # Arguments: player, selection
 SacrificeForPlayer = { $player } sacrifices the chosen permanents. { $selection }
-
-# Owed
-#
-# The word the mana pool's row opens its second half with, while a
-# CR 605.3a window is open. One word and then the pips, beside the pips
-# of what is floating, so "owe {2}{G}" and "have {G}" are one glance in
-# one register — which is the argument for putting it here rather than
-# in the shelf's middle column beside the sentence.
-Owed = Owed
-
-# Beside the owed cost on the payment strip: what is still open once
-# the pool and the staged taps are counted.
-OwedLeft = left
 
 # Waiting
 JustWaiting = Waiting
@@ -4787,27 +4772,9 @@ ArmedPlay = Play this card
 # Explicit confirmation of the ability shown in the retained dialog.
 ArmedActivate = Activate ability
 
-# The armed button for a spell whose mana still has to be tapped.
-#
-# `$cost` is the *price* — the spell's mana cost, tax and all — and it is
-# one of the two placeholders here never filled with a string (the other
-# is [`Self::ArmedSuspend`], which prices the same way): the row
-# splits the phrase at it and draws the cost as mana pips, so a
-# translation is free to put the price first (as the German does) and
-# still gets the discs in the right place. It used to read "Tap 3",
-# which counted the client's own lands instead of naming what the
-# spell costs.
-# Arguments: cost
-ArmedPayAndCast = Pay { $cost } and cast
-
-# Confirm an ability and the automatic taps that pay its mana.
-# Arguments: cost
-ArmedPayAndActivate = Pay { $cost } and activate
-
 # The armed button for suspending a card whose cost still has to be tapped.
 #
-# `$cost` is the suspend cost, drawn as pips like [`Self::ArmedPayAndCast`]
-# — and it is the *suspend* cost, which is a different number from the
+# `$cost` is the suspend cost, drawn as pips — and it is the *suspend* cost, which is a different number from the
 # card's own: Ancestral Vision prints no mana cost and suspends for
 # `{U}`.
 # Arguments: cost

@@ -272,11 +272,14 @@ pub struct Armed {
 /// The two are not the same claim, which is the point of telling them apart at
 /// all. [`Self::Armed`] is a **commitment** — the player picked something and
 /// a second tap sends it, because the deed cannot be taken back.
-/// [`Self::Owed`] is a **suggestion**: the engine is holding a CR 605.3a
-/// window open, the plan says which lands would pay it, and nothing is armed,
-/// because tapping a land for mana is one tap by the rule at the top of this
-/// file — mana abilities are the exemption the arming contract was written
-/// with, and a payment window is made of nothing else.
+/// [`Self::Paying`] is a **draft**: the taps a payment would make, which the
+/// player corrects before saying Pay — the planner's suggestion, the taps
+/// the player chose, and the sources the player struck. It is the same draft
+/// whether the payment is for a deed armed before it is cast (`armed` names
+/// it) or for a CR 605.3a window the engine holds open, where nothing is
+/// armed, because tapping a land for mana is one tap by the rule at the top
+/// of this file — mana abilities are the exemption the arming contract was
+/// written with, and a payment window is made of nothing else.
 ///
 /// Which of the two a frame is in is [`Duel::proposing`]'s to say, and it says
 /// the commitment: **an armed deed wins over an open window**, because a
@@ -286,16 +289,33 @@ pub struct Armed {
 pub enum Proposing<'a> {
     /// Nothing at all: the ordinary state of the game.
     Nothing,
-    /// A deed waiting on its second tap.
+    /// A deed waiting on its second tap that taps nothing for its mana.
     Armed(&'a Armed),
-    /// An open payment window: the taps staged in it, and the taps "Pay
-    /// now" would add to them.
-    Owed {
-        /// What "Pay now" would stage, when anything plans the rest.
+    /// A payment's draft ([`baylee_client_core::paystage::Staging`]).
+    Paying {
+        /// The deed the payment is for, when it was armed; `None` in an
+        /// open window.
+        armed: Option<&'a Armed>,
+        /// What the suggestion adds to the chosen taps, when anything plans
+        /// the rest.
         plan: Option<&'a baylee_client_core::manaplan::Plan>,
-        /// What is staged, in staging order.
+        /// The taps the player chose, in the order they will be made.
         staged: &'a [baylee_client_core::manaplan::Step],
+        /// The sources the player struck from the payment.
+        struck: &'a [ObjectId],
     },
+}
+
+/// Whom [`Duel::pay_staged`] is a draft for.
+///
+/// A draft belongs to one payment and starts empty for the next: arming a
+/// different deed, a window opening, a window owing a different cost.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PayFor {
+    /// The taps of an armed deed ([`Deed::Run`]), before anything is sent.
+    Armed(ObjectId, RunEnd),
+    /// This seat's open payment window, by what it owes.
+    Window(baylee_core::mana::ManaCost),
 }
 
 /// Who is offering this seat a card that lies in a pile, if anyone.
@@ -1004,26 +1024,35 @@ pub struct Duel {
     /// seat's priority — and it heals itself everywhere it is read, because
     /// every one of those paths re-resolves it first.
     pub armed: Option<Armed>,
-    /// The taps that would pay what this seat owes, while a payment window is
-    /// open for it.
+    /// The suggestion of the payment being drafted ([`Self::pay_staged`]):
+    /// the taps that pay what the pool and the chosen taps leave owing, over
+    /// the sources neither chosen nor struck. For an armed deed nobody has
+    /// corrected it is exactly the plan the deed was armed with.
     ///
     /// Cached rather than derived at the four places that draw a land,
     /// because it depends on **both** edges — the view carries `owed` and the
     /// pool, the pending carries the mana abilities that could pay it — and
     /// the two arrive in either order. [`Self::refresh_owed_plan`] is called
-    /// from both for that reason, and neither one alone is enough.
+    /// from both for that reason, and neither one alone is enough; and from
+    /// every edit of the draft.
     pub owed_plan: Option<baylee_client_core::manaplan::Plan>,
-    /// The taps staged in this seat's open payment window, in the order
-    /// they will be sent (`client-core::paystage`). Nothing in it has
-    /// reached the engine: Go sends it whole as one
-    /// `PlayerAction::PayWindow`, and until then every tap can be taken
-    /// back. Kept across a refused payment — the engine hands the same
-    /// window back, and the player corrects the staging rather than
-    /// building it again.
+    /// The draft of the payment this client proposes taps for
+    /// (`client-core::paystage`): the taps the player chose, in the order
+    /// they will be sent, and the sources the player struck. Nothing in it
+    /// has reached the engine. An armed deed's draft goes out with the deed
+    /// when the player says Pay; a window's goes whole as one
+    /// `PlayerAction::PayWindow`. Kept across a refused payment — the engine
+    /// hands the same window back, and the player corrects the draft rather
+    /// than building it again.
     pub pay_staged: baylee_client_core::paystage::Staging,
-    /// The window [`Self::pay_staged`] belongs to, by what it owes: a new
-    /// window starts with nothing staged.
-    pub pay_window: Option<baylee_core::mana::ManaCost>,
+    /// The payment [`Self::pay_staged`] is a draft for: another starts with
+    /// nothing chosen and nothing struck.
+    pub pay_for: Option<PayFor>,
+    /// The colours a source chosen by hand may still be tapped for, while
+    /// its mana bubble asks: only those the payment still misses
+    /// (`Staging::colour_for`). Read only while that permanent's sheet
+    /// stands ([`Self::bubble_colours`]); every edit of the draft clears it.
+    pub pay_colours: Option<(ObjectId, Vec<baylee_core::mana::ManaColor>)>,
     /// What this seat said yes to just before its window opened — a pact's
     /// debt, a tax — so "Don't pay" can say what declining costs. The window
     /// itself is a bare priority and carries none of it.
@@ -1494,7 +1523,7 @@ fn requested_batch_answer(duel: &mut Duel) -> Option<PlayerAction> {
 pub mod mana_run;
 pub mod triggersheet;
 pub use mana_run::{
-    ManaRun, advance_mana_run, foretell_mana_for, mana_for, suspend_mana_for,
+    Confirmed, ManaRun, advance_mana_run, foretell_mana_for, mana_for, suspend_mana_for,
     take_the_chosen_cast_mode,
 };
 use mana_run::{answer_the_chosen_cast_mode, run_mana_plan, spell_cost};
@@ -1755,12 +1784,11 @@ pub fn proposals_into<S: std::hash::BuildHasher>(
 ) {
     use baylee_client_core::board::Proposal;
     out.clear();
+    // A struck source is no proposal: it lies with the idle ones of its
+    // kind, so striking one of a pile of Forests takes one off the lit part
+    // and puts it back on the dark (`Duel::suggest_around_struck`).
     let (plan, staged): (_, &[baylee_client_core::manaplan::Step]) = match duel.proposing() {
-        Proposing::Armed(Armed {
-            deed: Deed::Run { plan, .. },
-            ..
-        }) => (Some(plan), &[]),
-        Proposing::Owed { plan, staged } => (plan, staged),
+        Proposing::Paying { plan, staged, .. } => (plan, staged),
         Proposing::Armed(_) | Proposing::Nothing => (None, &[]),
     };
     let spent = plan

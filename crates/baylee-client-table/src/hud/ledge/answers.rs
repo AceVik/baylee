@@ -93,64 +93,6 @@ fn aims(i: &baylee_client_core::Interaction) -> usize {
     }
 }
 
-/// The answers to a payment window (CR 605.3a): Go or "Pay now", take the
-/// staged taps back, don't pay, and the granted actions that could make the
-/// mana.
-///
-/// The confirm is one of two answers by the same predicate the confirm key
-/// reads ([`Duel::confirm_payment`]): Go once the pool and the staged taps
-/// cover what is owed, "Pay now" while a plan for the rest stands — it
-/// stages that plan and pays with it in the same press. Go counts the taps
-/// it sends and says how many the cost does not need (#8): every staged
-/// tap is made, and a spare one's mana only floats. Neither is offered when
-/// nothing plans the rest: a payment the engine would refuse is not a
-/// button, and passing short is what "Don't pay" says (#01).
-fn payment_row(duel: &Duel, lang: Lang) -> Vec<(Says, String)> {
-    let mut row = if duel.staged_covers() {
-        let taps = duel.pay_staged.steps().len().to_string();
-        let label = match duel.staged_spare() {
-            _ if duel.pay_staged.steps().is_empty() => Phrase::PayGo.text(lang).to_string(),
-            0 => Phrase::PayGoTaps.fill(lang, &[&taps]),
-            spare => Phrase::PayGoSpare.fill(lang, &[&taps, &spare.to_string()]),
-        };
-        vec![(Says::Answer(PromptAction::Confirm), label)]
-    } else {
-        match duel.owed_plan.as_ref() {
-            Some(plan) if !plan.is_empty() => vec![(
-                Says::Answer(PromptAction::Confirm),
-                Phrase::PayStage.fill(lang, &[&plan.taps().to_string()]),
-            )],
-            // A granted action makes the mana first, for real; the same
-            // press pays once the pool covers the rest.
-            _ if !super::granted_offers(duel).is_empty() => vec![(
-                Says::Answer(PromptAction::Confirm),
-                Phrase::PayGo.text(lang).to_string(),
-            )],
-            _ => Vec::new(),
-        }
-    };
-    if !duel.pay_staged.is_empty() {
-        row.push((
-            Says::Command(super::MenuAction::UnstagePayment),
-            Phrase::UnstagePayment.text(lang).to_string(),
-        ));
-    }
-    row.push((
-        Says::Command(super::MenuAction::DeclinePayment),
-        duel.declining_costs()
-            .unwrap_or(Phrase::DeclinePayment)
-            .text(lang)
-            .to_string(),
-    ));
-    if !super::granted_offers(duel).is_empty() {
-        row.push((
-            Says::Command(super::MenuAction::ToggleGrantedActions),
-            Phrase::GrantedActions.text(lang).to_string(),
-        ));
-    }
-    row
-}
-
 pub(super) fn answers_for(
     duel: &Duel,
     lang: Lang,
@@ -239,12 +181,10 @@ fn question_row(duel: &Duel, lang: Lang, elsewhere: bool) -> Vec<(Says, String)>
         // and a client-side autopilot that never reaches the wire at all. They
         // look alike on purpose; what they have in common is that each of them
         // is a way of saying "not now".
-        // A payment window (CR 605.3a) is answered "pay" or "don't": the
-        // confirm stages what is still owed, then sends the staging whole
-        // (`Duel::confirm_payment`), and the other passes it unpaid. Lands
-        // can be staged one by one before either; the plan is for what is
-        // left.
-        Some(Pending::Priority { .. }) if duel.paying() => payment_row(duel, lang),
+        // A payment window (CR 605.3a) is answered on the pay row
+        // (`ledge/payrow.rs`), the one row every payment shares: Pay, the
+        // way out, the reset and the granted actions are drawn there.
+        Some(Pending::Priority { .. }) if duel.paying() => Vec::new(),
         Some(Pending::Priority { .. }) => {
             let mut row = vec![say(PromptAction::Confirm, Phrase::PassPriority)];
             if duel.can_hold_for_stack() {

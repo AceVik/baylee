@@ -39,25 +39,22 @@ fn temporary_payment_presenter_fits_at_960_and_1280_with_every_control() {
     for lang in [Lang::De, Lang::En] {
         let sentence = shelf_headline(&duel, lang, &texts).unwrap();
         assert_eq!(sentence, Phrase::GrantedPaymentHint.text(lang));
-        let answers = answers_for(&duel, lang, false, false, false);
-        assert!(
-            answers
-                .iter()
-                .any(|(says, _)| *says == Says::Answer(PromptAction::Confirm))
-        );
-        assert!(answers.iter().any(
-            |(says, _)| *says == Says::Command(super::super::MenuAction::ToggleGrantedActions)
-        ));
+        // A window is answered on the pay row alone: the engine's own
+        // answers row stands empty under it.
+        assert!(answers_for(&duel, lang, false, false, false).is_empty());
+        let row = PayRow::of(&duel, lang).expect("a window is a payment");
+        assert_eq!(row.primary, Says::Answer(PromptAction::Confirm));
+        assert!(row.granted, "the granted actions stand beside Pay");
         // A payment window is paid or declined; skipping the turn is no
         // answer to it (no standing order passes one).
-        assert!(
-            answers
-                .iter()
-                .any(|(says, _)| *says == Says::Command(super::super::MenuAction::DeclinePayment))
+        assert_eq!(
+            row.out.0,
+            Says::Command(super::super::MenuAction::DeclinePayment)
         );
+        let answers = [(row.primary, String::new())];
         let caps = keys_for(&prefs, &answers, false, false);
         let caps_w = caps.iter().flatten().map(|c| cap_width(c) + CAP_GAP).sum();
-        let mid = mid_width(Some(&sentence), Clock::None, &answers, &caps);
+        let mid = mid_width(Some(&sentence), Clock::None, &[], &[]) + row.width(false);
         for width in [960, 1280] {
             let layout = baylee_client_core::ledge::arrange(
                 width as f32,
@@ -684,139 +681,6 @@ fn a_named_cast_offers_its_cancel_and_nothing_else_does() {
             }
         }
     }
-}
-
-/// The payment shelf in a window owing `{1}`: with nothing staged the
-/// confirm is "Pay now (tap 1)" and there is nothing to take back; with a
-/// Forest staged (covering the cost) it is "Pay" and the shelf offers to
-/// take the staged taps back; taking them back restores the first.
-#[test]
-fn the_payment_shelf_follows_what_is_staged() {
-    use baylee_client_core::manaplan::{Step, Tap};
-    let confirm = |answers: &[(Says, String)]| {
-        answers
-            .iter()
-            .find(|(says, _)| *says == Says::Answer(PromptAction::Confirm))
-            .map(|(_, label)| label.clone())
-    };
-    let has_unstage = |answers: &[(Says, String)]| {
-        answers
-            .iter()
-            .any(|(says, _)| *says == Says::Command(super::super::MenuAction::UnstagePayment))
-    };
-    let mut duel =
-        crate::owed_tests::seat_with_two_forests(Some(baylee_core::mana::ManaCost::parse("{1}")));
-    for lang in [Lang::En, Lang::De] {
-        let answers = answers_for(&duel, lang, false, false, false);
-        assert_eq!(
-            confirm(&answers),
-            Some(Phrase::PayStage.fill(lang, &["1"])),
-            "{lang:?}: nothing staged, a plan stands"
-        );
-        assert!(!has_unstage(&answers), "{lang:?}: nothing to take back");
-    }
-
-    let forest = duel.view.as_ref().expect("the view").battlefield[0].id;
-    assert!(duel.stage(Step {
-        source: forest,
-        tap: Tap::Intrinsic,
-        color: None,
-        second: None,
-    }));
-    for lang in [Lang::En, Lang::De] {
-        let answers = answers_for(&duel, lang, false, false, false);
-        assert_eq!(
-            confirm(&answers),
-            Some(Phrase::PayGoTaps.fill(lang, &["1"])),
-            "{lang:?}: the staged Forest covers the cost, and Go counts it"
-        );
-        assert!(
-            has_unstage(&answers),
-            "{lang:?}: the staged tap can be undone"
-        );
-        assert!(
-            answers
-                .iter()
-                .any(|(says, _)| *says == Says::Command(super::super::MenuAction::DeclinePayment)),
-            "{lang:?}: and declining stays"
-        );
-    }
-
-    assert!(duel.unstage_all());
-    let answers = answers_for(&duel, Lang::En, false, false, false);
-    assert_eq!(
-        confirm(&answers),
-        Some(Phrase::PayStage.fill(Lang::En, &["1"]))
-    );
-    assert!(!has_unstage(&answers));
-}
-
-/// QA 06.12.2026, #8: both Forests staged for a `{1}` — Go names the two
-/// taps it makes and that one of them is more than the cost needs, where
-/// it used to say a bare "Pay" and tap both unannounced.
-#[test]
-fn go_counts_its_taps_and_names_the_spare_ones() {
-    use baylee_client_core::manaplan::{Step, Tap};
-    let mut duel =
-        crate::owed_tests::seat_with_two_forests(Some(baylee_core::mana::ManaCost::parse("{1}")));
-    let ids: Vec<_> = duel
-        .view
-        .as_ref()
-        .expect("the view")
-        .battlefield
-        .iter()
-        .map(|o| o.id)
-        .collect();
-    for source in ids {
-        assert!(duel.stage(Step {
-            source,
-            tap: Tap::Intrinsic,
-            color: None,
-            second: None,
-        }));
-    }
-    for lang in [Lang::En, Lang::De] {
-        let answers = answers_for(&duel, lang, false, false, false);
-        assert!(
-            answers
-                .iter()
-                .any(|(says, label)| *says == Says::Answer(PromptAction::Confirm)
-                    && *label == Phrase::PayGoSpare.fill(lang, &["2", "1"])),
-            "{lang:?}: {answers:?}"
-        );
-    }
-}
-
-/// With one tap staged and `{2}` owed, the shelf still says "Pay now" and
-/// counts only the taps still to stage: the Forest already staged is not
-/// asked for again.
-#[test]
-fn the_pay_now_label_counts_only_the_taps_still_to_stage() {
-    use baylee_client_core::manaplan::{Step, Tap};
-    let mut duel =
-        crate::owed_tests::seat_with_two_forests(Some(baylee_core::mana::ManaCost::parse("{2}")));
-    let answers = answers_for(&duel, Lang::En, false, false, false);
-    assert!(
-        answers
-            .iter()
-            .any(|(_, label)| *label == Phrase::PayStage.fill(Lang::En, &["2"])),
-        "two taps owed: {answers:?}"
-    );
-    let forest = duel.view.as_ref().expect("the view").battlefield[0].id;
-    assert!(duel.stage(Step {
-        source: forest,
-        tap: Tap::Intrinsic,
-        color: None,
-        second: None,
-    }));
-    let answers = answers_for(&duel, Lang::En, false, false, false);
-    assert!(
-        answers
-            .iter()
-            .any(|(says, label)| *says == Says::Answer(PromptAction::Confirm)
-                && *label == Phrase::PayStage.fill(Lang::En, &["1"])),
-        "one tap still to stage: {answers:?}"
-    );
 }
 
 /// A question asked of a player this seat controls (CR 724.5) names that
