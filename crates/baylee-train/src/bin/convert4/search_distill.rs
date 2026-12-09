@@ -19,6 +19,60 @@ const CONTRACT: &str = "search_distillation_v1";
 pub(super) struct Targets {
     weighting: Weighting,
     searches: Vec<Value>,
+    /// Games read with / without a kept changed root ([`Self::note_game`]).
+    games_with_kept_change: u64,
+    games_without_kept_change: u64,
+}
+
+/// Which changed roots are set aside (`--search-target-classes`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
+pub(super) enum RootClasses {
+    /// [`is_rejected_override`]: every override with a mana tap as its
+    /// answer, and every override of a play by a pass.
+    #[default]
+    Legacy,
+    /// Only the bare passes, bare mana taps and cancelled casts: a planned
+    /// cast or activation is kept whatever its first step is.
+    NoPass,
+}
+
+impl RootClasses {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Legacy => "legacy",
+            Self::NoPass => "no-pass",
+        }
+    }
+}
+
+/// The options beside the three weights of [`Targets::with_options`] that
+/// decide which changed roots keep their weight and how much; the defaults
+/// are the original behaviour.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RootOptions {
+    pub(super) classes: RootClasses,
+    /// The policy weight of a kept changed root and of its followers.
+    pub(super) changed_weight: f32,
+    /// A factor on the weight of every follower step (`None`: they inherit
+    /// their root's weight unchanged).
+    pub(super) follower_weight: Option<f32>,
+    /// A changed root keeps its weight only if the search's preference is
+    /// clear: its z (paired improvement over its standard error) reaches this.
+    pub(super) min_z: Option<f64>,
+    /// Convert only the games with at least one kept changed root.
+    pub(super) changed_games_only: bool,
+}
+
+impl Default for RootOptions {
+    fn default() -> Self {
+        Self {
+            classes: RootClasses::Legacy,
+            changed_weight: 1.0,
+            follower_weight: None,
+            min_z: None,
+            changed_games_only: false,
+        }
+    }
 }
 
 /// The policy weight and target mode each step keeps; copied into every
@@ -28,6 +82,7 @@ pub(super) struct Weighting {
     unsearched_net_weight: f32,
     unchanged_search_weight: f32,
     turn_value_target: bool,
+    roots: RootOptions,
 }
 
 /// One accepted searched decision recorded in `games.jsonl`: a root.
@@ -35,7 +90,11 @@ pub(super) struct Weighting {
 struct SearchedEvent {
     turn: u16,
     changed: bool,
+    /// Set aside by its class (`--search-target-classes`).
     rejected: bool,
+    /// A changed root of a kept class whose preference is not clear enough
+    /// (`--search-min-z`).
+    filtered: bool,
     root_value: Option<f32>,
     diff: f32,
     /// For a changed root, `"own->played"`: the kind of the policy's own
@@ -43,6 +102,18 @@ struct SearchedEvent {
     /// activation, `retarget` for the own answer at another target), as
     /// `eval4`'s search tally names its changes.
     change: Option<String>,
+}
+
+impl SearchedEvent {
+    /// Whether the root and its followers get no policy weight.
+    fn dropped(&self) -> bool {
+        self.rejected || self.filtered
+    }
+
+    /// A changed root that keeps its weight.
+    fn kept_change(&self) -> bool {
+        self.changed && !self.dropped()
+    }
 }
 
 fn action_kind(action: &Value) -> &str {
@@ -61,6 +132,55 @@ fn is_rejected_override(own_kind: &str, played_kind: &str) -> bool {
             && played_kind == "PassPriority")
 }
 
+/// Whether a changed root is set aside under the `no-pass` classes: a bare
+/// pass, a bare mana tap (no plan behind it) and a cancelled cast. A chosen
+/// scripted candidate is a planned cast or activation, kept whatever its
+/// first step (usually a mana tap) is and whatever the policy's own answer was.
+fn is_rejected_no_pass(played_kind: &str, scripted: bool) -> bool {
+    !scripted
+        && matches!(
+            played_kind,
+            "PassPriority" | "ActivateManaAbility" | "CancelCast"
+        )
+}
+
+/// What the chosen candidate's taps pay for (`scripts[chosen]`), when it is
+/// a planned cast or activation.
+fn script_of(event: &Value, chosen: usize) -> Option<&Value> {
+    event
+        .get("scripts")
+        .and_then(Value::as_array)
+        .and_then(|s| s.get(chosen))
+        .filter(|script| !script.is_null())
+}
+
+/// Whether the search's preference for the chosen candidate over the
+/// policy's own is clear: `z = diffs[chosen] / ses[chosen]` reaches `min_z`.
+/// `ses[i]` is the standard error of candidate `i`'s paired improvement over
+/// candidate 0 across the worlds (`netplay4/search/select.rs`, `choose`);
+/// `null` for candidate 0 and with fewer than two worlds, where no z exists
+/// and the root does not pass. A zero standard error passes when the
+/// improvement is positive.
+fn clears_min_z(event: &Value, chosen: usize, min_z: f64) -> bool {
+    let at = |key: &str| {
+        event
+            .get(key)
+            .and_then(Value::as_array)
+            .and_then(|values| values.get(chosen))
+            .and_then(Value::as_f64)
+    };
+    match (at("diffs"), at("ses")) {
+        (Some(diff), Some(se)) if diff.is_finite() && se.is_finite() => {
+            if se > 0.0 {
+                diff / se >= min_z
+            } else {
+                diff > 0.0
+            }
+        }
+        _ => false,
+    }
+}
+
 /// How `eval4`'s search tally names a changed root's answer: `retarget` for
 /// the policy's own answer at another target, `Planned<Kind>` (of what the
 /// taps pay for) where the candidate is a planned cast or activation, else
@@ -72,12 +192,7 @@ fn change_name(event: &Value, chosen: usize, own_kind: &str, played_kind: &str) 
         .and_then(|c| c.first());
     let played = if own.is_some() && own == event.get("action") {
         String::from("retarget")
-    } else if let Some(script) = event
-        .get("scripts")
-        .and_then(Value::as_array)
-        .and_then(|s| s.get(chosen))
-        .filter(|script| !script.is_null())
-    {
+    } else if let Some(script) = script_of(event, chosen) {
         format!("Planned{}", action_kind(script))
     } else {
         played_kind.to_owned()
@@ -94,11 +209,19 @@ pub(super) struct Counts {
     matched: u64,
     /// Matched roots whose search changed the policy's answer.
     changed: u64,
-    /// Matched roots set aside (no policy weight; `is_rejected_override`).
+    /// Matched roots set aside by their class (no policy weight;
+    /// `--search-target-classes`).
     rejected: u64,
+    /// Matched changed roots of a kept class set aside because the search's
+    /// preference is not clear (`--search-min-z`).
+    filtered: u64,
+    /// Matched changed roots that keep their weight.
+    kept_changed: u64,
     /// Search-source decision steps that are no root: a planned cast's taps
     /// and paid action, a target question.
     followers: u64,
+    /// The followers that kept a policy weight above 0.
+    weighted_followers: u64,
     /// Changed roots by `"own->played"`.
     changes: BTreeMap<String, u64>,
     /// The same, of the changed roots that keep their weight.
@@ -112,7 +235,10 @@ impl Counts {
         self.matched += other.matched;
         self.changed += other.changed;
         self.rejected += other.rejected;
+        self.filtered += other.filtered;
+        self.kept_changed += other.kept_changed;
         self.followers += other.followers;
+        self.weighted_followers += other.weighted_followers;
         for (into, from) in [
             (&mut self.changes, &other.changes),
             (&mut self.kept_changes, &other.kept_changes),
@@ -127,7 +253,9 @@ impl Counts {
     pub(super) fn metadata(&self) -> Value {
         json!({"accepted_events": self.accepted, "matched_roots": self.matched,
             "changed_roots": self.changed, "rejected_roots": self.rejected,
+            "filtered_roots": self.filtered, "kept_changed_roots": self.kept_changed,
             "follower_steps": self.followers,
+            "weighted_follower_steps": self.weighted_followers,
             "changes": self.changes, "changes_kept": self.kept_changes})
     }
 }
@@ -153,6 +281,7 @@ pub(super) struct GameCursor<'a> {
     /// The seat's latest root: its event, which its followers inherit.
     last_idx: [usize; MAX_SEATS],
     last_changed: [bool; MAX_SEATS],
+    /// Whether the latest root is dropped (rejected or filtered).
     last_rejected: [bool; MAX_SEATS],
     last_diff: [f32; MAX_SEATS],
     last_root_value: [Option<f32>; MAX_SEATS],
@@ -185,9 +314,53 @@ impl Targets {
                 unsearched_net_weight,
                 unchanged_search_weight,
                 turn_value_target,
+                roots: RootOptions::default(),
             },
             searches: Vec::new(),
+            games_with_kept_change: 0,
+            games_without_kept_change: 0,
         })
+    }
+
+    /// Sets the options that decide which changed roots keep their weight.
+    pub(super) fn with_roots(mut self, roots: RootOptions) -> anyhow::Result<Self> {
+        ensure!(
+            roots.changed_weight.is_finite() && roots.changed_weight > 0.0,
+            "--search-changed-weight {} is not a finite weight above 0",
+            roots.changed_weight
+        );
+        if let Some(weight) = roots.follower_weight {
+            ensure!(
+                weight.is_finite() && weight >= 0.0,
+                "--search-follower-weight {weight} is not a finite weight of 0 or more"
+            );
+        }
+        if let Some(z) = roots.min_z {
+            ensure!(z.is_finite(), "--search-min-z {z} is not finite");
+        }
+        self.weighting.roots = roots;
+        Ok(self)
+    }
+
+    /// Notes one game read and whether it keeps a changed root; returns
+    /// whether it is converted (all are, unless `--search-changed-games-only`).
+    pub(super) fn note_game(&mut self, events: &GameSearchEvents) -> bool {
+        if events.has_kept_change() {
+            self.games_with_kept_change += 1;
+            true
+        } else {
+            self.games_without_kept_change += 1;
+            !self.weighting.roots.changed_games_only
+        }
+    }
+
+    /// The roots' counts for `meta.json` (`search_distillation.roots`),
+    /// with the games [`Self::note_game`] saw.
+    pub(super) fn roots_metadata(&self, counts: &Counts) -> Value {
+        let mut meta = counts.metadata();
+        meta["games_with_kept_change"] = json!(self.games_with_kept_change);
+        meta["games_without_kept_change"] = json!(self.games_without_kept_change);
+        meta
     }
 
     /// The weighting the conversion workers apply.
@@ -247,13 +420,30 @@ impl Targets {
         if self.weighting.turn_value_target {
             meta["turn_value_target"] = json!(true);
         }
+        let roots = self.weighting.roots;
+        if roots.classes != RootClasses::Legacy {
+            meta["target_classes"] = json!(roots.classes.name());
+        }
+        if (roots.changed_weight - 1.0).abs() > f32::EPSILON {
+            meta["changed_weight"] = json!(roots.changed_weight);
+        }
+        if let Some(weight) = roots.follower_weight {
+            meta["follower_weight"] = json!(weight);
+        }
+        if let Some(z) = roots.min_z {
+            meta["min_z"] = json!(z);
+        }
+        if roots.changed_games_only {
+            meta["changed_games_only"] = json!(true);
+        }
         meta
     }
 }
 
 impl GameSearchEvents {
     /// Parses `search_events` from a `games.jsonl` entry.
-    pub(super) fn from_game(game: &Value) -> Self {
+    pub(super) fn from_game(game: &Value, weighting: Weighting) -> Self {
+        let roots = weighting.roots;
         let mut parsed = Self::default();
         let Some(events) = game.get("search_events").and_then(Value::as_array) else {
             return parsed;
@@ -314,8 +504,16 @@ impl GameSearchEvents {
                 .and_then(|c| c.first())
                 .map_or("", action_kind);
             let played_kind = event.get("action").map_or("", action_kind);
+            let scripted = script_of(event, chosen).is_some();
             let rejected = (cand_len <= 1 && own_kind == "CastSpell")
-                || (changed && is_rejected_override(own_kind, played_kind));
+                || (changed
+                    && match roots.classes {
+                        RootClasses::Legacy => is_rejected_override(own_kind, played_kind),
+                        RootClasses::NoPass => is_rejected_no_pass(played_kind, scripted),
+                    });
+            let filtered = changed
+                && !rejected
+                && roots.min_z.is_some_and(|z| !clears_min_z(event, chosen, z));
             let Some(input_n) = event.get("record_input_n").and_then(Value::as_u64) else {
                 parsed.defects.push(format!(
                     "an accepted event of seat {seat} (turn {turn}) has no record_input_n"
@@ -333,12 +531,18 @@ impl GameSearchEvents {
                 turn,
                 changed,
                 rejected,
+                filtered,
                 root_value,
                 diff: if diff.is_finite() { diff } else { 0.0 },
                 change: changed.then(|| change_name(event, chosen, own_kind, played_kind)),
             });
         }
         parsed
+    }
+
+    /// Whether any root of the game is a changed root that keeps its weight.
+    pub(super) fn has_kept_change(&self) -> bool {
+        self.seats.iter().flatten().any(SearchedEvent::kept_change)
     }
 
     fn next_turn_value(&self, seat: usize, turn: u16, after_idx: usize, terminal: f32) -> f32 {
@@ -393,7 +597,7 @@ impl Weighting {
                 if rejected {
                     0.0
                 } else if changed {
-                    1.0
+                    self.roots.changed_weight
                 } else {
                     self.unchanged_search_weight
                 }
@@ -419,6 +623,7 @@ impl GameCursor<'_> {
         let mut search_diff = 0.0_f32;
         let mut base_value = None;
         let mut event_idx = self.last_idx[seat];
+        let mut follower = false;
 
         if step.is_decision && step.provenance.source == SourceKind4::Search {
             if let Some(events) = self.events {
@@ -429,7 +634,7 @@ impl GameCursor<'_> {
                     let ev = &events.seats[seat][idx];
                     event_idx = idx;
                     changed = ev.changed;
-                    rejected = ev.rejected;
+                    rejected = ev.dropped();
                     search_diff = ev.diff;
                     base_value = ev.root_value;
                     self.last_idx[seat] = idx;
@@ -444,6 +649,7 @@ impl GameCursor<'_> {
                     search_diff = self.last_diff[seat];
                     base_value = self.last_root_value[seat];
                     self.counts.followers += 1;
+                    follower = true;
                 }
             }
         } else if step.is_decision
@@ -455,9 +661,16 @@ impl GameCursor<'_> {
             base_value = Some(v);
         }
 
-        step.loss_weight *=
+        let mut weight =
             self.weighting
                 .weight(step.is_decision, step.provenance.source, changed, rejected);
+        if follower {
+            if let Some(factor) = self.weighting.roots.follower_weight {
+                weight *= factor;
+            }
+            self.counts.weighted_followers += u64::from(weight > 0.0);
+        }
+        step.loss_weight *= weight;
 
         let terminal = step.outcome;
         if self.weighting.turn_value_target
@@ -493,9 +706,11 @@ impl GameCursor<'_> {
         self.counts.matched += 1;
         self.counts.changed += u64::from(ev.changed);
         self.counts.rejected += u64::from(ev.rejected);
+        self.counts.filtered += u64::from(ev.filtered);
+        self.counts.kept_changed += u64::from(ev.kept_change());
         if let Some(change) = &ev.change {
             *self.counts.changes.entry(change.clone()).or_default() += 1;
-            if !ev.rejected {
+            if !ev.dropped() {
                 *self.counts.kept_changes.entry(change.clone()).or_default() += 1;
             }
         }
@@ -634,6 +849,11 @@ mod tests {
         }
     }
 
+    /// The original weighting: the legacy classes, no filter.
+    fn legacy() -> Weighting {
+        Targets::new(0.0).expect("weight in range").weighting()
+    }
+
     /// A searched decision of `kind` at `seat`, weight 1.
     fn searched(seat: u8, kind: PendingKind4) -> Step4 {
         Step4 {
@@ -711,7 +931,7 @@ mod tests {
             event_at(11, 0, &declare, &json!({"DeclareAttackers": {"attackers": []}})),
             event_at(12, 1, &pass, &json!("PassPriority")),
         ]});
-        let events = GameSearchEvents::from_game(&game);
+        let events = GameSearchEvents::from_game(&game, legacy());
         let weighting = Targets::with_options(0.0, 0.25, false)
             .expect("weights in range")
             .weighting();
@@ -745,7 +965,7 @@ mod tests {
             event_at(20, 0, &pass, &json!("PassPriority")),
             event_at(21, 1, &pass, &json!({"CastSpell": {"card": 9}})),
         ]});
-        let events = GameSearchEvents::from_game(&game);
+        let events = GameSearchEvents::from_game(&game, legacy());
         let weighting = Targets::with_options(0.0, 0.25, false)
             .expect("weights in range")
             .weighting();
@@ -787,7 +1007,7 @@ mod tests {
             event_at(20, 0, &pass, &json!("PassPriority")),
             event_at(21, 1, &pass, &json!({"CastSpell": {"card": 9}})),
         ]});
-        let events = GameSearchEvents::from_game(&game);
+        let events = GameSearchEvents::from_game(&game, legacy());
         let weighting = Targets::with_options(0.0, 0.25, false)
             .expect("weights in range")
             .weighting();
@@ -819,7 +1039,7 @@ mod tests {
             event_at(10, 1, &pass, &json!("PassPriority")),
             event_at(20, 1, &pass, &json!("PassPriority")),
         ]});
-        let events = GameSearchEvents::from_game(&game);
+        let events = GameSearchEvents::from_game(&game, legacy());
         let weighting = Targets::new(0.0).expect("weight in range").weighting();
         let mut cursor = weighting.cursor(Some(&events));
         weights_of(&mut cursor, vec![searched_at(0, PendingKind4::Priority, 10)]);
@@ -836,12 +1056,12 @@ mod tests {
         unbound.as_object_mut().expect("object").remove("record_input_n");
         let weighting = Targets::new(0.0).expect("weight in range").weighting();
 
-        let events = GameSearchEvents::from_game(&json!({"search_events": [unbound.clone()]}));
+        let events = GameSearchEvents::from_game(&json!({"search_events": [unbound.clone()]}), legacy());
         let error = weighting.cursor(Some(&events)).finish().expect_err("unbound");
         assert!(error.to_string().contains("no record_input_n"), "{error}");
 
         unbound["accepted"] = json!(false);
-        let events = GameSearchEvents::from_game(&json!({"search_events": [unbound]}));
+        let events = GameSearchEvents::from_game(&json!({"search_events": [unbound]}), legacy());
         let counts = weighting.cursor(Some(&events)).finish().expect("ignored");
         assert_eq!(counts.accepted, 0);
     }
@@ -850,7 +1070,7 @@ mod tests {
     fn counts_are_published_in_the_metadata() {
         let pass = json!(["PassPriority", {"CastSpell": {"card": 9}}]);
         let events =
-            GameSearchEvents::from_game(&json!({"search_events": [event_at(10, 1, &pass, &json!({"CastSpell": {"card": 9}}))]}));
+            GameSearchEvents::from_game(&json!({"search_events": [event_at(10, 1, &pass, &json!({"CastSpell": {"card": 9}}))]}), legacy());
         let weighting = Targets::new(0.0).expect("weight in range").weighting();
         let mut cursor = weighting.cursor(Some(&events));
         weights_of(&mut cursor, vec![searched_at(0, PendingKind4::Priority, 10)]);
@@ -873,6 +1093,311 @@ mod tests {
                 Targets::with_options(0.25, weight, false).is_err(),
                 "{weight}"
             );
+        }
+    }
+
+    /// A weighting with unchanged roots at 0.25 and the given root options.
+    fn weighting_of(roots: RootOptions) -> Weighting {
+        Targets::with_options(0.0, 0.25, false)
+            .and_then(|targets| targets.with_roots(roots))
+            .expect("options in range")
+            .weighting()
+    }
+
+    fn no_pass() -> RootOptions {
+        RootOptions {
+            classes: RootClasses::NoPass,
+            ..RootOptions::default()
+        }
+    }
+
+    /// One game of one root of seat 0 at record input 10 (and `chosen`
+    /// among `candidates`), read under `weighting`.
+    fn one_root(
+        weighting: Weighting,
+        chosen: u64,
+        candidates: &Value,
+        action: &Value,
+        scripts: Value,
+    ) -> GameSearchEvents {
+        let mut root = event_at(10, chosen, candidates, action);
+        root["scripts"] = scripts;
+        GameSearchEvents::from_game(&json!({"search_events": [root]}), weighting)
+    }
+
+    /// The weight of the one root of [`one_root`] and of one follower after it.
+    fn root_and_follower(weighting: Weighting, events: &GameSearchEvents) -> Vec<f32> {
+        let mut cursor = weighting.cursor(Some(events));
+        let weights = weights_of(
+            &mut cursor,
+            vec![
+                searched_at(0, PendingKind4::Priority, 10),
+                searched_at(0, PendingKind4::Priority, 11),
+            ],
+        );
+        cursor.finish().expect("the root was answered");
+        weights
+    }
+
+    #[test]
+    fn no_pass_keeps_a_planned_cast_the_legacy_rule_rejects() {
+        let cands = json!(["PassPriority", {"CastSpell": {"card": 7}}]);
+        let tap = json!({"ActivateManaAbility": {"source": 3}});
+        let script = json!([null, {"CastSpell": {"card": 7}}]);
+        let legacy = weighting_of(RootOptions::default());
+        let events = one_root(legacy, 1, &cands, &tap, script.clone());
+        assert_eq!(root_and_follower(legacy, &events), [0.0, 0.0]);
+
+        let weighting = weighting_of(no_pass());
+        let events = one_root(weighting, 1, &cands, &tap, script);
+        assert!(events.has_kept_change());
+        assert_eq!(root_and_follower(weighting, &events), [1.0, 1.0]);
+
+        // Whatever the own kind and whatever the first step: a scripted
+        // candidate is kept, even over an own mana ability.
+        let own_tap = json!([{"ActivateManaAbility": {"source": 1}}, {"CastSpell": {"card": 7}}]);
+        let scripts = json!([null, {"ActivateAbility": {"source": 4}}]);
+        let events = one_root(weighting, 1, &own_tap, &tap, scripts);
+        assert_eq!(root_and_follower(weighting, &events), [1.0, 1.0]);
+        let legacy_events = one_root(
+            legacy,
+            1,
+            &own_tap,
+            &tap,
+            json!([null, {"ActivateAbility": {"source": 4}}]),
+        );
+        assert_eq!(root_and_follower(legacy, &legacy_events), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn no_pass_rejects_bare_passes_taps_and_cancels() {
+        let weighting = weighting_of(no_pass());
+        let play = json!([{"PlayLand": {"card": 1}}, "PassPriority"]);
+        let cast = json!([{"CastSpell": {"card": 7}}, {"CastSpell": {"card": 9}}]);
+        let unscripted = json!([null, null]);
+        for (cands, action, name) in [
+            (&play, json!("PassPriority"), "pass over a play"),
+            (&play, json!({"ActivateManaAbility": {"source": 3}}), "bare tap"),
+            (&cast, json!("CancelCast"), "cancel"),
+        ] {
+            let events = one_root(weighting, 1, cands, &action, unscripted.clone());
+            assert_eq!(root_and_follower(weighting, &events), [0.0, 0.0], "{name}");
+            assert!(!events.has_kept_change(), "{name}");
+        }
+        // A pass over a pass-less own answer of another kind, a play, a cast
+        // at another target: kept, which the legacy rule rejects for the pass.
+        let pass_first = json!(["PassPriority", {"PlayLand": {"card": 1}}]);
+        let events = one_root(weighting, 1, &pass_first, &json!({"PlayLand": {"card": 1}}), unscripted.clone());
+        assert_eq!(root_and_follower(weighting, &events), [1.0, 1.0]);
+        // The base rule stays: a lone own cast is no root in either mode.
+        let lone = json!([{"CastSpell": {"card": 7}}]);
+        let events = one_root(weighting, 0, &lone, &json!({"CastSpell": {"card": 7}}), json!([null]));
+        assert_eq!(root_and_follower(weighting, &events), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn the_changed_weight_scales_kept_roots_and_their_followers_only() {
+        let cands = json!(["PassPriority", {"CastSpell": {"card": 9}}]);
+        let cast = json!({"CastSpell": {"card": 9}});
+        let weighting = weighting_of(RootOptions {
+            changed_weight: 0.5,
+            ..RootOptions::default()
+        });
+        let events = one_root(weighting, 1, &cands, &cast, json!([null, null]));
+        assert_eq!(root_and_follower(weighting, &events), [0.5, 0.5]);
+        // An unchanged root keeps the unchanged weight.
+        let events = one_root(weighting, 0, &cands, &json!("PassPriority"), json!([null, null]));
+        assert_eq!(root_and_follower(weighting, &events), [0.25, 0.25]);
+        for weight in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            let options = RootOptions {
+                changed_weight: weight,
+                ..RootOptions::default()
+            };
+            let targets = Targets::new(0.0).expect("weight in range");
+            assert!(targets.with_roots(options).is_err(), "{weight}");
+        }
+    }
+
+    #[test]
+    fn the_follower_weight_scales_followers_and_counts_the_weighted_ones() {
+        let cands = json!(["PassPriority", {"CastSpell": {"card": 9}}]);
+        let cast = json!({"CastSpell": {"card": 9}});
+        for (factor, expected, weighted) in [(0.0, [1.0, 0.0], 0), (0.5, [1.0, 0.5], 1)] {
+            let weighting = weighting_of(RootOptions {
+                follower_weight: Some(factor),
+                ..RootOptions::default()
+            });
+            let events = one_root(weighting, 1, &cands, &cast, json!([null, null]));
+            let mut cursor = weighting.cursor(Some(&events));
+            let weights = weights_of(
+                &mut cursor,
+                vec![
+                    searched_at(0, PendingKind4::Priority, 10),
+                    searched_at(0, PendingKind4::ChooseTargets, 11),
+                ],
+            );
+            assert_eq!(weights, expected, "factor {factor}");
+            let counts = cursor.finish().expect("answered");
+            assert_eq!((counts.followers, counts.weighted_followers), (1, weighted));
+        }
+        // Absent: followers inherit, and an inherited weight counts.
+        let weighting = weighting_of(RootOptions::default());
+        let events = one_root(weighting, 1, &cands, &cast, json!([null, null]));
+        let mut cursor = weighting.cursor(Some(&events));
+        weights_of(
+            &mut cursor,
+            vec![
+                searched_at(0, PendingKind4::Priority, 10),
+                searched_at(0, PendingKind4::ChooseTargets, 11),
+            ],
+        );
+        assert_eq!(cursor.finish().expect("answered").weighted_followers, 1);
+        for weight in [-0.5, f32::NAN] {
+            let options = RootOptions {
+                follower_weight: Some(weight),
+                ..RootOptions::default()
+            };
+            assert!(Targets::new(0.0).expect("in range").with_roots(options).is_err());
+        }
+    }
+
+    /// A root choosing candidate 1 with the given improvement and standard
+    /// error (`null` for none).
+    fn root_with_se(diff: f64, se: Value) -> Value {
+        let mut root = event_at(
+            10,
+            1,
+            &json!(["PassPriority", {"CastSpell": {"card": 9}}]),
+            &json!({"CastSpell": {"card": 9}}),
+        );
+        root["diffs"] = json!([0.0, diff]);
+        root["ses"] = json!([null, se]);
+        root
+    }
+
+    #[test]
+    fn the_min_z_filter_drops_unclear_roots_and_their_followers() {
+        let weighting = weighting_of(RootOptions {
+            min_z: Some(2.0),
+            ..RootOptions::default()
+        });
+        for (diff, se, passes, name) in [
+            (0.2, json!(0.05), true, "z = 4"),
+            (0.2, json!(0.1), true, "z = 2 exactly"),
+            (0.2, json!(0.15), false, "z = 1.3"),
+            (0.2, json!(0.0), true, "no spread, positive"),
+            (0.0, json!(0.0), false, "no spread, no gain"),
+            (0.2, Value::Null, false, "fewer than two worlds"),
+        ] {
+            let events = GameSearchEvents::from_game(
+                &json!({"search_events": [root_with_se(diff, se)]}),
+                weighting,
+            );
+            let mut cursor = weighting.cursor(Some(&events));
+            let weights = weights_of(
+                &mut cursor,
+                vec![
+                    searched_at(0, PendingKind4::Priority, 10),
+                    searched_at(0, PendingKind4::Priority, 11),
+                ],
+            );
+            let counts = cursor.finish().expect("answered");
+            let expected = if passes { [1.0, 1.0] } else { [0.0, 0.0] };
+            assert_eq!(weights, expected, "{name}");
+            assert_eq!(
+                (counts.filtered, counts.rejected, counts.kept_changed),
+                (u64::from(!passes), 0, u64::from(passes)),
+                "{name}"
+            );
+            assert_eq!(counts.changed, 1, "{name}");
+            assert_eq!(events.has_kept_change(), passes, "{name}");
+        }
+        // Off by default: the same unclear root keeps its weight.
+        let weighting = weighting_of(RootOptions::default());
+        let events = GameSearchEvents::from_game(
+            &json!({"search_events": [root_with_se(0.2, Value::Null)]}),
+            weighting,
+        );
+        assert_eq!(root_and_follower(weighting, &events), [1.0, 1.0]);
+    }
+
+    #[test]
+    fn the_min_z_filter_leaves_class_rejected_roots_to_their_class() {
+        let weighting = weighting_of(RootOptions {
+            min_z: Some(2.0),
+            ..RootOptions::default()
+        });
+        let mut root = root_with_se(0.2, json!(1.0));
+        root["action"] = json!("PassPriority");
+        root["candidates"] = json!([{"CastSpell": {"card": 9}}, "PassPriority"]);
+        let events = GameSearchEvents::from_game(&json!({"search_events": [root]}), weighting);
+        let mut cursor = weighting.cursor(Some(&events));
+        weights_of(&mut cursor, vec![searched_at(0, PendingKind4::Priority, 10)]);
+        let counts = cursor.finish().expect("answered");
+        assert_eq!((counts.rejected, counts.filtered), (1, 0));
+    }
+
+    #[test]
+    fn changed_games_only_skips_games_without_a_kept_change_and_counts_them() {
+        let kept = json!({"search_events": [root_with_se(0.2, json!(0.05))]});
+        let unclear = json!({"search_events": [root_with_se(0.2, json!(1.0))]});
+        let unchanged = json!({"search_events": [event_at(
+            10, 0, &json!(["PassPriority", "PassPriority"]), &json!("PassPriority"))]});
+        let none = json!({});
+        for (only, converted) in [(true, [true, false, false, false]), (false, [true; 4])] {
+            let mut targets = Targets::new(0.0)
+                .and_then(|targets| {
+                    targets.with_roots(RootOptions {
+                        min_z: Some(2.0),
+                        changed_games_only: only,
+                        ..RootOptions::default()
+                    })
+                })
+                .expect("options in range");
+            let weighting = targets.weighting();
+            let got: Vec<bool> = [&kept, &unclear, &unchanged, &none]
+                .into_iter()
+                .map(|game| targets.note_game(&GameSearchEvents::from_game(game, weighting)))
+                .collect();
+            assert_eq!(got, converted, "changed games only: {only}");
+            let meta = targets.roots_metadata(&Counts::default());
+            assert_eq!(meta["games_with_kept_change"], 1);
+            assert_eq!(meta["games_without_kept_change"], 3);
+        }
+    }
+
+    #[test]
+    fn non_default_options_are_recorded_and_defaults_are_not() {
+        let plain = Targets::new(0.0).expect("in range").metadata(1);
+        for key in [
+            "target_classes",
+            "changed_weight",
+            "follower_weight",
+            "min_z",
+            "changed_games_only",
+        ] {
+            assert!(plain.get(key).is_none(), "{key}");
+        }
+        let meta = Targets::new(0.0)
+            .and_then(|targets| {
+                targets.with_roots(RootOptions {
+                    classes: RootClasses::NoPass,
+                    changed_weight: 0.5,
+                    follower_weight: Some(0.0),
+                    min_z: Some(2.0),
+                    changed_games_only: true,
+                })
+            })
+            .expect("in range")
+            .metadata(1);
+        assert_eq!(meta["target_classes"], "no-pass");
+        assert_eq!(meta["changed_weight"], 0.5);
+        assert_eq!(meta["follower_weight"], 0.0);
+        assert_eq!(meta["min_z"], 2.0);
+        assert_eq!(meta["changed_games_only"], true);
+        let roots = Counts::default().metadata();
+        for key in ["filtered_roots", "kept_changed_roots", "weighted_follower_steps"] {
+            assert_eq!(roots[key], 0, "{key}");
         }
     }
 }
