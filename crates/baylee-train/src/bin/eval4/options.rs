@@ -434,6 +434,15 @@ struct Args {
     /// `--inference-batch 1` every step is the unbatched one, bit for bit.
     #[arg(long, default_value_t = 1)]
     inference_servers: usize,
+    /// ONNX Runtime intra-op threads of each `--inference-batch` session
+    /// (`1` = today's single-threaded session, bit for bit the unbatched
+    /// kernels). On the CPU, servers × threads should not exceed the cores
+    /// left to the process; many single-thread servers beat few
+    /// multi-thread ones on small calls (`--inference-servers`). More than
+    /// one thread makes the sessions sleep between operators instead of
+    /// spinning. Ignored by a GPU's sessions.
+    #[arg(long, default_value_t = 1)]
+    inference_threads: usize,
     /// First deal seed (shuffle/opening hand RNG).
     #[arg(long, default_value_t = 10_000)]
     first_seed: u64,
@@ -877,7 +886,8 @@ fn deadline_refusal(args: &Args, collection: &collector::Contract) -> Option<&'s
             || args.search_targets != 0
             || args.search_stall_guard
             || args.inference_batch == 0
-            || args.inference_servers != 1)
+            || args.inference_servers != 1
+            || args.inference_threads != 1)
     {
         return Some(
             "offline deadline needs a separate batched backend with fair lockstep macro search and no target or stall extensions",

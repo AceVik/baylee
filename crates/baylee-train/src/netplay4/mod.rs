@@ -32,7 +32,9 @@ mod batch;
 #[cfg(test)]
 mod batch_tests;
 pub mod capture;
-pub use batch::{BatchLimits4, BatchedNet4, LaneStats4, SizeSummary4};
+pub use batch::{
+    BatchLimits4, BatchedNet4, LaneStats4, MAX_INTRA_THREADS, MAX_SERVERS, SizeSummary4,
+};
 mod choices;
 mod critic;
 pub use critic::CriticSemantics4;

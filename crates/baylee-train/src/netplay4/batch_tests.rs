@@ -317,3 +317,52 @@ fn float16_export_chooses_as_its_float32_source() {
     );
     assert!(worst_value < 0.02, "FP16 moves a value by {worst_value}");
 }
+
+/// Sessions on several intra-op threads answer every row as its single step
+/// within the batch tolerance, from several servers at once.
+#[test]
+#[ignore = "needs BAYLEE_TEST_MODEL, an exported v4/v5 model directory"]
+fn threaded_served_calls_answer_every_row_as_its_single_step() {
+    let Some(mut net) = model("BAYLEE_TEST_MODEL") else {
+        return;
+    };
+    let rows = game_rows(&mut net, 4711, 48);
+    let alone: Vec<StepOutputs> = rows.iter().map(|row| single(&mut net, row)).collect();
+    let served = BatchedNet4::load_served_threads(
+        &net.model_dir,
+        BatchLimits4::for_rows(8),
+        catalog(),
+        2,
+        2,
+    )
+    .unwrap();
+    assert_eq!((served.servers(), served.intra_threads()), (2, 2));
+    let mut worst = 0.0_f32;
+    for (row, reference) in rows.iter().zip(&alone) {
+        let out = served.run(row.clone()).unwrap();
+        for (a, b) in out.cand_logits.iter().zip(&reference.cand_logits) {
+            worst = worst.max((a - b).abs());
+        }
+    }
+    assert!(worst < 1e-3, "threaded rows differ by {worst}");
+}
+
+#[test]
+fn a_lane_refuses_counts_outside_its_range() {
+    let missing = std::path::Path::new("/nonexistent-model");
+    for (servers, threads) in [(0, 1), (MAX_SERVERS + 1, 1), (1, 0), (1, MAX_INTRA_THREADS + 1)] {
+        let error = BatchedNet4::load_served_threads(
+            missing,
+            BatchLimits4::for_rows(1),
+            catalog(),
+            servers,
+            threads,
+        )
+        .err()
+        .unwrap();
+        assert!(
+            error.to_string().contains("1..="),
+            "{servers} {threads}: {error}"
+        );
+    }
+}

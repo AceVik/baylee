@@ -46,10 +46,15 @@ use anyhow::anyhow;
 use ort::session::Session;
 
 use super::inference::{StepRow, run_rows};
-use super::{StepOutputs, abi, identity, load_session, load_session_with_hardware};
+use super::{
+    IntraOp4, StepOutputs, abi, identity, load_session_threads, load_session_with_hardware,
+};
 
 /// The most sessions one lane serves from.
 pub const MAX_SERVERS: usize = 64;
+
+/// The most intra-op threads one session may run a call on.
+pub const MAX_INTRA_THREADS: usize = 256;
 
 /// Limits on one batched call.
 #[derive(Clone, Copy, Debug)]
@@ -198,6 +203,8 @@ pub struct BatchedNet4 {
     hardware: Option<(baylee_driver::HardwareConfig, usize)>,
     /// Sessions per lane, each on its own thread.
     servers: usize,
+    /// How each session runs a call on the CPU.
+    intra: IntraOp4,
     lanes: Mutex<BTreeMap<u8, Lane>>,
     /// Steps each lockstep group sent at once ([`Self::run_group`]).
     groups: Mutex<Sizes>,
@@ -231,6 +238,25 @@ impl BatchedNet4 {
         catalog: impl Into<super::CatalogRead4>,
         servers: usize,
     ) -> anyhow::Result<Arc<Self>> {
+        Self::load_served_threads(path, limits, catalog, servers, 1)
+    }
+
+    /// [`Self::load_served`] with every session running its calls on
+    /// `threads` intra-op threads. One is the reference path. With more,
+    /// the threads sleep between operators, so servers times threads can
+    /// match the cores without idle spinning taking them.
+    ///
+    /// # Errors
+    /// When `servers` is outside `1..=`[`MAX_SERVERS`], `threads` outside
+    /// `1..=`[`MAX_INTRA_THREADS`], or the ONNX model or metadata cannot be
+    /// loaded.
+    pub fn load_served_threads(
+        path: &Path,
+        limits: BatchLimits4,
+        catalog: impl Into<super::CatalogRead4>,
+        servers: usize,
+        threads: usize,
+    ) -> anyhow::Result<Arc<Self>> {
         anyhow::ensure!(
             limits.max_rows >= 1 && limits.token_budget >= 1,
             "a batch needs at least one row and one token"
@@ -239,14 +265,28 @@ impl BatchedNet4 {
             (1..=MAX_SERVERS).contains(&servers),
             "a lane is served by 1..={MAX_SERVERS} sessions"
         );
+        anyhow::ensure!(
+            (1..=MAX_INTRA_THREADS).contains(&threads),
+            "a session runs on 1..={MAX_INTRA_THREADS} threads"
+        );
         let (model, depth, session) = super::ModelFiles::open(path, catalog.into())?;
         let net = Self {
             model,
             limits,
             hardware: None,
             servers,
+            intra: IntraOp4 {
+                threads,
+                spinning: threads <= 1,
+            },
             lanes: Mutex::new(BTreeMap::new()),
             groups: Mutex::default(),
+        };
+        // The model's own first session has one thread.
+        let session = if threads > 1 {
+            net.open_depth(depth)?
+        } else {
+            session
         };
         net.start_lane(&mut net.lanes(), depth, session)?;
         Ok(Arc::new(net))
@@ -276,6 +316,7 @@ impl BatchedNet4 {
             limits,
             hardware: Some((hardware.clone(), worker_slots)),
             servers: 1,
+            intra: IntraOp4::SINGLE,
             lanes: Mutex::new(BTreeMap::new()),
             groups: Mutex::default(),
         };
@@ -293,6 +334,12 @@ impl BatchedNet4 {
     #[must_use]
     pub const fn servers(&self) -> usize {
         self.servers
+    }
+
+    /// Intra-op threads of each session's calls.
+    #[must_use]
+    pub const fn intra_threads(&self) -> usize {
+        self.intra.threads
     }
 
     /// Exact model family, architecture and graph/metadata content hashes.
@@ -338,7 +385,7 @@ impl BatchedNet4 {
         identity::verify_depth_graph(&path, depth, &self.model.identity)?;
         let session = match &self.hardware {
             Some((hw, slots)) => load_session_with_hardware(&path, hw, *slots)?,
-            None => load_session(&path)?,
+            None => load_session_threads(&path, self.intra)?,
         };
         abi::validate(&session, self.model.encoder_version)?;
         identity::verify_depth_graph(&path, depth, &self.model.identity)?;

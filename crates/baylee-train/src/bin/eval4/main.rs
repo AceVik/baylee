@@ -61,6 +61,7 @@ mod failure_terminal;
 mod foresight;
 mod house_seat;
 mod house_teacher;
+mod inference;
 mod lookahead;
 mod precision;
 mod profile_spec;
@@ -471,8 +472,8 @@ fn main() -> anyhow::Result<()> {
     {
         bail!("--rollout-net plays the rollouts of a net on --inference-batch lanes");
     }
-    if args.inference_servers != 1 && args.inference_batch == 0 {
-        bail!("--inference-servers serves the --inference-batch calls; give it a batch");
+    if let Some(why) = inference::refusal(&args) {
+        bail!("{why}");
     }
     if args.search_lockstep && args.inference_batch == 0 {
         bail!("--search-lockstep sends its groups to the --inference-batch lanes; give it a batch");
@@ -728,6 +729,9 @@ fn main() -> anyhow::Result<()> {
         if args.inference_servers > 1 {
             run["inference_servers"] = json!(args.inference_servers);
         }
+        if args.inference_threads > 1 {
+            run["inference_threads"] = json!(args.inference_threads);
+        }
         if args.deck_schedule != DeckSchedule::Fixed {
             // Only another seating names it, so the records of every run before stay as they were.
             run["deck_schedule"] = json!(args.deck_schedule.name());
@@ -912,6 +916,7 @@ fn main() -> anyhow::Result<()> {
     let shared_nets = SharedNets::open(
         args.inference_batch,
         args.inference_servers,
+        args.inference_threads,
         &args.model,
         collection
             .opponent_path
