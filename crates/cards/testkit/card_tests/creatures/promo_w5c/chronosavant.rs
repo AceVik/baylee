@@ -15,7 +15,12 @@ fn chronosavant_returns_from_graveyard_tapped_and_skips_next_turn() {
     let card = in_hand(&e, lk::P0, chronosavant()).unwrap();
     e.dev_state_mut(lk::P0)
         .unwrap()
-        .move_object(card, ZoneLocation::Graveyard(lk::P0), ZonePosition::Top, Cause::Effect)
+        .move_object(
+            card,
+            ZoneLocation::Graveyard(lk::P0),
+            ZonePosition::Top,
+            Cause::Effect,
+        )
         .unwrap();
     e.refresh_offer();
 

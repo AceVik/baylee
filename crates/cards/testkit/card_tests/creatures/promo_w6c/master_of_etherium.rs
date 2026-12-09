@@ -24,11 +24,23 @@ fn master_of_etherium_scales_with_your_artifacts_and_buffs_other_artifact_creatu
     let their_thopter = lk::obj(&e, lk::P1, index::ORNITHOPTER);
 
     assert_eq!(pt(&e, master), (3, 3), "3 artifacts you control");
-    assert_eq!(pt(&e, my_thopter), (1, 3), "other artifact creature gets +1/+1");
-    assert_eq!(pt(&e, their_thopter), (0, 2), "opponent's artifact creature unbuffed");
+    assert_eq!(
+        pt(&e, my_thopter),
+        (1, 3),
+        "other artifact creature gets +1/+1"
+    );
+    assert_eq!(
+        pt(&e, their_thopter),
+        (0, 2),
+        "opponent's artifact creature unbuffed"
+    );
 
     lk::float(&mut e, lk::P0, &[(ManaColor::Green, 2)]);
     lk::cast_at(&mut e, lk::P0, naturalize(), &[ring], &[]);
-    assert_eq!(pt(&e, master), (2, 2), "shrinks dynamically when artifact leaves");
+    assert_eq!(
+        pt(&e, master),
+        (2, 2),
+        "shrinks dynamically when artifact leaves"
+    );
     assert_eq!(pt(&e, my_thopter), (1, 3));
 }

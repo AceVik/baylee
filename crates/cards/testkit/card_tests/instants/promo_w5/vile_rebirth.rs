@@ -33,7 +33,10 @@ fn vile_rebirth_exiles_creature_card_from_graveyard_and_creates_zombie_token() {
         panic!("expected graveyard target choice");
     };
     assert!(options.contains(&bears));
-    assert!(!options.contains(&shock), "noncreature graveyard card cannot be targeted");
+    assert!(
+        !options.contains(&shock),
+        "noncreature graveyard card cannot be targeted"
+    );
 
     lk::aim(&mut e, &[bears], &[]);
     lk::settle(&mut e);

@@ -38,7 +38,12 @@ fn simic_charm_mode_0_pumps_mode_1_grants_hexproof_and_mode_2_bounces() {
     lk::float(&mut e, P0, &[(ManaColor::Green, 1), (ManaColor::Blue, 1)]);
     lk::cast_modal(&mut e, P0, simic_charm(), 1, 0, &[], &[]);
     assert!(
-        e.state().object(ring).unwrap().characteristics().keywords.contains(KeywordSet::HEXPROOF)
+        e.state()
+            .object(ring)
+            .unwrap()
+            .characteristics()
+            .keywords
+            .contains(KeywordSet::HEXPROOF)
     );
     lk::pass_once(&mut e);
     lk::float(&mut e, P1, &[(ManaColor::Red, 1)]);

@@ -13,11 +13,7 @@ fn cavalry_master() -> CardIndex {
 fn cavalry_master_grants_second_flanking_to_other_flankers() {
     let mut e = lk::game(
         SEED,
-        &[
-            cavalry_master(),
-            index::KNIGHT_OF_VALOR,
-            llanowar_elves(),
-        ],
+        &[cavalry_master(), index::KNIGHT_OF_VALOR, llanowar_elves()],
         &[grizzly_bears()],
         &[],
         &[],

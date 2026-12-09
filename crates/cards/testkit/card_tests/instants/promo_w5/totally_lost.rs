@@ -39,7 +39,11 @@ fn totally_lost_puts_nonland_permanent_on_top_of_owners_library_and_excludes_lan
 
     assert_eq!(lk::zone_of(&e, ring), Zone::Library);
     assert_eq!(
-        e.state().zones.list(ZoneLocation::Library(P1)).last().copied(),
+        e.state()
+            .zones
+            .list(ZoneLocation::Library(P1))
+            .last()
+            .copied(),
         Some(ring),
         "placed on top of owner's library"
     );

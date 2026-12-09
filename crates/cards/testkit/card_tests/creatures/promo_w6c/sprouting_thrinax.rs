@@ -14,7 +14,11 @@ fn sprouting_thrinax_creates_three_saprolings_when_it_dies() {
     let mut e = lk::game(SEED, &[sprouting_thrinax()], &[], &[vindicate()], &[]);
     let thrinax = lk::obj(&e, lk::P0, sprouting_thrinax());
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::White, 1), (ManaColor::Black, 2)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::White, 1), (ManaColor::Black, 2)],
+    );
     lk::cast_at(&mut e, lk::P0, vindicate(), &[thrinax], &[]);
     assert!(in_graveyard(&e, lk::P0, sprouting_thrinax()).is_some());
 

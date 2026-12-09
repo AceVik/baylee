@@ -14,9 +14,18 @@ fn deathbringer_liege_buffs_white_black_and_taps_or_destroys_tapped_creatures() 
     let sculler = card_index("51b55057-8b14-4277-894b-4813b4f7eb39");
     let mut e = lk::game(
         SEED,
-        &[deathbringer_liege(), index::SAVANNAH_LIONS, index::BOG_IMP, sculler],
+        &[
+            deathbringer_liege(),
+            index::SAVANNAH_LIONS,
+            index::BOG_IMP,
+            sculler,
+        ],
         &[serra_angel(), grizzly_bears()],
-        &[index::CARRION_FEEDER, index::SAVANNAH_LIONS, index::DARK_RITUAL],
+        &[
+            index::CARRION_FEEDER,
+            index::SAVANNAH_LIONS,
+            index::DARK_RITUAL,
+        ],
         &[],
     );
     let liege = lk::obj(&e, lk::P0, deathbringer_liege());
@@ -32,7 +41,11 @@ fn deathbringer_liege_buffs_white_black_and_taps_or_destroys_tapped_creatures() 
     assert_eq!(pt(&e, sculler_id), (4, 4), "white+black gets +2/+2");
 
     // Black spell targeting untapped Bear leaves it alive.
-    lk::float(&mut e, lk::P0, &[(ManaColor::Black, 2), (ManaColor::White, 1)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Black, 2), (ManaColor::White, 1)],
+    );
     cast_with_floating(&mut e, lk::P0, index::CARRION_FEEDER);
     pass_until(&mut e, |e| {
         matches!(e.pending(), Pending::ChooseTargets { .. })

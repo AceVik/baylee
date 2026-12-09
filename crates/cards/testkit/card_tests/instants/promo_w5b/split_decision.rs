@@ -31,7 +31,7 @@ fn split_decision_duplicates_and_retargets_on_tie_and_counters_on_denial_majorit
         },
     )
     .unwrap();
-    let bolt = on_stack(&tie, p1, lightning_bolt()).unwrap();
+    let bolt = on_stack(&tie, lightning_bolt()).unwrap();
     partials_w1b_kit::let_the_engine_step(&mut tie);
 
     cast_from_hand(&mut tie, p0, split_decision());
@@ -69,7 +69,7 @@ fn split_decision_duplicates_and_retargets_on_tie_and_counters_on_denial_majorit
         },
     )
     .unwrap();
-    let bolt2 = on_stack(&deny, p1, lightning_bolt()).unwrap();
+    let bolt2 = on_stack(&deny, lightning_bolt()).unwrap();
     partials_w1b_kit::let_the_engine_step(&mut deny);
 
     cast_from_hand(&mut deny, p0, split_decision());

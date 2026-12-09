@@ -32,7 +32,7 @@ fn quest_for_the_gemblades_puts_four_plus_one_counters_after_combat_damage() {
     w6_answer_may(&mut engine, p0, true);
     pass_until(&mut engine, stack_is_empty);
 
-    assert_eq!(counters_on(&engine, quest, CounterKind::Quest), 1);
+    assert_eq!(counters_on(&engine, quest, baylee_cards_dsl::counters::QUEST), 1);
 
     activate(&mut engine, p0, quest_for_the_gemblades(), 0);
     aim_at(&mut engine, p0, kami);

@@ -22,10 +22,20 @@ fn mayael_looks_at_top_five_and_puts_power_five_or_more_onto_battlefield() {
     let dragon = in_hand(&e, lk::P0, shivan_dragon()).unwrap();
     {
         let st = e.dev_state_mut(lk::P0).unwrap();
-        st.move_object(angel, ZoneLocation::Library(lk::P0), ZonePosition::Top, Cause::Effect)
-            .unwrap();
-        st.move_object(dragon, ZoneLocation::Library(lk::P0), ZonePosition::Top, Cause::Effect)
-            .unwrap();
+        st.move_object(
+            angel,
+            ZoneLocation::Library(lk::P0),
+            ZonePosition::Top,
+            Cause::Effect,
+        )
+        .unwrap();
+        st.move_object(
+            dragon,
+            ZoneLocation::Library(lk::P0),
+            ZonePosition::Top,
+            Cause::Effect,
+        )
+        .unwrap();
     }
     e.refresh_offer();
     let lib_before = e.state().zones.list(ZoneLocation::Library(lk::P0)).len();
@@ -33,15 +43,24 @@ fn mayael_looks_at_top_five_and_puts_power_five_or_more_onto_battlefield() {
     lk::float(
         &mut e,
         lk::P0,
-        &[(ManaColor::Red, 1), (ManaColor::Green, 1), (ManaColor::White, 4)],
+        &[
+            (ManaColor::Red, 1),
+            (ManaColor::Green, 1),
+            (ManaColor::White, 4),
+        ],
     );
     activate(&mut e, lk::P0, mayael_the_anima(), 0);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards { options, .. } = e.pending().clone() else {
         unreachable!()
     };
     assert!(options.contains(&dragon));
-    assert!(!options.contains(&angel), "4 power is below Mayael's threshold");
+    assert!(
+        !options.contains(&angel),
+        "4 power is below Mayael's threshold"
+    );
 
     e.apply(
         lk::P0,

@@ -21,7 +21,11 @@ fn outrider_of_jhess_exalted_buffs_lone_attacker_but_not_group_attack() {
     let elf = lk::obj(&e, lk::P0, llanowar_elves());
 
     let _ = lk::attack(&mut e, &[elf]);
-    assert_eq!(pt(&e, elf), (2, 2), "exalted gives +1/+1 when attacking alone");
+    assert_eq!(
+        pt(&e, elf),
+        (2, 2),
+        "exalted gives +1/+1 when attacking alone"
+    );
     lk::block(&mut e, &[]);
     lk::through_combat(&mut e);
     assert_eq!(lk::life(&e, lk::P1), 18);

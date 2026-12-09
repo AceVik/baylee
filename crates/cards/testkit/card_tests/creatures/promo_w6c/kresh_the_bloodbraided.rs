@@ -26,7 +26,11 @@ fn kresh_gains_counters_equal_to_dying_creatures_power_when_accepted() {
     lk::float(
         &mut e,
         lk::P0,
-        &[(ManaColor::Red, 2), (ManaColor::White, 2), (ManaColor::Black, 1)],
+        &[
+            (ManaColor::Red, 2),
+            (ManaColor::White, 2),
+            (ManaColor::Black, 1),
+        ],
     );
     // Kill P0's 2/2 Bear and accept -> +2/+2 counters (5/5).
     lk::cast_at(&mut e, lk::P0, lightning_bolt(), &[bear], &[]);

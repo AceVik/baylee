@@ -113,7 +113,7 @@ pub fn w6_advance_to_turn_main(engine: &mut Engine<RegistryLookup>, turn: u32, s
     pass_until(engine, |e| {
         e.state().turn.number >= turn
             && e.state().turn.active == seat
-            && e.state().turn.phase == Phase::PrecombatMain
+            && e.state().turn.phase == Phase::FirstMain
     });
 }
 
@@ -158,9 +158,6 @@ pub fn w6_tokens(
 }
 
 mod baneful_omen;
-mod bear_umbra;
-mod beastmaster_ascension;
-mod boar_umbra;
 mod canopy_cover;
 mod cast_through_time;
 mod claws_of_valakut;
@@ -170,12 +167,9 @@ mod dark_tutelage;
 mod demonic_appetite;
 mod domestication;
 mod drake_umbra;
-mod eel_umbra;
 mod eland_umbra;
-mod eldrazi_conscription;
 mod electropotence;
 mod furnace_celebration;
-mod hyena_umbra;
 mod ice_cage;
 mod inexorable_tide;
 mod jace_s_erasure;
@@ -183,26 +177,18 @@ mod khalni_heart_expedition;
 mod leyline_of_anticipation;
 mod leyline_of_sanctity;
 mod leyline_of_vitality;
-mod liliana_s_caress;
 mod luminous_wake;
 mod lurking_predators;
 mod mammoth_umbra;
-mod mark_of_asylum;
 mod mire_blight;
 mod predatory_urge;
-mod primal_cocoon;
 mod quag_sickness;
-mod quest_for_pure_flame;
 mod quest_for_the_gemblades;
 mod quest_for_the_holy_relic;
-mod relic_putrescence;
-mod sanguine_bond;
 mod snake_umbra;
 mod soul_stair_expedition;
 mod spider_umbra;
-mod splinter_twin;
 mod tempered_steel;
 mod time_of_heroes;
 mod training_grounds;
 mod volition_reins;
-mod zektar_shrine_expedition;

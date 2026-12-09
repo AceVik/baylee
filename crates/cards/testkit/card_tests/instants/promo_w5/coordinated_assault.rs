@@ -29,10 +29,22 @@ fn coordinated_assault_pumps_two_creatures_and_first_strike_wins_combat() {
     let p1_bears = lk::obj(&e, P1, index::GRIZZLY_BEARS);
 
     lk::float(&mut e, P0, &[(ManaColor::Red, 1)]);
-    lk::cast_at(&mut e, P0, coordinated_assault(), &[p0_bears, p0_lions], &[]);
+    lk::cast_at(
+        &mut e,
+        P0,
+        coordinated_assault(),
+        &[p0_bears, p0_lions],
+        &[],
+    );
 
-    assert_eq!(e.state().object(p0_bears).unwrap().characteristics().power, Some(3));
-    assert_eq!(e.state().object(p0_lions).unwrap().characteristics().power, Some(3));
+    assert_eq!(
+        e.state().object(p0_bears).unwrap().characteristics().power,
+        Some(3)
+    );
+    assert_eq!(
+        e.state().object(p0_lions).unwrap().characteristics().power,
+        Some(3)
+    );
     assert!(
         e.state()
             .object(p0_bears)
@@ -48,6 +60,14 @@ fn coordinated_assault_pumps_two_creatures_and_first_strike_wins_combat() {
 
     assert_eq!(lk::zone_of(&e, p1_giant), Zone::Graveyard);
     assert_eq!(lk::zone_of(&e, p1_bears), Zone::Graveyard);
-    assert_eq!(lk::zone_of(&e, p0_bears), Zone::Battlefield, "first strike spares Bears");
-    assert_eq!(lk::zone_of(&e, p0_lions), Zone::Battlefield, "first strike spares Lions");
+    assert_eq!(
+        lk::zone_of(&e, p0_bears),
+        Zone::Battlefield,
+        "first strike spares Bears"
+    );
+    assert_eq!(
+        lk::zone_of(&e, p0_lions),
+        Zone::Battlefield,
+        "first strike spares Lions"
+    );
 }

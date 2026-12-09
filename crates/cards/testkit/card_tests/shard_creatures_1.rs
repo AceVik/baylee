@@ -18,6 +18,8 @@ pub mod creatures {
     mod legends_b;
     mod mv_3;
     mod mv_9;
+    mod promo_w5c;
+    mod promo_w6c;
 
     include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }

@@ -47,7 +47,11 @@ fn spell_rupture_counters_when_controller_declines_greatest_power_tax() {
     lk::yes_no(&mut e, false);
     lk::settle(&mut e);
 
-    assert_eq!(lk::zone_of(&e, div), Zone::Graveyard, "unpaid tax counters Divination");
+    assert_eq!(
+        lk::zone_of(&e, div),
+        Zone::Graveyard,
+        "unpaid tax counters Divination"
+    );
 }
 
 #[test]

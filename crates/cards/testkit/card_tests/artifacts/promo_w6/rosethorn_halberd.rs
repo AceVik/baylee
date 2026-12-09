@@ -72,7 +72,7 @@ fn rosethorn_halberd_attaches_to_nonhuman_on_etb_and_equips_any_creature() {
     assert_eq!(pt(&engine, bear), (4, 3));
 
     // Equip {5} can attach to Human creature later.
-    tap_all_mana_but(&mut engine, p0, one_forest);
+    tap_mana_where(&mut engine, p0, |id| id != one_forest);
     activate(&mut engine, p0, rosethorn_halberd(), 0);
     engine
         .apply(

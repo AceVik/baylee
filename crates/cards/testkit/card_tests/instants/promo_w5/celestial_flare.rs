@@ -42,9 +42,18 @@ fn celestial_flare_forces_sacrifice_of_attacking_creature_only() {
         panic!("expected sacrifice choice, got {:?}", e.pending());
     };
     assert_eq!(player, P0);
-    assert_eq!(options, vec![bears], "only the attacking creature may be sacrificed");
-    e.apply(P0, PlayerAction::ChooseObjects { objects: vec![bears] })
-        .unwrap();
+    assert_eq!(
+        options,
+        vec![bears],
+        "only the attacking creature may be sacrificed"
+    );
+    e.apply(
+        P0,
+        PlayerAction::ChooseObjects {
+            objects: vec![bears],
+        },
+    )
+    .unwrap();
     lk::settle(&mut e);
     lk::through_combat(&mut e);
 

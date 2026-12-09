@@ -44,7 +44,11 @@ fn boros_charm_mode_0_burns_player_and_mode_1_grants_indestructible() {
             .contains(KeywordSet::INDESTRUCTIBLE)
     );
     lk::cast_at(&mut e, P0, index::LIGHTNING_BOLT, &[bears], &[]);
-    assert_eq!(lk::zone_of(&e, bears), Zone::Battlefield, "indestructible survives lethal damage");
+    assert_eq!(
+        lk::zone_of(&e, bears),
+        Zone::Battlefield,
+        "indestructible survives lethal damage"
+    );
 }
 
 #[test]
@@ -58,5 +62,9 @@ fn boros_charm_mode_2_grants_double_strike_until_end_of_turn() {
     lk::attack(&mut e, &[giant]);
     lk::block(&mut e, &[]);
     lk::through_combat(&mut e);
-    assert_eq!(lk::life(&e, P1), 14, "3/3 with double strike deals 6 combat damage");
+    assert_eq!(
+        lk::life(&e, P1),
+        14,
+        "3/3 with double strike deals 6 combat damage"
+    );
 }

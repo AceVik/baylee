@@ -22,7 +22,7 @@ fn dissolve_counters_target_spell_and_scries_one_to_bottom() {
 
     let top = *partials_w1b_kit::library_of(&engine, p0).last().unwrap();
     cast_from_hand(&mut engine, p1, index::GRIZZLY_BEARS);
-    let spell = on_stack(&engine, p1, index::GRIZZLY_BEARS).unwrap();
+    let spell = on_stack(&engine, index::GRIZZLY_BEARS).unwrap();
 
     partials_w1b_kit::let_the_engine_step(&mut engine);
     cast_from_hand(&mut engine, p0, dissolve());

@@ -44,7 +44,11 @@ fn boulderfall_divides_five_damage_among_creatures_and_player() {
     }
     lk::settle(&mut e);
 
-    assert_eq!(lk::zone_of(&e, bears), Zone::Graveyard, "2 damage kills 2/2 Bears");
+    assert_eq!(
+        lk::zone_of(&e, bears),
+        Zone::Graveyard,
+        "2 damage kills 2/2 Bears"
+    );
     assert_eq!(lk::damage_on(&e, wall), 2, "2 damage marked on 0/8 Wall");
     assert_eq!(lk::life(&e, P1), 19, "remaining 1 damage hits P1");
 }

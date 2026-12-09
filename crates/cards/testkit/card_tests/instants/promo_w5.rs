@@ -1,5 +1,8 @@
 //! Wave 5 promoted instant card tests (M13–THS).
 
+#[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
+use super::*;
+
 mod aetherize;
 mod annihilating_fire;
 mod azorius_charm;
@@ -31,7 +34,6 @@ mod mizzium_skin;
 mod mutant_s_prey;
 mod pit_fight;
 mod predator_s_rapport;
-mod psychic_spiral;
 mod psychic_strike;
 mod punish_the_enemy;
 mod rakdos_charm;

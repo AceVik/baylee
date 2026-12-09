@@ -14,7 +14,6 @@ fn blade_of_selves() -> CardIndex {
 fn blade_of_selves_myriad_creates_attacking_copy_for_third_seat_and_exiles() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
-    let p2 = PlayerId::new(2);
     let mut engine = Duel::table(SEED, plains(), 3)
         .battlefield(
             0,

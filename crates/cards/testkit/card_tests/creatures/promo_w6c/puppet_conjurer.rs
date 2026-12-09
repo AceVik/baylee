@@ -39,7 +39,9 @@ fn puppet_conjurer_creates_homunculus_and_sacrifices_one_each_upkeep() {
     );
 
     reach_their_main_phase(&mut e, lk::P1);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     e.apply(
         lk::P0,
         PlayerAction::ChooseObjects {

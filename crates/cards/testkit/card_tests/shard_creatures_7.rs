@@ -17,6 +17,8 @@ pub mod creatures {
     mod mv_1;
     mod mv_6;
     mod mv_7;
+    mod promo_w5b;
+    mod promo_w5e;
     mod wave29_becomes_target;
 
     include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));

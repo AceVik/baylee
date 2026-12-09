@@ -67,6 +67,10 @@ fn grisly_salvage_reveals_five_offers_creature_or_land_and_mills_the_rest() {
 
     assert_eq!(lk::zone_of(&e, bears), Zone::Hand);
     for id in [mtn, shock, opt, ring] {
-        assert_eq!(lk::zone_of(&e, id), Zone::Graveyard, "unchosen cards go to graveyard");
+        assert_eq!(
+            lk::zone_of(&e, id),
+            Zone::Graveyard,
+            "unchosen cards go to graveyard"
+        );
     }
 }

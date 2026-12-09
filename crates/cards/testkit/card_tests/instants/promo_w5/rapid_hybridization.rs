@@ -29,14 +29,18 @@ fn rapid_hybridization_ignores_regeneration_and_gives_controller_frog_lizard_tok
     // P1 puts a regeneration shield on Lotleth Troll during P1's main phase.
     reach_their_main_phase(&mut e, P1);
     lk::float(&mut e, P1, &[(ManaColor::Black, 1)]);
-    lk::use_ability(&mut e, P1, troll, 1, &[], &[]);
+    lk::use_ability(&mut e, P1, index::LOTLETH_TROLL, 1, &[], &[]);
 
     // P1 passes priority; P0 casts Rapid Hybridization, bypassing regeneration.
     lk::pass_once(&mut e);
     lk::float(&mut e, P0, &[(ManaColor::Blue, 1)]);
     lk::cast_at(&mut e, P0, rapid_hybridization(), &[troll], &[]);
 
-    assert_eq!(lk::zone_of(&e, troll), Zone::Graveyard, "cannot be regenerated");
+    assert_eq!(
+        lk::zone_of(&e, troll),
+        Zone::Graveyard,
+        "cannot be regenerated"
+    );
     let tokens: Vec<ObjectId> = e
         .state()
         .battlefield_seen()
@@ -46,7 +50,11 @@ fn rapid_hybridization_ignores_regeneration_and_gives_controller_frog_lizard_tok
                 .is_some_and(|o| o.controller == P1 && o.token.is_some())
         })
         .collect();
-    assert_eq!(tokens.len(), 1, "destroyed creature's controller gets one token");
+    assert_eq!(
+        tokens.len(),
+        1,
+        "destroyed creature's controller gets one token"
+    );
 
     let c = e.state().object(tokens[0]).unwrap().characteristics();
     assert_eq!((c.power, c.toughness), (Some(3), Some(3)));

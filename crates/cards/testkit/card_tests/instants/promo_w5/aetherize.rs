@@ -38,7 +38,15 @@ fn aetherize_returns_only_attacking_creatures_to_hand() {
     lk::through_combat(&mut e);
 
     assert_eq!(lk::zone_of(&e, bears), Zone::Hand, "attacker bounced");
-    assert_eq!(lk::zone_of(&e, giant), Zone::Battlefield, "non-attacker stays");
+    assert_eq!(
+        lk::zone_of(&e, giant),
+        Zone::Battlefield,
+        "non-attacker stays"
+    );
     assert_eq!(lk::zone_of(&e, lions), Zone::Battlefield, "defender stays");
-    assert_eq!(lk::life(&e, P1), 20, "bounced attacker deals no combat damage");
+    assert_eq!(
+        lk::life(&e, P1),
+        20,
+        "bounced attacker deals no combat damage"
+    );
 }

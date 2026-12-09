@@ -11,7 +11,7 @@ fn feed_the_clan() -> CardIndex {
 /// Ferocious — You gain 10 life instead if you control a creature with power 4 or greater."
 #[test]
 fn feed_the_clan_gains_five_without_ferocious_and_ten_with_ferocious() {
-    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
+    let p0 = PlayerId::new(0);
 
     // Without Ferocious (even if opponent controls 6/4 Craw Wurm): +5 life.
     let mut engine = Duel::new(SEED, forest())

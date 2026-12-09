@@ -46,7 +46,11 @@ fn rakdos_charm_mode_2_makes_each_creature_deal_one_damage_to_its_controller() {
     let mut e = lk::game(
         SEED,
         &[index::GRIZZLY_BEARS],
-        &[index::GRIZZLY_BEARS, index::HILL_GIANT, index::SAVANNAH_LIONS],
+        &[
+            index::GRIZZLY_BEARS,
+            index::HILL_GIANT,
+            index::SAVANNAH_LIONS,
+        ],
         &[rakdos_charm()],
         &[],
     );

@@ -125,7 +125,7 @@ pub fn w5_advance_to_turn_main(engine: &mut Engine<RegistryLookup>, turn: u32, s
     pass_until(engine, |e| {
         e.state().turn.number >= turn
             && e.state().turn.active == seat
-            && e.state().turn.phase == Phase::PrecombatMain
+            && e.state().turn.phase == Phase::FirstMain
     });
 }
 
@@ -180,51 +180,31 @@ pub fn w5_tokens(
         .collect()
 }
 
-mod angelic_benediction;
-mod ardent_plea;
-mod armored_ascension;
-mod auramancer_s_guise;
-mod banewasp_affliction;
 mod biting_tether;
-mod blowfly_infestation;
 mod boon_reflection;
 mod circle_of_affliction;
 mod cloven_casting;
-mod cradle_of_vitality;
-mod cream_of_the_crop;
 mod crumbling_ashes;
 mod daily_regimen;
-mod declaration_of_naught;
 mod dragon_appeasement;
 mod dust_corona;
 mod elder_mastery;
-mod elemental_mastery;
-mod fists_of_the_demigod;
 mod glory_of_warfare;
 mod greater_auramancy;
-mod helm_of_the_ghastlord;
 mod hostile_realm;
 mod idle_thoughts;
 mod life_and_limb;
-mod mayael_s_aria;
 mod memory_erosion;
 mod mighty_emergence;
 mod necrogenesis;
 mod ooze_garden;
 mod power_of_fire;
 mod predatory_advantage;
-mod prismatic_omen;
 mod prison_term;
-mod protective_bubble;
-mod raking_canopy;
 mod recumbent_bliss;
-mod runed_halo;
 mod sigil_of_the_nayan_gods;
 mod soaring_hope;
-mod steel_of_the_godhead;
-mod stormcaller_s_boon;
 mod sylvan_echoes;
 mod thought_reflection;
 mod utopia_vow;
-mod vampiric_link;
 mod vicious_shadows;

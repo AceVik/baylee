@@ -11,13 +11,7 @@ fn duskrider_peregrine() -> CardIndex {
 
 #[test]
 fn duskrider_peregrine_suspends_three_has_protection_from_black_and_haste() {
-    let mut e = lk::game(
-        SEED,
-        &[],
-        &[index::BOG_IMP],
-        &[duskrider_peregrine()],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[], &[index::BOG_IMP], &[duskrider_peregrine()], &[]);
     let card = in_hand(&e, lk::P0, duskrider_peregrine()).unwrap();
     lk::float(&mut e, lk::P0, &[(ManaColor::White, 2)]);
     e.apply(lk::P0, PlayerAction::Suspend { card }).unwrap();

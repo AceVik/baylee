@@ -30,7 +30,10 @@ fn faceless_devourer_exiles_other_shadow_creature_until_ltb_and_has_shadow() {
         unreachable!()
     };
     let devourer = on_battlefield(&e, lk::P0, faceless_devourer()).unwrap();
-    assert!(!options.contains(&devourer), "Filter::Another excludes self");
+    assert!(
+        !options.contains(&devourer),
+        "Filter::Another excludes self"
+    );
     assert!(!options.contains(&p1_elf));
     assert!(options.contains(&p1_shadow));
 

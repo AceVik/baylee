@@ -45,7 +45,13 @@ fn thunder_thrash_elder_devours_three_counters_per_sacrificed_creature() {
     assert_eq!(pt(&e, elder), (7, 7));
 
     // Declining devour leaves a 1/1 body.
-    let mut e2 = lk::game(SEED, &[llanowar_elves()], &[], &[thunder_thrash_elder()], &[]);
+    let mut e2 = lk::game(
+        SEED,
+        &[llanowar_elves()],
+        &[],
+        &[thunder_thrash_elder()],
+        &[],
+    );
     lk::float(&mut e2, lk::P0, &[(ManaColor::Red, 3)]);
     cast_with_floating(&mut e2, lk::P0, thunder_thrash_elder());
     pass_until(&mut e2, |e| {

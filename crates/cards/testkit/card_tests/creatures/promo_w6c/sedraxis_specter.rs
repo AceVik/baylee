@@ -21,7 +21,12 @@ fn sedraxis_specter_unearths_flies_forces_discard_and_exiles_at_end_step() {
     let card = in_hand(&e, lk::P0, sedraxis_specter()).unwrap();
     e.dev_state_mut(lk::P0)
         .unwrap()
-        .move_object(card, ZoneLocation::Graveyard(lk::P0), ZonePosition::Top, Cause::Effect)
+        .move_object(
+            card,
+            ZoneLocation::Graveyard(lk::P0),
+            ZonePosition::Top,
+            Cause::Effect,
+        )
         .unwrap();
     e.refresh_offer();
 
@@ -37,7 +42,9 @@ fn sedraxis_specter_unearths_flies_forces_discard_and_exiles_at_end_step() {
     let offer = lk::attack(&mut e, &[specter]);
     assert!(!lk::may_block(&offer, bear, specter));
     lk::block(&mut e, &[]);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards { options, .. } = e.pending().clone() else {
         unreachable!()
     };
@@ -52,7 +59,10 @@ fn sedraxis_specter_unearths_flies_forces_discard_and_exiles_at_end_step() {
 
     assert_eq!(lk::life(&e, lk::P1), 17);
     assert_eq!(e.state().zones.list(ZoneLocation::Hand(lk::P1)).len(), 1);
-    assert_eq!(e.state().zones.list(ZoneLocation::Graveyard(lk::P1)).len(), 1);
+    assert_eq!(
+        e.state().zones.list(ZoneLocation::Graveyard(lk::P1)).len(),
+        1
+    );
 
     reach_their_main_phase(&mut e, lk::P1);
     assert_eq!(lk::zone_of(&e, specter), Zone::Exile);

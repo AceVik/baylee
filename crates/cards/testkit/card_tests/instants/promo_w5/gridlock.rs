@@ -19,7 +19,12 @@ fn gridlock_taps_x_target_nonland_permanents_and_excludes_lands() {
     let mut e = lk::game(
         SEED,
         &[],
-        &[index::GRIZZLY_BEARS, index::SOL_RING, index::GLORIOUS_ANTHEM, forest()],
+        &[
+            index::GRIZZLY_BEARS,
+            index::SOL_RING,
+            index::GLORIOUS_ANTHEM,
+            forest(),
+        ],
         &[gridlock()],
         &[],
     );

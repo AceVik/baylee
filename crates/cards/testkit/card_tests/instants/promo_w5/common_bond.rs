@@ -32,8 +32,22 @@ fn common_bond_can_stack_both_counters_on_one_creature_or_split_across_two() {
     lk::aim(&mut e, &[bears], &[]);
     lk::settle(&mut e);
 
-    assert_eq!(e.state().object(bears).unwrap().counters.get(CounterKind::P1P1), 2);
-    assert_eq!(e.state().object(giant).unwrap().counters.get(CounterKind::P1P1), 0);
+    assert_eq!(
+        e.state()
+            .object(bears)
+            .unwrap()
+            .counters
+            .get(CounterKind::P1P1),
+        2
+    );
+    assert_eq!(
+        e.state()
+            .object(giant)
+            .unwrap()
+            .counters
+            .get(CounterKind::P1P1),
+        0
+    );
 
     // Second cast: target Bears and Giant separately.
     lk::float(&mut e, P0, &[(ManaColor::Green, 2), (ManaColor::White, 1)]);
@@ -42,6 +56,20 @@ fn common_bond_can_stack_both_counters_on_one_creature_or_split_across_two() {
     lk::aim(&mut e, &[giant], &[]);
     lk::settle(&mut e);
 
-    assert_eq!(e.state().object(bears).unwrap().counters.get(CounterKind::P1P1), 3);
-    assert_eq!(e.state().object(giant).unwrap().counters.get(CounterKind::P1P1), 1);
+    assert_eq!(
+        e.state()
+            .object(bears)
+            .unwrap()
+            .counters
+            .get(CounterKind::P1P1),
+        3
+    );
+    assert_eq!(
+        e.state()
+            .object(giant)
+            .unwrap()
+            .counters
+            .get(CounterKind::P1P1),
+        1
+    );
 }

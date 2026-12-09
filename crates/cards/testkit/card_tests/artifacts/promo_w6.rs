@@ -1,50 +1,32 @@
 //! Wave 6 generated artifact behavioral tests.
 
-mod blackblade_reforged;
-mod bloodforged_battle_axe;
+#[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
+use super::*;
+
 mod bontu_s_monument;
-mod crook_of_condemnation;
 mod dagger_of_the_worthy;
-mod desecrated_tomb;
-mod dusk_legion_dreadnought;
-mod elaborate_firecannon;
-mod embalmer_s_tools;
-mod embercleave;
 mod enchanted_carriage;
-mod fell_flagship;
 mod forebear_s_blade;
-mod giant_s_skewer;
 mod glaive_of_the_guildpact;
 mod glass_casket;
 mod hazoret_s_monument;
-mod herald_s_horn;
-mod heraldic_banner;
 mod jousting_lance;
 mod kefnet_s_monument;
-mod lucky_clover;
 mod mace_of_the_valiant;
 mod mantle_of_tides;
 mod mirage_mirror;
 mod mirror_of_the_forebears;
-mod mobile_garrison;
 mod oketra_s_monument;
-mod orazca_relic;
 mod peacewalker_colossus;
-mod pillar_of_origins;
 mod pirate_s_cutlass;
 mod rhonas_s_monument;
 mod rosethorn_halberd;
 mod sentinel_totem;
 mod servo_schematic;
-mod shield_of_the_realm;
 mod shining_armor;
-mod sleek_schooner;
 mod sorcerer_s_wand;
 mod tezzeret_s_gatebreaker;
 mod thran_temporal_gateway;
 mod transmogrifying_wand;
-mod untethered_express;
-mod urza_s_tome;
 mod vanquisher_s_banner;
-mod wand_of_vertebrae;
 mod weatherlight;

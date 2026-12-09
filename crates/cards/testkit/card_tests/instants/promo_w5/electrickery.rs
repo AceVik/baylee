@@ -20,7 +20,11 @@ fn electrickery_pings_one_or_all_opposing_creatures_when_overloaded() {
     let mut e = lk::game(
         SEED,
         &[index::LLANOWAR_ELVES],
-        &[index::ZEPHYR_SPRITE, index::SAVANNAH_LIONS, index::HILL_GIANT],
+        &[
+            index::ZEPHYR_SPRITE,
+            index::SAVANNAH_LIONS,
+            index::HILL_GIANT,
+        ],
         &[electrickery(), electrickery()],
         &[],
     );

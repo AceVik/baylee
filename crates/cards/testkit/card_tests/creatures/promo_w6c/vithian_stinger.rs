@@ -27,7 +27,11 @@ fn vithian_stinger_pings_for_one_and_unearths_with_haste() {
     lk::float(
         &mut e,
         lk::P0,
-        &[(ManaColor::White, 1), (ManaColor::Black, 2), (ManaColor::Red, 2)],
+        &[
+            (ManaColor::White, 1),
+            (ManaColor::Black, 2),
+            (ManaColor::Red, 2),
+        ],
     );
     lk::cast_at(&mut e, lk::P0, vindicate(), &[stinger], &[]);
     assert!(in_graveyard(&e, lk::P0, vithian_stinger()).is_some());

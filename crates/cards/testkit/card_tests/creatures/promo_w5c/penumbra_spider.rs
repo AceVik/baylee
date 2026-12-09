@@ -11,7 +11,13 @@ fn penumbra_spider() -> CardIndex {
 
 #[test]
 fn penumbra_spider_has_reach_and_creates_black_reach_spider_token_on_death() {
-    let mut e = lk::game(SEED, &[penumbra_spider()], &[serra_angel()], &[vindicate()], &[]);
+    let mut e = lk::game(
+        SEED,
+        &[penumbra_spider()],
+        &[serra_angel()],
+        &[vindicate()],
+        &[],
+    );
     let spider = lk::obj(&e, lk::P0, penumbra_spider());
     let angel = lk::obj(&e, lk::P1, serra_angel());
 
@@ -23,7 +29,11 @@ fn penumbra_spider_has_reach_and_creates_black_reach_spider_token_on_death() {
     lk::through_combat(&mut e);
 
     reach_their_main_phase(&mut e, lk::P0);
-    lk::float(&mut e, lk::P0, &[(ManaColor::White, 1), (ManaColor::Black, 2)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::White, 1), (ManaColor::Black, 2)],
+    );
     lk::cast_at(&mut e, lk::P0, vindicate(), &[spider], &[]);
     assert!(in_graveyard(&e, lk::P0, penumbra_spider()).is_some());
 

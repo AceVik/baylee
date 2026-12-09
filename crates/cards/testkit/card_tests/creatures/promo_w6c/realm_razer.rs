@@ -24,7 +24,11 @@ fn realm_razer_exiles_all_lands_and_returns_them_tapped_under_owners_control() {
     lk::float(
         &mut e,
         lk::P0,
-        &[(ManaColor::Red, 1), (ManaColor::Green, 1), (ManaColor::White, 4)],
+        &[
+            (ManaColor::Red, 1),
+            (ManaColor::Green, 1),
+            (ManaColor::White, 4),
+        ],
     );
     cast_with_floating(&mut e, lk::P0, realm_razer());
     lk::settle(&mut e);
@@ -35,7 +39,11 @@ fn realm_razer_exiles_all_lands_and_returns_them_tapped_under_owners_control() {
     assert_eq!(lk::zone_of(&e, their_plains), Zone::Exile);
     assert!(on_battlefield(&e, lk::P1, grizzly_bears()).is_some());
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::White, 1), (ManaColor::Black, 2)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::White, 1), (ManaColor::Black, 2)],
+    );
     lk::cast_at(&mut e, lk::P0, vindicate(), &[razer], &[]);
 
     let ret_forest = on_battlefield(&e, lk::P0, forest()).unwrap();

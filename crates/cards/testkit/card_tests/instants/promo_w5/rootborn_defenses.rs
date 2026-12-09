@@ -20,7 +20,11 @@ fn rootborn_defenses_populates_and_saves_all_your_creatures_from_wrath() {
         SEED,
         &[index::GRIZZLY_BEARS],
         &[index::HILL_GIANT],
-        &[index::RAISE_THE_ALARM, rootborn_defenses(), index::WRATH_OF_GOD],
+        &[
+            index::RAISE_THE_ALARM,
+            rootborn_defenses(),
+            index::WRATH_OF_GOD,
+        ],
         &[],
     );
     let bears = lk::obj(&e, P0, index::GRIZZLY_BEARS);
@@ -65,5 +69,8 @@ fn rootborn_defenses_populates_and_saves_all_your_creatures_from_wrath() {
                 .is_some_and(|o| o.controller == P0 && o.token.is_some())
         })
         .count();
-    assert_eq!(tokens, 3, "all three Soldier tokens including populated copy survived");
+    assert_eq!(
+        tokens, 3,
+        "all three Soldier tokens including populated copy survived"
+    );
 }

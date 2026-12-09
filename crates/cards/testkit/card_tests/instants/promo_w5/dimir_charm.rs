@@ -59,8 +59,11 @@ fn dimir_charm_mode_1_destroys_small_creature_and_mode_2_mills_two_of_top_three(
         .iter()
         .find(|o| matches!(o.kind, CastModeKind::Mode(1)))
         .unwrap();
-    e.apply(P0, PlayerAction::ChooseMode(usize::try_from(mode_1.index).unwrap()))
-        .unwrap();
+    e.apply(
+        P0,
+        PlayerAction::ChooseMode(usize::try_from(mode_1.index).unwrap()),
+    )
+    .unwrap();
     let Pending::ChooseTargets { options, .. } = e.pending().clone() else {
         panic!("expected target choice");
     };
@@ -87,11 +90,23 @@ fn dimir_charm_mode_1_destroys_small_creature_and_mode_2_mills_two_of_top_three(
     };
     assert_eq!((player, options.len(), min, max), (P0, 3, 1, 1));
     let keep = options[1];
-    e.apply(P0, PlayerAction::ChooseObjects { objects: vec![keep] })
-        .unwrap();
+    e.apply(
+        P0,
+        PlayerAction::ChooseObjects {
+            objects: vec![keep],
+        },
+    )
+    .unwrap();
     lk::settle(&mut e);
 
-    assert_eq!(e.state().zones.list(ZoneLocation::Library(P1)).last().copied(), Some(keep));
+    assert_eq!(
+        e.state()
+            .zones
+            .list(ZoneLocation::Library(P1))
+            .last()
+            .copied(),
+        Some(keep)
+    );
     assert_eq!(lk::zone_of(&e, options[0]), Zone::Graveyard);
     assert_eq!(lk::zone_of(&e, options[2]), Zone::Graveyard);
 }

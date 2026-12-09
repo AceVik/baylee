@@ -34,9 +34,16 @@ fn predator_s_rapport_gains_life_equal_to_power_plus_toughness_of_your_creature(
         panic!("expected target choice");
     };
     assert!(options.contains(&wurm));
-    assert!(!options.contains(&giant), "must target a creature you control");
+    assert!(
+        !options.contains(&giant),
+        "must target a creature you control"
+    );
 
     lk::aim(&mut e, &[wurm], &[]);
     lk::settle(&mut e);
-    assert_eq!(lk::life(&e, P0), 30, "gained 6 + 4 = 10 life from Craw Wurm");
+    assert_eq!(
+        lk::life(&e, P0),
+        30,
+        "gained 6 + 4 = 10 life from Craw Wurm"
+    );
 }

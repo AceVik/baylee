@@ -18,7 +18,11 @@ fn ith_high_arcanist_suspends_four_untaps_attacker_and_prevents_only_combat_dama
         &[lightning_bolt()],
     );
     let card = in_hand(&e, lk::P0, ith_high_arcanist()).unwrap();
-    lk::float(&mut e, lk::P0, &[(ManaColor::White, 1), (ManaColor::Blue, 1)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::White, 1), (ManaColor::Blue, 1)],
+    );
     e.apply(lk::P0, PlayerAction::Suspend { card }).unwrap();
     assert_eq!(counters_on(&e, card, CounterKind::Time), 4);
 
@@ -39,9 +43,10 @@ fn ith_high_arcanist_suspends_four_untaps_attacker_and_prevents_only_combat_dama
     lk::block(&mut e, &[(p1_bear, p0_bear)]);
     assert!(lk::tapped(&e, p0_bear));
 
-    pass_until(&mut e, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut e,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     lk::use_ability(&mut e, lk::P0, ith_high_arcanist(), 1, &[p0_bear], &[]);
     assert!(!lk::tapped(&e, p0_bear), "Ith untapped attacking creature");
     lk::through_combat(&mut e);

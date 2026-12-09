@@ -15,6 +15,9 @@ pub mod creatures {
 
     mod mv_2;
     mod pkg2_keywords_and_bodies;
+    mod promo_w5;
+    mod promo_w5d;
+    mod promo_w6f;
 
     include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }

@@ -25,7 +25,12 @@ fn undead_leotau_pumps_plus_one_minus_one_and_unearths() {
     let hand_copy = in_hand(&e, lk::P0, undead_leotau()).unwrap();
     e.dev_state_mut(lk::P0)
         .unwrap()
-        .move_object(hand_copy, ZoneLocation::Graveyard(lk::P0), ZonePosition::Top, Cause::Effect)
+        .move_object(
+            hand_copy,
+            ZoneLocation::Graveyard(lk::P0),
+            ZonePosition::Top,
+            Cause::Effect,
+        )
         .unwrap();
     e.refresh_offer();
 

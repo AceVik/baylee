@@ -17,13 +17,7 @@ fn essence_backlash() -> CardIndex {
 /// to its controller."
 #[test]
 fn essence_backlash_counters_creature_spell_and_deals_its_power_to_controller() {
-    let mut e = lk::game(
-        SEED,
-        &[],
-        &[],
-        &[essence_backlash()],
-        &[index::CRAW_WURM],
-    );
+    let mut e = lk::game(SEED, &[], &[], &[essence_backlash()], &[index::CRAW_WURM]);
     reach_their_main_phase(&mut e, P1);
 
     lk::float(&mut e, P1, &[(ManaColor::Green, 6)]);
@@ -34,8 +28,16 @@ fn essence_backlash_counters_creature_spell_and_deals_its_power_to_controller() 
     lk::float(&mut e, P0, &[(ManaColor::Blue, 3), (ManaColor::Red, 1)]);
     lk::cast_at(&mut e, P0, essence_backlash(), &[wurm], &[]);
 
-    assert_eq!(lk::zone_of(&e, wurm), Zone::Graveyard, "creature spell countered");
-    assert_eq!(lk::life(&e, P1), 14, "deals 6 damage equal to Craw Wurm's power");
+    assert_eq!(
+        lk::zone_of(&e, wurm),
+        Zone::Graveyard,
+        "creature spell countered"
+    );
+    assert_eq!(
+        lk::life(&e, P1),
+        14,
+        "deals 6 damage equal to Craw Wurm's power"
+    );
 }
 
 #[test]

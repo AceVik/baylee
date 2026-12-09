@@ -25,7 +25,10 @@ fn cold_eyed_selkie_has_islandwalk_and_draws_cards_equal_to_damage() {
     assert_eq!(pt(&e, selkie), (4, 4));
 
     let offer = lk::attack(&mut e, &[selkie]);
-    assert!(!lk::may_block(&offer, bear, selkie), "islandwalk evades Bear");
+    assert!(
+        !lk::may_block(&offer, bear, selkie),
+        "islandwalk evades Bear"
+    );
     lk::block(&mut e, &[]);
     lk::through_combat(&mut e);
 

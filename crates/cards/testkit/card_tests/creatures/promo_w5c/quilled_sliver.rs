@@ -27,9 +27,10 @@ fn quilled_sliver_grants_ping_targeting_attacking_or_blocking_creatures() {
     let _ = lk::attack(&mut e, &[p1_elf]);
     lk::block(&mut e, &[]);
     // Declare blockers window ends; P0 gets priority during DeclareBlockers/before combat damage.
-    pass_until(&mut e, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut e,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     let Pending::Priority { legal, .. } = e.pending().clone() else {
         unreachable!()
     };

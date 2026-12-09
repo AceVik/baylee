@@ -20,7 +20,11 @@ fn riot_control_gains_life_per_opposing_creature_and_prevents_all_damage_to_you(
     let mut e = lk::game(
         SEED,
         &[index::LLANOWAR_ELVES],
-        &[index::GRIZZLY_BEARS, index::HILL_GIANT, index::SAVANNAH_LIONS],
+        &[
+            index::GRIZZLY_BEARS,
+            index::HILL_GIANT,
+            index::SAVANNAH_LIONS,
+        ],
         &[riot_control()],
         &[index::LIGHTNING_BOLT],
     );
@@ -33,7 +37,11 @@ fn riot_control_gains_life_per_opposing_creature_and_prevents_all_damage_to_you(
 
     lk::float(&mut e, P0, &[(ManaColor::White, 3)]);
     lk::cast_at(&mut e, P0, riot_control(), &[], &[]);
-    assert_eq!(lk::life(&e, P0), 23, "gained 1 life for each of P1's 3 creatures");
+    assert_eq!(
+        lk::life(&e, P0),
+        23,
+        "gained 1 life for each of P1's 3 creatures"
+    );
 
     // Combat damage from unblocked Hill Giant is prevented.
     lk::through_combat(&mut e);

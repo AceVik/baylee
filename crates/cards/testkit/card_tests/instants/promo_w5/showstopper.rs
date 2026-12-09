@@ -39,12 +39,19 @@ fn showstopper_grants_dies_trigger_that_deals_two_damage_to_opposing_creature() 
         player, options, ..
     } = e.pending().clone()
     else {
-        panic!("expected granted dies-trigger target choice, got {:?}", e.pending());
+        panic!(
+            "expected granted dies-trigger target choice, got {:?}",
+            e.pending()
+        );
     };
     assert_eq!((player, options), (P0, vec![p1_bears]));
     lk::aim(&mut e, &[p1_bears], &[]);
     lk::settle(&mut e);
 
     assert_eq!(lk::zone_of(&e, p0_bears), Zone::Graveyard);
-    assert_eq!(lk::zone_of(&e, p1_bears), Zone::Graveyard, "dies trigger kills Bears");
+    assert_eq!(
+        lk::zone_of(&e, p1_bears),
+        Zone::Graveyard,
+        "dies trigger kills Bears"
+    );
 }

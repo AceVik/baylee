@@ -23,7 +23,7 @@ fn mindswipe_counters_when_unpaid_and_still_damages_when_paid() {
     reach_their_main_phase(&mut unpaid, p1);
 
     cast_from_hand(&mut unpaid, p1, index::GRIZZLY_BEARS);
-    let spell = on_stack(&unpaid, p1, index::GRIZZLY_BEARS).unwrap();
+    let spell = on_stack(&unpaid, index::GRIZZLY_BEARS).unwrap();
     partials_w1b_kit::let_the_engine_step(&mut unpaid);
 
     tap_all_mana(&mut unpaid, p0);
@@ -67,7 +67,7 @@ fn mindswipe_counters_when_unpaid_and_still_damages_when_paid() {
             .unwrap();
     }
     cast_with_floating(&mut paid, p1, index::GRIZZLY_BEARS);
-    let spell2 = on_stack(&paid, p1, index::GRIZZLY_BEARS).unwrap();
+    let spell2 = on_stack(&paid, index::GRIZZLY_BEARS).unwrap();
     partials_w1b_kit::let_the_engine_step(&mut paid);
 
     tap_all_mana(&mut paid, p0);

@@ -16,7 +16,12 @@ fn ranger_of_eos_searches_up_to_two_mana_value_one_or_less_creatures() {
         SEED,
         &[],
         &[],
-        &[ranger_of_eos(), llanowar_elves(), index::ORNITHOPTER, grizzly_bears()],
+        &[
+            ranger_of_eos(),
+            llanowar_elves(),
+            index::ORNITHOPTER,
+            grizzly_bears(),
+        ],
         &[],
     );
     let elf = in_hand(&e, lk::P0, llanowar_elves()).unwrap();
@@ -25,8 +30,13 @@ fn ranger_of_eos_searches_up_to_two_mana_value_one_or_less_creatures() {
     {
         let st = e.dev_state_mut(lk::P0).unwrap();
         for card in [elf, thopter, bear] {
-            st.move_object(card, ZoneLocation::Library(lk::P0), ZonePosition::Top, Cause::Effect)
-                .unwrap();
+            st.move_object(
+                card,
+                ZoneLocation::Library(lk::P0),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
+            .unwrap();
         }
     }
     e.refresh_offer();

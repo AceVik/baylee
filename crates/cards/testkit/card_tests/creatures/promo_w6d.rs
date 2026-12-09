@@ -3,7 +3,6 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
-mod auntie_s_snitch;
 mod ballyrush_banneret;
 mod boldwyr_heavyweights;
 mod borderland_behemoth;
@@ -18,7 +17,6 @@ mod gwyllion_hedge_mage;
 mod hag_hedge_mage;
 mod harvest_gwyllion;
 mod hatchet_bully;
-mod hateflayer;
 mod impelled_giant;
 mod kithkin_spellduster;
 mod lingering_tormentor;
@@ -27,7 +25,6 @@ mod merrow_bonegnawer;
 mod merrow_levitator;
 mod mindwrack_liege;
 mod necroskitter;
-mod needle_specter;
 mod nettle_sentinel;
 mod noggle_hedge_mage;
 mod noxious_hatchling;
@@ -36,13 +33,11 @@ mod razorfin_abolisher;
 mod regal_force;
 mod rendclaw_trow;
 mod restless_apparition;
-mod sapling_of_colfenor;
 mod scarecrone;
 mod smoldering_butcher;
 mod soul_snuffers;
 mod spirit_of_the_hearth;
 mod spitemare;
-mod stigma_lasher;
 mod sturdy_hatchling;
 mod swirling_spriggan;
 mod talara_s_battalion;

@@ -3,7 +3,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
-use baylee_core::subtypes;
+use baylee_core::generated::subtypes;
 
 fn dune_brood_nephilim() -> CardIndex {
     card_index("634bd800-8caa-47ae-8b70-2c66baf9a355")
@@ -37,10 +37,10 @@ fn dune_brood_nephilim_creates_sand_tokens_equal_to_your_lands() {
         .filter(|id| {
             e.state().object(*id).is_some_and(|o| {
                 o.controller == lk::P0
-                    && o.is_token
+                    && o.token.is_some()
                     && o.characteristics()
                         .subtypes
-                        .contains(&subtypes::creature::SAND)
+                        .contains(subtypes::creature::SAND)
             })
         })
         .collect();

@@ -31,7 +31,10 @@ fn mutant_s_prey_requires_p1p1_counter_and_fights_opposing_creature() {
     // Put a +1/+1 counter on Bears (now 3/3); Lions has none.
     {
         let s = e.dev_state_mut(P0).unwrap();
-        s.object_mut(bears).unwrap().counters.set(CounterKind::P1P1, 1);
+        s.object_mut(bears)
+            .unwrap()
+            .counters
+            .set(CounterKind::P1P1, 1);
         s.refresh_characteristics();
     }
     e.refresh_offer();
@@ -49,10 +52,22 @@ fn mutant_s_prey_requires_p1p1_counter_and_fights_opposing_creature() {
     let Pending::ChooseTargets { options, .. } = e.pending().clone() else {
         panic!("expected second target choice");
     };
-    assert_eq!(options, vec![giant], "second target must be opponent's creature");
+    assert_eq!(
+        options,
+        vec![giant],
+        "second target must be opponent's creature"
+    );
     lk::aim(&mut e, &[giant], &[]);
     lk::settle(&mut e);
 
-    assert_eq!(lk::zone_of(&e, bears), Zone::Graveyard, "3/3 dies to Giant's 3 damage");
-    assert_eq!(lk::zone_of(&e, giant), Zone::Graveyard, "3/3 dies to Bears's 3 damage");
+    assert_eq!(
+        lk::zone_of(&e, bears),
+        Zone::Graveyard,
+        "3/3 dies to Giant's 3 damage"
+    );
+    assert_eq!(
+        lk::zone_of(&e, giant),
+        Zone::Graveyard,
+        "3/3 dies to Bears's 3 damage"
+    );
 }

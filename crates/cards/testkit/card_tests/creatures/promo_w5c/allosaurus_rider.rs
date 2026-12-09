@@ -24,7 +24,11 @@ fn allosaurus_rider_casts_by_exiling_two_green_cards_and_scales_pt_with_lands() 
         &[],
     );
     let rider_card = in_hand(&e, lk::P0, allosaurus_rider()).unwrap();
-    assert_eq!(pt(&e, rider_card), (3, 3), "1 + 2 lands you control in hand");
+    assert_eq!(
+        pt(&e, rider_card),
+        (3, 3),
+        "1 + 2 lands you control in hand"
+    );
 
     let extra_forest = in_hand(&e, lk::P0, forest()).unwrap();
     e.apply(lk::P0, PlayerAction::PlayLand { card: extra_forest })
@@ -46,12 +50,9 @@ fn allosaurus_rider_casts_by_exiling_two_green_cards_and_scales_pt_with_lands() 
             Pending::ChooseCards { options, max, .. } => {
                 assert_eq!(max, 1);
                 assert!(options.iter().all(|id| {
-                    e.state()
-                        .object(*id)
-                        .and_then(|o| o.card)
-                        .is_some_and(|c| {
-                            c.index != lightning_bolt() && c.index != allosaurus_rider()
-                        })
+                    e.state().object(*id).and_then(|o| o.card).is_some_and(|c| {
+                        c.index != lightning_bolt() && c.index != allosaurus_rider()
+                    })
                 }));
                 let target_idx = pitched.next().unwrap();
                 let pick = options
@@ -64,8 +65,13 @@ fn allosaurus_rider_casts_by_exiling_two_green_cards_and_scales_pt_with_lands() 
                             .is_some_and(|c| c.index == target_idx)
                     })
                     .unwrap();
-                e.apply(lk::P0, PlayerAction::ChooseObjects { objects: vec![pick] })
-                    .unwrap();
+                e.apply(
+                    lk::P0,
+                    PlayerAction::ChooseObjects {
+                        objects: vec![pick],
+                    },
+                )
+                .unwrap();
             }
             _ => break,
         }
@@ -85,7 +91,7 @@ fn allosaurus_rider_casts_by_exiling_two_green_cards_and_scales_pt_with_lands() 
 
 #[test]
 fn allosaurus_rider_cannot_pitch_with_only_one_other_green_card() {
-    let mut e = lk::game(
+    let e = lk::game(
         SEED,
         &[],
         &[],

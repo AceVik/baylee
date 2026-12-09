@@ -39,7 +39,11 @@ fn pit_fight_excludes_self_as_second_target_and_resolves_fight() {
     lk::aim(&mut e, &[bears], &[]);
     lk::settle(&mut e);
 
-    assert_eq!(lk::zone_of(&e, bears), Zone::Graveyard, "2/2 dies to 3 damage");
+    assert_eq!(
+        lk::zone_of(&e, bears),
+        Zone::Graveyard,
+        "2/2 dies to 3 damage"
+    );
     assert_eq!(lk::zone_of(&e, giant), Zone::Battlefield);
     assert_eq!(lk::damage_on(&e, giant), 2, "3/3 takes 2 damage from Bears");
 }

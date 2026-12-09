@@ -13,7 +13,11 @@ fn nether_traitor() -> CardIndex {
 fn nether_traitor_returns_from_graveyard_on_other_death_and_has_shadow_haste() {
     let mut e = lk::game(
         SEED,
-        &[nether_traitor(), index::RAGING_GOBLIN, index::CARRION_FEEDER],
+        &[
+            nether_traitor(),
+            index::RAGING_GOBLIN,
+            index::CARRION_FEEDER,
+        ],
         &[grizzly_bears()],
         &[],
         &[],
@@ -24,7 +28,9 @@ fn nether_traitor_returns_from_graveyard_on_other_death_and_has_shadow_haste() {
 
     // Put Nether Traitor into graveyard first.
     activate(&mut e, lk::P0, index::CARRION_FEEDER, 0);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     e.apply(
         lk::P0,
         PlayerAction::ChooseObjects {
@@ -38,7 +44,9 @@ fn nether_traitor_returns_from_graveyard_on_other_death_and_has_shadow_haste() {
     // Sacrifice Raging Goblin -> Nether Traitor triggers; pay {B} to return it.
     lk::float(&mut e, lk::P0, &[(ManaColor::Black, 1)]);
     activate(&mut e, lk::P0, index::CARRION_FEEDER, 0);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     e.apply(
         lk::P0,
         PlayerAction::ChooseObjects {

@@ -68,7 +68,19 @@ fn renounce_the_guilds_forces_each_player_to_sacrifice_a_multicolored_permanent(
 
     assert_eq!(lk::zone_of(&e, p0_troll), Zone::Graveyard);
     assert_eq!(lk::zone_of(&e, p1_troll), Zone::Graveyard);
-    assert_eq!(lk::zone_of(&e, p0_bears), Zone::Battlefield, "monocolored spared");
-    assert_eq!(lk::zone_of(&e, p0_ring), Zone::Battlefield, "colorless spared");
-    assert_eq!(lk::zone_of(&e, p1_giant), Zone::Battlefield, "monocolored spared");
+    assert_eq!(
+        lk::zone_of(&e, p0_bears),
+        Zone::Battlefield,
+        "monocolored spared"
+    );
+    assert_eq!(
+        lk::zone_of(&e, p0_ring),
+        Zone::Battlefield,
+        "colorless spared"
+    );
+    assert_eq!(
+        lk::zone_of(&e, p1_giant),
+        Zone::Battlefield,
+        "monocolored spared"
+    );
 }

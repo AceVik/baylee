@@ -44,7 +44,7 @@ fn knacksaw_clique_untaps_to_exile_opponents_top_card_and_lets_you_cast_it_this_
     assert!(lk::offered(&e, knacksaw_clique(), lk::P0, 0));
     lk::use_ability(&mut e, lk::P0, knacksaw_clique(), 0, &[], &[lk::P1]);
 
-    assert!(!lk::tapped(&e, clique), "{Q} untaps Knacksaw Clique");
+    assert!(!lk::tapped(&e, clique), "{{Q}} untaps Knacksaw Clique");
     assert_eq!(lk::zone_of(&e, top_bolt), Zone::Exile);
 
     // You may cast the exiled Lightning Bolt this turn using your mana.

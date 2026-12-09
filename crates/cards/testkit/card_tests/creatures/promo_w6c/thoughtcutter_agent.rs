@@ -21,7 +21,11 @@ fn thoughtcutter_agent_drains_one_life_and_reveals_target_players_hand() {
     let agent = lk::obj(&e, lk::P0, thoughtcutter_agent());
     let hand_cards = e.state().zones.list(ZoneLocation::Hand(lk::P1)).to_vec();
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::Blue, 1), (ManaColor::Black, 1)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Blue, 1), (ManaColor::Black, 1)],
+    );
     lk::use_ability(&mut e, lk::P0, thoughtcutter_agent(), 0, &[], &[lk::P1]);
 
     assert!(lk::tapped(&e, agent));

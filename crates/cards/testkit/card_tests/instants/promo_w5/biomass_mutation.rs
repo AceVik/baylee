@@ -35,9 +35,17 @@ fn biomass_mutation_sets_base_pt_of_your_creatures_to_x_until_end_of_turn() {
         assert_eq!((c.power, c.toughness), (Some(4), Some(4)));
     }
     let gc = e.state().object(giant).unwrap().characteristics();
-    assert_eq!((gc.power, gc.toughness), (Some(3), Some(3)), "opponent creature unaffected");
+    assert_eq!(
+        (gc.power, gc.toughness),
+        (Some(3), Some(3)),
+        "opponent creature unaffected"
+    );
 
     reach_their_main_phase(&mut e, P1);
     let ec = e.state().object(elves).unwrap().characteristics();
-    assert_eq!((ec.power, ec.toughness), (Some(1), Some(1)), "reverts at cleanup");
+    assert_eq!(
+        (ec.power, ec.toughness),
+        (Some(1), Some(1)),
+        "reverts at cleanup"
+    );
 }

@@ -42,8 +42,14 @@ fn corpulent_corpse_suspends_five_enters_with_haste_and_has_fear() {
     let bear = lk::obj(&e, lk::P1, grizzly_bears());
     let imp = lk::obj(&e, lk::P1, index::BOG_IMP);
     let thopter = lk::obj(&e, lk::P1, index::ORNITHOPTER);
-    assert!(!lk::may_block(&offer, bear, corpse), "fear blocks green bear");
-    assert!(lk::may_block(&offer, imp, corpse), "black creature can block");
+    assert!(
+        !lk::may_block(&offer, bear, corpse),
+        "fear blocks green bear"
+    );
+    assert!(
+        lk::may_block(&offer, imp, corpse),
+        "black creature can block"
+    );
     assert!(lk::may_block(&offer, thopter, corpse), "artifact can block");
 
     lk::block(&mut e, &[]);

@@ -30,13 +30,21 @@ fn azorius_charm_mode_0_grants_lifelink_and_mode_1_draws() {
     // Mode 1: draw a card.
     lk::float(&mut e, P0, &[(ManaColor::White, 1), (ManaColor::Blue, 1)]);
     lk::cast_modal(&mut e, P0, azorius_charm(), 1, 0, &[], &[]);
-    assert_eq!(e.state().zones.list(ZoneLocation::Hand(P0)).len(), hand_before);
+    assert_eq!(
+        e.state().zones.list(ZoneLocation::Hand(P0)).len(),
+        hand_before
+    );
 
     // Mode 0: your creatures gain lifelink until end of turn.
     lk::float(&mut e, P0, &[(ManaColor::White, 1), (ManaColor::Blue, 1)]);
     lk::cast_modal(&mut e, P0, azorius_charm(), 0, 0, &[], &[]);
     assert!(
-        e.state().object(giant).unwrap().characteristics().keywords.contains(KeywordSet::LIFELINK)
+        e.state()
+            .object(giant)
+            .unwrap()
+            .characteristics()
+            .keywords
+            .contains(KeywordSet::LIFELINK)
     );
 
     lk::attack(&mut e, &[giant]);
@@ -47,20 +55,19 @@ fn azorius_charm_mode_0_grants_lifelink_and_mode_1_draws() {
 
     reach_their_main_phase(&mut e, P1);
     assert!(
-        !e.state().object(giant).unwrap().characteristics().keywords.contains(KeywordSet::LIFELINK),
+        !e.state()
+            .object(giant)
+            .unwrap()
+            .characteristics()
+            .keywords
+            .contains(KeywordSet::LIFELINK),
         "lifelink expires at cleanup"
     );
 }
 
 #[test]
 fn azorius_charm_mode_2_puts_attacking_creature_on_top_of_library() {
-    let mut e = lk::game(
-        SEED,
-        &[index::GRIZZLY_BEARS],
-        &[],
-        &[],
-        &[azorius_charm()],
-    );
+    let mut e = lk::game(SEED, &[index::GRIZZLY_BEARS], &[], &[], &[azorius_charm()]);
     let bears = lk::obj(&e, P0, index::GRIZZLY_BEARS);
 
     lk::attack(&mut e, &[bears]);
@@ -73,7 +80,11 @@ fn azorius_charm_mode_2_puts_attacking_creature_on_top_of_library() {
 
     assert_eq!(lk::zone_of(&e, bears), Zone::Library);
     assert_eq!(
-        e.state().zones.list(ZoneLocation::Library(P0)).last().copied(),
+        e.state()
+            .zones
+            .list(ZoneLocation::Library(P0))
+            .last()
+            .copied(),
         Some(bears),
         "placed on top of owner's library"
     );

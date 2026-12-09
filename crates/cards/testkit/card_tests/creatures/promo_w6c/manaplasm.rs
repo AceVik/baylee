@@ -20,7 +20,11 @@ fn manaplasm_grows_by_cast_spell_mana_value_until_eot_for_you_only() {
     let plasm = lk::obj(&e, lk::P0, manaplasm());
     assert_eq!(pt(&e, plasm), (1, 1));
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::White, 5), (ManaColor::Green, 1)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::White, 5), (ManaColor::Green, 1)],
+    );
     cast_with_floating(&mut e, lk::P0, serra_angel());
     lk::settle(&mut e);
     assert_eq!(pt(&e, plasm), (6, 6), "Serra Angel (MV 5) gave +5/+5");

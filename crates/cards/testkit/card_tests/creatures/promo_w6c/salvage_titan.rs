@@ -13,7 +13,12 @@ fn salvage_titan() -> CardIndex {
 fn salvage_titan_casts_by_sacrificing_three_artifacts_and_returns_from_graveyard() {
     let mut e = lk::game(
         SEED,
-        &[sol_ring(), mind_stone(), index::ORNITHOPTER, index::CARRION_FEEDER],
+        &[
+            sol_ring(),
+            mind_stone(),
+            index::ORNITHOPTER,
+            index::CARRION_FEEDER,
+        ],
         &[],
         &[salvage_titan()],
         &[],
@@ -47,7 +52,9 @@ fn salvage_titan_casts_by_sacrificing_three_artifacts_and_returns_from_graveyard
 
     // Sacrifice Titan to Carrion Feeder, then exile 3 artifact cards from GY to bounce it.
     activate(&mut e, lk::P0, index::CARRION_FEEDER, 0);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     e.apply(
         lk::P0,
         PlayerAction::ChooseObjects {
@@ -79,7 +86,7 @@ fn salvage_titan_casts_by_sacrificing_three_artifacts_and_returns_from_graveyard
 
 #[test]
 fn salvage_titan_cannot_sacrifice_only_two_artifacts() {
-    let mut e = lk::game(
+    let e = lk::game(
         SEED,
         &[sol_ring(), mind_stone()],
         &[],

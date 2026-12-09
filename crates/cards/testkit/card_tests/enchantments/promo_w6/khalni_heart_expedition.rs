@@ -48,7 +48,7 @@ fn khalni_heart_expedition_fetches_two_tapped_basics_after_three_landfalls() {
         .unwrap();
     w6_answer_may(&mut engine, p0, true);
     pass_until(&mut engine, stack_is_empty);
-    assert_eq!(counters_on(&engine, exp, CounterKind::Quest), 3);
+    assert_eq!(counters_on(&engine, exp, baylee_cards_dsl::counters::QUEST), 3);
 
     activate(&mut engine, p0, khalni_heart_expedition(), 1);
     pass_until(&mut engine, |e| {

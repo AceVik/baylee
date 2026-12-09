@@ -22,7 +22,7 @@ fn countermand_counters_spell_and_mills_its_controller_four() {
 
     let p1_lib_before = library_size(&engine, p1);
     cast_from_hand(&mut engine, p1, index::GRIZZLY_BEARS);
-    let spell = on_stack(&engine, p1, index::GRIZZLY_BEARS).unwrap();
+    let spell = on_stack(&engine, index::GRIZZLY_BEARS).unwrap();
 
     partials_w1b_kit::let_the_engine_step(&mut engine);
     cast_from_hand(&mut engine, p0, countermand());

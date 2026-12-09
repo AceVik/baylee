@@ -16,13 +16,7 @@ fn psychic_strike() -> CardIndex {
 /// "Counter target spell. Its controller mills two cards."
 #[test]
 fn psychic_strike_counters_spell_and_mills_its_controller_for_two() {
-    let mut e = lk::game(
-        SEED,
-        &[],
-        &[],
-        &[psychic_strike()],
-        &[index::GRIZZLY_BEARS],
-    );
+    let mut e = lk::game(SEED, &[], &[], &[psychic_strike()], &[index::GRIZZLY_BEARS]);
     reach_their_main_phase(&mut e, P1);
     let lib_before = e.state().zones.list(ZoneLocation::Library(P1)).len();
     let gy_before = e.state().zones.list(ZoneLocation::Graveyard(P1)).len();

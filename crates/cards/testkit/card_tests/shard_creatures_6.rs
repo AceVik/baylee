@@ -16,6 +16,7 @@ pub mod creatures {
     mod artifacts;
     mod mv_5;
     mod promo_w3c;
+    mod promo_w6e;
 
     include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }

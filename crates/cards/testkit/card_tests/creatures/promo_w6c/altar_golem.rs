@@ -48,7 +48,9 @@ fn altar_golem_scales_with_creatures_skips_untap_and_untaps_by_tapping_five() {
     assert!(lk::tapped(&e, golem), "does not untap during untap step");
 
     activate(&mut e, lk::P0, altar_golem(), 2);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     e.apply(lk::P0, PlayerAction::ChooseObjects { objects: elves })
         .unwrap();
     lk::settle(&mut e);

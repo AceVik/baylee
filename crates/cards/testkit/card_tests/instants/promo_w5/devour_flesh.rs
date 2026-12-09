@@ -40,11 +40,20 @@ fn devour_flesh_sacrifices_chosen_creature_and_gains_its_toughness() {
     };
     assert_eq!(player, P1);
     assert!(options.contains(&wall) && options.contains(&bears));
-    e.apply(P1, PlayerAction::ChooseObjects { objects: vec![wall] })
-        .unwrap();
+    e.apply(
+        P1,
+        PlayerAction::ChooseObjects {
+            objects: vec![wall],
+        },
+    )
+    .unwrap();
     lk::settle(&mut e);
 
     assert_eq!(lk::zone_of(&e, wall), Zone::Graveyard);
     assert_eq!(lk::zone_of(&e, bears), Zone::Battlefield);
-    assert_eq!(lk::life(&e, P1), 28, "gained 8 life equal to Wall of Stone's toughness");
+    assert_eq!(
+        lk::life(&e, P1),
+        28,
+        "gained 8 life equal to Wall of Stone's toughness"
+    );
 }

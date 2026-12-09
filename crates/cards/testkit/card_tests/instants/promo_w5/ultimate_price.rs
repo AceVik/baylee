@@ -19,7 +19,11 @@ fn ultimate_price_targets_only_monocolored_creatures() {
     let mut e = lk::game(
         SEED,
         &[],
-        &[index::GRIZZLY_BEARS, index::LOTLETH_TROLL, index::OBSIANUS_GOLEM],
+        &[
+            index::GRIZZLY_BEARS,
+            index::LOTLETH_TROLL,
+            index::OBSIANUS_GOLEM,
+        ],
         &[ultimate_price()],
         &[],
     );
@@ -33,8 +37,14 @@ fn ultimate_price_targets_only_monocolored_creatures() {
     let Pending::ChooseTargets { options, .. } = e.pending().clone() else {
         panic!("expected target choice");
     };
-    assert!(options.contains(&bears), "monocolored green creature is legal");
-    assert!(!options.contains(&troll), "multicolored creature is illegal");
+    assert!(
+        options.contains(&bears),
+        "monocolored green creature is legal"
+    );
+    assert!(
+        !options.contains(&troll),
+        "multicolored creature is illegal"
+    );
     assert!(!options.contains(&golem), "colorless creature is illegal");
 
     lk::aim(&mut e, &[bears], &[]);

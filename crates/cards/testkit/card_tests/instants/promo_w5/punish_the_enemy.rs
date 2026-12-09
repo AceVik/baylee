@@ -17,13 +17,7 @@ fn punish_the_enemy() -> CardIndex {
 /// creature."
 #[test]
 fn punish_the_enemy_deals_three_to_target_player_and_three_to_target_creature() {
-    let mut e = lk::game(
-        SEED,
-        &[],
-        &[index::HILL_GIANT],
-        &[punish_the_enemy()],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[], &[index::HILL_GIANT], &[punish_the_enemy()], &[]);
     let giant = lk::obj(&e, P1, index::HILL_GIANT);
 
     lk::float(&mut e, P0, &[(ManaColor::Red, 5)]);

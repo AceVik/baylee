@@ -20,7 +20,11 @@ fn gruul_charm_mode_0_stops_nonflyers_blocking_and_mode_2_burns_flyers() {
     let mut e = lk::game(
         SEED,
         &[index::GRIZZLY_BEARS],
-        &[index::GRIZZLY_BEARS, index::ZEPHYR_SPRITE, index::SERRA_ANGEL],
+        &[
+            index::GRIZZLY_BEARS,
+            index::ZEPHYR_SPRITE,
+            index::SERRA_ANGEL,
+        ],
         &[gruul_charm(), gruul_charm()],
         &[],
     );
@@ -43,7 +47,11 @@ fn gruul_charm_mode_0_stops_nonflyers_blocking_and_mode_2_burns_flyers() {
     lk::cast_modal(&mut e, P0, gruul_charm(), 2, 0, &[], &[]);
     assert_eq!(lk::zone_of(&e, sprite), Zone::Graveyard, "1/1 flyer killed");
     assert_eq!(lk::damage_on(&e, angel), 3, "4/4 flyer takes 3");
-    assert_eq!(lk::damage_on(&e, ground_blocker), 0, "ground creature untouched");
+    assert_eq!(
+        lk::damage_on(&e, ground_blocker),
+        0,
+        "ground creature untouched"
+    );
 }
 
 #[test]

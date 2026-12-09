@@ -29,7 +29,7 @@ fn consulate_turret_accumulates_energy_and_fires_at_player_or_planeswalker() {
     let giant = on_battlefield(&engine, p1, hill_giant()).expect("Hill Giant on board");
 
     // Charge 3 energy over 3 turns.
-    for expected in 1_u32..=3 {
+    for expected in 1_u16..=3 {
         if expected > 1 {
             assert!(walk_to_own_main(&mut engine, p1));
             assert!(walk_to_own_main(&mut engine, p0));

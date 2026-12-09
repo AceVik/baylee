@@ -31,18 +31,39 @@ fn downsize_shrinks_one_targeted_or_all_opposing_creatures_when_overloaded() {
     // Normal mode ({U}): -4/-0 on target opposing creature only.
     lk::float(&mut e, P0, &[(ManaColor::Blue, 1)]);
     lk::cast_modal(&mut e, P0, downsize(), 0, 0, &[wurm], &[]);
-    assert_eq!(e.state().object(wurm).unwrap().characteristics().power, Some(2));
-    assert_eq!(e.state().object(giant).unwrap().characteristics().power, Some(3));
-    assert_eq!(e.state().object(lions).unwrap().characteristics().power, Some(2));
+    assert_eq!(
+        e.state().object(wurm).unwrap().characteristics().power,
+        Some(2)
+    );
+    assert_eq!(
+        e.state().object(giant).unwrap().characteristics().power,
+        Some(3)
+    );
+    assert_eq!(
+        e.state().object(lions).unwrap().characteristics().power,
+        Some(2)
+    );
 
     // Next P0 turn, normal powers restored; cast Overloaded ({2}{U}) to shrink both opponents.
     reach_their_main_phase(&mut e, P1);
     reach_their_main_phase(&mut e, P0);
-    assert_eq!(e.state().object(wurm).unwrap().characteristics().power, Some(6));
+    assert_eq!(
+        e.state().object(wurm).unwrap().characteristics().power,
+        Some(6)
+    );
 
     lk::float(&mut e, P0, &[(ManaColor::Blue, 3)]);
     lk::cast_modal(&mut e, P0, downsize(), 1, 0, &[], &[]);
-    assert_eq!(e.state().object(wurm).unwrap().characteristics().power, Some(2));
-    assert_eq!(e.state().object(giant).unwrap().characteristics().power, Some(-1));
-    assert_eq!(e.state().object(lions).unwrap().characteristics().power, Some(2));
+    assert_eq!(
+        e.state().object(wurm).unwrap().characteristics().power,
+        Some(2)
+    );
+    assert_eq!(
+        e.state().object(giant).unwrap().characteristics().power,
+        Some(-1)
+    );
+    assert_eq!(
+        e.state().object(lions).unwrap().characteristics().power,
+        Some(2)
+    );
 }

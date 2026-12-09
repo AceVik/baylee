@@ -33,7 +33,6 @@ mod glarewielder;
 mod glen_elendra_pranksters;
 mod goatnapper;
 mod hamletback_goliath;
-mod horde_of_notions;
 mod hunter_of_eyeblights;
 mod immaculate_magistrate;
 mod incandescent_soulstoke;
@@ -46,12 +45,10 @@ mod masked_admirers;
 mod merrow_harbinger;
 mod mirror_entity;
 mod mournwhelk;
-mod nath_of_the_gilt_leaf;
 mod nath_s_elite;
 mod nightshade_stinger;
 mod nova_chaser;
 mod oaken_brawler;
-mod whip_spine_drake;
 
 pub(super) fn cr_start(duel: Duel) -> (Engine<RegistryLookup>, PlayerId, PlayerId) {
     let mut e = duel.start();

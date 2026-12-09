@@ -11,13 +11,7 @@ fn sigiled_paladin() -> CardIndex {
 
 #[test]
 fn sigiled_paladin_wins_combat_against_three_three_via_first_strike_and_exalted() {
-    let mut e = lk::game(
-        SEED,
-        &[sigiled_paladin()],
-        &[index::HILL_GIANT],
-        &[],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[sigiled_paladin()], &[index::HILL_GIANT], &[], &[]);
     let paladin = lk::obj(&e, lk::P0, sigiled_paladin());
     let giant = lk::obj(&e, lk::P1, index::HILL_GIANT);
     assert!(keywords(&e, paladin).contains(KeywordSet::FIRST_STRIKE));

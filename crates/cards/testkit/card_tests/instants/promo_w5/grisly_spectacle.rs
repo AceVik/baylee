@@ -35,7 +35,10 @@ fn grisly_spectacle_destroys_nonartifact_creature_and_mills_its_power() {
         panic!("expected target choice");
     };
     assert!(options.contains(&wurm));
-    assert!(!options.contains(&golem), "artifact creature cannot be targeted");
+    assert!(
+        !options.contains(&golem),
+        "artifact creature cannot be targeted"
+    );
 
     lk::aim(&mut e, &[wurm], &[]);
     lk::settle(&mut e);

@@ -10,13 +10,7 @@ fn mangara_of_corondor() -> CardIndex {
 
 #[test]
 fn mangara_of_corondor_exiles_itself_and_target_permanent() {
-    let mut e = lk::game(
-        SEED,
-        &[mangara_of_corondor()],
-        &[sol_ring()],
-        &[],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[mangara_of_corondor()], &[sol_ring()], &[], &[]);
     let mangara = lk::obj(&e, lk::P0, mangara_of_corondor());
     let ring = lk::obj(&e, lk::P1, sol_ring());
 

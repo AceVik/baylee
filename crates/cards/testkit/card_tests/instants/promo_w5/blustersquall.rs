@@ -43,5 +43,8 @@ fn blustersquall_taps_one_targeted_or_all_opposing_creatures_when_overloaded() {
     lk::cast_modal(&mut e, P0, blustersquall(), 1, 0, &[], &[]);
     assert!(lk::tapped(&e, bears));
     assert!(lk::tapped(&e, giant));
-    assert!(!lk::tapped(&e, lions), "overload spares creatures you control");
+    assert!(
+        !lk::tapped(&e, lions),
+        "overload spares creatures you control"
+    );
 }

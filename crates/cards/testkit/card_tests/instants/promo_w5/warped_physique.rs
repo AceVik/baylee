@@ -29,7 +29,11 @@ fn warped_physique_modifies_pt_by_current_hand_size() {
     // Casting the first copy leaves 3 cards in hand (+3/-3 kills 2/2 Bears).
     lk::float(&mut e, P0, &[(ManaColor::Blue, 1), (ManaColor::Black, 1)]);
     lk::cast_at(&mut e, P0, warped_physique(), &[bears], &[]);
-    assert_eq!(lk::zone_of(&e, bears), Zone::Graveyard, "+3/-3 kills 2/2 Bears");
+    assert_eq!(
+        lk::zone_of(&e, bears),
+        Zone::Graveyard,
+        "+3/-3 kills 2/2 Bears"
+    );
 
     // Casting the second copy leaves 2 cards in hand (+2/-2 turns 3/3 Hill Giant into 5/1).
     lk::float(&mut e, P0, &[(ManaColor::Blue, 1), (ManaColor::Black, 1)]);
@@ -39,5 +43,9 @@ fn warped_physique_modifies_pt_by_current_hand_size() {
 
     reach_their_main_phase(&mut e, P1);
     let c = e.state().object(giant).unwrap().characteristics();
-    assert_eq!((c.power, c.toughness), (Some(3), Some(3)), "reverts at cleanup");
+    assert_eq!(
+        (c.power, c.toughness),
+        (Some(3), Some(3)),
+        "reverts at cleanup"
+    );
 }

@@ -26,7 +26,7 @@ fn life_and_limb_turns_forests_and_saprolings_into_1_1_green_forest_saprolings()
         assert_eq!(pt(&engine, id), (1, 1));
         let obj = engine.state().object(id).unwrap();
         let chars = obj.characteristics();
-        assert!(chars.types.contains(TypeSet::LAND | TypeSet::CREATURE));
+        assert!(chars.types.contains(TypeSet::LAND.union(TypeSet::CREATURE)));
         assert!(chars.subtypes.contains(subtypes::land::FOREST));
         assert!(chars.subtypes.contains(subtypes::creature::SAPROLING));
         assert_eq!(chars.colors, ColorSet::of(Color::Green));
@@ -45,7 +45,7 @@ fn life_and_limb_turns_forests_and_saprolings_into_1_1_green_forest_saprolings()
         .object(saprolings[0])
         .unwrap()
         .characteristics();
-    assert!(tok_chars.types.contains(TypeSet::LAND | TypeSet::CREATURE));
+    assert!(tok_chars.types.contains(TypeSet::LAND.union(TypeSet::CREATURE)));
     assert!(tok_chars.subtypes.contains(subtypes::land::FOREST));
     assert_eq!(pt(&engine, saprolings[0]), (1, 1));
 }

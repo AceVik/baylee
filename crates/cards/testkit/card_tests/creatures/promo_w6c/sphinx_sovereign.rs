@@ -29,5 +29,9 @@ fn sphinx_sovereign_gains_three_when_untapped_or_drains_opponents_when_tapped() 
 
     reach_their_main_phase(&mut e, lk::P1);
     assert_eq!(lk::life(&e, lk::P0), 23);
-    assert_eq!(lk::life(&e, lk::P1), 11, "tapped at end step drained 3 life");
+    assert_eq!(
+        lk::life(&e, lk::P1),
+        11,
+        "tapped at end step drained 3 life"
+    );
 }

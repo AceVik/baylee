@@ -15,11 +15,20 @@ fn creakwood_ghoul_exiles_card_from_graveyard_and_gains_one_life() {
     let card = in_hand(&e, lk::P1, plains()).unwrap();
     e.dev_state_mut(lk::P0)
         .unwrap()
-        .move_object(card, ZoneLocation::Graveyard(lk::P1), ZonePosition::Top, Cause::Effect)
+        .move_object(
+            card,
+            ZoneLocation::Graveyard(lk::P1),
+            ZonePosition::Top,
+            Cause::Effect,
+        )
         .unwrap();
     e.refresh_offer();
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::Black, 1), (ManaColor::Green, 1)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Black, 1), (ManaColor::Green, 1)],
+    );
     lk::use_ability(&mut e, lk::P0, creakwood_ghoul(), 0, &[card], &[]);
 
     assert_eq!(lk::zone_of(&e, card), Zone::Exile);

@@ -23,7 +23,9 @@ fn yore_tiller_nephilim_reanimates_tapped_and_attacking_on_attack() {
 
     // Sacrifice Serra Angel to put a creature card into P0's graveyard.
     activate(&mut e, lk::P0, index::CARRION_FEEDER, 0);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     e.apply(
         lk::P0,
         PlayerAction::ChooseObjects {

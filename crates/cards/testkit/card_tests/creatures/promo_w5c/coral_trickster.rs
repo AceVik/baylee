@@ -59,13 +59,7 @@ fn coral_trickster_turns_face_up_and_optionally_toggles_tap() {
 
 #[test]
 fn coral_trickster_may_decline_and_leave_target_unchanged() {
-    let mut e = lk::game(
-        SEED,
-        &[],
-        &[grizzly_bears()],
-        &[coral_trickster()],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[], &[grizzly_bears()], &[coral_trickster()], &[]);
     lk::float(&mut e, lk::P0, &[(ManaColor::Blue, 4)]);
     cast_with_floating(&mut e, lk::P0, coral_trickster());
     let slot = choose_cast_kind(&e, CastModeKind::Disguise);

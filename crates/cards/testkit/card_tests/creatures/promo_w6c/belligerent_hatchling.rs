@@ -34,7 +34,11 @@ fn belligerent_hatchling_enters_with_four_minus_counters_and_sheds_on_red_white(
     assert_eq!(counters_on(&e, hatchling, CounterKind::M1M1), 4);
     assert_eq!(pt(&e, hatchling), (2, 2));
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::Red, 4), (ManaColor::White, 1)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Red, 4), (ManaColor::White, 1)],
+    );
     cast_with_floating(&mut e, lk::P0, index::RAGING_GOBLIN);
     lk::settle(&mut e);
     assert_eq!(counters_on(&e, hatchling, CounterKind::M1M1), 3);

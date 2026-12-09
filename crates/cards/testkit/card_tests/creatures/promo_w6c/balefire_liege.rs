@@ -14,7 +14,12 @@ fn balefire_liege_buffs_other_red_white_creatures_and_triggers_on_spells() {
     let duergar_captain = card_index("3ac276ca-91d5-4c7d-a355-e56c67ac3ba9");
     let mut e = lk::game(
         SEED,
-        &[balefire_liege(), index::RAGING_GOBLIN, index::SAVANNAH_LIONS, duergar_captain],
+        &[
+            balefire_liege(),
+            index::RAGING_GOBLIN,
+            index::SAVANNAH_LIONS,
+            duergar_captain,
+        ],
         &[],
         &[duergar_captain],
         &[],

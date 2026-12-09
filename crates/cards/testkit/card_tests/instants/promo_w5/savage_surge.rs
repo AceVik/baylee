@@ -16,16 +16,10 @@ fn savage_surge() -> CardIndex {
 /// "Target creature gets +2/+2 until end of turn. Untap that creature."
 #[test]
 fn savage_surge_pumps_target_until_end_of_turn_and_untaps_it() {
-    let mut e = lk::game(
-        SEED,
-        &[index::LLANOWAR_ELVES],
-        &[],
-        &[savage_surge()],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[index::LLANOWAR_ELVES], &[], &[savage_surge()], &[]);
     let elves = lk::obj(&e, P0, index::LLANOWAR_ELVES);
 
-    lk::use_ability(&mut e, P0, elves, 0, &[], &[]);
+    lk::use_ability(&mut e, P0, index::LLANOWAR_ELVES, 0, &[], &[]);
     assert!(lk::tapped(&e, elves));
 
     lk::float(&mut e, P0, &[(ManaColor::Green, 1)]);
@@ -37,5 +31,9 @@ fn savage_surge_pumps_target_until_end_of_turn_and_untaps_it() {
 
     reach_their_main_phase(&mut e, P1);
     let c = e.state().object(elves).unwrap().characteristics();
-    assert_eq!((c.power, c.toughness), (Some(1), Some(1)), "pump wears off at cleanup");
+    assert_eq!(
+        (c.power, c.toughness),
+        (Some(1), Some(1)),
+        "pump wears off at cleanup"
+    );
 }

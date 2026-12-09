@@ -44,7 +44,9 @@ fn nightshade_assassin_reveals_black_cards_to_shrink_target_until_eot() {
         )
     });
     lk::yes_no(&mut e, true);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards { options, .. } = e.pending().clone() else {
         unreachable!()
     };
@@ -77,7 +79,11 @@ fn nightshade_assassin_casts_via_madness_for_one_black() {
         &[],
     );
     let bear = lk::obj(&e, lk::P1, grizzly_bears());
-    lk::float(&mut e, lk::P0, &[(ManaColor::Blue, 6), (ManaColor::Black, 2)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Blue, 6), (ManaColor::Black, 2)],
+    );
     cast_with_floating(&mut e, lk::P0, index::PRYING_EYES);
     pass_until(&mut e, |e| {
         matches!(e.pending(), Pending::ChooseCards { min: 2, max: 2, .. })

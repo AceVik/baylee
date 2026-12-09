@@ -28,7 +28,11 @@ fn rafiq_gives_lone_attacker_exalted_and_double_strike_until_eot() {
     lk::through_combat(&mut e);
     assert!(in_graveyard(&e, lk::P1, grizzly_bears()).is_some());
     assert!(on_battlefield(&e, lk::P0, grizzly_bears()).is_some());
-    assert_eq!(lk::damage_on(&e, p0_bear), 0, "blocker died to first strike");
+    assert_eq!(
+        lk::damage_on(&e, p0_bear),
+        0,
+        "blocker died to first strike"
+    );
 
     reach_their_main_phase(&mut e, lk::P1);
     assert_eq!(pt(&e, p0_bear), (2, 2));

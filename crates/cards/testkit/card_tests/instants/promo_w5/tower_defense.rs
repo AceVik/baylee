@@ -37,11 +37,18 @@ fn tower_defense_grants_toughness_and_reach_so_ground_creature_blocks_flyer() {
     assert!(c.keywords.contains(KeywordSet::REACH));
 
     let offer = lk::attack(&mut e, &[angel]);
-    assert!(lk::may_block(&offer, bears, angel), "reach lets Bears block Serra Angel");
+    assert!(
+        lk::may_block(&offer, bears, angel),
+        "reach lets Bears block Serra Angel"
+    );
     lk::block(&mut e, &[(bears, angel)]);
     lk::through_combat(&mut e);
 
-    assert_eq!(lk::zone_of(&e, bears), Zone::Battlefield, "2/7 Bears survives 4 damage");
+    assert_eq!(
+        lk::zone_of(&e, bears),
+        Zone::Battlefield,
+        "2/7 Bears survives 4 damage"
+    );
     assert_eq!(lk::damage_on(&e, bears), 4);
     assert_eq!(lk::life(&e, P0), 20);
 }

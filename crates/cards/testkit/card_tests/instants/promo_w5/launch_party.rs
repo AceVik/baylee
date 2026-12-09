@@ -47,7 +47,11 @@ fn launch_party_sacrifices_creature_destroys_target_and_drains_controller() {
     }
     lk::settle(&mut e);
 
-    assert_eq!(lk::zone_of(&e, elves), Zone::Graveyard, "sacrificed as cost");
+    assert_eq!(
+        lk::zone_of(&e, elves),
+        Zone::Graveyard,
+        "sacrificed as cost"
+    );
     assert_eq!(lk::zone_of(&e, giant), Zone::Graveyard, "target destroyed");
     assert_eq!(lk::life(&e, P1), 18, "controller loses 2 life");
 }

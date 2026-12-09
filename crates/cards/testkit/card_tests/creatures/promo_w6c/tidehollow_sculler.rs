@@ -20,13 +20,19 @@ fn tidehollow_sculler_exiles_chosen_nonland_card_until_it_leaves() {
     let their_plains = in_hand(&e, lk::P1, plains()).unwrap();
     let their_bolt = in_hand(&e, lk::P1, lightning_bolt()).unwrap();
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::White, 1), (ManaColor::Black, 1)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::White, 1), (ManaColor::Black, 1)],
+    );
     cast_with_floating(&mut e, lk::P0, tidehollow_sculler());
     pass_until(&mut e, |e| {
         matches!(e.pending(), Pending::ChooseTargets { .. })
     });
     lk::aim(&mut e, &[], &[lk::P1]);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards { options, .. } = e.pending().clone() else {
         unreachable!()
     };
@@ -44,7 +50,11 @@ fn tidehollow_sculler_exiles_chosen_nonland_card_until_it_leaves() {
     assert_eq!(lk::zone_of(&e, their_bolt), Zone::Exile);
 
     let sculler = lk::obj(&e, lk::P0, tidehollow_sculler());
-    lk::float(&mut e, lk::P0, &[(ManaColor::White, 1), (ManaColor::Black, 2)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::White, 1), (ManaColor::Black, 2)],
+    );
     lk::cast_at(&mut e, lk::P0, vindicate(), &[sculler], &[]);
 
     assert!(in_graveyard(&e, lk::P0, tidehollow_sculler()).is_some());

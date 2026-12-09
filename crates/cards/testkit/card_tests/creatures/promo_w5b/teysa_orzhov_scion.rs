@@ -5,7 +5,7 @@ use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::generated::index;
-use baylee_core::subtypes;
+use baylee_core::generated::subtypes;
 
 fn teysa_orzhov_scion() -> CardIndex {
     card_index("8191342b-b25e-4c4d-8f69-aee662148ff4")
@@ -46,10 +46,10 @@ fn teysa_creates_white_spirit_on_black_death_and_sacs_three_whites_to_exile() {
         .find(|id| {
             e.state().object(*id).is_some_and(|o| {
                 o.controller == lk::P0
-                    && o.is_token
+                    && o.token.is_some()
                     && o.characteristics()
                         .subtypes
-                        .contains(&subtypes::creature::SPIRIT)
+                        .contains(subtypes::creature::SPIRIT)
             })
         })
         .expect("1/1 white Spirit token created");

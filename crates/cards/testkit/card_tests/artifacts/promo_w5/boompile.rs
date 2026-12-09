@@ -12,6 +12,7 @@ fn boompile() -> CardIndex {
 #[test]
 fn boompile_destroys_all_nonlands_on_win_and_nothing_on_loss() {
     let p0 = PlayerId::new(0);
+    let p1 = PlayerId::new(1);
     let mut saw_win = false;
     let mut saw_loss = false;
 

@@ -25,9 +25,10 @@ fn duergar_mine_captain_untaps_to_pump_attacking_creatures_until_eot() {
     lk::block(&mut e, &[]);
     assert!(lk::tapped(&e, captain));
 
-    pass_until(&mut e, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut e,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     lk::float(&mut e, lk::P0, &[(ManaColor::Red, 2)]);
     activate(&mut e, lk::P0, duergar_mine_captain(), 0);
     lk::settle(&mut e);
