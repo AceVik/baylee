@@ -111,6 +111,12 @@ struct Args {
     /// model's: the games of a critic's data (`convert4 --value-only --live-bc`).
     #[arg(long, requires = "stage_root")]
     stage_all: bool,
+    /// With `--stage-all`: stage games whatever their decks (no manifest guard; the default
+    /// stays the guard when `--manifest` is given). A critic's value targets need no known
+    /// deck: `convert4 --value-only --admit-deck-splits ...` reads them and refuses, by name,
+    /// a card this build does not know or a table it cannot replay.
+    #[arg(long, requires = "stage_all", conflicts_with = "manifest")]
+    stage_any_deck: bool,
     /// With `--stage-all`: only this many games, evenly spread over the export's order.
     #[arg(long, requires = "stage_all")]
     stage_sample: Option<usize>,
@@ -512,6 +518,8 @@ struct Staged {
     excluded: BTreeMap<String, BTreeMap<(String, String), u64>>,
     /// Games of the model that were not complete.
     incomplete: BTreeMap<String, u64>,
+    /// Export files that did not read as a game record.
+    unreadable: u64,
 }
 
 impl Staged {
@@ -530,7 +538,8 @@ impl Staged {
                 )
             })
             .collect();
-        json!({"staged": self.games, "excluded_for_decks": excluded, "incomplete": self.incomplete})
+        json!({"staged": self.games, "excluded_for_decks": excluded, "incomplete": self.incomplete,
+            "unreadable": self.unreadable})
     }
 }
 
@@ -575,6 +584,7 @@ fn stage(args: &Args, root: &Path, files: &[PathBuf]) -> Result<Staged> {
     let mut eligible = Vec::new();
     for path in files {
         let Ok((stem, game)) = read_file(path, &args.model) else {
+            staged.unreadable += 1;
             continue;
         };
         if !args.stage_all && !game.has_target() {

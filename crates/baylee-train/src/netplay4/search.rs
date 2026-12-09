@@ -33,7 +33,9 @@ use baylee_gamehost::{Session, SimulationSession};
 use baylee_view::{Phase, PlayerView};
 use serde_json::{Value, json};
 
-use super::{Answer4, NetPlayer4, PlayerSnapshot4, Ranked4, RootDecision4, Script4};
+use super::{
+    Answer4, NetPlayer4, PlayerSnapshot4, Ranked4, RootDecision4, Script4, UnrepresentedRule,
+};
 use crate::deckgen::Rng;
 use crate::features4::{PendingKind4, SourceKind4, StepProvenance4, TeacherTarget4, side_utility};
 
@@ -792,8 +794,12 @@ pub trait SearchPlayer4 {
     /// player's [`Self::observed_value`]; a player whose rollouts another
     /// net plays may judge the leaf with its own net instead
     /// ([`RolloutNet4`]).
-    fn leaf_value(&mut self, seat: PlayerId) -> Option<f32> {
-        self.observed_value(seat)
+    ///
+    /// # Errors
+    /// When judging the leaf meets a rule the player's model cannot
+    /// represent ([`UnrepresentedRule`]), which refuses the search.
+    fn leaf_value(&mut self, seat: PlayerId) -> anyhow::Result<Option<f32>> {
+        Ok(self.observed_value(seat))
     }
     /// Whether the player plays its rollouts itself when they run one by
     /// one; `false` for a player whose rollouts only its rollout players
@@ -1246,6 +1252,12 @@ pub enum SearchOutcome4 {
     Skipped(SearchSkip4),
     /// Answered by the policy: the table refused to fork.
     Refused(ForkRefusal),
+    /// Answered by the policy: a world showed the player a rule its model
+    /// cannot represent (at an observation in a rollout, at a target
+    /// question or along a script, or judging a leaf), so no candidate is
+    /// scored from a memory that skipped a view. Refused as a table that
+    /// will not fork, whatever rounds were complete.
+    Unrepresented(UnrepresentedRule),
 }
 
 /// A searched decision's answer and how it was found.
@@ -1578,7 +1590,9 @@ pub fn skip_reason(
 /// ([`SearchPlayer4::rollout_player`]); the report is the one the rollouts
 /// would give one by one. `player` ends exactly as if it had answered the
 /// chosen action itself (only its coverage counts the decision as
-/// searched); `table` is not changed.
+/// searched); `table` is not changed. A rule the player's model cannot
+/// represent, met anywhere in the worlds, is no failure: the policy
+/// answers, the search refused ([`SearchOutcome4::Unrepresented`]).
 ///
 /// # Errors
 /// When the player fails to observe in a rollout (its model failed).
@@ -1813,6 +1827,11 @@ fn search_decided<P: SearchPlayer4 + Send, T: ForkSource4>(
                 SearchOutcome4::Refused(refusal),
             ));
         }
+        Err(Stop::Unrepresented(rule)) => {
+            player.restore(&root);
+            let refused = SearchOutcome4::Unrepresented(rule);
+            return Ok(unsearched(player, view, decision, refused));
+        }
         Err(Stop::Failed(error)) => return Err(error),
     };
     let Avoided {
@@ -1842,6 +1861,10 @@ fn search_decided<P: SearchPlayer4 + Send, T: ForkSource4>(
         }
         Err(Stop::Refused(refusal)) => {
             let refused = SearchOutcome4::Refused(refusal);
+            return Ok(unsearched(player, view, decision, refused));
+        }
+        Err(Stop::Unrepresented(rule)) => {
+            let refused = SearchOutcome4::Unrepresented(rule);
             return Ok(unsearched(player, view, decision, refused));
         }
         Err(Stop::Failed(error)) => return Err(error),

@@ -1350,6 +1350,65 @@ fn diverging_at(record: &[u8], n: u64) -> Vec<u8> {
     out
 }
 
+/// The record with its header naming another build, every line else as written.
+fn written_by(record: &[u8], build: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    for line in record.split(|&b| b == b'\n').filter(|l| !l.is_empty()) {
+        let mut value: serde_json::Value = serde_json::from_slice(line).unwrap();
+        if value["kind"] == "header" {
+            value["build"] = build.into();
+        }
+        out.extend(serde_json::to_vec(&value).unwrap());
+        out.push(b'\n');
+    }
+    out
+}
+
+/// A record of another build whose engine hash moves in the middle of the
+/// game, where its public table (`seen`) still holds, converts whole by that
+/// table, as one whose hash moves at its opening does; it stays a divergence
+/// where the table departs too, on this build's own record, and for a caller
+/// whose labels carry behaviour probabilities.
+#[test]
+fn another_builds_record_whose_hash_moves_mid_game_converts_by_its_public_table() {
+    let (record, _) = net_game();
+    let last = record
+        .split(|&b| b == b'\n')
+        .filter(|l| !l.is_empty())
+        .filter_map(|l| serde_json::from_slice::<serde_json::Value>(l).ok()?["n"].as_u64())
+        .max()
+        .unwrap();
+    let other = "0.3.2-beta.o1+build.8410 (9938d61714)";
+    let moved = written_by(&diverging_at(&record, last / 2), other);
+    let (_, check) = terminal_targets(&moved, true).unwrap();
+    assert_eq!(check, ReplayCheck::SeenAcrossBuilds);
+    let (frames, streamed) = prefix_frames(&moved).unwrap();
+    assert!(streamed.cut.is_none());
+    assert_eq!(streamed.replay_check, ReplayCheck::SeenAcrossBuilds);
+    assert!(frames.last().is_some_and(|f| f.is_terminal));
+
+    let error = terminal_targets(&moved, false).unwrap_err();
+    assert!(error.starts_with("replay audit: Diverged"), "{error}");
+    let own = diverging_at(&record, last / 2);
+    let error = terminal_targets(&own, true).unwrap_err();
+    assert!(error.starts_with("replay audit: Diverged"), "{error}");
+
+    let mut departed = Vec::new();
+    for line in moved.split(|&b| b == b'\n').filter(|l| !l.is_empty()) {
+        let mut value: serde_json::Value = serde_json::from_slice(line).unwrap();
+        if value["kind"] == "input" && value["n"].as_u64() == Some(last / 2) {
+            value["seen"] = "0123456789abcdef".into();
+        }
+        departed.extend(serde_json::to_vec(&value).unwrap());
+        departed.push(b'\n');
+    }
+    let error = terminal_targets(&departed, true).unwrap_err();
+    assert!(error.starts_with("replay audit: Diverged"), "{error}");
+    assert!(error.contains("table differs after input"), "{error}");
+    let (_, streamed) = prefix_frames(&departed).unwrap();
+    assert!(streamed.cut.is_some());
+}
+
 fn prefix_frames(record: &[u8]) -> Result<(Vec<Step4>, StreamedGame4), String> {
     let mut frames = Vec::new();
     let streamed = stream_game4_asking(

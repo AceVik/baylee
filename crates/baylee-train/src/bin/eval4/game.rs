@@ -533,6 +533,20 @@ fn play_one_table(
                     )?,
                     None => None,
                 };
+                // The search's worlds showed the net a rule its model cannot
+                // represent: refused there, the policy answers; strict raw
+                // stops the game, as at the seat's own observation.
+                if logs.strict_raw
+                    && let Some(rule) = search
+                        .as_deref()
+                        .and_then(lookahead::GameSearch::unrepresented_last)
+                {
+                    strict_stop!(
+                        pid,
+                        "unrepresented_rule",
+                        json!({"phase":"search","detail":rule.to_string()})
+                    );
+                }
                 let answer = match searched {
                     Some(answer) => Ok(Some(answer)),
                     None if logs.strict_raw => match n.answer_strict_raw(&view, &pending, teams) {

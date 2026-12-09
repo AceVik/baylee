@@ -44,7 +44,16 @@ pub(crate) enum InRollouts {
     Panics,
     /// Waits until the test lets go of the other end, then observes.
     Waits(std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Receiver<()>>>),
+    /// Meets a rule its model cannot represent ([`UNREADABLE`]) in a
+    /// rollout, as a net does in a world that shows it one; observes at the
+    /// table. A rollout is where a world has reseeded its sampling, which
+    /// stays `0` at the table.
+    Unrepresented,
 }
+
+/// The rule the stand-in's model cannot represent: the key a Commander run
+/// stopped on (#568).
+pub(crate) const UNREADABLE: &str = "a/28131/0/0/copy/0";
 
 /// The steady house as a net: `passive` passes at every priority instead,
 /// and `critic` is its value. When it `lends`, its rollout players are
@@ -57,6 +66,9 @@ pub(crate) struct Fixture {
     lends: bool,
     /// What it and its rollout players do at an observation.
     observing: InRollouts,
+    /// Whether it answers strict raw questions (`--strict-raw-policy`), as
+    /// it answers the others; without, it cannot.
+    strict_raw: bool,
 }
 
 impl Fixture {
@@ -68,6 +80,7 @@ impl Fixture {
             critic,
             lends: false,
             observing: InRollouts::Observes,
+            strict_raw: false,
         }
     }
 
@@ -153,7 +166,10 @@ impl SearchPlayer4 for Fixture {
     }
     fn observe(&mut self, view: &PlayerView) -> anyhow::Result<()> {
         match &self.observing {
-            InRollouts::Observes => {}
+            InRollouts::Unrepresented if self.memory.sampling != 0 => {
+                return Err(UnrepresentedRule(UNREADABLE.into()).into());
+            }
+            InRollouts::Observes | InRollouts::Unrepresented => {}
             InRollouts::Fails => anyhow::bail!("the stand-in's model failed"),
             InRollouts::Panics => panic!("the stand-in panicked"),
             InRollouts::Waits(until) => {
@@ -228,6 +244,18 @@ impl EvaluationPlayer for Fixture {
         teams: &[Option<u8>],
     ) -> anyhow::Result<Option<Answer4>> {
         Ok(Some(SearchPlayer4::answer(self, view, pending, teams)))
+    }
+    fn answer_strict_raw(
+        &mut self,
+        view: &PlayerView,
+        pending: &Pending,
+        teams: &[Option<u8>],
+    ) -> anyhow::Result<Answer4> {
+        anyhow::ensure!(
+            self.strict_raw,
+            "evaluation player cannot answer strict raw decisions"
+        );
+        Ok(SearchPlayer4::answer(self, view, pending, teams))
     }
     fn coverage(&self) -> &CoverageMatrix4 {
         &self.coverage
@@ -829,4 +857,90 @@ fn the_stall_guard_is_asked_for_and_named() {
         guarded(&["--search", "4,2,3"]).metadata()["stall_guard"].is_null(),
         "a search without the guard says nothing of it"
     );
+}
+
+/// A search whose worlds show the net a rule its model cannot represent is
+/// refused, not the run (#568): every answer is the policy's own, so the
+/// game and its record are the unsearched one's byte for byte, nothing is
+/// counted searched, and each refusal is counted by its rule where the
+/// table's own refusals are, serially and on rollout players alike.
+#[test]
+fn a_rule_the_net_cannot_represent_refuses_the_search_not_the_run() {
+    let mut plain = Fixture::new(false, flat);
+    let without = play(&mut plain, None);
+    let rule = format!("{:?}", UnrepresentedRule(UNREADABLE.into()));
+    for lends in [false, true] {
+        let mut player = Fixture::new(false, flat).observing(InRollouts::Unrepresented);
+        player.lends = lends;
+        let mut search = GameSearch::new(config(3, 2, 4).with_threads(4).unwrap(), 0);
+        let with = play(&mut player, Some(&mut search));
+        assert_eq!(with.utility, without.utility, "the same outcome");
+        assert_eq!(with.refused, 0, "no answer refused");
+        assert_eq!(
+            with.record, without.record,
+            "the policy's game, byte for byte"
+        );
+        assert_eq!(with.sidecar.len(), without.sidecar.len());
+        assert_eq!(player.memory, plain.memory, "every world undone");
+        let tally = &search.tally;
+        assert_eq!((tally.searched, tally.rollouts), (0, 0), "{tally:?}");
+        assert!(
+            tally.refused.get(&rule).copied().unwrap_or(0) > 5,
+            "{tally:?}"
+        );
+        assert_eq!(tally.refused.len(), 1, "{tally:?}");
+        assert_eq!(
+            tally.decisions,
+            tally.skipped.values().sum::<u64>() + tally.refused[&rule]
+        );
+        assert_eq!(tally.report()["refused"][&rule], tally.refused[&rule]);
+        assert!(search.events.is_empty());
+    }
+}
+
+/// Under `--strict-raw-policy` a search refused for a rule the net cannot
+/// represent stops its game, as that rule at the seat's own observation
+/// does: the game is scored a strict abort, the run goes on.
+#[test]
+fn strict_raw_stops_the_game_a_search_meets_a_rule_in() {
+    let deck = baylee_train::housedeck::HouseDeck::named("victory").unwrap();
+    let mut player = Fixture::new(false, flat).observing(InRollouts::Unrepresented);
+    player.strict_raw = true;
+    let mut search = GameSearch::new(config(3, 2, 4), 0);
+    let outcome = play_one_table(
+        "lookahead-strict-test",
+        0,
+        0,
+        12,
+        34,
+        &[&deck, &deck],
+        &[AIProfile::STEADY; 2],
+        &[],
+        &[None; 2],
+        Some(&mut player),
+        true,
+        false,
+        5000,
+        true,
+        None,
+        None,
+        Some(&mut search),
+        crate::DecisionLogs {
+            strict_raw: true,
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    assert_eq!(outcome.8["kind"], "strict_abort", "{}", outcome.8);
+    assert_eq!(outcome.8["reason"], "unrepresented_rule");
+    assert_eq!(outcome.8["diagnostic"]["phase"], "search");
+    assert_eq!(
+        outcome.8["diagnostic"]["detail"],
+        format!("unrepresented rule: {UNREADABLE}")
+    );
+    assert!(!outcome.1);
+    let rule = format!("{:?}", UnrepresentedRule(UNREADABLE.into()));
+    assert_eq!(search.tally.refused[&rule], 1, "the first one stops it");
+    assert_eq!(search.tally.searched, 0);
 }
