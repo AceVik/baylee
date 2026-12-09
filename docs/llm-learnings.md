@@ -21,6 +21,15 @@ cards, readers and review stays valid.
   choice exceeded the resolver's limit even though the count of targets
   already supports an unbounded range.
 
+## 2026-12-04 — Search placement before shuffle
+
+- A zone change before a shuffle can suspend resolution. Bifurcate's
+  Vesuva chooses what to copy while Courser of Kruphix still shows the
+  top of the library. Keep the explicit shuffle after that entry choice.
+- A same-name search reads the target's name at resolution. True
+  Polymorph in response changes the offered find. The player can find
+  nothing in this quality search and still shuffles (CR 701.23b).
+
 ## 2026-11-26 — Wave 18 public-view combat/owner filters (`OwnedBy`, `AttackingYouOrYourPlaneswalker`)
 
 - **Combat defender & owner filters are public-view readable**: `PublicObject.owner`

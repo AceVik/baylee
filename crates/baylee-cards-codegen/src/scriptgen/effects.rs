@@ -7016,6 +7016,7 @@ impl Tx<'_> {
                 target,
                 targets_here,
                 can_capture_target,
+                true,
             );
         }
         if matches!(origin.as_str(), "Library,Graveyard" | "Graveyard,Library") {
@@ -9611,7 +9612,7 @@ impl Tx<'_> {
         target: Option<&str>,
         targets_here: bool,
     ) -> Option<Vec<String>> {
-        self.search_library_with_target(p, destination, target, targets_here, false)
+        self.search_library_with_target(p, destination, target, targets_here, false, false)
     }
 
     #[allow(clippy::too_many_lines)]
@@ -9622,6 +9623,7 @@ impl Tx<'_> {
         target: Option<&str>,
         targets_here: bool,
         can_capture_target: bool,
+        direct_zone_change: bool,
     ) -> Option<Vec<String>> {
         let targets_a_player =
             targets_here && target == Some("TargetSpec::Player(PlayerRel::Chosen)");
@@ -9798,7 +9800,7 @@ impl Tx<'_> {
         };
         let optional = optional || shuffle_non_mandatory || any_number;
         // Claimed rather than read: `Mandatory$ True` is the default, every
-        // search this emitter writes shuffles afterwards, and `Hidden$ True`
+        // search this emitter writes includes a shuffle, and `Hidden$ True`
         // only says the library is a hidden zone, which it is.
         //
         // The shuffle is *this emitter's* convention and not a rule — no
@@ -9913,9 +9915,18 @@ impl Tx<'_> {
                 self.resolve_search_optional(count, &filter, optional, mandatory, up_to)?;
             let name = self.body.filter_static("SEARCH", &filter);
             let finds = vec![find.as_str(); count].join(", ");
+            let placement_before_shuffle = is_own_library
+                && direct_zone_change
+                && (capture_target || (destination == "Battlefield" && count == 1 && !any_number))
+                && Self::library_placement_before_shuffle(&lower_oracle, destination);
             let search = if is_own_library {
+                let operation = if placement_before_shuffle {
+                    "SearchLibraryBeforeShuffle"
+                } else {
+                    "SearchLibrary"
+                };
                 format!(
-                    "Effect::SearchLibrary {{ filter: &{name}, finds: &[{finds}], optional: {optional} }}"
+                    "Effect::{operation} {{ filter: &{name}, finds: &[{finds}], optional: {optional} }}"
                 )
             } else if let Some(domain) = group_domain {
                 format!(
@@ -9929,12 +9940,17 @@ impl Tx<'_> {
                      filter: &{name}, mana_value: None, finds: &[{finds}], optional: {optional} }}"
                 )
             };
+            let shuffle = "Effect::ShuffleLibrary { who: PlayerRel::You }";
             // Capture the target's current name before inspecting the library.
-            return Some(vec![if capture_target {
-                format!("Effect::RememberTargetsThen {{ then: &[{search}] }}")
-            } else {
-                search
-            }]);
+            let effect = match (capture_target, placement_before_shuffle) {
+                (true, true) => {
+                    format!("Effect::RememberTargetsThen {{ then: &[{search}, {shuffle}] }}")
+                }
+                (true, false) => format!("Effect::RememberTargetsThen {{ then: &[{search}] }}"),
+                (false, true) => format!("Effect::Sequence(&[{search}, {shuffle}])"),
+                _ => search,
+            };
+            return Some(vec![effect]);
         }
         // Dynamic or >4 count ("search your library for up to X ... cards"):
         // `Effect::SearchLibraryUpTo` always searches YOUR library optionally up
@@ -9966,6 +9982,32 @@ impl Tx<'_> {
             self.note(format!("`ChangeZone` finding {count} cards"));
         }
         None
+    }
+
+    /// The destination alone does not determine the shuffle order.
+    /// Match a single own-library search with an explicit placement before it.
+    fn library_placement_before_shuffle(oracle: &str, destination: &str) -> bool {
+        let mut searches = oracle.split("search your library for ").skip(1);
+        let Some(search) = searches.next().and_then(|text| text.split('.').next()) else {
+            return false;
+        };
+        if searches.next().is_some() {
+            return false;
+        }
+        let Some((before, placement)) = search.split_once(", put ") else {
+            return false;
+        };
+        !before.contains("shuffle")
+            && placement
+                .split_once(", then shuffle")
+                .is_some_and(|(put, _)| match destination {
+                    "Battlefield" => {
+                        put.ends_with(" onto the battlefield")
+                            || put.ends_with(" onto the battlefield tapped")
+                    }
+                    "Hand" => put.ends_with(" into your hand"),
+                    _ => false,
+                })
     }
 
     pub(super) fn beneath_top_library_position(&mut self, raw: &str) -> Option<String> {

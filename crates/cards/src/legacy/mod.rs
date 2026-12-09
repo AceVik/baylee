@@ -26,6 +26,7 @@ mod r0_ebony_charm;
 mod r0_elephant_grass;
 mod r0_mangara_s_blessing;
 mod r0_nurturing_pixie;
+mod r0_rampant_growth;
 mod r0_relentless_assault;
 mod r0_rysorian_badger;
 mod r0_secret_rendezvous;
@@ -76,6 +77,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::NURTURING_PIXIE,
         fixed_in: 1,
         old: &r0_nurturing_pixie::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::RAMPANT_GROWTH,
+        fixed_in: 1,
+        old: &r0_rampant_growth::CARD,
     },
     Row {
         card: baylee_core::generated::index::RELENTLESS_ASSAULT,
