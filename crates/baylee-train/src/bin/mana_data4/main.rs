@@ -88,6 +88,11 @@ enum Do {
         /// `name:shape:seats:games:deck-seed`, e.g. `b-cmd4:commander:4:3000:204`.
         #[arg(long, required = true, num_args = 1..)]
         batch: Vec<String>,
+        /// Times the batches are played, each round with deck seeds of its
+        /// own (`deck-seed + 1000 · round`) and `-rNN` after the name. Small
+        /// batches in many rounds lose little when a self-play run aborts.
+        #[arg(long, default_value_t = 1)]
+        rounds: u64,
         /// Decks generated for a batch.
         #[arg(long, default_value_t = 600)]
         decks: usize,
@@ -397,6 +402,7 @@ fn run(program: &Path, arguments: &[String]) -> anyhow::Result<()> {
 fn harvest(
     root: &Path,
     batches: &[String],
+    rounds: u64,
     decks: usize,
     threads: usize,
     held_out_decks: bool,
@@ -407,12 +413,19 @@ fn harvest(
         .parent()
         .context("no directory")?
         .to_path_buf();
-    for batch in batches {
+    for (round, batch) in
+        (0..rounds).flat_map(|round| batches.iter().map(move |batch| (round, batch)))
+    {
         let parts: Vec<&str> = batch.split(':').collect();
         let &[name, shape, seats, games, deck_seed] = parts.as_slice() else {
             bail!("{batch}: not name:shape:seats:games:deck-seed");
         };
-        let deck_seed: u64 = deck_seed.parse().context("deck seed")?;
+        let deck_seed = deck_seed.parse::<u64>().context("deck seed")? + 1000 * round;
+        let name = &if rounds > 1 {
+            format!("{name}-r{round:02}")
+        } else {
+            name.to_owned()
+        };
         let games_at = root.join("games").join(name);
         let shards_at = root.join("shards").join(name);
         let report = root.join("reports").join(format!("{name}.json"));
@@ -444,7 +457,13 @@ fn harvest(
         if held_out_decks {
             play.push("--held-out-decks".into());
         }
-        run(&beside.join("selfplay"), &play)?;
+        // An aborted run leaves the games it finished: they are labelled.
+        if let Err(error) = run(&beside.join("selfplay"), &play) {
+            eprintln!("[harvest] {name}: {error:#}");
+            if !games_at.join("games.jsonl").exists() {
+                continue;
+            }
+        }
         run(
             &beside.join("mana_census4"),
             &[
@@ -509,6 +528,7 @@ fn main() -> anyhow::Result<()> {
         Do::Harvest {
             root,
             batch,
+            rounds,
             decks,
             threads,
             held_out_decks,
@@ -517,6 +537,7 @@ fn main() -> anyhow::Result<()> {
         } => harvest(
             &root,
             &batch,
+            rounds,
             decks,
             threads,
             held_out_decks,
