@@ -533,6 +533,7 @@ impl SharedNets {
     fn open(
         rows: usize,
         servers: usize,
+        threads: usize,
         model: &std::path::Path,
         opponent: Option<(&std::path::Path, Option<&ModelIdentity>)>,
         rollout: Option<&std::path::Path>,
@@ -542,22 +543,23 @@ impl SharedNets {
             return Ok(Self::default());
         }
         let limits = BatchLimits4::for_rows(rows);
-        let learner = BatchedNet4::load_served(model, limits, catalog, servers)?;
+        let learner = BatchedNet4::load_served_threads(model, limits, catalog, servers, threads)?;
         let opponent = match opponent {
             // An exact frozen self-play copy runs on the learner's graphs.
             Some((_, Some(identity))) if identity == learner.model_identity() => {
                 Some(learner.clone())
             }
-            Some((path, _)) => Some(BatchedNet4::load_served(
+            Some((path, _)) => Some(BatchedNet4::load_served_threads(
                 path,
                 limits,
                 catalog.policy,
                 servers,
+                threads,
             )?),
             None => None,
         };
         let rollout = rollout
-            .map(|path| BatchedNet4::load_served(path, limits, catalog, servers))
+            .map(|path| BatchedNet4::load_served_threads(path, limits, catalog, servers, threads))
             .transpose()?;
         Ok(Self {
             learner: Some(learner),
@@ -588,6 +590,7 @@ impl SharedNets {
         }
         json!({"max_rows": limits.max_rows, "token_budget": limits.token_budget,
             "servers": learner.servers(),
+            "intra_threads": learner.intra_threads(),
             "calls": calls, "rows": rows, "call_seconds": call_seconds,
             "learner_by_depth": learner.by_depth(),
             "lockstep_groups": learner.lockstep_groups(),
