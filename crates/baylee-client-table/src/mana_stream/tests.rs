@@ -357,3 +357,37 @@ fn another_payments_suggestion_ends_the_one_before_but_its_window_does_not() {
     stream.left(70);
     assert!(stream.paying(), "a paid-for draft that leaves goes on");
 }
+
+/// A cast-first payment says Pay once and shows its suggestion once: the
+/// window its cast opens, shown again with every view of it, and the draft
+/// paying that window are the same Pay going through (the first hosted
+/// game logged three `shown` and a second `pay` the player never made).
+#[test]
+fn a_cast_first_window_shown_again_and_paid_by_the_draft_adds_no_events() {
+    let mut stream = telling();
+    let mut payable = opening(Route::TapFirst, vec![tap(1), tap(2)]);
+    payable.offered = mana::Offered::Payable;
+    stream.shown(payable, 0);
+    stream.pay(&[], 80);
+    stream.sent(&cast(), false, 140);
+    stream.told(&[(4, By::Seat)], 170);
+    for at in [175, 178, 181] {
+        stream.shown(opening(Route::Window, vec![tap(1), tap(2)]), at);
+    }
+    stream.pay(&[], 185);
+    let window = PlayerAction::PayWindow {
+        steps: vec![
+            PaymentStep::ActivateManaAbility { source: id(1) },
+            PaymentStep::ActivateManaAbility { source: id(2) },
+        ],
+    };
+    stream.sent(&window, false, 186);
+    stream.told(&[(5, By::Seat)], 260);
+    let [payment] = payments(&stream).try_into().expect("one payment");
+    let count = |what: Happened| payment.events.iter().filter(|e| e.what == what).count();
+    assert_eq!(count(Happened::Shown), 1, "{:?}", payment.events);
+    assert_eq!(count(Happened::Pay), 1, "{:?}", payment.events);
+    assert_eq!(payment.times.pay, Some(80), "the player's own Pay");
+    assert_eq!(payment.result, Outcome::TakenWhole);
+    assert_eq!(payment.paid_n, Some([4, 5]));
+}

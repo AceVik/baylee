@@ -353,7 +353,13 @@ impl ManaStream {
         }
         let t = self.since(now_ms);
         if let Some(open) = &mut self.open {
-            if !open.edited && open.payment.taps.is_empty() && !open.closing_sent {
+            // Shown again unchanged (each view of the same window) is no
+            // news; changed while untouched, it is what the player now sees.
+            if !open.edited
+                && open.payment.taps.is_empty()
+                && !open.closing_sent
+                && open.suggestion != opening.suggestion
+            {
                 open.payment.suggestion = opening.suggestion.iter().map(step).collect();
                 open.suggestion = opening.suggestion;
                 open.payment.sources = opening.sources;
@@ -427,9 +433,23 @@ impl ManaStream {
     /// The player said Pay (or armed the payment with a click), with the
     /// taps they had chosen themselves by then: what tells a hand's tap from
     /// the suggestion's when the taps go.
+    ///
+    /// Said once: the draft paying the window its cast-first cast opened is
+    /// the same Pay going through, not a second one. Only after a refusal,
+    /// when the draft comes back to the player, can Pay be said again.
     pub fn pay(&mut self, chosen: &[manaplan::Step], now_ms: u64) {
         let t = self.since(now_ms);
         if let Some(open) = &mut self.open {
+            let refused_since = open
+                .payment
+                .events
+                .iter()
+                .rev()
+                .take_while(|e| e.what != Happened::Pay)
+                .any(|e| e.what == Happened::Refused);
+            if open.chosen.is_some() && !refused_since {
+                return;
+            }
             let dt = Self::dt(open, t);
             open.payment.times.pay.get_or_insert(dt);
             open.chosen = Some(chosen.to_vec());
