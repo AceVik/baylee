@@ -710,6 +710,165 @@ fn simultaneous_untap_phasing_fires_phase_out_lookback_and_phase_in_without_cros
     );
 }
 
+#[test]
+fn self_counter_trigger_requires_its_phased_in_incarnation() {
+    static ABILITIES: &[AbilityDef] = &[triggered!(
+        Trigger::PHASES_IN,
+        &[Effect::AddCounterFilter {
+            filter: &Filter::This,
+            kind: baylee_cards_dsl::CounterKind::P1P1,
+            amount: Amount::Fixed(1),
+        }]
+    )];
+    let creature = card(
+        PROBE_A,
+        creature_face("Phasing Counter Probe", "{0}", 1, 1),
+        KeywordSet::PHASING,
+        ABILITIES,
+    );
+    let blink = spell_card(
+        PROBE_B,
+        "Quick Blink",
+        BLINK_FX,
+        Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+    );
+    let phase_out = spell_card(
+        PROBE_C,
+        "Phase Ripple",
+        PHASE_SPELL_FX,
+        Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+    );
+
+    for (response, expected) in [(None, 1), (Some(PROBE_B), 0), (Some(PROBE_C), 0)] {
+        let mut engine = bench(
+            116,
+            vec![creature, blink, phase_out],
+            [
+                Seat::with(&[PROBE_A]).holding(&[PROBE_B, PROBE_C]),
+                Seat::default(),
+            ],
+        );
+        engine.state.rules_revision = baylee_core::preset::RULES_REVISION;
+        to_main(&mut engine, me());
+        let source = the(&engine, ZoneLocation::Battlefield, PROBE_A);
+        let original = engine.state().source_identity(source).unwrap();
+        engine.state.phase_out(&[source]);
+        assert!(!engine.state().battlefield_seen().any(|id| id == source));
+
+        walk_until(&mut engine, |e| {
+            e.state().turn.active == me()
+                && e.state().turn.step == crate::turn::Step::Upkeep
+                && e.state().zones.list(ZoneLocation::Stack).len() == 1
+                && matches!(e.pending(), Pending::Priority { player, .. } if *player == me())
+        });
+        assert_eq!(engine.state().source_identity(source).unwrap(), original);
+        assert!(engine.state().battlefield_seen().any(|id| id == source));
+        if let Some(spell) = response {
+            cast_at_object(&mut engine, me(), spell, source);
+            assert_eq!(engine.state().zones.list(ZoneLocation::Stack).len(), 2);
+        }
+        settle(&mut engine, me());
+
+        let object = engine.state().object(source).unwrap();
+        assert_eq!(triggered(&engine, source), 1);
+        assert_eq!(object.zone, crate::zone::Zone::Battlefield);
+        assert_eq!(
+            object.version != original.version,
+            response == Some(PROBE_B)
+        );
+        assert_eq!(
+            object.status.contains(Status::PHASED_OUT),
+            response == Some(PROBE_C)
+        );
+        assert_eq!(
+            object.counters.get(baylee_cards_dsl::CounterKind::P1P1),
+            expected,
+            "response: {response:?}"
+        );
+    }
+}
+
+#[test]
+fn self_counter_doubling_requires_original_source() {
+    use baylee_cards_dsl::{CounterKind, EnterModifier, StepKind};
+
+    static ABILITIES: &[AbilityDef] = &[triggered!(
+        Trigger::StepBegin {
+            step: StepKind::Upkeep,
+            whose: PlayerRel::You,
+        },
+        &[Effect::DoubleCountersFilter {
+            filter: &Filter::This,
+            kind: CounterKind::P1P1,
+        }]
+    )];
+    let creature = card(
+        PROBE_A,
+        FaceDef {
+            enter_modifiers: &[EnterModifier::WithCounters {
+                kind: CounterKind::P1P1,
+                amount: Amount::Fixed(3),
+            }],
+            ..creature_face("Doubling Counter Probe", "{0}", 1, 1)
+        },
+        KeywordSet::EMPTY,
+        ABILITIES,
+    );
+    let blink = spell_card(
+        PROBE_B,
+        "Quick Blink",
+        BLINK_FX,
+        Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+    );
+
+    for (respond_with_blink, expected) in [(false, 6), (true, 3)] {
+        let mut engine = bench(
+            117,
+            vec![creature, blink],
+            [
+                Seat::default().holding(&[PROBE_A, PROBE_B]),
+                Seat::default(),
+            ],
+        );
+        engine.state.rules_revision = baylee_core::preset::RULES_REVISION;
+        to_main(&mut engine, me());
+        let spell = the(&engine, ZoneLocation::Hand(me()), PROBE_A);
+        engine
+            .apply(me(), PlayerAction::CastSpell { card: spell })
+            .unwrap();
+        settle(&mut engine, me());
+        let source = the(&engine, ZoneLocation::Battlefield, PROBE_A);
+        let original = engine.state().source_identity(source).unwrap();
+        let counters = |e: &Bench| {
+            e.state()
+                .object(source)
+                .unwrap()
+                .counters
+                .get(CounterKind::P1P1)
+        };
+        assert_eq!(counters(&engine), 3);
+
+        walk_until(&mut engine, |e| {
+            e.state().turn.active == me()
+                && e.state().turn.step == crate::turn::Step::Upkeep
+                && e.state().zones.list(ZoneLocation::Stack).len() == 1
+                && matches!(e.pending(), Pending::Priority { player, .. } if *player == me())
+        });
+        if respond_with_blink {
+            cast_at_object(&mut engine, me(), PROBE_B, source);
+            assert_eq!(engine.state().zones.list(ZoneLocation::Stack).len(), 2);
+            walk_until(&mut engine, |e| {
+                e.state().zones.list(ZoneLocation::Stack).len() == 1
+            });
+            assert_ne!(engine.state().source_identity(source).unwrap(), original);
+            assert_eq!(counters(&engine), 3, "the returned creature entered anew");
+        }
+        settle(&mut engine, me());
+        assert_eq!(triggered(&engine, source), 1);
+        assert_eq!(counters(&engine), expected);
+    }
+}
+
 /// Indirect attachment phasing (CR 702.26d, CR 702.26g, CR 603.10b):
 /// direct `Effect::PhaseOut` on a host phases its Aura out indirectly, fires
 /// an Aura-granted `Trigger::PHASES_OUT` on the host via look-back, and

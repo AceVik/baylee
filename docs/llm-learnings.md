@@ -30,6 +30,15 @@ cards, readers and review stays valid.
   Polymorph in response changes the offered find. The player can find
   nothing in this quality search and still shuffles (CR 701.23b).
 
+## 2026-12-04 — Self effects and permanent identity
+
+Phasing preserves a permanent's identity and counters. Cloudshift returns a
+new permanent even when the arena reuses its object ID. Resolve a pending
+self-prepare or self-counter instruction against its live source incarnation
+before applying the designation or entering the counter-replacement pipeline.
+The Aviator and Warping Wurm scenarios let the trigger reach the stack before
+casting Cloudshift. Skycoach Waypoint exercises the corresponding target rule.
+
 ## 2026-11-26 — Wave 18 public-view combat/owner filters (`OwnedBy`, `AttackingYouOrYourPlaneswalker`)
 
 - **Combat defender & owner filters are public-view readable**: `PublicObject.owner`

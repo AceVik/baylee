@@ -387,6 +387,8 @@ pub mod emeritus_of_ideation;
 pub mod emeritus_of_woe;
 #[path = "sos/emil_vastlands_roamer.rs"]
 pub mod emil_vastlands_roamer;
+#[path = "sos/encouraging_aviator.rs"]
+pub mod encouraging_aviator;
 #[path = "sos/end_of_the_hunt.rs"]
 pub mod end_of_the_hunt;
 #[path = "msc/endless_ranks_of_hydra.rs"]

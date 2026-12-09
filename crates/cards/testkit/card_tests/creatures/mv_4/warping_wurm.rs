@@ -1,4 +1,9 @@
 //! `cards/creatures/mv_4/warping_wurm.rs`, played.
+//!
+//! These tests play the card as rules revision 0 plays it, its Partial
+//! definition without the phase-in counter (`COMPAT(rules_revision 1)`).
+//! The card as revision 1 completes it is played in
+//! `auto/creatures_3/warping_wurm.rs`.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;

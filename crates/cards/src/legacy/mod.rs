@@ -37,6 +37,7 @@ mod r0_thieves_tools;
 mod r0_toxrill_the_corrosive;
 mod r0_undergrowth;
 mod r0_urza_s_saga;
+mod r0_warping_wurm;
 
 /// One card's definition below the revision that changed it.
 struct Row {
@@ -132,6 +133,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::URZA_S_SAGA,
         fixed_in: 1,
         old: &r0_urza_s_saga::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::WARPING_WURM,
+        fixed_in: 1,
+        old: &r0_warping_wurm::CARD,
     },
 ];
 

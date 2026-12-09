@@ -97546,7 +97546,11 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Creatures you control with +1/+1 counters on them have trample.\n{4}{G}, {T}: Create a 0/0 green and blue Fractal creature token. Put X +1/+1 counters on it, where X is the number of differently named lands you control.",
     ],
-    &[],
+    // Encouraging Aviator
+    &[
+        "Flying\nWhenever this creature attacks, it becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",
+        "Target creature gains flying until end of turn.",
+    ],
     // End of the Hunt
     &[
         "Target opponent exiles a creature or planeswalker they control with the greatest mana value among creatures and planeswalkers they control.",

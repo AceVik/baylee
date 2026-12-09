@@ -2695,12 +2695,26 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::BecomePrepared | Effect::BecomeTargetPrepared => {
-            let target = if matches!(op, Effect::BecomeTargetPrepared) {
-                res.targets.first().copied()?
+            // COMPAT(rules_revision 1): below it whatever object held the
+            // id was prepared, a new incarnation or one off the battlefield.
+            if state.rules_revision < 1 {
+                let target = if matches!(op, Effect::BecomeTargetPrepared) {
+                    res.targets.first().copied()?
+                } else {
+                    res.source
+                };
+                state.prepare(target);
+                return None;
+            }
+            // Only the live incarnation on the battlefield becomes prepared
+            // (CR 400.7).
+            let subject = if matches!(op, Effect::BecomeTargetPrepared) {
+                subjects::target(state, res, *res.targets.first()?)
             } else {
-                res.source
-            };
-            state.prepare(target);
+                subjects::source(state, res)
+            }
+            .filter(|reference| subjects::on_battlefield(state, *reference))?;
+            state.prepare(subject.object);
             None
         }
         Effect::ProtectionFromChosenColor { duration } => {

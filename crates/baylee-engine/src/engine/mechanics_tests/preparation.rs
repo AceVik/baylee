@@ -307,6 +307,40 @@ fn leaving_and_returning_does_not_restore_the_prepared_designation() {
 }
 
 #[test]
+fn a_pending_prepare_ability_cannot_prepare_its_blinked_source() {
+    let (mut engine, scholar) = table();
+    engine.state.rules_revision = baylee_core::preset::RULES_REVISION;
+    let old_version = engine.state().object(scholar).unwrap().version;
+    activate(&mut engine, me(), scholar, 1);
+    assert!(!engine.state().zones.list(ZoneLocation::Stack).is_empty());
+
+    engine
+        .state
+        .move_object(
+            scholar,
+            ZoneLocation::Exile(me()),
+            ZonePosition::Top,
+            Cause::Effect,
+        )
+        .unwrap();
+    engine
+        .state
+        .move_object(
+            scholar,
+            ZoneLocation::Battlefield,
+            ZonePosition::Top,
+            Cause::Effect,
+        )
+        .unwrap();
+    assert_ne!(engine.state().object(scholar).unwrap().version, old_version);
+
+    settle(&mut engine, me());
+    assert!(!prepared(&engine, scholar));
+    assert!(engine.state().prepared_copy(scholar).is_none());
+    assert!(objects(&engine, ZoneLocation::Exile(me()), LESSON).is_empty());
+}
+
+#[test]
 fn moving_the_copy_elsewhere_does_not_replenish_it() {
     let (mut engine, scholar) = table();
     let copy = engine.state().prepared_copy(scholar).unwrap();
@@ -386,4 +420,23 @@ fn a_prepared_cast_names_no_activator() {
         "the prepared spell is on the stack"
     );
     assert!(names_none(&engine), "cast");
+}
+
+/// `COMPAT(rules_revision 1)`: below it the pending ability prepared the
+/// object under its source's id, the blinked one too, as every record from
+/// before the revision was played.
+#[test]
+fn below_revision_1_a_pending_prepare_ability_prepares_its_blinked_source() {
+    let (mut engine, scholar) = table();
+    assert_eq!(engine.state().rules_revision, 0);
+    activate(&mut engine, me(), scholar, 1);
+    for zone in [ZoneLocation::Exile(me()), ZoneLocation::Battlefield] {
+        engine
+            .state
+            .move_object(scholar, zone, ZonePosition::Top, Cause::Effect)
+            .unwrap();
+    }
+
+    settle(&mut engine, me());
+    assert!(prepared(&engine, scholar));
 }
