@@ -122,6 +122,9 @@ class DriverAnchor(unittest.TestCase):
     def setUp(self):
         torch.set_num_threads(2)
         torch.manual_seed(31)
+        # Whole and split steps are compared in fp32 on the CPU: bf16 autocast rounds them apart (the same
+        # reason `test_long_menus` fails on a GPU host).
+        self.enterContext(patch.object(torch.cuda, "is_available", return_value=False))
 
     def go(self, batch, *extra, record=True, name="run", root=None):
         out = {} if record else None
@@ -247,7 +250,7 @@ class DriverAnchor(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             init = self.source(root)
-            base = ["--init", init, "--anchor-kl", "1.0", "--loss-version", "5", "--precision", "fp32",
+            base = ["--init", init, "--anchor-kl", "1.0", "--loss-version", "5", "--precision", "fp32", "--freeze-value-head",
                     "--value-weight", "0", "--auxiliary-weight", "0"]
             run(arguments(root / "r", *base), batch)
             last = str(root / "r" / "last.pt")
@@ -305,6 +308,7 @@ class Isolation(unittest.TestCase):
     def setUp(self):
         torch.set_num_threads(2)
         torch.manual_seed(31)
+        self.enterContext(patch.object(torch.cuda, "is_available", return_value=False))
 
     def grads(self, batch, *extra):
         with tempfile.TemporaryDirectory() as temporary:
