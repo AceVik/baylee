@@ -46,5 +46,6 @@ Options:
   a2  Cast Lightning Bolt #50 {R} (taps Mountain #23)
   a3  Cast Giant Growth #51 {G} (taps Forest #21)
   a4  Cast Rampant Growth #53 {1}{G} (taps Forest #21, Forest #22)
-  a5  Activate Prodigal Sorcerer #31: "{T}: This creature deals 1 damage to any target."
+  a5  Cast Rampant Growth #53 {1}{G} (taps Forest #21, Mountain #23)
+  a6  Activate Prodigal Sorcerer #31: "{T}: This creature deals 1 damage to any target."
   p   Pass priority (moves on to combat, where you declare attackers)
