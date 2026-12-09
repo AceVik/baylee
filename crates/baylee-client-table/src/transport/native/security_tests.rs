@@ -115,6 +115,10 @@ fn untrusted_tls_peer() -> (std::net::SocketAddr, std::thread::JoinHandle<bool>)
     let listener = listener();
     let address = listener.local_addr().unwrap();
     let peer = std::thread::spawn(move || {
+        #[expect(
+            deprecated,
+            reason = "ring has no post-quantum key exchange; it stays until the owner decides on aws-lc-rs"
+        )]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let config = rustls::ServerConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()

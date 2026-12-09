@@ -264,6 +264,10 @@ mod native {
     /// The rustls settings a `wss://` socket is opened with.
     fn socket_tls() -> Arc<rustls::ClientConfig> {
         static CONFIG: LazyLock<Arc<rustls::ClientConfig>> = LazyLock::new(|| {
+            #[expect(
+                deprecated,
+                reason = "ring has no post-quantum key exchange; it stays until the owner decides on aws-lc-rs"
+            )]
             let provider = Arc::new(rustls::crypto::ring::default_provider());
             let builder = rustls::ClientConfig::builder_with_provider(provider)
                 .with_safe_default_protocol_versions()

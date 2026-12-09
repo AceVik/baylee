@@ -926,6 +926,10 @@ async fn run() -> anyhow::Result<()> {
         .init();
     // One TLS provider, named: the crates that speak TLS here ask rustls for
     // a default rather than bringing one.
+    #[expect(
+        deprecated,
+        reason = "ring has no post-quantum key exchange; it stays until the owner decides on aws-lc-rs"
+    )]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let env = |name: &str| std::env::var(name).ok();
     let args: Vec<String> = std::env::args().skip(1).collect();

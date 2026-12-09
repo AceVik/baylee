@@ -146,6 +146,22 @@ reaches Central, so nobody's load can cost another account its session.
 ## Bigint advisory scope
 
 Since 09.12.2026 Baylee pins Central's `main` at
+`eff93a60f68ebee0363be73c2787230d18105e25`: on top of the serde pin below,
+the site's touch targets (#154), guides (#156), `resvg` 0.51 for profile
+pictures (#157, which Baylee does not link) and the dependency upgrade of
+9 December (#155, Central's `docs/dependency-proposal/upgrade-2026-12-09.md`:
+`sha2` 0.11.3, `hpke` 0.15.2, `getrandom` 0.4.4, `rustls` 0.23.48). No
+migration; `ops/grants.sql` is unchanged. The `central-crypto` Git tree is now
+`a59d6f652acaebdff7faee0da71e4dc53bceb0f0`: its manifest's three pins move,
+with Central's source fingerprint renewed on the owner's go; the OPAQUE
+suite, its versions and the reverse graph down to `crypto-bigint` are
+unchanged. `rustls` 0.23.48 deprecates the *ring* provider; Baylee keeps
+*ring* for 0.3.4, and its four uses (the client table's socket TLS and its
+security test, the process default of the seat and of its ranked runner)
+say so in an `expect(deprecated)`. In Baylee's lock file the `central-*`
+entries, `getrandom`, `hpke`, `r-efi`, `rustls` and `sha2` move.
+
+The serde pin of 09.12.2026 moves Central to its `main` at
 `7121dc2c114f3285ef1586a55b15fe80cb1cd09b`: pull requests 149 to 153 on top
 of the MCP pin below, of which only #150 reaches what Baylee links
 (`serde` 1.0.230 in place of the yanked 1.0.229; the others change the

@@ -118,7 +118,7 @@ dependencies = [
  "cfg-if",
  "const-random",
  "getrandom 0.3.4",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "once_cell",
  "serde",
  "version_check",
@@ -873,7 +873,7 @@ dependencies = [
  "image",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "time",
  "tokio",
  "ureq",
@@ -1232,7 +1232,7 @@ dependencies = [
  "baylee-cardtext",
  "baylee-core",
  "serde",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "uuid",
 ]
 
@@ -1861,7 +1861,7 @@ dependencies = [
  "central-api",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
 ]
 
@@ -1904,7 +1904,7 @@ dependencies = [
  "ewebsock",
  "flate2",
  "futures-util",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "half",
  "image",
  "log",
@@ -1918,7 +1918,7 @@ dependencies = [
  "send_wrapper",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "swash",
  "sysinfo",
  "time",
@@ -1973,14 +1973,14 @@ dependencies = [
  "flate2",
  "fluent-bundle",
  "fluent-syntax",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "glam",
  "libc",
  "opus-decoder",
  "rustix 1.1.6",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "time",
  "unic-langid",
  "url",
@@ -2033,14 +2033,14 @@ dependencies = [
  "baylee-seat",
  "baylee-view",
  "futures-util",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "hmac 0.13.0",
  "prost",
  "rmcp",
  "schemars",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "tempfile",
  "tokio",
  "tokio-tungstenite 0.30.0",
@@ -2081,7 +2081,7 @@ dependencies = [
  "ehttp",
  "ewebsock",
  "flate2",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "half",
  "image",
  "log",
@@ -2094,7 +2094,7 @@ dependencies = [
  "send_wrapper",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "swash",
  "sysinfo",
  "time",
@@ -2137,7 +2137,7 @@ dependencies = [
  "sea-orm-migration",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "time",
  "tokio",
  "tracing",
@@ -2169,7 +2169,7 @@ dependencies = [
  "anyhow",
  "baylee-client-e2e",
  "clap",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "serde",
  "serde_json",
 ]
@@ -2206,12 +2206,12 @@ dependencies = [
  "baylee-core",
  "baylee-engine",
  "baylee-view",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "ort",
  "rustix 1.1.6",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "tempfile",
  "zeroize",
 ]
@@ -2254,7 +2254,7 @@ dependencies = [
  "baylee-view",
  "baylee-worker",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sysinfo",
  "uuid",
  "web-time",
@@ -2292,7 +2292,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "tempfile",
  "tokio",
  "tokio-tungstenite 0.30.0",
@@ -2313,12 +2313,12 @@ dependencies = [
  "baylee-account",
  "baylee-build",
  "flate2",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "sea-orm",
  "sea-orm-migration",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "subtle",
  "time",
  "tokio",
@@ -2346,7 +2346,7 @@ dependencies = [
  "baylee-view",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "tracing",
  "uuid",
 ]
@@ -2395,7 +2395,7 @@ dependencies = [
  "central-postgres",
  "flate2",
  "futures-util",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "http-body-util",
  "hyper",
  "hyper-rustls",
@@ -2409,7 +2409,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "subtle",
  "tempfile",
  "time",
@@ -2480,7 +2480,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "subtle",
  "tokio",
 ]
@@ -2507,7 +2507,7 @@ name = "baylee-ops"
 version = "0.3.3-beta.o1"
 dependencies = [
  "baylee-pgo",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "serde_json",
  "tempfile",
 ]
@@ -2550,7 +2550,7 @@ dependencies = [
  "protoc-bin-vendored",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "unicode-normalization",
 ]
 
@@ -2587,7 +2587,7 @@ dependencies = [
  "hkdf 0.13.0",
  "hmac 0.13.0",
  "rand_chacha 0.10.0",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "subtle",
  "thiserror 2.0.21",
  "x25519-dalek",
@@ -2618,12 +2618,12 @@ dependencies = [
  "clap",
  "flate2",
  "futures-util",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "prost",
  "rustls",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "time",
  "tokio",
  "tokio-tungstenite 0.30.0",
@@ -2668,7 +2668,7 @@ dependencies = [
  "ctrlc",
  "ds_parser",
  "flate2",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "image",
  "libloading 0.9.1",
  "proc-macro2",
@@ -2676,7 +2676,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "syn 3.0.10",
  "sysinfo",
  "tar",
@@ -2697,7 +2697,7 @@ dependencies = [
  "baylee-tower-relics",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
  "uuid",
 ]
@@ -2725,7 +2725,7 @@ dependencies = [
  "baylee-tower",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
  "uuid",
 ]
@@ -2770,7 +2770,7 @@ dependencies = [
  "bytes",
  "central-api",
  "futures-util",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "http-body-util",
  "hyper",
  "hyper-rustls",
@@ -2778,7 +2778,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sysinfo",
  "thiserror 2.0.21",
  "tokio",
@@ -2802,7 +2802,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
  "tokio",
  "url",
@@ -2842,7 +2842,7 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "syn 3.0.10",
  "tempfile",
  "time",
@@ -2867,7 +2867,7 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "tar",
  "tempfile",
  "time",
@@ -2882,13 +2882,13 @@ dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
  "flate2",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "objc2-foundation 0.3.2",
  "rustix 1.1.6",
  "semver",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "tar",
  "ureq",
  "uuid",
@@ -4702,12 +4702,12 @@ dependencies = [
 [[package]]
 name = "central-api"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=7121dc2c114f3285ef1586a55b15fe80cb1cd09b#7121dc2c114f3285ef1586a55b15fe80cb1cd09b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=eff93a60f68ebee0363be73c2787230d18105e25#eff93a60f68ebee0363be73c2787230d18105e25"
 dependencies = [
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "url",
  "zeroize",
 ]
@@ -4715,11 +4715,11 @@ dependencies = [
 [[package]]
 name = "central-client"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=7121dc2c114f3285ef1586a55b15fe80cb1cd09b#7121dc2c114f3285ef1586a55b15fe80cb1cd09b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=eff93a60f68ebee0363be73c2787230d18105e25#eff93a60f68ebee0363be73c2787230d18105e25"
 dependencies = [
  "central-api",
  "central-crypto",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "serde",
  "zeroize",
 ]
@@ -4727,13 +4727,13 @@ dependencies = [
 [[package]]
 name = "central-crypto"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=7121dc2c114f3285ef1586a55b15fe80cb1cd09b#7121dc2c114f3285ef1586a55b15fe80cb1cd09b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=eff93a60f68ebee0363be73c2787230d18105e25#eff93a60f68ebee0363be73c2787230d18105e25"
 dependencies = [
  "argon2",
  "base64ct",
  "chacha20poly1305",
  "ed25519-dalek",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "hkdf 0.13.0",
  "hmac 0.13.0",
  "hpke",
@@ -4743,7 +4743,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "subtle",
  "thiserror 2.0.21",
  "x25519-dalek",
@@ -4753,21 +4753,21 @@ dependencies = [
 [[package]]
 name = "central-funding"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=7121dc2c114f3285ef1586a55b15fe80cb1cd09b#7121dc2c114f3285ef1586a55b15fe80cb1cd09b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=eff93a60f68ebee0363be73c2787230d18105e25#eff93a60f68ebee0363be73c2787230d18105e25"
 dependencies = [
  "central-api",
  "form_urlencoded",
  "roxmltree",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "subtle",
 ]
 
 [[package]]
 name = "central-http"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=7121dc2c114f3285ef1586a55b15fe80cb1cd09b#7121dc2c114f3285ef1586a55b15fe80cb1cd09b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=eff93a60f68ebee0363be73c2787230d18105e25#eff93a60f68ebee0363be73c2787230d18105e25"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -4776,7 +4776,7 @@ dependencies = [
  "central-outbound",
  "central-picture",
  "central-policy",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "http-body-util",
  "httparse",
  "hyper",
@@ -4785,7 +4785,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha1 0.11.0",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "subtle",
  "tokio",
  "tower",
@@ -4798,7 +4798,7 @@ dependencies = [
 [[package]]
 name = "central-identity"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=7121dc2c114f3285ef1586a55b15fe80cb1cd09b#7121dc2c114f3285ef1586a55b15fe80cb1cd09b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=eff93a60f68ebee0363be73c2787230d18105e25#eff93a60f68ebee0363be73c2787230d18105e25"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -4806,8 +4806,8 @@ dependencies = [
  "central-mail",
  "central-picture",
  "central-postgres",
- "getrandom 0.4.3",
- "sha2 0.11.1",
+ "getrandom 0.4.4",
+ "sha2 0.11.3",
  "subtle",
  "tokio",
  "zeroize",
@@ -4816,10 +4816,10 @@ dependencies = [
 [[package]]
 name = "central-mail"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=7121dc2c114f3285ef1586a55b15fe80cb1cd09b#7121dc2c114f3285ef1586a55b15fe80cb1cd09b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=eff93a60f68ebee0363be73c2787230d18105e25#eff93a60f68ebee0363be73c2787230d18105e25"
 dependencies = [
  "central-api",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "serde",
  "serde_json",
  "ureq",
@@ -4829,7 +4829,7 @@ dependencies = [
 [[package]]
 name = "central-migration"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=7121dc2c114f3285ef1586a55b15fe80cb1cd09b#7121dc2c114f3285ef1586a55b15fe80cb1cd09b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=eff93a60f68ebee0363be73c2787230d18105e25#eff93a60f68ebee0363be73c2787230d18105e25"
 dependencies = [
  "sea-orm",
 ]
@@ -4837,7 +4837,7 @@ dependencies = [
 [[package]]
 name = "central-outbound"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=7121dc2c114f3285ef1586a55b15fe80cb1cd09b#7121dc2c114f3285ef1586a55b15fe80cb1cd09b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=eff93a60f68ebee0363be73c2787230d18105e25#eff93a60f68ebee0363be73c2787230d18105e25"
 dependencies = [
  "ureq",
 ]
@@ -4845,20 +4845,20 @@ dependencies = [
 [[package]]
 name = "central-picture"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=7121dc2c114f3285ef1586a55b15fe80cb1cd09b#7121dc2c114f3285ef1586a55b15fe80cb1cd09b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=eff93a60f68ebee0363be73c2787230d18105e25#eff93a60f68ebee0363be73c2787230d18105e25"
 dependencies = [
- "sha2 0.11.1",
+ "sha2 0.11.3",
 ]
 
 [[package]]
 name = "central-policy"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=7121dc2c114f3285ef1586a55b15fe80cb1cd09b#7121dc2c114f3285ef1586a55b15fe80cb1cd09b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=eff93a60f68ebee0363be73c2787230d18105e25#eff93a60f68ebee0363be73c2787230d18105e25"
 
 [[package]]
 name = "central-postgres"
 version = "0.1.0"
-source = "git+https://github.com/AceVik/baylee-central.git?rev=7121dc2c114f3285ef1586a55b15fe80cb1cd09b#7121dc2c114f3285ef1586a55b15fe80cb1cd09b"
+source = "git+https://github.com/AceVik/baylee-central.git?rev=eff93a60f68ebee0363be73c2787230d18105e25#eff93a60f68ebee0363be73c2787230d18105e25"
 dependencies = [
  "central-api",
  "central-crypto",
@@ -4866,7 +4866,7 @@ dependencies = [
  "sea-orm",
  "secrecy",
  "serde",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "subtle",
  "url",
 ]
@@ -5125,7 +5125,7 @@ version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d66bb491e9fc48cb3fed9d57df886880a751d540d645ebc86b6d9d35b8fa8457"
 dependencies = [
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "tiny-keccak",
 ]
 
@@ -5791,7 +5791,7 @@ checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
 dependencies = [
  "curve25519-dalek 5.1.0",
  "ed25519",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "subtle",
  "zeroize",
 ]
@@ -6356,14 +6356,14 @@ dependencies = [
 
 [[package]]
 name = "getrandom"
-version = "0.4.3"
+version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
+checksum = "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f"
 dependencies = [
  "cfg-if",
  "js-sys",
  "libc",
- "r-efi 6.0.0",
+ "r-efi 7.2.0",
  "rand_core 0.10.1",
  "wasm-bindgen",
 ]
@@ -6696,9 +6696,9 @@ checksum = "62adaabb884c94955b19907d60019f4e145d091c75345379e70d1ee696f7854f"
 
 [[package]]
 name = "hpke"
-version = "0.15.1"
+version = "0.15.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f512e325a1a71bf3273fb9b7fc9e5d96dac136fb4a95d0e6637001b12ea3e09"
+checksum = "34d620bb85b79e01a3447fa82ac496a7b8e1c4e63d961c18593f0a80f2f4741b"
 dependencies = [
  "aead",
  "chacha20poly1305",
@@ -6706,7 +6706,7 @@ dependencies = [
  "hkdf 0.13.0",
  "hybrid-array",
  "rand_core 0.10.1",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "subtle",
  "x25519-dalek",
  "zeroize",
@@ -7286,7 +7286,7 @@ version = "0.1.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
 dependencies = [
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "libc",
 ]
 
@@ -8696,7 +8696,7 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
 dependencies = [
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "phc",
 ]
 
@@ -8748,7 +8748,7 @@ checksum = "44dc769b75f93afdddd8c7fa12d685292ddeff1e66f7f0f3a234cf1818afe892"
 dependencies = [
  "base64ct",
  "ctutils",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
 ]
 
 [[package]]
@@ -9188,9 +9188,9 @@ checksum = "69cdb34c158ceb288df11e18b4bd39de994f6657d83847bdffdbd7f346754b0f"
 
 [[package]]
 name = "r-efi"
-version = "6.0.0"
+version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
+checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "radium"
@@ -9232,7 +9232,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
 dependencies = [
  "chacha20",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "rand_core 0.10.1",
 ]
 
@@ -9527,7 +9527,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sse-stream",
  "thiserror 2.0.21",
  "tokio",
@@ -9642,9 +9642,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.47"
+version = "0.23.48"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ac0e747c10d93d873fd4c50b26ef47ad92d1bfb48f6922003bb514070f6e88c"
+checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "log",
  "once_cell",
@@ -10185,9 +10185,9 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.11.1"
+version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47d7069beb7d6ac7b9acd1039986e73443f24234f41074da099d6f994ac9ad19"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -10392,7 +10392,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "smallvec",
  "thiserror 2.0.21",
  "time",
@@ -10432,7 +10432,7 @@ dependencies = [
  "quote",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx-core",
  "sqlx-mysql",
  "sqlx-postgres",
@@ -10464,7 +10464,7 @@ dependencies = [
  "rust_decimal",
  "serde",
  "sha1 0.11.0",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "sqlx-core",
  "thiserror 2.0.21",
  "time",
@@ -10500,7 +10500,7 @@ dependencies = [
  "rust_decimal",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "smallvec",
  "sqlx-core",
  "stringprep",
@@ -11566,7 +11566,7 @@ version = "1.29.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
 dependencies = [
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "js-sys",
  "serde_core",
  "wasm-bindgen",
@@ -12941,7 +12941,7 @@ dependencies = [
  "constant_time_eq",
  "crc32fast",
  "flate2",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "indexmap",
  "libc",
  "memchr",

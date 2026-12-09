@@ -140,6 +140,10 @@ pub fn set_up_process() {
         .try_init();
     // One TLS provider, named: the crates that speak TLS here ask rustls for
     // a default rather than bringing one.
+    #[expect(
+        deprecated,
+        reason = "ring has no post-quantum key exchange; it stays until the owner decides on aws-lc-rs"
+    )]
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
