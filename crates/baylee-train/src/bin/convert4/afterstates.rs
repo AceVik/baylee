@@ -178,6 +178,7 @@ fn frame(
         cand_classes: None,
         behavior_mixture: None,
         search_root: None,
+        record_input_n: None,
     }
 }
 

@@ -432,6 +432,7 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                                     cand_classes: None,
                                     behavior_mixture: None,
                                     search_root: None,
+                                    record_input_n: None,
                                 },
                                 cur_life,
                             )?;
@@ -826,6 +827,7 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                             cand_classes,
                             behavior_mixture,
                             search_root,
+                            record_input_n: Some(input_n),
                         },
                         cur_life,
                     )?;
