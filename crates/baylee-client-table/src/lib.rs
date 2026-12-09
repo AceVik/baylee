@@ -90,6 +90,7 @@ pub mod keyboard_focus;
 pub mod keys;
 pub mod lifeflash;
 pub mod loading;
+pub mod mana_stream;
 pub mod manasources;
 pub use baylee_client_kit::manaui;
 pub mod markatlas;
