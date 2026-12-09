@@ -78,7 +78,7 @@ fn lift_while_capturing(
 /// How long a held screenshot waits once its window stands above the others:
 /// some frames, because the level is applied by winit at the end of one, and
 /// some time, because the window server reports the window uncovered later.
-/// Live QA 09.12.2026 on the MacBook, a full-screen window over the client:
+/// Live QA 09.12.2026 on the owner's laptop, a full-screen window over it:
 /// every first `/screenshot` after the lift came back black (also through
 /// the Dev MCP's `dev_screenshot`), and a second one taken at once, with the
 /// window still up, drew the table.
