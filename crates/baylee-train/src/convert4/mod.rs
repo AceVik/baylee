@@ -143,6 +143,12 @@ pub struct Step4 {
     /// never part of a frame.
     #[serde(skip)]
     pub search_root: Option<Box<search_roots::SearchRoot4>>,
+    /// The record's own number of the input (`n`) this decision frame
+    /// answers; `None` on an observation frame. Identifies a decision for a
+    /// converter that matches frames to events of the record (the roots of a
+    /// search's `search_events`); never part of a frame.
+    #[serde(skip)]
+    pub record_input_n: Option<u64>,
 }
 
 /// The net's own answer `N` at a distilled decision, by head.

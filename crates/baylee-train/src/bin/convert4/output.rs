@@ -561,6 +561,7 @@ mod tests {
             seat_input: Some(0),
             cand_classes: None,
             search_root: None,
+            record_input_n: None,
             distill,
             behavior_mixture: None,
         };

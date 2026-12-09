@@ -260,6 +260,7 @@ mod tests {
             cand_classes: None,
             behavior_mixture: None,
             search_root: None,
+            record_input_n: None,
         };
         let mut writer = FrameLabels::new(&directory, 1, &source).unwrap();
         writer.push(&step).unwrap();
