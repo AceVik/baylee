@@ -1917,6 +1917,8 @@ fn miracle_words(table: &Table<'_>, card: ObjectId) -> (String, String, String) 
             table.named(card)
         )
     } else {
+        // COMPAT(rules_revision 1): below revision 1 no trigger is on the
+        // stack, and this one question reveals and casts the card at once.
         format!(
             "Reveal {} and cast it for its miracle cost?",
             table.named(card)
