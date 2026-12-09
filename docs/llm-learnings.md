@@ -8949,6 +8949,21 @@ unfiltered cards. The eight additional cards come from typecycling and dredge.
   searches still shuffle too early. Their stub comments keep broad codegen
   from promoting them before the search order is fixed.
 
+## 2026-12-04 — Early paper Partial follow-up
+
+- The [early Partial audit](history/2026-12-04-early-reviewed-partials.md)
+  records three complete reads whose behavior still needs work. Check source
+  identity, emitted events and replacement destinations before accepting a
+  regenerated body.
+- Regenerated Elephant Grass offers its generic upkeep payment through
+  `PayTax`. Tests of consecutive casts should reserve colored mana for the
+  later spell when an earlier spell pays a generic cost.
+- Soldevi Heretic adds one non-mana activation to the census. Its independently
+  targeted opponent can draw a card, so the worth table leaves the activation
+  unread and only the denominator moves.
+- Relentless Assault unlocks Goblins, Goblin Fire and Goblin Assault as offers.
+  Goblin Fire and Goblin Assault also meet the training requirements.
+
 ## 2026-12-06 — A counter line without a subject in a targeted chain
 
 - A `PutCounter` line with neither `Defined$` nor a target of its own puts

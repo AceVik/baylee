@@ -1,4 +1,8 @@
 //! `cards/creatures/mv_3/soldevi_heretic.rs`, played.
+//!
+//! These tests play the card as rules revision 0 plays it, its Partial
+//! definition (`COMPAT(rules_revision 1)`). The card as revision 1
+//! completes it is played in `auto/creatures_1/partial_all/soldevi_heretic.rs`.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;

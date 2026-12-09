@@ -1,4 +1,8 @@
 //! `cards/instants/mv_3/mangara_s_blessing.rs`, played.
+//!
+//! These tests play the card as rules revision 0 plays it, its Partial
+//! definition (`COMPAT(rules_revision 1)`). The card as revision 1
+//! completes it is played in `auto/instants_2/partial_mir/mangara_s_blessing.rs`.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;

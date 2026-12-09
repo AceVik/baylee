@@ -1,4 +1,8 @@
 //! `cards/enchantments/mv_1/elephant_grass.rs`, played.
+//!
+//! These tests play the card as rules revision 0 plays it, its Partial
+//! definition (`COMPAT(rules_revision 1)`). The card as revision 1
+//! completes it is played in `auto/enchantments_2/partial_vis/elephant_grass.rs`.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;

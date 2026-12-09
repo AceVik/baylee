@@ -1,4 +1,8 @@
 //! `cards/enchantments/auras/mv_2/binding_agony.rs`, played.
+//!
+//! These tests play the card as rules revision 0 plays it, its Partial
+//! definition (`COMPAT(rules_revision 1)`). The card as revision 1
+//! completes it is played in `auto/enchantments_1/partial_mir/binding_agony.rs`.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;

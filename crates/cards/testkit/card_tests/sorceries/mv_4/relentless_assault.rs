@@ -1,4 +1,8 @@
 //! `cards/sorceries/mv_4/relentless_assault.rs`, played.
+//!
+//! These tests play the card as rules revision 0 plays it, its Partial
+//! definition (`COMPAT(rules_revision 1)`). The card as revision 1
+//! completes it is played in `auto/sorceries/partial_vis/relentless_assault.rs`.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;

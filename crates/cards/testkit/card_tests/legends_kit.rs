@@ -42,6 +42,47 @@ pub fn game_with(
     p1_board: &[CardIndex],
     p0_hand: &[CardIndex],
     p1_hand: &[CardIndex],
+    answer: impl FnMut(&mut Engine<RegistryLookup>),
+) -> Engine<RegistryLookup> {
+    game_at_with(0, seed, p0_board, p1_board, p0_hand, p1_hand, answer)
+}
+
+/// [`game`] at the current rules revision
+/// ([`baylee_core::preset::RULES_REVISION`]), as a new table plays it; [`game`]
+/// plays revision 0, as training and every record from before it do.
+#[track_caller]
+pub fn game_now(
+    seed: u64,
+    p0_board: &[CardIndex],
+    p1_board: &[CardIndex],
+    p0_hand: &[CardIndex],
+    p1_hand: &[CardIndex],
+) -> Engine<RegistryLookup> {
+    game_at_with(
+        baylee_core::preset::RULES_REVISION,
+        seed,
+        p0_board,
+        p1_board,
+        p0_hand,
+        p1_hand,
+        |e| {
+            panic!(
+                "nothing was expected before the main phase, got {:?}",
+                e.pending()
+            )
+        },
+    )
+}
+
+/// [`game_with`] at rules revision `revision`.
+#[track_caller]
+pub fn game_at_with(
+    revision: u16,
+    seed: u64,
+    p0_board: &[CardIndex],
+    p1_board: &[CardIndex],
+    p0_hand: &[CardIndex],
+    p1_hand: &[CardIndex],
     mut answer: impl FnMut(&mut Engine<RegistryLookup>),
 ) -> Engine<RegistryLookup> {
     let mut e = Duel::new(seed, forest())
@@ -49,6 +90,10 @@ pub fn game_with(
         .battlefield(1, p1_board)
         .hand(0, p0_hand)
         .hand(1, p1_hand)
+        .house_rules(baylee_core::preset::HouseRules {
+            rules_revision: revision,
+            ..baylee_core::preset::HouseRules::default()
+        })
         .start();
     keep_mulligans(&mut e);
     for _ in 0..60 {

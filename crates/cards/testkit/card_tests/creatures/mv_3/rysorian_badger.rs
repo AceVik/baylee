@@ -6,6 +6,10 @@
 //!
 //! The card is `Partial`: the life gain is a fixed 1 (`ThisWay` cannot count cards exiled from a
 //! graveyard) and the trigger needs at least one creature card to target.
+//!
+//! These tests play the card as rules revision 0 plays it, its Partial
+//! definition (`COMPAT(rules_revision 1)`). The card as revision 1
+//! completes it is played in `auto/creatures_1/partial_hml/rysorian_badger.rs`.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
