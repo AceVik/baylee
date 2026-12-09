@@ -780,6 +780,16 @@ class TrajectoryDataset4(Dataset):
 
 #: The candidate-axis inputs of the net: the bulk of a lane's bytes (`cand_mask` and the two target masks stay wide).
 MENU_INPUTS = ("cand_feat", "cand_dsl", "cand_rules", "cand_entity_idx", "cand_seat_idx")
+#: Candidate-axis entries a dataset's sidecar adds (`--distill-coarse`: one class per candidate); they travel
+#: like `MENU_INPUTS` where the batch has them.
+MENU_EXTRAS = ("coarse_class",)
+
+
+def menu_keys(keys):
+    """The entries of `keys` with a candidate axis that a long lane must not pad batch-wide."""
+    return [key for key in (*MENU_INPUTS, *MENU_EXTRAS) if key in keys]
+
+
 #: Prefix of the long-menu lanes' own `MENU_INPUTS` in a batch collated with a `menu_limit`.
 LONG_PREFIX = "long_"
 
@@ -796,8 +806,9 @@ def collate_trajectories(batch: list[dict[str, np.ndarray]], menu_limit: int = 0
     sizes = [int(b["cand_mask"].sum(-1).max()) for b in batch]
     long = [i for i, size in enumerate(sizes) if menu_limit > 0 and size > menu_limit]
     out: dict[str, torch.Tensor] = {}
+    menu = menu_keys(batch[0])
     for k in batch[0].keys():
-        if long and k in MENU_INPUTS:
+        if long and k in menu:
             arrays = [np.zeros_like(b[k][:, :1]) if i in long else b[k] for i, b in enumerate(batch)]
             out[LONG_PREFIX + k] = torch.from_numpy(np.concatenate([batch[i][k] for i in long], axis=1))
         else:
@@ -832,7 +843,7 @@ def expand_menus(host: dict[str, torch.Tensor], lanes: list[int] | None = None) 
     long = host[LONG_PREFIX + "lane"].tolist()
     widths = host[LONG_PREFIX + "width"].tolist()
     starts = {lane: sum(widths[:i]) for i, lane in enumerate(long)}
-    for key in MENU_INPUTS:
+    for key in menu_keys(out):
         short = out[key]
         full = torch.zeros((short.shape[0], short.shape[1], width, *short.shape[3:]), dtype=short.dtype)
         used = min(width, short.shape[2])

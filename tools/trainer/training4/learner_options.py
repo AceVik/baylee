@@ -163,8 +163,12 @@ def check_learner_options(args, parser):
     partial = any(stages) or args.freeze_value_head
     if partial and (args.freeze_trunk or args.train_candidate_column is not None or args.train_rules_only):
         parser.error("Partial training replaces --freeze-trunk, --train-candidate-column and --train-rules-only")
-    if (partial or args.distill_bundle) and (not args.init or args.resume or args.init_state or args.bc_replay_data):
+    # The value heads frozen alone changes no stage: such a run may resume (its identity names the freeze).
+    fresh_only = any(stages) or args.distill_bundle
+    if fresh_only and (not args.init or args.resume or args.init_state or args.bc_replay_data):
         parser.error("Partial training and --distill-bundle start fresh from --init only")
+    if partial and not fresh_only and (args.init_state or args.bc_replay_data):
+        parser.error("--freeze-value-head is not combined with --init-state or --bc-replay-data")
     try:
         args.distill_kinds = tuple(sorted({int(k) for k in args.distill_kinds.split(",") if k.strip()}))
     except ValueError:

@@ -46,7 +46,7 @@ from .optimizer_groups import build_optimizer_groups, check_resume_schedule
 from .optimizer_step import update_parameters
 from .candidate_column import carries_column
 from .phase_profile import NullProfile, PhaseProfile
-from .long_menus import blockers, lane_parts, menu_sizes, split_step
+from .long_menus import Expanded, blockers, lane_parts, menu_sizes, split_step
 
 
 def main(default_architecture="v4") -> None:
@@ -78,7 +78,7 @@ def main(default_architecture="v4") -> None:
     data_dir = Path(args.data).expanduser()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
+    use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported() and args.precision == "bf16"
 
     train_ds = D4.TrajectoryDataset4(
         data_dir,
@@ -199,11 +199,14 @@ def main(default_architecture="v4") -> None:
         val_ds,
         batch_sampler=val_sampler,
         generator=torch.Generator().manual_seed(args.seed + 2000),
-        collate_fn=D4.collate_trajectories,
+        # Narrow between worker and loop like training's; `Expanded` puts each batch back to the one
+        # every lane's width gives before an evaluator reads it (bit-identical to the unlimited collation).
+        collate_fn=functools.partial(D4.collate_trajectories, menu_limit=args.long_menu_candidates),
         num_workers=min(nw, 2),
         timeout=args.loader_timeout if nw else 0,
         pin_memory=(device.type == "cuda"),
     )
+    val_loader = Expanded(val_loader)
 
     config_class = M.Config5 if args.architecture == "v5" else M.Config4
     cfg = config_class(
@@ -326,7 +329,7 @@ def main(default_architecture="v4") -> None:
                         else M.upgrade_state_dict_to_v7(ckpt_init["state_dict"], net))
         net.load_state_dict(upgraded, strict=True)
         print(f"[train4] loaded initial weights from {init_pt}")
-        if args.anchor_l2:
+        if args.anchor_l2 or args.anchor_kl:
             # The anchor is these weights: a resume (which names --init again) must pull toward the same ones.
             from torch_io4 import file_digest
             identity["anchor_init_sha256"] = file_digest(init_pt)
@@ -356,6 +359,10 @@ def main(default_architecture="v4") -> None:
     if args.distill_bundle:
         from .distill import Reference
         reference_weights = Reference.snapshot(net)
+    kl_reference_weights = None
+    if args.anchor_kl:
+        from .distill import Reference
+        kl_reference_weights = Reference.snapshot(net)
     from .partial import apply_partial_training, state_dict_for_save, upstream_frozen
     partial = apply_partial_training(net, args)
     if partial is not None:
@@ -419,6 +426,12 @@ def main(default_architecture="v4") -> None:
             identity["thinking"]["targets"] = "bundle_distillation_scope_v1"
         print(f"[distill] reference shared_trunk={reference.shared_trunk} shared_lower={reference.shared_lower} "
               f"scope={scope}", flush=True)
+    kl_anchor = None
+    if kl_reference_weights is not None:
+        from .anchor import AnchorReference
+        kl_anchor = AnchorReference(kl_reference_weights.to(device), net, args.anchor_kl, M, use_bf16)
+        print(f"[anchor-kl] weight={args.anchor_kl} reference=--init weights, own boards and memory, "
+              f"rules={'own' if kl_anchor.reference.own_rules else 'shared'}", flush=True)
     anchor = None
     if args.anchor_l2:
         from .rules_only import ParameterAnchor
@@ -477,6 +490,12 @@ def main(default_architecture="v4") -> None:
             raise ValueError("Resume anchor differs: the checkpoint was trained with --anchor-l2 "
                              f"{saved.get('anchor_l2')} toward weights {saved.get('anchor_init_sha256')}, this run "
                              f"has {identity.get('anchor_l2')} toward {identity.get('anchor_init_sha256')}")
+        # Both ways, with the defaults an older checkpoint did not name: a run resumed without a flag it began
+        # with (or with one it did not) is another objective.
+        for key, default in (("anchor_kl", 0.), ("precision", "bf16"), ("loss_weights", None)):
+            if saved.get(key, default) != identity.get(key, default):
+                raise ValueError(f"Resume {key} differs: the checkpoint was trained with {saved.get(key, default)!r}, "
+                                 f"this run has {identity.get(key, default)!r}")
         if saved.get("model_version") != M.MODEL_VERSION or any(saved.get(k) != v for k, v in identity.items()):
             raise ValueError("Resume model architecture differs")
         from .bc_mixture import check_resume
@@ -510,6 +529,8 @@ def main(default_architecture="v4") -> None:
             raise ValueError("Resume optimizer update count exceeds consumed batches")
         resume_epoch, resume_batch = saved["epoch"], saved["next_batch"]
         resume_h = saved["h"].to(device) if saved["h"] is not None else None
+        if kl_anchor is not None and saved.get("anchor_kl_h") is not None:
+            kl_anchor.hidden = saved["anchor_kl_h"].to(device)
         best_score = saved.get("best_score", best_score)
         restore_rng(saved["rng"])
         if (out_dir / "net.pt").exists():
@@ -533,6 +554,9 @@ def main(default_architecture="v4") -> None:
                      "step_num": step_num, "epoch": epoch, "next_batch": next_batch,
                      "optimizer_updates": optimizer_updates,
                      "h": None if hidden is None else (hidden.detach() if args.async_checkpoint else hidden.detach().cpu()),
+                     **({} if kl_anchor is None or kl_anchor.hidden is None else
+                        {"anchor_kl_h": kl_anchor.hidden.detach() if args.async_checkpoint
+                         else kl_anchor.hidden.detach().cpu()}),
                      "dataset_fingerprint": train_ds.fingerprint,
                      "validation_fingerprint": val_ds.fingerprint,
                      "package_parent": package_parent,
@@ -562,11 +586,12 @@ def main(default_architecture="v4") -> None:
             from .distill import evaluate_distill
             metrics = evaluate_distill(net, reference, val_loader, device, scope,
                                        args.board_chunk, args.distill_scalar_tolerance, depth_schedule.selection_k,
-                                       think=args.think_loss)
+                                       think=args.think_loss, bf16=use_bf16)
         else:
             metrics = evaluate_depths(net, val_loader, device, depth_schedule,
-                lambda n, loader, dev, k: evaluate(n, loader, dev, k) if args.reference_execution
-                else evaluate_device(n, loader, dev, k, args.board_chunk, progress_every=500))
+                lambda n, loader, dev, k: evaluate(n, loader, dev, k, use_bf16) if args.reference_execution
+                else evaluate_device(n, loader, dev, k, args.board_chunk, progress_every=500, use_bf16=use_bf16,
+                                     anchor=None if kl_anchor is None else kl_anchor.stream()))
         net.train(was_training)
         score = selection_score(metrics, args.checkpoint_selection)
         if score < best_score:
@@ -658,16 +683,30 @@ def main(default_architecture="v4") -> None:
 
     def step_line(epoch, loss):
         elapsed = time.perf_counter() - t0
-        return (f"[train4] step={step_num} epoch={epoch} loss={float(loss.detach()):.4f} "
+        shown = "" if kl_anchor is None or kl_anchor.step_stats is None else (
+            f"anchor_kl={anchor_means(kl_anchor.step_stats)['kl']:.6f} ")
+        return (f"[train4] step={step_num} epoch={epoch} loss={float(loss.detach()):.4f} {shown}"
                 f"optimizer_updates={optimizer_updates} "
                 f"batches_per_s={ep_batches / max(elapsed, 1):.2f} "
                 f"gpu_peak_gb={torch.cuda.max_memory_allocated() / 1e9 if device.type == 'cuda' else 0:.2f} "
                 f"gpu_alloc_retries={torch.cuda.memory_stats()['num_alloc_retries'] if device.type == 'cuda' else 0}")
 
+    from .anchor import means as anchor_means
+    from .partial import VALUE_HEADS
+    def print_anchor(step):
+        """The anchor KL since the last such line (one step at step 1), by kind, with the rows it took and the
+        genuine weight-0 decisions it left out by source."""
+        stats = kl_anchor.take_stats()
+        if stats is not None:
+            print(f"[anchor-kl] step={step} " + json.dumps(anchor_means(stats), sort_keys=True), flush=True)
+
     split_blockers = blockers(distillation=reference is not None, windows=windows is not None,
                               passive_window=args.passive_grad_window >= 0, think_loss=args.think_loss is not None,
                               reference_execution=args.reference_execution, dropout=args.dropout != 0,
-                              frozen_weights=any(not p.requires_grad for p in net.parameters()))
+                              # The value heads frozen alone leave the policy loss its trainable weights, so
+                              # they do not stop a split (any other frozen weight does).
+                              frozen_weights=any(not p.requires_grad for n, p in net.named_parameters()
+                                                 if not n.startswith(VALUE_HEADS)))
     if args.long_menu_candidates and split_blockers:
         print("[long-menus] steps are not split: " + ", ".join(split_blockers) + " follow the whole batch", flush=True)
     t0 = time.perf_counter()
@@ -742,11 +781,19 @@ def main(default_architecture="v4") -> None:
                         net, M, host, plans, h, split_lanes, device=device, bf16=use_bf16,
                         depth_schedule=depth_schedule, step_num=step_num, loss_config=loss_config,
                         auxiliary_readout=auxiliary_readout, board_chunk=args.board_chunk,
-                        decision_chunk=args.decision_chunk, prune_heads=args.prune_unused_policy_heads)
+                        decision_chunk=args.decision_chunk, prune_heads=args.prune_unused_policy_heads,
+                        anchor=kl_anchor)
                     epoch_stats += split_stats
                     profile.mark("loss")
                 else:
                     traj_loss = torch.zeros((), device=device)
+                    kl_reference, kl_frames = None, []
+                    if kl_anchor is not None:
+                        # r1 first, without a graph: the same execution as the student's, its own memory stream.
+                        kl_reference = kl_anchor.frames(
+                            host, None, device=device, bf16=use_bf16, depth_schedule=depth_schedule,
+                            step_num=step_num, board_chunk=args.board_chunk, decision_chunk=args.decision_chunk,
+                            prune_heads=args.prune_unused_policy_heads)
                     with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
                         net.clear_structure()
                         net.prepare_structure(
@@ -809,6 +856,8 @@ def main(default_architecture="v4") -> None:
                                 traj_loss = traj_loss + think_value
                                 if think_st.numel() > 2:
                                     think_stats = think_st if think_stats is None else think_stats + think_st
+                        if kl_anchor is not None:
+                            traj_loss = traj_loss + kl_anchor.loss(prepared, kl_reference, batch, plans)
                         h = final_hidden
                     else:
                         full_outputs, full_aux = [], []
@@ -825,6 +874,8 @@ def main(default_architecture="v4") -> None:
                                 aux_p = auxiliary_readout(net, h_next[:, 0], loss_config)
                             valid_t = batch["step_valid"][:, t].to(device)
                             h = torch.where(valid_t.view(B, 1, 1), h_next.float(), h)
+                            if kl_anchor is not None:
+                                kl_frames.append((h_next, cand_l.float(), pair_l.float(), scal_p.float(), val_p.float()))
                             if loss_config.version == 5:
                                 full_outputs.append((h_next, cand_l.float(), pair_l.float(), scal_p.float(), val_p.float()))
                                 full_aux.append(aux_p.float())
@@ -854,6 +905,8 @@ def main(default_architecture="v4") -> None:
                             traj_loss, st = compute_unroll_device_loss(full_outputs, torch.stack(full_aux, dim=1), batch, plans, loss_config)
                             epoch_stats[:3] += st[:3] / U
                             epoch_stats[3:] += st[3:]
+                        if kl_anchor is not None:
+                            traj_loss = traj_loss + kl_anchor.loss(kl_frames, kl_reference, batch, plans)
                 profile.mark("loss")
                 # The anchor joins only a loss that reaches trainable weights,
                 # so passive batches still leave Adam and the schedule alone.
@@ -871,6 +924,8 @@ def main(default_architecture="v4") -> None:
                 step_num += 1
                 ep_batches += 1
                 next_batch = batch_idx + 1
+                if kl_anchor is not None and (step_num == 1 or step_num % 25 == 0):
+                    print_anchor(step_num)
                 if step_num % 25 == 0:
                     print(step_line(epoch, traj_loss), flush=True)
                     if distill_stats is not None:
@@ -905,6 +960,8 @@ def main(default_architecture="v4") -> None:
 
             if ep_batches and step_num % 25:
                 # The steps since the last 25-step line, so a short run prints them too.
+                if kl_anchor is not None:
+                    print_anchor(step_num)
                 print(step_line(epoch, traj_loss), flush=True)
             if distill_stats is not None:
                 from .distill import train_line

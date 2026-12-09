@@ -85,6 +85,28 @@ class MenuCollation(unittest.TestCase):
         self.assertTrue(all(torch.equal(compact[key], old[key]) for key in old))
         self.assertIs(D4.expand_menus(compact), compact)
 
+    def test_a_sidecars_candidate_axis_entry_travels_like_the_menu_inputs(self):
+        """`--distill-coarse` adds `coarse_class` (one class per candidate): it must not pad every lane to the long menu."""
+        items = []
+        for i, menus in enumerate(([7, 3, 9, 2], [3, LONG, 5, 5], [4, 4, 4, 4])):
+            item = lane(i, menus)
+            item["coarse_class"] = np.random.default_rng(i).integers(-1, 6, size=item["cand_mask"].shape)
+            items.append(item)
+        compact, old = D4.collate_trajectories(items, LIMIT), D4.collate_trajectories(items)
+        self.assertEqual(compact["coarse_class"].shape[2], 9)
+        self.assertEqual(compact["long_coarse_class"].shape[1], LONG)
+        expanded = D4.expand_menus(compact)
+        self.assertEqual(sorted(expanded), sorted(old))
+        for key in old:
+            self.assertTrue(torch.equal(expanded[key], old[key]), key)
+        for lanes in ([1], [0, 2], [0, 1]):
+            part, whole = long_menus.take_lanes(compact, lanes), D4.trim_padding(
+                {k: v.index_select(0, torch.tensor(lanes)) for k, v in old.items()})
+            for key in whole:
+                # `trim_padding` leaves the sidecar's entry as wide as the batch was; the loss reads it up to the menu.
+                expected = whole[key][:, :, :part[key].shape[2]] if key == "coarse_class" else whole[key]
+                self.assertTrue(torch.equal(part[key], expected), (lanes, key))
+
     def test_every_lane_long(self):
         items = [lane(i, [LIMIT + 1 + i, 3, 3, 3]) for i in range(2)]
         compact, old = D4.collate_trajectories(items, LIMIT), D4.collate_trajectories(items)

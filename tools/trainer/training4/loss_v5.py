@@ -75,6 +75,9 @@ def compute_loss_v5(prepared, auxiliary, batch, plans, config):
         n=valid.sum(0).clamp(min=1)
         value_loss=(value_error.sum(0)/n).sum()/unroll
         aux_loss=(aux_error.sum(0)/n).sum()/unroll
-    total=policy+config.value_weight*value_loss+config.auxiliary_weight*aux_loss
+    # A term at weight 0 is left out: its readout then gets no gradient (None, not zeros).
+    total=policy
+    if config.value_weight:total=total+config.value_weight*value_loss
+    if config.auxiliary_weight:total=total+config.auxiliary_weight*aux_loss
     stats=torch.stack((policy.detach()*unroll,value_loss.detach()*unroll,aux_loss.detach()*unroll,correct,count))
     return total,stats
