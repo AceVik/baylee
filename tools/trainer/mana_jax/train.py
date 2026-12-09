@@ -21,7 +21,8 @@ a million rows take 2.5 GB; raise `--population` and `--batch` until the chip is
 busy.
 
 Members are judged in the integer arithmetic of the weights file, on rows no
-member trained on, by how often the payment they pick is a dominated one.
+member trained on, by how often the payment they pick is a dominated one. The
+first `--val` set picks the members that are written out; report the others.
 """
 
 from __future__ import annotations
@@ -108,7 +109,7 @@ def new_member(key, shape: model.Shape, layout: Layout):
 
 
 def train(ops, layout, shape, members, hypers, data, args, teacher=None):
-    """`args.steps` steps of every member; returns the members."""
+    """`args.steps` steps of every member, to a whole stretch of `args.log_every`."""
     loss = loss_of(ops, layout, shape)
     optimizer = optax.chain(optax.clip_by_global_norm(1.0), optax.scale_by_adam())
     states = jax.vmap(optimizer.init)(members)
@@ -123,7 +124,6 @@ def train(ops, layout, shape, members, hypers, data, args, teacher=None):
         params = jax.tree.map(lambda p, u: p - rate * u, params, updates)
         return params, state, main
 
-    @jax.jit
     def step(members, states, key, progress):
         at = jax.random.randint(key, (args.batch,), 0, data.shape[0])
         rows = data[at]
@@ -137,18 +137,29 @@ def train(ops, layout, shape, members, hypers, data, args, teacher=None):
             members, states, hypers, rows, teacher_logits, progress
         )
 
+    # A whole stretch of steps is one call, so the chip is not left waiting
+    # for the host between steps.
+    @jax.jit
+    def stretch(members, states, key, first):
+        def body(carry, at):
+            members, states, key = carry
+            key, own = jax.random.split(key)
+            members, states, main = step(members, states, own, (first + at) / args.steps)
+            return (members, states, key), main
+
+        carry, mains = jax.lax.scan(body, (members, states, key), jnp.arange(args.log_every))
+        return *carry, mains[-1]
+
     key = jax.random.key(args.seed + 1)
     began = time.time()
-    for at in range(args.steps):
-        key, own = jax.random.split(key)
-        members, states, main = step(members, states, own, at / args.steps)
-        if at % args.log_every == 0 or at + 1 == args.steps:
-            main = np.asarray(main)
-            print(
-                f"step {at} · {count} members · loss best {main.min():.4f} median "
-                f"{np.median(main):.4f} · {time.time() - began:.0f} s",
-                flush=True,
-            )
+    for first in range(0, args.steps, args.log_every):
+        members, states, key, main = stretch(members, states, key, first)
+        main = np.asarray(main)
+        print(
+            f"step {first + args.log_every} · {count} members · loss best {main.min():.4f} "
+            f"median {np.median(main):.4f} · {time.time() - began:.0f} s",
+            flush=True,
+        )
     return members
 
 

@@ -6,7 +6,8 @@
 //!   a dominated one, beside the planner and the plain cheapest-first rule;
 //! - `parity` compares a net's scores with the ones the trainer computed for
 //!   the same rows, bit for bit;
-//! - `harvest` plays house self-play, labels it and copies the shards away.
+//! - `harvest` plays house self-play, labels it and copies the shards away;
+//! - `relay` carries shards on to a remote while a harvest runs.
 //!
 //! ```text
 //! mana_data4 harvest --root ~/mana/data --batch b-hl2:highlander:2:50000:201 \
@@ -79,6 +80,32 @@ enum Do {
         /// The trainer's scores: one little-endian `i32` per candidate slot.
         #[arg(long)]
         scores: PathBuf,
+    },
+    /// Carry shards and reports on to a remote, again and again: from
+    /// another machine's harvest root by rsync, where one is named, and
+    /// from the local roots to an rclone remote. Files still being written
+    /// (younger than two minutes) wait for the next pass.
+    Relay {
+        /// An rsync source of a harvest root, e.g. `host:mana/data`; its
+        /// `shards/` and `reports/` are pulled into the first `--root`.
+        #[arg(long)]
+        from: Option<String>,
+        /// Local directories that hold `shards/` and `reports/`.
+        #[arg(long, required = true, num_args = 1..)]
+        root: Vec<PathBuf>,
+        /// The rclone remote directory they are copied under.
+        #[arg(long)]
+        remote: String,
+        /// A program run before every copy, e.g. one that renews the
+        /// remote's token.
+        #[arg(long)]
+        refresh: Option<PathBuf>,
+        /// Seconds between passes.
+        #[arg(long, default_value_t = 900)]
+        every: u64,
+        /// Passes before it ends.
+        #[arg(long, default_value_t = 200)]
+        passes: u64,
     },
     /// Play, label and copy away one batch after the other.
     Harvest {
@@ -176,6 +203,10 @@ struct Tally {
     frontless: u64,
     planner_dominated: u64,
     cheapest_dominated: u64,
+    /// The same two counts when a tie for the pick is broken the worst way:
+    /// what the slot order, which puts the front first, cannot have helped.
+    cheapest_dominated_worst_tie: u64,
+    net_dominated_worst_tie: u64,
     net_dominated: u64,
     net_is_planner: u64,
 }
@@ -189,6 +220,8 @@ impl Tally {
         self.frontless += other.frontless;
         self.planner_dominated += other.planner_dominated;
         self.cheapest_dominated += other.cheapest_dominated;
+        self.cheapest_dominated_worst_tie += other.cheapest_dominated_worst_tie;
+        self.net_dominated_worst_tie += other.net_dominated_worst_tie;
         self.net_dominated += other.net_dominated;
         self.net_is_planner += other.net_is_planner;
     }
@@ -229,9 +262,21 @@ impl Tally {
             .min_by_key(|&&slot| (slots[slot][LABEL_PRICED], slots[slot][LABEL_TAPS]))
         {
             self.cheapest_dominated += dominated(cheapest);
+            let price = |slot: usize| (slots[slot][LABEL_PRICED], slots[slot][LABEL_TAPS]);
+            self.cheapest_dominated_worst_tie += u64::from(
+                present
+                    .iter()
+                    .any(|&slot| price(slot) == price(cheapest) && dominated(slot) == 1),
+            );
         }
         if let Some((slot, wrong)) = net.and_then(|net| pick(net, row)) {
             self.net_dominated += u64::from(wrong);
+            let scores = net.and_then(|net| net.row_scores(row)).unwrap_or_default();
+            self.net_dominated_worst_tie += u64::from(
+                present
+                    .iter()
+                    .any(|&at| scores[at] == scores[slot] && dominated(at) == 1),
+            );
             self.net_is_planner += u64::from(flags(slot) & FLAG_PLANNER != 0);
         }
     }
@@ -247,9 +292,11 @@ impl Tally {
             "rows_without_a_front": self.frontless,
             "planner_dominated": share(self.planner_dominated),
             "cheapest_dominated": share(self.cheapest_dominated),
+            "cheapest_dominated_worst_tie": share(self.cheapest_dominated_worst_tie),
         });
         if with_net {
             out["net_dominated"] = json!(share(self.net_dominated));
+            out["net_dominated_worst_tie"] = json!(share(self.net_dominated_worst_tie));
             out["net_picks_the_planners"] = json!(share(self.net_is_planner));
         }
         out
@@ -398,6 +445,48 @@ fn run(program: &Path, arguments: &[String]) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn relay(
+    from: Option<&str>,
+    roots: &[PathBuf],
+    remote: &str,
+    refresh: Option<&Path>,
+) -> anyhow::Result<()> {
+    let text = |path: &Path| path.display().to_string();
+    if let Some(from) = from {
+        for part in ["shards", "reports"] {
+            std::fs::create_dir_all(roots[0].join(part))?;
+            run(
+                Path::new("rsync"),
+                &[
+                    "-a".into(),
+                    format!("{from}/{part}/"),
+                    format!("{}/", text(&roots[0].join(part))),
+                ],
+            )?;
+        }
+    }
+    if let Some(refresh) = refresh {
+        run(refresh, &[])?;
+    }
+    for root in roots {
+        for part in ["shards", "reports"] {
+            if root.join(part).is_dir() {
+                run(
+                    Path::new("rclone"),
+                    &[
+                        "copy".into(),
+                        "--min-age".into(),
+                        "2m".into(),
+                        text(&root.join(part)),
+                        format!("{remote}/{part}"),
+                    ],
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments, reason = "the subcommand's own options")]
 fn harvest(
     root: &Path,
@@ -529,6 +618,24 @@ fn main() -> anyhow::Result<()> {
         }
         Do::Catalogue { net, shards, list } => catalogue(&read_net(&net)?, &shards, list)?,
         Do::Parity { net, rows, scores } => parity(&net, &rows, &scores)?,
+        Do::Relay {
+            from,
+            root,
+            remote,
+            refresh,
+            every,
+            passes,
+        } => {
+            for pass in 0..passes {
+                if pass > 0 {
+                    std::thread::sleep(std::time::Duration::from_secs(every));
+                }
+                // A pass that fails is tried again by the next.
+                if let Err(error) = relay(from.as_deref(), &root, &remote, refresh.as_deref()) {
+                    eprintln!("[relay] pass {pass}: {error:#}");
+                }
+            }
+        }
         Do::Harvest {
             root,
             batch,
