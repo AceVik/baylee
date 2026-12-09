@@ -279,6 +279,13 @@ pub struct Session<
     /// ([`Session::new_recorded`]); `None` in the client's own table, which
     /// has nowhere to keep it.
     record: Option<Recorder>,
+    /// Per seat, the record lines its inputs became since it was last sent a
+    /// view, oldest first ([`v1::SeatInputs`]): how a client names
+    /// the line an action of its became (#574). At most [`MAX_APPLIED`]; a
+    /// seat that is sent no view for longer loses the oldest.
+    ///
+    /// Not game state: what a seat has been *told*, as `told` is.
+    applied: Vec<Vec<v1::AppliedInput>>,
     /// Per seat, what its client last declared answers it, as the record
     /// has it ([`Session::declare_mind`]); `None` while nothing was.
     ///
@@ -317,6 +324,52 @@ pub struct Session<
 /// The most declared minds one seat's record holds: a client that changes
 /// its answer back and forth cannot grow the record without bound.
 pub const MAX_DECLARATIONS: u32 = 256;
+
+/// The most record lines a seat is told its inputs became before it is sent
+/// a view ([`v1::SeatInputs`]). A seat is sent a view after every
+/// action of its own; only a seat away while the clock or a stand-in
+/// answers for it gathers more, and what it missed there it did not cause.
+pub const MAX_APPLIED: usize = 64;
+
+/// A record line's `by`, as the wire spells it.
+const fn input_by(by: Source) -> v1::InputBy {
+    match by {
+        Source::Seat => v1::InputBy::Seat,
+        Source::Clock => v1::InputBy::Clock,
+        Source::House => v1::InputBy::House,
+        Source::StandIn => v1::InputBy::StandIn,
+    }
+}
+
+/// Adds `input` to a seat's waiting lines, dropping the oldest past
+/// [`MAX_APPLIED`].
+fn note_applied(applied: &mut Vec<v1::AppliedInput>, input: v1::AppliedInput) {
+    if applied.len() >= MAX_APPLIED {
+        applied.remove(0);
+    }
+    applied.push(input);
+}
+
+/// Puts `applied` in front of the first of a seat's state frames, as one
+/// [`v1::SeatInputs`]: the lines its inputs became, told just before the
+/// view they led to. Nothing when there is no state frame, and the lines
+/// wait for the next.
+fn tell_applied(frames: &mut Vec<Envelope>, applied: &mut Vec<v1::AppliedInput>) {
+    if applied.is_empty() {
+        return;
+    }
+    let first = frames
+        .iter()
+        .position(|frame| matches!(frame.msg, Some(v1::envelope::Msg::StateDelta(_))));
+    if let Some(at) = first {
+        let inputs = Envelope {
+            msg: Some(v1::envelope::Msg::SeatInputs(v1::SeatInputs {
+                applied: std::mem::take(applied),
+            })),
+        };
+        frames.insert(at, inputs);
+    }
+}
 
 /// A seat's number as the policy-seed derivation takes it.
 ///
@@ -478,7 +531,16 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
                 self.minds[at] = Some(Mind::undeclared());
             }
         }
-        record.input(seat, by, action, &self.engine, self.log.sealed());
+        let n = record.input(seat, by, action, &self.engine, self.log.sealed());
+        if let Some(applied) = self.applied.get_mut(at) {
+            note_applied(
+                applied,
+                v1::AppliedInput {
+                    n,
+                    by: input_by(by).into(),
+                },
+            );
+        }
         if !record.ended()
             && let Pending::GameOver(result) = self.engine.pending()
         {

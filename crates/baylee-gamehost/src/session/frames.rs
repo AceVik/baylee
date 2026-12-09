@@ -251,7 +251,16 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             .get_mut(seat.get() as usize)
             .map_or_else(|| ViewFrame::snapshot_of(view), |sent| sent.next(view));
         out.extend(frames_of(self.seq, frame, tail));
+        self.tell_applied_to(seat, &mut out);
         out
+    }
+
+    /// Hands `seat`'s waiting record lines to the first of its state frames
+    /// in `frames` ([`v1::SeatInputs`]).
+    pub(super) fn tell_applied_to(&mut self, seat: PlayerId, frames: &mut Vec<Envelope>) {
+        if let Some(applied) = self.applied.get_mut(seat.get() as usize) {
+            super::tell_applied(frames, applied);
+        }
     }
 
     /// Whether the log holds lines `seat` has not been sent.

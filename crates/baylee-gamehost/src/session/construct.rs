@@ -126,6 +126,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             declined: BTreeMap::new(),
             ai_hand_share_policy: AiHandSharePolicy::default(),
             record: None,
+            applied: vec![Vec::new(); preset.seats.len()],
             minds: vec![None; preset.seats.len()],
             unsaid: vec![false; preset.seats.len()],
             declarations: vec![0; preset.seats.len()],

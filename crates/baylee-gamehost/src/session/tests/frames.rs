@@ -638,3 +638,150 @@ fn the_table_seed_is_shared_and_follows_the_game_seed() {
     let other = Session::new(&preset).expect("a session");
     assert_ne!(other.game_static(PlayerId::new(0)).table_seed, seed);
 }
+
+/// The record lines a seat's answers became, as the seat was told them
+/// ([`v1::SeatInputs`]), in the order told.
+fn told_inputs(frames: &[(PlayerId, Envelope)], seat: PlayerId) -> Vec<v1::AppliedInput> {
+    frames
+        .iter()
+        .filter(|(to, _)| *to == seat)
+        .filter_map(|(_, frame)| match &frame.msg {
+            Some(v1::envelope::Msg::SeatInputs(inputs)) => Some(inputs.applied.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+/// A seat is told the record line its answer became (#574), just before
+/// the view that shows the answer, and that line is the answer: the seat,
+/// its socket, the action. No other seat is told it.
+#[test]
+fn a_seat_is_told_the_record_line_its_answer_became() {
+    use crate::record::{self, Line};
+    let mut session =
+        Session::new_recorded(&test_preset(), record::this_build()).expect("session builds");
+    let human = session.human_seats()[0];
+    let _ = session.pump();
+    let frames = session
+        .act(human, PlayerAction::MulliganKeep)
+        .expect("a keep is an answer");
+    let own: Vec<&Envelope> = frames
+        .iter()
+        .filter(|(to, _)| *to == human)
+        .map(|(_, frame)| frame)
+        .collect();
+    let told_at = own
+        .iter()
+        .position(|e| matches!(e.msg, Some(v1::envelope::Msg::SeatInputs(_))))
+        .expect("the seat is told its line");
+    let view_at = own
+        .iter()
+        .position(|e| matches!(e.msg, Some(v1::envelope::Msg::StateDelta(_))))
+        .expect("the seat is sent a view");
+    assert_eq!(told_at + 1, view_at, "told just before the view it led to");
+    let told = told_inputs(&frames, human);
+    let keep = told
+        .iter()
+        .find(|input| input.by() == v1::InputBy::Seat)
+        .expect("its own answer");
+    let record = session.take_record();
+    let line = record::lines_of(&record)
+        .map(|line| line.expect("the record reads"))
+        .find_map(|line| match line {
+            Line::Input {
+                n,
+                seat,
+                by,
+                action,
+                ..
+            } if n == keep.n => Some((seat, by, action)),
+            _ => None,
+        })
+        .expect("line n is an input");
+    assert_eq!(
+        line,
+        (
+            human.get(),
+            record::Source::Seat,
+            PlayerAction::MulliganKeep
+        )
+    );
+    for seat in (0..2).map(PlayerId::new).filter(|seat| *seat != human) {
+        assert!(
+            told_inputs(&frames, seat)
+                .iter()
+                .all(|input| input.n != keep.n),
+            "seat {seat:?} was told another seat's line"
+        );
+    }
+}
+
+/// A table that keeps no record (the client's own against the house) tells
+/// no seat any line: there is none to name.
+#[test]
+fn a_table_without_a_record_tells_no_lines() {
+    let mut session = Session::new(&test_preset()).expect("session builds");
+    let human = session.human_seats()[0];
+    let mut frames = session.pump();
+    frames.extend(
+        session
+            .act(human, PlayerAction::MulliganKeep)
+            .expect("a keep is an answer"),
+    );
+    assert!(
+        frames
+            .iter()
+            .all(|(_, e)| !matches!(e.msg, Some(v1::envelope::Msg::SeatInputs(_))))
+    );
+}
+
+/// The lines go once, in front of the first state frame (the one with the
+/// view), and wait when there is none; a seat sent no view for a long
+/// while keeps only the latest [`MAX_APPLIED`].
+#[test]
+fn the_lines_go_once_in_front_of_the_view_and_are_bounded() {
+    let mut bounded = Vec::new();
+    for n in 0..70 {
+        super::super::note_applied(
+            &mut bounded,
+            v1::AppliedInput {
+                n,
+                by: v1::InputBy::Clock.into(),
+            },
+        );
+    }
+    assert_eq!(bounded.len(), MAX_APPLIED);
+    assert_eq!(bounded[0].n, 70 - MAX_APPLIED as u64, "the oldest go");
+    assert_eq!(bounded[MAX_APPLIED - 1].n, 69);
+    let mut applied: Vec<v1::AppliedInput> = (0..3)
+        .map(|n| v1::AppliedInput {
+            n,
+            by: v1::InputBy::Seat.into(),
+        })
+        .collect();
+    let mut frames = vec![
+        Envelope {
+            msg: Some(v1::envelope::Msg::Curtain(v1::Curtain {})),
+        },
+        state_delta(7, vec![1], Vec::new()),
+        state_delta(7, Vec::new(), vec![2]),
+    ];
+    super::super::tell_applied(&mut frames, &mut applied);
+    assert!(applied.is_empty(), "told once");
+    assert!(matches!(
+        frames[1].msg,
+        Some(v1::envelope::Msg::SeatInputs(ref inputs)) if inputs.applied.len() == 3
+    ));
+    assert!(matches!(
+        frames[2].msg,
+        Some(v1::envelope::Msg::StateDelta(_))
+    ));
+    let mut none = vec![Envelope {
+        msg: Some(v1::envelope::Msg::Curtain(v1::Curtain {})),
+    }];
+    let mut waiting = vec![v1::AppliedInput::default()];
+    super::super::tell_applied(&mut none, &mut waiting);
+    assert_eq!(waiting.len(), 1, "no view to tell it with: it waits");
+    assert_eq!(none.len(), 1);
+}

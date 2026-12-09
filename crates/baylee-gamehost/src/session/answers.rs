@@ -139,7 +139,9 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             |sent| sent.snapshot(&view),
         );
         let log = self.log_sent(seat);
-        self.asked_again(seat, frame, log)
+        let mut out = self.asked_again(seat, frame, log);
+        self.tell_applied_to(seat, &mut out);
+        out
     }
 
     /// The seat's view and the question it owes, and no log: what a refused
@@ -155,7 +157,9 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             .sent
             .get_mut(seat.get() as usize)
             .map_or_else(|| ViewFrame::snapshot_of(&view), |sent| sent.next(&view));
-        self.asked_again(seat, frame, LogTail::default())
+        let mut out = self.asked_again(seat, frame, LogTail::default());
+        self.tell_applied_to(seat, &mut out);
+        out
     }
 
     /// `frame` and `log`, then the question `seat` owes or the game's end.

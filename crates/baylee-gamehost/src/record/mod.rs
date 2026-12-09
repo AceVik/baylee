@@ -137,7 +137,7 @@ impl Recorder {
         n
     }
 
-    /// An action `engine` has just applied.
+    /// An action `engine` has just applied: its line's `n`.
     pub(crate) fn input<
         D: baylee_engine::engine::LoopDetection,
         R: crate::session::SessionRegistry,
@@ -148,9 +148,10 @@ impl Recorder {
         action: PlayerAction,
         engine: &Engine<R, D>,
         sealed: usize,
-    ) {
+    ) -> u64 {
+        let n = self.next();
         let line = Line::Input {
-            n: self.next(),
+            n,
             at: self.now,
             seat: seat.get(),
             by,
@@ -160,6 +161,7 @@ impl Recorder {
             sealed: Some(sealed_lines(sealed)),
         };
         self.write(&line);
+        n
     }
 
     pub(crate) fn chair(&mut self, seat: PlayerId, change: ChairChange, sealed: usize) {
