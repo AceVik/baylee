@@ -661,7 +661,8 @@ def main(default_architecture="v4") -> None:
 
     split_blockers = blockers(distillation=reference is not None, windows=windows is not None,
                               passive_window=args.passive_grad_window >= 0, think_loss=args.think_loss is not None,
-                              reference_execution=args.reference_execution)
+                              reference_execution=args.reference_execution, dropout=args.dropout != 0,
+                              frozen_weights=any(not p.requires_grad for p in net.parameters()))
     if args.long_menu_candidates and split_blockers:
         print("[long-menus] steps are not split: " + ", ".join(split_blockers) + " follow the whole batch", flush=True)
     t0 = time.perf_counter()
@@ -709,7 +710,7 @@ def main(default_architecture="v4") -> None:
                     split_lanes = lane_parts(host, args.long_menu_candidates, args.long_menu_lanes)
                     if split_lanes:
                         print(f"[long-menus] step={step_num} largest menu {int(menu_sizes(host).max())} candidates: "
-                              f"lanes {split_lanes} go through the net apart", flush=True)
+                              f"lanes {split_lanes.apart} go through the net apart", flush=True)
                 batch = host if split_lanes else transfer_batch(host, device) if staged is None else staged
                 B, U = batch["step_valid"].shape
                 opt.zero_grad(set_to_none=True)
@@ -730,11 +731,7 @@ def main(default_architecture="v4") -> None:
                 profile.mark("plan_transfer")
 
                 if split_lanes:
-                    net.clear_structure()
-                    with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
-                        net.prepare_structure((host["entity_rules"], host["cand_rules"]))
-                    profile.mark("rule_structure")
-                    traj_loss, split_stats, h = split_step(
+                    traj_loss, split_stats, h, split_after = split_step(
                         net, M, host, plans, h, split_lanes, device=device, bf16=use_bf16,
                         depth_schedule=depth_schedule, step_num=step_num, loss_config=loss_config,
                         auxiliary_readout=auxiliary_readout, board_chunk=args.board_chunk,
@@ -859,7 +856,8 @@ def main(default_architecture="v4") -> None:
                 updated = ((args.train_candidate_column is None
                             or carries_column(host, args.train_candidate_column))
                            and update_parameters(traj_loss, net, opt, checkpoint_writer,
-                                                 optimizer_schedule, optimizer_updates + 1, profile=profile))
+                                                 optimizer_schedule, optimizer_updates + 1, profile=profile,
+                                                 after_backward=split_after if split_lanes else None))
                 optimizer_updates += int(updated)
                 net.clear_structure()
 
