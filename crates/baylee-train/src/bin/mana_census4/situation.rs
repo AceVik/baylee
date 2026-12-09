@@ -484,12 +484,23 @@ pub(super) fn analyse(
         for (node, vector) in std::iter::once((&planner, &planner_vector))
             .chain(payments.iter().copied().zip(&vectors))
         {
+            // A candidate is which permanents are tapped. Payments that tap
+            // the same ones for other colours are one candidate, and it is
+            // as good as the best of them: the colours are the payer's to
+            // choose once the permanents are.
             let next = candidate(node, vector);
-            if !candidates
-                .iter()
-                .any(|c| (&c.used, c.priced) == (&next.used, next.priced))
+            match candidates
+                .iter_mut()
+                .find(|c| (&c.used, c.priced) == (&next.used, next.priced))
             {
-                candidates.push(next);
+                Some(twin) => {
+                    if twin.flags & mana4::FLAG_DOMINATED != 0
+                        && next.flags & mana4::FLAG_FRONT != 0
+                    {
+                        *twin = next;
+                    }
+                }
+                None => candidates.push(next),
             }
         }
         candidates[0].flags |= mana4::FLAG_PLANNER;

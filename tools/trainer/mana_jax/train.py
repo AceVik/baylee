@@ -73,7 +73,8 @@ def loss_of(ops, layout: Layout, shape: model.Shape):
         logits = masked_logits(scores, present)
         every = jax.nn.logsumexp(logits, axis=-1)
         right = jax.nn.logsumexp(jnp.where(front, logits, -1e9), axis=-1)
-        main = (every - right).mean()
+        # A row whose front was cut away says nothing.
+        main = jnp.where(front.any(axis=-1), every - right, 0.0).mean()
 
         weights, bias = params["aux"]
         out = (hidden / 32.0) @ weights.T + bias

@@ -20,8 +20,8 @@ use std::process::Command;
 use anyhow::{Context as _, bail, ensure};
 use baylee_mana_net::Net;
 use baylee_mana_net::shape::{
-    CANDIDATE_BYTES, CANDIDATES, CLASSES, FLAG_DOMINATED, FLAG_PLANNER, FLAG_PRESENT, LABEL_FLAGS,
-    LABEL_PRICED, LABEL_TAPS, OFFSETS, ROW_BYTES,
+    CANDIDATE_BYTES, CANDIDATES, CLASSES, FLAG_DOMINATED, FLAG_FRONT, FLAG_PLANNER, FLAG_PRESENT,
+    LABEL_FLAGS, LABEL_PRICED, LABEL_TAPS, OFFSETS, ROW_BYTES,
 };
 use baylee_train::mana4;
 use clap::{Parser, Subcommand};
@@ -167,6 +167,8 @@ struct Tally {
     open: u64,
     candidates: u64,
     full: u64,
+    /// Rows none of whose candidates is on the front: a broken label.
+    frontless: u64,
     planner_dominated: u64,
     cheapest_dominated: u64,
     net_dominated: u64,
@@ -179,6 +181,7 @@ impl Tally {
         self.open += other.open;
         self.candidates += other.candidates;
         self.full += other.full;
+        self.frontless += other.frontless;
         self.planner_dominated += other.planner_dominated;
         self.cheapest_dominated += other.cheapest_dominated;
         self.net_dominated += other.net_dominated;
@@ -199,6 +202,7 @@ impl Tally {
         self.rows += 1;
         self.candidates += present.len() as u64;
         self.full += u64::from(present.len() == CANDIDATES);
+        self.frontless += u64::from(!present.iter().any(|&slot| flags(slot) & FLAG_FRONT != 0));
         if !present
             .iter()
             .any(|&slot| flags(slot) & FLAG_DOMINATED != 0)
@@ -235,6 +239,7 @@ impl Tally {
             "rows_with_a_dominated_payment": self.open,
             "candidates_per_row": self.candidates as f64 / self.rows.max(1) as f64,
             "rows_with_every_slot_taken": self.full,
+            "rows_without_a_front": self.frontless,
             "planner_dominated": share(self.planner_dominated),
             "cheapest_dominated": share(self.cheapest_dominated),
         });
