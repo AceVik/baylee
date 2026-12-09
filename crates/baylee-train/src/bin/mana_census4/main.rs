@@ -51,6 +51,9 @@ struct Args {
     /// Alternatives played beside the planner's payment in a rollout.
     #[arg(long, default_value_t = 2)]
     alternatives: usize,
+    /// Worlds (re-deals of what the seat cannot see) a rollout plays each in.
+    #[arg(long, default_value_t = 2)]
+    worlds: usize,
     /// New report path; an existing report is never overwritten.
     #[arg(long)]
     out: PathBuf,
@@ -64,6 +67,7 @@ fn main() -> anyhow::Result<()> {
     let options = replay::Options {
         rollouts: args.rollouts,
         alternatives: args.alternatives,
+        worlds: args.worlds,
     };
     let started = Instant::now();
     let mut runs = Vec::new();
@@ -79,7 +83,10 @@ fn main() -> anyhow::Result<()> {
                     match records::record(&directory, entry)
                         .and_then(|lines| replay::game(&lines, options, &mut stats))
                     {
-                        Ok(()) => stats.games += 1,
+                        Ok(()) => {
+                            stats.games += 1;
+                            stats.close_game();
+                        }
                         Err(error) => {
                             stats = stats::Stats::default();
                             stats.rejected += 1;

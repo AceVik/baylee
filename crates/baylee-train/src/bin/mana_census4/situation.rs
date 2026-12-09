@@ -1,56 +1,43 @@
-//! One payment situation: the payments the planner accepts, each one's
-//! afterstate as a vector no weight enters, and who is dominated.
+//! One payment situation, read off the engine: the payments of the spell,
+//! each one's afterstate as a vector no weight enters, and whether the
+//! planner's own payment is dominated.
 //!
-//! A **candidate** is a set of permanents the planner pays the cost with,
-//! using every one of them. Permanents of one class (same card, same body,
-//! same reading as a source) are interchangeable, so the sets are enumerated
-//! as counts per class. What a set leaves is read by taking its permanents
-//! off the engine's offer and asking the planner again, never by a second
-//! reading of the rules; the planner under-counts by design, and so does
-//! this.
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
+//! The payments and what each leaves payable come from one walk of the taps
+//! the engine offers (`baylee_train::mana4::explore`): a payment is a node
+//! where the spell is castable and no smaller node is; another card stays
+//! payable after it when some node casts that card out of the permanents the
+//! payment left. The other cards are judged at the present moment, with the
+//! spell not yet cast.
+use std::collections::BTreeSet;
 use std::time::Instant;
 
-use baylee_client_core::manaplan::{self, Plan, Source};
+use baylee_client_core::manaplan::Plan;
 use baylee_core::ids::{ObjectId, PlayerId};
-use baylee_core::mana::{ManaColor, ManaCost};
-use baylee_core::types::TypeSet;
-use baylee_engine::choice::{CastModeKind, LegalActions, Spend};
+use baylee_core::mana::ManaCost;
+use baylee_engine::choice::{CastModeKind, LegalActions, PlayerAction};
 use baylee_gamehost::Session;
-use baylee_view::{HandObject, ManaPoolView, PlayerView};
+use baylee_train::mana4::{Exploration, Limits, Node, classes, explore};
+use baylee_train::netplay4::{Script4, ScriptAnswer4};
+use baylee_view::{HandObject, PlayerView};
 
 use super::rollout;
 use super::stats::Stats;
 
-/// Planner calls one situation may spend on enumeration.
-const ENUMERATION_CAP: usize = 1_500;
-/// Candidates kept; the plan's fixed shape holds 64.
-const CANDIDATE_CAP: usize = 64;
+/// Nodes one situation's walk may keep.
+const NODE_CAP: usize = 600;
+/// Taps of one node.
+const DEPTH_CAP: usize = 7;
+/// Other cards, and abilities, a vector asks about.
+const DEMAND_CAP: usize = 8;
+/// Cards whose pairs a vector asks about.
+const PAIR_CAP: usize = 5;
 
 /// Every permanent the engine offers the seat a mana tap on.
 pub(super) fn source_ids(view: &PlayerView, legal: &LegalActions) -> BTreeSet<ObjectId> {
-    baylee_ai::seat_mana_sources(view, legal)
-        .iter()
-        .map(|source| source.id)
-        .chain(
-            legal
-                .restricted_taps
-                .iter()
-                .flat_map(|named| named.taps.iter().map(|&(id, _)| id)),
-        )
+    classes(view, legal)
+        .into_iter()
+        .flat_map(|class| class.members)
         .collect()
-}
-
-/// `legal` without any mana tap on `removed`.
-fn without(legal: &LegalActions, removed: &BTreeSet<ObjectId>) -> LegalActions {
-    let mut out = legal.clone();
-    out.mana_abilities.retain(|id| !removed.contains(id));
-    out.abilities.retain(|(id, _)| !removed.contains(id));
-    for named in &mut out.restricted_taps {
-        named.taps.retain(|(id, _)| !removed.contains(id));
-    }
-    out
 }
 
 fn price_of(
@@ -76,35 +63,76 @@ fn price_of(
     ))
 }
 
-struct Candidate {
-    set: BTreeSet<ObjectId>,
-    counts: Vec<usize>,
-    plan: Plan,
-    vector: Vec<i32>,
+const PART_NAMES: [&str; 7] = [
+    "card",
+    "ability",
+    "pair",
+    "creature",
+    "life",
+    "permanents",
+    "taps",
+];
+
+/// What a vector asks about, fixed for one situation.
+struct Asked {
+    cards: Vec<ObjectId>,
+    abilities: Vec<(ObjectId, u32)>,
+    pairs: Vec<(ObjectId, ObjectId)>,
 }
 
-/// The vector's parts, in order, for the tally of what a dominator gains.
-#[derive(Default)]
-struct Parts {
-    demands: usize,
-}
-
-const PART_NAMES: [&str; 6] = ["demand", "creature", "utility", "priced", "taps", "colour"];
-
-impl Parts {
+impl Asked {
     /// Which part component `index` of a vector belongs to.
     const fn part(&self, index: usize) -> usize {
-        if index < self.demands {
+        let cards = self.cards.len();
+        let abilities = cards + self.abilities.len();
+        let pairs = abilities + self.pairs.len();
+        if index < cards {
             0
+        } else if index < abilities {
+            1
+        } else if index < pairs {
+            2
         } else {
-            match index - self.demands {
-                0 | 1 => 1,
-                2 => 2,
-                3 => 3,
-                4 => 4,
-                _ => 5,
+            match index - pairs {
+                0 | 1 => 3,
+                2 => 4,
+                3 => 5,
+                _ => 6,
             }
         }
+    }
+
+    /// The afterstate of a payment that tapped `used` and left the seat at
+    /// `life` with `permanents`.
+    fn vector(&self, walk: &Exploration, used: &[u16], life: i32, permanents: usize) -> Vec<i32> {
+        let left = walk.left(used);
+        let mut vector = Vec::new();
+        for &card in &self.cards {
+            vector.push(i32::from(walk.pays_card(card, &left)));
+        }
+        for &ability in &self.abilities {
+            vector.push(i32::from(walk.pays_ability(ability, &left)));
+        }
+        for &(a, b) in &self.pairs {
+            vector.push(i32::from(
+                walk.pays_both(a, b, &left) || walk.pays_both(b, a, &left),
+            ));
+        }
+        let creatures = walk
+            .classes
+            .iter()
+            .zip(&left)
+            .filter(|(class, _)| class.creature);
+        vector.push(creatures.clone().map(|(_, &left)| i32::from(left)).sum());
+        vector.push(
+            creatures
+                .map(|(class, &left)| class.power * i32::from(left))
+                .sum(),
+        );
+        vector.push(life);
+        vector.push(i32::try_from(permanents).unwrap_or(i32::MAX));
+        vector.push(-used.iter().map(|&used| i32::from(used)).sum::<i32>());
+        vector
     }
 }
 
@@ -112,22 +140,79 @@ fn dominates(a: &[i32], b: &[i32]) -> bool {
     a.iter().zip(b).all(|(x, y)| x >= y) && a.iter().zip(b).any(|(x, y)| x > y)
 }
 
-/// Analyses the situation at `view` where the seat went on to cast `card`
-/// with `recorded` tapped. Returns whether it was played out in forks.
+/// The planner's payment as the table takes it: the answers up to the cast,
+/// and the node they reach. `None` when the table does not then offer the
+/// cast.
+fn planner_node(
+    session: &Session,
+    view: &PlayerView,
+    player: PlayerId,
+    card: ObjectId,
+    plan: &Plan,
+    walk: &Exploration,
+    seed: u64,
+) -> Option<Node> {
+    let mut fork = session
+        .fork_for(player, baylee_engine::engine::DeckKnowledge::Known, seed)
+        .ok()?;
+    let (first, mut script) = Script4::begin(view, plan, PlayerAction::CastSpell { card })?;
+    let mut actions = vec![first.clone()];
+    fork.act_slice(player, first, 0).ok()?;
+    for _ in 0..128 {
+        let (pending, seen) = fork.view_for_with_context(player)?;
+        match script.next(&seen, &pending) {
+            ScriptAnswer4::Tap(action) | ScriptAnswer4::Color(action) => {
+                fork.act_slice(player, action.clone(), 0).ok()?;
+                actions.push(action);
+            }
+            ScriptAnswer4::Then(_) => {
+                let mut used = vec![0_u16; walk.classes.len()];
+                for action in &actions {
+                    let (PlayerAction::ActivateManaAbility { source }
+                    | PlayerAction::ActivateAbility { source, .. }) = action
+                    else {
+                        continue;
+                    };
+                    used[walk.class_of(*source)?] += 1;
+                }
+                let actor = seen.decision_player.unwrap_or(seen.seat);
+                return Some(Node {
+                    edges: Vec::new(),
+                    actions,
+                    used,
+                    castable: BTreeSet::new(),
+                    abilities: BTreeSet::new(),
+                    life: seen.seat(actor).map_or(0, |seat| seat.life),
+                    permanents: seen
+                        .battlefield
+                        .iter()
+                        .filter(|object| object.controller == actor)
+                        .count(),
+                });
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// Analyses the situation at `view` where the seat went on to cast `card`.
+/// With `roll`, plays the planner's payment and that many alternatives out
+/// in so many worlds. Returns whether it was played out.
 #[allow(
     clippy::too_many_lines,
-    reason = "One situation read top to bottom: price, classes, candidates, vectors, tallies"
+    reason = "One situation read top to bottom: price, walk, payments, vectors, tallies"
 )]
 pub(super) fn analyse(
     session: &Session,
     view: &PlayerView,
     legal: &LegalActions,
     card: ObjectId,
-    recorded: &BTreeSet<ObjectId>,
-    roll: Option<usize>,
+    roll: Option<(usize, usize)>,
     stats: &mut Stats,
 ) -> bool {
     let actor = view.decision_player.unwrap_or(view.seat);
+    let player = PlayerId::new(actor.get());
     let Some(hand) = view.hand.iter().find(|hand| hand.id == card) else {
         stats.bump("skip_not_cast_from_hand");
         return false;
@@ -143,105 +228,123 @@ pub(super) fn analyse(
     let Some(pool) = view.seat(actor).map(|seat| seat.mana_pool) else {
         return false;
     };
-    let started = Instant::now();
-    let mut calls = 0_usize;
-    let plan_with = |legal: &LegalActions, calls: &mut usize| {
-        *calls += 1;
+    let Some(plan) =
         baylee_ai::plan_for_spell(&price, &pool, view, legal, card, CastModeKind::Normal)
-    };
-    let Some(plan0) = plan_with(legal, &mut calls) else {
-        stats.bump("skip_planner_has_no_plan");
+            .filter(|plan| !plan.steps.is_empty())
+    else {
+        stats.bump("skip_planner_has_no_taps");
         return false;
     };
-    let set_of =
-        |plan: &Plan| -> BTreeSet<ObjectId> { plan.steps.iter().map(|step| step.source).collect() };
-    let planner_set = set_of(&plan0);
-    if planner_set.is_empty() {
+    stats.bump("analysed");
+
+    let started = Instant::now();
+    let seed = session.snapshot_hash() ^ 0x6d61_6e61_5f6d_3130;
+    let wanted: BTreeSet<ObjectId> = legal
+        .castable
+        .iter()
+        .chain(&legal.payable)
+        .copied()
+        .filter(|id| view.hand.iter().any(|hand| hand.id == *id))
+        .chain([card])
+        .collect();
+    let deepest = view
+        .hand
+        .iter()
+        .filter(|hand| wanted.contains(&hand.id))
+        .map(|hand| hand.mana_value as usize)
+        .max()
+        .unwrap_or(0)
+        .max(plan.steps.len());
+    let limits = Limits {
+        nodes: NODE_CAP,
+        depth: (deepest + 1).min(DEPTH_CAP),
+    };
+    let Some(walk) = explore(session, player, seed, limits, &|node| {
+        wanted.is_subset(&node.castable)
+    }) else {
+        stats.bump("skip_walk_refused");
+        return false;
+    };
+    stats.sum("walk_seconds", started.elapsed().as_secs_f64());
+    stats.sum_count("walk_nodes", walk.nodes.len());
+    stats.sum_count("walk_forks", walk.forks);
+    stats.sum_count("classes", walk.classes.len());
+    if walk.classes.len() > 32 {
+        stats.bump("classes_over_32");
+    }
+    if walk.cut {
+        stats.bump("skip_walk_cut");
+        return false;
+    }
+    stats.bump("walked");
+
+    // Payments: the smallest nodes that cast the spell.
+    let casting: Vec<&Node> = walk
+        .nodes
+        .iter()
+        .filter(|node| node.castable.contains(&card))
+        .collect();
+    let payments: Vec<&Node> = casting
+        .iter()
+        .copied()
+        .filter(|node| {
+            !casting.iter().any(|other| {
+                other.used != node.used && other.used.iter().zip(&node.used).all(|(a, b)| a <= b)
+            })
+        })
+        .collect();
+    if payments.is_empty() {
+        stats.bump("skip_engine_has_no_payment");
+        return false;
+    }
+    if payments.iter().any(|node| node.edges.is_empty()) {
         stats.bump("skip_nothing_to_tap");
         return false;
     }
-    stats.bump("analysed");
+    let Some(planner) = planner_node(session, view, player, card, &plan, &walk, seed) else {
+        stats.bump("planner_plan_not_castable");
+        return false;
+    };
 
-    // Classes of interchangeable permanents.
-    let sources = baylee_ai::seat_mana_sources(view, legal);
-    let universe = source_ids(view, legal);
-    let spend = Spend::cast(card, CastModeKind::Normal);
-    let restricted: BTreeSet<ObjectId> = legal
-        .restricted_taps_for(spend)
-        .into_iter()
-        .map(|(id, _)| id)
+    let cards: Vec<ObjectId> = wanted
+        .iter()
+        .copied()
+        .filter(|id| *id != card)
+        .take(DEMAND_CAP)
         .collect();
-    let mut by_key: BTreeMap<String, Vec<ObjectId>> = BTreeMap::new();
-    for &id in &universe {
-        let object = view.object(id);
-        let mut key = format!(
-            "{}|{:?}|{:?}|{}",
-            object.map_or("", |o| &*o.name),
-            object.and_then(|o| o.power),
-            object.and_then(|o| o.toughness),
-            restricted.contains(&id),
-        );
-        for source in sources.iter().filter(|source| source.id == id) {
-            let _ = write!(
-                key,
-                "|{:?}{:?}{}{}{}{}{}{:?}{:?}{:?}",
-                source.tap,
-                source.colors,
-                source.amount,
-                source.bundle,
-                source.priced,
-                source.preserve,
-                source.snow,
-                source.dear,
-                source.converter,
-                source.bonus
-            );
-        }
-        by_key.entry(key).or_default().push(id);
-    }
-    let classes: Vec<Vec<ObjectId>> = by_key.into_values().collect();
-    stats.sum_count("classes", classes.len());
-    stats.sum_count("sources", universe.len());
-    if classes.len() > 32 {
-        stats.bump("classes_over_32");
-    }
+    let abilities: Vec<(ObjectId, u32)> = walk
+        .nodes
+        .iter()
+        .flat_map(|node| node.abilities.iter().copied())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .take(DEMAND_CAP)
+        .collect();
+    let pairs: Vec<(ObjectId, ObjectId)> = cards
+        .iter()
+        .take(PAIR_CAP)
+        .enumerate()
+        .flat_map(|(at, &a)| {
+            cards
+                .iter()
+                .take(PAIR_CAP)
+                .skip(at + 1)
+                .map(move |&b| (a, b))
+        })
+        .collect();
+    let asked = Asked {
+        cards,
+        abilities,
+        pairs,
+    };
+    let vectors: Vec<Vec<i32>> = payments
+        .iter()
+        .map(|node| asked.vector(&walk, &node.used, node.life, node.permanents))
+        .collect();
+    let planner_vector = asked.vector(&walk, &planner.used, planner.life, planner.permanents);
+    stats.sum("label_seconds", started.elapsed().as_secs_f64());
 
-    // Candidates: count vectors up to one tap more than the planner's.
-    let most = planner_set.len() + 1;
-    let mut candidates: Vec<Candidate> = Vec::new();
-    let mut counts = vec![0_usize; classes.len()];
-    let mut overflow = false;
-    enumerate(&classes, 0, most, &mut counts, &mut |counts| {
-        if calls >= ENUMERATION_CAP || candidates.len() >= CANDIDATE_CAP {
-            overflow = true;
-            return false;
-        }
-        let set: BTreeSet<ObjectId> = classes
-            .iter()
-            .zip(counts)
-            .flat_map(|(class, &count)| class[..count].iter().copied())
-            .collect();
-        if set.is_empty() {
-            return true;
-        }
-        let rest: BTreeSet<ObjectId> = universe.difference(&set).copied().collect();
-        if let Some(plan) = plan_with(&without(legal, &rest), &mut calls)
-            && set_of(&plan) == set
-        {
-            candidates.push(Candidate {
-                set,
-                counts: counts.to_vec(),
-                plan,
-                vector: Vec::new(),
-            });
-        }
-        true
-    });
-    if overflow {
-        stats.bump("enumeration_overflow");
-    }
-    let bucket = match candidates.len() {
-        0 => "0",
+    let bucket = match payments.len() {
         1 => "1",
         2 => "2",
         3..=4 => "3-4",
@@ -250,135 +353,32 @@ pub(super) fn analyse(
         17..=63 => "17-63",
         _ => "64+",
     };
-    stats.bump(&format!("candidates_{bucket}"));
-
-    // Afterstate vectors.
-    let demands: Vec<(ObjectId, ManaCost)> = view
-        .hand
-        .iter()
-        .filter(|other| other.id != card && !other.types.contains(TypeSet::LAND))
-        .filter_map(|other| Some((other.id, price_of(view, legal, other)?.0)))
-        .collect();
-    let claims = baylee_ai::board_claims(view, legal);
-    let parts = Parts {
-        demands: demands.len() + claims.len(),
-    };
-    let empty = ManaPoolView::default();
-    for candidate in &mut candidates {
-        let rest = without(legal, &candidate.set);
-        let left = baylee_ai::seat_mana_sources(view, &rest);
-        let mut vector = Vec::with_capacity(parts.demands + 11);
-        for (id, cost) in &demands {
-            calls += 1;
-            vector.push(i32::from(
-                baylee_ai::plan_for_spell(cost, &empty, view, &rest, *id, CastModeKind::Normal)
-                    .is_some(),
-            ));
-        }
-        for cost in &claims {
-            calls += 1;
-            vector.push(i32::from(manaplan::plan(cost, &empty, &left).is_some()));
-        }
-        let kept = |id: &&ObjectId| !candidate.set.contains(id);
-        let creatures: Vec<i32> = universe
-            .iter()
-            .filter(kept)
-            .filter_map(|&id| view.object(id))
-            .filter(|object| object.types.contains(TypeSet::CREATURE))
-            .map(|object| i32::from(object.power.unwrap_or(0)).max(0))
-            .collect();
-        vector.push(i32::try_from(creatures.len()).unwrap_or(i32::MAX));
-        vector.push(creatures.iter().sum());
-        let utility = sources
-            .iter()
-            .filter(|source| !candidate.set.contains(&source.id))
-            .filter(|source| (10_000..20_000).contains(&source.preserve))
-            .count();
-        vector.push(i32::try_from(utility).unwrap_or(i32::MAX));
-        let priced = candidate
-            .plan
-            .steps
-            .iter()
-            .filter(|step| {
-                sources.iter().any(|source: &Source| {
-                    source.id == step.source
-                        && (source.priced
-                            || source
-                                .dear
-                                .as_ref()
-                                .is_some_and(|dear| dear.tap == step.tap))
-                })
-            })
-            .count();
-        vector.push(-i32::try_from(priced).unwrap_or(i32::MAX));
-        vector.push(-i32::try_from(candidate.set.len()).unwrap_or(i32::MAX));
-        for color in ManaColor::ALL {
-            let makes = left
-                .iter()
-                .filter(|source| source.colors.contains(&color))
-                .count();
-            vector.push(i32::try_from(makes).unwrap_or(i32::MAX));
-        }
-        candidate.vector = vector;
-    }
-    stats.sum("enumeration_seconds", started.elapsed().as_secs_f64());
-    stats.sum_count("planner_calls", calls);
-
-    let distinct: BTreeSet<&Vec<i32>> = candidates.iter().map(|c| &c.vector).collect();
+    stats.bump(&format!("payments_{bucket}"));
+    let distinct: BTreeSet<&Vec<i32>> = vectors.iter().collect();
     if distinct.len() < 2 {
         stats.bump("trivial");
         return false;
     }
     stats.bump("nontrivial");
-    let front: BTreeSet<&Vec<i32>> = candidates
-        .iter()
-        .filter(|c| !candidates.iter().any(|d| dominates(&d.vector, &c.vector)))
-        .map(|c| &c.vector)
+    let front: Vec<usize> = (0..payments.len())
+        .filter(|&at| !vectors.iter().any(|other| dominates(other, &vectors[at])))
         .collect();
-    if front.len() > 1 {
+    let front_vectors: BTreeSet<&Vec<i32>> = front.iter().map(|&at| &vectors[at]).collect();
+    if front_vectors.len() > 1 {
         stats.bump("pareto_front_over_1");
     }
-    stats.sum_count("pareto_front", front.len());
-
-    let planner = candidates.iter().position(|c| c.set == planner_set);
-    let recorded_counts: Vec<usize> = classes
-        .iter()
-        .map(|class| class.iter().filter(|id| recorded.contains(id)).count())
-        .collect();
-    let played = candidates.iter().position(|c| c.counts == recorded_counts);
-    match played {
-        Some(at) => {
-            stats.bump("recorded_is_candidate");
-            if candidates
-                .iter()
-                .any(|d| dominates(&d.vector, &candidates[at].vector))
-            {
-                stats.bump("recorded_dominated");
-            }
-            if planner.is_some_and(|p| candidates[p].counts == recorded_counts) {
-                stats.bump("recorded_equals_planner");
-            }
-        }
-        None => stats.bump("recorded_not_a_candidate"),
+    if !payments.iter().any(|node| node.used == planner.used) {
+        stats.bump("planner_not_a_smallest_payment");
     }
-    let Some(planner) = planner else {
-        stats.bump("planner_not_a_candidate");
-        return false;
-    };
-    let dominators: Vec<usize> = (0..candidates.len())
-        .filter(|&at| dominates(&candidates[at].vector, &candidates[planner].vector))
+    let dominators: Vec<usize> = (0..payments.len())
+        .filter(|&at| dominates(&vectors[at], &planner_vector))
         .collect();
     if let Some(&best) = dominators.first() {
         stats.bump("planner_dominated");
-        let mut gained = [false; 6];
-        for (index, (a, b)) in candidates[best]
-            .vector
-            .iter()
-            .zip(&candidates[planner].vector)
-            .enumerate()
-        {
+        let mut gained = [false; 7];
+        for (index, (a, b)) in vectors[best].iter().zip(&planner_vector).enumerate() {
             if a > b {
-                gained[parts.part(index)] = true;
+                gained[asked.part(index)] = true;
             }
         }
         for (name, gained) in PART_NAMES.iter().zip(gained) {
@@ -386,77 +386,84 @@ pub(super) fn analyse(
                 stats.bump(&format!("planner_dominated_gain_{name}"));
             }
         }
+        let taps = |used: &[u16]| -> String {
+            walk.classes
+                .iter()
+                .zip(used)
+                .filter(|&(_, &used)| used > 0)
+                .map(|(class, used)| format!("{used}x {}", class.name))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let name = |id: ObjectId| -> String {
+            view.hand
+                .iter()
+                .find(|hand| hand.id == id)
+                .map(|hand| hand.name.clone())
+                .or_else(|| view.object(id).map(|object| object.name.to_string()))
+                .unwrap_or_default()
+        };
+        let kept: Vec<String> = vectors[best]
+            .iter()
+            .zip(&planner_vector)
+            .enumerate()
+            .filter(|(_, (a, b))| a > b)
+            .map(|(index, _)| {
+                let cards = asked.cards.len();
+                let abilities = cards + asked.abilities.len();
+                if index < cards {
+                    format!("card {}", name(asked.cards[index]))
+                } else if index < abilities {
+                    let (id, at) = asked.abilities[index - cards];
+                    format!("ability {at} of {}", name(id))
+                } else {
+                    PART_NAMES[asked.part(index)].to_owned()
+                }
+            })
+            .collect();
+        stats.example(format!(
+            "turn {} {:?}, casting {} for {price:?}: planner taps [{}], better [{}], keeps: {}",
+            view.turn,
+            view.phase,
+            hand.name,
+            taps(&planner.used),
+            taps(&payments[best].used),
+            kept.join("; ")
+        ));
     }
 
-    let Some(alternatives) = roll else {
+    let Some((alternatives, worlds)) = roll else {
         return false;
     };
     // Dominators first, then the rest of the front with another vector.
-    let mut chosen: Vec<(usize, bool)> = dominators.iter().map(|&at| (at, true)).collect();
-    let mut seen: BTreeSet<&Vec<i32>> = chosen
-        .iter()
-        .map(|&(at, _)| &candidates[at].vector)
-        .collect();
-    seen.insert(&candidates[planner].vector);
-    for (at, candidate) in candidates.iter().enumerate() {
-        if front.contains(&candidate.vector) && seen.insert(&candidate.vector) {
+    let mut chosen: Vec<(usize, bool)> = Vec::new();
+    let mut seen: BTreeSet<&Vec<i32>> = BTreeSet::from([&planner_vector]);
+    for &at in &dominators {
+        if seen.insert(&vectors[at]) {
+            chosen.push((at, true));
+        }
+    }
+    for &at in &front {
+        if seen.insert(&vectors[at]) {
             chosen.push((at, false));
         }
     }
     chosen.truncate(alternatives);
-    let plans: Vec<(&Plan, bool)> = chosen
+    let plans: Vec<(&[PlayerAction], bool)> = chosen
         .iter()
-        .map(|&(at, dominating)| (&candidates[at].plan, dominating))
+        .map(|&(at, dominating)| (payments[at].actions.as_slice(), dominating))
         .collect();
-    // The planner's payment with other permanents of the same classes: the
-    // pair that must merge if any does.
-    let twin_set: BTreeSet<ObjectId> = classes
-        .iter()
-        .zip(&candidates[planner].counts)
-        .flat_map(|(class, &count)| class[class.len() - count..].iter().copied())
-        .collect();
-    let twin = (twin_set != candidates[planner].set)
-        .then(|| {
-            let rest: BTreeSet<ObjectId> = universe.difference(&twin_set).copied().collect();
-            plan_with(&without(legal, &rest), &mut calls)
-        })
-        .flatten()
-        .filter(|plan| set_of(plan) == twin_set);
     rollout::paired(
         &rollout::At {
             session,
-            view,
-            player: PlayerId::new(actor.get()),
+            player,
             card,
         },
-        &candidates[planner].plan,
+        &planner.actions,
         &plans,
-        twin.as_ref(),
+        worlds,
         stats,
     );
-    true
-}
-
-/// Every count vector over `classes` with at most `left` permanents in all;
-/// `visit` returns whether to go on.
-fn enumerate(
-    classes: &[Vec<ObjectId>],
-    at: usize,
-    left: usize,
-    counts: &mut Vec<usize>,
-    visit: &mut dyn FnMut(&[usize]) -> bool,
-) -> bool {
-    if at == classes.len() {
-        return visit(counts);
-    }
-    for count in 0..=classes[at].len().min(left) {
-        counts[at] = count;
-        if !enumerate(classes, at + 1, left - count, counts, visit) {
-            counts[at] = 0;
-            return false;
-        }
-    }
-    counts[at] = 0;
     true
 }
 
@@ -465,25 +472,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn count_vectors_respect_class_sizes_and_the_total() {
-        let id = |slot| ObjectId::new(slot, 0);
-        let classes = vec![vec![id(1), id(2)], vec![id(3)]];
-        let mut seen = Vec::new();
-        let mut counts = vec![0; 2];
-        enumerate(&classes, 0, 2, &mut counts, &mut |counts| {
-            seen.push(counts.to_vec());
-            true
-        });
-        assert_eq!(
-            seen,
-            vec![vec![0, 0], vec![0, 1], vec![1, 0], vec![1, 1], vec![2, 0]]
-        );
-    }
-
-    #[test]
     fn dominance_needs_no_loss_and_one_gain() {
         assert!(dominates(&[1, 0, 2], &[1, 0, 1]));
         assert!(!dominates(&[1, 0, 2], &[1, 0, 2]));
         assert!(!dominates(&[2, 0, 0], &[1, 0, 1]));
+    }
+
+    #[test]
+    fn a_vector_component_knows_its_part() {
+        let id = |slot| ObjectId::new(slot, 0);
+        let asked = Asked {
+            cards: vec![id(1), id(2)],
+            abilities: vec![(id(3), 0)],
+            pairs: vec![(id(1), id(2))],
+        };
+        let parts: Vec<usize> = (0..9).map(|index| asked.part(index)).collect();
+        assert_eq!(parts, vec![0, 0, 1, 2, 3, 3, 4, 5, 6]);
     }
 }

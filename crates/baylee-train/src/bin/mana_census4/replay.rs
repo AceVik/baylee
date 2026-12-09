@@ -13,6 +13,7 @@ use super::stats::Stats;
 pub(super) struct Options {
     pub rollouts: usize,
     pub alternatives: usize,
+    pub worlds: usize,
 }
 
 /// How a chain of mana taps ended.
@@ -76,7 +77,7 @@ pub(super) fn game(lines: &[Line], options: Options, stats: &mut Stats) -> anyho
             {
                 let sources = situation::source_ids(&view, &legal);
                 if tapped(action).is_some_and(|id| sources.contains(&id)) {
-                    let (end, last, taps) = chain(lines, index, *seat, &sources);
+                    let (end, last) = chain(lines, index, *seat, &sources);
                     chain_until[usize::from(*seat)] = last;
                     stats.bump("chains");
                     match end {
@@ -89,8 +90,7 @@ pub(super) fn game(lines: &[Line], options: Options, stats: &mut Stats) -> anyho
                                 &view,
                                 &legal,
                                 card,
-                                &taps,
-                                roll.then_some(options.alternatives),
+                                roll.then_some((options.alternatives, options.worlds)),
                                 stats,
                             );
                             if rolled {
@@ -129,15 +129,14 @@ const fn tapped(action: &PlayerAction) -> Option<ObjectId> {
     }
 }
 
-/// The seat's chain of taps from `start`: how it ends, the index of its last
-/// line, and the permanents tapped.
+/// The seat's chain of taps from `start`: how it ends, the index of its
+/// last line.
 fn chain(
     lines: &[Line],
     start: usize,
     seat: u8,
     sources: &BTreeSet<ObjectId>,
-) -> (ChainEnd, usize, BTreeSet<ObjectId>) {
-    let mut taps = BTreeSet::new();
+) -> (ChainEnd, usize) {
     for (index, line) in lines.iter().enumerate().skip(start) {
         let Line::Input {
             seat: by, action, ..
@@ -149,19 +148,17 @@ fn chain(
             continue;
         }
         match action {
-            PlayerAction::CastSpell { card } => return (ChainEnd::Cast(*card), index, taps),
-            PlayerAction::PassPriority => return (ChainEnd::Pass, index, taps),
+            PlayerAction::CastSpell { card } => return (ChainEnd::Cast(*card), index),
+            PlayerAction::PassPriority => return (ChainEnd::Pass, index),
             PlayerAction::ChooseColor { .. } | PlayerAction::ChooseManaAbility { .. } => {}
             _ => match tapped(action) {
-                Some(id) if sources.contains(&id) => {
-                    taps.insert(id);
-                }
-                Some(_) => return (ChainEnd::Ability, index, taps),
-                None => return (ChainEnd::Other, index, taps),
+                Some(id) if sources.contains(&id) => {}
+                Some(_) => return (ChainEnd::Ability, index),
+                None => return (ChainEnd::Other, index),
             },
         }
     }
-    (ChainEnd::Open, lines.len(), taps)
+    (ChainEnd::Open, lines.len())
 }
 
 fn check_hash(session: &Session, expected: &str) -> anyhow::Result<()> {

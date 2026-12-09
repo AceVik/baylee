@@ -1,0 +1,431 @@
+//! Breadth-first walk over the mana taps a seat is offered.
+//!
+//! A fork is not cloneable, so every node is reached by forking the table
+//! again and replaying the node's answers: about a third of a millisecond a
+//! fork, which bounds a walk by its node count ([`Limits`]).
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::fmt::Write as _;
+
+use baylee_client_core::manaplan::Tap;
+use baylee_core::ids::{ObjectId, PlayerId};
+use baylee_core::types::TypeSet;
+use baylee_engine::choice::{LegalActions, Pending, PlayerAction};
+use baylee_engine::engine::DeckKnowledge;
+use baylee_gamehost::Session;
+use baylee_view::PlayerView;
+
+/// One way of tapping a permanent for mana.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum TapKind {
+    /// A basic land type's own ability (`ActivateManaAbility`).
+    Intrinsic,
+    /// A printed mana ability, by index (`ActivateAbility`).
+    Ability(u32),
+}
+
+impl TapKind {
+    const fn of(tap: Tap) -> Self {
+        match tap {
+            Tap::Intrinsic => Self::Intrinsic,
+            Tap::Ability(index) => Self::Ability(index),
+        }
+    }
+
+    const fn action(self, source: ObjectId) -> PlayerAction {
+        match self {
+            Self::Intrinsic => PlayerAction::ActivateManaAbility { source },
+            Self::Ability(ability_index) => PlayerAction::ActivateAbility {
+                source,
+                ability_index,
+            },
+        }
+    }
+
+    fn offered(self, legal: &LegalActions, source: ObjectId) -> bool {
+        match self {
+            Self::Intrinsic => legal.mana_abilities.contains(&source),
+            Self::Ability(index) => legal.abilities.contains(&(source, index)),
+        }
+    }
+}
+
+/// Permanents no payment can tell apart: the same card, the same body, the
+/// same ways of tapping it.
+#[derive(Clone, Debug)]
+pub struct Class {
+    /// The card's name, for a reader.
+    pub name: String,
+    /// Its permanents, in id order.
+    pub members: Vec<ObjectId>,
+    /// The ways the planner's reading of the offer taps one.
+    pub taps: Vec<TapKind>,
+    /// Whether they are creatures.
+    pub creature: bool,
+    /// A creature's power, never negative.
+    pub power: i32,
+}
+
+/// The classes of the permanents `legal` offers a mana tap on, by the
+/// planner's reading of a source and every mana ability the engine offers.
+#[must_use]
+pub fn classes(view: &PlayerView, legal: &LegalActions) -> Vec<Class> {
+    let sources = baylee_ai::seat_mana_sources(view, legal);
+    let mut taps: BTreeMap<ObjectId, BTreeSet<TapKind>> = BTreeMap::new();
+    let mut reading: BTreeMap<ObjectId, String> = BTreeMap::new();
+    for source in &sources {
+        let entry = taps.entry(source.id).or_default();
+        entry.insert(TapKind::of(source.tap));
+        if let Some(dear) = &source.dear {
+            entry.insert(TapKind::of(dear.tap));
+        }
+        if let Some(converter) = &source.converter {
+            entry.insert(TapKind::of(converter.tap));
+        }
+        let _ = write!(
+            reading.entry(source.id).or_default(),
+            "|{:?}{}{}{}{}{:?}{:?}{:?}",
+            source.colors,
+            source.amount,
+            source.bundle,
+            source.priced,
+            source.snow,
+            source.dear,
+            source.converter,
+            source.bonus
+        );
+    }
+    for named in &legal.restricted_taps {
+        for &(id, index) in &named.taps {
+            taps.entry(id).or_default().insert(TapKind::Ability(index));
+            let _ = write!(reading.entry(id).or_default(), "|r{:?}", named.spends);
+        }
+    }
+    // Every mana ability the engine offers, not only the one a planner keeps
+    // per permanent.
+    for &(id, index) in &legal.abilities {
+        if baylee_ai::is_mana_ability(view, id, index) {
+            taps.entry(id).or_default().insert(TapKind::Ability(index));
+        }
+    }
+    let mut by_key: BTreeMap<String, Class> = BTreeMap::new();
+    for (id, kinds) in taps {
+        let object = view.object(id);
+        let creature = object.is_some_and(|o| o.types.contains(TypeSet::CREATURE));
+        let power = object
+            .and_then(|o| o.power)
+            .map_or(0, |power| i32::from(power).max(0));
+        let key = format!(
+            "{}|{:?}|{:?}|{:?}{}",
+            object.map_or("", |o| &*o.name),
+            object.and_then(|o| o.power),
+            object.and_then(|o| o.toughness),
+            kinds,
+            reading.get(&id).map_or("", String::as_str),
+        );
+        by_key
+            .entry(key)
+            .or_insert_with(|| Class {
+                name: object.map_or_else(String::new, |o| o.name.to_string()),
+                members: Vec::new(),
+                taps: kinds.into_iter().collect(),
+                creature,
+                power,
+            })
+            .members
+            .push(id);
+    }
+    by_key.into_values().collect()
+}
+
+/// One tap of a walk: a permanent of `class`, tapped `tap`'s way, with the
+/// colours answered. Ordered, so that a multiset of taps is walked once.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct Edge {
+    /// Index into [`Exploration::classes`].
+    pub class: usize,
+    /// How it was tapped.
+    pub tap: TapKind,
+    /// The colours answered (`ManaColor as u8`), in the order asked.
+    pub colors: Vec<u8>,
+}
+
+/// The table after one multiset of taps.
+#[derive(Clone, Debug)]
+pub struct Node {
+    /// The taps, in order.
+    pub edges: Vec<Edge>,
+    /// The answers that reach it from the root.
+    pub actions: Vec<PlayerAction>,
+    /// Permanents tapped, per class.
+    pub used: Vec<u16>,
+    /// What the engine calls castable here.
+    pub castable: BTreeSet<ObjectId>,
+    /// The activated abilities offered here that are no tap of a class.
+    pub abilities: BTreeSet<(ObjectId, u32)>,
+    /// The seat's life.
+    pub life: i32,
+    /// The permanents the seat controls.
+    pub permanents: usize,
+}
+
+/// Bounds of one walk.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    /// Nodes kept; past it the walk stops and says so.
+    pub nodes: usize,
+    /// Taps of one node.
+    pub depth: usize,
+}
+
+/// A finished walk.
+#[derive(Clone, Debug)]
+pub struct Exploration {
+    /// The classes its edges index.
+    pub classes: Vec<Class>,
+    /// Every node, the root (no tap) first, in order of depth.
+    pub nodes: Vec<Node>,
+    /// Whether [`Limits::nodes`] cut it short: a thing no node shows payable
+    /// may then be payable all the same.
+    pub cut: bool,
+    /// Forks made.
+    pub forks: usize,
+}
+
+/// The fork of `session` for `player` after `actions`, when every one is taken.
+fn replayed(
+    session: &Session,
+    player: PlayerId,
+    seed: u64,
+    actions: &[PlayerAction],
+) -> Option<baylee_gamehost::SimulationSession> {
+    let mut fork = session.fork_for(player, DeckKnowledge::Known, seed).ok()?;
+    for action in actions {
+        fork.act_slice(player, action.clone(), 0).ok()?;
+    }
+    Some(fork)
+}
+
+/// Reads a node off the fork that `actions` reached, when the seat is back at
+/// priority there.
+fn read(
+    fork: &baylee_gamehost::SimulationSession,
+    player: PlayerId,
+    classes: &[Class],
+    edges: Vec<Edge>,
+    actions: Vec<PlayerAction>,
+) -> Option<(Node, LegalActions)> {
+    let (Pending::Priority { legal, .. }, view) = fork.view_for_with_context(player)? else {
+        return None;
+    };
+    let actor = view.decision_player.unwrap_or(view.seat);
+    let mut used = vec![0_u16; classes.len()];
+    for edge in &edges {
+        used[edge.class] += 1;
+    }
+    let is_tap = |id: ObjectId, index: u32| {
+        classes.iter().any(|class| {
+            class.members.contains(&id) && class.taps.contains(&TapKind::Ability(index))
+        })
+    };
+    let node = Node {
+        edges,
+        actions,
+        used,
+        castable: legal.castable.iter().copied().collect(),
+        abilities: legal
+            .abilities
+            .iter()
+            .copied()
+            .filter(|&(id, index)| {
+                !is_tap(id, index) && !baylee_ai::is_mana_ability(&view, id, index)
+            })
+            .collect(),
+        life: view.seat(actor).map_or(0, |seat| seat.life),
+        permanents: view
+            .battlefield
+            .iter()
+            .filter(|object| object.controller == actor)
+            .count(),
+    };
+    Some((node, *legal))
+}
+
+/// Walks the taps `player` is offered at `session`'s present priority.
+/// `done` says a node needs no further tap (everything asked about is
+/// castable there). `None` when the seat is not at priority.
+pub fn explore(
+    session: &Session,
+    player: PlayerId,
+    seed: u64,
+    limits: Limits,
+    done: &dyn Fn(&Node) -> bool,
+) -> Option<Exploration> {
+    let (Pending::Priority { legal, .. }, view) = session.view_for_with_context(player)? else {
+        return None;
+    };
+    let classes = classes(&view, &legal);
+    let mut forks = 1;
+    let fork = replayed(session, player, seed, &[])?;
+    let (root, root_legal) = read(&fork, player, &classes, Vec::new(), Vec::new())?;
+    let mut nodes = vec![root];
+    let mut queue: VecDeque<(usize, LegalActions)> = VecDeque::from([(0, root_legal)]);
+    let mut cut = false;
+    'walk: while let Some((at, legal)) = queue.pop_front() {
+        if nodes[at].edges.len() >= limits.depth || done(&nodes[at]) {
+            continue;
+        }
+        let last = nodes[at].edges.last().cloned();
+        for (class_index, class) in classes.iter().enumerate() {
+            for &tap in &class.taps {
+                if last
+                    .as_ref()
+                    .is_some_and(|last| (class_index, tap) < (last.class, last.tap))
+                {
+                    continue;
+                }
+                let Some(&member) = class.members.iter().find(|&&id| tap.offered(&legal, id))
+                else {
+                    continue;
+                };
+                // The tap, then each colour it may be answered with.
+                let mut open = vec![(vec![tap.action(member)], Vec::<u8>::new())];
+                while let Some((tail, colors)) = open.pop() {
+                    let mut actions = nodes[at].actions.clone();
+                    actions.extend(tail.iter().cloned());
+                    forks += 1;
+                    let Some(fork) = replayed(session, player, seed, &actions) else {
+                        continue;
+                    };
+                    match fork.view_for_with_context(player) {
+                        Some((Pending::ChooseColor { options, .. }, _)) if colors.len() < 4 => {
+                            for color in options {
+                                let mut tail = tail.clone();
+                                tail.push(PlayerAction::ChooseColor(color));
+                                let mut colors = colors.clone();
+                                colors.push(color as u8);
+                                open.push((tail, colors));
+                            }
+                        }
+                        Some((Pending::Priority { .. }, _)) => {
+                            let edge = Edge {
+                                class: class_index,
+                                tap,
+                                colors,
+                            };
+                            if last.as_ref().is_some_and(|last| edge < *last) {
+                                continue;
+                            }
+                            let mut edges = nodes[at].edges.clone();
+                            edges.push(edge);
+                            if let Some((node, legal)) =
+                                read(&fork, player, &classes, edges, actions)
+                            {
+                                if nodes.len() >= limits.nodes {
+                                    cut = true;
+                                    break 'walk;
+                                }
+                                nodes.push(node);
+                                queue.push_back((nodes.len() - 1, legal));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    Some(Exploration {
+        classes,
+        nodes,
+        cut,
+        forks,
+    })
+}
+
+impl Exploration {
+    /// The class `id` belongs to.
+    #[must_use]
+    pub fn class_of(&self, id: ObjectId) -> Option<usize> {
+        self.classes
+            .iter()
+            .position(|class| class.members.contains(&id))
+    }
+
+    /// What is left per class after `used`.
+    #[must_use]
+    pub fn left(&self, used: &[u16]) -> Vec<u16> {
+        self.classes
+            .iter()
+            .zip(used)
+            .map(|(class, &used)| {
+                u16::try_from(class.members.len())
+                    .unwrap_or(u16::MAX)
+                    .saturating_sub(used)
+            })
+            .collect()
+    }
+
+    /// Whether some node pays for `card` with taps of `left` alone.
+    #[must_use]
+    pub fn pays_card(&self, card: ObjectId, left: &[u16]) -> bool {
+        self.nodes
+            .iter()
+            .any(|node| node.castable.contains(&card) && within(&node.used, left))
+    }
+
+    /// Whether some two nodes pay for `a` and `b` out of `left` between them.
+    #[must_use]
+    pub fn pays_both(&self, a: ObjectId, b: ObjectId, left: &[u16]) -> bool {
+        self.nodes
+            .iter()
+            .filter(|first| first.castable.contains(&a) && within(&first.used, left))
+            .any(|first| {
+                let rest: Vec<u16> = left
+                    .iter()
+                    .zip(&first.used)
+                    .map(|(left, used)| left - used)
+                    .collect();
+                self.pays_card(b, &rest)
+            })
+    }
+
+    /// Whether some node offers `ability` with taps of `left` alone and its
+    /// own permanent, where that is one of a class, still untapped.
+    #[must_use]
+    pub fn pays_ability(&self, ability: (ObjectId, u32), left: &[u16]) -> bool {
+        let own = self.class_of(ability.0);
+        self.nodes.iter().any(|node| {
+            node.abilities.contains(&ability)
+                && within(&node.used, left)
+                && own.is_none_or(|class| left[class] > node.used[class])
+        })
+    }
+}
+
+/// Whether `used` takes no more of any class than `left` holds.
+fn within(used: &[u16], left: &[u16]) -> bool {
+    used.iter().zip(left).all(|(used, left)| used <= left)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_multiset_fits_only_what_is_left_of_every_class() {
+        assert!(within(&[1, 0, 2], &[1, 3, 2]));
+        assert!(!within(&[2, 0, 0], &[1, 3, 2]));
+    }
+
+    #[test]
+    fn edges_order_by_class_then_tap_then_colours() {
+        let edge = |class, tap, colors: &[u8]| Edge {
+            class,
+            tap,
+            colors: colors.to_vec(),
+        };
+        assert!(edge(0, TapKind::Ability(3), &[]) < edge(1, TapKind::Intrinsic, &[]));
+        assert!(edge(1, TapKind::Intrinsic, &[]) < edge(1, TapKind::Ability(0), &[]));
+        assert!(edge(1, TapKind::Ability(0), &[0]) < edge(1, TapKind::Ability(0), &[1]));
+    }
+}
