@@ -43,6 +43,9 @@ play = [
 # that is a default, and `cargo build-servers`/`build-client` select
 # `--workspace`, so a default of this crate unifies into every shipped binary.
 onnx = ["play", "dep:ort", "dep:baylee-ai", "dep:baylee-client-core", "dep:rustix", "dep:baylee-driver", "baylee-driver/onnx", "baylee-gamehost/simulation"]
+# The Mana-AI tools (`mana_census4`): forks through `simulation` and the
+# planned-cast scripts of `netplay4`, so they build with `onnx`.
+mana = ["onnx", "dep:rayon"]
 # The same on NVIDIA GPUs (CUDA 13; the runtime finds the CUDA and cuDNN
 # libraries on LD_LIBRARY_PATH): the batch servers of `--gpu-batch` run there,
 # and `BAYLEE_EP=cpu` keeps them on the CPU. A v2/v4 player goes to the GPU only
@@ -109,6 +112,7 @@ serde_json = { workspace = true, optional = true }
 uuid = { workspace = true, optional = true }
 zeroize = { workspace = true, optional = true }
 sha2.workspace = true
+rayon = { version = "1.12", optional = true }
 ort = { workspace = true, optional = true, features = [
     "std",
     "download-binaries",
@@ -295,6 +299,11 @@ required-features = ["play"]
 name = "llm_collector4"
 path = "src/bin/llm_collector4/main.rs"
 required-features = ["llm-collector"]
+
+[[bin]]
+name = "mana_census4"
+path = "src/bin/mana_census4/main.rs"
+required-features = ["mana"]
 
 [[bin]]
 name = "diagnose_payment4"

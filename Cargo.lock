@@ -2841,6 +2841,7 @@ dependencies = [
  "futures-util",
  "ort",
  "prost",
+ "rayon",
  "rustix 1.1.6",
  "serde",
  "serde_json",
