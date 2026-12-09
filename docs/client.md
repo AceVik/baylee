@@ -6423,8 +6423,11 @@ owner decided it is always on; there is no switch.
   `mana_hooks_tests.rs` (an armed ability paid against a real engine) hold
   it.
 - **How a tap was chosen** is the suggestion's (`plan`), the player's own
-  (`hand`, chosen before Pay), or the suggestion's source answered another
-  colour (`plan_edited`). The result is `taken_whole`, `taken_changed`,
+  (`hand`, chosen before Pay), the suggestion's source answered another
+  colour (`plan_edited`), or a source the draft put in after it was shown,
+  sent with the draft at Pay (`replanned`: what pays instead of a struck
+  land; a strike says only "not this one", so its refill is not the
+  player's pick). The result is `taken_whole`, `taken_changed`,
   `declined` (no tap of the suggestion), `cancelled` or `refused`.
 - **Only where it can be joined.** A table that tells no record line (the
   client's own game against the house, Tower, an older engine) keeps no

@@ -222,8 +222,10 @@ struct Open {
     closing_sent: bool,
     /// Whether a cast-first payment's cast was sent.
     cast_sent: bool,
-    /// The taps the player chose themselves, as they stood at Pay.
-    chosen: Vec<manaplan::Step>,
+    /// The taps the player chose themselves, as they stood at Pay; `None`
+    /// before Pay. After Pay the taps are the draft's, and one neither
+    /// chosen nor suggested is the draft's own refill, not the player's.
+    chosen: Option<Vec<manaplan::Step>>,
     /// The object paid for, as the engine names it.
     object: Option<ObjectId>,
 }
@@ -396,7 +398,7 @@ impl ManaStream {
             edited: false,
             closing_sent: false,
             cast_sent: false,
-            chosen: Vec::new(),
+            chosen: None,
             object,
         });
     }
@@ -430,7 +432,7 @@ impl ManaStream {
         if let Some(open) = &mut self.open {
             let dt = Self::dt(open, t);
             open.payment.times.pay.get_or_insert(dt);
-            open.chosen = chosen.to_vec();
+            open.chosen = Some(chosen.to_vec());
         }
         self.event(now_ms, Happened::Pay);
     }
@@ -439,7 +441,8 @@ impl ManaStream {
     fn chose(&self, source: ObjectId) -> bool {
         self.open
             .as_ref()
-            .is_some_and(|o| o.chosen.iter().any(|s| s.source == source))
+            .and_then(|o| o.chosen.as_ref())
+            .is_some_and(|chosen| chosen.iter().any(|s| s.source == source))
     }
 
     /// An action left the client: every one the seat sends, because the
@@ -537,8 +540,9 @@ impl ManaStream {
     }
 
     /// How a tap of the open payment was chosen: a step of the suggestion as
-    /// it stood, the suggestion's source with another colour, or the
-    /// player's own.
+    /// it stood, the suggestion's source with another colour, the player's
+    /// own, or one the draft put in after the suggestion was shown (what
+    /// pays instead of a struck source).
     fn how(open: &Open, tap: &manaplan::Step, chosen: bool) -> How {
         if chosen {
             return How::Hand;
@@ -554,6 +558,7 @@ impl ManaStream {
                 How::Plan
             }
             Some(_) => How::PlanEdited,
+            None if open.chosen.is_some() => How::Replanned,
             None => How::Hand,
         }
     }

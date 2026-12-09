@@ -411,6 +411,9 @@ pub enum How {
     Hand,
     /// A step of the suggestion the player changed (its colour).
     PlanEdited,
+    /// A source the draft put in after the suggestion was shown, sent with
+    /// the draft at Pay: what pays instead of a source the player struck.
+    Replanned,
 }
 
 /// One way to make mana, as the client read it (`manaplan::Source`).

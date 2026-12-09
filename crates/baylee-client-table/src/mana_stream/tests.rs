@@ -229,7 +229,11 @@ fn a_window_paid_after_its_cast_carries_both_lines_and_survives_a_refusal() {
     assert_eq!(payment.taps[1].step.color, Some(mana::Color::G));
     assert_eq!(payment.taps[1].step.tap, mana::TapWay::Ability(1));
     assert_eq!(payment.taps[0].how, How::Plan);
-    assert_eq!(payment.taps[1].how, How::Hand, "not in the suggestion");
+    assert_eq!(
+        payment.taps[1].how,
+        How::Replanned,
+        "neither suggested nor chosen: the draft's own"
+    );
     assert!(payment.events.iter().any(|e| e.what == Happened::Refused));
 }
 
