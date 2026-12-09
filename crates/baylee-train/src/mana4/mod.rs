@@ -8,6 +8,11 @@
 //! payable, are read from those nodes ([`Exploration::afterstate`]); nothing
 //! here reads a rule itself.
 
+mod encode;
 mod explore;
 
+pub use encode::{
+    CANDIDATES, CLASSES, Candidate, DEMANDS, Demand, FLAG_DOMINATED, FLAG_FRONT, FLAG_PLANNER,
+    FORMAT, ROW_BYTES, context, layout, row,
+};
 pub use explore::{Class, Edge, Exploration, Limits, Node, TapKind, classes, explore};

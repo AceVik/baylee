@@ -30,6 +30,7 @@ use rayon::prelude::*;
 mod records;
 mod replay;
 mod rollout;
+mod shards;
 mod situation;
 mod stats;
 
@@ -54,6 +55,13 @@ struct Args {
     /// Worlds (re-deals of what the seat cannot see) a rollout plays each in.
     #[arg(long, default_value_t = 2)]
     worlds: usize,
+    /// Where the situations are written as training shards and catalogue
+    /// cases (`mana4-shard-v1`); none without it. Must hold no run yet.
+    #[arg(long)]
+    shards_out: Option<PathBuf>,
+    /// Rows of one shard.
+    #[arg(long, default_value_t = 50_000)]
+    shard_rows: usize,
     /// New report path; an existing report is never overwritten.
     #[arg(long)]
     out: PathBuf,
@@ -64,7 +72,13 @@ fn main() -> anyhow::Result<()> {
     rayon::ThreadPoolBuilder::new()
         .num_threads(args.threads)
         .build_global()?;
+    let mut writer = args
+        .shards_out
+        .as_deref()
+        .map(|directory| shards::Writer::new(directory, args.shard_rows))
+        .transpose()?;
     let options = replay::Options {
+        emit: writer.is_some(),
         rollouts: args.rollouts,
         alternatives: args.alternatives,
         worlds: args.worlds,
@@ -75,36 +89,47 @@ fn main() -> anyhow::Result<()> {
     for root in &args.runs {
         for directory in records::directories(root)? {
             let entries = records::entries(&directory)?;
-            let games: Vec<stats::Stats> = entries
-                .par_iter()
-                .take(args.max_games)
-                .map(|entry| {
-                    let mut stats = stats::Stats::default();
-                    match records::record(&directory, entry)
-                        .and_then(|lines| replay::game(&lines, options, &mut stats))
-                    {
-                        Ok(()) => {
-                            stats.games += 1;
-                            stats.close_game();
-                        }
-                        Err(error) => {
-                            stats = stats::Stats::default();
-                            stats.rejected += 1;
-                            stats.reject(&format!("{error:#}"));
-                        }
-                    }
-                    stats
-                })
-                .collect();
             let mut run = stats::Stats::default();
-            for game in &games {
-                run.add(game);
+            let entries = &entries[..entries.len().min(args.max_games)];
+            // In chunks, so that rows reach the disk as they are made.
+            for chunk in entries.chunks(512) {
+                let games: Vec<stats::Stats> = chunk
+                    .par_iter()
+                    .map(|entry| {
+                        let mut stats = stats::Stats::default();
+                        stats.emit = options.emit;
+                        match records::record(&directory, entry)
+                            .and_then(|lines| replay::game(&lines, options, &mut stats))
+                        {
+                            Ok(()) => {
+                                stats.games += 1;
+                                stats.close_game();
+                            }
+                            Err(error) => {
+                                stats = stats::Stats::default();
+                                stats.rejected += 1;
+                                stats.reject(&format!("{error:#}"));
+                            }
+                        }
+                        stats
+                    })
+                    .collect();
+                for (game, entry) in games.iter().zip(chunk) {
+                    run.add(game);
+                    if let Some(writer) = &mut writer {
+                        let of = serde_json::json!({"directory": directory, "shard": entry.shard,
+                        "offset": entry.offset, "len": entry.len});
+                        writer.add(&game.rows, &game.catalogue, &of)?;
+                    }
+                }
             }
             total.add(&run);
             runs.push(serde_json::json!({"directory": directory, "stats": run.report()}));
         }
     }
+    let rows = writer.map(shards::Writer::finish).transpose()?;
     let report = serde_json::json!({
+        "rows_written": rows,
         "schema_version": 1,
         "engine_revision": baylee_build::COMMIT,
         "engine_dirty": baylee_build::DIRTY,

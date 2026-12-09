@@ -33,6 +33,14 @@ pub(super) struct Stats {
     pub paired: BTreeMap<String, Paired>,
     /// A few dominated situations in words, for a reader to check.
     pub examples: Vec<String>,
+    /// Whether situations are written as rows and catalogue cases.
+    pub emit: bool,
+    /// The record input and seat of the situation being read.
+    pub at: (u64, u8),
+    /// The rows of this game (`mana4::ROW_BYTES` each).
+    pub rows: Vec<u8>,
+    /// The dominated situations of this game, for the catalogue.
+    pub catalogue: Vec<Value>,
 }
 
 impl Stats {

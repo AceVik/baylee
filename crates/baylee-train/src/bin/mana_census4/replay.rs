@@ -11,6 +11,7 @@ use super::stats::Stats;
 
 #[derive(Clone, Copy)]
 pub(super) struct Options {
+    pub emit: bool,
     pub rollouts: usize,
     pub alternatives: usize,
     pub worlds: usize,
@@ -84,6 +85,7 @@ pub(super) fn game(lines: &[Line], options: Options, stats: &mut Stats) -> anyho
                         ChainEnd::Cast(card) => {
                             stats.bump("chains_to_cast");
                             stats.bump(&format!("situations_by_{by:?}"));
+                            stats.at = (*n, *seat);
                             let roll = rollouts_left > 0;
                             let rolled = situation::analyse(
                                 &session,

@@ -14,9 +14,12 @@ use std::time::Instant;
 use baylee_client_core::manaplan::Plan;
 use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_core::mana::ManaCost;
+use baylee_core::types::TypeSet;
 use baylee_engine::choice::{CastModeKind, LegalActions, PlayerAction};
 use baylee_gamehost::Session;
-use baylee_train::mana4::{Exploration, Limits, Node, TapKind, classes, explore};
+use baylee_train::mana4::{
+    self, Candidate, Demand, Exploration, Limits, Node, TapKind, classes, explore,
+};
 use baylee_train::netplay4::{Script4, ScriptAnswer4};
 use baylee_view::{HandObject, PlayerView};
 
@@ -382,9 +385,115 @@ pub(super) fn analyse(
     };
     stats.bump(&format!("payments_{bucket}"));
     let distinct: BTreeSet<&Vec<i32>> = vectors.iter().collect();
+    // The row: demands in the vector's order, the planner's payment and
+    // the front first among the candidates.
+    let emit = |stats: &mut Stats| {
+        let mut demands = vec![Demand {
+            kind: 1,
+            cost: Some(price),
+            mana_value: hand.mana_value,
+            types: hand.types,
+            class: None,
+        }];
+        for id in &asked.cards {
+            let other = view.hand.iter().find(|other| other.id == *id);
+            demands.push(Demand {
+                kind: 2,
+                cost: other
+                    .and_then(|other| price_of(view, legal, other))
+                    .map(|(cost, _)| cost),
+                mana_value: other.map_or(0, |other| other.mana_value),
+                types: other.map_or(TypeSet::EMPTY, |other| other.types),
+                class: None,
+            });
+        }
+        for &(id, index) in &asked.abilities {
+            demands.push(Demand {
+                kind: 3,
+                cost: legal
+                    .unpaid_abilities
+                    .iter()
+                    .find(|(of, at, _)| (*of, *at) == (id, index))
+                    .map(|(.., cost)| *cost),
+                mana_value: 0,
+                types: TypeSet::EMPTY,
+                class: walk.class_of(id),
+            });
+        }
+        let root = &walk.nodes[0];
+        let candidate = |node: &Node, vector: &[i32]| {
+            let singles = asked.cards.len() + asked.abilities.len();
+            let pairs = singles + asked.pairs.len();
+            let payable = vector[..singles]
+                .iter()
+                .enumerate()
+                .filter(|&(slot, &bit)| bit > 0 && slot + 1 < mana4::DEMANDS)
+                .fold(0_u16, |mask, (slot, _)| mask | 1 << (slot + 1));
+            let dominated = vectors.iter().any(|other| dominates(other, vector));
+            Candidate {
+                used: node.used.clone(),
+                priced: node.priced,
+                flags: if dominated {
+                    mana4::FLAG_DOMINATED
+                } else {
+                    mana4::FLAG_FRONT
+                } | if node.used == planner.used && node.priced == planner.priced {
+                    mana4::FLAG_PLANNER
+                } else {
+                    0
+                },
+                payable,
+                pairs: vector[singles..pairs]
+                    .iter()
+                    .map(|&bit| bit.unsigned_abs())
+                    .sum(),
+                creatures: (vector[pairs], vector[pairs + 1]),
+                delta: (
+                    node.life - root.life,
+                    i32::try_from(node.permanents).unwrap_or(0)
+                        - i32::try_from(root.permanents).unwrap_or(0),
+                ),
+            }
+        };
+        let mut candidates: Vec<Candidate> = Vec::new();
+        for (node, vector) in std::iter::once((&planner, &planner_vector))
+            .chain(payments.iter().copied().zip(&vectors))
+        {
+            let next = candidate(node, vector);
+            if !candidates
+                .iter()
+                .any(|c| (&c.used, c.priced) == (&next.used, next.priced))
+            {
+                candidates.push(next);
+            }
+        }
+        candidates[0].flags |= mana4::FLAG_PLANNER;
+        candidates[1..].sort_by_key(|c| c.flags & mana4::FLAG_DOMINATED);
+        if candidates.len() > mana4::CANDIDATES {
+            stats.bump("row_candidates_cut");
+        }
+        if demands.len() > mana4::DEMANDS {
+            stats.bump("row_demands_cut");
+        }
+        let context = mana4::context(view, walk.classes.len(), demands.len(), candidates.len());
+        match mana4::row(&walk.classes, &demands, context, &candidates) {
+            Some(row) => {
+                stats.rows.extend_from_slice(&row);
+                stats.bump("rows");
+            }
+            None => stats.bump("row_classes_over_32"),
+        }
+    };
     if distinct.len() < 2 {
         stats.bump("trivial");
+        // One trivial situation in ten is kept, so a net also sees them.
+        if stats.emit && seed % 10 == 0 {
+            emit(stats);
+        }
         return false;
+    }
+    if stats.emit {
+        emit(stats);
     }
     stats.bump("nontrivial");
     let front: Vec<usize> = (0..payments.len())
@@ -465,6 +574,17 @@ pub(super) fn analyse(
                 }
             })
             .collect();
+        if stats.emit {
+            stats.catalogue.push(serde_json::json!({
+                "input": stats.at.0, "seat": stats.at.1, "turn": view.turn,
+                "spell": hand.name, "cost": format!("{price:?}"),
+                "planner_taps": taps(&planner.used),
+                "better_taps": taps(&payments[best].used),
+                "keeps": kept,
+                "parts": PART_NAMES.iter().zip(gained).filter(|(_, gained)| *gained)
+                    .map(|(name, _)| *name).collect::<Vec<_>>(),
+            }));
+        }
         stats.example(format!(
             "turn {} {:?}, casting {} for {price:?}: planner taps [{}], better [{}], keeps: {}",
             view.turn,

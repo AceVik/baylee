@@ -75,6 +75,9 @@ pub struct Class {
     /// Those of them the planner reads as costing something beyond the tap
     /// (a life, a counter, energy, a sacrifice, damage dealt by a trigger).
     pub priced: Vec<TapKind>,
+    /// Its token (`encode::layout`, `class_columns`), the member count left
+    /// for [`classes`] to fill in.
+    pub features: [u8; super::encode::CLASS_FEATURES],
     /// Whether they are creatures.
     pub creature: bool,
     /// A creature's power, never negative.
@@ -134,6 +137,11 @@ pub fn classes(view: &PlayerView, legal: &LegalActions) -> Vec<Class> {
             taps.entry(id).or_default().insert(TapKind::Ability(index));
         }
     }
+    let restricted: BTreeSet<ObjectId> = legal
+        .restricted_taps
+        .iter()
+        .flat_map(|named| named.taps.iter().map(|&(id, _)| id))
+        .collect();
     let mut by_key: BTreeMap<String, Class> = BTreeMap::new();
     for (id, kinds) in taps {
         let object = view.object(id);
@@ -158,11 +166,18 @@ pub fn classes(view: &PlayerView, legal: &LegalActions) -> Vec<Class> {
                 priced: priced.get(&id).into_iter().flatten().copied().collect(),
                 creature,
                 power,
+                features: features(view, legal, &sources, id, restricted.contains(&id)),
             })
             .members
             .push(id);
     }
-    by_key.into_values().collect()
+    by_key
+        .into_values()
+        .map(|mut class| {
+            class.features[0] = u8::try_from(class.members.len()).unwrap_or(u8::MAX);
+            class
+        })
+        .collect()
 }
 
 /// One tap of a walk: a permanent of `class`, tapped `tap`'s way, with the
@@ -463,4 +478,51 @@ mod tests {
         assert!(edge(1, TapKind::Intrinsic, &[]) < edge(1, TapKind::Ability(0), &[]));
         assert!(edge(1, TapKind::Ability(0), &[0]) < edge(1, TapKind::Ability(0), &[1]));
     }
+}
+
+/// The token of the class of `id` (`encode::layout`, `class_columns`), its
+/// member count aside.
+fn features(
+    view: &PlayerView,
+    legal: &LegalActions,
+    sources: &[baylee_client_core::manaplan::Source],
+    id: ObjectId,
+    restricted: bool,
+) -> [u8; super::encode::CLASS_FEATURES] {
+    let byte = |value: usize| u8::try_from(value).unwrap_or(u8::MAX);
+    let mut out = [0; super::encode::CLASS_FEATURES];
+    if let Some(object) = view.object(id) {
+        out[1] = u8::from(object.types.contains(TypeSet::CREATURE));
+        out[2] = byte(usize::try_from(object.power.unwrap_or(0).max(0)).unwrap_or(0));
+        out[3] = byte(usize::try_from(object.toughness.unwrap_or(0).max(0)).unwrap_or(0));
+        out[4] = u8::from(object.types.contains(TypeSet::LAND));
+        out[5] = u8::from(object.types.contains(TypeSet::ARTIFACT));
+        out[23] = u8::from(object.summoning_sick);
+    }
+    let mut ways = 0;
+    for source in sources.iter().filter(|source| source.id == id) {
+        ways += 1 + usize::from(source.dear.is_some()) + usize::from(source.converter.is_some());
+        let dear = source.dear.iter().flat_map(|dear| dear.colors.iter());
+        let converted = source.converter.iter().flat_map(|c| c.colors.iter());
+        for &color in source.colors.iter().chain(dear).chain(converted) {
+            out[6 + color as usize] = 1;
+        }
+        out[12] = out[12].max(source.amount);
+        out[13] |= u8::from(source.bundle);
+        out[14] |= u8::from(source.snow);
+        out[15] |= u8::from(source.priced);
+        out[16] |= u8::from(source.dear.is_some());
+        out[17] |= u8::from(source.converter.is_some());
+        out[19] = out[19].max(byte(source.bonus.len()));
+    }
+    out[18] = u8::from(restricted);
+    out[20] = byte(ways);
+    out[21] = u8::from(
+        legal
+            .abilities
+            .iter()
+            .any(|&(of, index)| of == id && !baylee_ai::is_mana_ability(view, of, index)),
+    );
+    out[22] = u8::from(legal.unpaid_abilities.iter().any(|(of, ..)| *of == id));
+    out
 }
