@@ -318,9 +318,15 @@ way Tetsuko does. Revision 1 also plays miracle as CR 702.94a writes it
 (report 01a2357a): see §"The two miracle questions" below. The revision is
 folded into the continuation hash only when non-zero.
 
-Every branch that keeps a revision's old behaviour carries a comment starting
-`COMPAT(rules_revision N):` that says what it keeps, so `rg 'COMPAT\('` finds
-what can go once no record below the revision is still learned from.
+Every branch that keeps the old behaviour for a game below a revision, or for
+a table with a compatibility switch off (`colorless_pays_generic_first`,
+`stack_hold_tracks_objects`), carries a comment starting
+`COMPAT(rules_revision N)` or `COMPAT(<switch>)` that says what it keeps
+(owner, 08.12.2026; in a doc comment the marker stands in backticks, for
+Clippy's `doc_markdown`), so `rg 'COMPAT\('` lists every one, and they can go
+together once the records below that revision are retired. A revision that
+has not shipped yet (1 until the next release) may still take further fixes;
+one that has shipped is closed, and a later fix is written for the next.
 
 ### The two miracle questions (rules revision 1, view 116)
 
@@ -347,15 +353,6 @@ revision was played. `RevealForMiracle` is appended to `YesNoPrompt`, so
 `VIEW_VERSION` 116, which no release has shipped yet. `PROTOCOL_VERSION`
 stays 70, and a Tower worker (layout 113) never meets the question, because
 the Tower plays revision 0.
-
-Every branch that keeps the old behaviour for a game below a revision, or for
-a table with a compatibility switch off (`colorless_pays_generic_first`,
-`stack_hold_tracks_objects`), carries a comment starting
-`COMPAT(rules_revision N)` or `COMPAT(<switch>)` that says what it keeps
-(owner, 08.12.2026), so `rg 'COMPAT\('` lists every one, and they can go
-together once the records below that revision are retired. A revision that
-has not shipped yet (1 until the next release) may still take further fixes;
-one that has shipped is closed, and a later fix is written for the next.
 
 ## Class levels (protocol 65, view 108)
 

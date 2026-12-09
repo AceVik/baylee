@@ -119,8 +119,8 @@ pub trait CardLookup {
 /// sees, at setup and after, is the one its revision names, so a record
 /// from before a card's fix replays the card it was played with.
 ///
-/// COMPAT(rules_revision 1): the door to `baylee_cards::legacy`; with no
-/// game below the newest revision left to replay, it reads `inner` alone.
+/// `COMPAT(rules_revision 1)`: the door to `baylee_cards::legacy`; with
+/// no game below the newest revision left to replay, it reads `inner` alone.
 #[derive(Clone, Debug, Default)]
 pub struct RevisedLookup<L> {
     /// The registry asked.

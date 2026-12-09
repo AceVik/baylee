@@ -14,8 +14,8 @@
 //! module comment, and add a row to [`ROWS`] with the revision the fix was
 //! written for. Never edit a copy afterwards.
 //!
-//! COMPAT(rules_revision 1): every row here exists for records below the
-//! revision its fix was written for; a row goes when they are retired.
+//! `COMPAT(rules_revision 1)`: every row here exists for records below
+//! the revision its fix was written for; a row goes when they are retired.
 
 use baylee_cards_dsl::CardDef;
 use baylee_core::ids::CardIndex;
