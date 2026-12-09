@@ -231,13 +231,13 @@ class RealPack(unittest.TestCase):
         from recurrent_ppo4.episodes import lane_schedule
         schedule = list(lane_schedule(chosen, 8))
         frames = 0
-        for left, right in zip(full.batches(schedule), packed.batches(schedule)):
-            self.assertEqual((list(left), list(left.rows)), (list(right), list(right.rows)))
+        for (lanes, left), (same, right) in zip(full.batches(schedule), packed.batches(schedule)):
+            self.assertEqual((lanes, list(left), list(left.rows)), (same, list(right), list(right.rows)))
             for name in left:
                 self.assertTrue(torch.equal(left[name], right[name]), name)
             for name in left.rows:
                 self.assertTrue(torch.equal(left.rows[name], right.rows[name]), name)
-            frames += int(left['valid'].sum())
+            frames += sum(packed.segment_frames(segment) for segment in lanes if segment >= 0)
         print(f'[real pack] {entry["name"]}: histories={len(chosen)} of {len(held)} held, batches={len(schedule)} '
               f'frames={frames} identical')
 
