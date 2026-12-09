@@ -18,7 +18,7 @@ pub(super) fn install(app: &mut App) {
     app.add_systems(RestorePointer, restore_pointer)
         .add_systems(HidePointer, hide_pointer);
     if super::passive() {
-        app.add_systems(Update, lift_while_capturing);
+        app.add_systems(Update, (lift_while_capturing, release_held_shots).chain());
     }
     let mut order = app.world_mut().resource_mut::<MainScheduleOrder>();
     order.insert_before(PreUpdate, RestorePointer);
@@ -47,16 +47,20 @@ fn lifted(
 /// window macOS reports occluded, so a covered window would capture nothing
 /// but black: while a screenshot is pending or a recording takes frames, it
 /// stands above the others, still without the focus and still letting the
-/// pointer through. A screenshot asked of a covered window is answered from
-/// the first frame drawn after it came up.
+/// pointer through. A screenshot asked while it stands at the normal level
+/// waits in `DevControl::held_shots` until it has stood above them a moment
+/// (`release_held_shots`).
 fn lift_while_capturing(
     shots: Query<(), With<bevy::render::view::screenshot::Screenshot>>,
+    control: Res<DevControl>,
     recorder: Option<Res<super::recording::Recorder>>,
     time: Res<Time<Real>>,
     mut last: Local<Option<std::time::Duration>>,
     mut windows: Query<&mut Window, With<PrimaryWindow>>,
 ) {
-    let capturing = !shots.is_empty() || recorder.is_some_and(|recorder| recorder.capturing());
+    let capturing = !shots.is_empty()
+        || !control.held_shots.is_empty()
+        || recorder.is_some_and(|recorder| recorder.capturing());
     let (lift, seen) = lifted(capturing, *last, time.elapsed());
     *last = seen;
     let level = if lift {
@@ -68,6 +72,56 @@ fn lift_while_capturing(
         && window.window_level != level
     {
         window.window_level = level;
+    }
+}
+
+/// How long a held screenshot waits once its window stands above the others:
+/// some frames, because the level is applied by winit at the end of one, and
+/// some time, because the window server reports the window uncovered later.
+/// Live QA 09.12.2026 on the MacBook, a full-screen window over the client:
+/// every first `/screenshot` after the lift came back black (also through
+/// the Dev MCP's `dev_screenshot`), and a second one taken at once, with the
+/// window still up, drew the table.
+const SETTLE_FRAMES: u32 = 3;
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Whether a screenshot asked now has to wait for the window to come up:
+/// a passive window at the normal level may be covered.
+pub(super) fn lift_first(window: &Window) -> bool {
+    super::passive() && window.window_level != bevy::window::WindowLevel::AlwaysOnTop
+}
+
+/// Whether a lift first seen at `since`, `frames` frames ago, has settled by
+/// `now`.
+fn settled(frames: u32, since: std::time::Duration, now: std::time::Duration) -> bool {
+    frames >= SETTLE_FRAMES && now.saturating_sub(since) >= SETTLE
+}
+
+/// Hands the held screenshots to the renderer once the window has stood
+/// above the others for [`SETTLE_FRAMES`] and [`SETTLE`]. Runs after
+/// [`lift_while_capturing`], which lifts it for them.
+fn release_held_shots(
+    mut commands: Commands,
+    mut control: ResMut<DevControl>,
+    time: Res<Time<Real>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut up_since: Local<Option<(std::time::Duration, u32)>>,
+) {
+    let up = windows
+        .single()
+        .is_ok_and(|window| window.window_level == bevy::window::WindowLevel::AlwaysOnTop);
+    if control.held_shots.is_empty() || !up {
+        *up_since = None;
+        return;
+    }
+    let now = time.elapsed();
+    let (since, frames) = up_since.get_or_insert((now, 0));
+    *frames += 1;
+    if settled(*frames, *since, now) {
+        *up_since = None;
+        for job in control.held_shots.drain(..) {
+            super::queue_screenshot(&mut commands, job);
+        }
     }
 }
 
@@ -234,6 +288,60 @@ mod tests {
             .spawn(bevy::render::view::screenshot::Screenshot::primary_window());
         app.update();
         assert_eq!(level(&mut app), bevy::window::WindowLevel::AlwaysOnTop);
+    }
+
+    #[test]
+    fn a_held_screenshot_waits_for_frames_and_time_after_the_lift() {
+        let ms = std::time::Duration::from_millis;
+        let since = ms(10_000);
+        assert!(!settled(1, since, since), "not on the frame of the lift");
+        assert!(
+            !settled(SETTLE_FRAMES, since, since + ms(16 * 3)),
+            "three quick frames are not yet the window server's"
+        );
+        assert!(
+            !settled(SETTLE_FRAMES - 1, since, since + SETTLE),
+            "nor time alone: the level is applied at the end of a frame"
+        );
+        assert!(settled(SETTLE_FRAMES, since, since + SETTLE));
+    }
+
+    /// A held screenshot lifts the window in the frame it is asked for and
+    /// is not handed to the renderer in that frame, so its picture is never
+    /// the one drawn while the window was still covered.
+    #[test]
+    fn a_held_screenshot_lifts_the_window_before_it_is_taken() {
+        let (mut app, _tx) = super::super::tests::harness();
+        app.init_resource::<Time<Real>>()
+            .add_systems(Update, (lift_while_capturing, release_held_shots).chain());
+        let (reply, answered) = std::sync::mpsc::channel();
+        app.world_mut()
+            .resource_mut::<DevControl>()
+            .held_shots
+            .push(super::super::Job {
+                path: "/screenshot".to_owned(),
+                body: r#"{"path":"/tmp/never-written.png"}"#.to_owned(),
+                reply,
+            });
+        app.update();
+        let mut windows = app
+            .world_mut()
+            .query_filtered::<&Window, With<PrimaryWindow>>();
+        assert_eq!(
+            windows.single(app.world()).unwrap().window_level,
+            bevy::window::WindowLevel::AlwaysOnTop,
+            "the held shot did not lift the window"
+        );
+        let mut shots = app
+            .world_mut()
+            .query::<&bevy::render::view::screenshot::Screenshot>();
+        assert_eq!(
+            shots.iter(app.world()).count(),
+            0,
+            "the shot was taken in the frame of the lift"
+        );
+        assert_eq!(app.world().resource::<DevControl>().held_shots.len(), 1);
+        assert!(answered.try_recv().is_err(), "answered before it was taken");
     }
 
     #[test]

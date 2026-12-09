@@ -12631,6 +12631,18 @@ screenshots does not bob it up and down. `/health` says which it is
 owner's windows, a `/screenshot` of the lobby drawn (mean luma 141 of 255),
 `"on_top":true` right after it and `false` two seconds later.
 
+That measurement had the window only partly covered. Wholly covered (live QA
+09.12.2026: a full-screen window over it on the MacBook's only screen), the
+first `/screenshot` after the lift came back black every time, the Dev MCP's
+`dev_screenshot` included, while a second one taken at once, the window still
+up, drew the table; a recording's first sample was black the same way. A
+screenshot asked while a passive window stands at the normal level
+(`window::lift_first`) now waits in `DevControl::held_shots`: the request lifts
+the window, and `window::release_held_shots` hands it to the renderer once the
+window has stood above the others for three frames and 250 ms
+(`SETTLE_FRAMES`, `SETTLE`). A screenshot of a window still up from the last
+capture is taken at once, as before.
+
 **A forgotten client closes itself.** Agents close every client they start
 (owner, 19.10.2026), and still left them open between iterations
 (29.10.2026). A passive client that has been sent no request for

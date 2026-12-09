@@ -662,6 +662,7 @@ impl Plugin for DevControlPlugin {
             seed_jobs: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             advent_jobs: Vec::new(),
+            held_shots: Vec::new(),
             frame: 0,
             virtual_cursor: None,
             served: 0,
@@ -717,6 +718,11 @@ struct DevControl {
     /// `/advent` requests, answered by `stage_advent` (drives local Advent table tests).
     #[cfg(not(target_arch = "wasm32"))]
     advent_jobs: Vec<Job>,
+    /// `/screenshot` requests of a passive window standing at the normal
+    /// level, answered by `window::release_held_shots` once it has stood
+    /// above the others long enough to be drawn: covered, the first frame
+    /// after the lift came back black.
+    held_shots: Vec<Job>,
     frame: u64,
     /// Client-only pointer, hidden from winit before its window synchronisation.
     virtual_cursor: Option<Vec2>,
@@ -1384,7 +1390,14 @@ fn pump(
                 continue;
             }
             "/screenshot" => {
-                queue_screenshot(&mut commands, job);
+                if windows
+                    .single()
+                    .is_ok_and(|(_, window)| window::lift_first(window))
+                {
+                    control.held_shots.push(job);
+                } else {
+                    queue_screenshot(&mut commands, job);
+                }
                 continue;
             }
             "/timescale" | "/pause" => set_clock(&job.path, &job.body, &mut clock),
