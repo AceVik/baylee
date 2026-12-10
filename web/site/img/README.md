@@ -5,10 +5,6 @@ The screenshots are recordings of Baylee **0.3.4-beta.o1** (tag
 Central or other service of ours was contacted, and the card pictures came
 from Scryfall as the client fetches them by default. Each scene comes in two
 sizes, 1200×703 and 640×375 (`-640`), as AVIF and as WebP.
-The five scenes of the slightlymagic.net introduction (`table-duel`,
-`table-ring`, `game-log`, `deck-builder`, `lobby`) also come at 800×468
-(`-800`, AVIF only, loops included), scaled from the 1200 AVIF, because
-the forum crops pictures wider than its text column and cannot scale them.
 
 | Scene | What it shows | Card images |
 | --- | --- | --- |
@@ -46,10 +42,9 @@ challenge screenshots show no card.
 
 The logo, the painting and `og.jpg` are Baylee's own (`docs/legal.md` §10).
 
-`baylee-icon-20.png` and `baylee-logo-20.png` are the icon
-(`crates/baylee-client/assets/brand/baylee-icon.png`) and the lettering of
-the logo (`baylee-logo.png` there) at 20 px high, for forum signatures that
-allow no taller image (slightlymagic.net).
+`baylee-icon-20.png` is the icon
+(`crates/baylee-client/assets/brand/baylee-icon.png`) at 20×20, for forum
+signatures that allow no taller image (slightlymagic.net).
 
 ## How they were made
 
