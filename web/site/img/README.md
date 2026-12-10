@@ -5,6 +5,10 @@ The screenshots are recordings of Baylee **0.3.4-beta.o1** (tag
 Central or other service of ours was contacted, and the card pictures came
 from Scryfall as the client fetches them by default. Each scene comes in two
 sizes, 1200×703 and 640×375 (`-640`), as AVIF and as WebP.
+The five scenes of the slightlymagic.net introduction (`table-duel`,
+`table-ring`, `game-log`, `deck-builder`, `lobby`) also come at 800×468
+(`-800`, AVIF only, loops included), scaled from the 1200 AVIF, because
+the forum crops pictures wider than its text column and cannot scale them.
 
 | Scene | What it shows | Card images |
 | --- | --- | --- |
