@@ -30,6 +30,11 @@
 //!   many times as its weight).
 //!
 //! Without `--write` nothing is written and only the summary is printed.
+#![allow(
+    clippy::cast_precision_loss,
+    clippy::too_many_lines,
+    reason = "an operator's export reader: counts far below 2^52, one pass top to bottom"
+)]
 
 // Looks cards up, so this program holds the pool (`baylee-cards-pool`).
 use baylee_cards_pool as _;

@@ -601,7 +601,13 @@ mod tests {
         ] {
             fs::write(fixture.root.join(file), b"{}").unwrap();
         }
-        publish(&fixture.root, &meta, &[(0, &clean)], &[excluded.clone()]).unwrap();
+        publish(
+            &fixture.root,
+            &meta,
+            &[(0, &clean)],
+            std::slice::from_ref(&excluded),
+        )
+        .unwrap();
         let collection = files::read_json(&fixture.root.join("collection.json")).unwrap();
         assert_eq!(collection["excluded_games"][0], excluded);
         assert_eq!(collection["games"].as_array().unwrap().len(), 1);

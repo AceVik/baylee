@@ -1329,6 +1329,10 @@ mod tests {
 
     /// A root choosing candidate 1 with the given improvement and standard
     /// error (`null` for none).
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "a test fixture taking its literal"
+    )]
     fn root_with_se(diff: f64, se: Value) -> Value {
         let mut root = event_at(
             10,

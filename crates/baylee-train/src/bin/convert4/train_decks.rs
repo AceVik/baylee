@@ -208,6 +208,10 @@ mod tests {
     /// names a test deck are refused by name; the train game and the one of
     /// decks the manifest lacks pass, and each seat's deck is read.
     #[test]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "four games and their verdicts, top to bottom"
+    )]
     fn a_game_with_a_deck_outside_train_is_refused_by_name() {
         let dir = std::env::temp_dir().join(format!("train-decks-{}", std::process::id()));
         let run = dir.join("run");

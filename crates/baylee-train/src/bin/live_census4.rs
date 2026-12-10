@@ -23,6 +23,15 @@
 //! `weights` reads a converted dataset back and says, by the class each seat
 //! decided as most, how many decision frames the policy loss reads and their
 //! total weight: the check that `convert4 --live-bc-model` weighs one model.
+#![allow(
+    clippy::cast_precision_loss,
+    clippy::format_push_string,
+    clippy::many_single_char_names,
+    clippy::assigning_clones,
+    clippy::too_many_lines,
+    clippy::type_complexity,
+    reason = "an operator's census report: counts far below 2^52, tables built as text"
+)]
 
 // Looks cards up, so this program holds the pool (`baylee-cards-pool`).
 use baylee_cards_pool as _;

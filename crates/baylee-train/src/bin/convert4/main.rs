@@ -348,6 +348,7 @@ fn revision_refusal(record: &[u8]) -> Option<String> {
 
 #[allow(
     clippy::too_many_lines,
+    clippy::collapsible_if,
     reason = "Conversion setup, workers and immutable output manifest"
 )]
 fn main() -> anyhow::Result<()> {
