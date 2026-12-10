@@ -1011,7 +1011,7 @@ def main(default_architecture="v4") -> None:
                 print(f"[distill] drift step={step_num} " + json.dumps(drift_means(distill_drift)), flush=True)
                 distill_drift = None
             # Opt-in for throughput probes only: no held-out pass after the last step.
-            skipped = args.skip_final_validation and stop
+            skipped = (args.skip_final_validation and stop) or args.skip_pass_validation
             val_metrics = dict(last_validation_metrics) if skipped else validate_and_save()
             if not args.reference_execution:
                 ep_pol, ep_val, ep_aux, ep_corr, ep_tot = epoch_stats.cpu().tolist()

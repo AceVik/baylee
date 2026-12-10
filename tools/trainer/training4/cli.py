@@ -82,6 +82,9 @@ def parse_args(default_architecture="v4"):
     ap.add_argument("--resume", default="", help="Resume an atomic last.pt checkpoint")
     ap.add_argument("--checkpoint-every", type=int, default=100)
     ap.add_argument("--validation-every", type=int, default=1000)
+    ap.add_argument("--skip-pass-validation", action="store_true",
+                    help="No held-out pass at the end of a pass either (one costs more than a short pass of training); "
+                         "net.pt is then the last state, to be read by diagnose_policy4")
     ap.add_argument("--checkpoint-selection", choices=("policy", "combined", "distill_n_ne_r", "distill_advantage"),
                     default="policy",
                     help="Supervised snapshot criterion; match evaluation is still required for promotion. "
