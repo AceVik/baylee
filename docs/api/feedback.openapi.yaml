@@ -3263,7 +3263,8 @@ paths:
       summary: Sign in to the web UI
       description: |-
         Signs an admin in and sets the session cookie. A wrong
-        password and an unknown name get the same `401`. Past 10 failed
+        password, a wrong or reused code, an admin without a second factor and
+        an unknown name get the same `401`. Past 10 failed
         sign-ins from one address or 5 for one name in 15 minutes, every
         sign-in is `429`, the right password included.
       operationId: login
@@ -3288,7 +3289,7 @@ paths:
             Set-Cookie:
               schema:
                 type: string
-              description: "The session: `__Host-baylee-feedback=<token>; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=604800`"
+              description: "The session: `__Host-baylee-feedback=<token>; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200`"
         "400":
           description: Not a sign-in
           content:
@@ -3296,7 +3297,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "401":
-          description: Wrong name or password
+          description: Wrong name, password or code
           content:
             application/json:
               schema:
@@ -5834,6 +5835,9 @@ components:
           type: string
           description: The admin's password.
           format: password
+        code:
+          type: string
+          description: The six digits the admin's authenticator app shows now.
       required:
       - name
       - password
