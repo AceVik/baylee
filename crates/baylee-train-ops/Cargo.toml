@@ -125,3 +125,7 @@ path = "src/bin/rating4.rs"
 [[bin]]
 name = "policy_flips4"
 path = "src/bin/policy_flips4.rs"
+
+[[bin]]
+name = "h2_plan"
+path = "src/bin/h2_plan.rs"

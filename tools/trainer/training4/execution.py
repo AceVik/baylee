@@ -100,7 +100,10 @@ def encode_boards(net, batch, chunk, device, entity_bucket=0):
                 inputs[1] = torch.nn.functional.pad(inputs[1], (0, 0, 0, padding))
                 inputs[8] = torch.nn.functional.pad(inputs[8], (0, 0, 0, 0, 0, padding))
                 inputs[2] = torch.nn.functional.pad(inputs[2], (0, padding), value=False)
-        board, mask = net.encode_board(*inputs)
+        pilot = {}
+        if getattr(net, "pilot_table", None) is not None:
+            pilot["pilot_class"] = batch["pilot_class"][:, start:end].reshape(-1).to(device, non_blocking=True)
+        board, mask = net.encode_board(*inputs, **pilot)
         board = board.reshape(b, end - start, *board.shape[1:])
         mask = mask.reshape(b, end - start, *mask.shape[1:])
         result.extend((board[:, t], mask[:, t]) for t in range(end - start))
