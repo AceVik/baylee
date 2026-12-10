@@ -15,6 +15,9 @@ struct Invitation {
 }
 
 fn main() -> anyhow::Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("exec") {
+        return impersonate_codex();
+    }
     let mut line = Vec::new();
     std::io::stdin().take(4096).read_to_end(&mut line)?;
     let invitation: Invitation = serde_json::from_slice(&line)?;
@@ -40,10 +43,45 @@ fn main() -> anyhow::Result<()> {
     let token = grant["access_token"]
         .as_str()
         .ok_or_else(|| anyhow::anyhow!("No fixture seat grant"))?;
-    let call = |tool: &str, arguments: Value| -> anyhow::Result<Value> {
+    finish(caller(&agent, &invitation.mcp_url, token))
+}
+
+/// Stands in for `codex exec` under `baylee-mcp-codex`: the seat's URL is the
+/// `-c mcp_servers.baylee.url="…"` argument, its bearer the environment's
+/// `BAYLEE_SEAT_BEARER`, the prompt on stdin is read and ignored, and there is
+/// no enrollment (the controller did it).
+fn impersonate_codex() -> anyhow::Result<()> {
+    let args: Vec<String> = std::env::args().collect();
+    let url = args
+        .windows(2)
+        .filter(|pair| pair[0] == "-c")
+        .find_map(|pair| {
+            pair[1]
+                .strip_prefix("mcp_servers.baylee.url=\"")
+                .and_then(|rest| rest.strip_suffix('"'))
+        })
+        .ok_or_else(|| anyhow::anyhow!("No mcp_servers.baylee.url override"))?
+        .to_owned();
+    anyhow::ensure!(url.starts_with("http://127.0.0.1:"));
+    let token = std::env::var("BAYLEE_SEAT_BEARER")?;
+    std::io::copy(&mut std::io::stdin(), &mut std::io::sink())?;
+    let agent = ureq::Agent::config_builder()
+        .proxy(None)
+        .timeout_global(Some(Duration::from_secs(8)))
+        .build()
+        .new_agent();
+    finish(caller(&agent, &url, &token))
+}
+
+fn caller<'a>(
+    agent: &'a ureq::Agent,
+    mcp_url: &'a str,
+    token: &'a str,
+) -> impl Fn(&str, Value) -> anyhow::Result<Value> + 'a {
+    move |tool: &str, arguments: Value| -> anyhow::Result<Value> {
         let body = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":tool,"arguments":arguments}});
         let mut response = agent
-            .post(&invitation.mcp_url)
+            .post(mcp_url)
             .header("Accept", "application/json, text/event-stream")
             .header("MCP-Protocol-Version", "2025-11-25")
             .header("Authorization", &format!("Bearer {token}"))
@@ -53,8 +91,7 @@ fn main() -> anyhow::Result<()> {
             .as_str()
             .ok_or_else(|| anyhow::anyhow!("No fixture tool result"))?;
         Ok(serde_json::from_str(text)?)
-    };
-    finish(call)
+    }
 }
 
 fn finish(call: impl Fn(&str, Value) -> anyhow::Result<Value>) -> anyhow::Result<()> {
