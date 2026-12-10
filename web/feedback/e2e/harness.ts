@@ -254,8 +254,8 @@ export async function code(): Promise<string> {
     counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
     const digest = createHmac("sha1", secret).update(counter).digest();
     const offset = (digest[digest.length - 1] ?? 0) & 0x0f;
-    const binary = digest.readUInt32BE(offset) & 0x7fffffff;
-    return String(binary % 1_000_000).padStart(6, "0");
+    const value = digest.readUInt32BE(offset) & 0x7fffffff;
+    return String(value % 1_000_000).padStart(6, "0");
   } finally {
     await sql.end();
   }

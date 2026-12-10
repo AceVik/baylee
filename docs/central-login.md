@@ -145,6 +145,15 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
+Since 10.12.2026 (0.3.4-beta.o2) Baylee pins Central at
+`8d67725ee0e51b64e4078c6f5de130c65224ca7d`. Against the pin below, the
+three SDK crates changed only their licence (`MIT OR Apache-2.0`, with
+`LICENSE-MIT` and `LICENSE-APACHE` beside each manifest) and not one line
+of code (`git diff eff93a60 8d67725e -- crates/central-{api,client,crypto}`),
+so the RUSTSEC-2026-0387 review stands; the `central-crypto` tree is now
+`247d20fd65e4bd0ee252b10e6ea5ab42bfd48e79`. Central's source-available
+crates name `LicenseRef-Baylee-Central-Source-Available-1.2` (`deny.toml`).
+
 Since 09.12.2026 Baylee pins Central's `main` at
 `eff93a60f68ebee0363be73c2787230d18105e25`: on top of the serde pin below,
 the site's touch targets (#154), guides (#156), `resvg` 0.51 for profile
