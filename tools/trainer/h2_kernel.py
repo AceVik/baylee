@@ -277,7 +277,7 @@ def export_net(name, model_dir, flags):
     """export_onnx4.py, then the fp16 graphs eval4 reads (k0, k2) as one tar on Drive. A pilot class makes parity < 1e-4 a stop point."""
     tar = f"{H2}/export/{name}.tar"
     if os.path.exists(tar): return
-    out = f"{WORK}/refs/{name}"; shutil.rmtree(out, ignore_errors=True)
+    out = f"{WORK}/refs/{name}"; shutil.rmtree(out, ignore_errors=True); os.makedirs(FIT_LOCAL, exist_ok=True)   # the export log; a play-only runtime has no fit folder
     run([PY, "export_onnx4.py", "--model", model_dir, "--out", out, "--thinking-steps", "2", "--precision", "both", *flags], f"{FIT_LOCAL}/export-{name}.log")
     meta = json.load(open(f"{out}/model.onnx.json"))
     if flags and (meta["parity_max_abs_diff"] > 1e-4 or "pilot_class" not in meta): stop(4, "ONNX parity with the baked class is not below 1e-4", parity=meta["parity_max_abs_diff"])
