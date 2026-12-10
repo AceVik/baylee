@@ -68,6 +68,11 @@ def step_inputs(item, t, device):
 
 def warmstart(args):
     device = torch.device(args.device)
+    if device.type == "cuda":
+        # TF32 (default on Ampere/Hopper) rounds the two nets' matmuls differently; the check is about structure.
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
+        torch.set_float32_matmul_precision("highest")
     plan = h2_pilots.load_plan(args.plan)
     checkpoint, base = load_net(args.init, device)
     zero = zero_table_net(checkpoint, plan["classes"], device)
@@ -92,7 +97,7 @@ def warmstart(args):
                 break
         if frames_seen >= args.max_frames:
             break
-    report = dict(check="warmstart", frames=frames_seen, classes=classes, max_abs_diff=worst, limit=1e-5,
+    report = dict(check="warmstart", device=str(device), frames=frames_seen, classes=classes, max_abs_diff=worst, limit=1e-5,
                   passed=bool(frames_seen > 0 and worst < 1e-5), seconds=time.perf_counter() - began)
     return report
 
