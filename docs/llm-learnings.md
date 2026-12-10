@@ -45,8 +45,8 @@ Phasing preserves a permanent's identity and counters. Cloudshift returns a
 new permanent even when the arena reuses its object ID. Resolve a pending
 self-prepare or self-counter instruction against its live source incarnation
 before applying the designation or entering the counter-replacement pipeline.
-The Aviator and Warping Wurm scenarios let the trigger reach the stack before
-casting Cloudshift. Skycoach Waypoint exercises the corresponding target rule.
+The Warping Wurm scenario lets the trigger reach the stack before casting
+Cloudshift. Skycoach Waypoint exercises the corresponding target rule.
 
 ## 2026-11-26 — Wave 18 public-view combat/owner filters (`OwnedBy`, `AttackingYouOrYourPlaneswalker`)
 
