@@ -203,7 +203,8 @@ def fit():
     no_stop(); setup("fit"); dr = Drive(); os.makedirs(FIT_LOCAL, exist_ok=True)
     if not os.path.exists(f"{H2}/fit/warmstart.json"):
         status("fit", "warmstart-check")
-        rc, rep = checks("warmstart", f"{FIT_LOCAL}/warmstart.json", "--init", f"{MODELS}/terra11-main", "--max-frames", str(TEST.get("frames", 2000)), "--every", "20")
+        rc, rep = checks("warmstart", f"{FIT_LOCAL}/warmstart.json", "--init", f"{MODELS}/terra11-main", "--max-frames", str(TEST.get("frames", 2000)), "--every", "20",
+                         "--device", "cpu", "--threads", str(os.cpu_count() or 8))   # exact on CPU; on the GPU two nets round apart (STOP-2, 10 Dec: 5.0e-5)
         write_json(f"{H2}/fit/warmstart.json", rep)
         if not rep.get("passed"): stop(2, "terra12 with a zero table differs from terra11-main", report=rep)
     if not os.path.exists(f"{H2}/fit/DONE"):
