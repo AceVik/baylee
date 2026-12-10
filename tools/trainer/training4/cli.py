@@ -111,6 +111,12 @@ def parse_args(default_architecture="v4"):
                     help="Encoder11 only: its own AdamW group, at this rate, for exactly the input columns Encoder 11 added "
                          "(entity_proj.0 and cand_proj.0 beyond the Encoder 10 widths); default: the rate of --lr. "
                          "Logs their L2 norm at start and end")
+    ap.add_argument("--pilot-plan", default="", metavar="PLAN.json",
+                    help="H2: the pilot plan of `h2_plan` (pilot class of every seat, weight scale of every game). The net gets a "
+                         "zero-initialised pilot table (one vector per listed class and `unknown`) added to the viewing seat's token; "
+                         "--init is a net without one, kept exactly; the table is not anchored")
+    ap.add_argument("--pilot-lr", type=float, default=None, metavar="LR",
+                    help="With --pilot-plan: its own AdamW group, without weight decay, for the pilot table; default: the rate of --lr")
     ap.add_argument("--train-candidate-column", type=int, default=None, metavar="SLOT",
                     help="Train only this input column of the candidate projection, from zero: every other parameter stays frozen, so a candidate with the slot at zero scores as before")
     ap.add_argument("--train-rules-only", action="store_true",
@@ -200,6 +206,21 @@ def parse_args(default_architecture="v4"):
         if args.encoder_version != 11 or args.relational_lr > 0 or args.thinking_lr or args.freeze_trunk \
                 or args.train_candidate_column is not None or not args.new_columns_lr > 0:
             ap.error("--new-columns-lr is a positive rate for Encoder11 without relational/thinking rates, --freeze-trunk or --train-candidate-column")
+    if args.pilot_plan:
+        if (args.architecture != "v5" or not args.init or args.init_state or args.encoder_warmstart_to11 or args.thinking_warmstart
+                or args.candidate_context_warmstart or args.encoder_warmstart_to9 or args.encoder_warmstart_to10
+                or args.encoder_warmstart_from7 or args.freeze_trunk or args.relational_lr > 0 or args.train_candidate_column is not None
+                or args.bc_replay_data or args.distill_bundle):
+            ap.error("--pilot-plan needs v5 and --init (a net without a pilot table) alone, without other transfers, "
+                     "--init-state, --freeze-trunk, relational rates, --train-candidate-column or mixtures")
+        from h2_pilots import PLAN_VERSION
+        import hashlib
+        from pathlib import Path
+        identity["pilot_plan"] = dict(version=PLAN_VERSION, sha256=hashlib.sha256(Path(args.pilot_plan).expanduser().read_bytes()).hexdigest())
+    elif args.pilot_lr is not None:
+        ap.error("--pilot-lr needs --pilot-plan")
+    if args.pilot_lr is not None and not (math.isfinite(args.pilot_lr) and args.pilot_lr > 0):
+        ap.error("--pilot-lr is a finite positive rate")
     if args.train_candidate_column is not None:
         if not (args.init or args.resume) or args.init_state or args.freeze_trunk or args.relational_lr > 0:
             ap.error("--train-candidate-column needs --init or --resume, without --init-state, --freeze-trunk or relational rates")
