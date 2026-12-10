@@ -38,6 +38,7 @@ import numpy as np
 import optax
 
 from . import model
+from .checkpoint import Checkpoint
 from .data import Layout, read_layout, read_shards
 
 AUX_SCALARS = 5
@@ -108,8 +109,11 @@ def new_member(key, shape: model.Shape, layout: Layout):
     }
 
 
-def train(ops, layout, shape, members, hypers, data, args, teacher=None):
-    """`args.steps` steps of every member, to a whole stretch of `args.log_every`."""
+def train(ops, layout, shape, members, hypers, data, args, teacher=None, checkpoint=None):
+    """`args.steps` steps of every member, to a whole stretch of `args.log_every`.
+
+    With a `checkpoint` the run goes on from the steps it holds and writes itself
+    back at stretch boundaries."""
     loss = loss_of(ops, layout, shape)
     optimizer = optax.chain(optax.clip_by_global_norm(1.0), optax.scale_by_adam())
     states = jax.vmap(optimizer.init)(members)
@@ -151,10 +155,23 @@ def train(ops, layout, shape, members, hypers, data, args, teacher=None):
         return *carry, mains[-1]
 
     key = jax.random.key(args.seed + 1)
+    done = 0
+    if checkpoint is not None:
+        loaded = checkpoint.load((members, states, jax.random.key_data(key)))
+        if loaded is not None:
+            (members, states, data_of_key), done = loaded
+            key = jax.random.wrap_key_data(data_of_key)
+            print(f"resumed at step {done}", flush=True)
     began = time.time()
-    for first in range(0, args.steps, args.log_every):
+    for first in range(done, args.steps, args.log_every):
         members, states, key, main = stretch(members, states, key, first)
         main = np.asarray(main)
+        if checkpoint is not None:
+            checkpoint.save(
+                (members, states, jax.random.key_data(key)),
+                first + args.log_every,
+                force=first + args.log_every >= args.steps,
+            )
         print(
             f"step {first + args.log_every} · {count} members · loss best {main.min():.4f} "
             f"median {np.median(main):.4f} · {time.time() - began:.0f} s",
@@ -228,8 +245,14 @@ def main() -> None:
     parser.add_argument("--teacher-steps", type=int, default=0)
     parser.add_argument("--log-every", type=int, default=500)
     parser.add_argument("--parity-rows", type=int, default=256)
+    parser.add_argument(
+        "--checkpoint-dir",
+        type=Path,
+        help="state is written here at stretch boundaries and resumed from it",
+    )
+    parser.add_argument("--checkpoint-seconds", type=float, default=600.0)
     args = parser.parse_args()
-    args.out.mkdir(parents=True, exist_ok=False)
+    args.out.mkdir(parents=True, exist_ok=args.checkpoint_dir is not None)
 
     layout = read_layout(args.layout)
     shape = model.Shape(args.width, args.rounds)
@@ -246,6 +269,17 @@ def main() -> None:
     )
     data = jnp.asarray(train_rows)
     key = jax.random.key(args.seed)
+    # What a checkpoint must agree with; the schedule and the batches follow from it.
+    fingerprint = json.dumps(
+        {name: str(value) for name, value in sorted(vars(args).items())
+         if name not in ("out", "checkpoint_dir", "checkpoint_seconds", "parity_rows", "layout", "train", "val")}
+        | {"rows": len(train_rows)}
+    )
+
+    def checkpoint_of(name):
+        if args.checkpoint_dir is None:
+            return None
+        return Checkpoint(args.checkpoint_dir, name, fingerprint, args.checkpoint_seconds)
 
     teacher = None
     if args.teacher_width:
@@ -255,7 +289,8 @@ def main() -> None:
         hyper = {name: jnp.asarray([value]) for name, value in
                  {"rate": 1e-3, "aux": 0.3, "distill": 0.0, "planner": 1}.items()}
         steps, args.steps = args.steps, args.teacher_steps or args.steps
-        one = train(model.FLOAT, layout, args.teacher, one, hyper, data, args)
+        one = train(model.FLOAT, layout, args.teacher, one, hyper, data, args,
+                    checkpoint=checkpoint_of("teacher"))
         args.steps = steps
         teacher = jax.tree.map(lambda leaf: leaf[0], one)
 
@@ -270,7 +305,8 @@ def main() -> None:
         "planner": jnp.asarray(np.arange(count) % 2, jnp.int32),
     }
     members = jax.vmap(lambda own: new_member(own, shape, layout))(jax.random.split(key, count))
-    members = train(model.STE, layout, shape, members, hypers, data, args, teacher)
+    members = train(model.STE, layout, shape, members, hypers, data, args, teacher,
+                    checkpoint=checkpoint_of("students"))
 
     # In integers from here on: what the weights file holds.
     nets = [jax.tree.map(lambda leaf, at=at: np.asarray(leaf[at]), members["net"])
