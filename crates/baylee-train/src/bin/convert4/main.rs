@@ -120,10 +120,11 @@ struct Args {
     /// Build a BC-only dataset from exported live-server game records.
     #[arg(long, conflicts_with_all = ["shadow_bc", "llm_bc"])]
     live_bc: bool,
-    /// With `--live-bc`: learn only from seats whose current declared mind has
-    /// this exact model id (`gpt-6-astra`); every other seat weighs nothing.
-    #[arg(long, requires = "live_bc")]
-    live_bc_model: Option<String>,
+    /// With `--live-bc`: learn only from seats whose current declared mind is
+    /// one of these models (`gpt-6-astra`, or `model@effort`; repeat the flag
+    /// or comma-separate); every other seat weighs nothing.
+    #[arg(long, requires = "live_bc", value_delimiter = ',')]
+    live_bc_model: Vec<String>,
     /// BC-only self-imitation: keep only the net decisions of the seats a
     /// `train_ops group-weights` file lists, at their weights; games it does
     /// not list are skipped.
@@ -1003,8 +1004,8 @@ fn main() -> anyhow::Result<()> {
     }
     if args.live_bc {
         meta["live_bc_version"] = json!(1);
-        if let Some(model) = &args.live_bc_model {
-            meta["live_bc_model"] = json!(model);
+        if !args.live_bc_model.is_empty() {
+            meta["live_bc_model"] = json!(&args.live_bc_model);
         }
         meta["ppo_eligible"] = json!(false);
         meta["policy_provenance_version"] = Value::Null;
@@ -1200,11 +1201,11 @@ fn main() -> anyhow::Result<()> {
                             Some(gref.sidecar.as_deref().expect("checked behavior sidecar")),Some(&mut labels),None,false,encoder_version,None,gref.team_hands,emit))
                 } else if live_bc {
                     baylee_train::convert4::stream_game4_asking(&bytes,gref.game_id,include_passive,None,None,None,true,encoder_version,None,gref.team_hands,
-                        baylee_train::convert4::Asks4 { live_model: live_model.as_deref(), value_only, value_prefix, ..Default::default() },emit)
+                        baylee_train::convert4::Asks4 { live_model: &live_model, value_only, value_prefix, ..Default::default() },emit)
                 } else {
                     let asks = baylee_train::convert4::Asks4 { roots: search_roots.as_ref(), certified: gref.on_policy.is_some(),
                         contract: gref.on_policy.as_ref().map_or_else(ProbabilityContract::default, on_policy::GameBinding::contract),
-                        probability_coverage: probability_coverage.as_deref().zip(gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat)), live_model: None, value_only, value_prefix, probe: None };
+                        probability_coverage: probability_coverage.as_deref().zip(gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat)), live_model: &[], value_only, value_prefix, probe: None };
                     baylee_train::convert4::stream_game4_asking(&bytes,gref.game_id,include_passive,gref.sidecar.as_deref(),None,None,false,encoder_version,gref.producer_encoder.as_ref(),gref.team_hands,asks,emit)
                 };
                 let extracted = match result {
