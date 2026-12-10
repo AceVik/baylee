@@ -16,6 +16,7 @@ E = os.environ
 DRV = E.get("H2_DRIVE", "/content/drive/MyDrive/Baylee/AI")
 WORK = E.get("H2_WORK", "/content")
 TEST = json.loads(E.get("H2_TEST", "{}"))
+STATUS_FILE = "status-play-base.json" if len(sys.argv) > 1 and sys.argv[1] == "play-base" else "status.json"   # play-base runs beside the fit
 H2, KIT = f"{DRV}/h2", f"{DRV}/h2/kit"
 SYNC = int(E.get("H2_SYNC", "600"))
 STATE = f"{WORK}/.h2"
@@ -61,7 +62,7 @@ def write_json(path, obj):
 
 def status(stage, state, **kv):
     entry = dict(stage=stage, state=state, utc=time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()), **kv)
-    write_json(f"{H2}/status.json", entry); say(stage, state, json.dumps(kv)[:300]); return entry
+    write_json(f"{H2}/{STATUS_FILE}", entry); say(stage, state, json.dumps(kv)[:300]); return entry
 
 def stop(point, why, **kv):
     """A stop point of the spec: record it on Drive and end the stage. Never improvise past it."""
@@ -324,7 +325,19 @@ def play(formats=None, deals=None, steady=None, chunk=None):
     no_stop(); pre = f"{H2}/fit/precheck.json"
     if not os.path.exists(pre) or not json.load(open(pre)).get("passed"): raise RuntimeError("no passed pre-check on Drive: no play test (stop point 5)")
     setup("play"); deals = deals or TEST.get("deals", 2048); formats = formats or TEST.get("formats") or list(FORMATS)
-    nets = {n: unpack_net(n) for n in ("terra12", "terra11-main")}; threads = max(2, len(os.sched_getaffinity(0)) - 1); results = {}
+    play_chunks({n: unpack_net(n) for n in ("terra12", "terra11-main")}, formats, deals, steady, chunk)
+    return evaluate(formats)
+
+def play_base(*formats):
+    """The reference half of the play gate ahead of the fit: terra11-main alone, the same deals, flags and binary as play().
+    It does not depend on terra12, so no pre-check is needed; play() later skips these chunks. Status goes to status-play-base.json."""
+    steady, chunk = TEST.get("steady", 512), TEST.get("chunk", 256); deals = TEST.get("deals", 2048)
+    formats = list(formats) or TEST.get("formats") or list(FORMATS)
+    setup("play"); export_net("terra11-main", f"{MODELS}/terra11-main", [])
+    play_chunks({"terra11-main": unpack_net("terra11-main")}, formats, deals, steady, chunk)
+
+def play_chunks(nets, formats, deals, steady, chunk):
+    threads = max(2, len(os.sched_getaffinity(0)) - 1)
     for fmt in formats:
         for opp, n_deals in (("expert", deals), ("steady", steady)):
             for off in range(0, n_deals, chunk):
@@ -335,7 +348,6 @@ def play(formats=None, deals=None, steady=None, chunk=None):
                     eval_chunk(model, f"{WORK}/play/{fmt}-{opp}-{net}-{off}", fmt, opp, off, min(chunk, n_deals - off), threads)
                     copy_atomic(f"{WORK}/play/{fmt}-{opp}-{net}-{off}/eval.json", f"{d}/eval.json"); copy_atomic(f"{WORK}/play/{fmt}-{opp}-{net}-{off}/records/games.jsonl", f"{d}/games.jsonl")
                     say(f"play {fmt} {opp} {net} deals {off}+{min(chunk, n_deals - off)}: {round(time.time() - t0)} s")
-    return evaluate(formats)
 
 def evaluate(formats=None):
     """h2_pair per format and opponent from what is on Drive; the gate verdict is read once and is the last state."""
@@ -353,7 +365,7 @@ def evaluate(formats=None):
 
 # ---- entry: a stage detached from the cell ---------------------------------------------------------------------------------------------
 STAGES = {"fit": fit, "play": play, "setup-fit": lambda: setup("fit"), "setup-play": lambda: setup("play"), "evaluate": evaluate,
-          "export-base": lambda: (setup("play"), export_net("terra11-main", f"{MODELS}/terra11-main", []))}
+          "export-base": lambda: (setup("play"), export_net("terra11-main", f"{MODELS}/terra11-main", [])), "play-base": play_base}
 
 def launch(stage, *args):
     """Start a stage as its own process (start_new_session): it survives the cell, and a crash writes error.txt."""
