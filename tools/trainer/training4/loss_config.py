@@ -4,6 +4,10 @@ import json
 from trajectory_store4 import _native
 
 
+DEFAULT_VALUE_WEIGHT = .5
+DEFAULT_AUXILIARY_WEIGHT = .25
+
+
 @dataclass(frozen=True)
 class SupervisedLossConfig:
     version: int = 4
@@ -12,8 +16,8 @@ class SupervisedLossConfig:
     policy_head_weights: tuple = (1., 1., 1., 1.)
     detach_value_input: bool = False
     detach_aux_input: bool = False
-    value_weight: float = .5
-    auxiliary_weight: float = .25
+    value_weight: float = DEFAULT_VALUE_WEIGHT
+    auxiliary_weight: float = DEFAULT_AUXILIARY_WEIGHT
     categorical_weighting: str = 'symmetric_v1'
 
     def __post_init__(self):
@@ -26,10 +30,13 @@ class SupervisedLossConfig:
             init_state=bool(init_state)), allow_nan=False).encode())
 
     def to_dict(self):
+        """The contract the native checks pin and checkpoints record. It fixes value/auxiliary weights to
+        .5/.25 (`training_contracts.rs`), so a run that sets `--value-weight`/`--auxiliary-weight` records
+        the real ones in its resume identity (`identity['loss_weights']`), not here."""
         contract = dict(version=self.version, outcome_weighting=self.outcome_weighting,
                     normalization=self.normalization, policy_head_weights=list(self.policy_head_weights),
                     detach_value_input=self.detach_value_input, detach_aux_input=self.detach_aux_input,
-                    value_weight=self.value_weight, auxiliary_weight=self.auxiliary_weight)
+                    value_weight=DEFAULT_VALUE_WEIGHT, auxiliary_weight=DEFAULT_AUXILIARY_WEIGHT)
         # Keep the canonical loss4 contract byte-for-byte unchanged.
         if self.version == 5 or self.categorical_weighting != 'symmetric_v1':
             contract['categorical_weighting'] = self.categorical_weighting

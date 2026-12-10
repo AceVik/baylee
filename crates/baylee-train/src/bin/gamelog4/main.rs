@@ -29,6 +29,7 @@ mod audit;
 mod board;
 mod counters;
 mod deciders;
+mod enc11;
 mod game;
 mod losses;
 mod names;
@@ -75,6 +76,42 @@ enum Command {
         forced: bool,
         /// The chair whose answers to print: needed for a `selfplay` run,
         /// which has no evaluated seat; for an eval4 run, its focal seat.
+        #[arg(long)]
+        seat: Option<u8>,
+    },
+    /// Prints what Encoder 11 shows where the seat cast a named spell.
+    Enc11 {
+        /// The run's record directory.
+        #[arg(long)]
+        run: PathBuf,
+        /// The game's deal.
+        #[arg(long, default_value_t = 0)]
+        game: u64,
+        /// The turn of the cast.
+        #[arg(long)]
+        turn: u32,
+        /// The spell's name.
+        #[arg(long)]
+        spell: String,
+    },
+    /// Writes the decision positions a critic's sanity tests are made of
+    /// (`enc11.rs`, `baylee_train::sanity11`): a harmful effect whose Encoder 11
+    /// columns show no legal opponent target but some of the seat's own, and
+    /// the decision at which a repeated-view loop guard fired. One JSON line
+    /// per position, found with the replay `convert4 --value-only` converts by.
+    Enc11Sanity {
+        /// Record directories (`games.jsonl`, `run.json` and `records/`), each an
+        /// eval4 `--record-out` directory.
+        #[arg(long, required = true)]
+        run: Vec<PathBuf>,
+        /// The JSON lines are written here.
+        #[arg(long)]
+        out: PathBuf,
+        /// Games replayed at once.
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+        /// Look at this seat's decisions; by default the row's focal seat (every
+        /// seat for a game without one).
         #[arg(long)]
         seat: Option<u8>,
     },
@@ -219,6 +256,18 @@ fn main() -> anyhow::Result<()> {
                 seat,
             },
         ),
+        Command::Enc11 {
+            run,
+            game,
+            turn,
+            spell,
+        } => enc11::check(&run, game, turn, &spell),
+        Command::Enc11Sanity {
+            run,
+            out,
+            threads,
+            seat,
+        } => enc11::sanity(&run, &out, threads, seat),
         Command::Patterns {
             run,
             summary,

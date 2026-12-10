@@ -16,8 +16,8 @@
 use super::rollout::{Stop, target_question, world};
 use super::select::probabilities;
 use super::{
-    Candidate4, ForkSource4, PlayerAction, PlayerView, Ranked4, RootDecision4, SearchPlayer4,
-    TargetFollow4, candidates,
+    Candidate4, Deny4, ForkSource4, PlayerAction, PlayerView, Ranked4, RootDecision4,
+    SearchPlayer4, TargetFollow4, candidates,
 };
 use crate::netplay4::tactics::is_mana_ability_entry;
 
@@ -97,7 +97,7 @@ impl<S> Probe<'_, S> {
             return Ok(Vec::new());
         }
         let Some((pending, view)) =
-            target_question(player, &mut world, seat).map_err(Stop::Failed)?
+            target_question(player, &mut world, seat).map_err(Stop::failed)?
         else {
             return Ok(Vec::new());
         };
@@ -105,7 +105,7 @@ impl<S> Probe<'_, S> {
         if decision.ranking.is_none() {
             return Ok(Vec::new());
         }
-        let ranked = candidates(&view, &decision, self.targets);
+        let ranked = candidates(&view, &decision, self.targets, Deny4::default());
         let priors = probabilities(&decision, &ranked);
         Ok(ranked
             .into_iter()

@@ -41,6 +41,8 @@ fn config(segment0: Vec<[u64; 2]>, mixture: bool) -> Config {
         dsl_width: DSL,
         unknown_card: UNKNOWN,
         segment0,
+        parts: Vec::new(),
+        compact: false,
     }
 }
 
@@ -99,7 +101,8 @@ impl Store {
     fn collate(&self, config: Config, lanes: Vec<Option<Lane>>) -> Result<Batch> {
         let path = self.root.join("frames.bin");
         std::fs::write(&path, &self.frames)?;
-        let collator = Collator::new(&self.root, File::open(&path)?, config, 2)?;
+        let tables = Tables::load(&self.root, config.dsl_width)?;
+        let collator = Collator::over(vec![(File::open(&path)?, tables)], config, 2)?;
         let out = self
             .root
             .join(format!("batch-{}.bin", uuid::Uuid::now_v7()));
@@ -112,7 +115,12 @@ impl Store {
 }
 
 fn lane(index: i64, new: bool, frames: Vec<[u64; 2]>) -> Option<Lane> {
-    Some(Lane { index, new, frames })
+    Some(Lane {
+        part: 0,
+        index,
+        new,
+        frames,
+    })
 }
 
 struct Batch {
@@ -363,30 +371,269 @@ fn frames_the_python_path_refuses_are_refused() -> Result<()> {
 
 #[test]
 fn every_chunk_of_lanes_gets_its_slab_of_every_array() -> Result<()> {
-    // Five lanes in chunks of two; the middle array is empty (no rule columns).
+    // Five lanes in chunks of two; the second array is empty (no rule columns), the last holds
+    // rows: one, two, none, three and one entity a lane.
+    let array = |field, offset, unit, axis| Array {
+        field,
+        shape: Vec::new(),
+        offset,
+        unit,
+        axis,
+    };
     let layout = Layout {
         arrays: vec![
-            (Field::EntityFeat, vec![3], 0, 3),
-            (Field::EntityRules, vec![0], 64, 0),
-            (Field::EntityMask, vec![2], 64, 2),
+            array(Field::EntityFeat, 0, 3, None),
+            array(Field::EntityRules, 64, 0, None),
+            array(Field::EntityMask, 64, 2, None),
+            array(Field::EntityDsl, 128, 1, Some(Axis::Entity)),
         ],
-        bytes: 74,
+        bytes: 135,
     };
-    let mut bytes = vec![0u8; 74];
-    let slabs = lane_slabs(&mut bytes, &layout, 5, 2)?;
+    let mut bytes = vec![0u8; 135];
+    let rows = [[1, 9], [2, 9], [0, 9], [3, 9], [1, 9]];
+    let slabs = lane_slabs(&mut bytes, &layout, &rows, 2)?;
     let lengths: Vec<Vec<usize>> = slabs
         .iter()
         .map(|part| part.iter().map(|s| s.len()).collect())
         .collect();
-    assert_eq!(lengths, [[6, 0, 4], [6, 0, 4], [3, 0, 2]]);
+    assert_eq!(lengths, [[6, 0, 4, 3], [6, 0, 4, 3], [3, 0, 2, 1]]);
     for (part, slabs) in slabs.into_iter().enumerate() {
         for slab in slabs {
             slab.fill(part as u8 + 1);
         }
     }
-    let mut expected = vec![0u8; 74];
+    let mut expected = vec![0u8; 135];
     expected[..15].copy_from_slice(&[1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3]);
-    expected[64..].copy_from_slice(&[1, 1, 1, 1, 2, 2, 2, 2, 3, 3]);
+    expected[64..74].copy_from_slice(&[1, 1, 1, 1, 2, 2, 2, 2, 3, 3]);
+    expected[128..].copy_from_slice(&[1, 1, 1, 2, 2, 2, 3]);
     assert_eq!(bytes, expected);
+    Ok(())
+}
+
+/// The padded array `name` of a compact batch: its rows written to each
+/// frame's first slots, as the trainer pads them on the device.
+fn padded(compact: &Batch, dense: &Batch, name: &str, counts: &str) -> Vec<u8> {
+    let (shape, rows, _) = compact.array(name);
+    let (full, expected, _) = dense.array(name);
+    let (_, counts) = compact.ints(counts);
+    assert_eq!(shape[1..], full[3..], "{name}");
+    let slots = full[2];
+    let width = expected.len() / (full[0] * full[1] * slots);
+    let mut out = vec![0u8; expected.len()];
+    let mut at = 0;
+    for (frame, &count) in counts.iter().enumerate() {
+        let count = usize::try_from(count).unwrap();
+        out[frame * slots * width..(frame * slots + count) * width]
+            .copy_from_slice(&rows[at..at + count * width]);
+        at += count * width;
+    }
+    assert_eq!(at, rows.len(), "{name}");
+    out
+}
+
+#[test]
+fn a_compact_batch_holds_the_rows_of_the_padded_one() -> Result<()> {
+    let mut store = Store::new()?;
+    let first = store.add(&step(0, 2, 3), |_| {})?;
+    let a = store.add(&step(0, 5, 2), |_| {})?;
+    let b = store.add(&step(0, 1, 1), |_| {})?;
+    let mut empty = step(0, 0, 0);
+    empty["is_decision"] = json!(false);
+    let c = store.add(&empty, |_| {})?;
+    let d = store.add(&step(1, 3, 1), |_| {})?;
+    let lanes = || {
+        vec![
+            lane(4, true, vec![a, b]),
+            None,
+            lane(7, false, vec![c, d, a]),
+            lane(9, true, vec![d]),
+        ]
+    };
+    let dense = store.collate(config(vec![first], false), lanes())?;
+    let mut settings = config(vec![first], false);
+    settings.compact = true;
+    let compact = store.collate(settings, lanes())?;
+    assert_eq!(
+        compact.ints("entity_count").1,
+        [2, 2, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0]
+    );
+    assert_eq!(
+        compact.ints("cand_count").1,
+        [5, 1, 0, 0, 0, 0, 0, 3, 5, 3, 0, 0]
+    );
+    assert_eq!(compact.floats("cand_dsl").0, [17, DSL]);
+    assert_eq!(compact.ints("entity_rules").0, [12, 3, 2]);
+    assert_eq!(compact.floats("entity_feat").0, [12, 2]);
+    for (name, counts) in [
+        ("entity_feat", "entity_count"),
+        ("entity_dsl", "entity_count"),
+        ("entity_rules", "entity_count"),
+        ("cand_feat", "cand_count"),
+        ("cand_dsl", "cand_count"),
+        ("cand_rules", "cand_count"),
+    ] {
+        assert_eq!(
+            padded(&compact, &dense, name, counts),
+            dense.array(name).1,
+            "{name}"
+        );
+    }
+    // Every other array is the padded batch's.
+    for array in dense.descriptor["arrays"].as_array().unwrap() {
+        let name = array["name"].as_str().unwrap();
+        if !name.ends_with("_feat") && !name.ends_with("_dsl") && !name.ends_with("_rules")
+            || name == "seat_feat"
+            || name == "global_feat"
+        {
+            assert_eq!(compact.array(name), dense.array(name), "{name}");
+        }
+    }
+    assert!(compact.bytes.len() < dense.bytes.len());
+    Ok(())
+}
+
+#[test]
+fn lanes_read_the_frames_and_tables_of_their_own_dataset() -> Result<()> {
+    let (mut one, mut two) = (Store::new()?, Store::new()?);
+    // The second dataset lists the cards in another order.
+    std::fs::write(
+        two.root.join("meta.json"),
+        serde_json::to_vec(&json!({"cards": [20, 10, UNKNOWN]}))?,
+    )?;
+    let first = one.add(&step(0, 2, 3), |_| {})?;
+    let a = one.add(&step(0, 2, 1), |_| {})?;
+    let b = two.add(&step(0, 1, 1), |_| {})?;
+    let parts = [&one, &two]
+        .into_iter()
+        .map(|store| {
+            let path = store.root.join("frames.bin");
+            std::fs::write(&path, &store.frames)?;
+            Ok(Part {
+                data_dir: store.root.clone(),
+                frames: path,
+                source: None,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let mut settings = config(vec![first], false);
+    settings.parts = parts;
+    let collator = Collator::new(settings, 2)?;
+    let out = one.root.join("batch.bin");
+    let lanes = vec![
+        lane(4, true, vec![a]),
+        Some(Lane {
+            part: 1,
+            index: 0,
+            new: true,
+            frames: vec![b],
+        }),
+        None,
+    ];
+    let descriptor = collator.collate(&Request { batch: 0, lanes }, &out)?;
+    let batch = Batch {
+        bytes: std::fs::read(&out)?,
+        descriptor,
+    };
+    assert_eq!(batch.ints("segment_index").1, [4, 0, -1]);
+    let (shape, rows) = batch.floats("entity_dsl");
+    assert_eq!(shape, [3, 3, 2, DSL]);
+    // Entity 0 is card 10 by its front face: row 0 of the first dataset's table, row 1 of the second's.
+    assert_eq!(rows[..DSL], [100.0, 101.0, 102.0, 103.0]);
+    assert_eq!(
+        rows[3 * 2 * DSL..3 * 2 * DSL + DSL],
+        [104.0, 105.0, 106.0, 107.0]
+    );
+    // A lane of a dataset the service does not have is refused.
+    let unknown = vec![Some(Lane {
+        part: 2,
+        index: 0,
+        new: true,
+        frames: vec![a],
+    })];
+    let error = collator
+        .collate(
+            &Request {
+                batch: 1,
+                lanes: unknown,
+            },
+            &one.root.join("none.bin"),
+        )
+        .expect_err("a lane of an unknown dataset");
+    assert!(
+        format!("{error:#}").contains("names dataset 2"),
+        "{error:#}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_replay_of_a_recording_collates_the_same_batches() -> Result<()> {
+    let mut store = Store::new()?;
+    let a = store.add(&step(0, 2, 1), |_| {})?;
+    let path = store.root.join("frames.bin");
+    std::fs::write(&path, &store.frames)?;
+    let mut settings = config(vec![a], false);
+    settings.parts = vec![Part {
+        data_dir: store.root.clone(),
+        frames: PathBuf::from("/nonexistent/descriptor"),
+        source: Some(path.clone()),
+    }];
+    let record = store.root.join("requests.jsonl");
+    let request = json!({"batch": 3, "lanes": [{"index": 0, "new": true, "frames": [a]}, null]});
+    // The recording names the frame file itself, so a replay opens it.
+    let mut named = settings.clone();
+    named.parts[0].frames = path;
+    let input = format!("{}\n{request}\n", serde_json::to_string(&named)?);
+    let mut answers = Vec::new();
+    serve(
+        &store.root,
+        &Options {
+            threads: 1,
+            discard: false,
+            record: Some(&record),
+        },
+        input.as_bytes(),
+        &mut answers,
+    )?;
+    let descriptor: Value = serde_json::from_slice(&answers)?;
+    assert_eq!(descriptor["frames"], 1);
+    // The service ended with its batch unread: it took the file with it.
+    assert!(!store.root.join("batch-00000003.bin").exists());
+    let recorded = std::fs::read_to_string(&record)?;
+    let mut totals = Vec::new();
+    serve(
+        &store.root,
+        &Options {
+            threads: 1,
+            discard: true,
+            record: None,
+        },
+        recorded.as_bytes(),
+        &mut totals,
+    )?;
+    let totals: Value = serde_json::from_slice(&totals)?;
+    assert_eq!(
+        (totals["batches"].as_u64(), totals["frames"].as_u64()),
+        (Some(1), Some(1))
+    );
+    assert!(!store.root.join("batch-00000003.bin").exists());
+    // A recording of a service started on a descriptor names the frame file.
+    let mut sourced = settings;
+    sourced.parts[0].frames = named.parts[0].frames.clone();
+    let again = store.root.join("again.jsonl");
+    serve(
+        &store.root,
+        &Options {
+            threads: 1,
+            discard: true,
+            record: Some(&again),
+        },
+        format!("{}\n", serde_json::to_string(&sourced)?).as_bytes(),
+        &mut Vec::new(),
+    )?;
+    let line: Config =
+        serde_json::from_str(std::fs::read_to_string(&again)?.lines().next().unwrap())?;
+    assert_eq!(line.parts[0].frames, named.parts[0].frames);
+    assert!(line.parts[0].source.is_none());
     Ok(())
 }

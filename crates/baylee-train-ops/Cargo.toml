@@ -29,7 +29,7 @@ tempfile.workspace = true
 ctrlc = { workspace = true, features = ["termination"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-rustix = { workspace = true, features = ["process", "mm"] }
+rustix = { workspace = true, features = ["process", "mm", "time"] }
 
 [dev-dependencies]
 tempfile.workspace = true
@@ -121,3 +121,7 @@ path = "src/bin/llm_report_status.rs"
 [[bin]]
 name = "rating4"
 path = "src/bin/rating4.rs"
+
+[[bin]]
+name = "policy_flips4"
+path = "src/bin/policy_flips4.rs"

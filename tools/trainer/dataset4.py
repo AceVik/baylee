@@ -117,6 +117,14 @@ class TrajectoryDataset4(Dataset):
         if self.meta.get("encoder_version") != encoder_version:
             raise ValueError(f"Expected encoder_version={encoder_version}, got {self.meta.get('encoder_version')}")
         self.encoder_version = encoder_version
+        # Encoder 11 widens the entity and candidate rows; every other encoder
+        # writes the Encoder 7 widths, whatever the metadata of an old shard says.
+        widths = ((M.ENTITY_FEAT_WIDTH11, M.CAND_FEAT_WIDTH11) if encoder_version == 11
+                  else (M.ENTITY_FEAT_WIDTH, M.CAND_FEAT_WIDTH))
+        declared = (self.meta.get("entity_feat_width", widths[0]), self.meta.get("cand_feat_width", widths[1]))
+        if declared != widths:
+            raise ValueError(f"Encoder {encoder_version} rows are {widths} wide, the dataset declares {declared}")
+        self.entity_width, self.cand_width = widths
         if self.meta.get("trajectory_version") != M.TRAJECTORY_VERSION:
             raise ValueError("Reconvert records with the current complete-observation converter")
         self.structure = StructureData(self.data_dir / "card_structure.json", self.meta["structure_sha256"])
@@ -172,13 +180,25 @@ class TrajectoryDataset4(Dataset):
                     raise ValueError("Incomplete or duplicated trajectory cursors")
                 terminals = (index["flags"][rows] & 2) != 0
                 if not terminals[-1] or terminals[:-1].any():
-                    raise ValueError("A trajectory must have exactly one terminal, at its true end")
+                    # A record cut at a replay divergence (`convert4 --value-only`, marker `value_prefix`)
+                    # ends on its last exact frame with no terminal: its game was not played out here.
+                    if terminals.any() or int(index["game"][rows[0]]) not in self._cut_games():
+                        raise ValueError("A trajectory must have exactly one terminal, at its true end")
                 traj_indices = []
                 for start in range(0, len(rows), unroll_len):
                     traj_indices.append(len(self.segments))
                     self.segments.append(rows[start:start + unroll_len])
                     self.segment_is_new_traj.append(start == 0)
                 self.trajectories.append(traj_indices)
+
+    def _cut_games(self) -> set[int]:
+        """Games whose ready marker says the record was cut at a replay divergence (`value_prefix`)."""
+        if not hasattr(self, "_cut"):
+            entries = self.meta.get("package_sources")
+            if entries is None:
+                entries = [json.loads(path.read_text()) for path in sorted((self.data_dir / "ready").glob("game-*.json"))]
+            self._cut = {int(entry["game_id"]) for entry in entries if entry.get("value_prefix") is not None}
+        return self._cut
 
     def __len__(self) -> int:
         return len(self.segments)
@@ -320,7 +340,7 @@ class TrajectoryDataset4(Dataset):
         offset += n_mm
         raw_fm = np.frombuffer(buf, dtype="<u1", count=n_fm, offset=offset)
 
-        ent_feat = np.zeros((E_max, M.ENTITY_FEAT_WIDTH), dtype=np.float32)
+        ent_feat = np.zeros((E_max, self.entity_width), dtype=np.float32)
         ent_dsl = np.zeros((E_max, M.CARD_DSL_WIDTH), dtype=np.float32)
         ent_mask = np.zeros((E_max,), dtype=bool)
         entity_rules = np.zeros((E_max, ent_rule_cols, 2), dtype=np.int64)
@@ -344,7 +364,7 @@ class TrajectoryDataset4(Dataset):
                 edge_type[:n_edg] = kept[:, 2]
                 edge_mask[:n_edg] = True
 
-        cand_feat = np.zeros((C_max, M.CAND_FEAT_WIDTH), dtype=np.float32)
+        cand_feat = np.zeros((C_max, self.cand_width), dtype=np.float32)
         cand_dsl = np.zeros((C_max, M.CARD_DSL_WIDTH), dtype=np.float32)
         cand_ent = np.full((C_max,), -1, dtype=np.int64)
         cand_seat = np.full((C_max,), -1, dtype=np.int64)
@@ -519,7 +539,7 @@ class TrajectoryDataset4(Dataset):
         C_max = max(1, min(len(st["cand_feat"]), self.max_cands))
         P_max = max(1, min(len(st["pairs"]), self.max_pairs))
 
-        ent_feat = np.zeros((E_max, M.ENTITY_FEAT_WIDTH), dtype=np.float32)
+        ent_feat = np.zeros((E_max, self.entity_width), dtype=np.float32)
         ent_dsl = np.zeros((E_max, M.CARD_DSL_WIDTH), dtype=np.float32)
         ent_mask = np.zeros((E_max,), dtype=bool)
 
@@ -562,7 +582,7 @@ class TrajectoryDataset4(Dataset):
                 edge_type[:n_edg] = kept[:, 2]
                 edge_mask[:n_edg] = True
 
-        cand_feat = np.zeros((C_max, M.CAND_FEAT_WIDTH), dtype=np.float32)
+        cand_feat = np.zeros((C_max, self.cand_width), dtype=np.float32)
         cand_dsl = np.zeros((C_max, M.CARD_DSL_WIDTH), dtype=np.float32)
         cand_ent = np.full((C_max,), -1, dtype=np.int64)
         cand_seat = np.full((C_max,), -1, dtype=np.int64)
@@ -745,18 +765,106 @@ class TrajectoryDataset4(Dataset):
         out["segment_index"] = np.array(idx, dtype=np.int64)
         if hasattr(self, "ppo_cache"):
             out.update({name: array[idx] for name, array in self.ppo_cache.items()})
+        cut = getattr(self, "aux_cut_rows", None)
+        if cut is not None:
+            # Records cut at a replay divergence: no final life or turns left (`value_prefix` markers).
+            out["aux_valid"] = np.concatenate([~cut[np.asarray(seg, dtype=np.int64)], np.ones(U - len(seg), dtype=bool)])
+        rating = getattr(self, "advantage_row_weights", None)
+        if rating is not None:
+            # `--bc-advantage-weights`: each frame's policy weight scaled by its critic-rated advantage.
+            out["loss_weight"] = out["loss_weight"] * np.concatenate(
+                [rating[np.asarray(seg, dtype=np.int64)], np.ones(U - len(seg), dtype=np.float32)])
         return out
 
 
 
-def collate_trajectories(batch: list[dict[str, np.ndarray]]) -> dict[str, torch.Tensor]:
-    out: dict[str, torch.Tensor] = {}
-    for k in batch[0].keys():
-        arr = padded_stack([b[k] for b in batch])
-        out[k] = torch.from_numpy(arr)
+#: The candidate-axis inputs of the net: the bulk of a lane's bytes (`cand_mask` and the two target masks stay wide).
+MENU_INPUTS = ("cand_feat", "cand_dsl", "cand_rules", "cand_entity_idx", "cand_seat_idx")
+#: Candidate-axis entries a dataset's sidecar adds (`--distill-coarse`: one class per candidate); they travel
+#: like `MENU_INPUTS` where the batch has them.
+MENU_EXTRAS = ("coarse_class",)
 
-    # Dynamic per-batch trimming along E, M, C, P so full caps (256/256/64/128)
-    # Trim padding columns without removing encoded candidates.
+
+def menu_keys(keys):
+    """The entries of `keys` with a candidate axis that a long lane must not pad batch-wide."""
+    return [key for key in (*MENU_INPUTS, *MENU_EXTRAS) if key in keys]
+
+
+#: Prefix of the long-menu lanes' own `MENU_INPUTS` in a batch collated with a `menu_limit`.
+LONG_PREFIX = "long_"
+
+
+def collate_trajectories(batch: list[dict[str, np.ndarray]], menu_limit: int = 0) -> dict[str, torch.Tensor]:
+    """The lanes of `batch` stacked, padded to the batch's widest of everything.
+
+    With a `menu_limit`, the lanes whose longest menu has more candidates than it do not widen
+    `MENU_INPUTS` (one name-a-card frame offers over 16,000 candidates and would pad every frame of
+    every lane to them, B17): those inputs are padded to the other lanes' menus, and the long lanes' own
+    arrive unpadded in `long_*` entries (`long_lane` their lane numbers, `long_width` their menus,
+    each `long_<input>` the lanes' `[U, menu, ...]` side by side along the menu axis).
+    `expand_menus` puts a batch back to the one every lane's width gives."""
+    sizes = [int(b["cand_mask"].sum(-1).max()) for b in batch]
+    long = [i for i, size in enumerate(sizes) if menu_limit > 0 and size > menu_limit]
+    out: dict[str, torch.Tensor] = {}
+    menu = menu_keys(batch[0])
+    for k in batch[0].keys():
+        if long and k in menu:
+            arrays = [np.zeros_like(b[k][:, :1]) if i in long else b[k] for i, b in enumerate(batch)]
+            # The long lanes' own entries differ in their trailing extents too (rules per candidate): zero-padded
+            # to the widest of them, as `padded_stack` pads the whole batch.
+            own = [batch[i][k] for i in long]
+            rest = [max(a.shape[axis] for a in own) for axis in range(2, own[0].ndim)]
+            own = [np.pad(a, [(0, 0), (0, 0)] + [(0, r - a.shape[2 + j]) for j, r in enumerate(rest)]) for a in own]
+            out[LONG_PREFIX + k] = torch.from_numpy(np.concatenate(own, axis=1))
+        else:
+            arrays = [b[k] for b in batch]
+        out[k] = torch.from_numpy(padded_stack(arrays))
+    if long:
+        out[LONG_PREFIX + "lane"] = torch.tensor(long, dtype=torch.long)
+        out[LONG_PREFIX + "width"] = torch.tensor([sizes[i] for i in long], dtype=torch.long)
+    return trim_padding(out)
+
+
+def expand_menus(host: dict[str, torch.Tensor], lanes: list[int] | None = None) -> dict[str, torch.Tensor]:
+    """`host` as `collate_trajectories` gives it without a menu limit, or just its `lanes` of it, their
+    candidate padding trimmed to them. A batch without long lanes is returned as it is."""
+    if lanes is None and LONG_PREFIX + "lane" not in host:
+        return host
+    size = host["step_valid"].shape[0]
+    rows = torch.arange(size) if lanes is None else torch.as_tensor(lanes, dtype=torch.long)
+    out = {}
+    for key, value in host.items():
+        if key.startswith(LONG_PREFIX):
+            continue
+        if not torch.is_tensor(value) or value.ndim < 1 or value.shape[0] != size:
+            raise ValueError(f"Batch entry {key!r} has no lane axis to split")
+        out[key] = value if lanes is None else value.index_select(0, rows)
+    if LONG_PREFIX + "lane" not in host:
+        return out
+    present = out["cand_mask"].any(dim=(0, 1))
+    width = max(1, int(present.nonzero()[-1].item()) + 1) if present.any() else 1
+    for key in ("cand_mask", "cand_target_mask", "cand_free_mask"):
+        out[key] = out[key][:, :, :width]
+    long = host[LONG_PREFIX + "lane"].tolist()
+    widths = host[LONG_PREFIX + "width"].tolist()
+    starts = {lane: sum(widths[:i]) for i, lane in enumerate(long)}
+    for key in menu_keys(out):
+        short = out[key]
+        full = torch.zeros((short.shape[0], short.shape[1], width, *short.shape[3:]), dtype=short.dtype)
+        used = min(width, short.shape[2])
+        full[:, :, :used] = short[:, :, :used]
+        for row, lane in enumerate(rows.tolist()):
+            if lane in starts:
+                n = min(width, widths[long.index(lane)])
+                full[row] = 0
+                own = host[LONG_PREFIX + key][:, starts[lane]:starts[lane] + n]
+                full[(row, slice(None), slice(0, n)) + tuple(slice(0, d) for d in own.shape[2:])] = own
+        out[key] = full
+    return out
+
+
+def trim_padding(out: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+    """Dynamic per-batch trimming along E, M, C, P: the padding columns no lane of the batch uses."""
     ent_any = out["entity_mask"].any(dim=(0, 1))
     e_trim = max(1, int(ent_any.nonzero()[-1].item()) + 1) if ent_any.any() else 1
     out["entity_feat"] = out["entity_feat"][:, :, :e_trim]
@@ -810,9 +918,32 @@ def native_collation_refusal(dataset) -> str | None:
         return "a dataset that encodes its own frames"
     if getattr(dataset, "distillation", False):
         return "distillation fields"
+    if getattr(dataset, "advantage_row_weights", None) is not None:
+        return "advantage-weighted frames"
+    if getattr(dataset, "aux_cut_rows", None) is not None:
+        return "auxiliary masks of cut records"
     if any(getattr(dataset, name, None) is not None for name in ("coarse", "probes")):
         return "sidecar annotations"
     return None
+
+
+def native_collation_config(dataset) -> dict:
+    """The encoder's constants the native service reads (`collate::Config`), and where segment 0's
+    frames lie: an exhausted lane is padded like it."""
+    from trajectory_store4.collation import frame_locations
+    return dict(unroll=dataset.unroll_len, mixture=bool(getattr(dataset, "behavior_mixture", False)),
+                max_entities=dataset.max_entities, max_edges=dataset.max_edges, max_cands=dataset.max_cands,
+                max_pairs=dataset.max_pairs, recurrent_slots=M.RECURRENT_SLOTS,
+                entity_width=dataset.entity_width, cand_width=dataset.cand_width, dsl_width=M.CARD_DSL_WIDTH,
+                unknown_card=M.UNKNOWN_CARD,
+                segment0=frame_locations(dataset.store.index, dataset.segments[0]) if dataset.segments else [])
+
+
+def native_lane(dataset, segment, part=0) -> dict:
+    """One lane of a native request: `dataset`'s segment, of the service's dataset `part`."""
+    from trajectory_store4.collation import frame_locations
+    return {"part": part, "index": int(segment), "new": bool(dataset.segment_is_new_traj[segment]),
+            "frames": frame_locations(dataset.store.index, dataset.segments[segment])}
 
 
 def _target_rows(cache, indices) -> dict[str, torch.Tensor]:
@@ -835,22 +966,13 @@ def _native_collated_batches(dataset, batches, threads):
     refusal = native_collation_refusal(dataset)
     if refusal is not None:
         raise ValueError(f"Native collation cannot read {refusal}; use the Python collation")
-    index = dataset.store.index
 
     def lanes(indices):
         if any(segment < -1 for segment in indices):
             raise ValueError("A batch lane names no segment")
-        return [None if segment == -1 else
-                {"index": int(segment), "new": bool(dataset.segment_is_new_traj[segment]),
-                 "frames": frame_locations(index, dataset.segments[segment])} for segment in indices]
+        return [None if segment == -1 else native_lane(dataset, segment) for segment in indices]
 
-    config = dict(unroll=dataset.unroll_len, mixture=bool(getattr(dataset, "behavior_mixture", False)),
-                  max_entities=dataset.max_entities, max_edges=dataset.max_edges, max_cands=dataset.max_cands,
-                  max_pairs=dataset.max_pairs, recurrent_slots=M.RECURRENT_SLOTS,
-                  entity_width=M.ENTITY_FEAT_WIDTH, cand_width=M.CAND_FEAT_WIDTH, dsl_width=M.CARD_DSL_WIDTH,
-                  unknown_card=M.UNKNOWN_CARD,
-                  segment0=frame_locations(index, dataset.segments[0]) if dataset.segments else [])
-    service = CollationService(dataset.store, dataset.data_dir, config, threads)
+    service = CollationService([(dataset.store, dataset.data_dir)], native_collation_config(dataset), threads)
     sent = 0
     try:
         for number, indices in enumerate(batches):

@@ -384,7 +384,26 @@ fn play_one_table(
                     } else {
                         session.observe_view(pid)
                     };
-                    let observation = n.observe(&obs_v);
+                    let mut observation = n.observe(&obs_v);
+                    if let Err(error) = &observation
+                        && let Some(rule) =
+                            error.downcast_ref::<baylee_train::netplay4::UnrepresentedRule>()
+                    {
+                        // The net cannot read this view: strict raw ends the
+                        // game; otherwise the recurrent state stays as it was
+                        // and the decisions the view shapes fall back to the
+                        // house (counted by the decision path).
+                        if logs.strict_raw {
+                            strict_stop!(pid, "unrepresented_rule", rule.to_string());
+                        }
+                        fallbacks += 1;
+                        // No input is recorded for a skipped observation, so the
+                        // event is not an accepted action: it carries no record
+                        // offset for `diagnostics::bind_fallback_events` to bind.
+                        fallback_events.push(json!({"decision_seq":session.decision_seq(),"seat":pid.get(),
+                            "reason":"unrepresented_rule","detail":rule.to_string(),"phase":"observation","accepted":false}));
+                        observation = Ok(());
+                    }
                     if logs.strict_raw
                         && let Err(error) = &observation
                     {
@@ -530,6 +549,20 @@ fn play_one_table(
                     )?,
                     None => None,
                 };
+                // The search's worlds showed the net a rule its model cannot
+                // represent: refused there, the policy answers; strict raw
+                // stops the game, as at the seat's own observation.
+                if logs.strict_raw
+                    && let Some(rule) = search
+                        .as_deref()
+                        .and_then(lookahead::GameSearch::unrepresented_last)
+                {
+                    strict_stop!(
+                        pid,
+                        "unrepresented_rule",
+                        json!({"phase":"search","detail":rule.to_string()})
+                    );
+                }
                 let answer = match searched {
                     Some(answer) => Ok(Some(answer)),
                     None if logs.strict_raw => match n.answer_strict_raw(&view, &pending, teams) {

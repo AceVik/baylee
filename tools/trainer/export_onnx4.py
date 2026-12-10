@@ -95,8 +95,10 @@ def make_dummy_inputs(
     P: int = 32,
     K: int = 2,
     global_feat_width: int = M.GLOBAL_FEAT_WIDTH,
+    entity_feat_width: int = M.ENTITY_FEAT_WIDTH,
+    cand_feat_width: int = M.CAND_FEAT_WIDTH,
 ) -> tuple[torch.Tensor, ...]:
-    entity_feat = torch.randn(B, E, M.ENTITY_FEAT_WIDTH, dtype=torch.float32)
+    entity_feat = torch.randn(B, E, entity_feat_width, dtype=torch.float32)
     entity_dsl = torch.randn(B, E, M.CARD_DSL_WIDTH, dtype=torch.float32)
     entity_mask = torch.ones(B, E, dtype=torch.bool)
     seat_feat = torch.zeros(B, M.MAX_SEATS, M.SEAT_FEAT_WIDTH, dtype=torch.float32)
@@ -108,7 +110,7 @@ def make_dummy_inputs(
     edge_index = torch.zeros(B, M_edges, 2, dtype=torch.int64)
     edge_type = torch.zeros(B, M_edges, dtype=torch.int64)
     edge_mask = torch.ones(B, M_edges, dtype=torch.bool)
-    cand_feat = torch.randn(B, C, M.CAND_FEAT_WIDTH, dtype=torch.float32)
+    cand_feat = torch.randn(B, C, cand_feat_width, dtype=torch.float32)
     cand_entity_idx = torch.zeros(B, C, dtype=torch.int64)
     cand_seat_idx = torch.full((B, C), -1, dtype=torch.int64)
     cand_mask = torch.ones(B, C, dtype=torch.bool)
@@ -225,7 +227,8 @@ def export_v4_onnx(
     from model4.structure import RuleEncoder
     if isinstance(net.rules, RuleEncoder):
         net.rules = net.rules.freeze()
-    dummy = make_dummy_inputs(net.cfg.d_model, K=thinking_steps, global_feat_width=net.cfg.global_feat_width)
+    dummy = make_dummy_inputs(net.cfg.d_model, K=thinking_steps, global_feat_width=net.cfg.global_feat_width,
+                        entity_feat_width=net.cfg.entity_feat_width, cand_feat_width=net.cfg.cand_feat_width)
     dynamic_axes = {
         "entity_feat": {0: "B", 1: "E"},
         "entity_dsl": {0: "B", 1: "E"},
@@ -402,7 +405,8 @@ def main() -> None:
         sessions[depth] = ort.InferenceSession(str(path), sess_options=options,
                                              providers=["CPUExecutionProvider"])
         for e in (1, 17, 96):
-            compare(make_dummy_inputs(cfg.d_model, E=e, M_edges=1, C=7, P=1, K=depth, global_feat_width=cfg.global_feat_width), depth)
+            compare(make_dummy_inputs(cfg.d_model, E=e, M_edges=1, C=7, P=1, K=depth, global_feat_width=cfg.global_feat_width,
+                                            entity_feat_width=cfg.entity_feat_width, cand_feat_width=cfg.cand_feat_width), depth)
 
     if args.data:
         ds = D4.TrajectoryDataset4(Path(args.data).expanduser(), split="val", unroll_len=16,
@@ -451,6 +455,8 @@ def main() -> None:
         **({"encoder_warmstart": ckpt["encoder_warmstart"]} if "encoder_warmstart" in ckpt else {}),
         "encoder_version": ckpt["encoder_version"], "model_version": model_module.MODEL_VERSION,
         **({"global_feat_width": cfg.global_feat_width} if ckpt["encoder_version"] == 9 else {}),
+        **({"entity_feat_width": cfg.entity_feat_width, "cand_feat_width": cfg.cand_feat_width}
+           if ckpt["encoder_version"] == 11 else {}),
         "trajectory_version": M.TRAJECTORY_VERSION,
         "sampling_version": M.SAMPLING_VERSION,
         "structure_version": 1, "structure_sha256": structure_sha256,

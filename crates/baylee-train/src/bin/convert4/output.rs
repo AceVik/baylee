@@ -368,12 +368,66 @@ impl GameWriter {
     }
 }
 
+/// What a game's `ready/game-*.json` says: where it came from and what a critic
+/// holds out or weighs by (decks, pilots, deck splits).
+pub(super) fn ready_marker(
+    game: &GameRef,
+    shard: &str,
+    steps: u64,
+    structure_sha256: &str,
+    pilots: &[String],
+    result: &GameResult,
+) -> serde_json::Value {
+    let mut marker = json!({
+        "game_id": game.game_id, "split": if game.validation { "val" } else { "train" },
+        "shard": shard, "steps": steps, "structure_sha256": structure_sha256,
+        "source_shard": game.shard_path, "source_offset": game.offset, "source_len": game.len,
+        "replay_hashes_checked": true, "unencoded_decisions": 0,
+        // Each seat's deck (`train_decks::readings`: the manifest's, else its key), by which a
+        // value critic holds out whole decks; packages carry it on.
+        "seated_decks": game.seated_decks,
+        // Each seat's pilot class (`baylee_train::pilot`): `baylee`, `house`, `human`,
+        // `unknown` or `llm:<model>@<effort>`, from the record's declared minds; for a
+        // seat that declared none, from what its source implies (eval4's roles, a live
+        // net seat). By which a value critic keeps a pilot's strength out of its moves.
+        "seated_pilots": pilots,
+        // Each seat's win share in [0, 1] as the engine's side utility gives it ([1,0] a 1v1
+        // win of seat 0, [0.5,0.5] a draw, a team's win gives each ally its share).
+        "seat_outcomes": result.seat_outcomes,
+    });
+    // The deal (preset seed and format: standard, highlander, commander, custom) a critic
+    // splits its folds by and reports per format.
+    if let Some(deal) = &result.deal {
+        marker["deal"] = deal.clone();
+    }
+    // `{"kept_decisions": k, "total_decisions": n, "reason": ...}`: only frames before the
+    // first replay divergence were converted; packages carry the marker on.
+    if let Some(cut) = &result.value_prefix {
+        marker["value_prefix"] = cut.clone();
+    }
+    // `--value-only` with deck splits admitted: each seat's manifest split.
+    if !game.seated_splits.is_empty() {
+        marker["seated_splits"] = json!(game.seated_splits);
+    }
+    marker
+}
+
+/// What a converted game says of itself beyond its frames: for its ready marker.
+pub(super) struct GameResult {
+    pub seat_outcomes: Vec<f32>,
+    pub deal: Option<serde_json::Value>,
+    /// A record cut at a replay divergence (`--value-prefix-on-divergence`): how much was kept.
+    pub value_prefix: Option<serde_json::Value>,
+}
+
 pub(super) fn publish_ready(
     root: &Path,
     game: &GameRef,
     shard: &str,
     steps: u64,
     structure_sha256: &str,
+    pilots: &[String],
+    result: &GameResult,
 ) -> anyhow::Result<()> {
     let path = root
         .join("ready")
@@ -381,15 +435,14 @@ pub(super) fn publish_ready(
     let temporary = path.with_extension("partial");
     fs::write(
         &temporary,
-        serde_json::to_vec(&json!({
-            "game_id": game.game_id, "split": if game.validation { "val" } else { "train" },
-            "shard": shard, "steps": steps, "structure_sha256": structure_sha256,
-            "source_shard": game.shard_path, "source_offset": game.offset, "source_len": game.len,
-            "replay_hashes_checked": true, "unencoded_decisions": 0,
-            // Each seat's deck (`train_decks::readings`: the manifest's, else its key), by which a
-            // value critic holds out whole decks; packages carry it on.
-            "seated_decks": game.seated_decks,
-        }))?,
+        serde_json::to_vec(&ready_marker(
+            game,
+            shard,
+            steps,
+            structure_sha256,
+            pilots,
+            result,
+        ))?,
     )?;
     fs::rename(temporary, path)?;
     Ok(())
@@ -401,6 +454,71 @@ mod tests {
     use baylee_train::convert4::distill_labels::{DistillFrame4, DistillFrameLabel4};
     use baylee_train_ops::tactician_labels::{NO_SUBTYPE, trailing_distill_block};
     use baylee_train_ops::trajectory::packing;
+
+    /// The ready marker carries each seat's pilot class beside its deck, as a
+    /// list per seat, and each seat's deck split only when a conversion read them.
+    #[test]
+    fn the_ready_marker_names_every_seats_pilot_class() {
+        use baylee_train::convert4::TeamHands;
+        let mut game = GameRef {
+            game_id: 7,
+            seat_weights: None,
+            explored: false,
+            producer_encoder: None,
+            team_hands: TeamHands::Unknown,
+            on_policy: None,
+            shard_path: "run/records/w00.jsonl.gz".into(),
+            offset: 10,
+            len: 20,
+            sidecar: None,
+            search_events: None,
+            distill: None,
+            #[cfg(feature = "onnx")]
+            search_roots: None,
+            validation: false,
+            shadow: None,
+            llm: None,
+            llm_focal_seat: None,
+            deck_keys: Vec::new(),
+            seated_decks: vec![Some("pool/a".into()), None],
+            seated_splits: Vec::new(),
+            source: "run".into(),
+            pilot_fallback: baylee_train::pilot::Fallback::Live,
+        };
+        let pilots = ["baylee".to_owned(), "llm:gpt-6.1-terra@low".to_owned()];
+        let result = GameResult {
+            seat_outcomes: vec![0.0, 1.0],
+            deal: Some(json!({"seed": 5, "format": "highlander"})),
+            value_prefix: None,
+        };
+        let marker = ready_marker(&game, "g.shard", 12, "sha", &pilots, &result);
+        assert_eq!(marker["seat_outcomes"], json!([0.0, 1.0]));
+        assert_eq!(marker["deal"], json!({"seed": 5, "format": "highlander"}));
+        assert_eq!(
+            marker["seated_pilots"],
+            json!(["baylee", "llm:gpt-6.1-terra@low"])
+        );
+        assert_eq!(marker["seated_decks"], json!(["pool/a", null]));
+        assert_eq!(marker["game_id"], 7);
+        assert_eq!(marker["steps"], 12);
+        assert!(marker.get("seated_splits").is_none());
+        assert!(marker.get("value_prefix").is_none());
+        let cut = GameResult {
+            value_prefix: Some(json!({"kept_decisions": 30, "total_decisions": 90, "reason": "x"})),
+            ..GameResult {
+                seat_outcomes: vec![1.0, 0.0],
+                deal: None,
+                value_prefix: None,
+            }
+        };
+        let marker = ready_marker(&game, "g.shard", 12, "sha", &pilots, &cut);
+        assert_eq!(marker["value_prefix"]["kept_decisions"], 30);
+        assert_eq!(marker["value_prefix"]["total_decisions"], 90);
+        assert!(marker.get("deal").is_none());
+        game.seated_splits = vec![Some("train".into()), Some("test".into())];
+        let marker = ready_marker(&game, "g.shard", 12, "sha", &pilots, &result);
+        assert_eq!(marker["seated_splits"], json!(["train", "test"]));
+    }
 
     /// A subset decision frame (two candidates, the first picked), packed.
     fn packed(distill: Option<DistillFrame4>) -> Vec<u8> {
@@ -443,6 +561,7 @@ mod tests {
             seat_input: Some(0),
             cand_classes: None,
             search_root: None,
+            record_input_n: None,
             distill,
             behavior_mixture: None,
         };

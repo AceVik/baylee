@@ -2,6 +2,7 @@
 import argparse
 import math
 import model4 as M
+from .long_menus import LONG_MENU_LANES, MENU_LIMIT
 
 
 def parse_args(default_architecture="v4"):
@@ -10,6 +11,28 @@ def parse_args(default_architecture="v4"):
     ap.add_argument("--data", required=True, help="Dataset directory produced by convert4")
     ap.add_argument("--bc-replay-data", default="", help="Opt-in BC-only half-lane mixture: primary data stable table half0 + replay all (same path: complementary half1)")
     ap.add_argument("--bc-epoch-batches", type=int, default=0, help="Opt-in fixed BC mixture epoch: cycle exhausted source schedules; must cover both complete first passes (0 preserves ordinary tails)")
+    ap.add_argument("--bc-advantage-weights", action="append", default=[], metavar="RATES.npz",
+                    help="Advantage-weighted BC: rate files of `train_critic5 --rate-out` (one per fold; repeatable, "
+                         "never overlapping) whose critic-of-the-other-fold advantage A = Q(s, a) - V(s) weights each "
+                         "played single-choice target by clip(exp(A / beta), 0, clip). Forced decisions and every seat "
+                         "of the house get weight 0; a decision without a rating refuses the run")
+    ap.add_argument("--bc-advantage-beta", type=float, default=0.03, help="exp(A / beta), A in win probability")
+    ap.add_argument("--bc-advantage-clip", type=float, default=5.0, help="Upper bound of the exponential weight")
+    ap.add_argument("--bc-advantage-threshold", type=float, default=None, metavar="X",
+                    help="Fallback mode: weight 1 where A > X, else 0 (instead of the exponential weight)")
+    ap.add_argument("--bc-advantage-min-ess", type=float, default=0.30,
+                    help="Refuse the run if the effective sample of the judged decisions falls below this share")
+    ap.add_argument("--bc-advantage-other-weight", type=float, default=1.0,
+                    help="Weight of decisions the move head does not judge (attackers, blockers, undefined sides)")
+    ap.add_argument("--bc-advantage-with-offsets", action="store_true",
+                    help="Use A from the pilot-offset columns of the rate files instead of the calibrated ones")
+    ap.add_argument("--bc-advantage-any-dataset", action="store_true",
+                    help="Join the rate files to this dataset by game, seat and cursor although they rated another "
+                         "conversion of it (the ids must be the same)")
+    ap.add_argument("--bc-advantage-probe", action="store_true",
+                    help="Only report, per source and pilot class, the weight distribution and the share of "
+                         "decisions with |A| > beta (Fable plan 6 Vorprobe), then exit; trains nothing")
+    ap.add_argument("--bc-advantage-probe-out", default="", help="Also write the probe's JSON here")
     ap.add_argument("--validation-data", default="", help="Separate immutable validation dataset; reuses its cache while training packages change")
     ap.add_argument("--out", required=True, help="Output checkpoint directory")
     ap.add_argument("--init", default="", help="Optional initial checkpoint directory (e.g. Phase A)")
@@ -43,6 +66,9 @@ def parse_args(default_architecture="v4"):
     ap.add_argument("--relational-warmup-steps", type=int, default=0, help="Linear warmup of relational groups over global optimizer updates")
     ap.add_argument("--max-entities", type=int, default=M.MAX_ENTITIES)
     ap.add_argument("--num-workers", type=int, default=0)
+    ap.add_argument("--loader-timeout", type=float, default=900.,
+                    help="Seconds a loader worker may take for a batch before the run fails (a worker that cannot "
+                         "hand its batch over, e.g. shared memory exhausted, would otherwise leave the run waiting forever); 0 = wait")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--resume", default="", help="Resume an atomic last.pt checkpoint")
     ap.add_argument("--checkpoint-every", type=int, default=100)
@@ -69,17 +95,38 @@ def parse_args(default_architecture="v4"):
     ap.add_argument("--compile-readouts", action="store_true", help="Also compile recurrent updates and action/value readouts; requires --compile-regions")
     ap.add_argument("--cache-thinking-kv", action="store_true", help="Reuse this decision's board attention projections across thinking steps")
     ap.add_argument("--prune-unused-policy-heads", action="store_true", help="Skip only policy heads that contribute nothing to this frame's loss")
+    ap.add_argument("--long-menu-candidates", type=int, default=MENU_LIMIT,
+                    help="A step sends the lanes whose longest menu has more candidates than this through the net apart "
+                         "(narrow lane batches), so one name-a-card frame no longer pads every lane; 0 = whole batch. "
+                         "Not for distillation, window training, the passive gradient window, the thinking loss, dropout or frozen weights")
+    ap.add_argument("--long-menu-lanes", type=int, default=LONG_MENU_LANES, help="Lanes in one part of long-menu lanes")
     ap.add_argument("--decision-chunk", type=int, default=1, help="Group independent readouts after causal memory updates; requires grouped boards and dropout=0")
     ap.add_argument("--gpu-prefetch", type=int, choices=range(4), default=0, help="Future CUDA input batches on a separate copy stream (0=off, 1=double buffer)")
     ap.add_argument("--freeze-trunk", action="store_true", help="Freeze board encoder, transformer trunk, recurrent memory, and critic; train only action/policy heads")
-    ap.add_argument("--encoder-version", type=int, choices=(7, 8, 9, 10), default=7)
+    ap.add_argument("--encoder-version", type=int, choices=(7, 8, 9, 10, 11), default=7)
     ap.add_argument("--encoder-warmstart-to10", action="store_true", help="Fresh E7 weights-only transfer to Encoder10; requires --init")
+    ap.add_argument("--encoder-warmstart-to11", action="store_true",
+                    help="Fresh Encoder10 weights-only transfer to Encoder11; the appended columns start at zero, so the source's outputs are reproduced; requires --init")
+    ap.add_argument("--new-columns-lr", type=float, default=None, metavar="LR",
+                    help="Encoder11 only: its own AdamW group, at this rate, for exactly the input columns Encoder 11 added "
+                         "(entity_proj.0 and cand_proj.0 beyond the Encoder 10 widths); default: the rate of --lr. "
+                         "Logs their L2 norm at start and end")
     ap.add_argument("--train-candidate-column", type=int, default=None, metavar="SLOT",
                     help="Train only this input column of the candidate projection, from zero: every other parameter stays frozen, so a candidate with the slot at zero scores as before")
     ap.add_argument("--train-rules-only", action="store_true",
                     help="Train only the rule encoder (rules.*) through the network as --init gave it; every other weight stays frozen")
     ap.add_argument("--anchor-l2", type=float, default=0.,
                     help="Add this times the squared distance of every trainable weight from its --init value (L2-SP); replaces weight decay in the plain optimizer groups (relational groups keep theirs); needs --init")
+    ap.add_argument("--anchor-kl", type=float, default=0.,
+                    help="Add this times KL(r1 || student) at the net seat's decisions that carry no positive policy "
+                         "weight (source Net or Search, a genuine choice; House, Forced and External frames never), r1 "
+                         "being a frozen copy of the --init weights on the same inputs and its own memory stream "
+                         "(training4.anchor). Holds the net's own answers while a search-distillation dataset moves "
+                         "the few it changes; needs --init; its --resume names --init again, like --anchor-l2. "
+                         "0 = off")
+    ap.add_argument("--precision", choices=("bf16", "fp32"), default="bf16",
+                    help="bf16: autocast on CUDA where supported (as ever); fp32: no autocast, in training and in "
+                         "the validation this trainer runs")
     ap.add_argument("--encoder-warmstart-to9", action="store_true", help="Fresh E7/E8 weights-only transfer; zero new trainable global columns, no behavior-equivalence claim")
     ap.add_argument("--encoder-warmstart-from7", action="store_true", help="Explicit new Encoder8 experiment: load Encoder7 weights only; never resume/relabel")
     ap.add_argument("--architecture", choices=("v4", "v5"), default=default_architecture)
@@ -128,8 +175,11 @@ def parse_args(default_architecture="v4"):
         import model4 as M
     identity = ({"architecture": M.ARCHITECTURE, "model_family": "v5"}
                 if args.architecture == "v5" else {})
-    if sum(bool(v) for v in (args.init, args.init_state, args.resume)) > 1:
-        ap.error("Choose one of --init, --init-state or --resume")
+    # --resume with --init is for an anchored run (`--anchor-l2`): its anchor is the --init weights.
+    if sum(bool(v) for v in (args.init, args.init_state, args.resume)) > 1 and not (
+            (args.anchor_l2 or args.anchor_kl) and args.init and args.resume and not args.init_state):
+        ap.error("Choose one of --init, --init-state or --resume (--resume with --init only with --anchor-l2 "
+                 "or --anchor-kl)")
     from encoder_contract import validate_encoder
     try:
         validate_encoder(args.encoder_version, model_version=M.MODEL_VERSION,
@@ -144,6 +194,12 @@ def parse_args(default_architecture="v4"):
         ap.error("--encoder-warmstart-from7 requires --encoder-version 8 and --init only")
     if args.encoder_warmstart_to10 and (args.encoder_version != 10 or not args.init or args.resume or args.init_state):
         ap.error("--encoder-warmstart-to10 requires Encoder10 and --init only")
+    if args.encoder_warmstart_to11 and (args.encoder_version != 11 or not args.init or args.resume or args.init_state):
+        ap.error("--encoder-warmstart-to11 requires Encoder11 and --init only")
+    if args.new_columns_lr is not None:
+        if args.encoder_version != 11 or args.relational_lr > 0 or args.thinking_lr or args.freeze_trunk \
+                or args.train_candidate_column is not None or not args.new_columns_lr > 0:
+            ap.error("--new-columns-lr is a positive rate for Encoder11 without relational/thinking rates, --freeze-trunk or --train-candidate-column")
     if args.train_candidate_column is not None:
         if not (args.init or args.resume) or args.init_state or args.freeze_trunk or args.relational_lr > 0:
             ap.error("--train-candidate-column needs --init or --resume, without --init-state, --freeze-trunk or relational rates")
@@ -157,9 +213,28 @@ def parse_args(default_architecture="v4"):
                      "--train-candidate-column or relational rates")
         identity["train_parts"] = "rules"
     if args.anchor_l2:
-        if not math.isfinite(args.anchor_l2) or args.anchor_l2 < 0 or not args.init or args.resume or args.init_state:
-            ap.error("--anchor-l2 needs a finite nonnegative weight and --init only: its anchor is the --init weights")
+        if not math.isfinite(args.anchor_l2) or args.anchor_l2 < 0 or not args.init or args.init_state:
+            ap.error("--anchor-l2 needs a finite nonnegative weight and --init, without --init-state: its anchor is the "
+                     "--init weights, which a --resume of the run names again")
         identity["anchor_l2"] = args.anchor_l2
+    if args.anchor_kl:
+        if not math.isfinite(args.anchor_kl) or args.anchor_kl < 0 or not args.init or args.init_state:
+            ap.error("--anchor-kl needs a finite nonnegative weight and --init, without --init-state: its reference "
+                     "is the --init weights, which a --resume of the run names again")
+        if (args.distill_bundle or args.reference_execution or args.window_burn_in >= 0 or args.passive_grad_window >= 0
+                or args.thinking_revision == 2 or args.bc_replay_data or args.freeze_trunk
+                or args.train_candidate_column is not None or args.train_rules_only):
+            ap.error("--anchor-kl is not combined with --distill-bundle (it has its own KL), --reference-execution, "
+                     "window training, --passive-grad-window, --thinking-revision 2, --bc-replay-data, --freeze-trunk, "
+                     "--train-candidate-column or --train-rules-only")
+        identity["anchor_kl"] = args.anchor_kl
+    elif args.anchor_kl < 0:
+        ap.error("--anchor-kl must be nonnegative")
+    if args.precision != "bf16":
+        identity["precision"] = args.precision
+    loss_weights = (args.value_weight, args.auxiliary_weight)
+    if loss_weights != (.5, .25):
+        identity["loss_weights"] = dict(value=args.value_weight, auxiliary=args.auxiliary_weight)
     if args.encoder_warmstart_to9 and (args.encoder_version != 9 or not args.init or args.resume or args.init_state or args.encoder_warmstart_from7 or args.candidate_context_warmstart or args.freeze_trunk):
         ap.error("--encoder-warmstart-to9 requires Encoder9 and --init only, with trainable trunk and no simultaneous transfer")
     if args.candidate_context_revision >= 2 and (args.architecture != "v5" or args.relational_revision != 2):
@@ -205,7 +280,7 @@ def parse_args(default_architecture="v4"):
         ap.error("Deliberation flags require --thinking-revision 2")
     if args.thinking_warmstart and (not args.init or args.resume or args.candidate_context_warmstart
                                     or args.encoder_warmstart_from7 or args.encoder_warmstart_to9
-                                    or args.encoder_warmstart_to10):
+                                    or args.encoder_warmstart_to10 or args.encoder_warmstart_to11):
         ap.error("--thinking-warmstart requires --init only and no simultaneous transfer")
     from .depth_schedule import DepthSchedule
     try:
@@ -214,6 +289,15 @@ def parse_args(default_architecture="v4"):
     except ValueError as error:
         ap.error(str(error))
     identity["encoder_version"] = args.encoder_version
+    if args.bc_advantage_probe and not args.bc_advantage_weights:
+        ap.error("--bc-advantage-probe reads --bc-advantage-weights")
+    if args.bc_advantage_weights and (args.bc_replay_data or args.window_burn_in >= 0):
+        ap.error("--bc-advantage-weights is not combined with --bc-replay-data or windows")
+    if args.bc_advantage_weights and (not args.bc_advantage_beta > 0 or not args.bc_advantage_clip > 0
+                                      or args.bc_advantage_other_weight < 0 or not 0 <= args.bc_advantage_min_ess <= 1):
+        ap.error("Invalid --bc-advantage settings")
+    if args.long_menu_candidates < 0 or args.long_menu_lanes < 1:
+        ap.error("--long-menu-candidates is nonnegative and --long-menu-lanes positive")
     if args.batch_size < 1 or args.validation_batch_size < 0:
         ap.error("Training batch size must be positive; validation batch size must be nonnegative")
     if args.bc_epoch_batches < 0 or (args.bc_epoch_batches and not args.bc_replay_data):

@@ -19,6 +19,10 @@ CARD_DSL_WIDTH = 160
 SEAT_FEAT_WIDTH = 64
 GLOBAL_FEAT_WIDTH = 80
 CAND_FEAT_WIDTH = 48
+# Encoder 11 appends columns to the entity rows (`features11`) and the
+# candidate rows; the Encoder 7 prefix is unchanged.
+ENTITY_FEAT_WIDTH11 = 169
+CAND_FEAT_WIDTH11 = 53
 NUM_EDGE_TYPES = 14
 
 # Shared seat_feat column indices (must match `crates/baylee-train/src/features4.rs:encode_seats4`)
@@ -62,6 +66,10 @@ OUTPUT_NAMES = (
 @dataclass
 class Config4:
     global_feat_width: int = GLOBAL_FEAT_WIDTH
+    # Encoder 11 widens the entity and candidate rows. Archived configurations
+    # stay as they were written: the two appear only where they differ.
+    entity_feat_width: int = ENTITY_FEAT_WIDTH
+    cand_feat_width: int = CAND_FEAT_WIDTH
     structure_width: int = 128
     d_model: int = 512
     n_layers: int = 8
@@ -75,9 +83,16 @@ class Config4:
     def __post_init__(self):
         if type(self.global_feat_width) is not int or self.global_feat_width not in (80, 82):
             raise ValueError('Unsupported global feature width')
+        if self.entity_feat_width not in (ENTITY_FEAT_WIDTH, ENTITY_FEAT_WIDTH11) or \
+                self.cand_feat_width not in (CAND_FEAT_WIDTH, CAND_FEAT_WIDTH11) or \
+                (self.entity_feat_width == ENTITY_FEAT_WIDTH11) != (self.cand_feat_width == CAND_FEAT_WIDTH11):
+            raise ValueError('Unsupported entity/candidate feature widths')
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        values = asdict(self)
+        if self.entity_feat_width == ENTITY_FEAT_WIDTH:
+            del values['entity_feat_width'], values['cand_feat_width']
+        return values
 
 
 def symlog(x: torch.Tensor) -> torch.Tensor:

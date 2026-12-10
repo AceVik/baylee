@@ -1,11 +1,11 @@
 //! A rollout net beside the searching one, with stand-ins for both: what
 //! plays, what judges a leaf, and that nothing but the net changes.
 use super::super::tests::{
-    ME, Mock, SEED, config, flat, land_playable, lands, passes, root, table,
+    ME, Mock, SEED, UNREADABLE, config, flat, land_playable, lands, passes, root, table,
 };
 use super::super::{
-    KnownDecks, PriorDecks, SearchConfig4, SearchOutcome4, SearchReport4, SearchedAnswer4,
-    search_decision,
+    KnownDecks, PriorDecks, ROLLOUT, SearchConfig4, SearchOutcome4, SearchReport4, SearchedAnswer4,
+    derive, search_decision, world_seed,
 };
 use super::*;
 use baylee_gamehost::Session;
@@ -174,7 +174,7 @@ fn the_judge_sees_the_frames_its_leaf_says() {
             playing,
             "{leaf:?}"
         );
-        assert!(player.leaf_value(ME).is_some());
+        assert!(player.leaf_value(ME).unwrap().is_some());
         assert_eq!(
             player.net().state.observations - before,
             judging,
@@ -187,6 +187,25 @@ fn the_judge_sees_the_frames_its_leaf_says() {
     let both = RolloutNet4::new(&mut net, &mut rollout, RolloutLeaf4::Student).unwrap();
     let player = both.rollout_player(&both.snapshot()).unwrap();
     assert!(player.net.is_none(), "its own value needs no judge");
+}
+
+/// A rule the searching net cannot represent at a `jump` leaf, the one frame
+/// it sees of a rollout, refuses the search as at any observation there
+/// (#568); the rollout net reads every frame.
+#[test]
+fn a_rule_the_judge_cannot_represent_refuses_the_search() {
+    let at = AtRoot::new();
+    let mut net = at.seated(Mock::new(passes, flat), 0);
+    let mut rollout = at.seated(Mock::new(passes, flat), 0);
+    let first_world = world_seed(SEED, at.session.decision_seq(), 0);
+    net.unreadable_in = Some(derive(first_world, ROLLOUT, 0, 0));
+    let mut both = RolloutNet4::new(&mut net, &mut rollout, RolloutLeaf4::Jump).unwrap();
+    let answer = at.search(&mut both, config(3, 2, 2)).unwrap();
+    assert_eq!(
+        answer.outcome,
+        SearchOutcome4::Unrepresented(UnrepresentedRule(UNREADABLE.into()))
+    );
+    assert_eq!(answer.answer.action, PlayerAction::PassPriority);
 }
 
 /// A rollout net that lends no player, or that reads other views, is refused

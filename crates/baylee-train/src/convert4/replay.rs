@@ -35,6 +35,28 @@ fn is_payable_cast(pending: &Pending, action: &PlayerAction) -> bool {
     )
 }
 
+/// What a seat's latest `declared_mind` line says it is.
+struct SeatMind {
+    kind: MindKind,
+    /// The exact model id the seat declared; empty when it declared none.
+    model: String,
+    /// The effort the seat declared; empty when it declared none.
+    effort: String,
+}
+
+impl SeatMind {
+    /// Whether live BC learns from this seat: a person or a language model,
+    /// and with a `model` filter (`--live-bc-model`, or `model@effort`) only that declared model
+    /// (at that effort).
+    fn is_live_demonstrator(&self, model: Option<&str>) -> bool {
+        matches!(
+            self.kind,
+            MindKind::Human | MindKind::LlmApi | MindKind::LlmCli
+        ) && model
+            .is_none_or(|filter| crate::pilot::filter_matches(filter, &self.model, &self.effort))
+    }
+}
+
 #[allow(
     clippy::too_many_lines,
     reason = "Audited chronological observation and decision replay"
@@ -67,16 +89,25 @@ pub(super) fn replay_frames_modes(
         live_bc,
         encoder_version,
         team_hands,
-        FeaturePurpose::Ordinary,
+        // A cut record (`Asks4::value_prefix`) has no end to replay to.
+        if asks.value_prefix {
+            FeaturePurpose::Research { natural: false }
+        } else {
+            FeaturePurpose::Ordinary
+        },
         asks,
         emit,
     )?;
     Ok(ReplaySummary {
         coverage: replay.coverage,
         unencoded_decisions: replay.unencoded_decisions,
-        targets: replay
-            .targets
-            .ok_or("ordinary replay lacks a verified natural terminal")?,
+        targets: if asks.value_prefix {
+            Targets::unknown()
+        } else {
+            replay
+                .targets
+                .ok_or("ordinary replay lacks a verified natural terminal")?
+        },
     })
 }
 
@@ -188,7 +219,7 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
     asks: super::Asks4<'_>,
     mut emit: impl FnMut(Step4, i32) -> Result<(), String>,
 ) -> Result<super::streaming::FeatureReplaySummary, String> {
-    if !matches!(encoder_version, 7..=10) {
+    if !matches!(encoder_version, 7..=11) {
         return Err("Unsupported encoder version".into());
     }
     if encoder_version == 9 && (shadow.is_some() || llm.is_some()) {
@@ -227,6 +258,7 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
     let teams: Vec<Option<u8>> = preset.seats.iter().map(|s| s.team).collect();
     let cancelled_inputs = if matches!(purpose, FeaturePurpose::Ordinary)
         && !live_bc
+        && !asks.value_only
         && shadow.is_none()
         && llm.is_none()
     {
@@ -252,7 +284,7 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
     let mut winners: Option<Vec<u8>> = None;
     let mut final_turn: u32 = 1;
     let mut input_idx: usize = 0;
-    let mut seat_minds: [Option<MindKind>; MAX_SEATS] = [None; MAX_SEATS];
+    let mut seat_minds: [Option<SeatMind>; MAX_SEATS] = std::array::from_fn(|_| None);
 
     for line in lines {
         match line? {
@@ -260,7 +292,11 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
             Line::Chair { .. } | Line::Connection { .. } | Line::Setting { .. } => {}
             Line::DeclaredMind { seat, mind, .. } => {
                 if (seat as usize) < MAX_SEATS {
-                    seat_minds[seat as usize] = Some(mind.kind);
+                    seat_minds[seat as usize] = Some(SeatMind {
+                        kind: mind.kind,
+                        model: mind.model,
+                        effort: mind.effort,
+                    });
                 }
             }
             Line::Input {
@@ -316,10 +352,9 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                     0.0_f32
                 } else if live_bc {
                     if matches!(by, Source::Seat)
-                        && matches!(
-                            seat_minds[seat_u8 as usize],
-                            Some(MindKind::Human | MindKind::LlmApi | MindKind::LlmCli)
-                        )
+                        && seat_minds[seat_u8 as usize]
+                            .as_ref()
+                            .is_some_and(|mind| mind.is_live_demonstrator(asks.live_model))
                     {
                         super::idle_pass::live_weight(&pending, &view, &action)
                     } else {
@@ -397,6 +432,7 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                                     cand_classes: None,
                                     behavior_mixture: None,
                                     search_root: None,
+                                    record_input_n: None,
                                 },
                                 cur_life,
                             )?;
@@ -411,7 +447,9 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                     Some(&knowledge[seat_u8 as usize]),
                     &teams,
                 );
-                let cands = if encoder_version == 10 {
+                let cands = if encoder_version == 11 {
+                    crate::features11::encode_candidates11(&state, &view, &pending)
+                } else if encoder_version == 10 {
                     crate::features10::encode_candidates10(&state, &view, &pending)
                 } else {
                     encode_candidates7_grouped(&state, &view, &pending)
@@ -476,7 +514,17 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                         Source::Seat => SourceKind4::Net,
                         _ => SourceKind4::House,
                     };
-                    let mut prov = if let Some(sc_entry) = cur_sidecar {
+                    let mut prov = if let (true, Some(sc_entry)) = (asks.value_only, cur_sidecar) {
+                        // Who answered, and nothing the sampler drew: no
+                        // probability, mask or visit order crosses to a critic.
+                        StepProvenance4 {
+                            source: sc_entry.provenance.source,
+                            temperature: 0.0,
+                            thinking_steps: 0,
+                            behavior_logprob: 0.0,
+                            has_logprob: false,
+                        }
+                    } else if let Some(sc_entry) = cur_sidecar {
                         if matches!(purpose, FeaturePurpose::Research { .. }) {
                             if sc_entry.free_mask.len() != target.multi_mask.len()
                                 || sc_entry.free_mask.iter().any(|&bit| bit > 1)
@@ -513,7 +561,9 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                     };
                     // The behaviour mixture rides only on the net's own executed
                     // answer in an ordinary conversion; never on a relabelled step.
-                    let behavior_mixture = cur_sidecar.and_then(|entry| entry.exploration.clone());
+                    let behavior_mixture = cur_sidecar
+                        .filter(|_| !asks.value_only)
+                        .and_then(|entry| entry.exploration.clone());
                     if behavior_mixture.is_some()
                         && (prov.source != SourceKind4::Net
                             || shadow.is_some()
@@ -580,6 +630,11 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                             prov.temperature = 0.0;
                             shadow_label = Some(identity);
                         }
+                    }
+                    if asks.value_only {
+                        // A critic reads the answer, never the policy: the
+                        // decision weighs nothing in any policy loss.
+                        policy_weight = 0.0;
                     }
                     if prov.has_logprob
                         || (asks.certified
@@ -662,7 +717,9 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                         })
                         .map(|roots| {
                             let encode = |question: &Pending| {
-                                if encoder_version == 10 {
+                                if encoder_version == 11 {
+                                    crate::features11::encode_candidates11(&state, &view, question)
+                                } else if encoder_version == 10 {
                                     crate::features10::encode_candidates10(&state, &view, question)
                                 } else {
                                     encode_candidates7_grouped(&state, &view, question)
@@ -703,6 +760,21 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                                 afterstates,
                             })
                         });
+                    if let Some(probe) = asks.probe {
+                        probe(&super::DecisionProbe {
+                            game_id,
+                            input_n,
+                            seat: seat_u8,
+                            step_cursor: sc,
+                            seat_input: matches!(by, Source::Seat)
+                                .then(|| u32::try_from(input_idx - 1).unwrap_or(u32::MAX)),
+                            turn: view.turn.min(u32::from(u16::MAX)) as u16,
+                            source: prov.source,
+                            pending: &pending,
+                            cands: &cands,
+                            target: &target,
+                        });
+                    }
                     emit(
                         Step4 {
                             game_id,
@@ -755,6 +827,7 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                             cand_classes,
                             behavior_mixture,
                             search_root,
+                            record_input_n: Some(input_n),
                         },
                         cur_life,
                     )?;
@@ -904,11 +977,44 @@ fn encode_selected_state(
     knowledge: Option<&SeatKnowledge4>,
     teams: &[Option<u8>],
 ) -> crate::features4::EncodedState4 {
-    if encoder == 9 {
+    if encoder == 11 {
+        crate::features11::encode_state11(view, pending, knowledge, teams)
+    } else if encoder == 9 {
         crate::features9::encode_state9(view, pending, knowledge, teams)
     } else if encoder == 8 {
         crate::features8::encode_state8(view, pending, knowledge, teams)
     } else {
         encode_state7(view, pending, knowledge, teams)
+    }
+}
+
+#[cfg(test)]
+mod seat_mind_tests {
+    use super::*;
+
+    fn mind(kind: MindKind, model: &str) -> SeatMind {
+        SeatMind {
+            kind,
+            model: model.to_owned(),
+            effort: String::new(),
+        }
+    }
+
+    /// Without a filter every person and language model counts; with one, only
+    /// seats declaring that exact model do, never a person, house or other model.
+    #[test]
+    fn a_model_filter_keeps_only_that_declared_model() {
+        let astra = "gpt-6-astra";
+        assert!(mind(MindKind::LlmCli, astra).is_live_demonstrator(None));
+        assert!(mind(MindKind::LlmApi, "other").is_live_demonstrator(None));
+        assert!(mind(MindKind::Human, "").is_live_demonstrator(None));
+        assert!(!mind(MindKind::House, "").is_live_demonstrator(None));
+        assert!(!mind(MindKind::Scripted, "").is_live_demonstrator(None));
+
+        assert!(mind(MindKind::LlmCli, astra).is_live_demonstrator(Some(astra)));
+        assert!(mind(MindKind::LlmApi, astra).is_live_demonstrator(Some(astra)));
+        assert!(!mind(MindKind::LlmApi, "gpt-6-astra-mini").is_live_demonstrator(Some(astra)));
+        assert!(!mind(MindKind::Human, "").is_live_demonstrator(Some(astra)));
+        assert!(!mind(MindKind::House, astra).is_live_demonstrator(Some(astra)));
     }
 }

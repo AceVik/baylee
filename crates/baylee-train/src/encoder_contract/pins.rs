@@ -253,7 +253,7 @@ const GAMES: [Game; 2] = [
 /// stack (`object_targets`). The encoders did not change: the game's view
 /// did, and the knowledge encoder reads `target_objects`. Retaken with the
 /// encoders as they were before that merge.
-const PINNED: [(Encoder, [&str; 2]); 5] = [
+const PINNED: [(Encoder, [&str; 2]); 6] = [
     (
         Encoder::V4,
         [
@@ -287,6 +287,13 @@ const PINNED: [(Encoder, [&str; 2]); 5] = [
         [
             "5bfe6d784c5708737207d81dc174bf202d196a1f07b08f2c104868f3de51d833",
             "8e32b680ae5cff6931a0c2703c801b1e50bb097fa726f5eaafedba0bdbf5dc00",
+        ],
+    ),
+    (
+        Encoder::V11,
+        [
+            "8059e3548fb84c96311b37af6d1a254f91efe734c67949eabf73b13af345792b",
+            "305a6448366ebbf6c3cb5ee6661986ffffa7dd0a22f44b0e7370c66e516d2b3a",
         ],
     ),
 ];

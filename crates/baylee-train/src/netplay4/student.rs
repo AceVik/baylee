@@ -33,7 +33,7 @@ use ort::value::Tensor;
 use serde_json::Value;
 
 use super::menu::PayableMenu4;
-use super::search::{StallMemory4, macro_candidates, macro_root_skip};
+use super::search::{Deny4, StallMemory4, macro_candidates, macro_root_skip};
 use super::{
     Answer4, ModelIdentity, NetPlayer4, RECURRENT_SLOTS, RootDecision4, StepEmbeddings4, ort_error,
 };
@@ -380,7 +380,7 @@ impl SearchStudent4 {
         };
         let position = HeuristicAgent::position(view);
         let taken_back = self.given.taken_back(view.seat, position, view.seq);
-        let offered = macro_candidates(view, pending, &decision, self.candidates);
+        let offered = macro_candidates(view, pending, &decision, self.candidates, Deny4::default());
         let offered_count = offered.len();
         let candidates: Vec<_> = offered
             .into_iter()
@@ -512,7 +512,9 @@ impl NetPlayer4 {
     ) {
         let encoder = self.encoder_version;
         menu.extend(cands, view, pending, |announced| {
-            if encoder == 10 {
+            if encoder == 11 {
+                crate::features11::encode_candidates11(state, view, announced)
+            } else if encoder == 10 {
                 crate::features10::encode_candidates10(state, view, announced)
             } else {
                 crate::features7::encode_candidates7_grouped(state, view, announced)

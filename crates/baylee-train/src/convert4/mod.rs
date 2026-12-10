@@ -143,6 +143,12 @@ pub struct Step4 {
     /// never part of a frame.
     #[serde(skip)]
     pub search_root: Option<Box<search_roots::SearchRoot4>>,
+    /// The record's own number of the input (`n`) this decision frame
+    /// answers; `None` on an observation frame. Identifies a decision for a
+    /// converter that matches frames to events of the record (the roots of a
+    /// search's `search_events`); never part of a frame.
+    #[serde(skip)]
+    pub record_input_n: Option<u64>,
 }
 
 /// The net's own answer `N` at a distilled decision, by head.
@@ -273,18 +279,20 @@ pub mod search_roots;
 pub mod shadow_bc;
 pub mod split_boundary;
 mod streaming;
+mod value_prefix;
 mod team_hands;
 pub use activator_boundary::{ACTIVATOR_BOUNDARY, BOUNDARY_REFUSAL, BOUNDARY_RULE};
-pub use asks::Asks4;
+pub use asks::{Asks4, DecisionProbe};
 pub use count_boundary::{COUNT_BOUNDARY, COUNT_REFUSAL, COUNT_RULE};
 pub use question_boundary::{QUESTION_BOUNDARY, QUESTION_REFUSAL, QUESTION_RULE};
 pub use split_boundary::{SPLIT_BOUNDARY, SPLIT_REFUSAL, SPLIT_RULE};
 #[cfg(test)]
 use streaming::terminal_targets;
+pub use value_prefix::{ValueCut, decision_inputs};
 pub use streaming::{
-    ProducerEncoder, ReplayCheck, StreamedGame4, stream_game4, stream_game4_asking,
-    stream_game4_live_bc, stream_game4_llm_bc, stream_game4_shadow_bc, stream_game4_with_encoder,
-    stream_game4_with_encoder_and_producer,
+    ProducerEncoder, ReplayCheck, StreamedGame4, probe_decisions4, stream_game4,
+    stream_game4_asking, stream_game4_live_bc, stream_game4_llm_bc, stream_game4_shadow_bc,
+    stream_game4_with_encoder, stream_game4_with_encoder_and_producer, verify_record4,
 };
 use streaming::{ReplaySummary, Targets};
 pub use team_hands::TeamHands;

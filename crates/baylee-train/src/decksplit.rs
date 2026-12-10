@@ -377,10 +377,24 @@ impl TrainOnly {
     /// [`Self::refusal`] of seats already identified.
     #[must_use]
     pub fn refusal_of(&self, found: &[Match]) -> Option<String> {
+        self.refusal_except(found, &[])
+    }
+
+    /// The split of the manifest deck a seat was read as, if it was read as one.
+    #[must_use]
+    pub fn split_of(&self, found: &Match) -> Option<String> {
+        self.book.split(found.id.as_ref()?).map(str::to_owned)
+    }
+
+    /// [`Self::refusal_of`], except that a deck of a split in `admitted` passes:
+    /// a critic's conversion (`convert4 --value-only --admit-deck-splits`) may
+    /// read games on decks it holds out by their split afterwards.
+    #[must_use]
+    pub fn refusal_except(&self, found: &[Match], admitted: &[String]) -> Option<String> {
         found.iter().find_map(|found| {
             let id = found.id.as_ref()?;
             let split = self.book.split(id)?;
-            (split != "train").then(|| {
+            (split != "train" && !admitted.iter().any(|name| name == split)).then(|| {
                 format!(
                     "seats deck {id}, which {} puts in the {split} split (read by {}); \
                      training data holds train decks only",

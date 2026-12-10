@@ -151,6 +151,18 @@ fn an_added_card_is_left_out_and_known_cards_keep_the_models_nodes() {
         pack(&stray, 1, &roots).is_err(),
         "a key neither catalog has is still an error"
     );
+    let error = pack(&stray, 1, &roots).unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<super::UnrepresentedRule>(),
+        Some(&super::UnrepresentedRule("c/4000000000/0".into())),
+        "the error is typed, so a run can recover from it"
+    );
+    assert_eq!(error.to_string(), "unrepresented rule: c/4000000000/0");
+    let context = error.context("packing a step");
+    assert!(
+        context.downcast_ref::<super::UnrepresentedRule>().is_some(),
+        "context does not hide the type"
+    );
 }
 
 #[test]

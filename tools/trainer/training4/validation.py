@@ -13,13 +13,15 @@ def evaluate(
     loader: DataLoader,
     device: torch.device,
     thinking_steps: int,
+    use_bf16: bool | None = None,
 ) -> dict[str, float]:
     net.eval()
     net.clear_structure()
     net.prepare_structure()
     state = dict(calibration=None, totals=None)
     choices = torch.zeros(3, dtype=torch.float64, device=device)
-    use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
+    supported = device.type == "cuda" and torch.cuda.is_bf16_supported()
+    use_bf16 = supported if use_bf16 is None else bool(use_bf16) and supported
     h: torch.Tensor | None = None
 
     for batch in loader:
@@ -92,7 +94,7 @@ def evaluate(
             choices += choice_statistics(cand_l, batch["cand_mask"][:, t, :cand_l.shape[1]].to(device),
                                          single, target_idx, batch["loss_weight"][:, t].to(device)).double()
             features = batch["cand_feat"][:, t].to(device)
-            pass_target = features.gather(1, target_idx[:, None, None].expand(-1, 1, M.CAND_FEAT_WIDTH))[:, 0, 0] > .5
+            pass_target = features.gather(1, target_idx[:, None, None].expand(-1, 1, features.shape[-1]))[:, 0, 0] > .5
             active = single & ~pass_target
             statistics.append([st["pol_loss"], st["val_loss"], st["aux_loss"],
                 int(valid_t.sum()), st["correct_single"], st["total_single"], float(baseline_error),

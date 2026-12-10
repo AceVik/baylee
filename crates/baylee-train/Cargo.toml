@@ -262,6 +262,16 @@ path = "src/bin/deck_catalog4.rs"
 required-features = ["play"]
 
 [[bin]]
+name = "live_decks4"
+path = "src/bin/live_decks4.rs"
+required-features = ["play"]
+
+[[bin]]
+name = "represented4"
+path = "src/bin/represented4.rs"
+required-features = ["play"]
+
+[[bin]]
 name = "manifest_extend4"
 path = "src/bin/manifest_extend4.rs"
 required-features = ["play"]
@@ -319,4 +329,14 @@ required-features = ["play"]
 [[bin]]
 name = "deck_unlocks"
 path = "src/bin/deck_unlocks.rs"
+required-features = ["play"]
+
+[[bin]]
+name = "live_census4"
+path = "src/bin/live_census4.rs"
+required-features = ["play"]
+
+[[bin]]
+name = "live_manifest4"
+path = "src/bin/live_manifest4.rs"
 required-features = ["play"]

@@ -66,7 +66,17 @@ pub(super) struct Mock {
     pub(super) labelled_in_rollouts: u64,
     /// The probes a search kept with the labels.
     pub(super) probes: Vec<crate::netplay4::distill::DistillProbe4>,
+    /// Its observations while its sampling stream is this seed fail on a
+    /// rule its model cannot represent ([`UNREADABLE`]), as a net's do in a
+    /// world that shows it one: a rollout's world reseeds the stream
+    /// (`derive(world seed, ROLLOUT, 0, 0)`), a target probe keeps the
+    /// root's.
+    pub(super) unreadable_in: Option<u64>,
 }
+
+/// The rule a stand-in's model cannot represent: the key a Commander run
+/// stopped on (#568).
+pub(super) const UNREADABLE: &str = "a/28131/0/0/copy/0";
 
 impl Mock {
     pub(super) fn new(
@@ -92,6 +102,7 @@ impl Mock {
             labels: None,
             labelled_in_rollouts: 0,
             probes: Vec::new(),
+            unreadable_in: None,
         }
     }
 
@@ -114,6 +125,7 @@ impl Mock {
             labels: None,
             labelled_in_rollouts: 0,
             probes: Vec::new(),
+            unreadable_in: self.unreadable_in,
         }
     }
 
@@ -159,6 +171,10 @@ impl SearchPlayer4 for Mock {
         self.context
     }
     fn observe(&mut self, view: &PlayerView) -> anyhow::Result<()> {
+        if self.unreadable_in == Some(self.state.sampling) {
+            // A net fails packing the step, before its model steps.
+            return Err(UnrepresentedRule(UNREADABLE.into()).into());
+        }
         self.lockstep_step();
         self.state.observations += 1;
         self.state
@@ -1143,6 +1159,104 @@ fn a_refused_table_is_answered_by_the_policy_and_named() {
     assert_eq!(refused.state, plain.state);
 }
 
+/// A search whose worlds show the player a rule its model cannot represent
+/// is refused at its root, not failed (#568): the policy answers as without
+/// a search, the player ends where answering would, and the rule is named.
+/// So in the first world and past a complete round in the second, and the
+/// same serially, on threads and in lockstep.
+#[test]
+fn a_rule_the_model_cannot_represent_refuses_the_search() {
+    let mut session = table(25);
+    let (pending, view) = root(&mut session, land_playable);
+    let mut plain = Mock::new(passes, lands);
+    plain.observe(&view).unwrap();
+    let decision = plain.decide(&view, &pending, &[]);
+    plain.conclude(&view, &decision, &decision.answer.action);
+    let world = |p: usize| derive(world_seed(SEED, session.decision_seq(), p), ROLLOUT, 0, 0);
+    let run = |lends: bool, threads: usize, lockstep: bool, unreadable_in: Option<u64>| {
+        let mut player = Mock::new(passes, lands);
+        if lends {
+            player = player.lending();
+        }
+        player.observe(&view).unwrap();
+        player.unreadable_in = unreadable_in;
+        let config = config(4, 3, 6)
+            .with_threads(threads)
+            .unwrap()
+            .with_lockstep(lockstep);
+        let result = search_decision(
+            &mut player,
+            &KnownDecks(&session),
+            &view,
+            &pending,
+            &[],
+            config,
+            SEED,
+        )
+        .unwrap();
+        let answer = (result.answer.action, result.answer.provenance.source);
+        (answer, result.outcome, player.state)
+    };
+    let SearchOutcome4::Searched(report) = run(false, 1, false, None).1 else {
+        panic!("a readable root is searched");
+    };
+    assert_eq!(report.rounds, 3);
+    assert!(report.candidates > 1, "{report:?}");
+    let refused = SearchOutcome4::Unrepresented(UnrepresentedRule(UNREADABLE.into()));
+    for p in [0, 1] {
+        let serial = run(false, 1, false, Some(world(p)));
+        assert_eq!(serial.1, refused, "world {p}");
+        assert_eq!(
+            serial.0,
+            (decision.answer.action.clone(), SourceKind4::Net),
+            "the policy's own answer, world {p}"
+        );
+        assert_eq!(
+            serial.2, plain.state,
+            "the player ends where answering would"
+        );
+        for (threads, lockstep) in [(4, false), (16, false), (2, true)] {
+            assert_eq!(
+                run(true, threads, lockstep, Some(world(p))),
+                serial,
+                "world {p}, {threads} threads, lockstep {lockstep}"
+            );
+        }
+    }
+}
+
+/// A rule the model cannot represent at the target question a candidate's
+/// cast is probed at refuses the search before its rounds, as there.
+#[test]
+fn a_rule_met_probing_targets_refuses_the_search() {
+    let (table, pending, view) = swords_table();
+    let mut plain = Mock::new(swords_at_my_own, creature_balance);
+    plain.observe(&view).unwrap();
+    let decision = plain.decide(&view, &pending, &[]);
+    plain.conclude(&view, &decision, &decision.answer.action);
+    let mut player = Mock::new(swords_at_my_own, creature_balance);
+    player.observe(&view).unwrap();
+    // The probe observes in the root's sampling stream; the rounds reseed it.
+    player.unreadable_in = Some(player.state.sampling);
+    let result = search_decision(
+        &mut player,
+        &KnownDecks(&table),
+        &view,
+        &pending,
+        &[],
+        config(1, 2, 4).with_targets(4).unwrap(),
+        SEED,
+    )
+    .unwrap();
+    assert_eq!(
+        result.outcome,
+        SearchOutcome4::Unrepresented(UnrepresentedRule(UNREADABLE.into()))
+    );
+    assert_eq!(result.answer.action, decision.answer.action);
+    assert_eq!(result.follow, None, "no target was chosen");
+    assert_eq!(player.state, plain.state);
+}
+
 /// A whole game, every decision of seat 0 searched: every answer is legal
 /// at the table, a search never moves the table, and the roots it does not
 /// search are named.
@@ -1197,6 +1311,7 @@ fn a_searched_game_answers_legally_and_names_every_root_it_skips() {
                         panic!("no search here compares macro candidates")
                     }
                     SearchSkip4::TakenBack => panic!("no search here is told of a taking back"),
+                    SearchSkip4::Denied => panic!("no search here denies a class"),
                     SearchSkip4::NoRival | SearchSkip4::ManaOnly => {
                         panic!("no search here has the layer for a rival")
                     }
@@ -1204,6 +1319,7 @@ fn a_searched_game_answers_legally_and_names_every_root_it_skips() {
                 reason.key().to_owned()
             }
             SearchOutcome4::Refused(refusal) => format!("refused {refusal:?}"),
+            SearchOutcome4::Unrepresented(rule) => panic!("every rule here is readable: {rule:?}"),
         };
         *counts.entry(key).or_default() += 1;
         session

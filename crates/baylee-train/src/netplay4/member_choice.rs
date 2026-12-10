@@ -71,8 +71,8 @@ impl NetPlayer4 {
         target: &TeacherTarget4,
     ) -> anyhow::Result<PlayerAction> {
         ensure!(
-            self.encoder_version == 10 && self.last_depth != 0,
-            "member readout requires a deciding E10 net"
+            matches!(self.encoder_version, 10 | 11) && self.last_depth != 0,
+            "member readout requires a deciding E10 or E11 net"
         );
         let members = legal_members(view, pending, candidates, target)?;
         let index = usize::from(target.single_idx);

@@ -12,7 +12,7 @@ use baylee_train::netplay4::search::{
     LeafCounts4, ScriptFollow4, SearchConfig4, SearchOutcome4, SearchReport4, SearchedAnswer4,
     StallMemory4, search_seed,
 };
-use baylee_train::netplay4::{Answer4, Script4};
+use baylee_train::netplay4::{Answer4, Script4, UnrepresentedRule};
 use baylee_view::PlayerView;
 use serde_json::{Value, json};
 
@@ -53,7 +53,9 @@ pub(super) struct SearchTally {
     pub changes: BTreeMap<String, u64>,
     /// Decisions answered without searching, by reason.
     pub skipped: BTreeMap<String, u64>,
-    /// Decisions whose table refused to fork, by the engine's reason.
+    /// Decisions whose table refused to fork, by the engine's reason, and
+    /// those whose worlds showed the net a rule its model cannot represent,
+    /// by the rule (`UnrepresentedRule("…")`).
     pub refused: BTreeMap<String, u64>,
     /// Complete rounds of worlds, over every searched decision.
     pub rounds: u64,
@@ -278,6 +280,10 @@ pub(super) struct GameSearch {
     /// Whether the last question was searched, whoever's answer was played
     /// ([`Self::searched_last`]).
     searched_last: bool,
+    /// The rule the last question's search was refused for, its worlds
+    /// showing the net a rule its model cannot represent
+    /// ([`Self::unrepresented_last`]).
+    unrepresented_last: Option<UnrepresentedRule>,
     /// What the search gave from the last position it answered at
     /// (`--search-stall-guard`).
     given: StallMemory4,
@@ -302,6 +308,7 @@ impl GameSearch {
             script: None,
             answered_follow: false,
             searched_last: false,
+            unrepresented_last: None,
             given: StallMemory4::default(),
             tally: SearchTally::default(),
             events: Vec::new(),
@@ -317,6 +324,7 @@ impl GameSearch {
         self.script = None;
         self.answered_follow = false;
         self.searched_last = false;
+        self.unrepresented_last = None;
         self.given = StallMemory4::default();
         self.tally = SearchTally::default();
         self.events.clear();
@@ -329,6 +337,13 @@ impl GameSearch {
     /// [`Selection4::Measure`]: baylee_train::netplay4::search::Selection4::Measure
     pub const fn searched_last(&self) -> bool {
         self.searched_last
+    }
+
+    /// The rule the last question's search was refused for, when its worlds
+    /// showed the net a rule its model cannot represent: the policy's own
+    /// answer was given, and `--strict-raw-policy` stops the game there.
+    pub const fn unrepresented_last(&self) -> Option<&UnrepresentedRule> {
+        self.unrepresented_last.as_ref()
     }
 
     /// The table refused the answer, of `source`, to its question
@@ -444,6 +459,7 @@ impl GameSearch {
             ..
         } = question;
         self.searched_last = false;
+        self.unrepresented_last = None;
         let scripted = self.script(net, view, pending, teams)?;
         if scripted.is_some() {
             self.answered_follow = true;
@@ -545,6 +561,11 @@ impl GameSearch {
             SearchOutcome4::Refused(refusal) => {
                 self.tally.decisions += 1;
                 bump(&mut self.tally.refused, format!("{refusal:?}"));
+            }
+            SearchOutcome4::Unrepresented(rule) => {
+                self.tally.decisions += 1;
+                bump(&mut self.tally.refused, format!("{rule:?}"));
+                self.unrepresented_last = Some(rule);
             }
         }
         searched.answer

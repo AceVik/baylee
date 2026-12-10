@@ -434,6 +434,15 @@ struct Args {
     /// `--inference-batch 1` every step is the unbatched one, bit for bit.
     #[arg(long, default_value_t = 1)]
     inference_servers: usize,
+    /// ONNX Runtime intra-op threads of each `--inference-batch` session
+    /// (`1` = today's single-threaded session, bit for bit the unbatched
+    /// kernels). On the CPU, servers × threads should not exceed the cores
+    /// left to the process; many single-thread servers beat few
+    /// multi-thread ones on small calls (`--inference-servers`). More than
+    /// one thread makes the sessions sleep between operators instead of
+    /// spinning. Ignored by a GPU's sessions.
+    #[arg(long, default_value_t = 1)]
+    inference_threads: usize,
     /// First deal seed (shuffle/opening hand RNG).
     #[arg(long, default_value_t = 10_000)]
     first_seed: u64,
@@ -566,6 +575,14 @@ struct Args {
     /// own, the best mean of the others is played.
     #[arg(long, requires = "search")]
     search_stall_guard: bool,
+    /// Classes of answer the search may not put in place of the policy's
+    /// own (comma-separated): `pass` (a non-pass answer replaced by a pass),
+    /// `act` (a pass replaced by anything else), `non-pass` (the search may
+    /// only change an answer to a pass). A denied alternative is no
+    /// candidate, so no rollout is spent on it; a root left without one is
+    /// skipped (`denied`). An ablation of which overrides carry the gain.
+    #[arg(long, requires = "search", default_value = "", value_parser = str::parse::<baylee_train::netplay4::search::Deny4>)]
+    search_deny: baylee_train::netplay4::search::Deny4,
     /// Every rollout of a searched decision at once (whatever
     /// `--search-threads`), stepped in lockstep: their net steps wait until
     /// every rollout still playing waits on one, and go to the
@@ -639,9 +656,10 @@ fn rival_refusal(args: &Args) -> Option<&'static str> {
         || args.search_combat > 0
         || args.search_macros
         || args.search_stall_guard
+        || !args.search_deny.is_empty()
     {
         return Some(
-            "--search-rival distill takes no targets, combat roots, macros or stall guard",
+            "--search-rival distill takes no targets, combat roots, macros, stall guard or deny",
         );
     }
     if args.choice_guard != "off" || !args.tactics_rules.is_empty() {
@@ -731,6 +749,7 @@ fn search_config(args: &Args) -> anyhow::Result<Option<SearchConfig4>> {
         .with_macros(args.search_macros)
         .with_house_free(args.search_house_free)
         .with_stall_guard(args.search_stall_guard)
+        .with_deny(args.search_deny)
         .with_lockstep(args.search_lockstep);
     // Only a net on shared batches lends rollout players; without them the
     // rollouts run one by one, and the run's metadata says so.
@@ -867,7 +886,8 @@ fn deadline_refusal(args: &Args, collection: &collector::Contract) -> Option<&'s
             || args.search_targets != 0
             || args.search_stall_guard
             || args.inference_batch == 0
-            || args.inference_servers != 1)
+            || args.inference_servers != 1
+            || args.inference_threads != 1)
     {
         return Some(
             "offline deadline needs a separate batched backend with fair lockstep macro search and no target or stall extensions",

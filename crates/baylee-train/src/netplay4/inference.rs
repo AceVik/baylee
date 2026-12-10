@@ -14,7 +14,7 @@ use ort::value::Tensor;
 use super::{RECURRENT_SLOTS, StepEmbeddings4, StepOutputs, abi, ort_error, structure};
 use crate::carddsl::CARD_DSL_WIDTH;
 use crate::features4::{
-    CAND_FEAT_WIDTH, EncodedCandidates4, EncodedState4, MAX_SEATS, SEAT_FEAT_WIDTH,
+    EncodedCandidates4, EncodedState4, MAX_SEATS, SEAT_FEAT_WIDTH,
 };
 
 /// One step's model inputs at its own extents.
@@ -27,6 +27,7 @@ pub(super) struct StepRow {
     pub(super) k_val: u8,
     entities: usize,
     entity_width: usize,
+    cand_width: usize,
     global_width: usize,
     edges: usize,
     candidates: usize,
@@ -98,6 +99,10 @@ impl StepRow {
     ) -> anyhow::Result<Self> {
         let entities = state.entity_feat.len().max(1);
         let (default_entity_width, default_global_width) = abi::widths(encoder_version);
+        let cand_width = cands
+            .candidates
+            .first()
+            .map_or(abi::cand_width(encoder_version), |c| c.feat.len());
         let entity_width = state
             .entity_feat
             .first()
@@ -136,13 +141,13 @@ impl StepRow {
         }
 
         let candidates = cands.candidates.len().max(1);
-        let mut cand_feat = vec![0.0_f32; candidates * CAND_FEAT_WIDTH];
+        let mut cand_feat = vec![0.0_f32; candidates * cand_width];
         let mut cand_dsl = vec![0.0_f32; candidates * CARD_DSL_WIDTH];
         let mut cand_entity = vec![-1_i64; candidates];
         let mut cand_seat = vec![-1_i64; candidates];
         let mut cand_mask = vec![false; candidates];
         for (i, c) in cands.candidates.iter().enumerate() {
-            cand_feat[i * CAND_FEAT_WIDTH..(i + 1) * CAND_FEAT_WIDTH].copy_from_slice(&c.feat);
+            cand_feat[i * cand_width..(i + 1) * cand_width].copy_from_slice(&c.feat);
             cand_dsl[i * CARD_DSL_WIDTH..(i + 1) * CARD_DSL_WIDTH]
                 .copy_from_slice(&c.dsl_summary(state));
             cand_entity[i] = i64::from(c.entity_idx);
@@ -169,6 +174,7 @@ impl StepRow {
             k_val,
             entities,
             entity_width,
+            cand_width,
             global_width,
             edges,
             candidates,
@@ -237,7 +243,7 @@ impl StepRow {
             i("edge_index", vec![1, m, 2], &self.edge_index)?,
             i("edge_type", vec![1, m], &self.edge_type)?,
             b("edge_mask", vec![1, m], &self.edge_mask)?,
-            f("cand_feat", vec![1, c, CAND_FEAT_WIDTH], &self.cand_feat)?,
+            f("cand_feat", vec![1, c, self.cand_width], &self.cand_feat)?,
             i("cand_entity_idx", vec![1, c], &self.cand_entity)?,
             i("cand_seat_idx", vec![1, c], &self.cand_seat)?,
             b("cand_mask", vec![1, c], &self.cand_mask)?,
@@ -299,6 +305,7 @@ pub(super) fn run_rows(
         anyhow::ensure!(
             row.k_val == first.k_val
                 && row.entity_width == first.entity_width
+                && row.cand_width == first.cand_width
                 && row.global_width == first.global_width
                 && row.rule_widths.is_some() == first.rule_widths.is_some()
                 && row.h_in.len() == RECURRENT_SLOTS * d_model,
@@ -311,6 +318,7 @@ pub(super) fn run_rows(
     let c = rows.iter().map(|r| r.candidates).max().unwrap_or(1);
     let p = rows.iter().map(|r| r.pairs).max().unwrap_or(1);
     let ew = first.entity_width;
+    let cw = first.cand_width;
 
     let mut entity_feat = Vec::with_capacity(b * e * ew);
     let mut entity_dsl = Vec::with_capacity(b * e * CARD_DSL_WIDTH);
@@ -320,7 +328,7 @@ pub(super) fn run_rows(
     let mut edge_index = Vec::with_capacity(b * m * 2);
     let mut edge_type = Vec::with_capacity(b * m);
     let mut edge_mask = Vec::with_capacity(b * m);
-    let mut cand_feat = Vec::with_capacity(b * c * CAND_FEAT_WIDTH);
+    let mut cand_feat = Vec::with_capacity(b * c * cw);
     let mut cand_dsl = Vec::with_capacity(b * c * CARD_DSL_WIDTH);
     let mut cand_entity = Vec::with_capacity(b * c);
     let mut cand_seat = Vec::with_capacity(b * c);
@@ -358,8 +366,8 @@ pub(super) fn run_rows(
         extend_padded(
             &mut cand_feat,
             &r.cand_feat,
-            (r.candidates, CAND_FEAT_WIDTH),
-            (c, CAND_FEAT_WIDTH),
+            (r.candidates, cw),
+            (c, cw),
             0.0,
         );
         extend_padded(
@@ -398,7 +406,7 @@ pub(super) fn run_rows(
         "edge_index" => Tensor::from_array(([b, m, 2], edge_index)).map_err(ort_error)?,
         "edge_type" => Tensor::from_array(([b, m], edge_type)).map_err(ort_error)?,
         "edge_mask" => Tensor::from_array(([b, m], edge_mask)).map_err(ort_error)?,
-        "cand_feat" => Tensor::from_array(([b, c, CAND_FEAT_WIDTH], cand_feat)).map_err(ort_error)?,
+        "cand_feat" => Tensor::from_array(([b, c, cw], cand_feat)).map_err(ort_error)?,
         "cand_entity_idx" => Tensor::from_array(([b, c], cand_entity)).map_err(ort_error)?,
         "cand_seat_idx" => Tensor::from_array(([b, c], cand_seat)).map_err(ort_error)?,
         "cand_mask" => Tensor::from_array(([b, c], cand_mask)).map_err(ort_error)?,
