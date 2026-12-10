@@ -13,9 +13,7 @@ use ort::value::Tensor;
 
 use super::{RECURRENT_SLOTS, StepEmbeddings4, StepOutputs, abi, ort_error, structure};
 use crate::carddsl::CARD_DSL_WIDTH;
-use crate::features4::{
-    EncodedCandidates4, EncodedState4, MAX_SEATS, SEAT_FEAT_WIDTH,
-};
+use crate::features4::{EncodedCandidates4, EncodedState4, MAX_SEATS, SEAT_FEAT_WIDTH};
 
 /// One step's model inputs at its own extents.
 #[cfg_attr(test, derive(Clone))]

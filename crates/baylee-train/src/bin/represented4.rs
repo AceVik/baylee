@@ -135,14 +135,27 @@ fn main() -> Result<()> {
         }
         println!("{}:", manifest_path.display());
         for ((split, bad), n) in &per_split {
-            println!("  split {split:5} {}: {n}", if *bad { "dropped" } else { "kept" });
+            println!(
+                "  split {split:5} {}: {n}",
+                if *bad { "dropped" } else { "kept" }
+            );
         }
-        let stem = manifest_path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let stem = manifest_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
         let dir = manifest_path.parent().context("manifest dir")?;
         manifest["decks"] = Value::Array(kept);
         if let Some(obj) = manifest.as_object_mut() {
-            obj.insert("represented_against".into(), json!(args.structure.display().to_string()));
-            if let Some(v) = obj.get("variant").and_then(Value::as_str).map(str::to_owned) {
+            obj.insert(
+                "represented_against".into(),
+                json!(args.structure.display().to_string()),
+            );
+            if let Some(v) = obj
+                .get("variant")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+            {
                 obj.insert("variant".into(), json!(format!("{v}.represented")));
             }
         }

@@ -350,7 +350,12 @@ fn threaded_served_calls_answer_every_row_as_its_single_step() {
 #[test]
 fn a_lane_refuses_counts_outside_its_range() {
     let missing = std::path::Path::new("/nonexistent-model");
-    for (servers, threads) in [(0, 1), (MAX_SERVERS + 1, 1), (1, 0), (1, MAX_INTRA_THREADS + 1)] {
+    for (servers, threads) in [
+        (0, 1),
+        (MAX_SERVERS + 1, 1),
+        (1, 0),
+        (1, MAX_INTRA_THREADS + 1),
+    ] {
         let error = BatchedNet4::load_served_threads(
             missing,
             BatchLimits4::for_rows(1),

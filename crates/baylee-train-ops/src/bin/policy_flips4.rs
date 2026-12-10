@@ -72,27 +72,45 @@ struct File {
 }
 
 /// Fields that must be identical for two files to describe the same decisions.
-const IDENTITY_FIELDS: [&str; 4] = ["data_fingerprint", "namespace_id", "split", "encoder_version"];
+const IDENTITY_FIELDS: [&str; 4] = [
+    "data_fingerprint",
+    "namespace_id",
+    "split",
+    "encoder_version",
+];
 
 fn parse(text: &str, name: &str) -> Result<File> {
     let mut header = None;
     let mut rows = BTreeMap::new();
-    for (number, line) in text.lines().enumerate().filter(|(_, line)| !line.trim().is_empty()) {
+    for (number, line) in text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+    {
         let at = || format!("{name}:{}", number + 1);
-        let value: Value = serde_json::from_str(line).with_context(|| format!("{}: invalid JSON", at()))?;
+        let value: Value =
+            serde_json::from_str(line).with_context(|| format!("{}: invalid JSON", at()))?;
         match value.get("kind").and_then(Value::as_str) {
             Some("header") => {
                 ensure!(header.replace(value).is_none(), "{}: second header", at());
             }
             Some("decision") => {
-                let row: Row = serde_json::from_value(value).with_context(|| format!("{}: bad decision row", at()))?;
+                let row: Row = serde_json::from_value(value)
+                    .with_context(|| format!("{}: bad decision row", at()))?;
                 let key = (row.game, row.seat, row.cursor, row.head.clone());
-                ensure!(rows.insert(key.clone(), row).is_none(), "{}: duplicate decision key {key:?}", at());
+                ensure!(
+                    rows.insert(key.clone(), row).is_none(),
+                    "{}: duplicate decision key {key:?}",
+                    at()
+                );
             }
             other => bail!("{}: unknown row kind {other:?}", at()),
         }
     }
-    Ok(File { header: header.with_context(|| format!("{name}: no header line"))?, rows })
+    Ok(File {
+        header: header.with_context(|| format!("{name}: no header line"))?,
+        rows,
+    })
 }
 
 fn load(path: &Path) -> Result<File> {
@@ -129,7 +147,9 @@ impl Counts {
 fn correct(key: &Key, row: &Row) -> Result<bool> {
     match key.3.as_str() {
         "single" => Ok(row.pred == row.target),
-        "subset" | "pair" => row.exact.with_context(|| format!("{} row {key:?} lacks exact", key.3)),
+        "subset" | "pair" => row
+            .exact
+            .with_context(|| format!("{} row {key:?} lacks exact", key.3)),
         head => bail!("unknown head {head:?} at {key:?}"),
     }
 }
@@ -137,7 +157,9 @@ fn correct(key: &Key, row: &Row) -> Result<bool> {
 /// Source kind label: the name carried by the `source` object if any, else the number.
 fn source_label(row: &Row) -> String {
     let named = row.source.as_ref().and_then(|source| {
-        ["name", "source_name", "kind"].iter().find_map(|field| source.get(field).and_then(Value::as_str))
+        ["name", "source_name", "kind"]
+            .iter()
+            .find_map(|field| source.get(field).and_then(Value::as_str))
     });
     match (named, row.source_kind) {
         (Some(name), _) => name.to_string(),
@@ -149,7 +171,11 @@ fn source_label(row: &Row) -> String {
 /// Two-sided paired z statistic of the change; null when nothing changed either way.
 fn paired_z(base_only: u64, other_only: u64) -> Value {
     let denominator = ((other_only + base_only) as f64).sqrt();
-    if denominator == 0.0 { Value::Null } else { json!((other_only as f64 - base_only as f64) / denominator) }
+    if denominator == 0.0 {
+        Value::Null
+    } else {
+        json!((other_only as f64 - base_only as f64) / denominator)
+    }
 }
 
 /// Decisions grouped by (source_kind, weight rounded to 4 decimals, head). With `other`, the files must
@@ -159,8 +185,18 @@ fn groups(base: &File, other: Option<&File>) -> Result<Value> {
     let mut table: BTreeMap<(Option<i64>, i64, String), (String, Counts)> = BTreeMap::new();
     for (key, a) in &base.rows {
         let weight = (a.weight.unwrap_or(f64::NAN) * 1e4).round();
-        let group = (a.source_kind, if weight.is_nan() { i64::MIN } else { weight as i64 }, key.3.clone());
-        let entry = table.entry(group).or_insert_with(|| (source_label(a), Counts::default()));
+        let group = (
+            a.source_kind,
+            if weight.is_nan() {
+                i64::MIN
+            } else {
+                weight as i64
+            },
+            key.3.clone(),
+        );
+        let entry = table
+            .entry(group)
+            .or_insert_with(|| (source_label(a), Counts::default()));
         let base_ok = correct(key, a)?;
         match other {
             Some(other) => entry.1.add(base_ok, correct(key, &other.rows[key])?),
@@ -171,8 +207,13 @@ fn groups(base: &File, other: Option<&File>) -> Result<Value> {
         .into_iter()
         .map(|((_, weight, head), (label, c))| {
             let share = |count: u64| count as f64 / c.total.max(1) as f64;
-            let weight = if weight == i64::MIN { Value::Null } else { json!(weight as f64 / 1e4) };
-            let mut row = json!({"source_kind": label, "weight": weight, "head": head, "n": c.total});
+            let weight = if weight == i64::MIN {
+                Value::Null
+            } else {
+                json!(weight as f64 / 1e4)
+            };
+            let mut row =
+                json!({"source_kind": label, "weight": weight, "head": head, "n": c.total});
             let fields = row.as_object_mut().expect("object");
             if other.is_some() {
                 let (base_correct, other_correct) = (c.both + c.base_only, c.both + c.other_only);
@@ -219,7 +260,12 @@ fn bump(map: &mut BTreeMap<String, u64>, key: impl Into<String>) {
 }
 
 fn candidate<'a>(row: &'a Row, which: &'a Option<Candidate>) -> Result<&'a Candidate> {
-    which.as_ref().with_context(|| format!("single row {:?} lacks candidate details", (row.game, row.seat, row.cursor)))
+    which.as_ref().with_context(|| {
+        format!(
+            "single row {:?} lacks candidate details",
+            (row.game, row.seat, row.cursor)
+        )
+    })
 }
 
 /// How the other net's wrong pick relates to the target when both have the same kind.
@@ -238,7 +284,12 @@ fn same_kind_relation(target: &Candidate, pred: &Candidate) -> &'static str {
 }
 
 fn missing<'a>(have: &File, other: &'a File) -> Vec<&'a Key> {
-    other.rows.keys().filter(|key| !have.rows.contains_key(*key)).take(5).collect()
+    other
+        .rows
+        .keys()
+        .filter(|key| !have.rows.contains_key(*key))
+        .take(5)
+        .collect()
 }
 
 fn compare(base: &File, other: &File) -> Result<Value> {
@@ -251,7 +302,9 @@ fn compare(base: &File, other: &File) -> Result<Value> {
         );
     }
     ensure!(
-        base.rows.len() == other.rows.len() && missing(base, other).is_empty() && missing(other, base).is_empty(),
+        base.rows.len() == other.rows.len()
+            && missing(base, other).is_empty()
+            && missing(other, base).is_empty(),
         "decision keys differ: base {} rows, other {} rows; only in other {:?}; only in base {:?}",
         base.rows.len(),
         other.rows.len(),
@@ -279,7 +332,9 @@ fn compare(base: &File, other: &File) -> Result<Value> {
                 if base_ok {
                     bump(&mut base_correct_by_pending, &a.pending_name);
                 }
-                let margin = a.margin.with_context(|| format!("single row {key:?} lacks margin"))?;
+                let margin = a
+                    .margin
+                    .with_context(|| format!("single row {key:?} lacks margin"))?;
                 if !(base_ok && !other_ok) {
                     kept_margin.push(margin);
                     if base_ok {
@@ -292,15 +347,28 @@ fn compare(base: &File, other: &File) -> Result<Value> {
                 bump(&mut flips_by_pending, &a.pending_name);
                 let target = candidate(a, &b.target_cand)?;
                 let predicted = candidate(b, &b.pred_cand)?;
-                bump(&mut flips_by_kind, format!("{} -> {}", target.kind, predicted.kind));
+                bump(
+                    &mut flips_by_kind,
+                    format!("{} -> {}", target.kind, predicted.kind),
+                );
                 if target.kind == predicted.kind {
                     same_kind += 1;
-                    bump(&mut same_kind_relation_counts, same_kind_relation(target, predicted));
+                    bump(
+                        &mut same_kind_relation_counts,
+                        same_kind_relation(target, predicted),
+                    );
                 }
             }
             head @ ("subset" | "pair") => {
-                let counts = if head == "subset" { &mut subset } else { &mut pair };
-                let exact = |row: &Row| row.exact.with_context(|| format!("{head} row {key:?} lacks exact"));
+                let counts = if head == "subset" {
+                    &mut subset
+                } else {
+                    &mut pair
+                };
+                let exact = |row: &Row| {
+                    row.exact
+                        .with_context(|| format!("{head} row {key:?} lacks exact"))
+                };
                 counts.add(exact(a)?, exact(b)?);
             }
             head => bail!("unknown head {head:?} at {key:?}"),
@@ -309,7 +377,10 @@ fn compare(base: &File, other: &File) -> Result<Value> {
     let ranked = |map: BTreeMap<String, u64>| {
         let mut items: Vec<_> = map.into_iter().collect();
         items.sort_by(|x, y| y.1.cmp(&x.1).then_with(|| x.0.cmp(&y.0)));
-        items.into_iter().map(|(name, count)| json!({"name": name, "count": count})).collect::<Vec<_>>()
+        items
+            .into_iter()
+            .map(|(name, count)| json!({"name": name, "count": count}))
+            .collect::<Vec<_>>()
     };
     let pending_rows: Vec<Value> = {
         let mut items: Vec<_> = flips_by_pending.into_iter().collect();
@@ -378,7 +449,13 @@ mod tests {
         json!({"kind": kind, "entity_idx": entity, "card_sig": sig})
     }
 
-    fn single(cursor: i64, pending: &str, target: (i64, Value), pred: (i64, Value), margin: f64) -> String {
+    fn single(
+        cursor: i64,
+        pending: &str,
+        target: (i64, Value),
+        pred: (i64, Value),
+        margin: f64,
+    ) -> String {
         json!({"kind": "decision", "game": 1, "seat": 0, "cursor": cursor, "head": "single", "pending_name": pending,
                "n_cand": 3, "target": target.0, "pred": pred.0, "margin": margin,
                "target_cand": target.1, "pred_cand": pred.1}).to_string()
@@ -392,7 +469,8 @@ mod tests {
         let land = |e| cand("Priority/PlayLand", e, "forest");
         let mana = |e| cand("Priority/ActivateManaAbility", e, "m");
         let pass = || cand("Priority/PassPriority", -1, "null");
-        let t = |c: i64, tc: Value, p: i64, pc: Value, m| single(c, "Priority", (0, tc), (p, pc), m);
+        let t =
+            |c: i64, tc: Value, p: i64, pc: Value, m| single(c, "Priority", (0, tc), (p, pc), m);
         // Row 1: both right. 2: flip to another land (same card, other entity). 3: flip to a mana ability.
         // 4: base wrong, other right. 5: both wrong. 6: flip to same entity other candidate.
         let base = [
@@ -420,16 +498,29 @@ mod tests {
     fn counts_flips_and_kind_transitions() {
         let (base, other) = pair();
         let report = compare(&base, &other).unwrap();
-        assert_eq!(report["single"], json!({"total": 6, "both_correct": 1, "base_only": 3, "other_only": 1, "neither": 1}));
+        assert_eq!(
+            report["single"],
+            json!({"total": 6, "both_correct": 1, "base_only": 3, "other_only": 1, "neither": 1})
+        );
         let flips = &report["flips"];
         assert_eq!(flips["total"], 3);
         assert_eq!(flips["same_kind"], 2);
         assert_eq!(flips["kind_changed"], 1);
         assert_eq!(flips["same_kind_different_entity"], 1);
-        assert_eq!(flips["same_kind_relation"], json!({"same_card_different_entity": 1, "same_entity_other_candidate": 1}));
-        let kinds = flips["by_target_kind_to_other_predicted_kind"].as_array().unwrap();
-        assert!(kinds.contains(&json!({"name": "Priority/PassPriority -> Priority/ActivateManaAbility", "count": 1})));
-        assert_eq!(flips["by_pending"], json!([{"pending": "Priority", "flips": 3, "base_correct": 4, "flip_rate_of_base_correct": 0.75}]));
+        assert_eq!(
+            flips["same_kind_relation"],
+            json!({"same_card_different_entity": 1, "same_entity_other_candidate": 1})
+        );
+        let kinds = flips["by_target_kind_to_other_predicted_kind"]
+            .as_array()
+            .unwrap();
+        assert!(kinds.contains(
+            &json!({"name": "Priority/PassPriority -> Priority/ActivateManaAbility", "count": 1})
+        ));
+        assert_eq!(
+            flips["by_pending"],
+            json!([{"pending": "Priority", "flips": 3, "base_correct": 4, "flip_rate_of_base_correct": 0.75}])
+        );
     }
 
     #[test]
@@ -481,29 +572,70 @@ mod tests {
             grouped(5, 1, 0.5, "single", true),
             grouped(6, 0, 1.0, "subset", false),
         ]);
-        let table = compare(&base, &other).unwrap()["groups"].as_array().unwrap().clone();
+        let table = compare(&base, &other).unwrap()["groups"]
+            .as_array()
+            .unwrap()
+            .clone();
         assert_eq!(table.len(), 3);
-        let find = |kind: &str, head: &str| table.iter().find(|r| r["source_kind"] == kind && r["head"] == head).unwrap();
+        let find = |kind: &str, head: &str| {
+            table
+                .iter()
+                .find(|r| r["source_kind"] == kind && r["head"] == head)
+                .unwrap()
+        };
         // Weight 1.00004 rounds to 1.0 and joins the group: rows 1-4.
         let first = find("0", "single");
-        assert_eq!((first["n"].as_u64(), first["weight"].as_f64()), (Some(4), Some(1.0)));
         assert_eq!(
-            (first["base_correct"].as_u64(), first["other_correct"].as_u64(), first["both"].as_u64()),
+            (first["n"].as_u64(), first["weight"].as_f64()),
+            (Some(4), Some(1.0))
+        );
+        assert_eq!(
+            (
+                first["base_correct"].as_u64(),
+                first["other_correct"].as_u64(),
+                first["both"].as_u64()
+            ),
             (Some(2), Some(3), Some(1))
         );
-        assert_eq!((first["base_only"].as_u64(), first["other_only"].as_u64(), first["neither"].as_u64()), (Some(1), Some(2), Some(0)));
-        assert_eq!((first["base_accuracy"].as_f64(), first["other_accuracy"].as_f64()), (Some(0.5), Some(0.75)));
+        assert_eq!(
+            (
+                first["base_only"].as_u64(),
+                first["other_only"].as_u64(),
+                first["neither"].as_u64()
+            ),
+            (Some(1), Some(2), Some(0))
+        );
+        assert_eq!(
+            (
+                first["base_accuracy"].as_f64(),
+                first["other_accuracy"].as_f64()
+            ),
+            (Some(0.5), Some(0.75))
+        );
         assert!((first["paired_z"].as_f64().unwrap() - 1.0 / 3.0_f64.sqrt()).abs() < 1e-12);
         // No change either way: z is null.
         assert_eq!(find("1", "single")["paired_z"], Value::Null);
         // Subset rows use exact.
         let subset = find("0", "subset");
-        assert_eq!((subset["base_only"].as_u64(), subset["paired_z"].as_f64()), (Some(1), Some(-1.0)));
+        assert_eq!(
+            (subset["base_only"].as_u64(), subset["paired_z"].as_f64()),
+            (Some(1), Some(-1.0))
+        );
 
         let alone = groups(&base, None).unwrap();
         let alone = alone.as_array().unwrap();
-        let first = alone.iter().find(|r| r["source_kind"] == "0" && r["head"] == "single").unwrap();
-        assert_eq!((first["n"].as_u64(), first["correct"].as_u64(), first["accuracy"].as_f64()), (Some(4), Some(2), Some(0.5)));
+        let first = alone
+            .iter()
+            .find(|r| r["source_kind"] == "0" && r["head"] == "single")
+            .unwrap();
+        assert_eq!(
+            (
+                first["n"].as_u64(),
+                first["correct"].as_u64(),
+                first["accuracy"].as_f64()
+            ),
+            (Some(4), Some(2), Some(0.5))
+        );
         assert!(first.get("other_correct").is_none());
     }
 
@@ -517,7 +649,9 @@ mod tests {
 
     #[test]
     fn single_and_base_other_are_mutually_exclusive() {
-        let parse = |args: &[&str]| Arguments::try_parse_from(["policy_flips4"].into_iter().chain(args.iter().copied()));
+        let parse = |args: &[&str]| {
+            Arguments::try_parse_from(["policy_flips4"].into_iter().chain(args.iter().copied()))
+        };
         assert!(parse(&["--single", "a"]).is_ok());
         assert!(parse(&["--base", "a", "--other", "b"]).is_ok());
         assert!(parse(&["--single", "a", "--base", "b"]).is_err());
@@ -529,15 +663,43 @@ mod tests {
     #[test]
     fn mismatched_keys_headers_and_duplicates_are_errors() {
         let (base, other) = pair();
-        let mut short = File { header: other.header.clone(), rows: other.rows.clone() };
+        let mut short = File {
+            header: other.header.clone(),
+            rows: other.rows.clone(),
+        };
         let key = short.rows.keys().next().unwrap().clone();
         short.rows.remove(&key);
-        assert!(compare(&base, &short).unwrap_err().to_string().contains("decision keys differ"));
-        let moved = File { header: parse(&header("g"), "h").unwrap().header, rows: other.rows.clone() };
-        assert!(compare(&base, &moved).unwrap_err().to_string().contains("data_fingerprint"));
-        let row = single(1, "Priority", (0, cand("a", 1, "x")), (0, cand("a", 1, "x")), 1.0);
+        assert!(
+            compare(&base, &short)
+                .unwrap_err()
+                .to_string()
+                .contains("decision keys differ")
+        );
+        let moved = File {
+            header: parse(&header("g"), "h").unwrap().header,
+            rows: other.rows.clone(),
+        };
+        assert!(
+            compare(&base, &moved)
+                .unwrap_err()
+                .to_string()
+                .contains("data_fingerprint")
+        );
+        let row = single(
+            1,
+            "Priority",
+            (0, cand("a", 1, "x")),
+            (0, cand("a", 1, "x")),
+            1.0,
+        );
         let duplicate = parse(&[header("f"), row.clone(), row].join("\n"), "dup");
-        assert!(duplicate.err().unwrap().to_string().contains("duplicate decision key"));
+        assert!(
+            duplicate
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("duplicate decision key")
+        );
     }
 
     #[test]
@@ -545,12 +707,21 @@ mod tests {
         let (base, mut other) = pair();
         let key = other.rows.keys().next().unwrap().clone();
         other.rows.get_mut(&key).unwrap().target = Some(2);
-        assert!(compare(&base, &other).unwrap_err().to_string().contains("labels differ"));
+        assert!(
+            compare(&base, &other)
+                .unwrap_err()
+                .to_string()
+                .contains("labels differ")
+        );
         let row = |head: &str, exact: bool| {
             json!({"kind": "decision", "game": 2, "seat": 0, "cursor": 1, "head": head, "pending_name": "DeclareAttackers",
                    "n_free": 2, "exact": exact}).to_string()
         };
-        let report = compare(&file(&[header("f"), row("subset", true)]), &file(&[header("f"), row("subset", false)])).unwrap();
+        let report = compare(
+            &file(&[header("f"), row("subset", true)]),
+            &file(&[header("f"), row("subset", false)]),
+        )
+        .unwrap();
         assert_eq!(report["subset_exact"]["base_only"], 1);
         assert_eq!(report["single"]["total"], 0);
     }

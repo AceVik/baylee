@@ -48,14 +48,8 @@ pub(super) enum Encoder {
 }
 
 impl Encoder {
-    pub(super) const ALL: [Self; 6] = [
-        Self::V4,
-        Self::V7,
-        Self::V8,
-        Self::V9,
-        Self::V10,
-        Self::V11,
-    ];
+    pub(super) const ALL: [Self; 6] =
+        [Self::V4, Self::V7, Self::V8, Self::V9, Self::V10, Self::V11];
 
     /// The deciding view this encoder's runtime and converter read.
     pub(super) fn view_for(self, session: &Session, seat: PlayerId) -> (Pending, PlayerView) {

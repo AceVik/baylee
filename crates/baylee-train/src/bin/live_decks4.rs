@@ -122,7 +122,9 @@ fn classify(preset_format: &str, main: usize, commanders: usize) -> Result<Kind,
         "Commander" => Err(format!("Commander with {main} cards, no commander")),
         "Highlander" => Ok(Kind::Highlander),
         "Freeform" if main == 60 && commanders == 0 => Ok(Kind::Standard),
-        "Freeform" => Err(format!("Freeform with {main} cards, {commanders} commanders")),
+        "Freeform" => Err(format!(
+            "Freeform with {main} cards, {commanders} commanders"
+        )),
         other => Err(format!("format {other}")),
     }
 }
@@ -221,7 +223,10 @@ fn read_game(reader: impl std::io::BufRead) -> Result<Game> {
     Ok(Game {
         hash: header["hash"].as_str().unwrap_or_default().to_owned(),
         registry: registry_of(&header).context("neither execution.cards nor a build commit")?,
-        format: preset["format"].as_str().context("preset.format")?.to_owned(),
+        format: preset["format"]
+            .as_str()
+            .context("preset.format")?
+            .to_owned(),
         seats,
     })
 }
@@ -514,7 +519,9 @@ fn main() -> Result<()> {
     let mut duplicate_games = 0_u64;
     let mut games = 0_u64;
     for (n, path) in files.iter().enumerate() {
-        let name = path.file_name().map_or_else(String::new, |f| f.to_string_lossy().into_owned());
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |f| f.to_string_lossy().into_owned());
         let game = fs::File::open(path)
             .map_err(anyhow::Error::from)
             .and_then(|f| read_game(BufReader::new(GzDecoder::new(f))));
@@ -597,14 +604,22 @@ fn main() -> Result<()> {
 
     // 3. The pool of the catalog revision.
     let pool = parse_pool(&git_show(&repo, &args.catalog_rev, POOL)?);
-    ensure!(pool.len() > 1000, "pool at {} has {} cards", args.catalog_rev, pool.len());
+    ensure!(
+        pool.len() > 1000,
+        "pool at {} has {} cards",
+        args.catalog_rev,
+        pool.len()
+    );
     let playable_label = format!("playable-{}", args.catalog_rev);
 
     // 4. Decks per format.
-    let prefix = args
-        .path_prefix
-        .clone()
-        .unwrap_or_else(|| args.out.canonicalize().unwrap_or_else(|_| args.out.clone()).to_string_lossy().into_owned());
+    let prefix = args.path_prefix.clone().unwrap_or_else(|| {
+        args.out
+            .canonicalize()
+            .unwrap_or_else(|_| args.out.clone())
+            .to_string_lossy()
+            .into_owned()
+    });
     let mut summary = serde_json::Map::new();
     let mut report = serde_json::Map::new();
     let mut unparsable_here = Vec::new();
@@ -616,7 +631,12 @@ fn main() -> Result<()> {
             .into_iter()
             .map(|(key, plays)| Deck { key, plays })
             .collect();
-        list.sort_by(|a, b| b.plays.seats.cmp(&a.plays.seats).then_with(|| a.key.cmp(&b.key)));
+        list.sort_by(|a, b| {
+            b.plays
+                .seats
+                .cmp(&a.plays.seats)
+                .then_with(|| a.key.cmp(&b.key))
+        });
         let dir = args.out.join(kind.rated());
         let total_plays: u64 = list.iter().map(|d| d.plays.seats).sum();
         let mut entries = Vec::new();
@@ -643,7 +663,12 @@ fn main() -> Result<()> {
                 .collect();
             for c in &missing {
                 let e = unknown.entry(*c).or_insert_with(|| {
-                    (ledgers.row(*c).map_or_else(|| "?".to_owned(), |r| r.name.clone()), 0)
+                    (
+                        ledgers
+                            .row(*c)
+                            .map_or_else(|| "?".to_owned(), |r| r.name.clone()),
+                        0,
+                    )
                 });
                 e.1 += 1;
             }
@@ -655,7 +680,8 @@ fn main() -> Result<()> {
                     for c in &back.deck.main {
                         *got.entry(c.index.get()).or_default() += 1;
                     }
-                    let cmd: BTreeSet<u32> = back.deck.commanders.iter().map(|c| c.index.get()).collect();
+                    let cmd: BTreeSet<u32> =
+                        back.deck.commanders.iter().map(|c| c.index.get()).collect();
                     ensure!(
                         got == deck.key.cards && cmd == deck.key.commanders,
                         "{id}: the deck file reads back as another deck"
@@ -666,14 +692,19 @@ fn main() -> Result<()> {
                     unparsable_here.push(format!("{id}: {e:#}"));
                 }
             }
-            let (main_n, cmd_n) = (deck.key.cards.values().sum::<u32>(), deck.key.commanders.len());
+            let (main_n, cmd_n) = (
+                deck.key.cards.values().sum::<u32>(),
+                deck.key.commanders.len(),
+            );
             let regular = match kind {
                 Kind::Standard => main_n == 60,
                 Kind::Highlander => main_n == 100,
                 Kind::Commander => main_n + u32::try_from(cmd_n)? == 100,
             };
             if !regular {
-                *irregular.entry(format!("{main_n} main + {cmd_n} commanders")).or_default() += 1;
+                *irregular
+                    .entry(format!("{main_n} main + {cmd_n} commanders"))
+                    .or_default() += 1;
             }
             counts.push((id.clone(), deck.plays.seats, missing.is_empty(), split));
             entries.push(json!({
@@ -700,10 +731,14 @@ fn main() -> Result<()> {
         }
 
         let share = |n: usize| -> f64 {
-            list.iter().take(n).map(|d| d.plays.seats).sum::<u64>() as f64 / total_plays.max(1) as f64
+            list.iter().take(n).map(|d| d.plays.seats).sum::<u64>() as f64
+                / total_plays.max(1) as f64
         };
         let by_split = |split: &str, playable_only: bool| {
-            counts.iter().filter(|c| c.3 == split && (!playable_only || c.2)).count()
+            counts
+                .iter()
+                .filter(|c| c.3 == split && (!playable_only || c.2))
+                .count()
         };
         summary.insert(
             kind.rated().to_owned(),
@@ -732,7 +767,10 @@ fn main() -> Result<()> {
         if args.write {
             mkdir_private(&dir.join("decks"))?;
             for (id, text) in &deck_files {
-                write_private(&dir.join("decks").join(format!("{id}.txt")), text.as_bytes())?;
+                write_private(
+                    &dir.join("decks").join(format!("{id}.txt")),
+                    text.as_bytes(),
+                )?;
             }
             for (variant, only_playable) in [("all", false), (playable_label.as_str(), true)] {
                 let chosen: Vec<&Value> = entries
@@ -783,7 +821,10 @@ fn main() -> Result<()> {
     });
     if args.write {
         mkdir_private(&args.out)?;
-        write_private(&args.out.join("report.json"), &serde_json::to_vec_pretty(&full)?)?;
+        write_private(
+            &args.out.join("report.json"),
+            &serde_json::to_vec_pretty(&full)?,
+        )?;
     }
     println!("{}", serde_json::to_string_pretty(&full)?);
     if !args.write {
@@ -892,13 +933,20 @@ mod tests {
     fn deck_text_has_rows_and_commanders() {
         let key = DeckKey::new(&[0, 0, 1], &[2]);
         let text = deck_text("id", &key, &ledgers_of(LEDGER_TEXT)).unwrap();
-        assert_eq!(text, "[deck:id]\n2 Card One\n1 Fire\n\n[commander]\nSay \"Hi\"\n");
+        assert_eq!(
+            text,
+            "[deck:id]\n2 Card One\n1 Fire\n\n[commander]\nSay \"Hi\"\n"
+        );
         assert!(deck_text("id", &DeckKey::new(&[9], &[]), &ledgers_of(LEDGER_TEXT)).is_err());
     }
 
     #[test]
     fn weights_scale_to_the_cap_and_stay_whole() {
-        let counts = vec![("a".to_owned(), 400), ("b".to_owned(), 1), ("c".to_owned(), 200)];
+        let counts = vec![
+            ("a".to_owned(), 400),
+            ("b".to_owned(), 1),
+            ("c".to_owned(), 200),
+        ];
         let w = scaled_weights(&counts, 20);
         assert_eq!((w["a"], w["b"], w["c"]), (20, 1, 10));
     }
@@ -920,7 +968,11 @@ mod tests {
 
     #[test]
     fn an_old_record_names_its_registry_by_build() {
-        let text = record("Freeform", r#""build":"0.1.0-beta.6+build.2974 (fa435eaf21)","#, "");
+        let text = record(
+            "Freeform",
+            r#""build":"0.1.0-beta.6+build.2974 (fa435eaf21)","#,
+            "",
+        );
         let g = read_game(text.as_bytes()).unwrap();
         assert_eq!(g.registry, "fa435eaf21");
         assert_eq!(g.seats[0].mind, Mind::Open);

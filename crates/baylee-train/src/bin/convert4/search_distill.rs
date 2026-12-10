@@ -737,7 +737,12 @@ impl GameCursor<'_> {
             bail!(
                 "search events do not align with the replay ({} problems): {}",
                 problems.len(),
-                problems.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
+                problems
+                    .iter()
+                    .take(3)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("; ")
             );
         }
         let mut counts = self.counts;
@@ -958,7 +963,12 @@ mod tests {
     fn a_scripted_roots_priority_frames_follow_it_and_leave_later_roots_their_events() {
         let planned = json!(["PassPriority", {"CastSpell": {"card": 7}}]);
         let pass = json!(["PassPriority", {"CastSpell": {"card": 9}}]);
-        let mut scripted = event_at(10, 1, &planned, &json!({"ActivateManaAbility": {"source": 3}}));
+        let mut scripted = event_at(
+            10,
+            1,
+            &planned,
+            &json!({"ActivateManaAbility": {"source": 3}}),
+        );
         scripted["scripts"] = json!([null, {"CastSpell": {"card": 7}}]);
         let game = json!({"search_events": [
             scripted,
@@ -986,10 +996,19 @@ mod tests {
         assert_eq!(weights, [0.0, 0.0, 0.0, 0.25, 1.0]);
         let counts = cursor.finish().expect("every root answered");
         assert_eq!(
-            (counts.accepted, counts.matched, counts.changed, counts.rejected, counts.followers),
+            (
+                counts.accepted,
+                counts.matched,
+                counts.changed,
+                counts.rejected,
+                counts.followers
+            ),
             (3, 3, 2, 1, 2)
         );
-        assert_eq!(counts.changes.get("PassPriority->PlannedCastSpell"), Some(&1));
+        assert_eq!(
+            counts.changes.get("PassPriority->PlannedCastSpell"),
+            Some(&1)
+        );
         assert_eq!(counts.changes.get("PassPriority->CastSpell"), Some(&1));
         assert_eq!(counts.kept_changes.len(), 1);
         assert_eq!(counts.kept_changes.get("PassPriority->CastSpell"), Some(&1));
@@ -1026,7 +1045,10 @@ mod tests {
         // unchanged root's event and the changed root's: [1, 0.25, 1, ...].
         assert_eq!(weights, [1.0, 1.0, 1.0, 0.25, 1.0]);
         let counts = cursor.finish().expect("every root answered");
-        assert_eq!(counts.kept_changes.get("PassPriority->PlannedCastSpell"), Some(&1));
+        assert_eq!(
+            counts.kept_changes.get("PassPriority->PlannedCastSpell"),
+            Some(&1)
+        );
         assert_eq!(counts.kept_changes.get("PassPriority->CastSpell"), Some(&1));
     }
 
@@ -1042,8 +1064,13 @@ mod tests {
         let events = GameSearchEvents::from_game(&game, legacy());
         let weighting = Targets::new(0.0).expect("weight in range").weighting();
         let mut cursor = weighting.cursor(Some(&events));
-        weights_of(&mut cursor, vec![searched_at(0, PendingKind4::Priority, 10)]);
-        let error = cursor.finish().expect_err("record input 20 was never answered");
+        weights_of(
+            &mut cursor,
+            vec![searched_at(0, PendingKind4::Priority, 10)],
+        );
+        let error = cursor
+            .finish()
+            .expect_err("record input 20 was never answered");
         assert!(error.to_string().contains("record input 20"), "{error}");
     }
 
@@ -1053,11 +1080,18 @@ mod tests {
     fn an_accepted_event_without_a_record_input_fails_the_game() {
         let pass = json!(["PassPriority", {"CastSpell": {"card": 9}}]);
         let mut unbound = event_at(10, 1, &pass, &json!("PassPriority"));
-        unbound.as_object_mut().expect("object").remove("record_input_n");
+        unbound
+            .as_object_mut()
+            .expect("object")
+            .remove("record_input_n");
         let weighting = Targets::new(0.0).expect("weight in range").weighting();
 
-        let events = GameSearchEvents::from_game(&json!({"search_events": [unbound.clone()]}), legacy());
-        let error = weighting.cursor(Some(&events)).finish().expect_err("unbound");
+        let events =
+            GameSearchEvents::from_game(&json!({"search_events": [unbound.clone()]}), legacy());
+        let error = weighting
+            .cursor(Some(&events))
+            .finish()
+            .expect_err("unbound");
         assert!(error.to_string().contains("no record_input_n"), "{error}");
 
         unbound["accepted"] = json!(false);
@@ -1069,11 +1103,16 @@ mod tests {
     #[test]
     fn counts_are_published_in_the_metadata() {
         let pass = json!(["PassPriority", {"CastSpell": {"card": 9}}]);
-        let events =
-            GameSearchEvents::from_game(&json!({"search_events": [event_at(10, 1, &pass, &json!({"CastSpell": {"card": 9}}))]}), legacy());
+        let events = GameSearchEvents::from_game(
+            &json!({"search_events": [event_at(10, 1, &pass, &json!({"CastSpell": {"card": 9}}))]}),
+            legacy(),
+        );
         let weighting = Targets::new(0.0).expect("weight in range").weighting();
         let mut cursor = weighting.cursor(Some(&events));
-        weights_of(&mut cursor, vec![searched_at(0, PendingKind4::Priority, 10)]);
+        weights_of(
+            &mut cursor,
+            vec![searched_at(0, PendingKind4::Priority, 10)],
+        );
         let mut total = Counts::default();
         let one = cursor.finish().expect("aligned");
         total.add(&one);
@@ -1177,7 +1216,11 @@ mod tests {
         let unscripted = json!([null, null]);
         for (cands, action, name) in [
             (&play, json!("PassPriority"), "pass over a play"),
-            (&play, json!({"ActivateManaAbility": {"source": 3}}), "bare tap"),
+            (
+                &play,
+                json!({"ActivateManaAbility": {"source": 3}}),
+                "bare tap",
+            ),
             (&cast, json!("CancelCast"), "cancel"),
         ] {
             let events = one_root(weighting, 1, cands, &action, unscripted.clone());
@@ -1187,11 +1230,23 @@ mod tests {
         // A pass over a pass-less own answer of another kind, a play, a cast
         // at another target: kept, which the legacy rule rejects for the pass.
         let pass_first = json!(["PassPriority", {"PlayLand": {"card": 1}}]);
-        let events = one_root(weighting, 1, &pass_first, &json!({"PlayLand": {"card": 1}}), unscripted.clone());
+        let events = one_root(
+            weighting,
+            1,
+            &pass_first,
+            &json!({"PlayLand": {"card": 1}}),
+            unscripted.clone(),
+        );
         assert_eq!(root_and_follower(weighting, &events), [1.0, 1.0]);
         // The base rule stays: a lone own cast is no root in either mode.
         let lone = json!([{"CastSpell": {"card": 7}}]);
-        let events = one_root(weighting, 0, &lone, &json!({"CastSpell": {"card": 7}}), json!([null]));
+        let events = one_root(
+            weighting,
+            0,
+            &lone,
+            &json!({"CastSpell": {"card": 7}}),
+            json!([null]),
+        );
         assert_eq!(root_and_follower(weighting, &events), [0.0, 0.0]);
     }
 
@@ -1206,7 +1261,13 @@ mod tests {
         let events = one_root(weighting, 1, &cands, &cast, json!([null, null]));
         assert_eq!(root_and_follower(weighting, &events), [0.5, 0.5]);
         // An unchanged root keeps the unchanged weight.
-        let events = one_root(weighting, 0, &cands, &json!("PassPriority"), json!([null, null]));
+        let events = one_root(
+            weighting,
+            0,
+            &cands,
+            &json!("PassPriority"),
+            json!([null, null]),
+        );
         assert_eq!(root_and_follower(weighting, &events), [0.25, 0.25]);
         for weight in [0.0, -1.0, f32::NAN, f32::INFINITY] {
             let options = RootOptions {
@@ -1257,7 +1318,12 @@ mod tests {
                 follower_weight: Some(weight),
                 ..RootOptions::default()
             };
-            assert!(Targets::new(0.0).expect("in range").with_roots(options).is_err());
+            assert!(
+                Targets::new(0.0)
+                    .expect("in range")
+                    .with_roots(options)
+                    .is_err()
+            );
         }
     }
 
@@ -1332,7 +1398,10 @@ mod tests {
         root["candidates"] = json!([{"CastSpell": {"card": 9}}, "PassPriority"]);
         let events = GameSearchEvents::from_game(&json!({"search_events": [root]}), weighting);
         let mut cursor = weighting.cursor(Some(&events));
-        weights_of(&mut cursor, vec![searched_at(0, PendingKind4::Priority, 10)]);
+        weights_of(
+            &mut cursor,
+            vec![searched_at(0, PendingKind4::Priority, 10)],
+        );
         let counts = cursor.finish().expect("answered");
         assert_eq!((counts.rejected, counts.filtered), (1, 0));
     }
@@ -1396,7 +1465,11 @@ mod tests {
         assert_eq!(meta["min_z"], 2.0);
         assert_eq!(meta["changed_games_only"], true);
         let roots = Counts::default().metadata();
-        for key in ["filtered_roots", "kept_changed_roots", "weighted_follower_steps"] {
+        for key in [
+            "filtered_roots",
+            "kept_changed_roots",
+            "weighted_follower_steps",
+        ] {
             assert_eq!(roots[key], 0, "{key}");
         }
     }

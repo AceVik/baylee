@@ -596,10 +596,11 @@ fn main() -> anyhow::Result<()> {
             let kind = v["outcome"]["kind"].as_str().unwrap_or("");
             if !matches!(kind, "won" | "team_won" | "draw") {
                 if args.value_only {
-                    value_tally
-                        .lock()
-                        .expect("value-only tally lock")
-                        .rejected(&run_dir.display().to_string(), &format!("outcome {kind}"), 0);
+                    value_tally.lock().expect("value-only tally lock").rejected(
+                        &run_dir.display().to_string(),
+                        &format!("outcome {kind}"),
+                        0,
+                    );
                 }
                 continue;
             }
@@ -1689,7 +1690,10 @@ mod encoder_cli_tests {
         assert_eq!(payment.encoder_version, 8);
         let announcement = with(&["--encoder-version", "9"]).unwrap();
         assert_eq!(announcement.encoder_version, 9);
-        assert_eq!(with(&["--encoder-version", "11"]).unwrap().encoder_version, 11);
+        assert_eq!(
+            with(&["--encoder-version", "11"]).unwrap().encoder_version,
+            11
+        );
         assert!(with(&["--encoder-version", "12"]).is_err());
     }
 
@@ -1764,7 +1768,10 @@ mod value_only_cli_tests {
             assert!(parse(&with).is_ok(), "{option:?}");
         }
         let args = parse(&["--search-targets"]).unwrap();
-        assert_eq!(args.search_target_classes, search_distill::RootClasses::Legacy);
+        assert_eq!(
+            args.search_target_classes,
+            search_distill::RootClasses::Legacy
+        );
         assert!((args.search_changed_weight - 1.0).abs() < f32::EPSILON);
         assert!(args.search_follower_weight.is_none() && args.search_min_z.is_none());
         assert!(!args.search_changed_games_only);

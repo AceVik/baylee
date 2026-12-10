@@ -272,11 +272,13 @@ impl RunBinding {
         );
         let game = row["game"].as_str().context("missing source game key")?;
         ensure!(!game.is_empty(), "empty source game key");
-        Ok(Some(json!({"kind":"excluded_unclean_game","run":directory.display().to_string(),
+        Ok(Some(
+            json!({"kind":"excluded_unclean_game","run":directory.display().to_string(),
             "source_run_sha256":self.source_run_sha256,"source_game":game,"i":row["i"],
             "record_sha256":row["record_sha256"],"reason":reason,
             "fallback_answers":row["fallback_answers"],"refused_answers":row["refused_answers"],
-            "capped":row["capped"],"complete":row["complete"]})))
+            "capped":row["capped"],"complete":row["complete"]}),
+        ))
     }
 
     pub fn game(&self, row: &Value) -> anyhow::Result<GameBinding> {
@@ -567,8 +569,14 @@ mod tests {
     #[test]
     fn unclean_games_are_excluded_only_when_asked_and_are_recorded() {
         let fixture = Fixture::new();
-        let run = RunBinding::load(&fixture.root, &fixture.run).unwrap().unwrap();
-        assert!(run.exclusion(&fixture.root, &fixture.row).unwrap().is_none());
+        let run = RunBinding::load(&fixture.root, &fixture.run)
+            .unwrap()
+            .unwrap();
+        assert!(
+            run.exclusion(&fixture.root, &fixture.row)
+                .unwrap()
+                .is_none()
+        );
         let mut row = fixture.row.clone();
         row["fallback_answers"] = json!(1);
         // Without the flag the game is refused, as before.
@@ -584,7 +592,13 @@ mod tests {
         let clean = run.game(&fixture.row).unwrap();
         let meta = json!({"action_probability_contract": ProbabilityContract::Categorical.name(),
             "train_shards": []});
-        for file in ["meta.json", "card_structure.json", "card_dsl.bin", "card_dsl_back.bin", "token_dsl.bin"] {
+        for file in [
+            "meta.json",
+            "card_structure.json",
+            "card_dsl.bin",
+            "card_dsl_back.bin",
+            "token_dsl.bin",
+        ] {
             fs::write(fixture.root.join(file), b"{}").unwrap();
         }
         publish(&fixture.root, &meta, &[(0, &clean)], &[excluded.clone()]).unwrap();

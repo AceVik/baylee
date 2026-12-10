@@ -298,9 +298,7 @@ mod tests {
             validate(&json!({"kind":"encoder","version":11,"global_feat_width":80}))?,
             11
         );
-        assert!(
-            validate(&json!({"kind":"encoder","version":11,"global_feat_width":82})).is_err()
-        );
+        assert!(validate(&json!({"kind":"encoder","version":11,"global_feat_width":82})).is_err());
         let proof = validate(
             &json!({"kind":"initial_encoder","source":10,"target":11,"explicit_to11":true}),
         )?;

@@ -37,13 +37,12 @@ impl NetPlayer4 {
             };
             if matches!(self.encoder_version, 10 | 11)
                 && self.choice_guard.strict_raw
-                && let Some(orderings) =
-                    super::trigger_order::candidates(
-                        &state,
-                        pending,
-                        &view.trigger_order,
-                        super::abi::cand_width(self.encoder_version),
-                    )
+                && let Some(orderings) = super::trigger_order::candidates(
+                    &state,
+                    pending,
+                    &view.trigger_order,
+                    super::abi::cand_width(self.encoder_version),
+                )
             {
                 candidates.candidates = orderings;
             }

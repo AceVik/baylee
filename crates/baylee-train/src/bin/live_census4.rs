@@ -153,7 +153,8 @@ impl Class {
 fn is_target(mind: &Value, target: &str) -> bool {
     // The one reading of the filter, shared with `convert4 --live-bc-model`.
     let declared = |key| mind[key].as_str().unwrap_or_default();
-    mind["model"].is_string() && baylee_train::pilot::filter_matches(target, declared("model"), declared("effort"))
+    mind["model"].is_string()
+        && baylee_train::pilot::filter_matches(target, declared("model"), declared("effort"))
 }
 
 /// The class of a seat's declared mind (`declared_mind.mind`), or `Undeclared`.
@@ -820,20 +821,34 @@ fn baylee(args: &BayleeArgs) -> Result<()> {
         .collect::<std::io::Result<_>>()?;
     games.sort();
     for path in games {
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").trim_end_matches(".jsonl");
-        let Some((instance, format)) = name.rsplit_once('.') else { continue };
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .trim_end_matches(".jsonl");
+        let Some((instance, format)) = name.rsplit_once('.') else {
+            continue;
+        };
         let mut journal: Vec<(i64, String)> = Vec::new();
-        if let Ok(text) = std::fs::read_to_string(args.journal_dir.join(format!("{instance}.txt"))) {
+        if let Ok(text) = std::fs::read_to_string(args.journal_dir.join(format!("{instance}.txt")))
+        {
             for line in text.lines() {
-                let Some(brace) = line.find('{') else { continue };
-                let Ok(row) = serde_json::from_str::<Value>(&line[brace..]) else { continue };
+                let Some(brace) = line.find('{') else {
+                    continue;
+                };
+                let Ok(row) = serde_json::from_str::<Value>(&line[brace..]) else {
+                    continue;
+                };
                 if let (Some(model), Some(at)) = (row["net"]["model"].as_str(), epoch(line, 60)) {
                     journal.push((at, model.to_owned()));
                 }
             }
         }
         journal.sort();
-        for line in std::fs::read_to_string(&path)?.lines().filter(|l| !l.trim().is_empty()) {
+        for line in std::fs::read_to_string(&path)?
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+        {
             let row: Value = serde_json::from_str(line)?;
             let at = row["at"].as_str().and_then(|at| epoch(at, 0)).unwrap_or(0);
             let index = journal.partition_point(|(t, _)| *t <= at + 20);
@@ -843,7 +858,9 @@ fn baylee(args: &BayleeArgs) -> Result<()> {
                 journal[index - 1].1.as_str()
             };
             let class = opponent_class(row["opponent"].as_str().unwrap_or("(none)"));
-            let cells = table.entry((instance.to_owned(), format.to_owned(), model.to_owned())).or_default();
+            let cells = table
+                .entry((instance.to_owned(), format.to_owned(), model.to_owned()))
+                .or_default();
             for key in ["all".to_owned(), class] {
                 let cell = cells.entry(key).or_default();
                 match row["result"].as_str() {
@@ -854,17 +871,28 @@ fn baylee(args: &BayleeArgs) -> Result<()> {
             }
         }
     }
-    let mut out = String::from("| instance | format | net model (by game time) | all W-L-other | vs house | vs gpt-6.1-terra (low) | vs gpt-6.1-sol (medium) | vs other LLM | vs Baylee seat |\n|---|---|---|---|---|---|---|---|---|\n");
+    let mut out = String::from(
+        "| instance | format | net model (by game time) | all W-L-other | vs house | vs gpt-6.1-terra (low) | vs gpt-6.1-sol (medium) | vs other LLM | vs Baylee seat |\n|---|---|---|---|---|---|---|---|---|\n",
+    );
     for ((instance, format, model), cells) in &table {
         let show = |key: &str| {
             cells.get(key).map_or("-".to_owned(), |&(w, l, o)| {
-                let rate = if w + l > 0 { format!(" {:.0}%", 100.0 * w as f64 / (w + l) as f64) } else { String::new() };
+                let rate = if w + l > 0 {
+                    format!(" {:.0}%", 100.0 * w as f64 / (w + l) as f64)
+                } else {
+                    String::new()
+                };
                 format!("{w}-{l}-{o}{rate}")
             })
         };
         out += &format!(
             "| {instance} | {format} | {model} | {} | {} | {} | {} | {} | {} |\n",
-            show("all"), show("house"), show("gpt-6.1-terra"), show("gpt-6.1-sol"), show("other llm"), show("baylee seat")
+            show("all"),
+            show("house"),
+            show("gpt-6.1-terra"),
+            show("gpt-6.1-sol"),
+            show("other llm"),
+            show("baylee seat")
         );
     }
     std::fs::write(&args.md_out, out)?;
@@ -905,7 +933,10 @@ fn read_teacher_game(raw: &str) -> Result<TeacherGame> {
     let mut minds: Vec<Option<Value>> = vec![None; slots];
     let mut by_seat: Vec<BTreeMap<String, u64>> = vec![BTreeMap::new(); slots];
     let mut game = TeacherGame {
-        format: header["preset"]["format"].as_str().unwrap_or("?").to_owned(),
+        format: header["preset"]["format"]
+            .as_str()
+            .unwrap_or("?")
+            .to_owned(),
         family: build_family(header["build"].as_str().unwrap_or("?")),
         complete: false,
         winners: Vec::new(),
@@ -933,7 +964,9 @@ fn read_teacher_game(raw: &str) -> Result<TeacherGame> {
                 if AUTOMATION.contains(&action_name(&line["action"])) {
                     continue;
                 }
-                *by_seat[seat].entry(identity(minds[seat].as_ref())).or_default() += 1;
+                *by_seat[seat]
+                    .entry(identity(minds[seat].as_ref()))
+                    .or_default() += 1;
             }
             Some("end") => {
                 game.complete = true;
@@ -975,12 +1008,14 @@ fn teachers(args: &TeachersArgs) -> Result<()> {
     let next = AtomicUsize::new(0);
     let total: Mutex<BTreeMap<(String, String), TeacherCell>> = Mutex::new(BTreeMap::new());
     let unreadable = AtomicUsize::new(0);
-    let heads_total: Mutex<BTreeMap<(String, String, String), (u64, u64, u64)>> = Mutex::new(BTreeMap::new());
+    let heads_total: Mutex<BTreeMap<(String, String, String), (u64, u64, u64)>> =
+        Mutex::new(BTreeMap::new());
     std::thread::scope(|scope| {
         for _ in 0..args.threads.max(1) {
             scope.spawn(|| {
                 let mut local: BTreeMap<(String, String), TeacherCell> = BTreeMap::new();
-                let mut local_heads: BTreeMap<(String, String, String), (u64, u64, u64)> = BTreeMap::new();
+                let mut local_heads: BTreeMap<(String, String, String), (u64, u64, u64)> =
+                    BTreeMap::new();
                 while let Some(path) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let read = (|| -> Result<TeacherGame> {
                         let mut raw = String::new();
@@ -1022,7 +1057,9 @@ fn teachers(args: &TeachersArgs) -> Result<()> {
                         bucket.0 += u64::from(won);
                         bucket.1 += u64::from(lost);
                         if id == "undeclared" && other.contains('@') {
-                            let row = local_heads.entry((label.clone(), other.to_owned(), format.clone())).or_default();
+                            let row = local_heads
+                                .entry((label.clone(), other.to_owned(), format.clone()))
+                                .or_default();
                             row.0 += u64::from(won);
                             row.1 += u64::from(lost);
                             row.2 += u64::from(!won && !lost);
@@ -1087,7 +1124,10 @@ fn teachers(args: &TeachersArgs) -> Result<()> {
     }
     out += "\n### Head-to-head: undeclared seat (W) vs language-model seat (L), complete 2-seat games\n\n| undeclared seat | opponent | format | W-L-other | undeclared win rate (excl. other) |\n|---|---|---|---|---|\n";
     for ((a, b, format), (w, l, o)) in heads_total.into_inner().expect("lock") {
-        out += &format!("| {a} | {b} | {format} | {w}-{l}-{o} | {} |\n", rate((w, l)));
+        out += &format!(
+            "| {a} | {b} | {format} | {w}-{l}-{o} | {} |\n",
+            rate((w, l))
+        );
     }
     std::fs::write(&args.md_out, out)?;
     Ok(())
