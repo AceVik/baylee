@@ -303,6 +303,7 @@ fn teacher_markers_are_refused_before_ppo_and_incomplete_contracts_never_build()
 /// A BS4S shard holding one frame of [`frame`]'s key, `payload` its bytes.
 #[cfg(target_os = "linux")]
 #[test]
+#[allow(clippy::too_many_lines)] // one pack planned, written and read back, top to bottom
 fn a_pack_holds_the_planned_frames_under_the_whole_index_and_fingerprint_of_its_set() -> Result<()>
 {
     let directory = tempfile::tempdir()?;
