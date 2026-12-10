@@ -40,6 +40,7 @@ pub mod impressum;
 pub mod migration;
 pub mod moderation;
 mod openapi;
+pub mod totp;
 pub mod triage;
 pub mod ui;
 pub mod web;

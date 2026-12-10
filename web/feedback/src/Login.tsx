@@ -6,6 +6,7 @@ import { BRAND, BrandMark } from "./Brand";
 export function Login({ onSignedIn }: { onSignedIn: (name: string) => void }) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -14,11 +15,15 @@ export function Login({ onSignedIn }: { onSignedIn: (name: string) => void }) {
     setBusy(true);
     setError(null);
     try {
-      const me = await api.login(name.trim(), password);
+      const me = await api.login(name.trim(), password, code.replace(/\s/g, ""));
       setPassword("");
+      setCode("");
       onSignedIn(me.name);
     } catch (e: unknown) {
-      if (e instanceof Refused && e.status === 401) setError("Wrong name or password.");
+      if (e instanceof Refused && e.status === 401) {
+        setCode("");
+        setError("Wrong name, password or code.");
+      }
       else if (e instanceof Refused && e.status === 429)
         setError("Too many failed sign-ins. Try again in a quarter of an hour.");
       else if (e instanceof Refused) setError(e.message);
@@ -57,6 +62,20 @@ export function Login({ onSignedIn }: { onSignedIn: (name: string) => void }) {
           value={password}
           onChange={(event) => {
             setPassword(event.target.value);
+          }}
+        />
+        <label htmlFor="login-code">Code from your authenticator app</label>
+        <input
+          id="login-code"
+          name="one-time-code"
+          autoComplete="one-time-code"
+          inputMode="numeric"
+          pattern="[0-9 ]{6,7}"
+          maxLength={7}
+          required
+          value={code}
+          onChange={(event) => {
+            setCode(event.target.value);
           }}
         />
         {error !== null && (

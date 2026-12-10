@@ -1073,7 +1073,8 @@ function accessPath(id: string): string {
 
 export const api = {
   me: () => json<Me>("GET", "/ui/api/me"),
-  login: (name: string, password: string) => json<Me>("POST", "/ui/api/login", { name, password }),
+  login: (name: string, password: string, code: string) =>
+    json<Me>("POST", "/ui/api/login", { name, password, code }),
   logout: async () => {
     await request("POST", "/ui/api/logout");
   },

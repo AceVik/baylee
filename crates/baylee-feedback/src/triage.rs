@@ -24,6 +24,23 @@ use crate::{Refusal, Status, audit, db_down, refuse};
 /// How long a report stays in the trash before the sweep purges it.
 pub const TRASH_DAYS: i32 = 30;
 
+/// How long a report is kept once it was dealt with (resolved, will not
+/// be fixed, a duplicate) before the sweep moves it into the trash: the
+/// official gateway's terms, § 10.7.
+pub const DONE_KEPT_DAYS: i32 = 90;
+
+/// How long any report is kept after it came, dealt with or not, before
+/// the sweep moves it into the trash (§ 10.7).
+pub const KEPT_DAYS: i32 = 365;
+
+/// How long a line of the audit is kept, a report's or the admin
+/// console's: the official gateway's terms, § 16.3.
+pub const AUDIT_KEPT_YEARS: i32 = 3;
+
+/// How often the service sweeps by itself, whether or not anyone reads
+/// the list, so the periods above hold on a quiet service too.
+pub const SWEEP_EVERY: std::time::Duration = std::time::Duration::from_hours(1);
+
 /// The most reports one bulk change touches.
 pub const MAX_BULK: usize = 200;
 
@@ -1521,25 +1538,64 @@ pub(crate) async fn act_on(
     tx.commit().await.map_err(down)
 }
 
-/// Purges what lay in the trash longer than [`TRASH_DAYS`], with an audit
-/// line each (actor `sweep`). Run before the list is read.
-pub(crate) async fn sweep(db: &DatabaseConnection) -> Result<(), Refusal> {
-    let rows = db
+/// Keeps the periods: moves into the trash every report dealt with more
+/// than [`DONE_KEPT_DAYS`] ago or received more than [`KEPT_DAYS`] ago,
+/// purges what lay in the trash longer than [`TRASH_DAYS`], each with an
+/// audit line (actor `sweep`), and deletes audit lines older than
+/// [`AUDIT_KEPT_YEARS`].
+///
+/// # Errors
+///
+/// When the database fails.
+pub async fn retention(db: &DatabaseConnection) -> Result<(), sea_orm::DbErr> {
+    let backend = db.get_database_backend();
+    let trashed = db
         .query_all_raw(Statement::from_sql_and_values(
-            db.get_database_backend(),
+            backend,
+            "UPDATE feedback_report SET deleted_at = now(), revision = revision + 1, \
+                 updated_at = now() \
+             WHERE deleted_at IS NULL \
+               AND ((done_at IS NOT NULL AND done_at <= now() - make_interval(days => $1)) \
+                    OR created_at <= now() - make_interval(days => $2)) \
+             RETURNING id",
+            [DONE_KEPT_DAYS.into(), KEPT_DAYS.into()],
+        ))
+        .await?;
+    for row in trashed {
+        let id: Uuid = row.try_get("", "id")?;
+        audit(db, "sweep", id, "trash", None).await?;
+    }
+    let purged = db
+        .query_all_raw(Statement::from_sql_and_values(
+            backend,
             "DELETE FROM feedback_report \
              WHERE deleted_at < now() - make_interval(days => $1) RETURNING id",
             [TRASH_DAYS.into()],
         ))
-        .await
-        .map_err(|e| db_down(&e))?;
-    for row in rows {
-        let id: Uuid = row.try_get("", "id").map_err(|e| db_down(&e))?;
-        audit(db, "sweep", id, "delete", None)
-            .await
-            .map_err(|e| db_down(&e))?;
+        .await?;
+    for row in purged {
+        let id: Uuid = row.try_get("", "id")?;
+        audit(db, "sweep", id, "delete", None).await?;
+    }
+    let old = db
+        .execute_raw(Statement::from_sql_and_values(
+            backend,
+            "DELETE FROM feedback_audit WHERE at <= now() - make_interval(years => $1)",
+            [AUDIT_KEPT_YEARS.into()],
+        ))
+        .await?;
+    if old.rows_affected() > 0 {
+        tracing::info!(
+            count = old.rows_affected(),
+            "audit lines past their time were deleted"
+        );
     }
     Ok(())
+}
+
+/// [`retention`], run before the list is read.
+pub(crate) async fn sweep(db: &DatabaseConnection) -> Result<(), Refusal> {
+    retention(db).await.map_err(|e| db_down(&e))
 }
 
 /// One value of a facet and how many reports have it; `value` is `None`

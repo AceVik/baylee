@@ -55,10 +55,10 @@ use crate::triage::{self, Action, Change, Filter};
 use crate::{AppState, Refusal, Shared, admin, db_down, hash, record_of, refuse, report_id};
 
 /// A session unused this long is over.
-pub const IDLE: Duration = Duration::hours(12);
+pub const IDLE: Duration = Duration::hours(2);
 
 /// A session this old is over, however busy.
-pub const ABSOLUTE: Duration = Duration::days(7);
+pub const ABSOLUTE: Duration = Duration::hours(12);
 
 /// The cookie a session rides in. `__Host-` makes a browser refuse it
 /// unless it is `Secure`, has `Path=/` and no `Domain`: no sibling host can
@@ -618,6 +618,9 @@ struct Credentials {
     /// @description The admin's password.
     /// @openapi format: password
     password: String,
+    /// @description The six digits the admin's authenticator app shows now.
+    #[serde(default)]
+    code: String,
 }
 
 /// The signed-in admin.
@@ -638,16 +641,17 @@ struct Me {
 /// @scope feedback
 /// @summary Sign in to the web UI
 /// @description Signs an admin in and sets the session cookie. A wrong
-/// password and an unknown name get the same `401`. Past 10 failed
+/// password, a wrong or reused code, an admin without a second factor and
+/// an unknown name get the same `401`. Past 10 failed
 /// sign-ins from one address or 5 for one name in 15 minutes, every
 /// sign-in is `429`, the right password included.
 /// @tag Sessions
 /// @security csrf
 /// @body `$Credentials`
 /// @return 200: `$Me` "Signed in"
-/// @return-header 200 Set-Cookie: String "The session: `__Host-baylee-feedback=<token>; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=604800`"
+/// @return-header 200 Set-Cookie: String "The session: `__Host-baylee-feedback=<token>; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200`"
 /// @return 400: `$ErrorBody` "Not a sign-in"
-/// @return 401: `$ErrorBody` "Wrong name or password"
+/// @return 401: `$ErrorBody` "Wrong name, password or code"
 /// @return 403: `$ErrorBody` "A cross-site request: no `X-Baylee-CSRF: 1`, an `Origin` that is not this host, or `Sec-Fetch-Site` other than `same-origin`"
 /// @return 429: `$ErrorBody` "Too many failed sign-ins; try again later"
 /// @return-header 429 Retry-After: u32 "Seconds to wait: 900"
@@ -694,19 +698,38 @@ async fn login(
     } else {
         None
     };
-    let (id, stored) = found.map_or((None, None), |(id, h)| (Some(id), Some(h)));
+    let (id, stored, second) = found.map_or((None, None, None), |s| {
+        (
+            Some(s.id),
+            Some(s.password_hash),
+            s.totp_secret.map(|secret| (secret, s.totp_last_step)),
+        )
+    });
     let password = credentials.password;
     let fits =
         tokio::task::spawn_blocking(move || admin::verify_password(stored.as_deref(), &password))
             .await
             .unwrap_or(false);
-    let Some(id) = id.filter(|_| fits) else {
+    let clock = OffsetDateTime::now_utc().unix_timestamp();
+    let step = second
+        .and_then(|(secret, last)| crate::totp::verify(&secret, &credentials.code, clock, last));
+    let accepted = match (id.filter(|_| fits), step) {
+        (Some(id), Some(step)) => admin::use_step(&state.db, id, step)
+            .await
+            .map_err(|e| db_down(&e))?
+            .then_some(id),
+        _ => None,
+    };
+    let Some(id) = accepted else {
         ui.limiter
             .lock()
             .expect("the limiter is never poisoned")
             .fail(&address, &credentials.name, now);
         tracing::info!("a sign-in failed");
-        return Err(refuse(StatusCode::UNAUTHORIZED, "wrong name or password"));
+        return Err(refuse(
+            StatusCode::UNAUTHORIZED,
+            "wrong name, password or code",
+        ));
     };
     ui.limiter
         .lock()

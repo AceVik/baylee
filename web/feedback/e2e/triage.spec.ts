@@ -4,7 +4,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { ADMIN, BASE_URL, handIn, PASSWORD, report } from "./harness.ts";
+import { ADMIN, BASE_URL, code, handIn, PASSWORD, report } from "./harness.ts";
 
 /** Fails the test on any script error or policy violation in the page. */
 function watch(page: Page): string[] {
@@ -21,6 +21,7 @@ async function signIn(page: Page) {
   await page.goto("/");
   await page.getByLabel("Name").fill(ADMIN);
   await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByLabel("Code from your authenticator app").fill(await code());
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("table")).toBeVisible();
 }
@@ -32,9 +33,11 @@ test("a wrong password is refused and the right one lets the admin in", async ({
   await page.goto("/");
   await page.getByLabel("Name").fill(ADMIN);
   await page.getByLabel("Password").fill("not the password");
+  await page.getByLabel("Code from your authenticator app").fill(await code());
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Wrong name or password.");
+  await expect(page.getByRole("alert")).toHaveText("Wrong name, password or code.");
   await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByLabel("Code from your authenticator app").fill(await code());
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("row")).toHaveCount(5);
   const cookies = await page.context().cookies();

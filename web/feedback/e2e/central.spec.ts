@@ -6,12 +6,13 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { ADMIN, PASSWORD } from "./harness.ts";
+import { ADMIN, code, PASSWORD } from "./harness.ts";
 
 async function signIn(page: Page) {
   await page.goto("/");
   await page.getByLabel("Name").fill(ADMIN);
   await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByLabel("Code from your authenticator app").fill(await code());
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("navigation")).toBeVisible();
 }

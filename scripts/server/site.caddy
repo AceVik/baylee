@@ -1,4 +1,7 @@
-# The landing page at https://<gateway host>/ (web/site/).
+# The landing page at https://<gateway host>/ (web/site/). Since 10.12.2026
+# the official gateway's start page is only the way into its administration
+# and the list of the addresses it keeps answering (/source, /terms, /info,
+# the legal pages): no script, nothing from another host, not indexed.
 #
 # Directives for the gateway's own site block, served ahead of the gateway:
 # exactly `/` is the page, `/favicon.ico` its icon (browsers ask for it
@@ -100,7 +103,8 @@ handle @baylee_site {
 	# links the browser follows, which no CSP directive governs. The
 	# gateway's /info and /health are 'self'.
 	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cards.scryfall.io; font-src 'self'; connect-src 'self' https://api.github.com https://feedback.baylee.app; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		X-Robots-Tag "noindex, nofollow"
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 	}

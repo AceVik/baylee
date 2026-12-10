@@ -22,6 +22,9 @@ use baylee_feedback::ui::{self, Ui};
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection};
 use uuid::Uuid;
 
+#[path = "totp/mod.rs"]
+mod totp_support;
+
 const NAME: &str = "viktor";
 const PASSWORD: &str = "a long enough password";
 const CONSOLE_TOKEN: &str = "the-gateways-admin-token-0123456789abcdef";
@@ -268,7 +271,13 @@ impl Service {
                 "POST",
                 "/ui/api/login",
                 &self.proof(),
-                Some(&serde_json::json!({ "name": NAME, "password": PASSWORD }).to_string()),
+                Some(
+                    &serde_json::json!({
+                        "name": NAME, "password": PASSWORD,
+                        "code": totp_support::code(&self.db, NAME).await,
+                    })
+                    .to_string(),
+                ),
             )
             .await;
         assert_eq!(answer.status, 200, "{}", answer.text());

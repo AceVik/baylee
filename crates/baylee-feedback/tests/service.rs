@@ -521,7 +521,14 @@ async fn a_malformed_report_is_refused_and_nothing_about_the_caller_is_kept() {
     );
     assert_eq!(
         columns("feedback_admin").await,
-        ["id", "name", "password_hash", "created_at"]
+        [
+            "id",
+            "name",
+            "password_hash",
+            "created_at",
+            "totp_secret",
+            "totp_last_step"
+        ]
     );
     assert_eq!(
         columns("feedback_session").await,

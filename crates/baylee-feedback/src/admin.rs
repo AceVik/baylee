@@ -1,6 +1,7 @@
-//! The web UI's admins (#311): a name and an Argon2id hash each, made,
-//! listed and removed only by the binary's `admin` subcommand
-//! (`baylee-feedback admin add <name>`). No route creates one.
+//! The web UI's admins (#311): a name, an Argon2id hash and a TOTP secret
+//! (`crate::totp`) each, made, listed and removed only by the binary's
+//! `admin` subcommand (`baylee-feedback admin add <name>`). No route creates
+//! one, and no route shows or changes a secret.
 
 use std::sync::LazyLock;
 
@@ -83,7 +84,13 @@ pub fn password_line(line: &str) -> &str {
 /// When the name is not [`valid_name`], the password is shorter than
 /// [`MIN_PASSWORD_CHARS`] or longer than [`MAX_PASSWORD_BYTES`], an admin
 /// of that name exists, or the database fails.
-pub async fn add(db: &DatabaseConnection, name: &str, password: &str) -> Result<()> {
+///
+/// Returns the admin's TOTP secret, for the authenticator app.
+pub async fn add(
+    db: &DatabaseConnection,
+    name: &str,
+    password: &str,
+) -> Result<[u8; crate::totp::SECRET_BYTES]> {
     if !valid_name(name) {
         bail!("`{name}` is not an admin name: 1-64 letters, digits, `.`, `-`, `_`");
     }
@@ -95,18 +102,73 @@ pub async fn add(db: &DatabaseConnection, name: &str, password: &str) -> Result<
     }
     let owned = password.to_owned();
     let hash = tokio::task::spawn_blocking(move || hash_password(&owned)).await?;
+    let secret = crate::totp::new_secret();
     let done = db
         .execute_raw(Statement::from_sql_and_values(
             db.get_database_backend(),
-            "INSERT INTO feedback_admin (id, name, password_hash) VALUES ($1, $2, $3) \
-             ON CONFLICT (name) DO NOTHING",
-            [Uuid::now_v7().into(), name.into(), hash.into()],
+            "INSERT INTO feedback_admin (id, name, password_hash, totp_secret) \
+             VALUES ($1, $2, $3, $4) ON CONFLICT (name) DO NOTHING",
+            [
+                Uuid::now_v7().into(),
+                name.into(),
+                hash.into(),
+                secret.to_vec().into(),
+            ],
         ))
         .await?;
     if done.rows_affected() == 0 {
         bail!("an admin named `{name}` already exists");
     }
-    Ok(())
+    Ok(secret)
+}
+
+/// Gives admin `name` a new TOTP secret, ends every session they hold and
+/// returns the secret, for the authenticator app.
+///
+/// # Errors
+///
+/// When there is no such admin, or the database fails.
+pub async fn new_totp(
+    db: &DatabaseConnection,
+    name: &str,
+) -> Result<[u8; crate::totp::SECRET_BYTES]> {
+    let secret = crate::totp::new_secret();
+    let done = db
+        .execute_raw(Statement::from_sql_and_values(
+            db.get_database_backend(),
+            "UPDATE feedback_admin SET totp_secret = $2, totp_last_step = NULL WHERE name = $1",
+            [name.into(), secret.to_vec().into()],
+        ))
+        .await?;
+    if done.rows_affected() == 0 {
+        bail!("no admin named `{name}`");
+    }
+    db.execute_raw(Statement::from_sql_and_values(
+        db.get_database_backend(),
+        "DELETE FROM feedback_session WHERE admin_id = \
+         (SELECT id FROM feedback_admin WHERE name = $1)",
+        [name.into()],
+    ))
+    .await?;
+    Ok(secret)
+}
+
+/// Marks `step` as used by admin `id`'s last code; `false` when that step
+/// or a later one was used already, so no code is taken twice.
+pub(crate) async fn use_step(
+    db: &DatabaseConnection,
+    id: Uuid,
+    step: i64,
+) -> Result<bool, sea_orm::DbErr> {
+    let done = db
+        .execute_raw(Statement::from_sql_and_values(
+            db.get_database_backend(),
+            "UPDATE feedback_admin SET totp_last_step = $2 \
+             WHERE id = $1 AND (totp_last_step IS NULL OR totp_last_step < $2)",
+            [id.into(), step.into()],
+        ))
+        .await?;
+    Ok(done.rows_affected() == 1)
 }
 
 /// Removes admin `name` and, with it, every session they hold. Whether
@@ -135,6 +197,8 @@ pub struct Listed {
     pub created: String,
     /// How many sessions they hold, expired ones not yet swept included.
     pub sessions: i64,
+    /// Whether they have a TOTP secret, without which they cannot sign in.
+    pub totp: bool,
 }
 
 /// Every admin, by name.
@@ -148,7 +212,8 @@ pub async fn list(db: &DatabaseConnection) -> Result<Vec<Listed>> {
             db.get_database_backend(),
             "SELECT a.name, \
                  to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS created, \
-                 (SELECT count(*) FROM feedback_session s WHERE s.admin_id = a.id) AS sessions \
+                 (SELECT count(*) FROM feedback_session s WHERE s.admin_id = a.id) AS sessions, \
+                 a.totp_secret IS NOT NULL AS totp \
              FROM feedback_admin a ORDER BY a.name",
         ))
         .await?;
@@ -158,25 +223,42 @@ pub async fn list(db: &DatabaseConnection) -> Result<Vec<Listed>> {
                 name: row.try_get("", "name")?,
                 created: row.try_get("", "created")?,
                 sessions: row.try_get("", "sessions")?,
+                totp: row.try_get("", "totp")?,
             })
         })
         .collect()
 }
 
-/// The stored hash and id of admin `name`, if there is one.
+/// What admin `name` signs in with, as stored.
+pub(crate) struct Stored {
+    pub(crate) id: Uuid,
+    pub(crate) password_hash: String,
+    pub(crate) totp_secret: Option<Vec<u8>>,
+    pub(crate) totp_last_step: Option<i64>,
+}
+
+/// What admin `name` signs in with, if there is one.
 pub(crate) async fn credentials(
     db: &DatabaseConnection,
     name: &str,
-) -> Result<Option<(Uuid, String)>, sea_orm::DbErr> {
+) -> Result<Option<Stored>, sea_orm::DbErr> {
     let row = db
         .query_one_raw(Statement::from_sql_and_values(
             db.get_database_backend(),
-            "SELECT id, password_hash FROM feedback_admin WHERE name = $1",
+            "SELECT id, password_hash, totp_secret, totp_last_step \
+             FROM feedback_admin WHERE name = $1",
             [name.into()],
         ))
         .await?;
-    row.map(|row| Ok((row.try_get("", "id")?, row.try_get("", "password_hash")?)))
-        .transpose()
+    row.map(|row| {
+        Ok(Stored {
+            id: row.try_get("", "id")?,
+            password_hash: row.try_get("", "password_hash")?,
+            totp_secret: row.try_get("", "totp_secret")?,
+            totp_last_step: row.try_get("", "totp_last_step")?,
+        })
+    })
+    .transpose()
 }
 
 #[cfg(test)]

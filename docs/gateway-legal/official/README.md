@@ -1,7 +1,7 @@
 # The official gateway's terms of use
 
 The terms of use of the official gateway, Baylee Sanctuary
-(`https://gateway.baylee.app`, formerly `https://baylee.acevik.de`). Unlike
+(`https://gateway.baylee.app`). Unlike
 the default terms one folder up, which any operator may serve as they are,
 these are the owner's own: longer, and with the gateway's privacy notice
 (Art. 13 GDPR) as their § 16.
@@ -19,9 +19,10 @@ subset the client renders (`crates/baylee-client-core/src/terms.rs`, see
 
 ## Personal details
 
-The operator's name and e-mail address appear in the published text, but in
-no file of this repository: they stand here as `[NAME]` and `[E-MAIL]`, and
-whoever publishes a version fills them in. Nothing else in these files is
+The operator's name appears in the published text, but in no file of this
+repository: it stands here as `[NAME]`, and whoever publishes a version fills
+it in. The contact address is the project's own, `mail@baylee.app` (owner,
+10.12.2026), and stands in the text. Nothing else in these files is
 personal.
 
 ## How a version is published
@@ -59,10 +60,25 @@ the gateway refuses it from a file, and it must not be published as it is.
   § 16.12; the owner then decided the same day that the mana records are
   part of the contract (Art. 6(1)(b)), serving the training of Baylee's AIs
   that § 9.3 now names, with no objection, and that exported records keep
-  their key; notices from rights holders in a new
+  their key (confirmed by the owner on 10.12.2026); notices from rights holders in a new
   § 14.6, with § 11.3 naming any rights holder's request; responsibility
   only for the services the operator runs in § 2.2 and § 15.4. Not legal
   advice; the owner's review is still to come.
+
+On 10.12.2026 the audit thread changed the draft (`updated: 2026-12-10`),
+checked against the code: § 8.11, § 16.6 and § 16.8 call what a hosted
+seat sends its provider factual game states without reference to a person
+(the seat bridge's prompts carry seat labels only, never names or the
+game's id: `crates/baylee-seat/src/seat/tests.rs`, `leaks`), and say that
+the provider never gets the account-to-seat mapping; § 10.7 gives reported
+chat messages a limit (90 days after done, a year at most, then 30 days in
+the bin) and § 16.3 the feedback service's audit log three years, both
+swept by the service itself (`crates/baylee-feedback/src/triage.rs`); § 7.3
+says that signing in through Central stays reserved to official clients
+(Central's terms § 5) and why; the contact form and the Impressum are
+baylee.app's, the gateway's start page being the way into the
+administration; § 5.1 loses its note on Central's age (13 is live); the
+former address is no longer named.
 
 The landing page shows whatever version is in force, read from the gateway
 (`web/site/nutzungsbedingungen.html`, `web/site/README.md` §"The terms of

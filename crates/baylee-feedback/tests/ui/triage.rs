@@ -457,6 +457,79 @@ async fn the_trash_keeps_a_report_until_it_is_restored_purged_or_swept() {
     service.close().await;
 }
 
+/// The periods of the official gateway's terms (§ 10.7, § 16.3): a report
+/// dealt with 90 days ago, and any report a year old, goes into the trash
+/// by itself; an audit line three years old goes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn reports_and_audit_lines_leave_after_their_periods() {
+    let service = Service::start("retention", None).await;
+    let cookie = service.login().await;
+    let done = service
+        .hand_in(GATEWAY, report("bug", "ab12", "dealt with", false))
+        .await;
+    let old = service
+        .hand_in(GATEWAY, report("bug", "ab12", "never dealt with", false))
+        .await;
+    let fresh = service
+        .hand_in(GATEWAY, report("bug", "ab12", "recent", false))
+        .await;
+    assert_eq!(
+        service
+            .patch(&cookie, &done, json!({ "status": "resolved" }))
+            .await
+            .status,
+        200
+    );
+    let age = |sql: &'static str, id: &str, amount: i32| {
+        let db = &service.db;
+        let id = id.to_owned();
+        async move {
+            db.execute_raw(Statement::from_sql_and_values(
+                DbBackend::Postgres,
+                sql,
+                [id.as_str().into(), amount.into()],
+            ))
+            .await
+            .unwrap();
+        }
+    };
+    age(
+        "UPDATE feedback_report SET done_at = now() - make_interval(days => $2) WHERE id = $1::uuid",
+        &done,
+        baylee_feedback::triage::DONE_KEPT_DAYS + 1,
+    )
+    .await;
+    age(
+        "UPDATE feedback_report SET created_at = now() - make_interval(days => $2) WHERE id = $1::uuid",
+        &old,
+        baylee_feedback::triage::KEPT_DAYS + 1,
+    )
+    .await;
+    age(
+        "UPDATE feedback_audit SET at = now() - make_interval(years => $2, days => 1) \
+         WHERE report_id = $1::uuid",
+        &done,
+        baylee_feedback::triage::AUDIT_KEPT_YEARS,
+    )
+    .await;
+    assert_eq!(service.ids(&cookie, "").await, std::slice::from_ref(&fresh));
+    let mut trashed = service.ids(&cookie, "trash=true").await;
+    trashed.sort();
+    let mut expected = vec![done.clone(), old.clone()];
+    expected.sort();
+    assert_eq!(trashed, expected);
+    assert_eq!(
+        service.trail(&cookie, &done).await,
+        [line("sweep", "trash", None)],
+        "the status change three years ago is gone, the sweep's own line stays"
+    );
+    assert_eq!(
+        service.trail(&cookie, &old).await,
+        [line("sweep", "trash", None)]
+    );
+    service.close().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_note_is_kept_with_its_report_and_only_its_author_removes_it() {
     let service = Service::start("notes", None).await;

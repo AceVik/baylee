@@ -880,7 +880,9 @@ by the binary:
 
 ```sh
 baylee-feedback admin add <name>      # the password is one line of stdin;
-                                      # on a terminal it is asked twice, unechoed
+                                      # on a terminal it is asked twice, unechoed;
+                                      # prints the admin's TOTP secret once
+baylee-feedback admin totp <name>     # a new TOTP secret, every session ended
 baylee-feedback admin remove <name>   # and every session they hold
 baylee-feedback admin list            # name, since when, sessions
 ```
@@ -891,16 +893,28 @@ A name is 1–64 letters, digits, `.`, `-`, `_`; a password at least 12
 characters. Passwords are kept as Argon2id. No route makes, lists or
 removes an admin.
 
+**A second factor for every admin (owner, 10.12.2026).** `admin add`
+prints an `otpauth://` address and the base32 secret once, on the server's
+terminal, for an authenticator app (`crates/baylee-feedback/src/totp.rs`:
+RFC 6238, HMAC-SHA-1, 30-second steps, six digits). An admin without a
+secret cannot sign in: after the migration that brought it (`m0009_totp`),
+each existing admin is given one with `admin totp <name>` before they can
+sign in again. `admin list` says who has one.
+
 ### Signing in and sessions
 
-`POST /ui/api/login` `{"name", "password"}` answers `200 {"name"}` and sets
-the session cookie; a wrong password and an unknown name get the same
-`401 {"error":"wrong name or password"}` after the same Argon2 run.
+`POST /ui/api/login` `{"name", "password", "code"}` answers `200 {"name"}`
+and sets the session cookie; a wrong password, a wrong or reused code, an
+admin without a second factor and an unknown name get the same
+`401 {"error":"wrong name, password or code"}` after the same Argon2 run. A
+code is taken for the current 30-second step and one either side, and only
+for a step later than the one the admin's last code was used for, so no
+code works twice.
 
 - **The session** is a random 256-bit token in the cookie
   `__Host-baylee-feedback` (`HttpOnly; Secure; SameSite=Strict; Path=/`),
-  kept in `feedback_session` only as its SHA-256. It ends after **12 hours**
-  unused or **7 days** after sign-in, whichever comes first; each request
+  kept in `feedback_session` only as its SHA-256. It ends after **2 hours**
+  unused or **12 hours** after sign-in, whichever comes first; each request
   moves the first clock. `POST /ui/api/logout` deletes it in the database,
   and removing the admin deletes all of theirs. Lapsed sessions are deleted
   when they are next shown and at every sign-in. This cookie is the

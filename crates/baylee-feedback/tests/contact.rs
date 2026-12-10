@@ -14,6 +14,9 @@ use baylee_feedback::ui::{self, Ui};
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement};
 use uuid::Uuid;
 
+#[path = "totp/mod.rs"]
+mod totp_support;
+
 const GATEWAY: &str = "gateway-token-eu-0001";
 const READ: &str = "read-token-000000001";
 const ADMIN_TOKEN: &str = "admin-token-00000001";
@@ -229,7 +232,13 @@ impl Service {
                 "POST",
                 "/ui/api/login",
                 &self.same_origin(),
-                Some(serde_json::json!({ "name": NAME, "password": PASSWORD }).to_string()),
+                Some(
+                    serde_json::json!({
+                        "name": NAME, "password": PASSWORD,
+                        "code": totp_support::code(&self.db, NAME).await,
+                    })
+                    .to_string(),
+                ),
             )
             .await;
         assert_eq!(answer.status, 200, "{}", answer.text());

@@ -4,6 +4,7 @@
 // intake route a gateway uses.
 
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
@@ -235,6 +236,31 @@ async function waitForHealth(child: ChildProcess): Promise<void> {
   throw new Error("baylee-feedback did not come up");
 }
 
+/**
+ * The admin's current code from their authenticator (RFC 6238, as
+ * `crates/baylee-feedback/src/totp.rs`), with the step it last used
+ * forgotten, so a spec may sign in as often as it needs.
+ */
+export async function code(): Promise<string> {
+  const url = process.env["FEEDBACK_E2E_DATABASE_URL"];
+  if (url === undefined) throw new Error("the harness did not start the service");
+  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    const rows = await sql<{ totp_secret: Buffer }[]>`
+      UPDATE feedback_admin SET totp_last_step = NULL WHERE name = ${ADMIN} RETURNING totp_secret`;
+    const secret = rows[0]?.totp_secret;
+    if (secret === undefined) throw new Error("no e2e admin");
+    const counter = Buffer.alloc(8);
+    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+    const digest = createHmac("sha1", secret).update(counter).digest();
+    const offset = (digest[digest.length - 1] ?? 0) & 0x0f;
+    const binary = digest.readUInt32BE(offset) & 0x7fffffff;
+    return String(binary % 1_000_000).padStart(6, "0");
+  } finally {
+    await sql.end();
+  }
+}
+
 export interface Running {
   stop: () => Promise<void>;
 }
@@ -252,6 +278,8 @@ export async function start(): Promise<Running> {
 
   // The binary's migrator runs on connect, so `admin add` also makes the tables.
   execFileSync(bin, ["admin", "add", ADMIN], { env, input: `${PASSWORD}\n` });
+  // The specs sign in with a code of the admin's second factor (`code`).
+  process.env["FEEDBACK_E2E_DATABASE_URL"] = scoped;
 
   const gw = await startGateway(url, sql);
   const child = spawn(bin, [], {

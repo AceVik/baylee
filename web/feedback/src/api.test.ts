@@ -159,14 +159,14 @@ describe("requests", () => {
   });
 
   test("a failed sign-in is a refusal, not a lost session", async () => {
-    serve(() => ({ status: 401, body: { error: "wrong name or password" } }));
+    serve(() => ({ status: 401, body: { error: "wrong name, password or code" } }));
     const listener = vi.fn<() => void>();
     const stop = onSignedOut(listener);
-    const error: unknown = await api.login("a", "b").catch((e: unknown) => e);
+    const error: unknown = await api.login("a", "b", "123456").catch((e: unknown) => e);
     stop();
     expect(error).toBeInstanceOf(Refused);
     expect((error as Refused).status).toBe(401);
-    expect((error as Refused).message).toBe("wrong name or password");
+    expect((error as Refused).message).toBe("wrong name, password or code");
     expect(listener).not.toHaveBeenCalled();
   });
 

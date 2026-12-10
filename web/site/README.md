@@ -1,5 +1,15 @@
 # web/site — the landing page at https://gateway.baylee.app/
 
+**Since 10.12.2026 the page is slim** (owner): `index.html` is only the way
+into the administration (the sign-in at `https://feedback.baylee.app/`, with
+its TOTP second factor, `docs/feedback.md` §"Signing in and sessions") and
+the list of what the gateway keeps answering (`/source`, `/terms`, `/info`,
+the legal pages), with no script and nothing from another host; Baylee is
+presented at `https://baylee.app`. The Impressum, the privacy notice and
+the terms page stay, since shipped clients link them. What follows
+describes the earlier page, whose scripts and card status stay in the
+folder until they are removed.
+
 A static page: what Baylee is, what it can do today, where the cards stand,
 the open beta, self-hosting, the licence, and a download button that picks
 the right file for the visitor's system. English and German (`?lang=de|en`,

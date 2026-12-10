@@ -15,6 +15,9 @@ use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statemen
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
+#[path = "totp/mod.rs"]
+mod totp_support;
+
 #[path = "ui/triage.rs"]
 mod triage;
 
@@ -237,7 +240,13 @@ impl Service {
             "POST",
             "/ui/api/login",
             &headers,
-            Some(serde_json::json!({ "name": name, "password": password }).to_string()),
+            Some(
+                serde_json::json!({
+                    "name": name, "password": password,
+                    "code": totp_support::code(&self.db, name).await,
+                })
+                .to_string(),
+            ),
         )
         .await
     }
@@ -379,6 +388,10 @@ async fn the_admin_cli_adds_lists_and_removes_admins_and_their_sessions() {
         .await
         .unwrap();
     assert!(ok, "{out}{err}");
+    assert!(
+        out.contains("otpauth://totp/Baylee%20Gateway:ops?secret="),
+        "the new admin's second factor is shown once: {out}"
+    );
     let (ok, _, err) = run(&["admin", "add", "ops"], "another password!\n")
         .await
         .unwrap();
@@ -400,7 +413,7 @@ async fn the_admin_cli_adds_lists_and_removes_admins_and_their_sessions() {
     let names: Vec<&str> = out.lines().map(|l| l.split('\t').next().unwrap()).collect();
     assert_eq!(names, ["ops", NAME]);
     assert!(
-        out.lines().next().unwrap().ends_with("1 session(s)"),
+        out.lines().next().unwrap().ends_with("1 session(s)\ttotp"),
         "{out}"
     );
     assert!(
@@ -439,7 +452,7 @@ async fn a_wrong_password_and_an_unknown_name_get_the_same_answer() {
         assert_eq!(answer.body, wrong.body);
         assert_eq!(answer.session_cookie(), None);
     }
-    assert_eq!(wrong.json()["error"], "wrong name or password");
+    assert_eq!(wrong.json()["error"], "wrong name, password or code");
     assert_eq!(service.sessions().await, 0);
 
     let right = service.login_as(NAME, PASSWORD, &[]).await;
@@ -1364,4 +1377,49 @@ async fn offline_games_are_counted_anonymously_and_expire() {
         .await;
     assert_eq!(answer.status, 401);
     service.close().await;
+}
+
+/// The second factor (`baylee_feedback::totp`): no code, a wrong one, one
+/// used before and an admin without a secret all get the one `401`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_sign_in_needs_a_fresh_code_from_the_admins_authenticator() {
+    let service = Service::start("totp", None).await;
+    let headers = service.same_origin();
+    let sign_in = |code: Option<String>| {
+        let mut body = serde_json::json!({ "name": NAME, "password": PASSWORD });
+        if let Some(code) = code {
+            body["code"] = code.into();
+        }
+        service.call("POST", "/ui/api/login", &headers, Some(body.to_string()))
+    };
+    let right = totp_support::code(&service.db, NAME).await;
+    let wrong = format!(
+        "{:06}",
+        (right.parse::<u32>().expect("digits") + 1) % 1_000_000
+    );
+    for code in [None, Some(wrong), Some("12345".to_owned())] {
+        let answer = sign_in(code).await;
+        assert_eq!(answer.status, 401);
+        assert_eq!(answer.json()["error"], "wrong name, password or code");
+    }
+    assert_eq!(sign_in(Some(right.clone())).await.status, 200);
+    assert_eq!(
+        sign_in(Some(right)).await.status,
+        401,
+        "a code is taken once"
+    );
+    service
+        .db
+        .execute_raw(Statement::from_string(
+            DbBackend::Postgres,
+            "UPDATE feedback_admin SET totp_secret = NULL, totp_last_step = NULL",
+        ))
+        .await
+        .unwrap();
+    let any = format!("{:06}", 0);
+    assert_eq!(
+        sign_in(Some(any)).await.status,
+        401,
+        "no second factor, no sign-in"
+    );
 }

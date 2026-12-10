@@ -25,8 +25,7 @@ use anyhow::{Context as _, bail};
 use axum::serve::ListenerExt as _;
 use tracing_subscriber::EnvFilter;
 
-const USAGE: &str =
-    "usage: baylee-feedback [admin add <name> | admin remove <name> | admin list | export-reports]";
+const USAGE: &str = "usage: baylee-feedback [admin add <name> | admin totp <name> | admin remove <name> | admin list | export-reports]";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -99,6 +98,19 @@ async fn serve() -> anyhow::Result<()> {
         version = baylee_build::short(),
         "baylee-feedback serving"
     );
+    let swept = db.clone();
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(baylee_feedback::triage::SWEEP_EVERY);
+        loop {
+            every.tick().await;
+            if let Err(e) = baylee_feedback::triage::retention(&swept).await {
+                tracing::warn!(error = %e, "the retention sweep failed");
+            }
+            if let Err(e) = baylee_feedback::contact::sweep(&swept).await {
+                tracing::warn!(error = %e, "the contact sweep failed");
+            }
+        }
+    });
     let app = baylee_feedback::app_with(Arc::new(baylee_feedback::AppState { db, config }), ui);
     axum::serve(
         listener,
@@ -146,8 +158,15 @@ async fn admin(args: &[&str]) -> anyhow::Result<()> {
         ["add", name] => {
             let password = read_password().context("reading the password")?;
             let db = database().await?;
-            baylee_feedback::admin::add(&db, name, &password).await?;
+            let secret = baylee_feedback::admin::add(&db, name, &password).await?;
             println!("admin {name} added");
+            show_totp(name, &secret);
+        }
+        ["totp", name] => {
+            let db = database().await?;
+            let secret = baylee_feedback::admin::new_totp(&db, name).await?;
+            println!("admin {name} has a new second factor; every session of theirs ended");
+            show_totp(name, &secret);
         }
         ["remove", name] => {
             let db = database().await?;
@@ -165,12 +184,33 @@ async fn admin(args: &[&str]) -> anyhow::Result<()> {
             }
             for admin in admins {
                 println!(
-                    "{}\tsince {}\t{} session(s)",
-                    admin.name, admin.created, admin.sessions
+                    "{}\tsince {}\t{} session(s)\t{}",
+                    admin.name,
+                    admin.created,
+                    admin.sessions,
+                    if admin.totp {
+                        "totp"
+                    } else {
+                        "no totp: cannot sign in"
+                    }
                 );
             }
         }
         _ => bail!("{USAGE}"),
     }
     Ok(())
+}
+
+/// Prints an admin's TOTP secret once, on this terminal only, for their
+/// authenticator app: the `otpauth://` address (as a QR code, e.g. with
+/// `qrencode -t ANSIUTF8`) and the secret alone, for typing in.
+fn show_totp(name: &str, secret: &[u8]) {
+    println!(
+        "authenticator app (otpauth): {}",
+        baylee_feedback::totp::uri(name, secret)
+    );
+    println!(
+        "or type the secret: {}",
+        baylee_feedback::totp::base32(secret)
+    );
 }

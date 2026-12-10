@@ -25,6 +25,7 @@ impl MigratorTrait for Migrator {
             Box::new(ChatKind),
             Box::new(Triage),
             Box::new(Source),
+            Box::new(Totp),
         ]
     }
 }
@@ -462,6 +463,45 @@ impl MigrationTrait for Source {
         manager
             .get_connection()
             .execute_unprepared("ALTER TABLE feedback_report DROP COLUMN IF EXISTS source")
+            .await?;
+        Ok(())
+    }
+}
+
+/// The ninth migration: every admin's second factor (`crate::totp`), its
+/// secret and the step its last code was used for. An admin without a
+/// secret cannot sign in until `baylee-feedback admin totp <name>` gives
+/// them one.
+struct Totp;
+
+impl MigrationName for Totp {
+    fn name(&self) -> &'static str {
+        "m0009_totp"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for Totp {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "ALTER TABLE feedback_admin \
+                 ADD COLUMN IF NOT EXISTS totp_secret bytea \
+                     CHECK (octet_length(totp_secret) = 20), \
+                 ADD COLUMN IF NOT EXISTS totp_last_step bigint",
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "ALTER TABLE feedback_admin DROP COLUMN IF EXISTS totp_last_step, \
+                 DROP COLUMN IF EXISTS totp_secret",
+            )
             .await?;
         Ok(())
     }

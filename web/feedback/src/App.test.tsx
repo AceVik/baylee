@@ -20,16 +20,17 @@ const noFacets = {
 };
 
 describe("the sign-in form", () => {
-  test("says a wrong password or unknown name in one sentence, and keeps the name", async () => {
-    const calls = serve(() => ({ status: 401, body: { error: "wrong name or password" } }));
+  test("says a wrong password, code or unknown name in one sentence, and keeps the name", async () => {
+    const calls = serve(() => ({ status: 401, body: { error: "wrong name, password or code" } }));
     const onSignedIn = vi.fn<(name: string) => void>();
     render(<Login onSignedIn={onSignedIn} />);
     await userEvent.type(screen.getByLabelText("Name"), " viktor ");
     await userEvent.type(screen.getByLabelText("Password"), "nope");
+    await userEvent.type(screen.getByLabelText("Code from your authenticator app"), "123 456");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Wrong name or password.");
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Wrong name, password or code.");
     expect(onSignedIn).not.toHaveBeenCalled();
-    expect(calls[0]?.body).toEqual({ name: "viktor", password: "nope" });
+    expect(calls[0]?.body).toEqual({ name: "viktor", password: "nope", code: "123456" });
     expect(calls[0]?.headers["x-baylee-csrf"]).toBe("1");
     expect(screen.getByLabelText("Name")).toHaveProperty("value", " viktor ");
   });
@@ -39,6 +40,7 @@ describe("the sign-in form", () => {
     render(<Login onSignedIn={vi.fn<(name: string) => void>()} />);
     await userEvent.type(screen.getByLabelText("Name"), "a");
     await userEvent.type(screen.getByLabelText("Password"), "b");
+    await userEvent.type(screen.getByLabelText("Code from your authenticator app"), "123 456");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/Too many failed sign-ins/);
   });
@@ -48,6 +50,7 @@ describe("the sign-in form", () => {
     render(<Login onSignedIn={vi.fn<(name: string) => void>()} />);
     await userEvent.type(screen.getByLabelText("Name"), "a");
     await userEvent.type(screen.getByLabelText("Password"), "b");
+    await userEvent.type(screen.getByLabelText("Code from your authenticator app"), "123 456");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect((await screen.findByRole("alert")).textContent).toBe("The service did not answer.");
   });
@@ -58,11 +61,13 @@ describe("the sign-in form", () => {
     render(<Login onSignedIn={onSignedIn} />);
     await userEvent.type(screen.getByLabelText("Name"), "viktor");
     await userEvent.type(screen.getByLabelText("Password"), "right");
+    await userEvent.type(screen.getByLabelText("Code from your authenticator app"), "123 456");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => {
       expect(onSignedIn).toHaveBeenCalledWith("viktor");
     });
     expect(screen.getByLabelText("Password")).toHaveProperty("value", "");
+    expect(screen.getByLabelText("Code from your authenticator app")).toHaveProperty("value", "");
   });
 });
 
@@ -83,6 +88,7 @@ describe("the app", () => {
     render(<App />);
     await userEvent.type(await screen.findByLabelText("Name"), "viktor");
     await userEvent.type(screen.getByLabelText("Password"), "right");
+    await userEvent.type(screen.getByLabelText("Code from your authenticator app"), "123 456");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByText("The Swamp untapped by itself.")).toBeTruthy();
     expect(screen.getByText("viktor")).toBeTruthy();

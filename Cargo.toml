@@ -194,6 +194,8 @@ half = "2.7"
 web-sys = "0.3"
 wasm-bindgen = "0.2"
 sha2 = "0.11"
+# The feedback service's TOTP second factor (RFC 6238 uses HMAC-SHA-1).
+sha1 = "0.11"
 subtle = "2"
 tokio-tungstenite = "0.30"
 # Persistence, gateway side only. The engine never sees a database: the
