@@ -280,6 +280,7 @@ class Diagnostics(unittest.TestCase):
     def test_binary_metadata_preserves_zero_counts_without_default_mask_invention(self):
         data=DiagnosticDataset.__new__(DiagnosticDataset)
         data.max_entities=M.MAX_ENTITIES;data.max_edges=M.MAX_EDGES;data.max_cands=M.MAX_CANDIDATES;data.max_pairs=M.MAX_PAIRS
+        data.entity_width=M.ENTITY_FEAT_WIDTH;data.cand_width=M.CAND_FEAT_WIDTH
         step=dict(game_id=123,seat=3,step_cursor=7,turn=1,head=0,pending_kind=8,is_decision=False,
             state=dict(entity_feat=[],entity_card_ids=[],entity_face_ids=[],entity_token_ids=[],entity_rule_refs=[],
                        seat_feat=np.zeros((8,M.SEAT_FEAT_WIDTH)).tolist(),global_feat=[0.]*M.GLOBAL_FEAT_WIDTH,edges=[]),
@@ -305,6 +306,7 @@ class Diagnostics(unittest.TestCase):
         from trajectory_store4 import DISTILL_BLOCK, bst4_distill_block
         data=DiagnosticDataset.__new__(DiagnosticDataset)
         data.max_entities=M.MAX_ENTITIES;data.max_edges=M.MAX_EDGES;data.max_cands=M.MAX_CANDIDATES;data.max_pairs=M.MAX_PAIRS
+        data.entity_width=M.ENTITY_FEAT_WIDTH;data.cand_width=M.CAND_FEAT_WIDTH
         step=dict(game_id=1,seat=0,step_cursor=0,turn=1,head=1,pending_kind=7,is_decision=True,
             state=dict(entity_feat=[],entity_card_ids=[],entity_rule_refs=[],
                        seat_feat=np.zeros((8,M.SEAT_FEAT_WIDTH)).tolist(),global_feat=[0.]*M.GLOBAL_FEAT_WIDTH,edges=[]),
