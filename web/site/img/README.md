@@ -2,8 +2,9 @@
 
 The screenshots are recordings of Baylee **0.3.4-beta.o1** (tag
 `v0.3.4-beta.o1`), made on 10.12.2026 with the client offline: no gateway,
-Central or other live service was contacted. Each scene comes in two sizes,
-1200×703 and 640×375 (`-640`), as AVIF and as WebP.
+Central or other service of ours was contacted, and the card pictures came
+from Scryfall as the client fetches them by default. Each scene comes in two
+sizes, 1200×703 and 640×375 (`-640`), as AVIF and as WebP.
 
 | Scene | What it shows | Card images |
 | --- | --- | --- |
