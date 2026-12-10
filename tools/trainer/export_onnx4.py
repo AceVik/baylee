@@ -154,6 +154,41 @@ THINKING_NAMES = ("think_confidence",)
 THINKING_CONTRACT = "deliberation_v1"
 
 
+#: Names for the pilot class an export plays as.
+PILOT_ALIASES = {"terra-low": "llm:gpt-6.1-terra@low"}
+
+
+def bake_pilot_class(net, name):
+    """Bake one pilot class's table row into `net` as the constant every export graph adds to the viewing
+    seat's token; the graphs then have the inputs and outputs of a net without a table (the class is fixed
+    in a game). Returns the export's record of it."""
+    if not name:
+        raise ValueError("A net with a pilot table needs --pilot-class: the export bakes one class in")
+    classes = list(net.cfg.pilot_classes)
+    wanted = PILOT_ALIASES.get(name.lower(), name)
+    if wanted not in classes:
+        raise ValueError(f"Pilot class {name!r} is not one of the checkpoint's classes")
+    index = classes.index(wanted)
+    net.pilot_constant = net.pilot_table.weight[index].detach().clone()
+    return {"name": wanted, "index": index, "classes": classes, "baked": True}
+
+
+def pilot_reference(net, pilot, run):
+    """`run()` with the baked class replaced by the same class given as an input: what torch says of the
+    graph an export baked, by the path that has no constant."""
+    constant, net.pilot_constant = net.pilot_constant, None
+
+    def give_class(module, args, kwargs):
+        return args, {**kwargs, "pilot_class": torch.full((args[0].shape[0],), pilot["index"], dtype=torch.long)}
+
+    handle = net.register_forward_pre_hook(give_class, with_kwargs=True)
+    try:
+        return run()
+    finally:
+        handle.remove()
+        net.pilot_constant = constant
+
+
 def has_thinking(net) -> bool:
     return getattr(net, "deliberation", None) is not None
 
@@ -330,6 +365,10 @@ def main() -> None:
                     help="Every depth graph also outputs state_emb [B, d], cand_emb [B, C, d] and "
                          "pair_emb [B, P, d] (EmbeddingGraph), what a tactician head reads; the five "
                          "outputs before them are unchanged")
+    ap.add_argument("--pilot-class", default="",
+                    help="A net with a pilot table: the class the game is played as (a listed class such as "
+                         "llm:gpt-6.1-terra@low, or the alias terra-low). Its table row is baked into the graphs as a constant, "
+                         "so inputs and outputs are those of a net without a table")
     ap.add_argument("--blind-card-names", action="store_true",
                     help="A measurement, never a model to play or train: the rule table is encoded "
                          "from the catalog with every printed face name emptied "
@@ -351,6 +390,11 @@ def main() -> None:
     ckpt, net, model_module = load_export_checkpoint(checkpoint_path)
     cfg = net.cfg
     structure_sha256 = net.rules.digest
+    pilot = None
+    if net.pilot_table is not None:
+        pilot = bake_pilot_class(net, args.pilot_class)
+    elif args.pilot_class:
+        raise ValueError("--pilot-class needs a net with a pilot table")
     rule_table_ablation = None
     if args.blind_card_names:
         # Same node ids and tags, so the references and the digest a run
@@ -375,7 +419,7 @@ def main() -> None:
     def compare(inputs, depth, h_ort=None):
         nonlocal worst_diff, checked
         with torch.inference_mode():
-            want = export_graph(net, args.embeddings)(*inputs)
+            want = pilot_reference(net, pilot, lambda: export_graph(net, args.embeddings)(*inputs)) if pilot else export_graph(net, args.embeddings)(*inputs)
         feed = {name: tensor.numpy() for name, tensor in zip(M.INPUT_NAMES, inputs)}
         if h_ort is not None:
             feed["h_in"] = h_ort
@@ -462,7 +506,9 @@ def main() -> None:
         "structure_version": 1, "structure_sha256": structure_sha256,
         "source_checkpoint_sha256": source_checkpoint_sha256,
         "d_model": cfg.d_model, "n_layers": cfg.n_layers, "n_heads": cfg.n_heads,
-        "thinking_steps": args.thinking_steps, "config": cfg.to_dict(),
+        "thinking_steps": args.thinking_steps,
+        "config": {key: value for key, value in cfg.to_dict().items() if key != "pilot_classes"},
+        **({"pilot_class": pilot} if pilot else {}),
         "graphs": {str(k): f"model.k{k}.onnx" for k in sessions},
         "parity_max_abs_diff": worst_diff, "checked_frames": checked,
         **({"rule_table_ablation": rule_table_ablation} if rule_table_ablation else {}),

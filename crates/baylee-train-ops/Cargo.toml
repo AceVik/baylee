@@ -129,3 +129,7 @@ path = "src/bin/policy_flips4.rs"
 [[bin]]
 name = "h2_plan"
 path = "src/bin/h2_plan.rs"
+
+[[bin]]
+name = "h2_pair"
+path = "src/bin/h2_pair.rs"
