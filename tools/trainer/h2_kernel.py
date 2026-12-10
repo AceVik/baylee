@@ -218,12 +218,14 @@ def fit_train(dr):
         src = dr.pull_last(); resume = os.path.exists(f"{FIT_LOCAL}/last.pt"); c = train_cmd(resume); status("fit", "training", start=src, attempt=attempts + 1)
         with open(log, "a") as lf: lf.write(f"\n=== attempt {attempts + 1} from {src} ===\n")
         p = subprocess.Popen(c, stdout=open(log, "a"), stderr=subprocess.STDOUT, cwd=TRAINER, env=tool_env(), start_new_session=True)
-        last = time.time(); stepped = {}
+        last = time.time(); seen_at = {}; old = {st for st, _ in log_lines(log)[0]}
         while p.poll() is None:
             time.sleep(20)
             steps, plan = log_lines(log)
+            for st, _ in steps:
+                if st not in old: seen_at.setdefault(st, time.time())
             if steps and not os.path.exists(gate_file) and steps[-1][0] >= 200:
-                try: gate_200(steps, plan, log, p, t0)
+                try: gate_200(steps, plan, seen_at)
                 except StopPoint: os.killpg(p.pid, signal.SIGTERM); dr.push(); raise
             if time.time() - last >= SYNC:
                 n = dr.push(); last = time.time(); s = steps[-1] if steps else (0, None)
@@ -236,14 +238,17 @@ def fit_train(dr):
     dr.push(final=True); copy_atomic(log, f"{H2}/fit/fit.log")
     write_json(f"{H2}/fit/DONE", dict(wall_s=round(time.time() - t0), attempts=attempts, utc=time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())))
 
-def gate_200(steps, plan, log, proc, t0):
+def gate_200(steps, plan, seen_at):
     """Stop point 3, read once at step 200: the loss does not fall, is not finite, or the run would take more than 16 h."""
     import math
     losses = [l for _, l in steps]
     if not all(math.isfinite(l) for l in losses): stop(3, "loss is NaN or infinite", steps=steps[-8:])
     first = [l for s, l in steps if 25 <= s <= 100]; late = [l for s, l in steps if 125 <= s <= 200]
     if not first or not late: return
-    rate = (time.time() - t0) / max(1, steps[-1][0]); hours = (plan or 0) * rate / 3600
+    # s/step from the wall time between two observed step lines (the first one from 25 on and the last), so startup and cache builds do not count
+    lo = min((st for st in seen_at if st >= 25), default=None); hi = max(seen_at, default=0)
+    if lo is None or hi - lo < 100: return   # (a resumed run has no fresh steps)
+    rate = (seen_at[hi] - seen_at[lo]) / (hi - lo); hours = (plan or 0) * rate / 3600
     rec = dict(first_mean=sum(first) / len(first), late_mean=sum(late) / len(late), s_per_step=round(rate, 2), total_steps=plan, projected_hours=round(hours, 1))
     if rec["late_mean"] >= rec["first_mean"]: stop(3, "loss does not fall over the first 200 steps", **rec)
     if hours > 16 and not TEST.get("cpu"): stop(3, "the projection is above 16 h", **rec)
@@ -311,9 +316,10 @@ def smoke8(name):
     if p50 is not None and p50 > 40 and not TEST.get("cpu"): stop(4, "decision latency shows no GPU", p50=p50)
     write_json(f"{H2}/export/smoke8-{name}.json", dict(games=len(games), wins=sum(g["outcome"]["kind"] == "won" and g["outcome"]["seat"] == g["focal_seat"] for g in games), p50=p50))
 
-def play(formats=None, deals=None, steady=512, chunk=256):
+def play(formats=None, deals=None, steady=None, chunk=None):
     """The play gate: terra12 against terra11-main on the same deals, both raw, house expert, test decks, main binary, paired.
     Chunks go to Drive play/<format>/<opponent>/<net>/c<offset>/ and are skipped when present (several L4 runtimes can share the formats)."""
+    steady = steady or TEST.get("steady", 512); chunk = chunk or TEST.get("chunk", 256)
     no_stop(); pre = f"{H2}/fit/precheck.json"
     if not os.path.exists(pre) or not json.load(open(pre)).get("passed"): raise RuntimeError("no passed pre-check on Drive: no play test (stop point 5)")
     setup("play"); deals = deals or TEST.get("deals", 2048); formats = formats or TEST.get("formats") or list(FORMATS)
