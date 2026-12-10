@@ -303,7 +303,7 @@ def eval_chunk(model, out, fmt, opponent, offset, deals, threads):
 def smoke8(name):
     """Stop point 4, second half: 8 deals with the main binary; every game must end, the decision latency must show the GPU."""
     model = unpack_net(name); threads = max(2, len(os.sched_getaffinity(0)) - 1)
-    ev = eval_chunk(f"{model}/fp16", f"{WORK}/play/smoke-{name}", "standard", "expert", 0, 8, threads)
+    ev = eval_chunk(model, f"{WORK}/play/smoke-{name}", "standard", "expert", 0, 8, threads)
     games = [json.loads(l) for l in open(f"{WORK}/play/smoke-{name}/records/games.jsonl")]
     bad = [g["i"] for g in games if g["outcome"]["kind"] not in ("won", "lost", "draw") or not g.get("complete", True)]
     if len(games) != 8 or bad: stop(4, "the 8 smoke deals did not all end", games=len(games), bad=bad)
@@ -317,7 +317,7 @@ def play(formats=None, deals=None, steady=512, chunk=256):
     no_stop(); pre = f"{H2}/fit/precheck.json"
     if not os.path.exists(pre) or not json.load(open(pre)).get("passed"): raise RuntimeError("no passed pre-check on Drive: no play test (stop point 5)")
     setup("play"); deals = deals or TEST.get("deals", 2048); formats = formats or TEST.get("formats") or list(FORMATS)
-    nets = {n: unpack_net(n) + "/fp16" for n in ("terra12", "terra11-main")}; threads = max(2, len(os.sched_getaffinity(0)) - 1); results = {}
+    nets = {n: unpack_net(n) for n in ("terra12", "terra11-main")}; threads = max(2, len(os.sched_getaffinity(0)) - 1); results = {}
     for fmt in formats:
         for opp, n_deals in (("expert", deals), ("steady", steady)):
             for off in range(0, n_deals, chunk):
