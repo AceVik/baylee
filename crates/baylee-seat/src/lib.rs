@@ -49,6 +49,7 @@ pub mod link;
 pub mod llm;
 pub mod lobby;
 pub mod lookup;
+pub mod mcp_codex;
 pub mod memory;
 pub mod mind;
 pub mod narrator;

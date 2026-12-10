@@ -1,0 +1,190 @@
+//! The pane and the controller against each other, with a fake Codex.
+
+use super::*;
+use crate::mcp_codex::{config::sample, pane, session};
+use std::{
+    os::unix::fs::PermissionsExt as _,
+    path::PathBuf,
+    sync::atomic::{AtomicU32, Ordering},
+};
+
+const BEARER: &str = "seat-bearer-for-the-test";
+
+fn scratch() -> PathBuf {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "bmc{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    session::private_dir(&dir).unwrap();
+    dir
+}
+
+/// A fake `codex`: notes its argument line and whether the bearer reached its
+/// environment, reads its prompt, and exits as told.
+fn fake_codex(dir: &std::path::Path, tail: &str) -> PathBuf {
+    let path = dir.join("fake-codex");
+    let note = dir.join("seen");
+    std::fs::write(
+        &path,
+        format!(
+            "#!/bin/sh\necho \"argv: $*\" >> '{note}'\necho \"env: ${{BAYLEE_SEAT_BEARER}}\" >> '{note}'\n\
+             cat > /dev/null\n{tail}\n",
+            note = note.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    path
+}
+
+fn game(
+    codex: PathBuf,
+    state: &std::path::Path,
+    max_runs: u32,
+) -> (Config, session::Session, UnixListener) {
+    let mut config = sample(state);
+    config.codex = codex;
+    config.max_runs = max_runs;
+    let session = session::create(
+        &config,
+        "http://127.0.0.1:4123/mcp/seat",
+        4123,
+        SystemTime::now(),
+    )
+    .unwrap();
+    let listener = UnixListener::bind(session.socket()).unwrap();
+    (config, session, listener)
+}
+
+const QUICK: Timing = Timing {
+    accept: Duration::from_secs(5),
+    grace: Duration::ZERO,
+};
+
+#[test]
+fn the_decision_follows_the_run_and_time_limits() {
+    let config = sample(Path::new("/s"));
+    assert_eq!(decide(1, Duration::ZERO, &config), Decision::Again);
+    assert!(matches!(
+        decide(3, Duration::ZERO, &config),
+        Decision::Stop(_)
+    ));
+    assert!(matches!(
+        decide(1, Duration::from_mins(90), &config),
+        Decision::Stop(_)
+    ));
+}
+
+#[test]
+fn the_pane_runs_codex_again_until_the_controller_stops_it() {
+    let state = scratch();
+    let (config, session, listener) = game(fake_codex(&state, "exit 3"), &state, 2);
+    let dir = session.dir.clone();
+    let pane = std::thread::spawn(move || pane::run(&dir));
+    let stream = accept_within(&listener, QUICK.accept).unwrap();
+    let log = Log::new(&state);
+    let error = serve(&stream, BEARER, &config, QUICK, Instant::now(), &log);
+    assert!(error.to_string().contains("run limit"), "{error}");
+    pane.join().unwrap().unwrap();
+
+    let seen = std::fs::read_to_string(state.join("seen")).unwrap();
+    assert_eq!(
+        seen.matches("argv: exec -m gpt-6.1-terra").count(),
+        2,
+        "{seen}"
+    );
+    assert_eq!(seen.matches(&format!("env: {BEARER}")).count(), 2);
+    assert!(
+        !seen
+            .lines()
+            .filter(|l| l.starts_with("argv:"))
+            .any(|l| l.contains(BEARER)),
+        "the bearer is not in the argument line"
+    );
+    let launch = std::fs::read_to_string(session.dir.join("launch.json")).unwrap();
+    assert!(!launch.contains(BEARER));
+    let log = std::fs::read_to_string(state.join("controller.log")).unwrap();
+    assert!(log.contains("run 1 exited with status 3") && log.contains("decision: again"));
+    assert!(log.contains("decision: stop") && !log.contains(BEARER));
+    std::fs::remove_dir_all(state).unwrap();
+}
+
+#[test]
+fn a_controller_that_goes_away_stops_a_running_codex() {
+    let state = scratch();
+    let (_config, session, listener) = game(fake_codex(&state, "exec sleep 60"), &state, 2);
+    let dir = session.dir.clone();
+    let pane = std::thread::spawn(move || pane::run(&dir));
+    let mut stream = accept_within(&listener, QUICK.accept).unwrap();
+    stream.write_all(format!("{BEARER}\n").as_bytes()).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    let began = Instant::now();
+    drop(stream);
+    pane.join().unwrap().unwrap();
+    assert!(began.elapsed() < Duration::from_secs(10));
+    std::fs::remove_dir_all(state).unwrap();
+}
+
+#[test]
+fn garbage_from_the_pane_ends_the_controller() {
+    let state = scratch();
+    let (config, session, listener) = game(fake_codex(&state, "exit 0"), &state, 2);
+    let socket = session.socket();
+    let client = std::thread::spawn(move || {
+        let mut stream = UnixStream::connect(socket).unwrap();
+        stream.write_all(b"hello\n").unwrap();
+        stream
+    });
+    let stream = accept_within(&listener, QUICK.accept).unwrap();
+    let error = serve(
+        &stream,
+        BEARER,
+        &config,
+        QUICK,
+        Instant::now(),
+        &Log::new(&state),
+    );
+    assert!(error.to_string().contains("unknown message"), "{error}");
+    drop(client.join().unwrap());
+    std::fs::remove_dir_all(state).unwrap();
+}
+
+#[test]
+fn a_pane_that_never_comes_is_not_waited_for_forever() {
+    let state = scratch();
+    let (_config, _session, listener) = game(fake_codex(&state, "exit 0"), &state, 1);
+    assert!(accept_within(&listener, Duration::from_millis(200)).is_err());
+    std::fs::remove_dir_all(state).unwrap();
+}
+
+#[test]
+fn sessions_are_private_and_the_oldest_directories_are_pruned() {
+    let state = scratch();
+    let config = sample(&state);
+    let log = Log::new(&state);
+    let sessions = state.join("sessions");
+    for stamp in [
+        "20261201T000000Z-1",
+        "20261202T000000Z-2",
+        "20261203T000000Z-3",
+    ] {
+        session::private_dir(&sessions.join(stamp)).unwrap();
+    }
+    session::private_dir(&sessions.join("notes")).unwrap();
+    let mut config = config;
+    config.keep_sessions = 2;
+    prune_old(&config, &log);
+    let mut left = prune::directories(&sessions);
+    left.sort();
+    assert_eq!(left, ["20261203T000000Z-3"]);
+    assert!(sessions.join("notes").is_dir(), "only our names go");
+    let session =
+        session::create(&config, "http://127.0.0.1:9/mcp/seat", 9, SystemTime::now()).unwrap();
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&session.dir), 0o700);
+    assert_eq!(mode(&session.dir.join("work")), 0o700);
+    assert_eq!(mode(&session.dir.join("launch.json")), 0o600);
+    std::fs::remove_dir_all(state).unwrap();
+}
