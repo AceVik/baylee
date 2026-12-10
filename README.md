@@ -18,7 +18,7 @@
   <a href="https://baylee.app/"><b>Website</b></a> ·
   <a href="https://github.com/AceVik/baylee/releases"><b>Download</b></a> ·
   <a href="https://discord.gg/4pP3uAwgY"><b>Discord</b></a> ·
-  <a href="https://github.com/AceVik/baylee-central"><b>Accounts (Baylee Central)</b></a>
+  <a href="https://github.com/AceVik/baylee-central"><b>Baylee Central (accounts, source-available)</b></a>
 </p>
 
 <p align="center">
@@ -28,8 +28,10 @@
 </p>
 
 > [!NOTE]
-> **Baylee is in open beta.** This page describes version **0.1.0-beta.8b**,
-> a pre-release for **Windows, macOS and Linux** computers. The public server,
+> **Baylee is in open beta.** The current release is **0.3.4-beta.o1**, a
+> pre-release for **Windows, macOS and Linux** computers; what is new is on
+> [baylee.app](https://baylee.app/). Parts of this page were last written for
+> 0.1.0-beta.8b and are being brought up to date. The public server,
 > **Baylee Sanctuary** at `https://gateway.baylee.app`, is played with a Baylee
 > account, which anybody can create at [baylee.app](https://baylee.app/register).
 > Without an account you can still play offline against the house AI, build
