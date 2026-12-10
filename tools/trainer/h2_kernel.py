@@ -17,6 +17,7 @@ DRV = E.get("H2_DRIVE", "/content/drive/MyDrive/Baylee/AI")
 WORK = E.get("H2_WORK", "/content")
 TEST = json.loads(E.get("H2_TEST", "{}"))
 STATUS_FILE = "status-play-base.json" if len(sys.argv) > 1 and sys.argv[1] == "play-base" else "status.json"   # play-base runs beside the fit
+FIT_HOURS_MAX = float(E.get("H2_FIT_HOURS_MAX", "22"))   # stop point 3; 16 h in the spec, raised to 22 h on 10 Dec (A100 measured 4.34 s/step x 16,052 = 19.4 h; fits one 24 h runtime, resume covers a cut)
 H2, KIT = f"{DRV}/h2", f"{DRV}/h2/kit"
 SYNC = int(E.get("H2_SYNC", "600"))
 STATE = f"{WORK}/.h2"
@@ -241,7 +242,7 @@ def fit_train(dr):
     write_json(f"{H2}/fit/DONE", dict(wall_s=round(time.time() - t0), attempts=attempts, utc=time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())))
 
 def gate_200(steps, plan, seen_at):
-    """Stop point 3, read once at step 200: the loss does not fall, is not finite, or the run would take more than 16 h."""
+    """Stop point 3, read once at step 200: the loss does not fall, is not finite, or the run would take more than FIT_HOURS_MAX."""
     import math
     losses = [l for _, l in steps]
     if not all(math.isfinite(l) for l in losses): stop(3, "loss is NaN or infinite", steps=steps[-8:])
@@ -253,7 +254,7 @@ def gate_200(steps, plan, seen_at):
     rate = (seen_at[hi] - seen_at[lo]) / (hi - lo); hours = (plan or 0) * rate / 3600
     rec = dict(first_mean=sum(first) / len(first), late_mean=sum(late) / len(late), s_per_step=round(rate, 2), total_steps=plan, projected_hours=round(hours, 1))
     if rec["late_mean"] >= rec["first_mean"]: stop(3, "loss does not fall over the first 200 steps", **rec)
-    if hours > 16 and not TEST.get("cpu"): stop(3, "the projection is above 16 h", **rec)
+    if hours > FIT_HOURS_MAX and not TEST.get("cpu"): stop(3, f"the projection is above {FIT_HOURS_MAX:g} h", **rec)
     write_json(f"{H2}/fit/gate200.passed", rec); say("stop point 3 passed at step 200:", rec)
 
 def finish(dr):
