@@ -8,7 +8,7 @@ use baylee_core::generated::index;
 fn mask_of_the_mimic_pays_the_sacrifice_then_follows_its_legal_targets_name() {
     let mask = card_index("f1a16f6d-ea11-485e-8c5b-7f919a731fe0");
     for sacrifice_target in [false, true] {
-        let mut engine = lk::game(
+        let mut engine = lk::game_now(
             SEED,
             &[index::GRIZZLY_BEARS, index::HILL_GIANT],
             &[index::HILL_GIANT],
@@ -139,4 +139,18 @@ fn mask_of_the_mimic_pays_the_sacrifice_then_follows_its_legal_targets_name() {
             assert_eq!(engine.state().object(found).unwrap().controller, lk::P0);
         }
     }
+}
+
+/// `COMPAT(rules_revision 1)`: below it the card is the stub that revision
+/// encoded for training (`crates/cards/src/legacy`), with no ability.
+#[test]
+fn below_revision_1_mask_of_the_mimic_is_its_stub() {
+    let old = baylee_cards::by_index_at(index::MASK_OF_THE_MIMIC, 0).expect("a pool card");
+    assert!(old.abilities.is_empty());
+    let now = baylee_cards::by_index_at(
+        index::MASK_OF_THE_MIMIC,
+        baylee_core::preset::RULES_REVISION,
+    )
+    .expect("a pool card");
+    assert!(!now.abilities.is_empty());
 }

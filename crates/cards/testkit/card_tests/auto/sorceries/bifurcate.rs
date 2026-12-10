@@ -10,7 +10,8 @@ fn bifurcate() -> CardIndex {
 
 #[test]
 fn bifurcate_resolves_the_found_vesuvas_entry_choice_before_shuffling() {
-    let mut engine = lk::game_with(
+    let mut engine = lk::game_at_with(
+        baylee_core::preset::RULES_REVISION,
         SEED,
         &[index::COURSER_OF_KRUPHIX, forest()],
         &[vesuva()],
@@ -144,7 +145,7 @@ fn bifurcate_resolves_the_found_vesuvas_entry_choice_before_shuffling() {
 
 #[test]
 fn bifurcate_uses_a_name_changed_in_response_and_allows_no_find() {
-    let mut engine = lk::game(
+    let mut engine = lk::game_now(
         SEED,
         &[],
         &[index::GRIZZLY_BEARS, index::HILL_GIANT],
@@ -214,4 +215,15 @@ fn bifurcate_uses_a_name_changed_in_response_and_allows_no_find() {
     for card in library {
         assert_eq!(engine.state().object(card).unwrap().zone, Zone::Library);
     }
+}
+
+/// `COMPAT(rules_revision 1)`: below it the card is the stub that revision
+/// encoded for training (`crates/cards/src/legacy`), with no ability.
+#[test]
+fn below_revision_1_bifurcate_is_its_stub() {
+    let old = baylee_cards::by_index_at(index::BIFURCATE, 0).expect("a pool card");
+    assert!(old.abilities.is_empty());
+    let now = baylee_cards::by_index_at(index::BIFURCATE, baylee_core::preset::RULES_REVISION)
+        .expect("a pool card");
+    assert!(!now.abilities.is_empty());
 }

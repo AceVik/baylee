@@ -127,6 +127,12 @@ reached (owner, 07.12.2026: old replays must keep working).
 - A rule fix in engine code compares `state.rules_revision` instead.
 - Its card test plays both: the fixed card at `RULES_REVISION`, the old one at
   the revision below (`Duel::house_rules`).
+- A stub the fix completes keeps its stub as the copy too. No record holds a
+  stub, but `convert4 --rules-revision N` encodes every card of the pool, and
+  a completed definition can renumber the structure tags of every converted
+  shard (Mask of the Mimic and Bifurcate, 09.12.2026). A card added to the
+  pool shifts the training vocabulary the same way, so a fix that must
+  convert old records byte for byte lands without one.
 - A new variant of a DSL enum (`Filter`, `Effect`, `Condition`, …) goes at the
   end: its derived hash numbers every later variant, and `Filter::ManaCostIs`
   inserted among the others moved 15 of 36 ranked records of 06.12.2026.

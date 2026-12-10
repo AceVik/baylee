@@ -21,6 +21,7 @@ use baylee_cards_dsl::CardDef;
 use baylee_core::ids::CardIndex;
 
 mod r0_balduvian_dead;
+mod r0_bifurcate;
 mod r0_binding_agony;
 mod r0_clamavus;
 mod r0_commander_william_riker;
@@ -41,6 +42,7 @@ mod r0_l_rell_fierce_visionary;
 mod r0_lagomos_hand_of_hatred;
 mod r0_love_song_of_night_and_day;
 mod r0_mangara_s_blessing;
+mod r0_mask_of_the_mimic;
 mod r0_mordor_trebuchet;
 mod r0_nurturing_pixie;
 mod r0_pallimud;
@@ -80,6 +82,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::BALDUVIAN_DEAD,
         fixed_in: 1,
         old: &r0_balduvian_dead::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::BIFURCATE,
+        fixed_in: 1,
+        old: &r0_bifurcate::CARD,
     },
     Row {
         card: baylee_core::generated::index::BINDING_AGONY,
@@ -180,6 +187,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::MANGARA_S_BLESSING,
         fixed_in: 1,
         old: &r0_mangara_s_blessing::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::MASK_OF_THE_MIMIC,
+        fixed_in: 1,
+        old: &r0_mask_of_the_mimic::CARD,
     },
     Row {
         card: baylee_core::generated::index::MORDOR_TREBUCHET,

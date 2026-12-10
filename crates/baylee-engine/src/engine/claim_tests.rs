@@ -180,7 +180,11 @@ fn printed_text() -> Vec<(CardIndex, String)> {
         let Some(def) = baylee_cards::by_oracle_id(&oracle_id) else {
             continue;
         };
-        if !matches!(def.coverage, Coverage::Implemented) {
+        // The arena plays rules revision 0 (`HouseRules::default`), so a card
+        // is held to its text as that revision defines it: a stub a later
+        // revision completed stays out (`COMPAT(rules_revision 1)`).
+        let played = baylee_cards::by_index_at(def.index, 0).unwrap_or(def);
+        if !matches!(played.coverage, Coverage::Implemented) {
             continue;
         }
         out.push((def.index, printed.join("\n")));

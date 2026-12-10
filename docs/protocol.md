@@ -335,7 +335,9 @@ while they control it (CR 701.21a), and Rysorian Badger, Soldevi Heretic,
 Undergrowth, Binding Agony, Ebony Charm, Mangara's Blessing, Elephant
 Grass, Relentless Assault, Pallimud, Hand to Hand, Haunting Apparition,
 Warping Wurm, Rhox, Thorn Elemental and Balduvian Dead play every printed
-rule. The revision is folded into the continuation hash only when non-zero.
+rule. Mask of the Mimic and Bifurcate, stubs below it, put the card they find
+onto the battlefield before the library is shuffled. The revision is folded
+into the continuation hash only when non-zero.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
