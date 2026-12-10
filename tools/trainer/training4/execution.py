@@ -122,3 +122,10 @@ def compile_regions(net, cuda_graphs=False, readouts=False):
     if readouts:
         for layer in (net.recurrent_cell, net.cand_scorer, net.pair_scorer, net.seat_value_head):
             layer.compile(dynamic=True, mode=mode)
+
+
+def pilot_kwargs(net, batch, t, device):
+    """The pilot class of step `t` for a net with a pilot table (H2); nothing for a net without one."""
+    if getattr(net, "pilot_table", None) is None:
+        return {}
+    return {"pilot_class": batch["pilot_class"][:, t].to(device)}
