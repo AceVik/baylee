@@ -46,6 +46,7 @@ from .optimizer_groups import build_optimizer_groups, check_resume_schedule
 from .optimizer_step import update_parameters
 from .candidate_column import carries_column
 from .phase_profile import NullProfile, PhaseProfile
+from .target_segments import lane_counts, passive_memory
 from .long_menus import Expanded, blockers, lane_parts, menu_sizes, split_step
 
 
@@ -134,9 +135,17 @@ def main(default_architecture="v4") -> None:
             probe_counts = check_splits(train_ds, val_ds, args.distill_advantage_min_worlds)
             print("[distill] probes " + json.dumps(probe_counts), flush=True)
 
+    if args.max_train_games:
+        kept = D4.limit_games(train_ds, args.max_train_games)
+        print(f"[train4] --max-train-games {args.max_train_games}: the first {kept} games of the training split "
+              f"({sum(len(t) for t in train_ds.trajectories)} of {len(train_ds)} segments)", flush=True)
     train_sampler = D4.StatefulBatchSampler4(
         train_ds, batch_size=args.batch_size, shuffle=True, seed=args.seed
     )
+    if args.target_segments_only:
+        from .target_segments import TargetSegmentSampler
+        train_sampler = TargetSegmentSampler(train_ds, args.batch_size, args.seed)
+        print("[target-segments] plan " + json.dumps(train_sampler.plan()), flush=True)
     if args.bc_replay_data:
         from .bc_mixture import BCMixture, BCMixtureSampler
         replay_path = Path(args.bc_replay_data).expanduser()
@@ -492,7 +501,8 @@ def main(default_architecture="v4") -> None:
                              f"has {identity.get('anchor_l2')} toward {identity.get('anchor_init_sha256')}")
         # Both ways, with the defaults an older checkpoint did not name: a run resumed without a flag it began
         # with (or with one it did not) is another objective.
-        for key, default in (("anchor_kl", 0.), ("precision", "bf16"), ("loss_weights", None)):
+        for key, default in (("anchor_kl", 0.), ("precision", "bf16"), ("loss_weights", None),
+                             ("target_segments_only", False), ("max_train_games", 0)):
             if saved.get(key, default) != identity.get(key, default):
                 raise ValueError(f"Resume {key} differs: the checkpoint was trained with {saved.get(key, default)!r}, "
                                  f"this run has {identity.get(key, default)!r}")
@@ -734,6 +744,8 @@ def main(default_architecture="v4") -> None:
             think_stats = None
             ep_batches = 0
             h = resume_h if epoch == resume_epoch else None
+            pass_counts = dict(gradient_steps=0, target_segments=0, anchor_only_segments=0, passive_segments=0,
+                               passive_batches=0)
             train_sampler.epoch = epoch - 1
             train_sampler.start_batch = resume_batch if epoch == resume_epoch else 0
             next_batch = train_sampler.start_batch
@@ -742,6 +754,31 @@ def main(default_architecture="v4") -> None:
 
             for batch_idx, (host, staged) in enumerate(profile.wrap(prefetch_batches(train_loader, device, args.gpu_prefetch)),
                                                       start=train_sampler.start_batch):
+                if args.target_segments_only:
+                    target_lanes, other_lanes = lane_counts(host)
+                    if not target_lanes:
+                        # Nobody trains on this batch; the memory still has to pass through it.
+                        parts = (lane_parts(host, args.long_menu_candidates, args.long_menu_lanes)
+                                 if args.long_menu_candidates else None)
+                        if not parts and "long_lane" in host:
+                            host = D4.expand_menus(host)
+                        lanes = host["step_valid"].shape[0]
+                        if h is None or h.shape[0] != lanes:
+                            h = torch.zeros((lanes, M.RECURRENT_SLOTS, cfg.d_model), dtype=torch.float32, device=device)
+                        else:
+                            fresh = host["is_new_traj"].to(device).view(lanes, 1, 1)
+                            h = torch.where(fresh, torch.zeros_like(h), h.detach())
+                        h = passive_memory(net, M, host, h, parts, anchor=kl_anchor, device=device, bf16=use_bf16,
+                                           depth_schedule=depth_schedule, step_num=step_num,
+                                           board_chunk=args.board_chunk, decision_chunk=args.decision_chunk,
+                                           prune_heads=args.prune_unused_policy_heads)
+                        pass_counts["passive_segments"] += other_lanes
+                        pass_counts["passive_batches"] += 1
+                        next_batch = batch_idx + 1
+                        continue
+                    pass_counts["gradient_steps"] += 1
+                    pass_counts["target_segments"] += target_lanes
+                    pass_counts["anchor_only_segments"] += other_lanes
                 profile.begin_step(step_num, host)
                 # A rare name-card question can pad many ordinary frames to a very
                 # wide C. Keep large batches on the host and transfer one time step.
@@ -958,6 +995,8 @@ def main(default_architecture="v4") -> None:
                 if stop:
                     break
 
+            if args.target_segments_only:
+                print(f"[target-segments] epoch={epoch} step={step_num} " + json.dumps(pass_counts), flush=True)
             if ep_batches and step_num % 25:
                 # The steps since the last 25-step line, so a short run prints them too.
                 if kl_anchor is not None:

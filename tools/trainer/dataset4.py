@@ -778,6 +778,24 @@ class TrajectoryDataset4(Dataset):
 
 
 
+def limit_games(dataset, count):
+    """Keep the trajectories (both seats) of the first `count` games in the dataset's own order (game id
+    ascending), so a trainer's `--max-train-games` and a diagnostic's `--max-games` read the same games.
+    `count` 0 keeps all. Returns the number of games kept."""
+    trajectories = [t for t in dataset.trajectories if t]
+    games = dataset.store.index["game"][[int(dataset.segments[t[0]][0]) for t in trajectories]].tolist()
+    if count <= 0:
+        return len(set(games))
+    chosen, kept = set(), []
+    for trajectory, game in zip(trajectories, games):
+        if game not in chosen and len(chosen) == count:
+            break
+        chosen.add(game)
+        kept.append(trajectory)
+    dataset.trajectories = kept
+    return len(chosen)
+
+
 #: The candidate-axis inputs of the net: the bulk of a lane's bytes (`cand_mask` and the two target masks stay wide).
 MENU_INPUTS = ("cand_feat", "cand_dsl", "cand_rules", "cand_entity_idx", "cand_seat_idx")
 #: Candidate-axis entries a dataset's sidecar adds (`--distill-coarse`: one class per candidate); they travel

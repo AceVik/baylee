@@ -60,6 +60,15 @@ def parse_args(default_architecture="v4"):
     ap.add_argument("--epochs", type=int, default=3)
     ap.add_argument("--max-steps", type=int, default=0, help="Stop after N optimizer steps if > 0")
     ap.add_argument("--max-shards", type=int, default=0, help="Limit shards loaded (0 = all)")
+    ap.add_argument("--max-train-games", type=int, default=0, metavar="N",
+                    help="Train on the first N games of the training split in the dataset's own order (game id), both "
+                         "seats; diagnose_policy4 --max-games N reads the same games. 0 = all; validation is untouched")
+    ap.add_argument("--target-segments-only", action="store_true",
+                    help="A pass walks only the segments up to each game's last one with a training target "
+                         "(loss_weight > 0); a batch step with no target in any lane is passive (memory passes "
+                         "through it without a graph; no update, not counted as a step), every other step trains "
+                         "as usual. Steps, checkpoints and --max-steps count gradient steps; --epochs repeats the "
+                         "pass, games reshuffled per pass. Resume is exact at every checkpoint (a gradient step)")
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--relational-lr", type=float, default=0., help="Opt-in v5 inner learning rate; zero preserves original optimizer groups")
     ap.add_argument("--relational-output-lr", type=float, default=0., help="Relational output learning rate; zero inherits --relational-lr")
@@ -296,6 +305,22 @@ def parse_args(default_architecture="v4"):
     if args.bc_advantage_weights and (not args.bc_advantage_beta > 0 or not args.bc_advantage_clip > 0
                                       or args.bc_advantage_other_weight < 0 or not 0 <= args.bc_advantage_min_ess <= 1):
         ap.error("Invalid --bc-advantage settings")
+    if args.max_train_games < 0:
+        ap.error("--max-train-games must be nonnegative")
+    if args.max_train_games:
+        identity["max_train_games"] = args.max_train_games
+    if args.target_segments_only:
+        clash = [flag for flag, present in (
+            ("--distill-bundle", args.distill_bundle), ("--reference-execution", args.reference_execution),
+            ("window training", args.window_burn_in >= 0), ("--passive-grad-window", args.passive_grad_window >= 0),
+            ("--thinking-curriculum (its depth follows the step count)", args.depth_schedule != "fixed"),
+            ("--thinking-revision 2", args.thinking_revision == 2), ("--think-loss", args.think_loss is not None),
+            ("--dropout", args.dropout != 0), ("--bc-replay-data", bool(args.bc_replay_data)),
+            ("--bc-advantage-weights", bool(args.bc_advantage_weights)), ("--init-state", bool(args.init_state)),
+            ("--train-candidate-column", args.train_candidate_column is not None)) if present]
+        if clash:
+            ap.error("--target-segments-only is not combined with " + ", ".join(clash))
+        identity["target_segments_only"] = True
     if args.long_menu_candidates < 0 or args.long_menu_lanes < 1:
         ap.error("--long-menu-candidates is nonnegative and --long-menu-lanes positive")
     if args.batch_size < 1 or args.validation_batch_size < 0:

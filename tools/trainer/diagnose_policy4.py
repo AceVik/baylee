@@ -7,7 +7,7 @@ from torch.utils.data import DataLoader
 import model4 as M
 from export_onnx4 import load_export_checkpoint
 from sampler4 import StatefulBatchSampler4
-from dataset4 import collate_trajectories
+from dataset4 import collate_trajectories, limit_games
 from torch_io4 import atomic_json
 from training4.diagnostics import DiagnosticDataset, Provenance, Collector
 from training4.diagnostics.decisions import DecisionWriter
@@ -40,9 +40,12 @@ def main():
     parser.add_argument('--cpu-threads',type=int,default=2)
     parser.add_argument('--decisions-out',type=Path,default=None,
                         help='Write one JSON Lines row per scored decision (for policy_flips4); report unchanged')
+    parser.add_argument('--max-games',type=int,default=0,
+                        help='Only the first N games of the split in the dataset\'s own order (game id, both seats); '
+                             'the same games as train5 --max-train-games N. 0 = all')
     parser.add_argument('--progress-every',type=int,default=100)
     args=parser.parse_args()
-    if min(args.batch_size,args.unroll,args.board_chunk,args.decision_chunk,args.cpu_threads)<1 or args.num_workers<0:
+    if min(args.batch_size,args.unroll,args.board_chunk,args.decision_chunk,args.cpu_threads)<1 or args.num_workers<0 or args.max_games<0:
         parser.error('Positive batching/chunk/thread sizes and nonnegative workers required')
     args.model=args.model.expanduser();args.data=args.data.expanduser();args.out=args.out.expanduser()
     if args.decisions_out is not None:
@@ -70,6 +73,7 @@ def main():
     data=DiagnosticDataset(args.data,split=args.split,unroll_len=args.unroll,encoder_version=saved["encoder_version"])
     if data.structure.digest != net.rules.digest:
         raise ValueError('Checkpoint and diagnostic data use different public catalogs')
+    games_read=limit_games(data,args.max_games)
     provenance=Provenance(data)
     decisions=DecisionWriter(provenance) if args.decisions_out is not None else None
     collector=Collector(provenance,decisions)
@@ -88,7 +92,7 @@ def main():
             architecture=saved.get('architecture'),checkpoint_step=saved.get('step_num'),
             encoder_version=saved["encoder_version"],catalog_sha256=data.structure.digest,
             namespace=provenance.namespace,namespace_id=provenance.namespace_id,
-            data=str(data.data_dir.resolve()),split=args.split,data_fingerprint=data.fingerprint,
+            data=str(data.data_dir.resolve()),split=args.split,max_games=args.max_games,games_read=games_read,data_fingerprint=data.fingerprint,
             metadata_input_sha256=source_inputs,
             settings={**{key:value for key,value in vars(args).items() if not isinstance(value,Path) and key!='decisions_out'},
                       'actual_device':str(device),'precision':'bf16' if args.bf16 else 'fp32'},

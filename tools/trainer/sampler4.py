@@ -31,8 +31,11 @@ class StatefulBatchSampler4(Sampler[list[int]]):
         self.seed = seed
         self.epoch = 0
 
+    def _trajectories(self):
+        return self.dataset.trajectories
+
     def _build_batches(self, advance_epoch: bool = True) -> list[list[int]]:
-        trajs = [list(t) for t in self.dataset.trajectories if t]
+        trajs = [list(t) for t in self._trajectories() if t]
         if not trajs:
             return []
         rng = random.Random(self.seed + self.epoch)
