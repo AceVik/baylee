@@ -42,6 +42,10 @@ challenge screenshots show no card.
 
 The logo, the painting and `og.jpg` are Baylee's own (`docs/legal.md` §10).
 
+`baylee-icon-20.png` is the icon
+(`crates/baylee-client/assets/brand/baylee-icon.png`) at 20×20, for forum
+signatures that allow no taller image (slightlymagic.net).
+
 ## How they were made
 
 The client was built from the tag with the `dev-control` harness
