@@ -111,6 +111,14 @@ fn candidates() -> Vec<&'static CardDef> {
 }
 
 /// A duel whose seat 0 opens with fifteen basics and `cards` beside them.
+///
+/// At the current rules revision, as every new table is opened
+/// (`baylee_client_table::host`, the engine server, the game host). The
+/// sweep reads [`candidates`] — today's definitions — against the sentence
+/// table generated from them; at `HouseRules::default()`'s revision 0 the
+/// engine seats a card's old copy instead (`baylee_cards::legacy`), and
+/// Rhox's revision-0 copy has its regeneration at ability 0, where today's
+/// card prints its combat-damage sentence.
 fn sweep_preset(cards: &[&'static CardDef]) -> GamePreset {
     let forest = deck_entry(by_name("Forest"));
     let seat = |ai: bool| SeatSpec {
@@ -133,7 +141,10 @@ fn sweep_preset(cards: &[&'static CardDef]) -> GamePreset {
         rules: baylee_core::card_metadata::RulesMetadata::default(),
         format: FormatId::Freeform,
         seed: 7,
-        house_rules: HouseRules::default(),
+        house_rules: HouseRules {
+            rules_revision: baylee_core::preset::RULES_REVISION,
+            ..HouseRules::default()
+        },
         modifiers: vec![],
         prints: vec![PrintInfo {
             scryfall_id: uuid::Uuid::nil(),
