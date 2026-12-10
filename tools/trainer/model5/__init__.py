@@ -269,3 +269,27 @@ def warmstart_encoder11(state_dict, net):
 
 
 M_ENTITY11, M_CAND11 = V4.ENTITY_FEAT_WIDTH11, V4.CAND_FEAT_WIDTH11
+
+
+def warmstart_pilot_table(state_dict, net):
+    """A net without a pilot table to one with it: every weight is kept and the table is zero.
+
+    The pilot vector is added to a seat's token, so with a zero table the network computes exactly what
+    the source computed on any input. The source must have the target's configuration apart from
+    `pilot_classes`. Caller discards the optimizer, scheduler, sampler and recurrent state."""
+    expected = net.state_dict()
+    table = {key for key in expected if key.startswith('pilot_table.')}
+    if net.pilot_table is None or table != {'pilot_table.weight'}:
+        raise ValueError('Pilot transfer needs a net with a pilot table')
+    if set(state_dict) != set(expected) - table:
+        raise ValueError('Pilot transfer parameter keys differ')
+    transferred = {}
+    for key, target in expected.items():
+        if key in table:
+            transferred[key] = torch.zeros_like(target)
+            continue
+        source = state_dict[key]
+        if source.shape != target.shape or source.dtype != target.dtype:
+            raise ValueError(f'Pilot transfer tensor differs: {key}')
+        transferred[key] = source
+    return transferred

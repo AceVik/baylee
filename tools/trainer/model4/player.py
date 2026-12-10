@@ -36,6 +36,13 @@ class PlayerNet4(nn.Module):
             nn.Linear(d, d),
         )
         self.seat_rel_emb = nn.Embedding(MAX_SEATS, d)
+        # Who pilots the viewing seat: one vector per class (and `unknown` last), zero at the start, added
+        # to that seat's token. An export fixes the class and bakes its vector in (`pilot_constant`).
+        self.pilot_table = None
+        self.pilot_constant = None
+        if cfg.pilot_classes:
+            self.pilot_table = nn.Embedding(len(cfg.pilot_classes) + 1, d)
+            nn.init.zeros_(self.pilot_table.weight)
 
         self.entity_proj = nn.Sequential(
             nn.Linear(cfg.entity_feat_width, d),
@@ -140,8 +147,12 @@ class PlayerNet4(nn.Module):
         edge_type: torch.Tensor,
         edge_mask: torch.Tensor,
         entity_rules: torch.Tensor,
+        pilot_class: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Encodes `[Global(1), Seats(8), Entities(E)]` through the relation-aware trunk."""
+        """Encodes `[Global(1), Seats(8), Entities(E)]` through the relation-aware trunk.
+
+        `pilot_class` [B] (class index, `len(cfg.pilot_classes)` for unknown) is required by a net with
+        a pilot table, unless an export baked one class in; a net without a table takes none."""
         B, E, _ = entity_feat.shape
         device = entity_feat.device
         d = self.cfg.d_model
@@ -153,6 +164,7 @@ class PlayerNet4(nn.Module):
             + self.seat_rel_emb(seat_ids)
             + self.token_type_emb.weight[1]
         )
+        s_tok = s_tok + self.pilot_vector(seat_feat, pilot_class)
         e_tok = (
             self.entity_proj(symlog(entity_feat))
             + self.dsl_proj(symlog(entity_dsl))
@@ -211,6 +223,23 @@ class PlayerNet4(nn.Module):
         board = self.trunk_norm(x)
         return board, pad_mask
 
+    def pilot_vector(self, seat_feat, pilot_class):
+        """[B, MAX_SEATS, d]: the pilot class's vector on the viewing seat's slot, zero elsewhere."""
+        if self.pilot_table is None:
+            if pilot_class is not None:
+                raise ValueError('This net has no pilot table')
+            return 0
+        if self.pilot_constant is not None:
+            if pilot_class is not None:
+                raise ValueError('A baked pilot class takes no class input')
+            vector = self.pilot_constant.to(seat_feat.dtype).expand(seat_feat.shape[0], -1)
+        else:
+            if pilot_class is None:
+                raise ValueError('A net with a pilot table needs the pilot class of every frame')
+            vector = self.pilot_table(pilot_class)
+        viewing = (seat_feat[:, :, SEAT_FEAT_SELF] > 0.5).to(vector.dtype)
+        return viewing.unsqueeze(-1) * vector.unsqueeze(1)
+
     def relational_tokens(self, tokens, edge_index, edge_type, edge_mask, present, entity_feat):
         """Identity extension point; archived v4 weights and operations are unchanged."""
         return tokens
@@ -246,6 +275,7 @@ class PlayerNet4(nn.Module):
         policy_heads: tuple[bool, bool, bool, bool] | None = None,
         observed_memory: torch.Tensor | None = None,
         readouts: dict | None = None,
+        pilot_class: torch.Tensor | None = None,
     ) -> tuple[
         torch.Tensor,
         torch.Tensor,
@@ -268,6 +298,7 @@ class PlayerNet4(nn.Module):
             edge_type,
             edge_mask,
             entity_rules,
+            pilot_class,
         )
 
         if not torch.jit.is_tracing():
@@ -454,6 +485,7 @@ class PlayerNet4(nn.Module):
         encoded_board: tuple[torch.Tensor, torch.Tensor] | None = None,
         policy_heads: tuple[bool, bool, bool, bool] | None = None,
         observed_memory: torch.Tensor | None = None,
+        pilot_class: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         h_out, cand_logits, pair_logits, scalar_pred, value, _ = (
             self.forward_with_seat_logits(
@@ -480,6 +512,7 @@ class PlayerNet4(nn.Module):
                 encoded_board=encoded_board,
                 policy_heads=policy_heads,
                 observed_memory=observed_memory,
+                pilot_class=pilot_class,
             )
         )
         return h_out, cand_logits, pair_logits, scalar_pred, value
