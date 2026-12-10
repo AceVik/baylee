@@ -237,6 +237,15 @@ def main(default_architecture="v4") -> None:
             cfg.deliberation_feedback = not args.deliberation_no_feedback
             cfg.__post_init__()
         identity["architecture"] = M.architecture_for_config(cfg)
+    pilot_plan = None
+    if args.pilot_plan:
+        # H2: the plan names the pilot classes (the checkpoint's identity) and gives every trajectory its class and weight.
+        import h2_pilots
+        pilot_plan = h2_pilots.load_plan(args.pilot_plan)
+        cfg.pilot_classes = list(pilot_plan["classes"])
+        cfg.__post_init__()
+        for dataset, split in ((train_ds, "train"), (val_ds, "val")):
+            print(f"[pilot-plan] {split}: " + json.dumps(h2_pilots.attach(dataset, pilot_plan, split)), flush=True)
     # Extra architecture initialization must not perturb training RNG in paired runs.
     net = M.PlayerNet5(cfg) if args.architecture == "v5" else M.PlayerNet4(cfg)
     net.compact_thinking_rows = args.compact_thinking_rows
@@ -288,6 +297,17 @@ def main(default_architecture="v4") -> None:
                     or ckpt_init.get("architecture") != identity.get("architecture")):
                 raise ValueError("Encoder11 transfer must preserve all other model configuration")
             upgraded = M.warmstart_encoder11(ckpt_init["state_dict"], net)
+        elif args.pilot_plan:
+            source_cfg = M.Config5(**ckpt_init["config"])
+            expected = cfg.to_dict()
+            expected.pop("pilot_classes")
+            if (ckpt_init.get("model_version") != 5 or source_cfg.to_dict() != expected
+                    or ckpt_init.get("architecture") != identity.get("architecture")):
+                raise ValueError("Pilot-table transfer must preserve all other model configuration, from a net without a table")
+            upgraded = M.warmstart_pilot_table(ckpt_init["state_dict"], net)
+            from torch_io4 import file_digest
+            identity["pilot_warmstart"] = {"kind": "weights_only_zero_table", "source_checkpoint_sha256": file_digest(init_pt),
+                                           "pilot_classes": list(cfg.pilot_classes)}
         elif args.thinking_warmstart:
             source_cfg = M.Config5(**ckpt_init["config"])
             if (ckpt_init.get("model_version") != 5 or source_cfg.thinking_revision != 1
@@ -436,8 +456,8 @@ def main(default_architecture="v4") -> None:
     if args.anchor_l2:
         from .rules_only import ParameterAnchor
         # A block the warm start has just attached has no trained value to stay near.
-        anchor = ParameterAnchor(net, args.anchor_l2,
-                                 fresh=("deliberation.",) if args.thinking_warmstart else ())
+        fresh = (("deliberation.",) if args.thinking_warmstart else ()) + (("pilot_table.",) if args.pilot_plan else ())
+        anchor = ParameterAnchor(net, args.anchor_l2, fresh=fresh)
         if not anchor.pairs:
             # The fresh block trains alone: nothing trained before is moving.
             anchor = None
@@ -446,6 +466,13 @@ def main(default_architecture="v4") -> None:
         relational_lr=args.relational_lr, output_lr=args.relational_output_lr,
         warmup_steps=args.relational_warmup_steps,
         decay=args.train_candidate_column is None and anchor is None, thinking_lr=args.thinking_lr)
+    if args.pilot_lr is not None:
+        # The pilot table is a fresh module: its own rate, no decay (its anchor is zero, which decay would pull to).
+        table = [p for name, p in net.named_parameters() if name.startswith("pilot_table.")]
+        taken = {id(p) for p in table}
+        opt_groups = [dict(group, params=[p for p in group["params"] if id(p) not in taken]) for group in opt_groups]
+        opt_groups = [g for g in opt_groups if g["params"]]
+        opt_groups.append(dict(params=table, name="pilot_table", lr=args.pilot_lr, weight_decay=0.))
     from .new_columns import with_new_columns, log_new_columns
     decaying = args.train_candidate_column is None and anchor is None
     opt_groups, attach_new_columns = with_new_columns(net, opt_groups, args.new_columns_lr, 1e-2 if decaying else 0.)
@@ -515,7 +542,7 @@ def main(default_architecture="v4") -> None:
             raise ValueError("Resume configuration/batch lanes must match exactly")
         if saved.get("validation_batch_size", saved["batch_size"]) != args.validation_batch_size:
             raise ValueError("Resume validation batch lanes must match the saved scoring protocol")
-        for receipt in ("encoder_warmstart", "candidate_context_warmstart", "thinking_warmstart"):
+        for receipt in ("encoder_warmstart", "candidate_context_warmstart", "thinking_warmstart", "pilot_warmstart"):
             if receipt in saved:
                 identity[receipt] = saved[receipt]
         net.load_state_dict(saved["state_dict"], strict=True)
