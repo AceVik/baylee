@@ -30,9 +30,9 @@ pub struct Asks4<'a> {
         &'a std::sync::Mutex<crate::features4::probability_coverage::ProbabilityCoverage4>,
         u8,
     )>,
-    /// With live BC (`--live-bc-model`): the one declared model id whose seats
+    /// With live BC (`--live-bc-model`): the declared models (`model` or `model@effort`; empty = all) whose seats
     /// the loss reads; every other seat's frames weigh nothing.
-    pub live_model: Option<&'a str>,
+    pub live_model: &'a [String],
     /// A critic's conversion (`convert4 --value-only`): the frames carry the
     /// game's outcome per seat and the answer each decision played (the
     /// target's index), and no policy: every decision weighs nothing, no

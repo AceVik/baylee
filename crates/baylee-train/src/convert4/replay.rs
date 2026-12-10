@@ -46,14 +46,16 @@ struct SeatMind {
 
 impl SeatMind {
     /// Whether live BC learns from this seat: a person or a language model,
-    /// and with a `model` filter (`--live-bc-model`, or `model@effort`) only that declared model
-    /// (at that effort).
-    fn is_live_demonstrator(&self, model: Option<&str>) -> bool {
+    /// and with a model filter (`--live-bc-model`: ids or `model@effort`, any
+    /// of them) only those declared models (at that effort).
+    fn is_live_demonstrator(&self, models: &[String]) -> bool {
         matches!(
             self.kind,
             MindKind::Human | MindKind::LlmApi | MindKind::LlmCli
-        ) && model
-            .is_none_or(|filter| crate::pilot::filter_matches(filter, &self.model, &self.effort))
+        ) && (models.is_empty()
+            || models
+                .iter()
+                .any(|filter| crate::pilot::filter_matches(filter, &self.model, &self.effort)))
     }
 }
 
@@ -1005,16 +1007,32 @@ mod seat_mind_tests {
     #[test]
     fn a_model_filter_keeps_only_that_declared_model() {
         let astra = "gpt-6-astra";
-        assert!(mind(MindKind::LlmCli, astra).is_live_demonstrator(None));
-        assert!(mind(MindKind::LlmApi, "other").is_live_demonstrator(None));
-        assert!(mind(MindKind::Human, "").is_live_demonstrator(None));
-        assert!(!mind(MindKind::House, "").is_live_demonstrator(None));
-        assert!(!mind(MindKind::Scripted, "").is_live_demonstrator(None));
+        assert!(mind(MindKind::LlmCli, astra).is_live_demonstrator(&[]));
+        assert!(mind(MindKind::LlmApi, "other").is_live_demonstrator(&[]));
+        assert!(mind(MindKind::Human, "").is_live_demonstrator(&[]));
+        assert!(!mind(MindKind::House, "").is_live_demonstrator(&[]));
+        assert!(!mind(MindKind::Scripted, "").is_live_demonstrator(&[]));
 
-        assert!(mind(MindKind::LlmCli, astra).is_live_demonstrator(Some(astra)));
-        assert!(mind(MindKind::LlmApi, astra).is_live_demonstrator(Some(astra)));
-        assert!(!mind(MindKind::LlmApi, "gpt-6-astra-mini").is_live_demonstrator(Some(astra)));
-        assert!(!mind(MindKind::Human, "").is_live_demonstrator(Some(astra)));
-        assert!(!mind(MindKind::House, astra).is_live_demonstrator(Some(astra)));
+        assert!(mind(MindKind::LlmCli, astra).is_live_demonstrator(&[astra.to_owned()]));
+        assert!(mind(MindKind::LlmApi, astra).is_live_demonstrator(&[astra.to_owned()]));
+        assert!(
+            !mind(MindKind::LlmApi, "gpt-6-astra-mini").is_live_demonstrator(&[astra.to_owned()])
+        );
+        assert!(!mind(MindKind::Human, "").is_live_demonstrator(&[astra.to_owned()]));
+        assert!(!mind(MindKind::House, astra).is_live_demonstrator(&[astra.to_owned()]));
+    }
+
+    /// Several models, bare or with an effort, each keep their own seats and
+    /// nothing else.
+    #[test]
+    fn several_model_filters_keep_each_of_their_models() {
+        let two = ["gpt-6-astra".to_owned(), "gpt-6-terra@low".to_owned()];
+        assert!(mind(MindKind::LlmCli, "gpt-6-astra").is_live_demonstrator(&two));
+        let mut terra = mind(MindKind::LlmApi, "gpt-6-terra");
+        assert!(!terra.is_live_demonstrator(&two));
+        terra.effort = "low".to_owned();
+        assert!(terra.is_live_demonstrator(&two));
+        assert!(!mind(MindKind::LlmApi, "gpt-6-sol").is_live_demonstrator(&two));
+        assert!(!mind(MindKind::Human, "").is_live_demonstrator(&two));
     }
 }
