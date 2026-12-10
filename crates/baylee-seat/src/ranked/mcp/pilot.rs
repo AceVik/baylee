@@ -16,7 +16,8 @@ use std::{
     fmt::Write as _,
     path::PathBuf,
     process::Stdio,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    sync::Mutex,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader},
@@ -28,12 +29,54 @@ const START: Duration = Duration::from_secs(8);
 const END: Duration = Duration::from_secs(5);
 const MAX_EVENT: u64 = 4096;
 const GAME_LIFETIME: Duration = Duration::from_hours(4);
+/// The first hold-back after a game the controller did not carry to its end.
+const HOLD_BACK: Duration = Duration::from_mins(10);
+/// The longest hold-back, however many games in a row failed.
+const HOLD_BACK_MAX: Duration = Duration::from_hours(4);
+
+/// How long the pilot declines new matches after `failures` consecutive
+/// games handed over: ten minutes, doubling per further failure, at most
+/// four hours. None before the first failure.
+#[must_use]
+pub fn hold_back(failures: u32) -> Option<Duration> {
+    let doublings = failures.checked_sub(1)?;
+    Some(
+        HOLD_BACK
+            .checked_mul(1_u32.checked_shl(doublings.min(16)).unwrap_or(u32::MAX))
+            .map_or(HOLD_BACK_MAX, |wait| wait.min(HOLD_BACK_MAX)),
+    )
+}
+
+/// The consecutive failures and when the last one ended.
+#[derive(Default)]
+struct Failures {
+    count: u32,
+    last: Option<Instant>,
+}
+
+impl Failures {
+    /// The reason to decline now, or nothing when the pilot may offer.
+    fn held(&self, now: Instant) -> Option<String> {
+        let wait = hold_back(self.count)?;
+        let left = wait
+            .checked_sub(now.saturating_duration_since(self.last?))
+            .filter(|left| !left.is_zero())?;
+        Some(format!(
+            "The Ranked MCP controller failed {} game(s) in a row; held back for another {} min.",
+            self.count,
+            left.as_secs().div_ceil(60)
+        ))
+    }
+}
 
 /// A Model pilot whose approved controller answers through an MCP worker.
 pub struct McpPilot {
     worker: PathBuf,
     controller: PathBuf,
+    /// Arguments for the controller process only.
+    controller_args: Vec<String>,
     profile: String,
+    failures: Mutex<Failures>,
 }
 
 impl McpPilot {
@@ -41,7 +84,12 @@ impl McpPilot {
     ///
     /// # Errors
     /// An executable path is relative or has no file, or the profile is empty.
-    pub fn new(worker: PathBuf, controller: PathBuf, profile: String) -> anyhow::Result<Self> {
+    pub fn new(
+        worker: PathBuf,
+        controller: PathBuf,
+        controller_args: Vec<String>,
+        profile: String,
+    ) -> anyhow::Result<Self> {
         if !worker.is_absolute()
             || !worker.is_file()
             || !controller.is_absolute()
@@ -53,8 +101,23 @@ impl McpPilot {
         Ok(Self {
             worker,
             controller,
+            controller_args,
             profile,
+            failures: Mutex::new(Failures::default()),
         })
+    }
+
+    fn settle(&self, played: bool) {
+        let mut failures = self
+            .failures
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if played {
+            *failures = Failures::default();
+        } else {
+            failures.count = failures.count.saturating_add(1);
+            failures.last = Some(Instant::now());
+        }
     }
 
     async fn play(&self, link: &mut RankedLink) -> anyhow::Result<Played> {
@@ -83,7 +146,7 @@ impl McpPilot {
         let Event::Ready { port } = tokio::time::timeout(START, worker.event()).await?? else {
             bail!("The Ranked MCP worker did not announce its listener.");
         };
-        let mut controller = invite(&self.controller, port, &code).await?;
+        let mut controller = invite(&self.controller, &self.controller_args, port, &code).await?;
         drop(code);
         let played = supervise(link, &mut worker, &mut controller, seat).await;
         if played.is_ok() {
@@ -112,11 +175,14 @@ impl Pilot for McpPilot {
     }
 
     fn ready(&self) -> Result<(), String> {
-        if self.worker.is_file() && self.controller.is_file() {
-            Ok(())
-        } else {
-            Err("The Ranked MCP worker or controller is unavailable.".to_owned())
+        if !(self.worker.is_file() && self.controller.is_file()) {
+            return Err("The Ranked MCP worker or controller is unavailable.".to_owned());
         }
+        let failures = self
+            .failures
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        failures.held(Instant::now()).map_or(Ok(()), Err)
     }
 
     fn fly<'a>(&'a self, seat: Seat<'a>) -> Flight<'a> {
@@ -127,9 +193,13 @@ impl Pilot for McpPilot {
                         "event": "over",
                         "result": played.result.map(|result| format!("{result:?}")),
                     }));
+                    self.settle(true);
                     Piloted::Played(Box::new(played))
                 }
-                Err(error) => Piloted::HandOver(error.to_string()),
+                Err(error) => {
+                    self.settle(false);
+                    Piloted::HandOver(error.to_string())
+                }
             })
         })
     }
@@ -257,8 +327,14 @@ struct Invitation<'a> {
     enrollment_token: &'a str,
 }
 
-async fn invite(program: &std::path::Path, port: u16, code: &str) -> anyhow::Result<Child> {
+async fn invite(
+    program: &std::path::Path,
+    args: &[String],
+    port: u16,
+    code: &str,
+) -> anyhow::Result<Child> {
     let mut child = process(program)
+        .args(args)
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| anyhow!("Could not start the Ranked MCP controller."))?;
@@ -315,4 +391,48 @@ fn hex(bytes: &[u8]) -> String {
         let _ = write!(output, "{byte:02x}");
     }
     output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_hold_back_starts_at_ten_minutes_doubles_and_stops_at_four_hours() {
+        assert_eq!(hold_back(0), None);
+        assert_eq!(hold_back(1), Some(Duration::from_mins(10)));
+        assert_eq!(hold_back(2), Some(Duration::from_mins(20)));
+        assert_eq!(hold_back(3), Some(Duration::from_mins(40)));
+        assert_eq!(hold_back(6), Some(HOLD_BACK_MAX), "10 * 2^5 min is capped");
+        assert_eq!(hold_back(5), Some(Duration::from_mins(160)));
+        assert_eq!(hold_back(7), Some(HOLD_BACK_MAX));
+        assert_eq!(hold_back(u32::MAX), Some(HOLD_BACK_MAX));
+    }
+
+    #[test]
+    fn a_failure_holds_the_pilot_back_until_the_wait_has_passed() {
+        let start = Instant::now();
+        let mut failures = Failures::default();
+        assert!(failures.held(start).is_none());
+        failures.count = 1;
+        failures.last = Some(start);
+        let why = failures.held(start + Duration::from_mins(1)).unwrap();
+        assert!(why.contains("9 min"), "{why}");
+        assert!(failures.held(start + Duration::from_mins(10)).is_none());
+        failures.count = 2;
+        assert!(failures.held(start + Duration::from_mins(10)).is_some());
+        assert!(failures.held(start + Duration::from_mins(20)).is_none());
+    }
+
+    #[test]
+    fn a_played_game_clears_the_count() {
+        let current = std::env::current_exe().unwrap();
+        let pilot =
+            McpPilot::new(current.clone(), current, Vec::new(), "fixture".to_owned()).unwrap();
+        assert_eq!(pilot.ready(), Ok(()));
+        pilot.settle(false);
+        assert!(pilot.ready().is_err());
+        pilot.settle(true);
+        assert_eq!(pilot.ready(), Ok(()));
+    }
 }
