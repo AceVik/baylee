@@ -1276,7 +1276,7 @@ fn value_only_keeps_checking_hashes() {
         .split(|&b| b == b'\n')
         .filter(|l| !l.is_empty())
         .take(40)
-        .flat_map(|l| l.iter().copied().chain([b'\n']))
+        .flat_map(|l| l.iter().copied().chain(*b"\n"))
         .collect();
     assert!(value_only_frames(&cut, None).is_err());
 }
@@ -1486,7 +1486,7 @@ fn a_diverging_record_keeps_its_exact_prefix_and_the_recorded_outcome() {
     let headless: Vec<u8> = broken
         .split(|&b| b == b'\n')
         .filter(|l| !l.is_empty() && !l.windows(5).any(|w| w == b"\"end\""))
-        .flat_map(|l| l.iter().copied().chain([b'\n']))
+        .flat_map(|l| l.iter().copied().chain(*b"\n"))
         .collect();
     let error = prefix_frames(&headless).unwrap_err();
     assert!(

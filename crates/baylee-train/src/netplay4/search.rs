@@ -1795,6 +1795,7 @@ struct Asked<'a> {
 /// layer's answer for a [`Rival4::Distill`] search.
 #[allow(
     clippy::too_many_arguments,
+    clippy::too_many_lines,
     reason = "search_decision_avoiding's inputs, the decision and its rival"
 )]
 fn search_decided<P: SearchPlayer4 + Send, T: ForkSource4>(

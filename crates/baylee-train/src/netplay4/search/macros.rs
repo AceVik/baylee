@@ -204,6 +204,10 @@ pub(in crate::netplay4) fn candidates(
 ///
 /// # Errors
 /// The table's refusal to fork.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the forked table, the root question and its candidate limits"
+)]
 pub(super) fn playable<T: ForkSource4>(
     table: &T,
     context: ViewContext4,

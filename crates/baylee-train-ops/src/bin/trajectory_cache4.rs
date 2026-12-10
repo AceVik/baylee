@@ -248,7 +248,7 @@ fn main() -> Result<()> {
         ),
         #[cfg(target_os = "linux")]
         Task::PackRun { plan, out } => {
-            println!("{}", baylee_train_ops::trajectory::pack::pack(&plan, &out)?)
+            println!("{}", baylee_train_ops::trajectory::pack::pack(&plan, &out)?);
         }
         #[cfg(target_os = "linux")]
         Task::PackVerify { dir, sources } => println!(

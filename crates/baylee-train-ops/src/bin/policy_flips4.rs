@@ -4,6 +4,16 @@
 //! Row identity is the decision key `(game, seat, cursor, head)`; the key sets and the labels must match
 //! exactly, otherwise the run is rejected. Nothing here assumes which decisions are labelled: it scores
 //! whatever rows the files contain.
+#![allow(
+    clippy::cast_precision_loss,
+    clippy::doc_markdown,
+    clippy::ref_option,
+    clippy::too_many_lines,
+    clippy::nonminimal_bool,
+    clippy::needless_pass_by_value,
+    clippy::bool_to_int_with_if,
+    reason = "a one-reader diagnostic: its counts stay far below 2^52 and its shapes follow the report"
+)]
 use anyhow::{Context, Result, bail, ensure};
 use clap::Parser;
 use serde::Deserialize;
