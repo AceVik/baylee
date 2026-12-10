@@ -8,7 +8,7 @@ import time
 import torch
 import model4 as M
 from .device_loss import compute_device_loss, compute_unroll_device_loss
-from .execution import plan_batch, transfer_batch, encode_boards
+from .execution import plan_batch, transfer_batch, encode_boards, pilot_kwargs
 from .deferred import deferred_readouts
 from .prefetch import prefetch_batches
 from .objective import choice_statistics
@@ -116,7 +116,8 @@ def evaluate_device(net, loader, device, thinking_steps, board_chunk=8, progress
                 with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=bf16):
                     output = net(*[at(n) for n in M.INPUT_NAMES[:-2]], h, thinking,
                                  execution_hint=plans[t].hint, encoded_board=None if boards is None else boards[t],
-                                 policy_heads=plans[t].heads if getattr(net, "prune_unused_policy_heads", False) else None)
+                                 policy_heads=plans[t].heads if getattr(net, "prune_unused_policy_heads", False) else None,
+                                 **pilot_kwargs(net, batch, t, device))
                     auxiliary = net.aux_head(output[0][:, 0])
                 if diagnostic_collector is not None:
                     diagnostic_collector.step(batch, t, output)

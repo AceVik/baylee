@@ -36,7 +36,7 @@ from .loss import compute_step_loss
 from .validation import evaluate
 from .validation_device import evaluate_device
 from .device_loss import compute_device_loss, compute_unroll_device_loss
-from .execution import plan_batch, transfer_batch, encode_boards, compile_regions
+from .execution import plan_batch, transfer_batch, encode_boards, compile_regions, pilot_kwargs
 from .deferred import deferred_readouts
 from .prefetch import prefetch_batches
 from .checkpoint_async import AsyncCheckpointWriter
@@ -145,6 +145,8 @@ def main(default_architecture="v4") -> None:
         train_ds = BCMixture(train_ds, replay, val_ds, args.batch_size)
         train_sampler = BCMixtureSampler(train_ds, args.batch_size, args.seed, args.bc_epoch_batches)
         identity["bc_mixture"] = train_ds.contract
+    print(f"[train4] plan: batches_per_epoch={len(train_sampler)} epochs={args.epochs} "
+          f"total_steps={len(train_sampler) * args.epochs if args.max_steps <= 0 else min(args.max_steps, len(train_sampler) * args.epochs)}", flush=True)
     from .aux_mask import mark_cut_records
     cut_games = {name: mark_cut_records(dataset) for name, dataset in (("training", train_ds), ("validation", val_ds))}
     if any(cut_games.values()):
@@ -895,7 +897,8 @@ def main(default_architecture="v4") -> None:
                                 output = net(*[batch[name][:, t].to(device) for name in M.INPUT_NAMES[:-2]], h, k_tensor,
                                              execution_hint=None if plans is None else plans[t].hint,
                                              encoded_board=None if boards is None else boards[t],
-                                             policy_heads=plans[t].heads if plans is not None and args.prune_unused_policy_heads else None)
+                                             policy_heads=plans[t].heads if plans is not None and args.prune_unused_policy_heads else None,
+                                             **pilot_kwargs(net, batch, t, device))
                             h_next, cand_l, pair_l, scal_p, val_p = output
                             with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
                                 aux_p = auxiliary_readout(net, h_next[:, 0], loss_config)
