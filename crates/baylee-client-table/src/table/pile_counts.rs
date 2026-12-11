@@ -208,6 +208,10 @@ const BESIDE_FROM: f32 = 0.9;
 /// than the cloth past the outermost pile. A number that would reach
 /// further at the size asked for is drawn smaller.
 const ROOM: f32 = baylee_client_core::layout::PILE_COUNT_REACH;
+/// When the layout shows two seats, they face each other. Their counts can
+/// fill the gap beside a pile while leaving a hundredth of a card clear of
+/// the rows.
+const FACING_ROOM: f32 = baylee_client_core::layout::PILE_REACH / CARD_WIDTH - 0.51;
 
 /// Whether the piles of a seat at `slot` stand beside its mat on the screen,
 /// for one reading `upright` ([`BESIDE_FROM`]).
@@ -317,7 +321,7 @@ pub(super) fn pile_count_transform(
     upright: Quat,
     scale: f32,
     hidden: Vec3,
-    outside: bool,
+    (outside, reach_limit): (bool, f32),
 ) -> Transform {
     let word = cardplate::pile_word(count, tally);
     let [x0, y0, x1, y1] = cardplate::pile_badge_rect(word);
@@ -339,9 +343,9 @@ pub(super) fn pile_count_transform(
         // Outside its pile: to the seat's own right of its right-hand
         // column, and to its left of the waiting place and the command
         // slots.
-        (side * kind.side(), 0.5 * CARD_WIDTH, ROOM)
+        (side * kind.side(), 0.5 * CARD_WIDTH, reach_limit)
     } else {
-        (side * -kind.side(), 0.5 * CARD_WIDTH, ROOM)
+        (side * -kind.side(), 0.5 * CARD_WIDTH, reach_limit)
     };
     // How far the plate reaches along that way from its middle, turned as
     // it is, at its own size; and the size that keeps it in its room.
@@ -392,16 +396,19 @@ pub(super) struct Reader {
     eye: Vec3,
     /// The projection, where there is a window.
     lens: Option<Lens>,
+    /// Felt available beside a pile at this table, in card widths.
+    reach_limit: f32,
 }
 
 impl Reader {
     /// The one looking through `rig` at a `window`, where there is one.
-    pub(super) fn of(rig: CameraRig, window: Option<Vec2>) -> Self {
+    pub(super) fn of(rig: CameraRig, window: Option<Vec2>, shown_seats: usize) -> Self {
         let eye = rig.eye();
         Self {
             upright: upright(&eye),
             eye: eye.translation,
             lens: window.map(|window| Lens::new(rig, window)),
+            reach_limit: if shown_seats == 2 { FACING_ROOM } else { ROOM },
         }
     }
 
@@ -440,8 +447,15 @@ impl Reader {
         let of = if tally == Tally::Waiting { *column } else { 1 };
         let outside = outside(slot, self.upright, tally.pile(), *open);
         let what = (tally, nth, of);
-        let mut place =
-            pile_count_transform(slot, what, count, self.upright, scale, hidden, outside);
+        let mut place = pile_count_transform(
+            slot,
+            what,
+            count,
+            self.upright,
+            scale,
+            hidden,
+            (outside, self.reach_limit),
+        );
         place.translation.y += raised;
         place
     }
@@ -474,6 +488,26 @@ fn kept(zone: &Zone, wanted: &[Option<(Tally, u8, u32)>], laid: &Laid) -> bool {
         })
 }
 
+/// Numbers left visible when a pile opens its fan between card and mat.
+fn visible_numbers(
+    pod: &SeatPod,
+    slot: &SeatSlot,
+    reader: &Reader,
+    open: bool,
+    index: &SceneIndex,
+) -> [Option<(Tally, u8, u32)>; NUMBERS] {
+    numbers_of(pod, reader.column(slot)).map(|number| {
+        number.filter(|(tally, ..)| {
+            *tally == Tally::Hand
+                || outside(slot, reader.upright, tally.pile(), open)
+                || !index
+                    .fanned
+                    .values()
+                    .any(|(_, player, kind)| *player == pod.player && *kind == tally.pile())
+        })
+    })
+}
+
 /// Keeps every drawn seat's numbers on the felt.
 ///
 /// After [`sync_zones`], which says which seats have a zone and where; a
@@ -488,7 +522,7 @@ pub fn sync_pile_counts(
     mut index: ResMut<SceneIndex>,
     mut materials: ResMut<Assets<BadgeMaterial>>,
     mut places: Query<&mut Transform, With<PileCount>>,
-    mut seen: Local<Option<(CameraRig, Option<Vec2>)>>,
+    mut seen: Local<Option<(CameraRig, Option<Vec2>, usize)>>,
 ) {
     let Some(board) = duel.board.as_ref() else {
         return;
@@ -498,33 +532,22 @@ pub fn sync_pile_counts(
     };
     let rig = shown.rig().unwrap_or_default();
     let space = crate::hud::scale::window_space(&windows, ui.as_deref());
-    // The eye or the window moved: every number is laid again.
-    let looked = *seen != Some((rig, space));
+    let shown_seats = duel
+        .layout
+        .as_ref()
+        .map_or(board.pods.len(), |layout| layout.on_felt().count());
+    // The view or table changed: every number is laid again.
+    let looked = *seen != Some((rig, space, shown_seats));
     if looked {
-        *seen = Some((rig, space));
+        *seen = Some((rig, space, shown_seats));
     }
-    let reader = Reader::of(rig, space);
+    let reader = Reader::of(rig, space, shown_seats);
     for pod in &board.pods {
         let Some(zone) = index.zones.get(&pod.player) else {
             continue;
         };
-        let mut wanted = numbers_of(pod, reader.column(&zone.slot));
         let open = open_left(&zone.slot, index.zones.values().map(|zone| &zone.slot));
-        // A fan opens over the felt between its pile and the mat. A number
-        // lying there steps aside for as long as its pile is fanned.
-        for number in &mut wanted {
-            let under = number.is_some_and(|(tally, ..)| {
-                tally != Tally::Hand
-                    && !outside(&zone.slot, reader.upright, tally.pile(), open)
-                    && index
-                        .fanned
-                        .values()
-                        .any(|(_, player, kind)| *player == pod.player && *kind == tally.pile())
-            });
-            if under {
-                *number = None;
-            }
-        }
+        let wanted = visible_numbers(pod, &zone.slot, &reader, open, &index);
         let laid = laid_of(zone, pod, &wanted, open);
         if kept(zone, &wanted, &laid) {
             // Nothing of the record changes. Only the eye may have, and that

@@ -1,6 +1,7 @@
 use super::*;
 use baylee_client_core::board::FannedCard;
 use baylee_client_core::cardplate::Tally;
+use baylee_client_core::layout::PILE_COUNT_REACH;
 use baylee_client_core::{BoardModel, Lane, LaneKind, PileKind, SeatPod, ZonePile};
 
 /// What one seat's counted places hold: cards in library, graveyard and
@@ -487,7 +488,7 @@ const FULL: Holds = Holds {
 /// corners in the world.
 fn laid_for(layout: &TableLayout, window: Vec2) -> Vec<(PlayerId, Tally, u8, [Vec3; 4])> {
     let rig = CameraRig::home(layout, Canvas::hud(window));
-    let reader = Reader::of(rig, Some(window));
+    let reader = Reader::of(rig, Some(window), layout.on_felt().count());
     let mut out = Vec::new();
     for slot in layout.slots.iter().filter(|slot| !slot.parked) {
         let seat = pod(slot.player, FULL);
@@ -720,7 +721,7 @@ fn no_pile_stands_in_front_of_its_own_number() {
     let players: Vec<PlayerId> = (0..4).map(PlayerId::new).collect();
     let layout = TableLayout::new(&players, window.x / window.y, None);
     let rig = CameraRig::home(&layout, Canvas::hud(window));
-    let reader = Reader::of(rig, Some(window));
+    let reader = Reader::of(rig, Some(window), layout.on_felt().count());
     let across = layout
         .slots
         .iter()
@@ -765,8 +766,15 @@ fn a_number_lies_outside_its_pile_where_the_piles_stand_beside_the_mat() {
         ] {
             let kind = tally.pile();
             let pile = card_transform(slot, slot.pile_center(kind), false, 0.0);
-            let number =
-                pile_count_transform(slot, (tally, 0, 1), 40, turn, 2.0, Vec3::ZERO, squarely);
+            let number = pile_count_transform(
+                slot,
+                (tally, 0, 1),
+                40,
+                turn,
+                2.0,
+                Vec3::ZERO,
+                (squarely, PILE_COUNT_REACH),
+            );
             let corners = body_corners(&number, tally, 40);
             let middle = (corners[0] + corners[2]) * 0.5;
             // To the seat's right, in card widths at this seat's size.
@@ -805,7 +813,7 @@ fn a_number_lies_outside_its_pile_where_the_piles_stand_beside_the_mat() {
             turn,
             2.0,
             Vec3::ZERO,
-            squarely,
+            (squarely, PILE_COUNT_REACH),
         );
         let nearest = body_corners(&number, Tally::Hand, 7)
             .iter()
@@ -881,8 +889,15 @@ fn every_seats_number_stands_upright_for_the_viewer() {
             for tally in Tally::ALL {
                 let outside = outside(&zone.slot, turn, tally.pile(), true);
                 let what = (tally, 0, 1);
-                let number =
-                    pile_count_transform(&zone.slot, what, 40, turn, 2.0, Vec3::ZERO, outside);
+                let number = pile_count_transform(
+                    &zone.slot,
+                    what,
+                    40,
+                    turn,
+                    2.0,
+                    Vec3::ZERO,
+                    (outside, PILE_COUNT_REACH),
+                );
                 let (runs, tops) = (number.rotation * Vec3::X, number.rotation * Vec3::Y);
                 assert!(
                     runs.dot(screen_right) > 0.999,
@@ -916,7 +931,7 @@ fn the_figures_are_as_tall_on_the_screen_at_every_seat() {
     let players: Vec<PlayerId> = (0..4).map(PlayerId::new).collect();
     let layout = TableLayout::new(&players, window.x / window.y, None);
     let rig = CameraRig::home(&layout, Canvas::hud(window));
-    let reader = Reader::of(rig, Some(window));
+    let reader = Reader::of(rig, Some(window), layout.on_felt().count());
     let lens = Lens::new(rig, window);
     let mut asked = 0;
     for player in &players {
