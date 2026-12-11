@@ -851,38 +851,16 @@ pub fn sync_tray(
     if tree.veil.is_empty() {
         spawn_tray_veil(&mut commands, root);
     }
-    // Where the sheet stands, decided by the browser so that the tray takes a
-    // rectangle rather than the window and the store. `fit` is applied on
-    // every build and never written back: a window briefly dragged narrow
-    // must not overwrite where the player put the sheet on the screen they
-    // play on. A sheet a *question* opened reads no store at all and is
-    // centred — `Browser::placement` carries the measurement that says why a
-    // clamp was not enough.
-    let full_band = band_of(&windows, ui.as_deref());
     let window =
         super::scale::window_space(&windows, ui.as_deref()).unwrap_or(Vec2::new(1280.0, 720.0));
-    let stack_clear = super::stack::stack_clearance(&duel, window);
-    // While the Stack panel stands on the right edge, place the zone browser /
-    // Library Search / Trigger Order dialog inside the room left of it so it
-    // never overlaps the Stack panel or the Game menu below it.
-    let band = if stack_clear > 0.0 && full_band.0 - stack_clear >= Placement::MIN_W {
-        (full_band.0 - stack_clear, full_band.1)
-    } else {
-        full_band
-    };
-    let place = if duel
-        .browser
-        .compact_targets(view, duel.interaction.as_ref())
-    {
-        compact_target_placement(
-            band,
-            duel.interaction
-                .as_ref()
-                .map_or(0, |i| i.selectable().len()),
-        )
-    } else {
-        duel.browser.placement(band, settings.zone_browser)
-    };
+    let (place, maximised) = tray_placement(
+        &duel.browser,
+        duel.interaction.as_ref(),
+        view,
+        band_in(window),
+        super::stack::stack_clearance(&duel, window),
+        settings.zone_browser,
+    );
     let keys = prefs.as_deref().and_then(|prefs| keys_hint(prefs, lang));
     let tray = spawn_tray(
         &mut commands,
@@ -897,7 +875,7 @@ pub fn sync_tray(
         &faces,
         cards.as_mut(),
         place,
-        place.is_maximised(band),
+        maximised,
         (settings.zone_view, syntax_open),
         scroll_y,
         &lit,
@@ -1422,6 +1400,44 @@ fn head_button(commands: &mut Commands, fonts: &UiFonts, mark: char) -> Entity {
             )],
         ))
         .id()
+}
+
+/// Target questions stay centred on the table, even beside the stack. Leave
+/// an equal gap around them where there is room. Other sheets can use the
+/// entire band left of the stack and recover a position chosen by the player.
+fn tray_placement(
+    browser: &Browser,
+    interaction: Option<&baylee_client_core::Interaction>,
+    view: &PlayerView,
+    full_band: (f32, f32),
+    stack_clear: f32,
+    stored: Option<Placement>,
+) -> (Placement, bool) {
+    let selecting_targets = browser.answers_here(interaction)
+        && interaction.is_some_and(|choice| {
+            matches!(
+                choice.pending(),
+                baylee_engine::choice::Pending::ChooseTargets { .. }
+            )
+        });
+    let left_clear = if selecting_targets { stack_clear } else { 0.0 };
+    let width = full_band.0 - stack_clear - left_clear;
+    let (band, left) = if width >= Placement::MIN_W {
+        ((width, full_band.1), left_clear)
+    } else {
+        (full_band, 0.0)
+    };
+    let mut place = if browser.compact_targets(view, interaction) {
+        compact_target_placement(
+            band,
+            interaction.map_or(0, |choice| choice.selectable().len()),
+        )
+    } else {
+        browser.placement(band, stored)
+    };
+    let maximised = place.is_maximised(band);
+    place.left += left;
+    (place, maximised)
 }
 
 /// Small complete offers keep the board visible and all rows directly reachable.
