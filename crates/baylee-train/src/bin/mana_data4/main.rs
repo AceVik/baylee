@@ -979,7 +979,8 @@ fn remote_sets(remote: &str, prefixes: &[String]) -> anyhow::Result<Vec<String>>
     ensure!(out.status.success(), "rclone lsf failed");
     let mut sets: Vec<String> = String::from_utf8_lossy(&out.stdout)
         .lines()
-        .filter_map(|l| l.strip_suffix(".decks.json"))
+        .filter(|l| !l.ends_with(".decks.json"))
+        .filter_map(|l| l.strip_suffix(".json"))
         .filter(|set| prefixes.iter().any(|p| set.starts_with(p.as_str())))
         .map(str::to_owned)
         .collect();
