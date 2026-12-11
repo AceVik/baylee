@@ -14,6 +14,9 @@
 //!     --remote gdrive:Baylee/AI/mana/data
 //! mana_data4 eval --net mana-net.bmn --shards ~/mana/data/shards/test-gate
 //! ```
+// The nets and the planner look cards up, so this program holds the pool.
+use baylee_cards_pool as _;
+
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
