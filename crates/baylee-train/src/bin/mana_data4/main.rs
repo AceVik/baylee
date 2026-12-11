@@ -136,6 +136,48 @@ enum Do {
         /// Remove a batch's games once its shards are written.
         #[arg(long)]
         drop_games: bool,
+        /// A deck manifest whose `--deck-split` decks are played besides the
+        /// generated ones (`data/decks/manifest.v4.json`).
+        #[arg(long)]
+        manifest: Option<PathBuf>,
+        /// The manifest's split to play; never `all`.
+        #[arg(long, default_value = "train")]
+        deck_split: String,
+        /// Directories of runs (each a `run.json`) whose decks are never
+        /// seated: no deck of them, identical or near, is played. Checked
+        /// before play by `selfplay` and again from the games written.
+        #[arg(long, num_args = 1.., required = true)]
+        exclude_decks_of: Vec<PathBuf>,
+        /// Skip batches already done (a report and shards) and clear the
+        /// remains of one that was cut off.
+        #[arg(long)]
+        resume: bool,
+        /// Start no batch that would end after this Unix time (estimated
+        /// from the longest batch of its name so far).
+        #[arg(long)]
+        stop_at: Option<u64>,
+        /// End a running tool at this Unix time; its batch is lost.
+        #[arg(long)]
+        kill_at: Option<u64>,
+        /// Seconds assumed for a batch not yet timed.
+        #[arg(long, default_value_t = 1800)]
+        assume_secs: u64,
+        /// Use the cores nobody else is using at the start of each batch
+        /// (`--threads` is the most), by a three-second look at `/proc/stat`.
+        #[arg(long)]
+        auto_threads: bool,
+        /// Leave this many cores alone with `--auto-threads`.
+        #[arg(long, default_value_t = 0)]
+        spare: usize,
+    },
+    /// Tally the decks of harvested sets from their `<set>.decks.json`.
+    Decks {
+        /// The `reports/` directory.
+        #[arg(long)]
+        reports: PathBuf,
+        /// Only sets whose name starts with this, e.g. `d-`.
+        #[arg(long, default_value = "")]
+        prefix: String,
     },
 }
 
@@ -487,6 +529,224 @@ fn relay(
     Ok(())
 }
 
+/// What a harvest takes beyond the plain batches.
+struct Extras {
+    manifest: Option<PathBuf>,
+    deck_split: String,
+    exclude_decks_of: Vec<PathBuf>,
+    resume: bool,
+    stop_at: Option<u64>,
+    kill_at: Option<u64>,
+    assume_secs: u64,
+    auto_threads: bool,
+    spare: usize,
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Like [`run`], but the program is ended at the Unix time `kill_at`.
+fn run_until(program: &Path, arguments: &[String], kill_at: Option<u64>) -> anyhow::Result<()> {
+    eprintln!("[harvest] {} {}", program.display(), arguments.join(" "));
+    let mut child = Command::new(program)
+        .args(arguments)
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .with_context(|| program.display().to_string())?;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            ensure!(
+                status.success(),
+                "{} ended with {status}",
+                program.display()
+            );
+            return Ok(());
+        }
+        if kill_at.is_some_and(|at| unix_now() >= at) {
+            child.kill()?;
+            child.wait()?;
+            bail!("{} ended at the deadline", program.display());
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    }
+}
+
+/// Busy and total jiffies of `/proc/stat`.
+fn cpu_jiffies() -> anyhow::Result<(u64, u64)> {
+    let text = std::fs::read_to_string("/proc/stat")?;
+    let line = text.lines().next().context("empty /proc/stat")?;
+    let fields: Vec<u64> = line
+        .split_whitespace()
+        .skip(1)
+        .filter_map(|f| f.parse().ok())
+        .collect();
+    ensure!(fields.len() >= 5, "short /proc/stat");
+    let idle = fields[3] + fields[4];
+    Ok((fields.iter().sum::<u64>() - idle, fields.iter().sum()))
+}
+
+/// The cores nobody is using now, at least two, at most `most`.
+fn free_threads(most: usize, spare: usize) -> usize {
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    let busy = (|| -> anyhow::Result<f64> {
+        let (b0, t0) = cpu_jiffies()?;
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        let (b1, t1) = cpu_jiffies()?;
+        #[allow(clippy::cast_precision_loss, reason = "jiffy counts")]
+        Ok((b1 - b0) as f64 / (t1 - t0).max(1) as f64 * cores as f64)
+    })()
+    .unwrap_or(0.0);
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a core count"
+    )]
+    let free = (cores as f64 - busy).round().max(0.0) as usize;
+    free.saturating_sub(spare).clamp(2, most.max(2))
+}
+
+/// Played decks of one batch, read from its `run.json` and `games.jsonl`:
+/// key, card list and whether it is generated.
+fn played_decks(games_at: &Path) -> anyhow::Result<Vec<(String, Vec<u32>, bool)>> {
+    let run: Value = serde_json::from_slice(&std::fs::read(games_at.join("run.json"))?)?;
+    let mut known = std::collections::BTreeMap::new();
+    for deck in run["decks"].as_array().into_iter().flatten() {
+        let (Some(key), Some(cards)) = (deck["key"].as_str(), deck["cards"].as_array()) else {
+            continue;
+        };
+        let mut cards: Vec<u32> = cards
+            .iter()
+            .filter_map(|c| u32::try_from(c.as_u64()?).ok())
+            .collect();
+        cards.sort_unstable();
+        known.insert(
+            key.to_owned(),
+            (cards, deck["source"].as_str() == Some("generated")),
+        );
+    }
+    let mut seated = std::collections::BTreeSet::new();
+    let games = std::fs::read_to_string(games_at.join("games.jsonl"))?;
+    for line in games.lines() {
+        // A cut-off run may end in half a line; the labeller drops it too.
+        let Ok(game) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        for key in game["decks"].as_array().into_iter().flatten() {
+            seated.insert(key.as_str().context("deck key")?.to_owned());
+        }
+    }
+    seated
+        .into_iter()
+        .map(|key| {
+            let (cards, generated) = known
+                .get(&key)
+                .with_context(|| format!("deck {key} is not in run.json"))?;
+            Ok((key, cards.clone(), *generated))
+        })
+        .collect()
+}
+
+/// Checks a batch's seated decks against the excluded runs and writes
+/// `<set>.decks.json` beside its report.
+fn check_decks(
+    name: &str,
+    games_at: &Path,
+    exclude: &baylee_train::decksplit::Excluded,
+    out: &Path,
+) -> anyhow::Result<()> {
+    let seated = played_decks(games_at)?;
+    let closest: Vec<(f64, bool)> = seated
+        .par_iter()
+        .map(|(_, cards, _)| exclude.closest(cards))
+        .collect();
+    let exact = closest.iter().filter(|c| c.1).count();
+    let near = closest
+        .iter()
+        .filter(|c| c.0 >= baylee_train::decksplit::NEAR)
+        .count();
+    let worst = closest.iter().map(|c| c.0).fold(0.0_f64, f64::max);
+    let generated = seated.iter().filter(|d| d.2).count();
+    let report = json!({
+        "set": name,
+        "seated_decks": seated.len(),
+        "generated": generated,
+        "implemented": seated.len() - generated,
+        "excluded_decks_compared": exclude.len(),
+        "exact_matches": exact,
+        "near_matches": near,
+        "near_threshold": baylee_train::decksplit::NEAR,
+        "closest_share": worst,
+        "decks": seated.iter().map(|(key, cards, generated)| json!({
+            "key": key, "generated": generated, "cards": cards,
+        })).collect::<Vec<_>>(),
+    });
+    std::fs::write(out, serde_json::to_vec(&report)?)?;
+    ensure!(
+        exact == 0 && near == 0,
+        "{name}: {exact} identical and {near} near decks of an excluded run were seated"
+    );
+    Ok(())
+}
+
+fn decks_tally(reports: &Path, prefix: &str) -> anyhow::Result<()> {
+    use std::collections::{BTreeMap, BTreeSet};
+    // Per format (the set name's middle part): distinct decks by card list.
+    let mut formats: BTreeMap<String, (BTreeSet<Vec<u32>>, BTreeSet<Vec<u32>>, usize, f64, usize)> =
+        BTreeMap::new();
+    for entry in std::fs::read_dir(reports)? {
+        let path = entry?.path();
+        let file = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default()
+            .to_owned();
+        let Some(set) = file.strip_suffix(".decks.json") else {
+            continue;
+        };
+        if !set.starts_with(prefix) {
+            continue;
+        }
+        let report: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+        let format = set.split('-').nth(1).unwrap_or("?").to_owned();
+        let at = formats.entry(format).or_default();
+        for deck in report["decks"].as_array().into_iter().flatten() {
+            let cards: Vec<u32> = deck["cards"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|c| u32::try_from(c.as_u64()?).ok())
+                .collect();
+            if deck["generated"].as_bool() == Some(true) {
+                at.0.insert(cards);
+            } else {
+                at.1.insert(cards);
+            }
+        }
+        at.2 += 1;
+        at.3 = at.3.max(report["closest_share"].as_f64().unwrap_or(0.0));
+        at.4 += usize::try_from(
+            report["exact_matches"].as_u64().unwrap_or(0)
+                + report["near_matches"].as_u64().unwrap_or(0),
+        )?;
+    }
+    let out: serde_json::Map<String, Value> = formats
+        .into_iter()
+        .map(|(format, (generated, implemented, sets, worst, hits))| {
+            (
+                format,
+                json!({"sets": sets, "distinct_generated_decks": generated.len(),
+                    "distinct_implemented_decks": implemented.len(),
+                    "closest_share_to_an_excluded_deck": worst, "excluded_hits": hits}),
+            )
+        })
+        .collect();
+    println!("{}", serde_json::to_string_pretty(&Value::Object(out))?);
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments, reason = "the subcommand's own options")]
 fn harvest(
     root: &Path,
@@ -497,11 +757,20 @@ fn harvest(
     held_out_decks: bool,
     remote: Option<&str>,
     drop_games: bool,
+    extra: &Extras,
 ) -> anyhow::Result<()> {
     let beside = std::env::current_exe()?
         .parent()
         .context("no directory")?
         .to_path_buf();
+    let exclude = baylee_train::decksplit::Excluded::read(&extra.exclude_decks_of)?;
+    eprintln!(
+        "[harvest] {} excluded decks from {} runs",
+        exclude.len(),
+        extra.exclude_decks_of.len()
+    );
+    // The longest a batch of each spec took in this process.
+    let mut took: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
     for (round, batch) in
         (0..rounds).flat_map(|round| batches.iter().map(move |batch| (round, batch)))
     {
@@ -509,6 +778,7 @@ fn harvest(
         let &[name, shape, seats, games, deck_seed] = parts.as_slice() else {
             bail!("{batch}: not name:shape:seats:games:deck-seed");
         };
+        let spec = name.to_owned();
         let deck_seed = deck_seed.parse::<u64>().context("deck seed")? + 1000 * round;
         let name = &if rounds > 1 {
             format!("{name}-r{round:02}")
@@ -518,7 +788,41 @@ fn harvest(
         let games_at = root.join("games").join(name);
         let shards_at = root.join("shards").join(name);
         let report = root.join("reports").join(format!("{name}.json"));
+        let decks_report = root.join("reports").join(format!("{name}.decks.json"));
         std::fs::create_dir_all(root.join("reports"))?;
+        let done = report.is_file() && decks_report.is_file() && shards_at.is_dir();
+        if extra.resume && done {
+            eprintln!("[harvest] {name} was done");
+            continue;
+        }
+        if let Some(stop) = extra.stop_at {
+            let estimate = took.get(&spec).copied().unwrap_or(extra.assume_secs);
+            if unix_now() + estimate > stop {
+                eprintln!("[harvest] {name}: {estimate} s would end after the stop time; skipped");
+                continue;
+            }
+        }
+        if extra.resume {
+            // The remains of a batch that was cut off.
+            for path in [&games_at, &shards_at] {
+                if path.exists() {
+                    std::fs::remove_dir_all(path)?;
+                }
+            }
+            for path in [&report, &decks_report] {
+                if path.exists() {
+                    std::fs::remove_file(path)?;
+                }
+            }
+        }
+        let began = unix_now();
+        let threads = if extra.auto_threads {
+            let free = free_threads(threads, extra.spare);
+            eprintln!("[harvest] {name}: {free} free threads");
+            free
+        } else {
+            threads
+        };
         let text = |path: &Path| path.display().to_string();
         let mut play = vec![
             "--generated".into(),
@@ -542,19 +846,37 @@ fn harvest(
             "--working-only".into(),
             "--out".into(),
             text(&games_at),
+            "--exclude-decks-of".into(),
         ];
+        play.extend(extra.exclude_decks_of.iter().map(|d| text(d)));
+        if let Some(manifest) = &extra.manifest {
+            play.extend([
+                "--decks-manifest".into(),
+                text(manifest),
+                "--deck-split".into(),
+                extra.deck_split.clone(),
+            ]);
+        }
         if held_out_decks {
             play.push("--held-out-decks".into());
         }
-        // An aborted run leaves the games it finished: they are labelled.
-        if let Err(error) = run(&beside.join("selfplay"), &play) {
+        // An aborted run leaves the games it finished: they are labelled,
+        // unless the deadline ended it.
+        if let Err(error) = run_until(&beside.join("selfplay"), &play, extra.kill_at) {
             eprintln!("[harvest] {name}: {error:#}");
-            if !games_at.join("games.jsonl").exists() {
+            if extra.kill_at.is_some_and(|at| unix_now() >= at)
+                || !games_at.join("games.jsonl").exists()
+            {
                 continue;
             }
         }
+        // The seated decks are checked again from what was written.
+        if let Err(error) = check_decks(name, &games_at, &exclude, &decks_report) {
+            eprintln!("[harvest] {name}: DECK CHECK FAILED: {error:#}");
+            continue;
+        }
         // A batch that cannot be labelled keeps its games and the rounds go on.
-        if let Err(error) = run(
+        if let Err(error) = run_until(
             &beside.join("mana_census4"),
             &[
                 "--runs".into(),
@@ -566,8 +888,12 @@ fn harvest(
                 "--out".into(),
                 text(&report),
             ],
+            extra.kill_at,
         ) {
             eprintln!("[harvest] {name}: {error:#}");
+            // A batch without its report is not done; the shards go too.
+            let _ = std::fs::remove_dir_all(&shards_at);
+            let _ = std::fs::remove_file(&report);
             continue;
         }
         if let Some(remote) = remote {
@@ -583,7 +909,10 @@ fn harvest(
         if drop_games {
             std::fs::remove_dir_all(&games_at)?;
         }
-        eprintln!("[harvest] {name} done");
+        let spent = unix_now() - began;
+        let longest = took.entry(spec).or_default();
+        *longest = (*longest).max(spent);
+        eprintln!("[harvest] {name} done in {spent} s");
     }
     Ok(())
 }
@@ -645,6 +974,15 @@ fn main() -> anyhow::Result<()> {
             held_out_decks,
             remote,
             drop_games,
+            manifest,
+            deck_split,
+            exclude_decks_of,
+            resume,
+            stop_at,
+            kill_at,
+            assume_secs,
+            auto_threads,
+            spare,
         } => harvest(
             &root,
             &batch,
@@ -654,7 +992,19 @@ fn main() -> anyhow::Result<()> {
             held_out_decks,
             remote.as_deref(),
             drop_games,
+            &Extras {
+                manifest,
+                deck_split,
+                exclude_decks_of,
+                resume,
+                stop_at,
+                kill_at,
+                assume_secs,
+                auto_threads,
+                spare,
+            },
         )?,
+        Do::Decks { reports, prefix } => decks_tally(&reports, &prefix)?,
     }
     Ok(())
 }
