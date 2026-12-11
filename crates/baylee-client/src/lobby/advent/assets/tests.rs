@@ -1,5 +1,9 @@
-use super::{AssetMeta, AssetScope, Library, Pending, decode};
+use super::{
+    AssetMeta, AssetScope, Book, DecodeCasual, ForgetMatch, Library, LoadReward, LoadScoped,
+    Pending, decode, poll,
+};
 use baylee_account::advent::{Finish, Kind, Mime};
+use bevy::prelude::*;
 use sha2::{Digest as _, Sha256};
 use std::sync::{
     Arc, Mutex,
@@ -78,4 +82,56 @@ fn replacing_or_revoking_a_scope_cancels_pending_pages_without_crossing_table_or
     library.retain(|s| *s != scope);
     assert_eq!(library.queue.len(), 1);
     assert_eq!(library.queue[0].scope, owned);
+}
+
+#[test]
+fn a_ready_equipped_playmat_notifies_the_table_catalogue() {
+    let (meta, bytes) = synthetic();
+    let table = *uuid::Uuid::now_v7().as_bytes();
+    let scope = AssetScope::Equipped {
+        match_id: table,
+        seat: 1,
+        kind: Kind::Playmat,
+    };
+    #[derive(Resource, Default)]
+    struct Borrowed(bool);
+    let mut app = App::new();
+    app.init_resource::<Book>()
+        .init_resource::<Borrowed>()
+        .insert_resource(Assets::<Image>::default())
+        .insert_resource(crate::event_cosmetics::MatchLooks::participant(
+            table,
+            [(1, Kind::Playmat, meta)],
+        ))
+        .add_message::<LoadReward>()
+        .add_message::<LoadScoped>()
+        .add_message::<DecodeCasual>()
+        .add_message::<ForgetMatch>()
+        .add_systems(
+            Update,
+            (
+                poll,
+                move |book: Res<Book>, mut borrowed: ResMut<Borrowed>| {
+                    borrowed.0 = book.is_changed() && book.scoped_image(&scope, &meta).is_some();
+                },
+            )
+                .chain(),
+        );
+    app.update();
+
+    let (send, receive) = mpsc::sync_channel(1);
+    app.world_mut()
+        .resource_mut::<Book>()
+        .bypass_change_detection()
+        .media
+        .pending = Some(Pending {
+        scope,
+        meta,
+        cancelled: Arc::new(AtomicBool::new(false)),
+        rx: Mutex::new(receive),
+    });
+    send.send(Ok(decode(&bytes, meta).unwrap())).unwrap();
+
+    app.update();
+    assert!(app.world().resource::<Borrowed>().0);
 }

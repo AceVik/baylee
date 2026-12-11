@@ -178,6 +178,8 @@ pub(super) fn poll(
 ) {
     let Some(mut images) = images else { return };
     let book = b.bypass_change_detection();
+    let ready_before = book.media.ready.len();
+    let mut changed = false;
     let account = book.owner.clone();
     let season = book.released().then(|| book.year());
     book.media
@@ -225,6 +227,7 @@ pub(super) fn poll(
     {
         match result {
             Ok(image) => {
+                changed = true;
                 book.media.ready.retain(|r| r.scope != p.scope);
                 book.media.ready.push_back(Ready {
                     scope: p.scope,
@@ -256,8 +259,14 @@ pub(super) fn poll(
             AssetScope::Calendar { .. } | AssetScope::Owned { .. }
         ) {
             book.touch();
-            b.set_changed();
+            changed = true;
         }
     }
-    let _ = b.bypass_change_detection().media.start(account.as_ref());
+    changed |= book.media.ready.len() != ready_before;
+    let _ = book.media.start(account.as_ref());
+    // The table borrows this catalogue through `lend_the_advent_art`.
+    // Equipped pictures finish independently of any inventory UI update.
+    if changed {
+        b.set_changed();
+    }
 }
