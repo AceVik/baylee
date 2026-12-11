@@ -274,7 +274,8 @@ impl PileKind {
 pub const PILE_REACH: f32 = 1.45;
 
 /// Maximum extent of a pile's count beyond the card edge, in card widths.
-pub const PILE_COUNT_REACH: f32 = 0.9;
+/// Keep one hundredth of a card clear of the boundary of the playing rows.
+pub const PILE_COUNT_REACH: f32 = PILE_REACH / CARD_WIDTH - 0.51;
 
 /// How much wider than its playing surface a seat's whole place is, per side.
 ///

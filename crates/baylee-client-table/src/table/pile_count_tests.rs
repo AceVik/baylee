@@ -653,7 +653,7 @@ fn the_figures_have_a_floor_at_every_table() {
     for (table, layout, window) in tables() {
         let rig = CameraRig::home(&layout, Canvas::hud(window));
         let lens = Lens::new(rig, window);
-        let mut least = f32::MAX;
+        let mut least: Option<(f32, PlayerId, Tally, u8, f32)> = None;
         for (player, tally, nth, corners) in laid_for(&layout, window) {
             let slot = layout.slot(player).expect("a seat that wears a number");
             let [_, y0, _, y1] = cardplate::pile_badge_rect(cardplate::pile_word(1, tally));
@@ -662,7 +662,10 @@ fn the_figures_have_a_floor_at_every_table() {
                 scale >= cardplate::PILE_BADGE_SCALE - 1e-3,
                 "{table}: {tally:?} {nth} at seat {player:?} is set {scale} times a card's count"
             );
-            least = least.min(figures_px(&lens, tally, corners));
+            let height = figures_px(&lens, tally, corners);
+            if least.is_none_or(|(previous, ..)| height < previous) {
+                least = Some((height, player, tally, nth, scale));
+            }
         }
         let seats = layout.slots.iter().filter(|slot| !slot.parked).count();
         let floor = match (window == laptop, seats) {
@@ -671,9 +674,10 @@ fn the_figures_have_a_floor_at_every_table() {
             (false, 2) => 5.5,
             _ => continue,
         };
+        let (least, player, tally, nth, scale) = least.expect("the table has pile counts");
         assert!(
             least >= floor,
-            "{table}: the smallest figures are {least} px, under {floor}"
+            "{table}: {tally:?} {nth} at {player:?} is {least} px, under {floor}, at scale {scale}"
         );
     }
 }
