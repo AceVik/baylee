@@ -1201,11 +1201,10 @@ fn footer_buttons_share_width_symmetrically_and_hover_hint_explains_unready_conf
 
 /// Report 01a23111: after submitting a trigger-ordering choice while an
 /// opponent holds priority over the stack, the choice-opened Zone Browser must
-/// close instead of sticking open on `Stapel (16)` without close buttons, and
-/// stack ability rows opened in the Zone Browser must render card thumbnails
-/// rather than blank grey placeholders.
+/// close. While the question stands, the open stack leaves its centre fixed.
+/// The stack's ability rows show their source artwork when inspected.
 #[test]
-fn trigger_order_answer_closes_stack_browser_and_stack_rows_render_thumbnails() {
+fn trigger_order_dialog_stays_centred_and_closes_after_the_answer() {
     use baylee_core::ids::{CardIndex, ObjectId, PlayerId, PrintRef};
     use baylee_engine::choice::{ArrangePile, ArrangePlace, ArrangePrompt, Pending};
     use baylee_view::{CardIdentity, OrderedTrigger, RulesFace, StackItem};
@@ -1266,6 +1265,18 @@ fn trigger_order_answer_closes_stack_browser_and_stack_rows_render_thumbnails() 
     });
     assert!(duel.browser.for_choice());
     assert_eq!(duel.browser.locked(), Some(BrowseZone::Stack));
+    let band = band_in(Vec2::new(1280.0, 960.0));
+    let stack_clear = super::super::stack::STACK_PANEL_W + 24.0;
+    let (place, _) = tray_placement(
+        &duel.browser,
+        duel.interaction.as_ref(),
+        &view_ordering,
+        band,
+        stack_clear,
+        None,
+    );
+    assert!((place.left + place.width / 2.0 - band.0 / 2.0).abs() < 0.01);
+    assert!(place.left + place.width <= band.0 - stack_clear + 0.01);
 
     // Player submitted the answer (interaction cleared); opponent holds priority
     // while triggers sit on the stack. `receive_view` must close `ForChoice`.

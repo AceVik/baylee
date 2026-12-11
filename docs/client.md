@@ -2205,8 +2205,8 @@ gold accents. The stack's plus/minus button animates a clipped, scrollable body;
 its title and count remain visible. Its fold progress survives HUD rebuilds.
 The zone browser opens at 900 × 738 logical pixels, fitted to its available
 band, and its entrance does not restart when filtering or receiving artwork.
-When it answers a target question, it stays centred as the stack panel opens
-and leaves equal room on both sides when the window is wide enough.
+A question opens the zone browser at the centre of the table. The stack panel
+leaves its centre fixed, with equal space on both sides when the window allows.
 The ability panel has a 440-pixel maximum width and high-contrast keycaps.
 Where the printed text has not arrived, a row draws its **cost** and its key
 and no words at all — it never composes a category of its own. It used to, and

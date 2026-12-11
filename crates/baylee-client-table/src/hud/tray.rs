@@ -1402,9 +1402,10 @@ fn head_button(commands: &mut Commands, fonts: &UiFonts, mark: char) -> Entity {
         .id()
 }
 
-/// Target questions stay centred on the table, even beside the stack. Leave
-/// an equal gap around them where there is room. Other sheets can use the
-/// entire band left of the stack and recover a position chosen by the player.
+/// A question opens its sheet at the centre of the table, even beside
+/// the stack. Leave an equal gap around it where there is room. A sheet
+/// opened by hand can use the entire band left of the stack and recover
+/// a position chosen by the player.
 fn tray_placement(
     browser: &Browser,
     interaction: Option<&baylee_client_core::Interaction>,
@@ -1413,14 +1414,11 @@ fn tray_placement(
     stack_clear: f32,
     stored: Option<Placement>,
 ) -> (Placement, bool) {
-    let selecting_targets = browser.answers_here(interaction)
-        && interaction.is_some_and(|choice| {
-            matches!(
-                choice.pending(),
-                baylee_engine::choice::Pending::ChooseTargets { .. }
-            )
-        });
-    let left_clear = if selecting_targets { stack_clear } else { 0.0 };
+    let left_clear = if browser.for_choice() {
+        stack_clear
+    } else {
+        0.0
+    };
     let width = full_band.0 - stack_clear - left_clear;
     let (band, left) = if width >= Placement::MIN_W {
         ((width, full_band.1), left_clear)
