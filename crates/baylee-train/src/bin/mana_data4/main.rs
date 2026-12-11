@@ -930,9 +930,14 @@ fn harvest(
                 )
             };
             // The report is the last file of a set: where it is, the set is.
-            copy(&shards_at, format!("shards/{name}"))?;
-            copy(&decks_report, "reports".into())?;
-            copy(&report, "reports".into())?;
+            // A copy that fails is not the end of the harvest: the set stays
+            // here and `rclone copy` of the root brings it later.
+            let copied = copy(&shards_at, format!("shards/{name}"))
+                .and_then(|()| copy(&decks_report, "reports".into()))
+                .and_then(|()| copy(&report, "reports".into()));
+            if let Err(error) = copied {
+                eprintln!("[harvest] {name}: not copied: {error:#}");
+            }
         }
         if drop_games {
             std::fs::remove_dir_all(&games_at)?;
