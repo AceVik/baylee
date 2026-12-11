@@ -52,6 +52,15 @@ class ReverseGae(unittest.TestCase):
         np.testing.assert_allclose(lambda_advantages(self.values, self.outcome, 1.),
                                    [self.outcome - v for v in self.values], atol=1e-6)
 
+    def test_lambda_095_matches_a_hand_computed_example(self):
+        # deltas .3, -.1, .3, .3 (terminal: outcome - v). A3 = .3; A2 = .3 + .95*.3 = .585;
+        # A1 = -.1 + .95*.585 = .45575; A0 = .3 + .95*.45575 = .7329625. Returns = v + A.
+        advantage, returns = self.gae(.95)
+        np.testing.assert_allclose(advantage[0].numpy(), [.7329625, .45575, .585, .3], atol=1e-6)
+        np.testing.assert_allclose(returns[0].numpy(), [.9329625, .95575, .985, 1.], atol=1e-6)
+        np.testing.assert_allclose(lambda_advantages(self.values, self.outcome, .95),
+                                   [.7329625, .45575, .585, .3], atol=1e-6)
+
 
 class Targets(unittest.TestCase):
     def setUp(self):
