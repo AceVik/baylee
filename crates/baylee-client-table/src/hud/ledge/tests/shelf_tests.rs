@@ -74,7 +74,7 @@ fn drawn() -> String {
         .0;
     format!(
         "{shelf}{}{}",
-        include_str!("../drawer.rs"),
+        include_str!("../drawer/mod.rs"),
         include_str!("../payrow.rs")
     )
 }
