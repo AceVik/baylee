@@ -35,6 +35,8 @@ const CLOCK_W: f32 = 92.0;
 const CLOCK_H: f32 = 30.0;
 /// The air between the plate's edge and the clock, before the scale.
 const GAP: f32 = 8.0;
+/// Width the plate reserves for the clock and its separation.
+pub(super) const RESERVE_W: f32 = CLOCK_W + GAP;
 /// The time's size.
 const TIME_PT: f32 = 17.0;
 /// The icon's size.

@@ -220,6 +220,15 @@ pub struct ChoiceHeading {
     pub icon: char,
 }
 
+/// A symbol on a chooser row, optionally with a shorter visible label.
+#[derive(Clone, PartialEq, Debug)]
+pub struct ChoiceGlyph {
+    /// Symbol in the UI's icon font.
+    pub glyph: char,
+    /// Short form set beside the symbol when the full action is a tooltip.
+    pub caption: Option<String>,
+}
+
 /// One row of an indexed chooser.
 #[derive(Clone, PartialEq, Debug)]
 pub struct ChoiceOption {
@@ -239,6 +248,8 @@ pub struct ChoiceOption {
     pub cost: Option<ManaCost>,
     /// A caption attached to the first row of a visible group.
     pub heading: Option<ChoiceHeading>,
+    /// What identifies the object or action at a glance.
+    pub glyph: Option<ChoiceGlyph>,
     /// Already chosen: a target picked, the defender or attacker the
     /// declaration aims at, the seat a list is filtered to. Drawn taken, as
     /// a picked row is (the candle's wash and edge), never as words in the
@@ -262,6 +273,7 @@ impl ChoiceOption {
             pip: None,
             cost: None,
             heading: None,
+            glyph: None,
             chosen: false,
             assigned: false,
             card: None,
@@ -285,6 +297,15 @@ impl ChoiceOption {
     pub fn headed(self, heading: ChoiceHeading) -> Self {
         Self {
             heading: Some(heading),
+            ..self
+        }
+    }
+
+    /// Adds an icon and, optionally, a compact visible caption.
+    #[must_use]
+    pub fn marked(self, glyph: char, caption: Option<String>) -> Self {
+        Self {
+            glyph: Some(ChoiceGlyph { glyph, caption }),
             ..self
         }
     }
@@ -815,7 +836,7 @@ pub fn options<'a>(
                             crate::hud::seatbar::called(lang, Some(view.seat), statics, *p, role)
                         },
                     );
-                    ChoiceOption::text(i, label)
+                    ChoiceOption::text(i, label).marked(crate::hud::glyph::PERSON, None)
                 })
                 .collect(),
         ),

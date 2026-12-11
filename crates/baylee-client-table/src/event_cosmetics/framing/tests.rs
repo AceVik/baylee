@@ -2,7 +2,7 @@ use super::*;
 use baylee_account::advent::framing::{Framing as Guide, MatVariant, MatVariants};
 use baylee_client_core::{
     layout::{Arrangement, Seat, TableLayout},
-    tabletop::{LEDGE_FRAC, MAT_CORNER, MAT_MARGIN},
+    tabletop::{MAT_CORNER, MAT_MARGIN, MAT_SHELF_DEPTH},
 };
 use baylee_core::ids::PlayerId;
 
@@ -108,7 +108,7 @@ fn duel_team_and_free_for_all_use_each_actual_field_after_shelf_and_command_spac
                             seat.reclaim_command_strip();
                         }
                         let quad = seat.reach() * 2. + Vec2::splat(2. * MAT_MARGIN);
-                        let field = quad * Vec2::new(1., 1. - LEDGE_FRAC);
+                        let field = quad - Vec2::new(0., MAT_SHELF_DEPTH);
                         for guide in [authored, roster.framing(owner, None)] {
                             assert_window(
                                 guide,
@@ -127,7 +127,7 @@ fn duel_team_and_free_for_all_use_each_actual_field_after_shelf_and_command_spac
 #[test]
 fn centered_fallback_keeps_every_pixel_and_focal_cover_clamps_at_a_source_edge() {
     let pixels = Vec2::new(1536., 864.);
-    let quad = Vec2::new(300., 1000. / (1. - LEDGE_FRAC));
+    let quad = Vec2::new(300., 1000. + MAT_SHELF_DEPTH);
     let fallback = Framing::default().viewport(quad, pixels, MAT_CORNER);
     assert!(fallback.x <= 0. && fallback.x + fallback.z >= 1.);
     assert!((fallback.y + fallback.w * 0.5 - 0.5).abs() < 1e-5);

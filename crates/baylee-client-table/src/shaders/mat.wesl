@@ -29,7 +29,7 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::globals;
-import baylee_client_table::shaders::card_common::varnish;
+import baylee_client_table::shaders::card_common::{varnish, rank_corner};
 
 struct MatParams {
     /// The seat's colour, and `w` how brightly the mat is drawn at all — the
@@ -80,29 +80,15 @@ const LANE_MID: f32 = 0.0105;
 const LANE_FAR: f32 = 0.0080;
 
 /// The shelf at the mat's centre-facing edge that the seat's bar is written
-/// on: how much of white it carries, and where it ends as a fraction of the
-/// mat's depth. `tabletop::MAT_LEDGE_VALUE`, `tabletop::LEDGE_FRAC`.
+/// on: how much white it carries. The next three constants are table units,
+/// so the shelf and the row seams follow the geometry on wider duels too.
 ///
 /// Dimmer than the quietest lane, because the ink on it is meant to be the
 /// brightest thing on a seat's ground.
 const LANE_LEDGE: f32 = 0.0060;
-const LEDGE_FRAC: f32 = 0.220002328;
-
-/// One lane and one end of the printed border, as fractions of the same
-/// depth. `tabletop::LANE_FRAC`, `tabletop::MARGIN_FRAC`.
-///
-/// Every fraction here is over the mat that is **drawn**, which is
-/// `tabletop::MAT_MARGIN` deeper than the playing extent at each end. They
-/// were over the playing extent, which stretched all four bands by 18.5% and
-/// is why the shelf and the bar written on it disagreed by 0.46 units.
-/// `LEDGE_FRAC + 3·LANE_FRAC + MARGIN_FRAC` is 1: the shelf, the three rows
-/// and the border beyond the last of them are the whole mat.
-const LANE_FRAC: f32 = 0.200929782;
-const MARGIN_FRAC: f32 = 0.078065342;
-
-/// The hairline between two lanes, and how wide it runs as a fraction of the
-/// mat's depth. `tabletop::MAT_SEAM`, `tabletop::MAT_SEAM_WIDTH`.
-const COMBAT_FRAC: f32 = 0.099142984;
+const SHELF_DEPTH: f32 = 1.55;
+const BAND_MARGIN: f32 = 0.55;
+const STAGE_DEPTH: f32 = 0.30;
 
 const SEAM: f32 = 0.036;
 const SEAM_W: f32 = 0.0075;
@@ -217,7 +203,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // The information band is outside the battlefield. Crop it before
     // constructing the rim so no outline encloses names, life or phases.
     // Lane coordinates remain unchanged: cards keep all three existing rows.
-    let band = params.size.y * LEDGE_FRAC;
+    let band = SHELF_DEPTH;
     let sign = select(1.0, -1.0, params.ledge_outer > 0.5);
     let field_half = vec2<f32>(half.x, half.y - band * 0.5);
     let field_p = p - vec2<f32>(0.0, band * sign * 0.5);
@@ -249,14 +235,15 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // The printed border is not a band of its own: at the shelf's end it is
     // the shelf, and past the last lane it is that lane running out to the
     // rim, which is what `LANE_FAR` being the default leaves it as.
-    let v = in.uv.y;
+    let v = in.uv.y * params.size.y;
     let outer = params.ledge_outer > 0.5;
-    let first = MARGIN_FRAC + select(LEDGE_FRAC - MARGIN_FRAC, 0.0, outer);
-    let from_shelf = select(v, 1.0 - v, outer);
-    let a = first + COMBAT_FRAC + LANE_FRAC;
-    let b = first + COMBAT_FRAC + LANE_FRAC * 2.0;
+    let first = select(SHELF_DEPTH, BAND_MARGIN, outer);
+    let from_shelf = select(v, params.size.y - v, outer);
+    let lane_depth = (params.size.y - SHELF_DEPTH - BAND_MARGIN - STAGE_DEPTH) / 3.0;
+    let a = first + STAGE_DEPTH + lane_depth;
+    let b = first + STAGE_DEPTH + lane_depth * 2.0;
     var lane = LANE_FAR;
-    if from_shelf < LEDGE_FRAC {
+    if from_shelf < SHELF_DEPTH {
         lane = LANE_LEDGE;
     } else if v < a {
         lane = LANE_NEAR;
@@ -264,7 +251,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         lane = LANE_MID;
     }
     let to_seam = min(abs(v - a), abs(v - b));
-    let lane_seam = clamp(1.0 - to_seam / SEAM_W, 0.0, 1.0) * SEAM;
+    let lane_seam = clamp(1.0 - to_seam / (SEAM_W * params.size.y), 0.0, 1.0) * SEAM;
     // The ledge's own boundary is a seam too, and a brighter one: it is where
     // a seat's ground stops being a place cards stand on and becomes a shelf
     // they are described on.
@@ -340,7 +327,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         * params.accent.w;
     let base_colour = mix(vec3<f32>(1.0), params.accent.rgb, hue);
     let signal_colour = mix(params.accent.rgb, vec3<f32>(0.25, 0.72, 0.82), params.awaited * 0.20);
-    let colour = mix(mix(base_colour, signal_colour, clamp(running * 12.0, 0.0, 1.0)), FRAME_INK, tooling * 0.5);
+    let ranked = rank_corner(field_half - abs(field_p), bitcast<f32>(decoration.z), globals.time * params.motion);
+    let metal = unpack4x8unorm(decoration.y).rgb;
+    let colour = mix(mix(mix(base_colour, signal_colour, clamp(running * 12.0, 0.0, 1.0)), FRAME_INK, tooling * 0.5), metal, ranked);
     // The tray's shade lies under the mat's light: the cloth is darkened
     // first and the veil, the seams and the rim are laid over what is left,
     // which is one straight-alpha colour again once the two are folded.
@@ -351,7 +340,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         0.0,
         0.9
     );
-    let light = clamp(value, 0.0, 1.0);
+    let light = clamp(value + ranked * params.accent.w, 0.0, 1.0);
     let alpha = 1.0 - (1.0 - shade) * (1.0 - light);
     if decoration.x > 0u {
         let surface_uv = field_p / (field_half * 2.0) + vec2<f32>(0.5);
@@ -361,7 +350,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let ink_area = clamp(min(image_inset.x / feather.x, image_inset.y / feather.y) + 0.5, 0.0, 1.0);
         let art = textureSampleLevel(artwork, art_sampler, clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0);
         let pigment = varnish(art.rgb, uv, globals.time * params.motion, decoration.x - 1u);
-        let paint = 0.74 * art.a * params.accent.w * ink_area;
+        let paint = 0.86 * art.a * sqrt(params.accent.w) * ink_area;
         let opacity = alpha + (1.0 - alpha) * paint;
         let rgb = colour * light + (1.0 - alpha) * paint * pigment;
         return vec4<f32>(rgb / max(opacity, 1e-4), opacity * coverage);

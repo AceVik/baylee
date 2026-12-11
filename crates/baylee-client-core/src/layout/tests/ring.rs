@@ -75,10 +75,15 @@ fn only_wide_duels_gain_extra_lane_depth() {
     for n in 1..=8 {
         for aspect in [0.6_f32, 1.0, 1.78, 2.0, 2.8] {
             for slot in &TableLayout::new(&seats(n), aspect, None).slots {
-                let expected = POD_DEPTH + if n == 2 && aspect >= 1.6 { 1.1 } else { 0.0 };
+                let expected = match (n, aspect) {
+                    (2, a) if a >= 2.6 => DUEL_POD_DEPTH + DUEL_BADGE_DEPTH,
+                    (2, a) if a >= 1.6 => DUEL_POD_DEPTH + WIDE_DUEL_AIR,
+                    (2, _) => DUEL_POD_DEPTH,
+                    _ => POD_DEPTH,
+                };
                 assert!(
                     (slot.half_extent.y * 2.0 - expected).abs() < 1e-3,
-                    "{n} seats at {aspect}: mat is {} deep, not {POD_DEPTH}",
+                    "{n} seats at {aspect}: mat is {} deep, expected {expected}",
                     slot.half_extent.y * 2.0
                 );
             }

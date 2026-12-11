@@ -86,6 +86,9 @@ fn replacing_or_revoking_a_scope_cancels_pending_pages_without_crossing_table_or
 
 #[test]
 fn a_ready_equipped_playmat_notifies_the_table_catalogue() {
+    #[derive(Resource, Default)]
+    struct Borrowed(bool);
+
     let (meta, bytes) = synthetic();
     let table = *uuid::Uuid::now_v7().as_bytes();
     let scope = AssetScope::Equipped {
@@ -93,8 +96,6 @@ fn a_ready_equipped_playmat_notifies_the_table_catalogue() {
         seat: 1,
         kind: Kind::Playmat,
     };
-    #[derive(Resource, Default)]
-    struct Borrowed(bool);
     let mut app = App::new();
     app.init_resource::<Book>()
         .init_resource::<Borrowed>()

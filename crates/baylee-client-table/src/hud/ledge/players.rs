@@ -142,13 +142,13 @@ const ICON_GAP: f32 = 3.0;
 const GROUP_GAP: f32 = 7.0;
 
 /// The name, in Bold.
-const NAME_PT: f32 = 11.5;
+const NAME_PT: f32 = 12.5;
 
 /// The life, in Bold.
-const LIFE_PT: f32 = 12.0;
+const LIFE_PT: f32 = 14.0;
 
 /// A count on the second line, in Regular.
-const NUMBER_PT: f32 = 10.0;
+const NUMBER_PT: f32 = 11.0;
 
 /// An icon beside a number, and the status mark.
 const ICON_PT: f32 = 9.0;
@@ -290,7 +290,10 @@ fn chip_width(facts: &SeatFacts, tier: Tier, step: f32) -> f32 {
         + usize::from((facts.role != SeatRole::Present && !pip) || facts.lost());
     #[allow(clippy::cast_precision_loss)] // at most two marks
     let first = marks as f32 * (icon + ICON_GAP + 1.0)
-        + words(&shorten(&facts.name, tier), NAME_PT, true)
+        + words(&facts.short_name(tier), NAME_PT, true)
+        + facts
+            .tag(tier)
+            .map_or(0.0, |tag| words(&tag, 9.0, false) + ICON_GAP)
         + GROUP_GAP
         + if pip { 0.0 } else { icon + ICON_GAP }
         + words(&facts.plate.life.to_string(), LIFE_PT, true);
@@ -325,7 +328,19 @@ fn chip_width(facts: &SeatFacts, tier: Tier, step: f32) -> f32 {
             })
             .sum::<f32>()
         - GROUP_GAP;
-    SPINE_W + SPINE_GAP + PAD_RIGHT + 2.0 + first.max(second)
+    let portrait = facts
+        .portrait
+        .as_ref()
+        .map_or(0.0, |_| portrait_size(tier, step) + 10.0);
+    SPINE_W + SPINE_GAP + PAD_RIGHT + 2.0 + first.max(second) + portrait
+}
+
+fn portrait_size(tier: Tier, step: f32) -> f32 {
+    (if tier == Tier::Pip {
+        25.0
+    } else {
+        LINE_1 + LINE_2
+    }) * step
 }
 
 /// What one chip says. Compared whole, as every revision here is.
@@ -335,6 +350,7 @@ pub(in crate::hud) struct SeatFacts {
     pub(in crate::hud) player: PlayerId,
     /// What the seat is called, as its rim calls it.
     name: String,
+    portrait: Option<String>,
     /// The spine's colour.
     colour: Color,
     /// The side it is on, for the gap before it.
@@ -354,6 +370,20 @@ pub(in crate::hud) struct SeatFacts {
 }
 
 impl SeatFacts {
+    fn short_name(&self, tier: Tier) -> String {
+        let name = glyph::mcp_roster_profile(&self.name).map_or_else(
+            || crate::rank_art::table::name_parts(&self.name).0,
+            |(_, name)| name,
+        );
+        shorten(&name, tier)
+    }
+
+    fn tag(&self, tier: Tier) -> Option<String> {
+        (tier == Tier::Full)
+            .then(|| crate::rank_art::table::name_parts(&self.name).1)
+            .flatten()
+    }
+
     fn lost(&self) -> bool {
         self.plate.lost
     }
@@ -546,6 +576,8 @@ pub(in crate::hud) fn spawn_players_strip(commands: &mut Commands) -> Entity {
     commands
         .spawn((
             PlayersStrip,
+            crate::hud::scroll::Scrolls,
+            bevy::ui::ScrollPosition::default(),
             Node {
                 height: px(PLAYERS_STRIP_H),
                 ..strip_node(StripSide::Left)
@@ -624,6 +656,7 @@ fn facts(
     Some(SeatFacts {
         player: seat.player,
         name: crate::hud::seatbar::called(lang, reader, statics, seat.player, role),
+        portrait: portrait_of(statics, seat.player),
         colour: crate::hud::seat_colour(view.seat, statics, seat.player),
         team,
         plate: SeatPlate::of(view, seat.player)?,
@@ -632,6 +665,25 @@ fn facts(
         own: seat.player == view.seat,
         turn: seat.player == view.active,
     })
+}
+
+fn portrait_of(statics: Option<&GameStatic>, player: PlayerId) -> Option<String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let identity = statics?
+            .seats
+            .iter()
+            .find(|identity| identity.player == player)?;
+        (!identity.is_ai
+            && !identity.guest
+            && crate::shellkit::avatar::valid_handle(&identity.display_name))
+        .then(|| identity.display_name.clone())
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (statics, player);
+        None
+    }
 }
 
 /// The text step's factor as a key a revision can compare.
@@ -719,7 +771,7 @@ pub fn sync_players(
     let widest = px((window_w - 2.0 * EDGE - owed_reserve(window_w)).max(0.0));
     if node.max_width != widest {
         node.max_width = widest;
-        node.overflow = Overflow::clip_x();
+        node.overflow = Overflow::scroll_x();
     }
     let tier = next.tier.unwrap_or(Tier::Full);
     let still = prefs.all().reduce_motion;
@@ -1071,6 +1123,7 @@ fn spawn_button(
                 margin: UiRect::left(px(gap)),
                 padding: UiRect::right(px(PAD_RIGHT)),
                 flex_direction: FlexDirection::Row,
+                flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 border: UiRect::all(px(1)),
                 border_radius: btn_radius(),
@@ -1122,6 +1175,7 @@ fn spawn_button(
         ))
         .id();
     commands.entity(chip).add_children(&[badge, guest]);
+    crate::rank_art::table::surface(commands, chip, facts.player);
     chip
 }
 
@@ -1308,12 +1362,7 @@ fn write(
         commands,
         &fonts.bold,
         fonts,
-        &shorten(
-            profile
-                .as_ref()
-                .map_or(facts.name.as_str(), |(_, name)| name),
-            tier,
-        ),
+        &facts.short_name(tier),
         NAME_PT * step,
         name_ink,
         GROUP_GAP,
@@ -1328,6 +1377,17 @@ fn write(
             node.overflow = Overflow::clip_x();
         });
     parts.push(name);
+    if let Some(tag) = facts.tag(tier) {
+        parts.push(text(
+            commands,
+            &fonts.text,
+            fonts,
+            &tag,
+            9.0 * step,
+            soft,
+            GROUP_GAP,
+        ));
+    }
     if !lost {
         let life_ink = if facts.plate.life <= LIFE_LOW {
             palette::DANGER
@@ -1435,7 +1495,21 @@ fn write(
         commands.entity(second).add_children(&parts);
         commands.entity(column).add_child(second);
     }
-    commands.entity(words).add_children(&[spine, column]);
+    commands.entity(words).add_child(spine);
+    if let Some(handle) = &facts.portrait {
+        let size = portrait_size(tier, step);
+        let disc = crate::shellkit::avatar::disc_as(commands, fonts, handle, size, away || lost);
+        commands
+            .entity(disc)
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.align_self = AlignSelf::Center;
+                node.margin = UiRect::horizontal(px(5));
+            });
+        crate::rank_art::table::portrait_frame(commands, disc, facts.player, size);
+        commands.entity(words).add_child(disc);
+    }
+    commands.entity(words).add_child(column);
     words
 }
 
@@ -1928,6 +2002,7 @@ mod tests {
         SeatFacts {
             player: PlayerId::new(at),
             name: name.to_string(),
+            portrait: None,
             colour: palette::ACCENT,
             team: None,
             plate: SeatPlate::of(view, PlayerId::new(at)).expect("a seat"),
@@ -1966,9 +2041,11 @@ mod tests {
                             let name = if at == 0 {
                                 "Du (dev#0001)".to_string()
                             } else {
-                                format!("Haus-KI {}", at + 1)
+                                format!("A very long player {}#{:04x}", at + 1, at + 1)
                             };
-                            seat_facts(&mut view, at, &name, at % 2 == 1)
+                            let mut facts = seat_facts(&mut view, at, &name, at % 2 == 1);
+                            facts.portrait = Some(format!("Player{}#{:04x}", at + 1, at + 1));
+                            facts
                         })
                         .collect();
                     let tier = Tier::fitting(window, &facts, facts.len(), step);
@@ -2025,7 +2102,8 @@ mod tests {
                             .iter(app.world())
                             .map(|t| t.0.clone())
                             .collect();
-                        assert!(said.iter().any(|t| t == "Du (dev#0001)"), "{said:?}");
+                        assert!(said.iter().any(|t| t == "Du (dev)"), "{said:?}");
+                        assert!(said.iter().any(|t| t == "#0001"), "{said:?}");
                     }
                     app.world_mut().entity_mut(root).despawn();
                 }

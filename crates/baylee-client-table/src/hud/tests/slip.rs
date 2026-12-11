@@ -17,7 +17,9 @@ use super::*;
 #[test]
 fn the_question_stands_in_the_middle_and_on_the_shelf() {
     let node = super::super::ledge::drawer::root_node();
-    assert_eq!(node.justify_content, JustifyContent::Center);
+    assert_eq!(node.display, Display::Grid);
+    assert_eq!(node.justify_items, JustifyItems::Center);
+    assert_eq!(node.align_items, AlignItems::End);
     assert_eq!(node.position_type, PositionType::Absolute);
     assert_eq!(node.left, px(0), "a row that does not span cannot centre");
     assert_eq!(node.right, px(0));

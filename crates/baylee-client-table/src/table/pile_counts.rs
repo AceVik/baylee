@@ -207,7 +207,7 @@ const BESIDE_FROM: f32 = 0.9;
 /// ([`baylee_client_core::layout::PILE_REACH`] less half a card), and less
 /// than the cloth past the outermost pile. A number that would reach
 /// further at the size asked for is drawn smaller.
-const ROOM: f32 = 0.9;
+const ROOM: f32 = baylee_client_core::layout::PILE_COUNT_REACH;
 
 /// Whether the piles of a seat at `slot` stand beside its mat on the screen,
 /// for one reading `upright` ([`BESIDE_FROM`]).

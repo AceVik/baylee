@@ -150,6 +150,71 @@ pub(crate) fn ranked_table_theme(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn ranked_table_standings(
+    mut stands: ResMut<crate::rank_art::table::Standings>,
+    socket: Option<Res<super::ranked::native::RankedSocket>>,
+    book: Option<Res<super::ranked_profile::Book>>,
+    duel: Option<Res<crate::Duel>>,
+    phase: Option<Res<State<crate::DuelPhase>>>,
+) {
+    use crate::rank_art::{RankArt, table::Standings};
+    use baylee_account::ranked::{Rank, Track};
+    let mut next = Standings::default();
+    let live = phase
+        .as_deref()
+        .is_none_or(|phase| *phase.get() != crate::DuelPhase::Closed);
+    if let (true, Some(socket), Some(book), Some(duel)) = (live, socket, book, duel)
+        && let Some(statics) = duel.display_statics()
+    {
+        let frame = |rank: Rank, deck| {
+            let league =
+                crate::lobby::ranked::league_name(rank.league, baylee_client_core::i18n::Lang::En);
+            let place = rank.champion_place.map(u32::from);
+            if deck {
+                RankArt::deck_frame(league, rank.division, place)
+            } else {
+                RankArt::frame(league, rank.division, place)
+            }
+        };
+        for seat in &statics.seats {
+            let Some(standing) = next.0.get_mut(usize::from(seat.player.get())) else {
+                continue;
+            };
+            let own = seat.player.get() == socket.seat;
+            let player = if own {
+                book.own_player(socket.format)
+            } else {
+                book.arrival_player(&seat.display_name, Some(socket.format))
+            };
+            standing.player = player.and_then(|s| frame(s.rank, false));
+            let public_deck = || {
+                let profile = book.arrival_profile(&seat.display_name)?;
+                profile
+                    .formats
+                    .iter()
+                    .find(|s| s.track == Track::Deck && s.format == socket.format)
+                    .map(|s| s.rank)
+            };
+            let deck = if own {
+                socket
+                    .arrival_deck
+                    .as_ref()
+                    .and_then(|d| d.rating)
+                    .map(|d| d.rank)
+                    .or_else(|| {
+                        book.own_standing(socket.format, Track::Deck)
+                            .map(|s| s.rank)
+                    })
+            } else {
+                public_deck()
+            };
+            standing.deck = deck.and_then(|rank| frame(rank, true));
+        }
+    }
+    stands.set_if_neq(next);
+}
+
 /// Lends the Advent book's fetched pictures to the table's cosmetics
 /// (`event_cosmetics::Art`) when the book changes, and takes them back when no
 /// book stands behind the table.
@@ -175,6 +240,9 @@ pub(crate) fn install(app: &mut App) {
     app.add_systems(Update, tell_the_table.in_set(TellTheTable));
     #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(Update, lend_the_advent_art.in_set(TellTheTable));
+    #[cfg(not(target_arch = "wasm32"))]
+    app.init_resource::<crate::rank_art::table::Standings>()
+        .add_systems(Update, ranked_table_standings.in_set(TellTheTable));
     // Before the table draws its theme, as the duel's own systems are.
     #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(

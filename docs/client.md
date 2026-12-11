@@ -104,11 +104,14 @@ uses a 24-point numeral with an 18-point icon. Poison and energy appear only
 when nonzero; the wire view does not expose player experience or charge.
 All these anchors follow the projected table, with upright text at every seat.
 
-The creature lane includes a full `STAGE_STEP` of combat clearance, taken from
-the spare spacing between the three rows. Advancing attackers stay inside the
-battlefield and clear of the information band. Identity and phases have wider
-separation, and wide duels frame the table more closely. A seat without any
-designated commanders reclaims the left command strip only while its command
+The creature lane includes a full `STAGE_STEP` of combat clearance. Permanents
+use up to 1.33 times the standard card size, with clearance for keyword trim.
+The shader reads the same shelf, combat and row depths as the layout, so the
+support and mana rows stay centred between their dividers at every seat size.
+Advancing attackers stay inside the battlefield and clear of the information
+band. Identity and phases have wider separation, and wide duels frame the
+table more closely. A seat without any designated commanders reclaims the
+left command strip only while its command
 zone is empty. A Tower consumable, emblem or dungeon reserves the same strip
 as a commander; its right-hand piles and the camera's footprint remain fixed.
 
@@ -473,9 +476,10 @@ opening a pile follows the existing motion targets, as a hand of at most
 four cards (`layout::FAN_MAX`).
 
 At an authenticated participant's table, accepted equipment can replace the
-resident sleeve and add a print under each seat's lane markings. Every hidden
-card with the same visible owner uses the same texture and finish, including
-library slabs, concealed permanents and spells. A control change keeps the
+resident sleeve and add a print under each seat's lane markings. The image
+catalogue notifies the table as soon as an equipped texture finishes loading.
+Every hidden card with the same visible owner uses the same texture and
+finish, including library slabs, concealed permanents and spells. A control change keeps the
 owner's sleeve. Turning a single-faced card over in the preview shows its
 owner's sleeve. A double-faced card still reveals its authorized second face.
 Text mode keeps the available public rules text on concealed battlefield objects.
@@ -2210,8 +2214,10 @@ englisch."* Two labels for one card are two wordings of it, and only one of
 them is on the cardboard.
 
 Hand hover raises a card by 12 pixels through the existing touch spring and
-keeps that card in front. Flying creatures gently bank through their motion
-target, and inverse-parent shadow transforms keep their shadows flat on the
+keeps that card in front. A known draw travels face down from the library to
+its measured hand slot and shows its face as it settles. A hand card seen
+entering a public graveyard or exile travels to that pile. Flying creatures
+hover and bank through their motion target. Inverse-parent transforms keep shadows flat on the
 table while they bank and tap. Losing flying restores the original contact
 shadow. Inspection and reduced motion stop the idle banking.
 
@@ -8211,6 +8217,15 @@ the left side."*
   maximum hand size applies), library, graveyard and exile, and poison,
   energy and the largest single commander's damage when they are not zero.
   The design is Fable's, keyed to the lobby's blue hour.
+- **Ranked palettes.** The portrait fills both identity lines and carries
+  the ranked frame. The player's name and tag have their own sizes, with the
+  life total prominent at the end of the line. The player's ranking controls
+  the palette material and battlefield corner work. The deck's rank controls
+  the library corners over its sleeve. The local seat uses the frozen deck's
+  rating when it is available. The opponent's decoration uses the published
+  deck track in the same format. A warm travelling light marks the turn and
+  a cyan pulse marks settled priority. Both fade independently and respect
+  the reduced-motion preference.
 - **Three edges for three states**, so they can all show at once: whose turn
   it is is an ivory line along the top (wiped in from the left in 240 ms,
   faded in 120), who the table is waiting on breathes in the border (1.6 s),
@@ -8246,8 +8261,8 @@ the left side."*
   on a laptop whether or not a payment is open, so it does not change tier
   when one opens; below 1000 px it keeps none and the strip stands over the
   last chips while a payment is open. The text step scales the chips and is
-  part of the fit; a row even the narrowest tier cannot fit is cut at the
-  strip's edge rather than run off the window.
+  part of the fit. Tags give way on the smaller tiers. A wheel or trackpad
+  scrolls the strip sideways if the narrowest tier still exceeds its space.
 - **The drawer stands over it.** The strip is at the shelf's rung and spawned
   before the drawer, which grows out of the same edge, centred; at eight seats
   the row reaches past the window's middle, and a question is read over the
@@ -8370,11 +8385,11 @@ the card):
   `ChooseCards`): the same head with its fold, so the hand under a folded
   sheet is all there is to pick from
   (`a_discard_and_the_cards_to_the_bottom_fold_like_a_target_question`).
-- **Fold**: the control at the head's right, the `X` key
-  (`Action::FoldDecision`) and a press on the pill. Folded, the sheet is a
-  pill at the window's right edge over the strips — the source's picture,
-  the question, the restore mark and its cap — the table under it is the
-  table, and every target on it takes the press
+- **Fold.** The head control and the `X` key (`Action::FoldDecision`) slide
+  the sheet into a centred one-line bar. The bar carries the question, a
+  category icon, the selection count where applicable, and a restore control
+  with its key cap. The shelf still holds the answers, and every eligible
+  target on the table takes a press
   (`a_fold_leaves_the_table_to_pick_on_and_the_question_standing`). The fold
   belongs to the question it was made on (`client-core::decisionfold`, keyed
   on the view's `seq`), so the next question opens unfolded; folding sends
@@ -8385,17 +8400,10 @@ the card):
   turns), and a pill whose reading changes while it stands is rewritten,
   never left an empty blob
   (`a_folded_pill_whose_reading_changes_keeps_its_words`).
-- **Combat leaves its creatures reachable** (QA 06.12.2026, #13: Questing
-  Beast stood under the open attack sheet). While an attack or block
-  declaration stands, the open sheet slides sideways along the shelf
-  (`drawer::clear::keep_the_asked_clear`, by the root's own `left`/`right`,
-  so the padding `sync_drawer` sets and the sheet's width stay as they are)
-  until it covers none of the creatures the question can take, where they
-  rest under the shown camera, inside the window and clear of the stack
-  panel's room. With no place clear of all of them it takes the one covering
-  the fewest, nearest where it stands, and the fold reaches the rest. A
-  sheet on its way out leaves from where it stood; the next one opens over
-  the middle (`the_open_attack_sheet_leaves_both_attackers_uncovered`).
+- **A fixed centre.** Expanded and compact views share the same horizontal
+  anchor throughout the animation. Player, planeswalker and creature rows
+  carry their own symbols. Combat rows use action symbols with full tooltips
+  and keep the named choices available above the shelf.
 
 ### A copy's new targets, one at a time (report 10, 13.10.2026)
 

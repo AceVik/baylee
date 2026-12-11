@@ -227,13 +227,11 @@ fn copy_of_object_18_gets_a_row_and_a_selected_preview_card() {
         Some(ObjectId::new(18, 0))
     );
     assert!(
-        selected_target_cards(&duel, Lang::En, &crate::cardtext::CardTexts::default())
-            .is_empty()
+        selected_target_cards(&duel, Lang::En, &crate::cardtext::CardTexts::default()).is_empty()
     );
 
     crate::input::pick_choice(&mut duel, 0);
-    let selected =
-        selected_target_cards(&duel, Lang::En, &crate::cardtext::CardTexts::default());
+    let selected = selected_target_cards(&duel, Lang::En, &crate::cardtext::CardTexts::default());
     assert_eq!(selected.len(), 1);
     assert_eq!(selected[0].object, ObjectId::new(18, 0));
     assert_eq!(selected[0].name, "Bear");

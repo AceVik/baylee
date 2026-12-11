@@ -483,7 +483,10 @@ impl Lane {
     /// side mat) its offsets are drawn at [`SeatSlot::scale`] by the caller.
     #[must_use]
     pub fn pack(&self, slot: &SeatSlot) -> LanePacking {
-        self.pack_at(slot.lane_width() / slot.scale.max(1e-3), slot.badge_place())
+        self.pack_at(
+            slot.lane_width() / (slot.scale.max(1e-3) * slot.battlefield_card_scale()),
+            slot.badge_place(),
+        )
     }
 
     /// [`Self::pack`] into a lane `width` wide whose badges stand at

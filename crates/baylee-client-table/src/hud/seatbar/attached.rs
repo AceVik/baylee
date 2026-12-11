@@ -33,7 +33,7 @@ use baylee_client_core::seatplate::{Detail, SeatPlate};
 use bevy::ecs::system::SystemParam;
 
 /// The plate's width at scale 1, step L.
-const PLATE_W: f32 = 268.0;
+const PLATE_W: f32 = 298.0;
 /// Its padding: across, and above and below.
 const PLATE_PAD_X: f32 = 12.0;
 const PLATE_PAD_Y: f32 = 8.0;
@@ -500,19 +500,24 @@ fn plate_at(
     placed: &[[Vec2; 4]],
 ) -> Option<(Vec2, f32, f32, [Vec2; 4])> {
     let (_, _, band_scale) = pose_on(corners, Panel::Identity);
-    let scale = band_scale * step;
     let MatEdge {
         left: corner,
+        right,
         along,
         away,
-        ..
     } = mat_edge(slot, lens)?;
     // Turned with the edge itself, folded upright as every panel is.
     let tilt = upright(along.y.atan2(along.x));
     let window = lens.window();
+    let phase_width = Panel::Phases.size().x * band_scale;
+    let plate_width = size.x + super::plateclock::RESERVE_W;
+    let length = corner.distance(right);
+    let scale = (band_scale * step).min((length - phase_width - 1.0) / plate_width);
+    if scale <= 0.0 {
+        return None;
+    }
     let half = size * scale * 0.5;
-    let [.., far_b, far_a] = corners;
-    let room = far_a.distance(far_b) - size.x * scale;
+    let room = (length - phase_width - plate_width * scale - 1.0).max(0.0);
     // Every seat's steps: its own stand on the same shelf at its right end,
     // and across a narrow hearth another seat's can reach this edge.
     let mut steps = [[Vec2::ZERO; 4]; 8];
@@ -569,18 +574,15 @@ pub struct MatEdge {
 /// The battlefield is the framed field of lanes, which the shelf (the band
 /// the seat's ink is written on) borders on the hearth side. Its edge is
 /// taken where `mat.wesl` draws it, not where the layout's shelf ends: the
-/// shader crops the field at `LEDGE_FRAC` of the mat's drawn depth, and a
-/// duel's mat is deeper than `MAT_DRAWN_DEPTH` (`layout`'s roomy boards),
-/// so its drawn shelf is deeper than `ledge_corners`' by a quarter of a
-/// unit — the ten pixels the owner still saw between plate and frame. The
-/// edge runs the drawn mat's whole width (`MAT_MARGIN` past the playing
-/// extent at each end), projected through `lens`; `None` if any of it is
-/// behind the eye.
+/// shader crops the field at `MAT_SHELF_DEPTH` of the seat's own units.
+/// The edge runs the drawn mat's whole width (`MAT_MARGIN` past the playing
+/// extent at each end), projected through `lens`. Both endpoints must be
+/// in front of the camera.
 pub fn mat_edge(
     slot: &baylee_client_core::layout::SeatSlot,
     lens: &crate::table::Lens,
 ) -> Option<MatEdge> {
-    use baylee_client_core::tabletop::{LEDGE_FRAC, MAT_MARGIN};
+    use baylee_client_core::tabletop::{MAT_MARGIN, MAT_SHELF_DEPTH};
     let towards = Vec2::new(slot.facing.sin(), slot.facing.cos());
     let side = Vec2::new(slot.facing.cos(), -slot.facing.sin());
     let reach = if baylee_client_core::layout::LEDGE_IS_OUTER {
@@ -590,7 +592,7 @@ pub fn mat_edge(
     };
     // The drawn mat's half depth, and its shelf as the shader cuts it.
     let half_depth = slot.half_extent.y + MAT_MARGIN * slot.scale;
-    let shelf = LEDGE_FRAC * half_depth * 2.0;
+    let shelf = MAT_SHELF_DEPTH * slot.scale;
     let line = slot.center + towards * (reach * (half_depth - shelf));
     let out = side * (slot.half_extent.x + MAT_MARGIN * slot.scale);
     let left = lens.project(line - out)?;
@@ -1308,17 +1310,18 @@ fn spawn_identity(
             Pickable::IGNORE,
         ))
         .id();
+    commands.entity(identity).add_children(&[spine, column]);
     let kind = ai.map(|badge| badge.kind);
     let first = plate_first_line(commands, fonts, &plate, seat, view, called, role, kind, ink);
     #[cfg(not(target_arch = "wasm32"))]
     if ai.is_none() {
         super::portrait(
             commands,
-            (first, identity),
+            (identity, identity),
             fonts,
             statics,
             seat.player,
-            LINE_1 - 2.0,
+            LINE_1 + LINE_GAP + LINE_2,
         );
     }
     commands.entity(column).add_child(first);
@@ -1334,7 +1337,7 @@ fn spawn_identity(
             commands.entity(column).add_child(third);
         }
     }
-    commands.entity(identity).add_children(&[spine, column]);
+    crate::rank_art::table::surface(commands, identity, seat.player);
     top_lines(commands, identity, seat.player);
 }
 
@@ -1439,10 +1442,12 @@ fn plate_first_line(
     } else {
         rest_name_ink
     };
+    let (display_name, tag) =
+        crate::rank_art::table::name_parts(profile.as_ref().map_or(called, |(_, name)| name));
     let name_entity = commands
         .spawn((
-            Text::new(profile.map_or_else(|| called.to_string(), |(_, name)| name)),
-            tf_bold(fonts, 13.0),
+            Text::new(display_name),
+            tf_bold(fonts, 15.0),
             TextColor(name_ink),
             TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
             // The name gives way, and has to be told to: a `NoWrap`
@@ -1464,6 +1469,22 @@ fn plate_first_line(
         });
     }
     parts.push(name_entity);
+    if let Some(tag) = tag {
+        let tag = commands
+            .spawn((
+                Text::new(tag),
+                tf(fonts, 10.0),
+                TextColor(palette::LEDGE_SOFT),
+                TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
+                Node {
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        parts.push(tag);
+    }
     // Life at the line's right end.
     let spring = commands
         .spawn((
@@ -1518,7 +1539,7 @@ fn plate_life(commands: &mut Commands, fonts: &UiFonts, plate: &SeatPlate, ink: 
                         rest_ink: ink,
                     },
                     Text::new(plate.life.to_string()),
-                    tf_bold(fonts, 16.0),
+                    tf_bold(fonts, 18.0),
                     TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
                     TextColor(if low { palette::DANGER } else { ink }),
                     Pickable::IGNORE,

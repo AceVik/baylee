@@ -45,7 +45,7 @@ pub fn sync_ledge(
     // under it is the sheet's foot: its answers, without the sentence again.
     // A replay asks nothing, and the transport bar stands in the middle
     // (`replay_bar`): no sentence under it.
-    let prompt = if super::drawer::sheet_up(&duel) || duel.replay.is_some() {
+    let prompt = if super::drawer::sheet_asked(&duel) || duel.replay.is_some() {
         None
     } else {
         shelf_headline(&duel, lang, &texts)

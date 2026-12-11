@@ -52,6 +52,11 @@ use glam::Vec2;
 pub const CARD_WIDTH: f32 = 1.0;
 /// Height of a card in table units.
 pub const CARD_HEIGHT: f32 = 1.397;
+/// Maximum card scale on the battlefield. Piles and other surfaces use the
+/// standard card size.
+pub const BATTLEFIELD_CARD_SCALE: f32 = 1.33;
+/// Clear distance between the permanent's card height and its row edges.
+const BATTLEFIELD_CARD_AIR: f32 = CARD_HEIGHT * 0.075;
 /// A card's width divided by its height.
 ///
 /// UI that sizes a card from one dimension needs the other, and a material
@@ -71,7 +76,7 @@ pub const CARD_ASPECT: f32 = CARD_WIDTH / CARD_HEIGHT;
 /// units before its leading edge touches the opponent's ground.
 /// `a_staged_creature_never_reaches_another_seats_ground` is that measurement,
 /// taken at every seat count, and it is what this number is bounded by.
-pub const STAGE_STEP: f32 = CARD_HEIGHT * 0.5;
+pub const STAGE_STEP: f32 = 0.30;
 /// The room one card needs along a lane, however it is turned.
 ///
 /// A card taps by rotating a quarter turn about its own centre (CR 701.26),
@@ -267,6 +272,9 @@ impl PileKind {
 /// [`crate::tabletop::MAT_MARGIN`], and `a_pile_stands_clear_of_the_mat_it_serves`
 /// in the renderer fails if the two ever drift apart.
 pub const PILE_REACH: f32 = 1.45;
+
+/// Maximum extent of a pile's count beyond the card edge, in card widths.
+pub const PILE_COUNT_REACH: f32 = 0.9;
 
 /// How much wider than its playing surface a seat's whole place is, per side.
 ///
@@ -470,13 +478,23 @@ impl SeatSlot {
             * self.scale
     }
 
+    /// Scale of a permanent relative to its seat, measured against the row
+    /// and leaving room for keyword trim on either side of the card.
+    #[must_use]
+    pub fn battlefield_card_scale(&self) -> f32 {
+        ((self.lane_height() / self.scale.max(1e-3) - BATTLEFIELD_CARD_AIR) / CARD_HEIGHT)
+            .clamp(0.65, BATTLEFIELD_CARD_SCALE)
+    }
+
     /// Where a merged card's count badge stands on this seat's rows: over
     /// the card's top-right corner where the rows leave the felt for it (a
     /// duel's), beside its right edge where they do not (a ring's).
     #[must_use]
     pub fn badge_place(&self) -> crate::cardplate::BadgePlace {
         crate::cardplate::BadgePlace::for_margin(
-            (self.lane_height() / self.scale.max(1e-3) - CARD_HEIGHT) * 0.5,
+            (self.lane_height() / (self.scale.max(1e-3) * self.battlefield_card_scale())
+                - CARD_HEIGHT)
+                * 0.5,
         )
     }
 
@@ -1275,6 +1293,15 @@ impl TableLayout {
     /// a parked seat's bearing), and the shape a frame is compared against.
     #[must_use]
     pub fn on_ring(seats: &[Seat], aspect: f32, focus: Option<PlayerId>) -> Self {
+        Self::on_ring_with_duel_depth(seats, aspect, focus, duel_depth(aspect))
+    }
+
+    fn on_ring_with_duel_depth(
+        seats: &[Seat],
+        aspect: f32,
+        focus: Option<PlayerId>,
+        duel_depth: f32,
+    ) -> Self {
         let n = seats.len();
         // Read before the aspect is narrowed below: the duel it asks about
         // narrows its own, and would otherwise be asked about a canvas it
@@ -1286,15 +1313,13 @@ impl TableLayout {
         // camera had to buy the difference back in distance. It ran out at
         // four seats.
         let aspect = aspect.clamp(0.45, 2.8);
-        // A wide duel can spend the unused vertical canvas on taller lanes.
-        // Keep the ring layouts unchanged; only the two facing seats benefit.
-        let roomy = if n == 2 {
-            ((aspect - 1.25) / 0.35).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let roomy = if n == 2 { wide_duel(aspect) } else { 0.0 };
         let aspect = aspect * (1.0 - 0.12 * roomy);
-        let half_depth = POD_DEPTH * 0.5 + 0.55 * roomy;
+        let half_depth = if n == 2 {
+            duel_depth * 0.5
+        } else {
+            POD_DEPTH * 0.5
+        };
         let parties = sides_of(seats);
         let t = parties.len();
 
@@ -1525,13 +1550,31 @@ impl TableLayout {
 /// three lanes, so a lane is exactly as tall as it was before the seat bar
 /// existed — the shelf is furniture and a lane is where a card stands.
 ///
-/// A **constant**, and that is the change that made the board fill the
-/// screen. While the depth came off `radius.y`, it grew with the ring — so a
-/// table laid out for eight seats gave every one of them a deeper mat than a
-/// duel did, and a duel, which is what almost every game actually is, got the
-/// shallowest board of the lot. A card is the same size at every table, so
-/// the ground a card stands on is too.
+/// The multiplayer footprint stays fixed as the ring grows, so the mats
+/// can pack closely enough for a home view of a full table.
 pub const POD_DEPTH: f32 = CARD_HEIGHT * 3.0 * 1.18 + crate::tabletop::MAT_LEDGE;
+
+const DUEL_POD_DEPTH: f32 = (CARD_HEIGHT * BATTLEFIELD_CARD_SCALE + BATTLEFIELD_CARD_AIR) * 3.0
+    + STAGE_STEP
+    + crate::tabletop::MAT_LEDGE;
+
+const WIDE_DUEL_AIR: f32 = 0.23;
+const DUEL_BADGE_DEPTH: f32 =
+    (2.0 * crate::cardplate::BADGE_RISE * BATTLEFIELD_CARD_SCALE - BATTLEFIELD_CARD_AIR) * 3.0
+        + 0.003;
+
+fn wide_duel(aspect: f32) -> f32 {
+    ((aspect - 1.25) / 0.35).clamp(0.0, 1.0)
+}
+
+fn duel_depth(aspect: f32) -> f32 {
+    // Keep the battlefield tight on a laptop. On an ultrawide canvas the
+    // extra height leaves room to set a merged badge above its card.
+    let ultrawide = ((aspect - 2.15) / 0.45).clamp(0.0, 1.0);
+    DUEL_POD_DEPTH
+        + WIDE_DUEL_AIR * wide_duel(aspect)
+        + (DUEL_BADGE_DEPTH - WIDE_DUEL_AIR) * ultrawide
+}
 
 /// Clear table kept between the mats, for the medallion and the light pool.
 ///
@@ -1558,18 +1601,16 @@ pub const CENTRE_GAP: f32 = 3.4;
 /// (`hud::ledge::players` in the client), which is what the owner asked for
 /// the strip to be.
 ///
-/// Asked of [`TableLayout::seated`] itself rather than restated, because a
-/// duel's width is not a constant: a duel spends a wide canvas on a wider
-/// ring and taller lanes, so it is 27.4 on a laptop, 20.7 at 1.6 and 38.9 on
-/// an ultrawide, and "as wide as a duel" is only true on the canvas the duel
-/// would have been drawn on. [`MIN_POD_WIDTH`] stays under it as a floor,
-/// which is what a phone held upright is handed — its duel is 11.9.
+/// A compact two-seat template sets the width on the same canvas. Deeper
+/// playable duel rows leave that reference width alone so a full ring can
+/// still fit the camera.
 fn standard_board(seats: usize, aspect: f32) -> f32 {
     if seats <= 2 {
         return MIN_POD_WIDTH;
     }
     let duel = [Seat::alone(PlayerId::new(0)), Seat::alone(PlayerId::new(1))];
-    let duel = TableLayout::seated(&duel, aspect, None);
+    let depth = POD_DEPTH + 1.1 * wide_duel(aspect);
+    let duel = TableLayout::on_ring_with_duel_depth(&duel, aspect, None, depth);
     (duel.slots[0].half_extent.x * 2.0).max(MIN_POD_WIDTH)
 }
 

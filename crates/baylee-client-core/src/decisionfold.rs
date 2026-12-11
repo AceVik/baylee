@@ -86,8 +86,8 @@ impl Plan {
 /// - Asked the sheet: the first open panel is refilled; everything else
 ///   (a pill, a leaving panel that cannot be turned round, a second panel)
 ///   goes, and a fresh panel opens when none stood.
-/// - Asked the pill: the first pill is refilled — it is rewritten, never
-///   left emptied — and everything else goes.
+/// - Asked the compact bar: the first bar is refilled, and the large panel
+///   finishes its closing motion on the same anchor.
 #[must_use]
 pub fn reconcile(asked: Asked, hung: &[Hung]) -> Plan {
     let stands_for = match asked {
@@ -99,8 +99,8 @@ pub fn reconcile(asked: Asked, hung: &[Hung]) -> Plan {
     let fates = hung
         .iter()
         .map(|&thing| match (stands_for, thing) {
-            (None, Hung::Sheet) => Fate::SendAway,
-            (None, Hung::Leaving) => Fate::Keep,
+            (None | Some(Hung::Pill), Hung::Sheet) => Fate::SendAway,
+            (None | Some(Hung::Pill), Hung::Leaving) => Fate::Keep,
             (Some(wanted), thing) if wanted == thing && !kept => {
                 kept = true;
                 Fate::Refill
@@ -200,13 +200,15 @@ mod tests {
         assert!(plan.settled());
     }
 
-    /// Folding and opening swap the one for the other, and nothing of the
-    /// other stays to take a press.
+    /// Folding lets the large panel close over the same anchor as the bar.
     #[test]
     fn a_fold_swaps_the_sheet_for_the_pill_and_back() {
         let plan = reconcile(Asked::Pill, &[Hung::Sheet]);
-        assert_eq!(plan.fates, [Fate::Despawn]);
+        assert_eq!(plan.fates, [Fate::SendAway]);
         assert!(plan.spawn);
+        let plan = reconcile(Asked::Pill, &[Hung::Leaving, Hung::Pill]);
+        assert_eq!(plan.fates, [Fate::Keep, Fate::Refill]);
+        assert!(plan.settled());
         let plan = reconcile(Asked::Sheet, &[Hung::Pill]);
         assert_eq!(plan.fates, [Fate::Despawn]);
         assert!(plan.spawn);

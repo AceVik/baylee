@@ -32,7 +32,11 @@ pub(super) fn roster(n: u8) -> Vec<Seat> {
 pub(super) fn card_px(lens: &Lens, slot: &SeatSlot) -> Option<f32> {
     let at = slot.lane_center(LaneKind::Creatures);
     let along = Vec2::new(slot.facing.cos(), -slot.facing.sin());
-    let half = along * (baylee_client_core::layout::CARD_WIDTH * slot.scale * 0.5);
+    let half = along
+        * (baylee_client_core::layout::CARD_WIDTH
+            * slot.scale
+            * slot.battlefield_card_scale()
+            * 0.5);
     Some(lens.project(at + half)?.distance(lens.project(at - half)?))
 }
 
@@ -152,7 +156,12 @@ fn every_board_is_on_screen_or_one_interest_away() {
                 TableFrame::Wide | TableFrame::Vast | TableFrame::Narrow
             );
             let duel = duel_across(window);
-            let (home_floor, near_floor) = (HOME_FLOOR.min(duel * 0.9), NEAR_FLOOR.min(duel));
+            // Smaller windows have fewer pixels for the same whole mat.
+            let room = (window.x / 1280.0).min(1.0);
+            let (home_floor, near_floor) = (
+                (HOME_FLOOR * room).min(duel * 0.9),
+                (NEAR_FLOOR * room).min(duel),
+            );
             for n in 3..=8 {
                 // Where it is not offered the ring is drawn instead.
                 if arrangement.offered(usize::from(n), frame).is_err() {

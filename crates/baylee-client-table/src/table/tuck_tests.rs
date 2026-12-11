@@ -98,7 +98,7 @@ fn placed(all: &[Placement], object: ObjectId) -> &Placement {
 }
 
 /// An aura lies under the creature it enchants and peeks out past it by
-/// `ATTACH_PEEK`, straight towards the middle of the table where the print
+/// `ATTACH_PEEK` in card units, towards the middle of the table where the print
 /// has its name, a hair under it; the host stays out of its twins' pile and
 /// carries no count, so no badge stands over what peeks out.
 #[test]
@@ -109,8 +109,9 @@ fn an_aura_peeks_out_from_under_its_host_towards_the_middle() {
         let host = placed(&all, host(seat, LaneKind::Creatures));
         let aura = placed(&all, hanging(seat, LaneKind::Creatures, 0));
         let step = aura.position - host.position;
+        let peek = ATTACH_PEEK * host.slot.scale * host.slot.battlefield_card_scale();
         assert!(
-            (step - host.slot.forward() * ATTACH_PEEK).length() < 1e-4,
+            (step - host.slot.forward() * peek).length() < 1e-4,
             "seat {seat}: the aura lies {step} from its host"
         );
         assert!(
@@ -168,10 +169,9 @@ fn what_lies_under_a_tapped_host_turns_with_it() {
 ///
 /// Every seat of rings of two to eight at three screens, one to four cards
 /// under a host, tapped and untapped, staged and not. And both halves are
-/// taken: an unstaged creature row shows every card's whole peek under an
-/// untapped host, as a tapped host shows one in any row (and folds two, in
-/// the footprint it has untapped), and a staged creature at a ring folds
-/// what is under it away, so both the mark and its absence are seen.
+/// taken: the host shows every card's whole peek when the scaled footprints
+/// fit, then folds all of them at the edge. A tapped host also folds two
+/// peeks into its untapped footprint, even with space left in the lane.
 #[test]
 #[allow(clippy::too_many_lines)] // one host per row, and everything asked of it
 fn nothing_tucked_under_a_card_reaches_what_stands_ahead_of_it() {
@@ -188,7 +188,9 @@ fn nothing_tucked_under_a_card_reaches_what_stands_ahead_of_it() {
                                 let host = placed(&all, host(seat, lane));
                                 let slot = host.slot;
                                 let forward = slot.forward();
-                                let depth = if tapped { CARD_WIDTH } else { CARD_HEIGHT };
+                                let scale = slot.scale * slot.battlefield_card_scale();
+                                let depth = if tapped { CARD_WIDTH } else { CARD_HEIGHT } * scale;
+                                let whole_peek = ATTACH_PEEK * scale;
                                 let ahead = match lane {
                                     LaneKind::Creatures => slot
                                         .ledge_corners()
@@ -230,12 +232,13 @@ fn nothing_tucked_under_a_card_reaches_what_stands_ahead_of_it() {
                                     assert_eq!(card.tapped, host.tapped, "{table}");
                                     // A tapped host keeps them inside the
                                     // footprint it has untapped.
-                                    let untapped = host.position.dot(forward) + CARD_HEIGHT * 0.5;
+                                    let untapped =
+                                        host.position.dot(forward) + CARD_HEIGHT * scale * 0.5;
                                     assert!(
                                         !tapped || front <= untapped + 1e-4,
                                         "{table}: card {k} reaches {front}, past {untapped}"
                                     );
-                                    if (peek - ATTACH_PEEK).abs() < 1e-5 {
+                                    if (peek - whole_peek).abs() < 1e-5 {
                                         whole += 1;
                                     } else if peek.abs() < 1e-5 {
                                         folded += 1;
@@ -246,7 +249,7 @@ fn nothing_tucked_under_a_card_reaches_what_stands_ahead_of_it() {
                                 // Whole or not at all: no sliver.
                                 let peek = (last - host.position).dot(forward);
                                 #[expect(clippy::cast_precision_loss)] // four at most
-                                let full = ATTACH_PEEK * under as f32;
+                                let full = whole_peek * under as f32;
                                 let shown = (peek - full).abs() < 1e-4;
                                 assert!(
                                     shown || peek.abs() < 1e-5,
@@ -260,17 +263,18 @@ fn nothing_tucked_under_a_card_reaches_what_stands_ahead_of_it() {
                                     cardplate::attached_word(under as usize)
                                 };
                                 assert_eq!(host.badge, mark, "{table}");
-                                // An unstaged creature row shows every
-                                // peek whole, and a tapped host one in any
-                                // row, and never two.
-                                if (!staged && !tapped && lane == LaneKind::Creatures)
-                                    || (tapped && under == 1)
-                                {
-                                    assert!(shown, "{table}: what is under it folds");
-                                }
-                                if tapped && under > 1 {
-                                    assert!(!shown, "{table}: what is under it shows");
-                                }
+                                let edge = if tapped {
+                                    ahead
+                                        .min(host.position.dot(forward) + CARD_HEIGHT * scale * 0.5)
+                                } else {
+                                    ahead
+                                };
+                                assert_eq!(
+                                    shown,
+                                    host_front + full <= edge + 1e-4,
+                                    "{table}: {full} of peeks with room for {}",
+                                    edge - host_front
+                                );
                             }
                         }
                     }
@@ -279,7 +283,7 @@ fn nothing_tucked_under_a_card_reaches_what_stands_ahead_of_it() {
         }
     }
     assert!(
-        whole > 1_000 && folded > 500,
+        whole > 500 && folded > 500,
         "{checked} cards: {whole} peek out whole and {folded} lie folded"
     );
 }

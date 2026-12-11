@@ -1110,6 +1110,14 @@ fn portrait(
         return;
     };
     let disc = crate::shellkit::avatar::disc(commands, fonts, &identity.display_name, size);
+    commands
+        .entity(disc)
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.align_self = AlignSelf::Center;
+            node.margin = UiRect::left(px(5));
+        });
+    crate::rank_art::table::portrait_frame(commands, disc, player, size);
     commands.entity(slot.0).insert_children(0, &[disc]);
     commands
         .entity(slot.1)

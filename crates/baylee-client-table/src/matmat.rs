@@ -87,7 +87,7 @@ pub struct MatMaterial {
     #[texture(1)]
     #[sampler(2)]
     pub artwork: Option<Handle<Image>>,
-    /// 0 selects resident felt, 1–3 select ordinary, special and finale ink.
+    /// X selects felt or a print. Y and Z hold the ranked metal and relief.
     #[uniform(3)]
     pub decoration: UVec4,
     /// The 1v1 composition projected into this seat's battlefield (UV origin/span).

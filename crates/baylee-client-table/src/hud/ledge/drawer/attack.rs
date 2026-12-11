@@ -71,11 +71,7 @@ pub(super) fn reading(
             .iter()
             .filter(|(_, f)| *f == CombatFocus::Defender(d))
             .count();
-        let option = crate::choices::ChoiceOption::text(
-            index,
-            Phrase::AttackAim.fill(lang, &[&defender(d), &count.to_string()]),
-        )
-        .chosen(d == aim);
+        let name = defender(d);
         let (category, icon) = match d {
             Defender::Player(_) => (Phrase::SheetPlayers.text(lang).to_string(), glyph::FRIENDS),
             Defender::Planeswalker(id) | Defender::Battle(id) => {
@@ -98,6 +94,19 @@ pub(super) fn reading(
                 )
             }
         };
+        let option = crate::choices::ChoiceOption::text(
+            index,
+            Phrase::AttackAim.fill(lang, &[&name, &count.to_string()]),
+        )
+        .marked(
+            if matches!(d, Defender::Player(_)) {
+                glyph::PERSON
+            } else {
+                icon
+            },
+            Some(format!("{name} · {count}")),
+        )
+        .chosen(d == aim);
         if let Some((_, _, group)) = groups.iter_mut().find(|(heading, group_icon, _)| {
             heading.as_str() == category.as_str() && *group_icon == icon
         }) {
@@ -136,7 +145,7 @@ pub(super) fn reading(
         } else {
             Phrase::GroupCreatures.text(lang).to_string()
         },
-        icon: glyph::SEND,
+        icon: glyph::CREATURE,
     };
     let mut creature_headed = false;
 
@@ -146,12 +155,20 @@ pub(super) fn reading(
             AttackOption::AddRemaining | AttackOption::WithdrawAll
         )
     }) {
-        let label = match option {
-            AttackOption::AddRemaining => Phrase::AttackRemaining.fill(lang, &[&aim_name]),
-            AttackOption::WithdrawAll => Phrase::AttackWithdrawAll.text(lang).into(),
+        let (label, icon, caption) = match option {
+            AttackOption::AddRemaining => (
+                Phrase::AttackRemaining.fill(lang, &[&aim_name]),
+                glyph::SEND,
+                aim_name.clone(),
+            ),
+            AttackOption::WithdrawAll => (
+                Phrase::AttackWithdrawAll.text(lang).into(),
+                glyph::ARROW_LEFT,
+                String::new(),
+            ),
             AttackOption::Aim(_) | AttackOption::Toggle(_) => unreachable!(),
         };
-        let row = crate::choices::ChoiceOption::text(index, label);
+        let row = crate::choices::ChoiceOption::text(index, label).marked(icon, Some(caption));
         rows.push(if creature_headed {
             row
         } else {
@@ -162,12 +179,22 @@ pub(super) fn reading(
 
     for &(index, id) in &creatures[sent.start..sent.end] {
         let assigned = i.assignment(id).is_some();
-        let label = if let Some(CombatFocus::Defender(d)) = i.assignment(id) {
-            Phrase::AttackWithdraw.fill(lang, &[&card(id), &defender(d)])
+        let name = card(id);
+        let (label, destination) = if let Some(CombatFocus::Defender(d)) = i.assignment(id) {
+            let destination = defender(d);
+            (
+                Phrase::AttackWithdraw.fill(lang, &[&name, &destination]),
+                destination,
+            )
         } else {
-            Phrase::AttackSend.fill(lang, &[&card(id), &aim_name])
+            (
+                Phrase::AttackSend.fill(lang, &[&name, &aim_name]),
+                aim_name.clone(),
+            )
         };
-        let row = crate::choices::ChoiceOption::text(index, label).assigned(assigned);
+        let row = crate::choices::ChoiceOption::text(index, label)
+            .marked(glyph::CREATURE, Some(format!("{name} → {destination}")))
+            .assigned(assigned);
         rows.push(if creature_headed {
             row
         } else {

@@ -55,6 +55,7 @@ pub(super) fn add_present_systems(app: &mut App) {
     hud::tower::install(app);
     app.init_resource::<hud::StackFold>()
         .init_resource::<hud::HandArrival>()
+        .init_resource::<depart::draw::Draws>()
         .init_resource::<hud::PreviewPop>()
         .init_resource::<hud::TrayReveal>()
         .init_resource::<hud::MenuRevision>()
@@ -160,7 +161,9 @@ pub(super) fn add_present_systems(app: &mut App) {
                 // window position by `send_off` and moved from there by
                 // this, and a flight advanced before the hand had let go of
                 // it would spend its first frame twice.
-                depart::fly.after(hud::sync_overlay),
+                (depart::fly, depart::draw::track)
+                    .chain()
+                    .after(hud::sync_overlay),
                 // The seat bars are ink pinned to a rectangle of felt, so
                 // they are measured from the rig the camera was just set
                 // from and placed in the same schedule. `bevy_ui` runs its
@@ -249,14 +252,7 @@ pub(super) fn add_present_systems(app: &mut App) {
                 // panel `sync_drawer` has just sent away has to be able to
                 // leave, and a panel it has just spawned is drawn small on
                 // the frame it first appears rather than a frame later.
-                //
-                // And its slide off the creatures a combat question asks
-                // about, after the reading for the same reason. Nested with
-                // the movement because this tuple stands at twenty.
-                (
-                    hud::zoom_the_drawer.after(hud::sync_drawer),
-                    hud::keep_the_asked_clear.after(hud::sync_drawer),
-                ),
+                hud::zoom_the_drawer.after(hud::sync_drawer),
                 // After the shelf, because the cell it writes into is one
                 // `sync_ledge` spawns: ordered the other way, a countdown
                 // appearing would show an empty cell for its first frame.
@@ -487,6 +483,11 @@ impl Plugin for DuelPlugin {
             app.add_plugins(bevy::ui_widgets::ScrollbarPlugin);
         }
         crate::event_cosmetics::install(app);
+        crate::rank_art::table::install(app);
+        app.add_systems(
+            PostUpdate,
+            depart::draw::begin.after(bevy::ui::UiSystems::PostLayout),
+        );
         app.add_plugins(cardmat::CardMaterialPlugin)
             .add_plugins(markatlas::MarkAtlasPlugin)
             .add_plugins(marksmat::MarksMaterialPlugin)

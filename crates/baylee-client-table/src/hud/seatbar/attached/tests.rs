@@ -735,6 +735,11 @@ fn the_plate_holds_its_widest_lines() {
             ..default()
         })
         .id();
+    let mut statics = baylee_client_core::test_support::statics(0);
+    let mut player = statics.seats[0].clone();
+    player.player = PlayerId::new(1);
+    player.display_name = "AnExceptionallyLongPlayerHandle#0002".into();
+    statics.seats.push(player);
     let mut commands = app.world_mut().commands();
     spawn(
         &mut commands,
@@ -742,7 +747,7 @@ fn the_plate_holds_its_widest_lines() {
         Lang::De,
         Some(view.seat),
         &view,
-        None,
+        Some(&statics),
         &view.seats[1],
         SeatRole::House,
         None,
@@ -764,8 +769,16 @@ fn the_plate_holds_its_widest_lines() {
         let c = world.get::<ComputedNode>(e).expect("laid out");
         c.size().x * c.inverse_scale_factor()
     };
-    // The column of lines is the plate's second child, after the spine.
-    let column = world.get::<Children>(plate).expect("a spine and a column")[1];
+    let column = world
+        .get::<Children>(plate)
+        .expect("a plate with content")
+        .iter()
+        .find(|&child| {
+            world.get::<Node>(child).is_some_and(|node| {
+                node.flex_direction == FlexDirection::Column && node.flex_grow > 0.0
+            })
+        })
+        .expect("the column of lines");
     let lines: Vec<Entity> = world
         .get::<Children>(column)
         .expect("lines")

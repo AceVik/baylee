@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 mod catalog;
 mod promotion;
+pub mod table;
 pub use catalog::embed as embed_art;
 pub use promotion::Promotion;
 
@@ -140,6 +141,15 @@ impl RankArt {
         Color::srgb_u8(style.gem[0], style.gem[1], style.gem[2])
     }
 
+    fn colours(self) -> ([u8; 3], [u8; 3]) {
+        let style = catalog::STYLES[usize::from(self.tier)];
+        match self.podium {
+            3 => ([218, 155, 116], [249, 166, 171]),
+            2 => ([219, 229, 240], [132, 201, 255]),
+            _ => (style.metal, style.gem),
+        }
+    }
+
     /// Preloads the embedded PNG backing this rank emblem/frame into Bevy's
     /// asset server ahead of reveal so it renders on frame 1 with zero pop-in.
     pub fn warm(self, server: &AssetServer) -> Option<Handle<Image>> {
@@ -223,11 +233,7 @@ fn linear(rgb: [u8; 3]) -> Vec4 {
 
 fn paint(art: RankArt, server: &AssetServer, motion: f32) -> Material {
     let s = catalog::STYLES[usize::from(art.tier)];
-    let (metal, gem) = match art.podium {
-        3 => ([218, 155, 116], [249, 166, 171]),
-        2 => ([219, 229, 240], [132, 201, 255]),
-        _ => (s.metal, s.gem),
-    };
+    let (metal, gem) = art.colours();
     Material {
         params: Params {
             kind: UVec4::new(
@@ -263,11 +269,7 @@ fn glow_intensity(tier: u8) -> f32 {
 
 fn paint_glow(art: RankArt, server: &AssetServer, motion: f32) -> GlowMaterial {
     let s = catalog::STYLES[usize::from(art.tier)];
-    let (metal, gem) = match art.podium {
-        3 => ([218, 155, 116], [249, 166, 171]),
-        2 => ([219, 229, 240], [132, 201, 255]),
-        _ => (s.metal, s.gem),
-    };
+    let (metal, gem) = art.colours();
     let has_tex = art.tier != catalog::UNRANKED;
     let period = if s.period > 0 {
         f32::from(s.period)

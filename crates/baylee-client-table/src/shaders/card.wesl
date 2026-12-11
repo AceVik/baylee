@@ -17,7 +17,7 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::{view, globals};
-import baylee_client_table::shaders::card_common::{print_finish, corner_sdf, sweep_amount, door_layer, DOOR_NONE, text_face, FACE_ON, veiled, veil_amounts};
+import baylee_client_table::shaders::card_common::{print_finish, corner_sdf, sweep_amount, door_layer, DOOR_NONE, text_face, FACE_ON, veiled, veil_amounts, rank_corner};
 
 struct CardParams {
     /// 0 plain, 1 foil, 2 etched, 3 holographic, 4 glitter, 5 galaxy.
@@ -50,6 +50,7 @@ struct CardParams {
     veil_at: f32,
     /// One over how long they take, or 0 once they have arrived.
     veil_rate: f32,
+    ranked_corner: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var art: texture_2d<f32>;
@@ -126,6 +127,11 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     let flat = select(params.tint, vec4<f32>(text_face(uv, params.face), 1.0), (params.face & FACE_ON) != 0u);
     var color = mix(flat, sampled, params.has_art);
     color = print_finish(color, uv, facing, t, params.finish, params.strength);
+    if params.ranked_corner.w > 0.0 {
+        let p = min(uv, 1.0 - uv) * vec2<f32>(2.0, 2.8);
+        let trim = rank_corner(p, params.ranked_corner.w, t);
+        color = vec4<f32>(mix(color.rgb, params.ranked_corner.xyz, trim), color.a);
+    }
 
     // ---- light passing over the whole card
     //

@@ -23,10 +23,9 @@
 //!   already is.
 //! - **The fold** ([`baylee_client_core::decisionfold`]) is the sheet's own
 //!   control at the head's right, and `X` (`Action::FoldDecision`). Folded,
-//!   the sheet is a pill at the window's right edge over the strips — the
-//!   source's picture, the question, the restore mark and its cap — and the
-//!   table under it is the table, every target on it pickable. The question
-//!   stands; the fold is the question's and the next one opens unfolded.
+//!   the sheet is a compact bar along the centred bottom anchor. It keeps
+//!   the question and its restore key visible while the table remains
+//!   available for picking. The fold belongs to the current question.
 //!
 //! The same head, fold, pill and footer button hold up another seat's
 //! reveal (`hud::revealed`, the owner's word of 08.10.2026): one sheet
@@ -133,8 +132,8 @@ pub fn sheet_asked(duel: &Duel) -> bool {
         })
 }
 
-/// Whether the sheet stands open over the shelf, which is what takes the
-/// shelf's own sentence away (the head says it).
+/// Whether the expanded sheet stands open over the shelf.
+#[cfg(test)]
 pub fn sheet_up(duel: &Duel) -> bool {
     sheet_asked(duel) && !duel.decision_fold.is_folded(duel.decision_seq())
 }

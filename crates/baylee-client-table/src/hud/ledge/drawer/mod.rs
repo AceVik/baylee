@@ -22,13 +22,8 @@
 //! absolute node of its own in the HUD root, a sibling of the shelf, exactly
 //! as the slip row it replaces was.
 //!
-//! **It does not know its own width, and does not have to.** The centre it
-//! stands on is the shelf's middle column, which `arrange` slides off the
-//! window's centre when the outer columns need the room. A node the full
-//! width of the window, centring its one child, with the slide paid out of
-//! one side's padding puts the drawer over the question at any arrangement —
-//! [`super::mid_padding`] is the same arithmetic the middle column itself
-//! uses, so the two cannot drift.
+//! The open sheet and its compact bar share a centred bottom anchor. The
+//! shelf below can rearrange as the other table controls gain or lose room.
 //!
 //! **It has a revision of its own.** [`super::sync_ledge`] despawns every
 //! child of the shelf on each rebuild, and [`super::LedgeRevision`] sees none
@@ -45,8 +40,7 @@ use baylee_engine::choice::Pending;
 
 mod attack;
 mod block;
-mod clear;
-pub use clear::keep_the_asked_clear;
+mod compact;
 mod damage;
 
 /// Combat's two named lists, the attack and the block declaration; at most
@@ -64,8 +58,10 @@ fn combat_reading(
 pub use attack::FOLD as ATTACK_LIST_FOLD;
 pub(in crate::hud) mod sheet;
 
+pub use sheet::sheet_asked;
+#[cfg(test)]
+pub use sheet::sheet_up;
 pub use sheet::{SheetPill, SheetSource, SheetTitle};
-pub use sheet::{sheet_asked, sheet_up};
 
 /// The widest, which is the slip's old ceiling: past this a line of prose
 /// stops being one line and starts being a paragraph.
@@ -80,6 +76,7 @@ const PAD_Y: f32 = 10.0;
 
 /// Between one row and the next.
 const ROW_GAP: f32 = 7.0;
+const FOLDED_SCALE: f32 = 0.08;
 
 /// A written line that is about the choice rather than being one of its
 /// answers: the pick hint.
@@ -204,11 +201,9 @@ pub struct DrawerRevision {
     selected_targets: Vec<SelectedTarget>,
     /// Which row has already been taken.
     picked: Option<usize>,
-    /// The slide that puts the panel over the question, in logical pixels of
-    /// padding on one side.
-    shift: f32,
     /// The sheet's head, and whether it is folded to its pill.
     head: Option<sheet::Head>,
+    compact: Option<compact::Summary>,
     /// The creature-type chooser's quick list: the deck's most-played
     /// offered types, each with its count (item 8).
     quick: Vec<crate::choices::ChoiceOption>,
@@ -222,8 +217,6 @@ pub struct DrawerRevision {
     fold_cap: Option<String>,
     /// What the name chooser draws beside its box, while a name is asked.
     naming: Option<Naming>,
-    /// Right-edge horizontal clearance while the Stack panel stands open.
-    stack_clear: i32,
 }
 
 /// The line under the name chooser's box that says which name is chosen and
@@ -290,8 +283,10 @@ pub(in crate::hud) fn root_node() -> Node {
         bottom: px(hand::HAND_ZONE_H - 1.0),
         left: px(0),
         right: px(0),
-        flex_direction: FlexDirection::Row,
-        justify_content: JustifyContent::Center,
+        display: Display::Grid,
+        grid_template_columns: vec![GridTrack::fr(1.0)],
+        justify_items: JustifyItems::Center,
+        align_items: AlignItems::End,
         ..default()
     }
 }
@@ -313,16 +308,13 @@ pub(in crate::hud) fn spawn_drawer_root(commands: &mut Commands) -> Entity {
 
 /// Fills the drawer, or empties it.
 ///
-/// Runs after [`super::sync_ledge`], because the centre it stands on is what
-/// that system worked out.
+/// Runs after [`super::sync_ledge`] so the shared shelf has its current controls.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one retained-UI rebuild, like the shelf's
 pub fn sync_drawer(
     mut commands: Commands,
     duel: Res<Duel>,
     mut revision: ResMut<DrawerRevision>,
-    layout: Res<super::LedgeLayout>,
     root: Query<(Entity, Option<&Children>), With<DrawerRoot>>,
-    mut node: Query<&mut Node, With<DrawerRoot>>,
     mut zooms: Query<&mut DrawerZoom>,
     fonts: Res<UiFonts>,
     settings: Res<crate::settings::ClientSettings>,
@@ -337,7 +329,7 @@ pub fn sync_drawer(
         return;
     };
     let lang = Lang::of(&settings.lang);
-    let mut next = reading(&duel, lang, &texts, &layout);
+    let mut next = reading(&duel, lang, &texts);
     for target in &mut next.selected_targets {
         target.art_ready = target
             .art
@@ -350,10 +342,6 @@ pub fn sync_drawer(
     if raw_syntax && next.naming.as_ref().is_none_or(|n| !n.syntax_open) {
         commands.insert_resource(DrawerSyntax { open: false });
     }
-    let window_space = crate::hud::scale::window_space(&windows, ui.as_deref())
-        .unwrap_or(Vec2::new(width_of(layout.window_w).max(1280.0), 720.0));
-    let stack_clear = crate::hud::stack::stack_clearance(&duel, window_space);
-    next.stack_clear = stack_clear.round() as i32;
     next.phone = windows.single().is_ok_and(|w| {
         baylee_client_core::tableview::TableFrame::of(
             crate::hud::scale::desktop_space(w, ui.as_deref()).x,
@@ -400,32 +388,6 @@ pub fn sync_drawer(
     }
     *revision = next;
 
-    if let Ok(mut node) = node.single_mut() {
-        // Folded, the pill stands at the window's right edge; open, the
-        // sheet over the question.
-        let (padding, justify) = if folded {
-            (UiRect::right(px(EDGE)), JustifyContent::FlexEnd)
-        } else {
-            let mut pad = super::mid_padding(layout.mid_x, layout.window_w);
-            if stack_clear > 0.0
-                && width_of(layout.window_w) > stack_clear + EDGE + 240.0
-                && layout.mid_x + MAX_W * 0.5 > width_of(layout.window_w) - stack_clear
-            {
-                pad = UiRect {
-                    left: px(EDGE),
-                    right: px(stack_clear),
-                    top: Val::ZERO,
-                    bottom: Val::ZERO,
-                };
-            }
-            (pad, JustifyContent::Center)
-        };
-        if node.padding != padding || node.justify_content != justify {
-            node.padding = padding;
-            node.justify_content = justify;
-        }
-    }
-
     let mut kept = None;
     for (&kid, fate) in kids.iter().zip(&plan.fates) {
         match fate {
@@ -438,16 +400,16 @@ pub fn sync_drawer(
                 crate::hud::despawn_children_if_alive(&mut commands, kid);
                 kept = Some(kid);
             }
-            // Sent away rather than despawned. `zoom_the_drawer` is what
-            // takes it off the tree, at the end of the movement — and until
-            // then its rows are still pickable, which is safe because
-            // `input::pick_choice` re-resolves every click against the
-            // *current* interaction and answers nothing when there is none.
+            // The zoom removes the old sheet at the end of its movement.
+            // Its shrinking controls stop taking clicks immediately.
             Fate::SendAway => {
                 if let Ok(mut zoom) = zooms.get_mut(kid) {
                     zoom.closing = true;
-                    zoom.t = 0.0;
+                    zoom.t = 1.0 - zoom.t;
                 }
+                commands
+                    .entity(kid)
+                    .insert_recursive::<Children>(Pickable::IGNORE);
             }
             // A pill has no way out to run, and a panel on its way out
             // cannot be caught and turned round: its `t` runs on the closing
@@ -475,8 +437,8 @@ pub fn sync_drawer(
     match asked {
         Asked::Nothing => {}
         Asked::Pill => match kept {
-            Some(pill) => refill_the_pill(&mut commands, &fonts, &revision, picture, pill),
-            None => hang_the_pill(&mut commands, &fonts, &revision, picture, root),
+            Some(pill) => compact::fill(&mut commands, &fonts, &revision, pill),
+            None => compact::spawn(&mut commands, &fonts, &revision, root),
         },
         Asked::Sheet => {
             let panel = kept.unwrap_or_else(|| {
@@ -818,59 +780,6 @@ fn quick_list(
     [caption, quick]
 }
 
-/// Hangs the folded sheet's pill from the drawer's root, arriving as the
-/// panel does.
-fn hang_the_pill(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    revision: &DrawerRevision,
-    picture: Option<Handle<Image>>,
-    root: Entity,
-) {
-    let Some(head) = revision.head.as_ref() else {
-        return;
-    };
-    let pill = sheet::spawn_pill(
-        commands,
-        fonts,
-        head,
-        picture,
-        (MenuAction::FoldDecision, revision.fold_cap.as_deref()),
-        UiRect::bottom(px(crate::hud::STRIPS_H + 4.0)),
-    );
-    commands.entity(pill).insert((
-        DrawerZoom::default(),
-        UiTransform {
-            scale: Vec2::splat(motion::ZOOM_FROM),
-            translation: motion::from_bottom(motion::ZOOM_FROM),
-            ..default()
-        },
-    ));
-    crate::hud::add_child_if_alive(commands, root, pill);
-}
-
-/// Rewrites a standing pill (its children already gone) for a reading that
-/// changed while it stood folded: the same pill, no second arrival.
-fn refill_the_pill(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    revision: &DrawerRevision,
-    picture: Option<Handle<Image>>,
-    pill: Entity,
-) {
-    let Some(head) = revision.head.as_ref() else {
-        return;
-    };
-    sheet::fill_pill(
-        commands,
-        fonts,
-        head,
-        picture,
-        revision.fold_cap.as_deref(),
-        pill,
-    );
-}
-
 /// The source's picture for the sheet's head, when the view names a source
 /// with one and the textures are there to draw it.
 fn picture_of(
@@ -898,14 +807,16 @@ fn spawn_panel(
         .spawn((
             DrawerZoom::default(),
             UiTransform {
-                scale: Vec2::splat(motion::ZOOM_FROM),
-                translation: motion::from_bottom(motion::ZOOM_FROM),
+                scale: Vec2::new(1.0, FOLDED_SCALE),
+                translation: motion::from_bottom(FOLDED_SCALE),
                 ..default()
             },
             Node {
                 width: px(MAX_W),
                 min_width: px(0),
                 max_width: percent(96),
+                grid_row: GridPlacement::start(1),
+                grid_column: GridPlacement::start(1),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 row_gap: px(ROW_GAP),
@@ -951,11 +862,8 @@ fn spawn_panel(
 /// Opens and closes the drawer, and takes it off the tree at the end of a
 /// close.
 ///
-/// The one movement §7 gives the shelf, and the only one on it that
-/// overshoots: the drawer *appears* (like a sheet) where the answers on the
-/// shelf merely *change* (like a sentence). What makes it a drawer and not a
-/// second sheet is the origin — [`motion::from_bottom`] pins the bottom edge,
-/// so it grows out of the lip instead of swelling around its own middle.
+/// [`motion::from_bottom`] pins the bottom edge of both the panel and the
+/// compact bar. They open and close on the same line above the shelf.
 ///
 /// The despawn is here and not in [`sync_drawer`] for the reason the sheet's
 /// is in `zoom_the_sheet`: a closing panel has outlived the question it was
@@ -981,12 +889,10 @@ pub fn zoom_the_drawer(
             commands.entity(panel).try_despawn();
             continue;
         }
-        let scale = if zoom.closing {
-            motion::shutting(next_t)
-        } else {
-            motion::opening(next_t)
-        };
-        let next_scale = Vec2::splat(scale);
+        let progress = if zoom.closing { 1.0 - next_t } else { next_t };
+        let eased = progress * progress * (3.0 - 2.0 * progress);
+        let scale = eased.mul_add(1.0 - FOLDED_SCALE, FOLDED_SCALE);
+        let next_scale = Vec2::new(1.0, scale);
         let next_translation = motion::from_bottom(scale);
         if transform.scale != next_scale {
             transform.scale = next_scale;
@@ -1065,21 +971,12 @@ fn resolving_lines(
 /// it is run on every frame and the drawing is not, so what it costs is what
 /// the comparison costs.
 #[allow(clippy::too_many_lines)] // every decision kind shares one revision calculation
-fn reading(
-    duel: &Duel,
-    lang: Lang,
-    texts: &crate::cardtext::CardTexts,
-    layout: &super::LedgeLayout,
-) -> DrawerRevision {
-    let shift = super::mid_shift(layout.mid_x, layout.window_w);
+fn reading(duel: &Duel, lang: Lang, texts: &crate::cardtext::CardTexts) -> DrawerRevision {
     let over = duel.ending().is_some();
     if over {
         // A finished game asks nothing, and the panel that was open when the
         // last spell resolved must not be left standing over the end screen.
-        return DrawerRevision {
-            shift,
-            ..DrawerRevision::default()
-        };
+        return DrawerRevision::default();
     }
     let waiting = !duel.is_my_turn_to_act();
     // Whether the zone browser's dialog is holding this question. The drawer
@@ -1092,8 +989,8 @@ fn reading(
     if head.as_ref().is_some_and(|h| h.folded) {
         // Folded: the pill, and the table to pick on. The question stands.
         return DrawerRevision {
-            shift,
             head,
+            compact: duel.interaction.as_ref().map(compact::Summary::of),
             ..DrawerRevision::default()
         };
     }
@@ -1243,14 +1140,13 @@ fn reading(
         previews,
         selected_targets,
         picked,
-        shift,
         head,
+        compact: None,
         fold_cap: None,
         quick,
         group,
         phone: false,
         naming,
-        stack_clear: 0,
     }
 }
 
@@ -2019,6 +1915,22 @@ fn chooser(
                 .entity(button)
                 .insert(ChoicePreview { object: *object });
         }
+        if let Some(mark) = &option.glyph {
+            let icon = commands
+                .spawn((
+                    Text::new(mark.glyph.to_string()),
+                    icon_tf(fonts, 12.0),
+                    TextColor(palette::CANDLE),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(button).add_child(icon);
+            if mark.caption.is_some() {
+                commands
+                    .entity(button)
+                    .insert(baylee_client_kit::hint::HoverHint(option.label.clone()));
+            }
+        }
         if option.assigned {
             let check = commands
                 .spawn((
@@ -2034,11 +1946,16 @@ fn chooser(
             let mark = crate::manaui::spawn_pip(commands, fonts, pip, PIP_PT);
             commands.entity(button).add_child(mark);
         }
-        if !option.label.is_empty() {
+        let label = option
+            .glyph
+            .as_ref()
+            .and_then(|mark| mark.caption.as_deref())
+            .unwrap_or(&option.label);
+        if !label.is_empty() {
             // Rich, not plain: a label carries printed symbols in braces and
             // drawing them as letters is what made "Tap for WUBRG" a sentence
             // nobody could read.
-            let text = crate::manaui::spawn_rich(commands, fonts, &option.label, LABEL_PT, ink);
+            let text = crate::manaui::spawn_rich(commands, fonts, label, LABEL_PT, ink);
             commands.entity(button).add_child(text);
         }
         if let Some(cost) = option.cost {
@@ -2109,6 +2026,14 @@ fn target_filters(duel: &Duel, lang: Lang) -> Vec<crate::choices::ChoiceOption> 
     // none is: nothing said which one was in force.
     let row = |player, label| {
         crate::choices::ChoiceOption::text(targeting::filter_index(player), label)
+            .marked(
+                if player.is_some() {
+                    glyph::PERSON
+                } else {
+                    glyph::FRIENDS
+                },
+                None,
+            )
             .chosen(duel.target_filter == player)
     };
     // Under a caption of their own: the seats' chips looked like the seat
@@ -2339,7 +2264,24 @@ fn target_reading(
     }
     *rows = visible[page.start..page.end]
         .iter()
-        .map(|&(index, t)| crate::choices::ChoiceOption::text(index, label(t)).chosen(selected(t)))
+        .map(|&(index, target)| {
+            use baylee_core::types::TypeSet;
+            let icon = match target {
+                Target::Player(_) => glyph::PERSON,
+                Target::Object(id) => view.object(id).map_or(glyph::BULLSEYE, |object| {
+                    if object.types.contains(TypeSet::PLANESWALKER) {
+                        glyph::CROWN
+                    } else if object.types.contains(TypeSet::CREATURE) {
+                        glyph::CREATURE
+                    } else {
+                        glyph::BULLSEYE
+                    }
+                }),
+            };
+            crate::choices::ChoiceOption::text(index, label(target))
+                .marked(icon, None)
+                .chosen(selected(target))
+        })
         .collect();
     // Under the filter, the list has its caption too.
     if filterable(duel, i.pending())
@@ -2406,10 +2348,6 @@ fn damage_paging(duel: &Duel, lang: Lang, rows: &mut Vec<crate::choices::ChoiceO
 /// A window width in logical pixels as a float, for comparing with layout
 /// sizes (a window is never wider than `f32` counts exactly).
 #[allow(clippy::cast_precision_loss)]
-fn width_of(window_w: i32) -> f32 {
-    window_w as f32
-}
-
 #[cfg(test)]
 #[test]
 fn a_chooser_that_wraps_stays_inside_its_panel() {

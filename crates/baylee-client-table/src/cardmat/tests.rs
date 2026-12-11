@@ -493,6 +493,7 @@ fn card_params_is_the_same_struct_in_all_three_files() {
         "veil",
         "veil_at",
         "veil_rate",
+        "ranked_corner",
     ];
     for (which, src) in [
         ("card.wesl", include_str!("../shaders/card.wesl")),
@@ -841,6 +842,7 @@ fn nothing_but_the_finish_is_drawn_on_the_print() {
                         "veiled(",
                         "corner_sdf(uv)",
                         "EDGE_INK",
+                        "params.ranked_corner.xyz, trim)",
                     ]
                     .iter()
                     .any(|allowed| line.contains(allowed)),
@@ -860,6 +862,14 @@ fn nothing_but_the_finish_is_drawn_on_the_print() {
                 "color = veiled(color, uv, veil_amounts(params.veil, params.veil_at, params.veil_rate, globals.time), t);"
             ],
             "{which} lays a passing state on the print from something but its veil"
+        );
+
+        // Only the separate material of a library's card back carries a
+        // nonzero corner. Printed faces use the untrimmed default.
+        let face = CardLook::flat(Color::WHITE, FinishTreatment::Plain);
+        assert_eq!(
+            material(face, None, Color::WHITE, 1.0).params.ranked_corner,
+            Vec4::ZERO
         );
 
         // And the frame's inputs are gone from the card with the frame.

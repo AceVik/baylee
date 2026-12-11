@@ -381,6 +381,8 @@ pub struct CardParams {
     pub veil_at: f32,
     /// One over how long they take, or `0.0` once they have arrived.
     pub veil_rate: f32,
+    /// Metal colour and ornament density for a library's ranked corners.
+    pub ranked_corner: Vec4,
 }
 
 /// A card's passing states, as `card_common.wesl` numbers them: what comes
@@ -840,6 +842,7 @@ impl UiCardMaterials {
                 veil: 0,
                 veil_at: 0.0,
                 veil_rate: 0.0,
+                ranked_corner: Vec4::ZERO,
             },
         });
         if self.previewed.len() >= 256 {
@@ -1084,6 +1087,7 @@ pub fn material(
             veil: look.veil.code(),
             veil_at: f32::from_bits(look.veil.at),
             veil_rate: f32::from_bits(look.veil.rate),
+            ranked_corner: Vec4::ZERO,
         },
     };
     wear(&mut made.params, look.sweep, motion);

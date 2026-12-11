@@ -2200,3 +2200,21 @@ fn count_badge(
     }
     return vec4<f32>(pre / alpha, alpha);
 }
+// Recessed corner tooling shared by the ranked battlefield and card back.
+fn rank_corner(p: vec2<f32>, richness: f32, t: f32) -> f32 {
+    let reach = 0.19 + richness * 0.19;
+    let inset = 0.037;
+    let line = min(abs(p.x - inset), abs(p.y - inset));
+    let aa = max(fwidth(line), 0.003);
+    let join = (1.0 - smoothstep(0.0, aa + 0.007, line))
+        * (1.0 - smoothstep(reach * 0.72, reach, max(p.x, p.y)))
+        * smoothstep(0.012, 0.055, min(p.x, p.y));
+    let inlay = 1.0 - smoothstep(0.014, 0.024, abs(p.x + p.y - (0.13 + richness * 0.105)));
+    let tip = 1.0 - smoothstep(0.028, 0.053, length(p - vec2<f32>(0.093)));
+    let podium = smoothstep(1.0, 1.54, richness);
+    let ridge = 1.0 - smoothstep(0.007, aa + 0.014, abs(p.x + p.y - 0.31));
+    let bead = 1.0 - smoothstep(0.009, 0.023, length(p - vec2<f32>(0.168)));
+    let shine = 0.68 + 0.18 * cos(6.2831853 * (t / 9.0 - max(p.x, p.y)));
+    let relief = join + (inlay * 0.36 + tip * 0.54) * richness + (ridge * 0.45 + bead * 0.65) * podium;
+    return clamp(relief * shine * richness, 0.0, 0.9);
+}

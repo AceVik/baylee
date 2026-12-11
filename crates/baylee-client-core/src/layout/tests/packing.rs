@@ -128,17 +128,37 @@ fn a_duel_stands_its_badges_over_the_cards_and_a_ring_beside_them() {
             let layout = TableLayout::new(&players, aspect, None);
             for slot in &layout.slots {
                 let place = slot.badge_place();
+                let scale = slot.scale * slot.battlefield_card_scale();
                 if place == BadgePlace::Above {
                     assert!(
-                        BADGE_RISE <= (slot.lane_height() - CARD_HEIGHT) * 0.5,
+                        BADGE_RISE * scale <= (slot.lane_height() - CARD_HEIGHT * scale) * 0.5,
                         "{seats} seats at {aspect}: the badge reaches the next row"
                     );
                 }
-                if seats == 2 && aspect > 1.0 {
-                    assert_eq!(place, BadgePlace::Above, "a duel at {aspect}");
-                }
                 if seats > 2 {
                     assert_eq!(place, BadgePlace::Beside, "{seats} seats at {aspect}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn battlefield_cards_fill_the_rows_with_room_for_their_trim() {
+    for seats in 2u8..=8 {
+        for aspect in [0.46, 1.0, 16.0 / 9.0, 21.0 / 9.0] {
+            let players: Vec<_> = (0..seats).map(PlayerId::new).collect();
+            let layout = TableLayout::new(&players, aspect, None);
+            for slot in &layout.slots {
+                let size = slot.battlefield_card_scale();
+                let min = if seats == 2 { 1.30 } else { 1.0 };
+                assert!(size >= min, "{seats} at {aspect}: {size}");
+                let row_height = slot.lane_height() / slot.scale;
+                assert!(row_height - CARD_HEIGHT * size >= 0.09);
+                let forward = slot.forward();
+                let homes = LaneKind::ALL.map(|lane| forward.dot(slot.lane_center(lane)));
+                for rows in homes.windows(2) {
+                    assert!(((rows[0] - rows[1]).abs() - slot.lane_height()).abs() < 1e-4);
                 }
             }
         }

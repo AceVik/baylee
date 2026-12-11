@@ -56,22 +56,27 @@ pub(super) fn reading(
                         |o| matches!(o, BlockRow::Toggle(b) if i.blocking(*b) == Some(attacker)),
                     )
                     .count();
+                let name = card(attacker);
                 crate::choices::ChoiceOption::text(
                     index,
-                    Phrase::BlockAim.fill(lang, &[&card(attacker), &count.to_string()]),
+                    Phrase::BlockAim.fill(lang, &[&name, &count.to_string()]),
                 )
+                .marked(glyph::CREATURE, Some(format!("{name} · {count}")))
                 .chosen(attacker == aim)
             }
-            BlockRow::Toggle(blocker) => crate::choices::ChoiceOption::text(
-                index,
-                match i.blocking(blocker) {
-                    Some(attacker) => {
-                        Phrase::BlockWithdraw.fill(lang, &[&card(blocker), &card(attacker)])
-                    }
-                    None => Phrase::BlockSend.fill(lang, &[&card(blocker), &card(aim)]),
-                },
-            )
-            .assigned(i.blocking(blocker).is_some()),
+            BlockRow::Toggle(blocker) => {
+                let assigned = i.blocking(blocker);
+                let name = card(blocker);
+                let attacker = card(assigned.unwrap_or(aim));
+                let phrase = if assigned.is_some() {
+                    Phrase::BlockWithdraw
+                } else {
+                    Phrase::BlockSend
+                };
+                crate::choices::ChoiceOption::text(index, phrase.fill(lang, &[&name, &attacker]))
+                    .marked(glyph::CREATURE, Some(format!("{name} → {attacker}")))
+                    .assigned(assigned.is_some())
+            }
         })
         .collect();
     // Grouped as the attack list is: the attackers, then the creatures that

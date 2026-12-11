@@ -711,7 +711,7 @@ pub fn sync_scene(
 }
 
 /// Keeps animated poses independent of changes to the card's drawn content.
-fn pose_of(
+pub(super) fn pose_of(
     placement: &Placement,
     hovered: Option<ObjectId>,
     still: bool,
@@ -739,6 +739,9 @@ fn pose_of(
         placement.tapped,
         placement.lift + deck + float,
     );
+    if placement.row_shift.is_some() {
+        transform.scale *= placement.slot.battlefield_card_scale();
+    }
     if placement.flying
         && !still
         && !placement.selected
@@ -747,9 +750,9 @@ fn pose_of(
     {
         let phase = airborne::phase(placement.object) * std::f32::consts::TAU;
         let t = now;
-        // Subtle bank and pitch, through the regular glide.
-        transform.rotation *= Quat::from_rotation_x((t * 1.15 + phase).sin() * 0.012)
-            * Quat::from_rotation_y((t * 0.83 + phase).cos() * 0.016);
+        // A visible bank and pitch run through the regular glide.
+        transform.rotation *= Quat::from_rotation_x((t * 1.15 + phase).sin() * 0.032)
+            * Quat::from_rotation_y((t * 0.83 + phase).cos() * 0.045);
     }
     // A card in a fan is tipped up and turned; everything else about it —
     // where it stands, the deck under it, the hover lift below — is the

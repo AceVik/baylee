@@ -145,7 +145,9 @@ fn flanked(seats: &[Seat], aspect: f32, across: &[usize]) -> TableLayout {
             };
         }
     };
-    stand(&left, lo.x - FLANK_GAP - foot.x, true);
-    stand(&right, hi.x + FLANK_GAP + foot.x, false);
+    // Both boards can write pile counts past their facing edges.
+    let across = FLANK_GAP.max(super::super::PILE_COUNT_REACH * (1.0 + scale) + 0.01);
+    stand(&left, lo.x - across - foot.x, true);
+    stand(&right, hi.x + across + foot.x, false);
     layout
 }

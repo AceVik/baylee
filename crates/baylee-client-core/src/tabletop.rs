@@ -490,6 +490,8 @@ const _: () = assert!(MAT_LEDGE_VALUE < MAT_LANES[2] && MAT_LEDGE_VALUE > 0.0);
 /// different rectangles is not a thing a comment can hold together; there is
 /// one rectangle now and this is the constant that says how big it is.
 pub const MAT_MARGIN: f32 = 0.55;
+/// Distance between the outside of the mat and the start of its playing field.
+pub const MAT_SHELF_DEPTH: f32 = MAT_MARGIN + MAT_LEDGE;
 
 /// The depth of a mat **as it is drawn**: the playing extent plus its border
 /// on both sides.
@@ -518,7 +520,7 @@ pub const MARGIN_FRAC: f32 = MAT_MARGIN / MAT_DRAWN_DEPTH;
 ///
 /// Derived rather than written down, so the shelf cannot end up a different
 /// size in the shader than in the geometry that reserved room for it.
-pub const LEDGE_FRAC: f32 = (MAT_MARGIN + MAT_LEDGE) / MAT_DRAWN_DEPTH;
+pub const LEDGE_FRAC: f32 = MAT_SHELF_DEPTH / MAT_DRAWN_DEPTH;
 
 /// How much of the drawn mat one lane takes, as a fraction.
 ///

@@ -68,7 +68,7 @@ const TAU: f32 = std::f32::consts::TAU;
 /// nearer the reader. What the renderer must not do is let one replace the
 /// other: hover and selection **add** to this, or hovering a flier would
 /// pull it down.
-pub const RESTING: f32 = 0.18;
+pub const RESTING: f32 = 0.30;
 
 /// How far the bob carries it either side of [`RESTING`].
 ///
@@ -78,7 +78,7 @@ pub const RESTING: f32 = 0.18;
 /// flies. On the card itself this is about half a pixel of travel — the bob
 /// is read in the shadow's width, not in the card's position, which is also
 /// why it is safe to leave under a pointer.
-pub const SWAY: f32 = 0.04;
+pub const SWAY: f32 = 0.065;
 // The proportion is what makes it a float rather than a bounce, so it is held
 // here and not left to whoever edits one of the two numbers next.
 const _: () = assert!(SWAY * 4.0 < RESTING);

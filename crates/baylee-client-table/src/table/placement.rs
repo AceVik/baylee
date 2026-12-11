@@ -224,13 +224,7 @@ const _: () = assert!(ATTACH_DROP <= ATTACH_DEPTH);
 /// and it would lie where the host's mark stands. Where not all of them fit
 /// whole, all lie flush under the host and it wears the mark instead
 /// ([`cardplate::attached_word`]), which says how many, and its hover lays
-/// them out beside the preview. Measured when this was written
-/// (25.09.2026): an unstaged creature row shows four whole peeks under an
-/// untapped host at every table, and a tapped host a whole one in every
-/// row and never two (below); untapped, the support
-/// and land rows show a whole one in a duel at 16:10 and 16:9, and fold at
-/// 4:3 (0.053 of room) and at a ring (0.0093; its rows stand 0.0185 apart),
-/// as does a staged creature there. A tapped host turns what is under it
+/// them out beside the preview. A tapped host turns what is under it
 /// with it (client-41, on #305): upright behind a tapped card, an aura would
 /// stand 0.2 past it on both sides, into the air where the next row's plate
 /// stands. And it keeps them inside the footprint the card has untapped,
@@ -260,13 +254,14 @@ fn tuck(
     // Measured in the pod's own units: a side mat folds exactly as the duel
     // board it is drawn from would.
     let scale = slot.scale.max(1e-3);
+    let card_scale = slot.battlefield_card_scale();
     let depth = if tapped { CARD_WIDTH } else { CARD_HEIGHT };
     let ahead = if lane == baylee_client_core::layout::LaneKind::Creatures {
         (slot.center + forward * (slot.half_extent.y - tabletop::MAT_LEDGE * scale)).dot(forward)
     } else {
         slot.lane_center(lane).dot(forward) + slot.lane_height() * 0.5
     };
-    let mut room = ((ahead - position.dot(forward)) / scale - depth * 0.5).max(0.0);
+    let mut room = ((ahead - position.dot(forward)) / (scale * card_scale) - depth * 0.5).max(0.0);
     if tapped {
         // Inside the card's footprint untapped, over whose top edge the next
         // card's badge stands in a duel ([`BadgePlace::Above`]).
@@ -274,7 +269,11 @@ fn tuck(
     }
     let n = host.attached.len() as f32;
     let folded = room + 1e-4 < ATTACH_PEEK * n;
-    let peek = if folded { 0.0 } else { ATTACH_PEEK * scale };
+    let peek = if folded {
+        0.0
+    } else {
+        ATTACH_PEEK * scale * card_scale
+    };
     let drop = ATTACH_DROP.min(ATTACH_DEPTH / n);
     for (k, card) in (1_u16..).zip(&host.attached) {
         let k = f32::from(k);
@@ -355,6 +354,7 @@ pub(super) fn placements_into(duel: &Duel, out: &mut Vec<Placement>) {
         };
         for lane in &pod.lanes {
             let center = slot.lane_center(lane.kind);
+            let card_scale = slot.battlefield_card_scale();
             // A merged card holds its cell whole, so its badge lies on no
             // neighbour; a row that cannot hold them and still fan legibly
             // shows a run of whole cards and scrolls (the owner, 25.09).
@@ -387,7 +387,7 @@ pub(super) fn placements_into(duel: &Duel, out: &mut Vec<Placement>) {
                 // The row packs in the pod's own units (`Lane::pack`) and
                 // is drawn at its scale.
                 let position = center
-                    + along * ((*offset + window.shift) * slot.scale)
+                    + along * ((*offset + window.shift) * slot.scale * card_scale)
                     + slot.forward() * (stage * slot.scale);
                 // Later in the row is higher, so a fanned lane shingles the
                 // way a hand of cards does — each card over the one before
@@ -417,7 +417,7 @@ pub(super) fn placements_into(duel: &Duel, out: &mut Vec<Placement>) {
                     room: packing.plate_room(i, &window, &tapped, &staged),
                     tucked: false,
                     shown,
-                    row_shift: Some(((pod.player, lane.kind), window.shift)),
+                    row_shift: Some(((pod.player, lane.kind), window.shift * card_scale)),
                     rung: LANE_RISE / steps,
                     tapped: turned,
                     // A group is one card standing for several and every
@@ -476,7 +476,7 @@ pub(super) fn placements_into(duel: &Duel, out: &mut Vec<Placement>) {
                     lift,
                     turned,
                     shown,
-                    Some(((pod.player, lane.kind), window.shift)),
+                    Some(((pod.player, lane.kind), window.shift * card_scale)),
                 ) {
                     out[host].badge = cardplate::attached_word(group.attached.len());
                 }
