@@ -929,7 +929,9 @@ fn harvest(
                     &["copy".into(), text(from), format!("{remote}/{to}")],
                 )
             };
+            // The report is the last file of a set: where it is, the set is.
             copy(&shards_at, format!("shards/{name}"))?;
+            copy(&decks_report, "reports".into())?;
             copy(&report, "reports".into())?;
         }
         if drop_games {
