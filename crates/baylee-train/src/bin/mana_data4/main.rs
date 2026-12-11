@@ -943,6 +943,15 @@ fn harvest(
     Ok(())
 }
 
+fn sha_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .fold(String::new(), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
+}
+
 /// Every file under `dir` as (path relative to `base`, SHA-256).
 fn hash_tree(base: &Path, dir: &Path, out: &mut Vec<(String, String)>) -> anyhow::Result<()> {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)?
@@ -953,10 +962,9 @@ fn hash_tree(base: &Path, dir: &Path, out: &mut Vec<(String, String)>) -> anyhow
         if path.is_dir() {
             hash_tree(base, &path, out)?;
         } else {
-            let hash = Sha256::digest(std::fs::read(&path)?);
             out.push((
                 path.strip_prefix(base)?.display().to_string(),
-                format!("{hash:x}"),
+                sha_hex(&std::fs::read(&path)?),
             ));
         }
     }
@@ -1081,8 +1089,8 @@ fn finish(root: &Path, remote: &str, prefixes: &[String], pull: &[String]) -> an
         let mut files = Vec::new();
         hash_tree(root, &shards.join(set), &mut files)?;
         for name in [format!("{set}.json"), format!("{set}.decks.json")] {
-            let hash = Sha256::digest(std::fs::read(reports.join(&name))?);
-            files.push((format!("reports/{name}"), format!("{hash:x}")));
+            let hash = sha_hex(&std::fs::read(reports.join(&name))?);
+            files.push((format!("reports/{name}"), hash));
         }
         for (path, hash) in files {
             if !known.contains(path.as_str()) {
@@ -1164,7 +1172,7 @@ fn main() -> anyhow::Result<()> {
                     eprintln!("[relay] pass {pass}: {error:#}");
                 }
                 if let (false, Some(sums)) = (finish_prefixes.is_empty(), &sums_remote) {
-                    if let Err(error) = finish(&root[0], sums, &finish_prefixes, &[]) {
+                    if let Err(error) = finish(&root[0], sums, &finish_prefixes, &finish_prefixes) {
                         eprintln!("[relay] pass {pass} finish: {error:#}");
                     }
                 }
