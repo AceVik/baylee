@@ -128,7 +128,7 @@ def train(ops, layout, shape, members, hypers, data, args, teacher=None, checkpo
         params = jax.tree.map(lambda p, u: p - rate * u, params, updates)
         return params, state, main
 
-    def step(members, states, key, progress):
+    def step(members, states, key, progress, data):
         at = jax.random.randint(key, (args.batch,), 0, data.shape[0])
         rows = data[at]
         if teacher is None:
@@ -142,13 +142,15 @@ def train(ops, layout, shape, members, hypers, data, args, teacher=None, checkpo
         )
 
     # A whole stretch of steps is one call, so the chip is not left waiting
-    # for the host between steps.
+    # for the host between steps. The rows are an argument, not a closure: a
+    # captured array is baked into the program as a constant, and 1.4 M rows
+    # (3.5 GB) crashed XLA's lowering on 11 Dec.
     @jax.jit
-    def stretch(members, states, key, first):
+    def stretch(members, states, key, first, data):
         def body(carry, at):
             members, states, key = carry
             key, own = jax.random.split(key)
-            members, states, main = step(members, states, own, (first + at) / args.steps)
+            members, states, main = step(members, states, own, (first + at) / args.steps, data)
             return (members, states, key), main
 
         carry, mains = jax.lax.scan(body, (members, states, key), jnp.arange(args.log_every))
@@ -164,7 +166,7 @@ def train(ops, layout, shape, members, hypers, data, args, teacher=None, checkpo
             print(f"resumed at step {done}", flush=True)
     began = time.time()
     for first in range(done, args.steps, args.log_every):
-        members, states, key, main = stretch(members, states, key, first)
+        members, states, key, main = stretch(members, states, key, first, data)
         main = np.asarray(main)
         if checkpoint is not None:
             checkpoint.save(
