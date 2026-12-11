@@ -144,6 +144,10 @@ enum Do {
         /// `name:shape:seats:games:deck-seed`, e.g. `b-cmd4:commander:4:3000:204`.
         #[arg(long, required = true, num_args = 1..)]
         batch: Vec<String>,
+        /// The round to begin with (set names and deck seeds carry the round),
+        /// so two machines can share one family of sets.
+        #[arg(long, default_value_t = 0)]
+        first_round: u64,
         /// Times the batches are played, each round with deck seeds of its
         /// own (`deck-seed + 1000 · round`) and `-rNN` after the name. Small
         /// batches in many rounds lose little when a self-play run aborts.
@@ -202,6 +206,17 @@ enum Do {
     /// Whether two shard directories hold the same rows, whatever their
     /// order (threads decide it): what a build change must not change.
     SameRows { a: PathBuf, b: PathBuf },
+    /// How much of validation/gate games seat a deck that a training set
+    /// also seated (identical, or `NEAR` of the distinct cards): read-only.
+    Leak {
+        /// Run directories (`run.json` and `games.jsonl`) of the sets judged.
+        #[arg(long, required = true, num_args = 1..)]
+        val: Vec<PathBuf>,
+        /// Run directories (`run.json`) of the training sets; decks flagged
+        /// `held_out` in them were never played and are left out.
+        #[arg(long, required = true, num_args = 1..)]
+        train: Vec<PathBuf>,
+    },
     /// Tally the decks of harvested sets from their `<set>.decks.json`.
     Decks {
         /// The `reports/` directory.
@@ -783,7 +798,7 @@ fn decks_tally(reports: &Path, prefix: &str) -> anyhow::Result<()> {
 fn harvest(
     root: &Path,
     batches: &[String],
-    rounds: u64,
+    rounds: std::ops::Range<u64>,
     decks: usize,
     threads: usize,
     held_out_decks: bool,
@@ -803,8 +818,9 @@ fn harvest(
     );
     // The longest a batch of each spec took in this process.
     let mut took: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
-    for (round, batch) in
-        (0..rounds).flat_map(|round| batches.iter().map(move |batch| (round, batch)))
+    for (round, batch) in rounds
+        .clone()
+        .flat_map(|round| batches.iter().map(move |batch| (round, batch)))
     {
         let parts: Vec<&str> = batch.split(':').collect();
         let &[name, shape, seats, games, deck_seed] = parts.as_slice() else {
@@ -812,7 +828,7 @@ fn harvest(
         };
         let spec = name.to_owned();
         let deck_seed = deck_seed.parse::<u64>().context("deck seed")? + 1000 * round;
-        let name = &if rounds > 1 {
+        let name = &if rounds.end - rounds.start > 1 {
             format!("{name}-r{round:02}")
         } else {
             name.to_owned()
@@ -1141,6 +1157,111 @@ fn finish(root: &Path, remote: &str, prefixes: &[String], pull: &[String]) -> an
     Ok(())
 }
 
+/// Per judged run: the share of seats (and of games with any seat) whose deck
+/// a training run also played.
+fn leak(val: &[PathBuf], train: &[PathBuf]) -> anyhow::Result<()> {
+    // Training decks that were played: not flagged `held_out`.
+    let mut lists: std::collections::BTreeSet<Vec<u32>> = std::collections::BTreeSet::new();
+    for dir in train {
+        let run: Value = serde_json::from_slice(&std::fs::read(dir.join("run.json"))?)?;
+        for deck in run["decks"].as_array().into_iter().flatten() {
+            if deck["held_out"].as_bool() == Some(true) {
+                continue;
+            }
+            let mut cards: Vec<u32> = deck["cards"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|c| u32::try_from(c.as_u64()?).ok())
+                .collect();
+            cards.sort_unstable();
+            lists.insert(cards);
+        }
+    }
+    let sets: Vec<(Vec<u32>, std::collections::BTreeSet<u32>)> = lists
+        .into_iter()
+        .map(|cards| {
+            let distinct = cards.iter().copied().collect();
+            (cards, distinct)
+        })
+        .collect();
+    let mut out = serde_json::Map::new();
+    for dir in val {
+        let run: Value = serde_json::from_slice(&std::fs::read(dir.join("run.json"))?)?;
+        let mut cards_of = std::collections::BTreeMap::new();
+        for deck in run["decks"].as_array().into_iter().flatten() {
+            let mut cards: Vec<u32> = deck["cards"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|c| u32::try_from(c.as_u64()?).ok())
+                .collect();
+            cards.sort_unstable();
+            cards_of.insert(deck["key"].as_str().unwrap_or_default().to_owned(), cards);
+        }
+        // Per distinct deck: (exact, near).
+        let keys: Vec<&String> = cards_of.keys().collect();
+        let verdicts: std::collections::BTreeMap<&String, (bool, bool)> = keys
+            .par_iter()
+            .map(|key| {
+                let cards = &cards_of[*key];
+                let mine: std::collections::BTreeSet<u32> = cards.iter().copied().collect();
+                let mut exact = false;
+                let mut near = false;
+                for (theirs, distinct) in &sets {
+                    if theirs == cards {
+                        exact = true;
+                        break;
+                    }
+                    near |= baylee_train::decksplit::share(&mine, distinct)
+                        >= baylee_train::decksplit::NEAR;
+                }
+                (*key, (exact, exact || near))
+            })
+            .collect();
+        let (mut seats, mut seats_exact, mut seats_near) = (0_u64, 0_u64, 0_u64);
+        let (mut games, mut games_near) = (0_u64, 0_u64);
+        let mut seated = std::collections::BTreeSet::new();
+        for line in std::fs::read_to_string(dir.join("games.jsonl"))?.lines() {
+            let Ok(game) = serde_json::from_str::<Value>(line) else {
+                continue;
+            };
+            games += 1;
+            let mut any = false;
+            for key in game["decks"].as_array().into_iter().flatten() {
+                let key = key.as_str().unwrap_or_default().to_owned();
+                let (exact, near) = verdicts
+                    .iter()
+                    .find(|(k, _)| ***k == key)
+                    .map_or((false, false), |(_, v)| *v);
+                seats += 1;
+                seats_exact += u64::from(exact);
+                seats_near += u64::from(near);
+                any |= near;
+                seated.insert(key);
+            }
+            games_near += u64::from(any);
+        }
+        #[allow(clippy::cast_precision_loss, reason = "counts")]
+        let share = |n: u64, d: u64| n as f64 / d.max(1) as f64;
+        let leaking_decks = seated
+            .iter()
+            .filter(|key| verdicts.iter().any(|(k, v)| ***k == **key && v.1))
+            .count();
+        out.insert(
+            dir.display().to_string(),
+            json!({"games": games, "seats": seats, "distinct_decks_seated": seated.len(),
+                "distinct_decks_leaking": leaking_decks,
+                "seat_share_identical": share(seats_exact, seats),
+                "seat_share_identical_or_near": share(seats_near, seats),
+                "game_share_with_any_leaking_seat": share(games_near, games)}),
+        );
+    }
+    out.insert("training_decks".into(), json!(sets.len()));
+    println!("{}", serde_json::to_string_pretty(&Value::Object(out))?);
+    Ok(())
+}
+
 fn main() -> anyhow::Result<()> {
     match Args::parse().command {
         Do::Layout => println!("{}", serde_json::to_string_pretty(&mana4::layout())?),
@@ -1200,6 +1321,7 @@ fn main() -> anyhow::Result<()> {
             root,
             batch,
             rounds,
+            first_round,
             decks,
             threads,
             held_out_decks,
@@ -1217,7 +1339,7 @@ fn main() -> anyhow::Result<()> {
         } => harvest(
             &root,
             &batch,
-            rounds,
+            first_round..first_round + rounds,
             decks,
             threads,
             held_out_decks,
@@ -1235,6 +1357,7 @@ fn main() -> anyhow::Result<()> {
                 spare,
             },
         )?,
+        Do::Leak { val, train } => leak(&val, &train)?,
         Do::SameRows { a, b } => {
             let rows = |dir: &Path| -> anyhow::Result<Vec<Vec<u8>>> {
                 let mut rows = Vec::new();
