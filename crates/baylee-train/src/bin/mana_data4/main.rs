@@ -1061,6 +1061,10 @@ fn finish(root: &Path, remote: &str, prefixes: &[String], pull: &[String]) -> an
         .collect();
     let mut added = String::new();
     for set in &sets {
+        // A set whose report is listed was finished by an earlier pass.
+        if known.contains(format!("reports/{set}.json").as_str()) {
+            continue;
+        }
         // Whatever is not on the remote byte for byte is copied; a set that
         // still differs is left for the next pass.
         let (shards, reports) = (root.join("shards"), root.join("reports"));
