@@ -106,6 +106,32 @@ enum Do {
         /// Passes before it ends.
         #[arg(long, default_value_t = 200)]
         passes: u64,
+        /// After each pass, run `finish` for the sets with these prefixes.
+        #[arg(long, num_args = 1..)]
+        finish: Vec<String>,
+        /// The rclone remote of the Mana tree (`.../mana`) whose
+        /// `data.sha256` `finish` extends; needed with `--finish`.
+        #[arg(long)]
+        sums_remote: Option<String>,
+    },
+    /// Check finished sets against the remote and append their files to its
+    /// `data.sha256` (existing lines are never changed; running it again
+    /// adds nothing).
+    Finish {
+        /// Local harvest root (`shards/`, `reports/`).
+        #[arg(long)]
+        root: PathBuf,
+        /// The rclone remote directory of the Mana tree, e.g.
+        /// `gdrive:Baylee/AI/mana`; the sets live under `data/` there.
+        #[arg(long)]
+        remote: String,
+        /// Set-name prefixes, e.g. `d-` `e-`.
+        #[arg(long, required = true, num_args = 1..)]
+        prefix: Vec<String>,
+        /// Also bring the sets of these prefixes that are only on the remote
+        /// (written there by another machine) into the root first.
+        #[arg(long, num_args = 0..)]
+        pull: Vec<String>,
     },
     /// Play, label and copy away one batch after the other.
     Harvest {
@@ -917,6 +943,178 @@ fn harvest(
     Ok(())
 }
 
+/// Every file under `dir` as (path relative to `base`, SHA-256).
+fn hash_tree(base: &Path, dir: &Path, out: &mut Vec<(String, String)>) -> anyhow::Result<()> {
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)?
+        .map(|e| e.map(|e| e.path()))
+        .collect::<Result<_, _>>()?;
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            hash_tree(base, &path, out)?;
+        } else {
+            let hash = Sha256::digest(std::fs::read(&path)?);
+            out.push((
+                path.strip_prefix(base)?.display().to_string(),
+                format!("{hash:x}"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The sets of `prefixes` whose reports are on the remote.
+fn remote_sets(remote: &str, prefixes: &[String]) -> anyhow::Result<Vec<String>> {
+    let out = Command::new("rclone")
+        .args(["lsf", &format!("{remote}/data/reports")])
+        .output()?;
+    ensure!(out.status.success(), "rclone lsf failed");
+    let mut sets: Vec<String> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| l.strip_suffix(".decks.json"))
+        .filter(|set| prefixes.iter().any(|p| set.starts_with(p.as_str())))
+        .map(str::to_owned)
+        .collect();
+    sets.sort();
+    Ok(sets)
+}
+
+/// Sets that are complete locally and equal on the remote get their files
+/// appended to the remote `data.sha256`.
+fn finish(root: &Path, remote: &str, prefixes: &[String], pull: &[String]) -> anyhow::Result<()> {
+    let text = |path: &Path| path.display().to_string();
+    let data = format!("{remote}/data");
+    // Sets written to the remote by another machine come here first.
+    for set in remote_sets(remote, pull)? {
+        let (shards, report, decks) = (
+            root.join("shards").join(&set),
+            root.join("reports").join(format!("{set}.json")),
+            root.join("reports").join(format!("{set}.decks.json")),
+        );
+        if report.is_file() && decks.is_file() && shards.is_dir() {
+            continue;
+        }
+        // The report is the last file of a set, so its presence means the rest is there.
+        for (from, to) in [
+            (format!("{data}/shards/{set}"), shards),
+            (format!("{data}/reports/{set}.json"), report),
+            (format!("{data}/reports/{set}.decks.json"), decks),
+        ] {
+            let command = if to.extension().is_some() {
+                "copyto"
+            } else {
+                "copy"
+            };
+            run(Path::new("rclone"), &[command.into(), from, text(&to)])?;
+        }
+    }
+    let mut sets: Vec<String> = Vec::new();
+    for part in ["reports"] {
+        for entry in std::fs::read_dir(root.join(part))? {
+            let file = entry?.file_name().to_string_lossy().into_owned();
+            if let Some(set) = file.strip_suffix(".decks.json") {
+                if prefixes.iter().any(|p| set.starts_with(p.as_str()))
+                    && root.join("reports").join(format!("{set}.json")).is_file()
+                    && root.join("shards").join(set).is_dir()
+                {
+                    sets.push(set.to_owned());
+                }
+            }
+        }
+    }
+    sets.sort();
+    let sums_local = root.join(".data.sha256");
+    run(
+        Path::new("rclone"),
+        &[
+            "copyto".into(),
+            format!("{remote}/data.sha256"),
+            text(&sums_local),
+        ],
+    )?;
+    let before = std::fs::read_to_string(&sums_local)?;
+    let known: std::collections::BTreeSet<&str> = before
+        .lines()
+        .filter_map(|l| l.split_once("  ").map(|(_, path)| path))
+        .collect();
+    let mut added = String::new();
+    for set in &sets {
+        // Whatever is not on the remote byte for byte is copied; a set that
+        // still differs is left for the next pass.
+        let (shards, reports) = (root.join("shards"), root.join("reports"));
+        let mut copied = true;
+        for (local, to) in [
+            (shards.join(set), format!("{data}/shards/{set}")),
+            (
+                reports.join(format!("{set}.json")),
+                format!("{data}/reports"),
+            ),
+            (
+                reports.join(format!("{set}.decks.json")),
+                format!("{data}/reports"),
+            ),
+        ] {
+            if run(
+                Path::new("rclone"),
+                &["copy".into(), text(&local), to.clone()],
+            )
+            .is_err()
+            {
+                copied = false;
+            }
+        }
+        let same = copied
+            && run(
+                Path::new("rclone"),
+                &[
+                    "check".into(),
+                    "--one-way".into(),
+                    text(&shards.join(set)),
+                    format!("{data}/shards/{set}"),
+                ],
+            )
+            .is_ok();
+        if !same {
+            eprintln!("[finish] {set}: not equal on the remote yet");
+            continue;
+        }
+        let mut files = Vec::new();
+        hash_tree(root, &shards.join(set), &mut files)?;
+        for name in [format!("{set}.json"), format!("{set}.decks.json")] {
+            let hash = Sha256::digest(std::fs::read(reports.join(&name))?);
+            files.push((format!("reports/{name}"), format!("{hash:x}")));
+        }
+        for (path, hash) in files {
+            if !known.contains(path.as_str()) {
+                writeln!(added, "{hash}  {path}")?;
+            }
+        }
+    }
+    if added.is_empty() {
+        eprintln!("[finish] nothing to add ({} sets)", sets.len());
+        return Ok(());
+    }
+    let mut after = before.clone();
+    if !after.ends_with('\n') && !after.is_empty() {
+        after.push('\n');
+    }
+    after.push_str(&added);
+    // Existing lines stay as they were.
+    ensure!(after.starts_with(&before), "the old lines changed");
+    let new_local = root.join(".data.sha256.new");
+    std::fs::write(&new_local, after)?;
+    run(
+        Path::new("rclone"),
+        &[
+            "copyto".into(),
+            text(&new_local),
+            format!("{remote}/data.sha256"),
+        ],
+    )?;
+    eprintln!("[finish] appended {} lines", added.lines().count());
+    Ok(())
+}
+
 fn main() -> anyhow::Result<()> {
     match Args::parse().command {
         Do::Layout => println!("{}", serde_json::to_string_pretty(&mana4::layout())?),
@@ -954,6 +1152,8 @@ fn main() -> anyhow::Result<()> {
             refresh,
             every,
             passes,
+            finish: finish_prefixes,
+            sums_remote,
         } => {
             for pass in 0..passes {
                 if pass > 0 {
@@ -962,6 +1162,11 @@ fn main() -> anyhow::Result<()> {
                 // A pass that fails is tried again by the next.
                 if let Err(error) = relay(from.as_deref(), &root, &remote, refresh.as_deref()) {
                     eprintln!("[relay] pass {pass}: {error:#}");
+                }
+                if let (false, Some(sums)) = (finish_prefixes.is_empty(), &sums_remote) {
+                    if let Err(error) = finish(&root[0], sums, &finish_prefixes, &[]) {
+                        eprintln!("[relay] pass {pass} finish: {error:#}");
+                    }
                 }
             }
         }
@@ -1005,6 +1210,12 @@ fn main() -> anyhow::Result<()> {
             },
         )?,
         Do::Decks { reports, prefix } => decks_tally(&reports, &prefix)?,
+        Do::Finish {
+            root,
+            remote,
+            prefix,
+            pull,
+        } => finish(&root, &remote, &prefix, &pull)?,
     }
     Ok(())
 }
