@@ -199,6 +199,9 @@ enum Do {
         #[arg(long, default_value_t = 0)]
         spare: usize,
     },
+    /// Whether two shard directories hold the same rows, whatever their
+    /// order (threads decide it): what a build change must not change.
+    SameRows { a: PathBuf, b: PathBuf },
     /// Tally the decks of harvested sets from their `<set>.decks.json`.
     Decks {
         /// The `reports/` directory.
@@ -1228,6 +1231,22 @@ fn main() -> anyhow::Result<()> {
                 spare,
             },
         )?,
+        Do::SameRows { a, b } => {
+            let rows = |dir: &Path| -> anyhow::Result<Vec<Vec<u8>>> {
+                let mut rows = Vec::new();
+                for file in shard_files(dir)? {
+                    rows.extend(std::fs::read(file)?.chunks(ROW_BYTES).map(<[u8]>::to_vec));
+                }
+                rows.sort_unstable();
+                Ok(rows)
+            };
+            let (x, y) = (rows(&a)?, rows(&b)?);
+            println!(
+                "{}",
+                json!({"rows_a": x.len(), "rows_b": y.len(), "same": x == y})
+            );
+            ensure!(x == y, "the rows differ");
+        }
         Do::Decks { reports, prefix } => decks_tally(&reports, &prefix)?,
         Do::Finish {
             root,
