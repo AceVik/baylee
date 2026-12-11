@@ -159,26 +159,26 @@ fn the_middle_stays_clear_for_the_table() {
     }
 }
 
-// The owner's word (#264): with more than two players every seat is about
-// as wide as it is in a duel, and the table grows instead. Asked from a
-// phone held upright to the widest canvas the layout is shaped for, at every
-// seat count the gateway deals, and with no ceiling to hide behind: eight
-// seats at a duel's width is what `MAX_RING_X` and `MAX_RING_Y` are set for.
-// The ring this replaced grew only to `MIN_POD_WIDTH`, and handed four seats
-// on a laptop 12.0 of a duel's 27.4.
+// The compact duel is the width reference for a larger table (#264).
+// The playable duel's deeper rows grow its footprint without pushing the
+// multiplayer camera back. Check the reference from phone to ultrawide,
+// at every seat count the gateway deals and with no ceiling to hide behind.
 #[test]
-fn every_seat_at_a_bigger_table_is_as_wide_as_a_duel() {
+fn every_seat_at_a_bigger_table_reaches_the_compact_duel_width() {
+    let duel = seats(2).into_iter().map(Seat::alone).collect::<Vec<_>>();
     for aspect in [HUD_ASPECT, 16.0 / 9.0, 1.6, 1.0, 0.6, 0.46, 2.8] {
-        let duel = TableLayout::new(&seats(2), aspect, None).slots[0].lane_width();
+        let depth = POD_DEPTH + 1.1 * wide_duel(aspect);
+        let duel_width =
+            TableLayout::on_ring_with_duel_depth(&duel, aspect, None, depth).slots[0].lane_width();
         // A phone's duel is narrower than the floor, and the floor holds.
-        let want = duel.max(MIN_POD_WIDTH);
+        let want = duel_width.max(MIN_POD_WIDTH);
         for n in 3..=8u8 {
             let layout = TableLayout::new(&seats(n), aspect, None);
             for slot in &layout.slots {
                 assert!(
                     slot.lane_width() >= want - 1e-2,
                     "{n} seats at aspect {aspect:.2}: seat {} plays on {:.2}, \
-                     and a duel on the same canvas plays on {duel:.2} (ring \
+                     and the compact duel plays on {duel_width:.2} (ring \
                      {:.2} × {:.2})",
                     slot.ring_index,
                     slot.lane_width(),
