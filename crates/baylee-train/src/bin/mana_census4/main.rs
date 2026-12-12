@@ -34,6 +34,8 @@ mod rollout;
 mod shards;
 mod situation;
 mod stats;
+#[cfg(test)]
+mod tests;
 
 #[derive(Parser)]
 #[command(about = "Census of payment situations in recorded games (Mana-AI M0)")]

@@ -676,6 +676,8 @@ fn compare_static(
             spell: Some(&spell),
             life,
         };
+        #[cfg(test)]
+        super::tests::fast_equals_reference(&facts, &specs, features, &walk.nodes);
         StaticInput::new(&facts, &specs, features)
     };
     let read = |features: Features| -> (Vec<Vec<i32>>, usize) {
