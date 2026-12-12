@@ -119,6 +119,8 @@ dev-control = []
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 baylee-account = { workspace = true, features = ["client"] }
+# Embedded login and lobby movies. Phones ship lower-resolution AVIF tracks.
+baylee-avif.workspace = true
 # The report form's screenshot (`src/report/shot.rs`, #309) and the
 # `dev-control` harness's, and the size a card picture says it has
 # (`src/artreader.rs`), which is why it reads JPEG too.
@@ -141,9 +143,6 @@ sha2.workspace = true
 baylee-engine-local = { workspace = true, optional = true }
 baylee-local-host.workspace = true
 baylee-client-mcp.workspace = true
-# The front door's two loops (`src/vista/loops.rs`): AVIF sequences the
-# client ships and decodes itself. Desktop only; elsewhere the stills stand.
-baylee-avif.workspace = true
 # The cache fill stops before the disk is full (`src/cachefill.rs`): how much
 # room the cache's disk has left, on every desktop.
 sysinfo = { workspace = true, features = ["disk"] }

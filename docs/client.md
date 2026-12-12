@@ -4972,24 +4972,23 @@ curled-up Baylee sleeps on a separate cloud with garden birds, pigeons and flowe
 Both wordmark and icon include her. Asset provenance, exact generation calls
 and photo mapping are in `art/baylee/README.md`.
 
-Each scene moves (`vista::loops`, updated 30.11.2026): the world and the
-tavern are owner-supplied AVIF image sequences (3840 × 2160, 60 fps, embedded
-in the binary), decoded by `baylee-avif` on parked NEON
-tile-parallel threads per loop into an 8-slot lock-free SPSC ring and uploaded
+Each scene moves (`vista::loops`, updated 12.12.2026). Native builds embed
+the world and tavern as AVIF sequences. Desktop uses 3840 × 2160 at 60 fps,
+Android and iOS use 1280 × 720 at 30 fps. The `baylee-avif` decoder fills
+a lock-free SPSC ring (eight desktop slots, four phone slots) and uploads
 via reusable staging buffers as three 8-bit planes into three `R8` textures that
 `vista.wesl` turns into colour. A loop plays by the scene's own clock, not by
-the renderer's frames, so the world runs at `1.0×` and the lobby tavern
-at `0.5×` at 30, 60 or 120 fps
+the renderer's frames. Each scene takes eight seconds at 30, 60 or 120 fps
 and decodes nothing under `reduce_motion`, at ambient `Low`, or when the window
 is minimized or occluded. Menus run up to `MENU_ACTIVE_FPS` = 120 (capped to the
 monitor's refresh rate when known) for `MENU_SMOOTH_SECS` = 3 s after input,
-then at `MENU_FILM_FPS` = 60, the loops' own rate (a faster menu drew each
+then at `MENU_FILM_FPS` = 60, the desktop loops' own rate (a faster menu drew each
 picture twice: a third of the GPU's time at the front door on a 120 Hz display,
 `docs/perf-client.md`), and after 120 s at 30 fps (visible windows never drop
 below 30 fps even when unfocused). A surface shows its matching 3840 × 2160 frame-0 still until the
 first frame is on the GPU, then the loop comes in over 0.6 s; an unseen loop
-parks at once and drops both its decoder and its 4K ring buffers (`0` bytes held
-during duels) after 4 s. Desktop only; a browser and a phone show the stills.
+parks at once and drops both its decoder and its ring buffers (`0` bytes held
+during duels) after 4 s. Browsers show the stills.
 Before, the client piped 3840 × 2160 RGBA from a player's own `ffmpeg`, which
 players do not have (`docs/perf-client.md` has both measurements).
 

@@ -253,7 +253,7 @@ impl VistaMaterial {
     }
 
     /// The six planes of the moving picture, in `loops::Planes`' order.
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    #[cfg(not(target_arch = "wasm32"))]
     fn planes(&self) -> impl Iterator<Item = &Handle<Image>> {
         [
             &self.loop_y,
@@ -267,7 +267,7 @@ impl VistaMaterial {
     }
 
     /// Draws this loop's planes.
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    #[cfg(not(target_arch = "wasm32"))]
     fn wire(&mut self, planes: &loops::Planes) {
         let [loop_y, loop_u, loop_v, first_y, first_u, first_v] = planes.clone();
         self.loop_y = loop_y;
@@ -389,8 +389,8 @@ impl Plugin for VistaPlugin {
             tavern_image,
         ]);
         app.insert_resource(art).init_resource::<Moving>();
-        // The two moving pictures, where the decoder is built: a desktop.
-        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        // Native clients decode the two tracks embedded for their target.
+        #[cfg(not(target_arch = "wasm32"))]
         loops::install(app);
         embedded_asset!(app, "shaders/vista.wesl");
         embedded_asset!(app, "shaders/memorial.wesl");
@@ -680,7 +680,7 @@ pub fn paint(
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Moving(pub bool);
 
-#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+#[cfg(not(target_arch = "wasm32"))]
 mod loops;
 
 #[cfg(test)]

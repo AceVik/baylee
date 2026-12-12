@@ -188,6 +188,29 @@ not one. Chrome on Android will treat it as one if the origin is listed under
 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`; Safari has no such
 switch, so on iOS this needs HTTPS or the native build.
 
+## Login and lobby motion
+
+Android and iOS embed two 1280 × 720, 30 fps AVIF tracks in place of
+the desktop movies (`vista/loops/mobile.rs`). Both run for eight seconds.
+The first frame supplies the motion mask over the existing high-resolution
+still, so the background retains its detail in stationary regions. The
+player uses two decoder threads and four lookahead frames per scene,
+about 7 MiB per active ring including its reference frame. Reduced motion
+and Low ambient effects still stop playback.
+
+The Android ARM64 packaging crate links its shared library with
+`-Wl,-Bsymbolic` so rav1d's NEON instructions can address their local
+lookup tables with PC-relative relocations. No external player is needed.
+
+On 12.12.2026 the Pixel 11 Pro XL showed changing wing poses at login
+and dancing figures in the offline tavern. A second pair of captures after
+backgrounding and resuming the same activity confirmed continued playback.
+The iOS simulator target passed `cargo check`. Playback on iOS is unverified.
+
+Separate Android finding during that offline run: two blocking workers
+reported an uninitialized `rustls-platform-verifier` in the device log.
+The animation continued. Online functionality needs its own verification.
+
 ## What is verified, and what is not
 
 On 12.12.2026 the Pixel 11 Pro XL ran the Bevy 0.20.1 development APK
