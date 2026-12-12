@@ -6,7 +6,7 @@ use crate::shellkit::role::Role;
 use crate::shellkit::{px_fixed, surfaces, tokens};
 use bevy::prelude::*;
 
-pub(super) fn lang_menu_popover(
+pub(super) fn front(
     commands: &mut Commands,
     kit: Kit,
     table: &'static str,
@@ -20,7 +20,7 @@ pub(super) fn lang_menu_popover(
             position_type: PositionType::Absolute,
             top: px_fixed(kit.m.hit + 4.0),
             right: px_fixed(0.0),
-            min_width: px_fixed(if Lang::ALL.len() > 6 { 380.0 } else { 184.0 }),
+            width: menu_width(kit),
             flex_direction: FlexDirection::Column,
             row_gap: px_fixed(3.0),
             padding: UiRect::all(px_fixed(6.0)),
@@ -47,6 +47,19 @@ pub(super) fn lang_menu_popover(
     }
     let menu = menu_cmd.id();
 
+    contents(commands, kit, menu, lang, Some(table));
+    menu
+}
+
+/// The same choices on the sign-in form and under the lobby header. Only
+/// the sign-in form participates in the front door's radio tab order.
+fn contents(
+    commands: &mut Commands,
+    kit: Kit,
+    menu: Entity,
+    lang: Lang,
+    table: Option<&'static str>,
+) {
     let header = commands
         .spawn((
             Node {
@@ -81,7 +94,7 @@ pub(super) fn lang_menu_popover(
         .add_children(&[header_icon, header_text]);
     commands.entity(menu).add_child(header);
 
-    let columns = if Lang::ALL.len() > 6 { 2 } else { 1 };
+    let columns = 2;
     for (row_index, row) in Lang::ALL.chunks(columns).enumerate() {
         let line = commands
             .spawn((
@@ -114,13 +127,12 @@ pub(super) fn lang_menu_popover(
         }
         commands.entity(menu).add_child(line);
     }
-    menu
 }
 
 fn lang_menu_item(
     commands: &mut Commands,
     kit: Kit,
-    table: &'static str,
+    table: Option<&'static str>,
     i: usize,
     offered: Lang,
     on: bool,
@@ -178,55 +190,59 @@ fn lang_menu_item(
             Pickable::IGNORE,
         ))
         .id();
-    let code_pill = commands
-        .spawn((
-            Text::new(offered.code().to_ascii_uppercase()),
+    // Current selection takes the same trailing slot as a locale code.
+    let trailing = if on {
+        (
+            crate::hud::glyph::CHECK.to_string(),
+            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.82),
+            tokens::ACCENT,
+        )
+    } else {
+        (
+            offered.code().to_ascii_uppercase(),
             crate::hud::tf(kit.fonts, kit.m.small * 0.78),
-            TextColor(tokens::MUTED.with_alpha(0.75)),
+            tokens::MUTED.with_alpha(0.85),
+        )
+    };
+    let mark = commands
+        .spawn((
+            Text::new(trailing.0),
+            trailing.1,
+            TextColor(trailing.2),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
-    commands
-        .entity(item_face)
-        .add_children(&[item_words, code_pill]);
-    if on {
-        let check = commands
-            .spawn((
-                Text::new("\u{f00c}"),
-                crate::hud::icon_tf(kit.fonts, kit.m.small * 0.82),
-                TextColor(tokens::ACCENT),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(item_face).add_child(check);
-    }
+    commands.entity(item_face).add_children(&[item_words, mark]);
     let item = controls::hit(
         commands,
         kit,
         item_face,
-        (
-            Press::Shared(SharedPress::PickLang(offered)),
+        Press::Shared(SharedPress::PickLang(offered)),
+    );
+    if let Some(table) = table {
+        commands.entity(item).insert((
             Stop::item(table, "lang", u8::try_from(i).unwrap_or(u8::MAX)),
             Current(on),
-        ),
-    );
-    commands
-        .entity(item)
-        .entry::<Node>()
-        .and_modify(|mut node| node.width = Val::Percent(100.0));
+        ));
+    }
     item
 }
 
+// The cell must fit “Português (Brasil)” plus PT-BR at the selected
+// text size. A fixed world-pixel width clips the code on a Retina screen.
+fn menu_width(kit: Kit) -> Val {
+    px_fixed(kit.m.scaled(380.0).max(kit.m.small * 26.0))
+}
+
 /// Builds the language popover card for the Lobby header.
-#[allow(clippy::too_many_lines)]
-pub(super) fn language_popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
+pub(super) fn header(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
     let lang = state.lobby.lang();
     let card = commands
         .spawn((
-            crate::shellkit::role::Role::Opaque,
+            Role::Opaque,
             Node {
-                min_width: kit.m.px(if Lang::ALL.len() > 6 { 400.0 } else { 196.0 }),
+                width: menu_width(kit),
                 flex_direction: FlexDirection::Column,
                 row_gap: kit.m.px(4.0),
                 padding: UiRect::all(kit.m.px(8.0)),
@@ -242,137 +258,60 @@ pub(super) fn language_popover(commands: &mut Commands, state: &LobbyState, kit:
             Press::Shared(SharedPress::PickerNothing),
         ))
         .id();
-    let head = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                padding: UiRect::axes(kit.m.px(8.0), kit.m.px(4.0)),
-                column_gap: kit.m.px(6.0),
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let head_icon = commands
-        .spawn((
-            Text::new("\u{f0ac}"),
-            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.82),
-            TextColor(tokens::ACCENT),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let head_title = commands
-        .spawn((
-            Text::new(Phrase::Language.text(lang)),
-            crate::hud::tf_bold(kit.fonts, kit.m.small * 0.88),
-            TextColor(tokens::MUTED),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(head).add_children(&[head_icon, head_title]);
-    commands.entity(card).add_child(head);
-    let columns = if Lang::ALL.len() > 6 { 2 } else { 1 };
-    for row in Lang::ALL.chunks(columns) {
-        let line = commands
-            .spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    column_gap: kit.m.px(4.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        for &offered in row {
-            let on = offered == lang;
-            let row_bg = if on {
-                tokens::SELECTED
-            } else {
-                Color::srgba(1.0, 1.0, 1.0, 0.02)
-            };
-            let row_border = if on {
-                tokens::ACCENT.with_alpha(0.45)
-            } else {
-                Color::NONE
-            };
-            let face = commands
-                .spawn((
-                    crate::shellkit::role::Role::MenuItem,
-                    Node {
-                        width: Val::Percent(100.0),
-                        min_height: px_fixed(kit.m.control * 0.82),
-                        padding: UiRect::axes(kit.m.px(10.0), px_fixed(0.0)),
-                        column_gap: kit.m.px(8.0),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::FlexStart,
-                        border: UiRect::all(px_fixed(1.0)),
-                        border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                        ..default()
-                    },
-                    BackgroundColor(row_bg),
-                    BorderColor::all(row_border),
-                    crate::ambience::Feel::tinting_to(row_bg, tokens::HOVER),
-                    crate::ambience::FeelBorder {
-                        rest: row_border,
-                        hot: tokens::ACCENT.with_alpha(0.60),
-                        press: tokens::ACCENT,
-                    },
-                ))
-                .id();
-            let words = commands
-                .spawn((
-                    Text::new(offered.name()),
-                    if on {
-                        crate::hud::tf_bold(kit.fonts, kit.m.small)
-                    } else {
-                        crate::hud::tf(kit.fonts, kit.m.small)
-                    },
-                    TextColor(if on { tokens::INK } else { tokens::MUTED }),
-                    Node {
-                        flex_grow: 1.0,
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .id();
-            let code = commands
-                .spawn((
-                    Text::new(offered.code().to_ascii_uppercase()),
-                    crate::hud::tf(kit.fonts, kit.m.small * 0.78),
-                    TextColor(tokens::MUTED.with_alpha(0.75)),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            commands.entity(face).add_children(&[words, code]);
-            if on {
-                let check = commands
-                    .spawn((
-                        Text::new("\u{f00c}"),
-                        crate::hud::icon_tf(kit.fonts, kit.m.small * 0.82),
-                        TextColor(tokens::ACCENT),
-                        Pickable::IGNORE,
-                    ))
-                    .id();
-                commands.entity(face).add_child(check);
-            }
-            let item = controls::hit(
-                commands,
-                kit,
-                face,
-                Press::Shared(SharedPress::PickLang(offered)),
-            );
-            commands
-                .entity(item)
-                .entry::<Node>()
-                .and_modify(|mut node| {
-                    node.width = Val::Auto;
-                    node.flex_grow = 1.0;
-                    node.flex_basis = Val::Percent(0.0);
-                });
-            commands.entity(line).add_child(item);
-        }
-        commands.entity(card).add_child(line);
-    }
+    contents(commands, kit, card, lang, None);
     card
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shellkit::{ShellMetrics, TextSize, Viewport};
+
+    #[test]
+    fn both_menus_fit_the_longest_name_and_code_at_large_scales() {
+        for (width, height, step) in [
+            (1280.0, 720.0, TextSize::M),
+            (3008.0, 1541.0, TextSize::M),
+            (3840.0, 2160.0, TextSize::Xl),
+        ] {
+            let (mut app, fonts) = crate::face::testing::layout_app();
+            let kit = Kit {
+                fonts: &fonts,
+                m: ShellMetrics::of(Viewport::desktop(width, height), step),
+                language: Lang::En,
+            };
+            let mut commands = app.world_mut().commands();
+            let sign_in = front(&mut commands, kit, "test", Lang::En, true);
+            let lobby = header(&mut commands, &LobbyState::default(), kit);
+            commands
+                .spawn(Node {
+                    width: px_fixed(width),
+                    height: px_fixed(height),
+                    align_items: AlignItems::FlexStart,
+                    ..default()
+                })
+                .add_children(&[sign_in, lobby]);
+            app.world_mut().flush();
+            for _ in 0..3 {
+                app.update();
+            }
+            let world = app.world_mut();
+            let mut text = world.query::<(&Text, &ChildOf)>();
+            let cells = text
+                .iter(world)
+                .filter(|(label, _)| label.0 == Lang::PtBr.name())
+                .map(|(_, parent)| world.get::<ComputedNode>(parent.parent()).unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(cells.len(), 2);
+            for cell in cells {
+                assert!(cell.size().x > 0.0);
+                assert!(
+                    cell.content_size.x <= cell.size().x + 1.0,
+                    "Portuguese label and code use {} of {} px at {width}",
+                    cell.content_size.x,
+                    cell.size().x,
+                );
+            }
+        }
+    }
 }

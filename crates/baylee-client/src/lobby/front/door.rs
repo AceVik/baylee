@@ -718,7 +718,7 @@ pub(in crate::lobby) fn lang_dropdown(
         ),
     );
     commands.entity(holder).add_child(trigger);
-    let menu = crate::lobby::languages::lang_menu_popover(commands, kit, table, lang, open);
+    let menu = crate::lobby::languages::front(commands, kit, table, lang, open);
     commands.entity(holder).add_child(menu);
     holder
 }

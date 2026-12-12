@@ -1093,7 +1093,7 @@ pub(super) fn popover(
             }],
         ),
         HeaderMenu::Gateway => gateway_popover(commands, state, kit),
-        HeaderMenu::Language => super::languages::language_popover(commands, state, kit),
+        HeaderMenu::Language => super::languages::header(commands, state, kit),
         HeaderMenu::CardFill => {
             let body = super::card_fill::popover(commands, lang, kit, interactive);
             let card = commands
