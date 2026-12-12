@@ -362,6 +362,25 @@ fn decide(state: Option<&str>, vm: Option<&str>, export_ok: bool) -> Action {
     }
 }
 
+/// Seconds since the epoch of a kernel timestamp `YYYY-MM-DD HH:MM:SS` (UTC).
+fn utc_epoch(text: &str) -> Option<i64> {
+    let (date, clock) = text.split_once(' ')?;
+    let mut d = date.split('-').map(|part| part.parse::<i64>().ok());
+    let (year, month, day) = (d.next()??, d.next()??, d.next()??);
+    let mut c = clock.split(':').map(|part| part.parse::<i64>().ok());
+    let (hour, minute, second) = (c.next()??, c.next()??, c.next()??);
+    // days from civil (Howard Hinnant)
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some((era * 146_097 + doe - 719_468) * 86_400 + hour * 3600 + minute * 60 + second)
+}
+
+/// A running VM whose kernel has not reported for this long is hung or dead: it is deleted rather than paid for until the cap.
+const STALE_SECS: i64 = 45 * 60;
+
 fn stamp() -> String {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     format!("[{secs}]")
@@ -375,8 +394,13 @@ fn watch(root: &Path, vm: &VmOptions, poll_secs: u64, max_recreate: u32, max_hou
         let state_json = read_status(vm);
         let state = state_json.as_ref().and_then(|value| value["state"].as_str()).map(str::to_owned);
         let here = vm_state(vm)?;
-        let action = decide(state.as_deref(), here.as_ref().map(|(status, _)| status.as_str()), state.as_deref() == Some("done") && export_present(vm));
-        println!("{} vm={:?} state={:?} action={action:?}", stamp(), here, state);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+        let age = state_json.as_ref().and_then(|value| value["utc"].as_str()).and_then(utc_epoch).map(|at| now - at);
+        let mut action = decide(state.as_deref(), here.as_ref().map(|(status, _)| status.as_str()), state.as_deref() == Some("done") && export_present(vm));
+        if action == Action::Wait && here.as_ref().is_some_and(|(status, _)| status == "RUNNING") && age.is_some_and(|age| age > STALE_SECS) {
+            action = Action::Abort(format!("status.json is {} min old", age.unwrap_or(0) / 60));
+        }
+        println!("{} vm={:?} state={:?} age={age:?} action={action:?}", stamp(), here, state);
         match action {
             Action::Finish => {
                 delete(vm)?;
@@ -503,6 +527,13 @@ mod tests {
         assert_eq!(decide(None, Some("PROVISIONING"), false), Action::Wait);
         assert!(matches!(decide(Some("error"), Some("RUNNING"), false), Action::Abort(_)));
         assert!(matches!(decide(Some("STOP-3"), None, false), Action::Abort(_)));
+    }
+
+    #[test]
+    fn kernel_timestamps_are_read_as_utc() {
+        assert_eq!(utc_epoch("1970-01-01 00:00:00"), Some(0));
+        assert_eq!(utc_epoch("2026-12-12 21:11:24"), Some(1_797_109_884));
+        assert_eq!(utc_epoch("not a time"), None);
     }
 
     #[test]
