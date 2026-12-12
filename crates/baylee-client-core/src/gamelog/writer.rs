@@ -22,12 +22,7 @@ impl Writer<'_> {
         } else {
             self.sentence(entry)
         };
-        if piece.lower {
-            // ASCII only, so no span moves.
-            if let Some(first) = piece.text.get_mut(..1) {
-                first.make_ascii_uppercase();
-            }
-        }
+        piece.capitalize();
         let times = match entry.event {
             LogEvent::Life { .. } | LogEvent::Counters { .. } | LogEvent::PlayerCounters { .. } => {
                 1

@@ -1356,12 +1356,17 @@ fn every_line_says_which_seat_it_is_about() {
 #[test]
 fn every_player_a_line_names_is_marked() {
     let roster = roster();
-    let you: fn(Lang) -> &'static [&'static str] = |lang| match lang {
-        Lang::De => &["du", "Du", "dich", "dir"],
-        _ => &["you", "You"],
-    };
-    let mut marked_you = 0;
+    let mut baseline = Vec::new();
     for lang in Lang::ALL {
+        let mut marked_you = 0;
+        let you = [
+            Phrase::LogYouSubject,
+            Phrase::LogYouObject,
+            Phrase::LogYouIndirect,
+            Phrase::LogYouInList,
+        ]
+        .map(|p| p.text(lang));
+        let mut players_by_line = Vec::new();
         let wording = Wording {
             lang,
             seat: Some(ME),
@@ -1392,16 +1397,23 @@ fn every_player_a_line_names_is_marked() {
                     .filter(|word| !in_a_name(word.start))
                     .filter(|word| {
                         let text = &line.text[word.clone()];
-                        you(lang).contains(&text) || text == "Bo" || text == "Cy"
+                        you.contains(&text.to_lowercase().as_str()) || text == "Bo" || text == "Cy"
                     })
                     .collect();
                 let marks: Vec<Range<usize>> =
                     line.players.iter().map(|span| span.range.clone()).collect();
-                assert_eq!(marks, naming, "{lang:?}: {}", line.text);
+                // English and German have unambiguous stand-alone pronouns.
+                // Other languages may attach particles or use no spaces.
+                if matches!(lang, Lang::En | Lang::De) {
+                    assert_eq!(marks, naming, "{lang:?}: {}", line.text);
+                }
+                let mut players: Vec<_> = line.players.iter().map(|span| span.player).collect();
+                players.sort_unstable();
+                players_by_line.push(players);
                 for span in &line.players {
                     let text = &line.text[span.range.clone()];
                     if span.player == ME {
-                        assert!(you(lang).contains(&text), "{}", line.text);
+                        assert!(you.contains(&text.to_lowercase().as_str()), "{}", line.text);
                         marked_you += 1;
                     } else {
                         assert_eq!(text, seat_name(lang, Some(&roster), span.player));
@@ -1409,8 +1421,40 @@ fn every_player_a_line_names_is_marked() {
                 }
             }
         }
+        assert!(
+            marked_you > 60,
+            "{lang:?}: the walk says you {marked_you} times"
+        );
+        if lang == Lang::En {
+            baseline = players_by_line;
+        } else {
+            // Same seats and multiplicities even when the words move.
+            for (index, (got, expected)) in players_by_line.iter().zip(&baseline).enumerate() {
+                assert_eq!(got, expected, "{lang:?}, line {index}");
+            }
+            assert_eq!(players_by_line.len(), baseline.len());
+        }
     }
-    assert!(marked_you > 80, "the walk says you {marked_you} times");
+}
+
+#[test]
+fn capitalizing_non_ascii_keeps_the_byte_ranges_on_their_names() {
+    let mut piece = Piece::plain("ı Bo");
+    piece.lower = true;
+    piece.players = vec![
+        PlayerSpan {
+            range: 0..2,
+            player: ME,
+        },
+        PlayerSpan {
+            range: 3..5,
+            player: BO,
+        },
+    ];
+    piece.capitalize();
+    assert_eq!(piece.text, "I Bo");
+    assert_eq!(&piece.text[piece.players[0].range.clone()], "I");
+    assert_eq!(&piece.text[piece.players[1].range.clone()], "Bo");
 }
 
 /// A card put into a library says where in it (#300), and a card

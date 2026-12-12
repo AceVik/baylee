@@ -426,6 +426,39 @@ struct Piece {
 }
 
 impl Piece {
+    /// Only sentence-initial words owned by the translation can change
+    /// case. A Unicode uppercase mapping may move later byte offsets.
+    fn capitalize(&mut self) {
+        if !self.lower {
+            return;
+        }
+        if let Some(first) = self.text.get_mut(..1) {
+            first.make_ascii_uppercase();
+            return;
+        }
+        let Some(first) = self.text.chars().next().filter(|c| c.is_lowercase()) else {
+            return;
+        };
+        let upper = first.to_uppercase().to_string();
+        let old = first.len_utf8();
+        self.text.replace_range(..old, &upper);
+        if old != upper.len() {
+            for range in self
+                .names
+                .iter_mut()
+                .map(|n| &mut n.range)
+                .chain(self.players.iter_mut().map(|p| &mut p.range))
+            {
+                if range.start >= old {
+                    range.start = range.start - old + upper.len();
+                }
+                if range.end >= old {
+                    range.end = range.end - old + upper.len();
+                }
+            }
+        }
+    }
+
     /// The same text and spans, as a new argument.
     fn copy(&self) -> Self {
         Self {
@@ -555,12 +588,11 @@ const fn log_loss(cause: LossCause) -> Option<Phrase> {
     }
 }
 
-/// `n` as an ordinal in `lang`: "2nd", "3rd", "11th" in English; the bare
-/// number in German, whose sentence writes the full stop after it.
+/// English uses a number-dependent suffix. Other translations put the
+/// number in a phrase such as "position 2" or add their own suffix.
 fn ordinal(lang: Lang, n: u32) -> String {
     match lang {
-        Lang::De => n.to_string(),
-        _ => {
+        Lang::En => {
             let suffix = match (n % 10, n % 100) {
                 (_, 11..=13) => "th",
                 (1, _) => "st",
@@ -570,6 +602,7 @@ fn ordinal(lang: Lang, n: u32) -> String {
             };
             format!("{n}{suffix}")
         }
+        _ => n.to_string(),
     }
 }
 
