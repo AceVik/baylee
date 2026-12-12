@@ -110,11 +110,11 @@ impl RankArt {
             ""
         };
         let source = if cfg!(target_arch = "wasm32") {
-            "ranks"
+            ""
         } else {
-            "embedded://baylee_client_table/ranks"
+            "embedded://baylee_client_table/"
         };
-        format!("{source}/{folder}{track}/{}{suffix}.png", style.slug)
+        format!("{source}ranks/{folder}{track}/{}{suffix}.png", style.slug)
     }
 
     fn step(self) -> u8 {
