@@ -190,6 +190,13 @@ switch, so on iOS this needs HTTPS or the native build.
 
 ## What is verified, and what is not
 
+On 12.12.2026 the Pixel 11 Pro XL ran the Bevy 0.20.1 development APK
+in landscape over wireless debugging. Login, offline setup and the table
+lobby rendered correctly. The PowerVR driver aborted with
+`spvcompiler: unexpected source language` when wgpu embedded shader debug
+metadata. The Android PowerVR path now omits that metadata while retaining
+validation. The notes below record the earlier build.
+
 Measured on 14.09.2026 on this machine:
 
 - **The client runs on a physical phone and is drivable from here.** A Pixel
