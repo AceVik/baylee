@@ -160,7 +160,7 @@ pub(crate) fn filter_and_sort(
         .collect()
 }
 
-/// Compact summary of card & sideboard counts, e.g. `"60"` or `"60 + 15 SB"`.
+/// Compact summary of card and sideboard counts, e.g. `"60 cards · +15 SB"`.
 #[must_use]
 pub(crate) fn count_summary(deck: &DeckSummary, lang: Lang) -> String {
     let main = if deck.copies > 0 {
@@ -173,14 +173,14 @@ pub(crate) fn count_summary(deck: &DeckSummary, lang: Lang) -> String {
     } else {
         u32::try_from(deck.sideboard).unwrap_or(0)
     };
-    let unit = if lang == Lang::De { "K." } else { "cards" };
     if main == 0 {
         return String::new();
     }
+    let cards = Phrase::DeckPickerCount.text_count(lang, main as usize);
     if side > 0 {
-        format!("{main} {unit} · +{side} SB")
+        format!("{cards} · +{side} SB")
     } else {
-        format!("{main} {unit}")
+        cards
     }
 }
 
@@ -205,18 +205,14 @@ pub(crate) fn default_status_badge(deck: &DeckSummary, lang: Lang) -> Option<Sta
     if deck.legality.illegal() {
         return Some(StatusBadge {
             icon: Some(glyph::CLOSE),
-            text: if lang == Lang::De {
-                "Nicht legal".into()
-            } else {
-                "Illegal".into()
-            },
+            text: Phrase::DeckTileIllegal.text(lang).into(),
             color: tokens::DANGER,
         });
     }
     if deck.legality.standing == "legal" {
         return Some(StatusBadge {
             icon: Some(glyph::CHECK),
-            text: "Legal".into(),
+            text: Phrase::BuildVariantLegal.text(lang).into(),
             color: tokens::GAIN,
         });
     }
@@ -529,7 +525,7 @@ pub(crate) fn toolbar(
             commands,
             kit,
             Some(glyph::CHECK),
-            "Legal",
+            Phrase::BuildVariantLegal.text(lang),
             if state.deck_picker.only_legal {
                 Weight::Primary
             } else {
@@ -876,5 +872,15 @@ mod tests {
         deck.side_copies = 15;
         assert_eq!(count_summary(&deck, Lang::De), "60 K. · +15 SB");
         assert_eq!(count_summary(&deck, Lang::En), "60 cards · +15 SB");
+        assert_eq!(count_summary(&deck, Lang::Ja), "60枚 · +15 SB");
+        assert_eq!(count_summary(&deck, Lang::Ko), "카드 60장 · +15 SB");
+        deck.side_copies = 0;
+        for (copies, expected) in [(1, "1 карта"), (22, "22 карты"), (60, "60 карт")]
+        {
+            deck.copies = copies;
+            assert_eq!(count_summary(&deck, Lang::Ru), expected);
+        }
+        deck.copies = 1;
+        assert_eq!(count_summary(&deck, Lang::En), "1 card");
     }
 }

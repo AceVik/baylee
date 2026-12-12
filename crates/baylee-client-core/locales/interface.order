@@ -4072,3 +4072,6 @@ CardFaceDown
 ArrivalWinsShort
 ArrivalLossesShort
 ArrivalDrawsShort
+DeckPickerCount
+DeckPickerNotLegalHere
+DeckPickerRating

@@ -1346,11 +1346,7 @@ fn deck_picker(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyS
                 .collect();
 
             if decks.is_empty() {
-                let empty_msg = if lang == Lang::De {
-                    "Keine passenden Decks für dieses Format."
-                } else {
-                    "No matching decks for this format."
-                };
+                let empty_msg = Phrase::RoomEmptyResults.text(lang);
                 label(commands, parent, kit, empty_msg, kit.m.small, tokens::MUTED);
             } else {
                 let page = look
@@ -1377,14 +1373,10 @@ fn deck_picker(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyS
                             selected: *id == selected_id,
                             enabled: !d.legality.illegal(),
                             press: Press::Ranked(Action::Deck(*id)),
-                            disabled_hint: d.legality.illegal().then(|| {
-                                if lang == Lang::De {
-                                    "Deck ist für dieses Ranglisten-Format nicht legal."
-                                } else {
-                                    "Deck is not legal for this ranked format."
-                                }
-                                .to_owned()
-                            }),
+                            disabled_hint: d
+                                .legality
+                                .illegal()
+                                .then(|| Phrase::DeckPickerNotLegalHere.text(lang).to_owned()),
                             rank_badge: tile_rank.as_deref(),
                             extra_badge: None,
                             compact: true,

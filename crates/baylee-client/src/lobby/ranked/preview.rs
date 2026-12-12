@@ -240,10 +240,8 @@ pub(super) fn draw(commands: &mut Commands, parent: Entity, kit: Kit, look: &Loo
         .spawn((
             Text::new(if look.failed {
                 Phrase::RankedPreviewFailed.text(lang)
-            } else if lang == Lang::De {
-                "Deck-Wertung"
             } else {
-                "Deck rating"
+                Phrase::DeckPickerRating.text(lang)
             }),
             tf(kit.fonts, kit.m.small * 0.88),
             TextColor(if look.failed {
