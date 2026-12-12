@@ -1,0 +1,120 @@
+BuybackPriceLife = paga { $amount } punti vita
+BuybackPriceSacrifice =
+    { $count ->
+        [one] sacrifica un permanente
+       *[other] sacrifica { $count } permanenti
+    }
+BuybackPriceDiscard =
+    { $count ->
+        [one] scarta una carta
+       *[other] scarta { $count } carte
+    }
+BuybackPriceDiscardRandom =
+    { $count ->
+        [one] scarta una carta a caso
+       *[other] scarta { $count } carte a caso
+    }
+SuspendCard = Sospendere
+PileRow = Pila { $pile }: { $cards }
+EmptyPile = nessuna carta
+DifferentManaValues = Scegli bersagli con valori di mana diversi
+RiotAsk = Sommossa: entra con un segnalino +1/+1? (No le dà rapidità)
+RiotAskNamed = Sommossa ({ $permanent }): entra con un segnalino +1/+1? (No le dà rapidità)
+UnleashAsk = Scatenare: entra con un segnalino +1/+1? (Non può bloccare finché ha un segnalino +1/+1)
+UnleashAskNamed = Scatenare ({ $permanent }): entra con un segnalino +1/+1? (Non può bloccare finché ha un segnalino +1/+1)
+HudSuspected = Sospettato
+HudDoesNotUntap = Non STAPpa
+OpeningHandBattlefieldAsk = Mano iniziale: inizi la partita con questa carta sul campo di battaglia?
+OpeningHandRevealAsk = Mano iniziale: riveli questa carta dalla tua mano iniziale?
+HintClickHand = Clicca una carta nella tua mano
+HintClickBoard = Clicca ciò che scegli
+HintTypeToFilter = Scrivi per filtrare la lista
+NoAbilities = Nessuna abilità
+LevelShort = LIV { $level }
+LevelLong = Livello { $level }
+ClassLevel = Livello della classe { $level }
+AdditionalVoteAsk = Voti una volta in più?
+SearchLibraryAsk = Passi in rassegna il tuo grimorio e poi lo rimescoli? Scegli No per cercare solo nel cimitero.
+FilterPlaceholder = scrivi per cercare…
+PutInOrder = Metti in ordine
+OrderGraveyard = Ordina le carte del cimitero: la prima va in cima
+OrderOnTop = Rimetti queste carte in cima: la prima sarà in cima
+OrderOnBottom = Metti queste carte in fondo: l’ultima sarà in fondo
+OrderOnTopOf = Rimetti queste carte in cima al grimorio di { $player }: la prima sarà in cima
+OrderOnBottomOf = Metti queste carte in fondo al grimorio di { $player }: l’ultima sarà in fondo
+TriggerOrderPrompt = Ordina le tue abilità innescate: la prima si risolve per prima
+ScryPrompt = Profetizza: lascia le carte in cima o mettile in fondo
+LookAtTopOf = Grimorio di { $player }: lascia le carte in cima o mettile in fondo
+SurveilPrompt = Lascia le carte in cima o mettile nel tuo cimitero
+DiscardToLibraryPrompt = Scarta: nel tuo cimitero, oppure in cima al tuo grimorio
+TheGameIsOver = La partita è finita
+UseManaAnyType = Usi North Star per pagare il costo di mana di questa magia con mana di qualsiasi tipo? I costi addizionali si applicano normalmente.
+RemoveCountersInsteadOfUntapping = Rimuovi { $count } { $counters } invece di STAPpare? No sceglie un’altra sostituzione.
+MiracleStackAbility = Miracolo. Puoi lanciare la carta rivelata per il suo costo di miracolo.
+RevealForMiracle = Riveli la carta pescata per miracolo? Sceglierai dopo se lanciarla.
+RevealNamedForMiracle = Riveli { $card } per miracolo? Sceglierai dopo se lanciarla.
+DrawOfferedBy = { $player } propone una patta. Accetti?
+CommanderToCommandZone = Metti il tuo comandante nella zona di comando?
+CommanderInsteadOfHand = Il tuo comandante starebbe per andare in mano. Lo metti invece nella zona di comando?
+CommanderInsteadOfLibrary = Il tuo comandante starebbe per andare nel grimorio. Lo metti invece nella zona di comando?
+UseRegenerationShield = Usi una protezione da rigenerazione? No usa la rigenerazione del permanente e conserva la protezione.
+UseShieldCounter = Usi un segnalino scudo invece di rigenerare?
+UseDamageClearingReplacement = Sostituisci la distruzione rimuovendo tutti i danni assegnati? No usa un’altra sostituzione applicabile.
+ApplyAdditionalCountersNext =
+    Applichi ora { $count } { $count ->
+        [one] segnalino addizionale
+       *[other] segnalini addizionali
+    } di ogni tipo? No applica prima un’altra sostituzione.
+ApplyAdditionalCountersOfKindNext = Applichi ora { $count } { $kind } addizionali? No applica prima un’altra sostituzione.
+ContinueRemovingCounters =
+    Rimuovi fino a { $count ->
+        [one] un altro segnalino
+       *[other] { $count } altri segnalini
+    }? No interrompe la rimozione.
+UseTheOptionalAbility = Questa abilità è facoltativa. La usi?
+TopOfLibraryOrBottom = La tua carta va nel grimorio. La metti in cima? (No la mette in fondo.)
+ClashPutOnBottom = Metti la carta rivelata in fondo al tuo grimorio? (No la lascia in cima.)
+TakeOneOfType = Metti fino a una carta { $card_type } nella tua mano
+SkipTurnToUntap = Salti questo turno per STAPpare questo permanente?
+GuessNamedCardInHand = Indovina: { $player } ha in mano una carta con il nome scelto?
+RevealHandForGuessInHand = { $player } ha indovinato che hai in mano la carta nominata. Riveli la tua mano? (Se ha sbagliato, peschi una carta.)
+RevealHandForGuessNotInHand = { $player } ha indovinato che non hai in mano la carta nominata. Riveli la tua mano? (Se ha sbagliato, peschi una carta.)
+YesOrNo = Sì o no?
+OfferADraw = Proponi una patta
+Concede = Concedi
+Watch = Guarda
+StopWatching = Smetti di guardare
+SpectatorCount = { $count } spettatori
+TableWatchOn = Spettatori ammessi
+TableWatchOff = Spettatori non ammessi
+StoppedWatching = Hai smesso di guardare
+YouAreWatching = Stai guardando
+ConcedeConfirm = Concedi? Premi di nuovo
+ConcedeYourself = Concedi tu
+ConcedeYourselfConfirm = Concedi tu? Premi di nuovo
+LeaveTable = Lascia il tavolo
+LeftTheTable = Hai lasciato il tavolo
+LeaveTableConfirm = Esci? Premi di nuovo
+LeaveTableCost = La casa gioca al tuo posto.
+LeaveTableCostOffline = La partita termina.
+LeaveTableCostTower = Il duello è in pausa. Puoi tornare quando vuoi.
+LeftTowerTable = Duello della Torre in pausa – puoi tornare al tavolo quando vuoi.
+RevealedBy = { $player } rivela
+RevealedWaiting = Altre { $count } in arrivo
+RevealedHint = Punta una carta per ingrandirla
+RevealNext = Avanti
+RevealDone = Fatto
+HoldingPriority = Non chiedermelo
+HoldRelease = Chiedimelo di nuovo
+ArmedPlay = Gioca questa carta
+ArmedActivate = Attiva abilità
+ArmedSuspend = Paga { $cost } e sospendi
+TraySuspended = Sospesa { $count }
+ArmedSuspendNow = Sospendi questa carta
+ArmedForetell = Paga { $cost } e predici
+ArmedForetellNow = Predici questa carta
+ArmedCancel = Non ancora
+AimNext = Punta il prossimo
+DeclareNone = Nessuno
+KeepHand = Tieni
+TakeMulligan = Mulligan
