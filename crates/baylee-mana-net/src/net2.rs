@@ -68,11 +68,11 @@ pub enum Error {
     Shape,
 }
 
-struct Dense {
-    cols: usize,
-    shift: u32,
-    weights: Vec<i8>,
-    biases: Vec<i32>,
+pub(crate) struct Dense {
+    pub(crate) cols: usize,
+    pub(crate) shift: u32,
+    pub(crate) weights: Vec<i8>,
+    pub(crate) biases: Vec<i32>,
 }
 
 impl Dense {
@@ -99,7 +99,7 @@ impl Dense {
 }
 
 /// `clamp((value + half) >> shift)` into an activation; `shift` is not zero.
-const fn clamp(value: i32, shift: u32) -> i32 {
+pub(crate) const fn clamp(value: i32, shift: u32) -> i32 {
     let shifted = value.wrapping_add(1 << (shift - 1)) >> shift;
     if shifted < 0 {
         0
@@ -111,12 +111,12 @@ const fn clamp(value: i32, shift: u32) -> i32 {
 }
 
 /// A byte as an input activation, by its column's scale.
-fn input(byte: u8, scale: u8) -> i32 {
+pub(crate) fn input(byte: u8, scale: u8) -> i32 {
     (i32::from(byte) * i32::from(scale)).min(127)
 }
 
 /// A byte stored with an offset of 128 as a signed input.
-fn signed_input(byte: u8, scale: u8) -> i32 {
+pub(crate) fn signed_input(byte: u8, scale: u8) -> i32 {
     (signed(byte) * i32::from(scale)).clamp(-127, 127)
 }
 
@@ -147,7 +147,8 @@ pub struct Candidate {
 
 impl Candidate {
     /// The candidate of a row's candidate bytes.
-    fn of(bytes: &[u8]) -> Self {
+    #[must_use]
+    pub fn of(bytes: &[u8]) -> Self {
         let mut used = [0; CLASSES];
         used.copy_from_slice(&bytes[..CLASSES]);
         Self {
@@ -189,17 +190,17 @@ pub struct Score {
 
 /// The weights.
 pub struct Net {
-    width: usize,
-    reads_planner: bool,
-    class: Dense,
-    demand: Dense,
-    context: Dense,
-    rounds: Vec<(Dense, Dense)>,
-    candidate: Dense,
-    free: Dense,
-    free_score: Dense,
-    weigh_demand: Dense,
-    weigh_board: Dense,
+    pub(crate) width: usize,
+    pub(crate) reads_planner: bool,
+    pub(crate) class: Dense,
+    pub(crate) demand: Dense,
+    pub(crate) context: Dense,
+    pub(crate) rounds: Vec<(Dense, Dense)>,
+    pub(crate) candidate: Dense,
+    pub(crate) free: Dense,
+    pub(crate) free_score: Dense,
+    pub(crate) weigh_demand: Dense,
+    pub(crate) weigh_board: Dense,
 }
 
 struct Reader<'a>(&'a [u8]);

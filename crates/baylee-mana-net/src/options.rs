@@ -845,6 +845,41 @@ impl Prepared {
         }
     }
 
+
+    /// Whether the taps `used` alone, with the mana that floats, pay the
+    /// payer's cost ([`Self::paying`]); with `priced`, by ways that make
+    /// exactly that many priced taps. `false` without a payer. This is what
+    /// makes a multiset of taps a *payment*: the runtime lists its candidates
+    /// with it (`baylee_ai::mana`), where the labeler reads them off the walk.
+    #[must_use]
+    pub fn covers(&self, used: &[u16], priced: Option<u16>) -> bool {
+        let Some(payer) = self.payer else {
+            return false;
+        };
+        let flex: Vec<usize> = self
+            .classes
+            .iter()
+            .zip(used)
+            .enumerate()
+            .filter(|(_, (class, used))| class.ways.len() > 1 && **used > 0)
+            .map(|(at, _)| at)
+            .collect();
+        let mut best: Option<(i32, i32)> = None;
+        let mut picks: Vec<Vec<u16>> = flex
+            .iter()
+            .map(|&c| vec![0; self.classes[c].ways.len()])
+            .collect();
+        let mut state = Assign {
+            used,
+            flex: &flex,
+            payer,
+            priced,
+            best: &mut best,
+            budget: 256,
+        };
+        self.assign(0, &mut picks, &mut state);
+        best.is_some()
+    }
     /// What the payment that taps `used` (per class) leaves.
     #[must_use]
     pub fn outcome(&self, used: &[u16]) -> Outcome {
