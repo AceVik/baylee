@@ -239,6 +239,9 @@ pub(super) fn report(stats: &Stats, names: &[&str], variants: &[String]) -> Valu
         "static_path_timing_full": timing(&stats.static_ns),
         "static_path_timing_core": timing(&stats.core_ns),
         "situation_timing_with_net": timing(&stats.total_ns),
+        "runtime_path_timing": timing(&stats.runtime_ns),
+        "runtime_planner_timing": timing(&stats.planner_ns),
+        "runtime_decision_timing": timing(&stats.decide_ns),
         "disagreements": stats.disagreements,
         "diagnosed_examples": stats.diag_examples,
     })

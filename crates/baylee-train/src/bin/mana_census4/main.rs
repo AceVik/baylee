@@ -74,6 +74,12 @@ struct Args {
     /// time of a situation (static path, row, pick) as `situation_timing_with_net`.
     #[arg(long)]
     net: Option<PathBuf>,
+    /// Also asks the client's own path (`baylee_ai::mana::Engine`) about each
+    /// situation, with the built-in model or `--net`'s: the report then holds
+    /// its time (`runtime_path_timing`) and how its row compares with the
+    /// census's (`runtime_*` counts).
+    #[arg(long)]
+    runtime: bool,
     /// New report path; an existing report is never overwritten.
     #[arg(long)]
     out: PathBuf,
@@ -104,6 +110,10 @@ fn main() -> anyhow::Result<()> {
         let net = baylee_mana_net::net2::Net::from_bytes(&std::fs::read(path)?)
             .map_err(|error| anyhow::anyhow!("{}: {error:?}", path.display()))?;
         situation::set_net(net);
+    }
+    if args.runtime {
+        let model = args.net.as_deref().map(std::fs::read).transpose()?;
+        situation::set_runtime(model);
     }
     let started = Instant::now();
     let mut runs = Vec::new();

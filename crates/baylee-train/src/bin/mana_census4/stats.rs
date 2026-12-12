@@ -52,6 +52,13 @@ pub(super) struct Stats {
     /// Nanoseconds of each situation that was given a net: the static path, the
     /// row, the net's pick.
     pub total_ns: Vec<u32>,
+    /// Nanoseconds of each situation on the client's own path
+    /// (`baylee_ai::mana::Engine::assess`), and of the planner's plan before it.
+    pub runtime_ns: Vec<u32>,
+    pub planner_ns: Vec<u32>,
+    /// Nanoseconds of the whole decision: the planner's plan, the assessment,
+    /// the pick made into taps.
+    pub decide_ns: Vec<u32>,
     /// Static-versus-walk disagreements in words.
     pub disagreements: Vec<String>,
     /// Residual cases of the diagnosis, in words.
@@ -118,6 +125,9 @@ impl Stats {
         self.static_ns.extend_from_slice(&other.static_ns);
         self.core_ns.extend_from_slice(&other.core_ns);
         self.total_ns.extend_from_slice(&other.total_ns);
+        self.runtime_ns.extend_from_slice(&other.runtime_ns);
+        self.planner_ns.extend_from_slice(&other.planner_ns);
+        self.decide_ns.extend_from_slice(&other.decide_ns);
         for text in &other.disagreements {
             if self.disagreements.len() < 40 {
                 self.disagreements.push(text.clone());

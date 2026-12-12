@@ -48,6 +48,176 @@ pub(super) fn set_net(net: baylee_mana_net::net2::Net) {
     let _ = NET.set(net);
 }
 
+/// The model the client's path is asked with (`--runtime`): `Some(None)` is
+/// the built-in one.
+static RUNTIME: std::sync::OnceLock<Option<Vec<u8>>> = std::sync::OnceLock::new();
+
+/// Asks the client's own path about every situation too.
+pub(super) fn set_runtime(model: Option<Vec<u8>>) {
+    let _ = RUNTIME.set(model);
+}
+
+thread_local! {
+    /// This thread's engine, as a client or a house seat holds one.
+    static ENGINE: std::cell::RefCell<Option<baylee_ai::mana::Engine>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The client's path on the situation `row` was made of: its time, and how
+/// what it read and picked compares with the census's row. Where the two
+/// differ is the gap between what the net was trained on and what it is
+/// served (`docs`: the walk's prices and payments against the static ones).
+fn runtime_probe(
+    view: &PlayerView,
+    legal: &LegalActions,
+    card: ObjectId,
+    price: &ManaCost,
+    format: u8,
+    row: &[u8],
+    stats: &mut Stats,
+) {
+    use baylee_mana_net::shape2::{OFFSETS, at};
+    let Some(model) = RUNTIME.get() else {
+        return;
+    };
+    let ns = |time: std::time::Duration| u32::try_from(time.as_nanos()).unwrap_or(u32::MAX);
+    let actor = view.decision_player.unwrap_or(view.seat);
+    let Some(pool) = view.seat(actor).map(|seat| seat.mana_pool) else {
+        return;
+    };
+    ENGINE.with_borrow_mut(|slot| {
+        let engine = slot.get_or_insert_with(|| match model {
+            Some(bytes) => baylee_ai::mana::Engine::with(
+                baylee_mana_net::model::Model::unverified(bytes),
+            ),
+            None => baylee_ai::mana::Engine::embedded(),
+        });
+        let planned = Instant::now();
+        let plan = baylee_ai::plan_for_spell(price, &pool, view, legal, card, CastModeKind::Normal);
+        stats.planner_ns.push(ns(planned.elapsed()));
+        let Some(plan) = plan else {
+            return;
+        };
+        let question = baylee_ai::mana::Question {
+            view,
+            legal,
+            spell: card,
+            way: CastModeKind::Normal,
+            cost: price,
+            format: Some(format),
+        };
+        let started = Instant::now();
+        let assessed = engine.assess(&question, &plan);
+        stats.runtime_ns.push(ns(started.elapsed()));
+        if let Err(why) = assessed {
+            stats.bump(&format!("runtime_outside_{}", why.name()));
+            return;
+        }
+        stats.bump("runtime_assessed");
+        let read = engine.assessment();
+        if read.reference {
+            stats.bump("runtime_on_reference_options");
+        }
+        let mut own = vec![0_u8; baylee_mana_net::shape2::ROW_BYTES];
+        for (slot, token) in &read.classes {
+            own[OFFSETS[0] + usize::from(*slot) * token.len()..][..token.len()].copy_from_slice(token);
+        }
+        for (slot, token) in &read.demands {
+            own[OFFSETS[1] + usize::from(*slot) * token.len()..][..token.len()].copy_from_slice(token);
+        }
+        own[OFFSETS[2]..OFFSETS[3]].copy_from_slice(&read.context);
+        let inputs: Vec<_> = read.candidates.iter().map(baylee_ai::mana::input_bytes).collect();
+        let theirs: Vec<&[u8]> = baylee_mana_net::shape2::candidates_of(row)
+            .map(|candidate| &candidate[..baylee_ai::mana::INPUT_BYTES])
+            .collect();
+        let same_classes = own[..OFFSETS[1]] == row[..OFFSETS[1]];
+        let same_demands = own[OFFSETS[1]..OFFSETS[2]] == row[OFFSETS[1]..OFFSETS[2]];
+        // The context counts the candidates; apart from that byte it is the
+        // seat and the table.
+        let same_context = own[OFFSETS[2]..OFFSETS[3]] == row[OFFSETS[2]..OFFSETS[3]];
+        let mut a: Vec<&[u8]> = inputs.iter().map(|bytes| &bytes[..]).collect();
+        let mut b = theirs.clone();
+        a.sort_unstable();
+        b.sort_unstable();
+        let same_candidates = a == b;
+        // The same payments by their taps alone, whatever each was said to cost.
+        let taps = |list: &[&[u8]]| -> BTreeSet<Vec<u8>> {
+            list.iter().map(|bytes| bytes[..=at::PRICED].to_vec()).collect()
+        };
+        let same_payments = taps(&a) == taps(&b);
+        for (name, same) in [
+            ("runtime_same_classes", same_classes),
+            ("runtime_same_demands", same_demands),
+            ("runtime_same_context", same_context),
+            ("runtime_same_payments", same_payments),
+            ("runtime_same_candidates", same_candidates),
+            (
+                "runtime_same_row",
+                same_classes && same_demands && same_context && same_candidates,
+            ),
+        ] {
+            if same {
+                stats.bump(name);
+            }
+        }
+        if a.len() != b.len() {
+            stats.bump(if a.len() > b.len() {
+                "runtime_more_candidates"
+            } else {
+                "runtime_fewer_candidates"
+            });
+        }
+        // The pick on the census's row against the pick on the client's.
+        if let Some(net) = NET.get()
+            && let Some((pick, _)) = net.row_pick(row)
+            && let Some(theirs) = theirs.get(pick)
+        {
+            let ours = &inputs[read.pick];
+            if theirs[..=at::PRICED] == ours[..=at::PRICED] {
+                stats.bump("runtime_same_pick");
+            } else {
+                stats.bump("runtime_other_pick");
+            }
+        }
+        if read.disagrees() {
+            stats.bump("runtime_net_disagrees_with_planner");
+        }
+        // The whole decision, as a seat that plays the net's pick makes it:
+        // its time, and whether the planner turns the pick into taps.
+        let started = Instant::now();
+        let before = engine.ledger().counts().played_net;
+        let again = baylee_ai::plan_for_spell(price, &pool, view, legal, card, CastModeKind::Normal);
+        let played = engine.decide(
+            baylee_ai::mana::Payment::Net,
+            &question,
+            again,
+            &mut |admit| {
+                baylee_ai::plan_for_spell_among(
+                    price,
+                    &pool,
+                    view,
+                    legal,
+                    card,
+                    CastModeKind::Normal,
+                    admit,
+                )
+            },
+        );
+        stats.decide_ns.push(ns(started.elapsed()));
+        let read = engine.assessment();
+        if read.disagrees() {
+            stats.bump(if engine.ledger().counts().played_net > before {
+                "runtime_pick_realised"
+            } else {
+                "runtime_pick_unrealised"
+            });
+        }
+        std::hint::black_box(played);
+        // Keep the ledger small over a long census.
+        let _ = engine.ledger().take_samples(usize::MAX, usize::MAX);
+    });
+}
+
 /// Whether the walk tries the taps in class order alone (`MANA_LEGACY_ORDER=1`),
 /// as the walks of P2 and P2b did.
 fn legacy_order() -> bool {
@@ -1096,6 +1266,7 @@ pub(super) fn analyse(
         let row_ns = row_started.elapsed();
         match made {
             Ok(Some(row)) => {
+                runtime_probe(view, legal, card, &price, stats.format, &row, stats);
                 if let Some(net) = NET.get() {
                     let picked = Instant::now();
                     let pick = net.row_pick(&row);

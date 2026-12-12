@@ -23,7 +23,7 @@
 
 pub mod kernel;
 
-use kernel::{Kernel, Kind, Mat, padded, rows4};
+use kernel::{Kernel, Mat, padded, rows4};
 
 use crate::net2::{self, Candidate, Net, Score, Situation, clamp, input, signed_input};
 use crate::shape2::{
@@ -301,19 +301,19 @@ impl PackedNet {
         // vectorised with it and the kernel is inlined into them.
         match kernel.kind() {
             #[cfg(target_arch = "x86_64")]
-            Kind::Avx2 => {
+            kernel::Kind::Avx2 => {
                 // SAFETY: a `Kernel` of this kind exists only where AVX2 was
                 // detected (`Kernel::get`).
                 unsafe { self.scores_avx2(kernel, at, scratch) }
             }
             #[cfg(target_arch = "x86_64")]
-            Kind::Avx512Vnni => {
+            kernel::Kind::Avx512Vnni => {
                 // SAFETY: a `Kernel` of this kind exists only where AVX2 and
                 // AVX-512 VNNI and VL were detected (`Kernel::get`).
                 unsafe { self.scores_vnni(kernel, at, scratch) }
             }
             #[cfg(target_arch = "aarch64")]
-            Kind::NeonDot => {
+            kernel::Kind::NeonDot => {
                 // SAFETY: a `Kernel` of this kind exists only where NEON and
                 // the dot product were detected (`Kernel::get`).
                 unsafe { self.scores_dot(kernel, at, scratch) }

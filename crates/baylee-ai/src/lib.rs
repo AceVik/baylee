@@ -1514,7 +1514,24 @@ pub fn plan_for_spell(
     spell: ObjectId,
     way: baylee_engine::choice::CastModeKind,
 ) -> Option<baylee_client_core::manaplan::Plan> {
+    plan_for_spell_among(cost, pool, view, legal, spell, way, &|_| true)
+}
+
+/// [`plan_for_spell`] over only the permanents `admit` lets through: how the
+/// Mana-AI's pick of permanents becomes taps ([`mana::Engine::decide`]). What
+/// floats in the pool pays as before.
+#[must_use]
+pub fn plan_for_spell_among(
+    cost: &baylee_core::mana::ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    spell: ObjectId,
+    way: baylee_engine::choice::CastModeKind,
+    admit: &dyn Fn(ObjectId) -> bool,
+) -> Option<baylee_client_core::manaplan::Plan> {
     let mut plain = seat_mana_sources(view, legal);
+    plain.retain(|source| admit(source.id));
     spend::repeat_counter_sources(view, &mut plain);
     if let Some(x_colors) = spell_x_colors(view, spell, way) {
         plain.sort_by_key(|s| {
@@ -1526,7 +1543,8 @@ pub fn plan_for_spell(
             (s.priced || s.dear.is_some(), makes_x)
         });
     }
-    let restricted = policy::seat_restricted_sources(view, legal);
+    let mut restricted = policy::seat_restricted_sources(view, legal);
+    restricted.retain(|source| admit(source.id));
     let spend = baylee_engine::choice::Spend::cast(spell, way);
     let life = view
         .seat(baylee_client_core::decision::resource_player(view))
