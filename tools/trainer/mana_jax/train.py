@@ -109,12 +109,17 @@ def new_member(key, shape: model.Shape, layout: Layout):
     }
 
 
-def train(ops, layout, shape, members, hypers, data, args, teacher=None, checkpoint=None):
+def train(ops, layout, shape, members, hypers, data, args, teacher=None, checkpoint=None, loss_fn=None):
     """`args.steps` steps of every member, to a whole stretch of `args.log_every`.
 
     With a `checkpoint` the run goes on from the steps it holds and writes itself
-    back at stretch boundaries."""
-    loss = loss_of(ops, layout, shape)
+    back at stretch boundaries.
+
+    `loss_fn` replaces the v1 loss (the oracle heads). With `args.host_data` the rows stay
+    in host memory as a numpy array and every stretch is given its batches, drawn from
+    `(seed, first step)`; otherwise they live on the device and are drawn inside it."""
+    loss = loss_fn or loss_of(ops, layout, shape)
+    host = getattr(args, "host_data", False)
     optimizer = optax.chain(optax.clip_by_global_norm(1.0), optax.scale_by_adam())
     states = jax.vmap(optimizer.init)(members)
     count = jax.tree.leaves(hypers)[0].shape[0]
@@ -128,9 +133,7 @@ def train(ops, layout, shape, members, hypers, data, args, teacher=None, checkpo
         params = jax.tree.map(lambda p, u: p - rate * u, params, updates)
         return params, state, main
 
-    def step(members, states, key, progress, data):
-        at = jax.random.randint(key, (args.batch,), 0, data.shape[0])
-        rows = data[at]
+    def step(members, states, rows, progress):
         if teacher is None:
             teacher_logits = jnp.zeros((args.batch, layout.candidates))
         else:
@@ -150,11 +153,25 @@ def train(ops, layout, shape, members, hypers, data, args, teacher=None, checkpo
         def body(carry, at):
             members, states, key = carry
             key, own = jax.random.split(key)
-            members, states, main = step(members, states, own, (first + at) / args.steps, data)
+            rows = data[jax.random.randint(own, (args.batch,), 0, data.shape[0])]
+            members, states, main = step(members, states, rows, (first + at) / args.steps)
             return (members, states, key), main
 
         carry, mains = jax.lax.scan(body, (members, states, key), jnp.arange(args.log_every))
         return *carry, mains[-1]
+
+    @jax.jit
+    def stretch_of_batches(members, states, key, first, batches):
+        def body(carry, at_rows):
+            members, states = carry
+            at, rows = at_rows
+            members, states, main = step(members, states, rows, (first + at) / args.steps)
+            return (members, states), main
+
+        carry, mains = jax.lax.scan(
+            body, (members, states), (jnp.arange(args.log_every), batches)
+        )
+        return *carry, key, mains[-1]
 
     key = jax.random.key(args.seed + 1)
     done = 0
@@ -166,7 +183,12 @@ def train(ops, layout, shape, members, hypers, data, args, teacher=None, checkpo
             print(f"resumed at step {done}", flush=True)
     began = time.time()
     for first in range(done, args.steps, args.log_every):
-        members, states, key, main = stretch(members, states, key, first, data)
+        if host:
+            own = np.random.default_rng([args.seed, first])
+            batches = data[own.integers(0, len(data), (args.log_every, args.batch))]
+            members, states, key, main = stretch_of_batches(members, states, key, first, batches)
+        else:
+            members, states, key, main = stretch(members, states, key, first, data)
         main = np.asarray(main)
         if checkpoint is not None:
             checkpoint.save(
@@ -230,6 +252,57 @@ def judge(layout, shape, quantized, planner, sets, chunk):
     return out
 
 
+def run_oracle(args, layout, shape, train_rows, sets) -> None:
+    """P1: the option fields as inputs, heads M and F (`mana_jax.oracle`). Writes `report.json`."""
+    from . import oracle
+
+    data = train_rows if args.host_data else jnp.asarray(train_rows)
+    count = args.population
+    rng = np.random.default_rng(args.seed)
+    heads = {"M": [0] * count, "F": [1] * count, "both": [at % 2 for at in range(count)]}[args.head]
+    hypers = {
+        "rate": jnp.asarray(10 ** rng.uniform(-3.5, -2.3, count), jnp.float32),
+        "head": jnp.asarray(heads, jnp.int32),
+    }
+    members = jax.vmap(lambda own: oracle.new_member(own, shape, layout))(
+        jax.random.split(jax.random.key(args.seed), count)
+    )
+    members = train(model.FLOAT, layout, shape, members, hypers, data, args,
+                    loss_fn=oracle.loss_of(layout, shape, args.head))
+    scores = oracle.judge_scores(layout, shape, members, hypers["head"], sets, 2048)
+    report = {
+        "shape": {"width": shape.width, "rounds": shape.rounds}, "steps": args.steps,
+        "batch": args.batch, "training_rows": int(len(train_rows)), "heads": args.head,
+        "devices": [str(device) for device in jax.devices()],
+        "hypers": {name: np.asarray(value).tolist() for name, value in hypers.items()},
+        "members": {}, "chosen": {},
+    }
+    for name, rows in sets.items():
+        present, dominated, *_ = oracle.decode(rows, layout)
+        asked = max(int(dominated.any(axis=1).sum()), 1)
+        worst = np.stack([oracle.picks(scores[name][at], present, dominated)[1] & dominated.any(axis=1)
+                          for at in range(count)])
+        first = np.stack([oracle.picks(scores[name][at], present, dominated)[0] & dominated.any(axis=1)
+                          for at in range(count)])
+        report["members"][name] = {"open": asked, "worst_tie": (worst.sum(1) / asked).tolist(),
+                                   "first_index": (first.sum(1) / asked).tolist()}
+    for head, number in oracle.HEADS.items():
+        of = [at for at in range(count) if heads[at] == number]
+        if not of:
+            continue
+        # The member is chosen by its mean over the held-out sets (they are all the gate has),
+        # so the best is optimistic; the median over `of` is reported next to it.
+        mean = lambda at: np.mean([report["members"][n]["worst_tie"][at] for n in sets])
+        best = min(of, key=mean)
+        report["chosen"][head] = {
+            "member": best,
+            "median_over_members": {n: float(np.median([report["members"][n]["worst_tie"][at] for at in of])) for n in sets},
+            "sets": {n: oracle.error_parts(sets[n], scores[n][best], layout) for n in sets},
+        }
+    (args.out / "report.json").write_text(json.dumps(report, indent=1))
+    print(json.dumps({head: {n: s["rate"] for n, s in c["sets"].items()} for head, c in report["chosen"].items()}, indent=1))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--layout", type=Path, required=True)
@@ -253,6 +326,12 @@ def main() -> None:
         help="state is written here at stretch boundaries and resumed from it",
     )
     parser.add_argument("--checkpoint-seconds", type=float, default=600.0)
+    parser.add_argument("--oracle-inputs", action="store_true",
+                        help="P1: the option fields of a candidate are inputs (heads M and F)")
+    parser.add_argument("--head", choices=["M", "F", "both"], default="both",
+                        help="with --oracle-inputs: the monotone head, the free one, or both side by side")
+    parser.add_argument("--host-data", action="store_true",
+                        help="keep the rows in host memory and send each stretch its batches")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=args.checkpoint_dir is not None)
 
@@ -269,7 +348,9 @@ def main() -> None:
         + f" · {jax.devices()}",
         flush=True,
     )
-    data = jnp.asarray(train_rows)
+    if args.oracle_inputs:
+        return run_oracle(args, layout, shape, train_rows, sets)
+    data = train_rows if args.host_data else jnp.asarray(train_rows)
     key = jax.random.key(args.seed)
     # What a checkpoint must agree with; the schedule and the batches follow from it.
     fingerprint = json.dumps(
