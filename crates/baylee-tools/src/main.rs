@@ -2,6 +2,7 @@
 mod art;
 mod colab_seal;
 mod forge;
+mod h2b_launch;
 mod highlander;
 mod hooks;
 mod installers;
@@ -103,6 +104,12 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Launch, watch and delete the terra12b fit VM on GCP (G4), kit upload, sealed Drive access.
+    #[command(disable_help_flag = true)]
+    H2bLaunch {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Build from a profile of this checkout and prove it plays the same games.
     #[command(disable_help_flag = true)]
     Pgo {
@@ -153,6 +160,7 @@ fn main() -> anyhow::Result<()> {
         Command::Hooks { args } => hooks::run(root, &args),
         Command::Perf { args } => perf::run(root, &args),
         Command::StreamPack { args } => stream_pack::run(root, &args),
+        Command::H2bLaunch { args } => h2b_launch::run(root, &args),
         Command::Pgo { args } => pgo::run(root, &args),
     };
     if let Err(error) = &result
