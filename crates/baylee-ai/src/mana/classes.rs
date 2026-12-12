@@ -96,12 +96,22 @@ pub struct Class {
 /// planner's reading of a source and every mana ability the engine offers.
 #[must_use]
 pub fn classes(view: &PlayerView, legal: &LegalActions) -> Vec<Class> {
-    let sources = crate::seat_mana_sources(view, legal);
+    classes_of(view, legal, &crate::seat_mana_sources(view, legal))
+}
+
+/// [`classes`] for a caller that has read the seat's sources already
+/// ([`crate::seat_mana_sources`]): reading them is a good part of the work.
+#[must_use]
+pub fn classes_of(
+    view: &PlayerView,
+    legal: &LegalActions,
+    sources: &[baylee_client_core::manaplan::Source],
+) -> Vec<Class> {
     let mut taps: BTreeMap<ObjectId, BTreeSet<TapKind>> = BTreeMap::new();
     let mut reading: BTreeMap<ObjectId, String> = BTreeMap::new();
     let mut priced: BTreeMap<ObjectId, BTreeSet<TapKind>> = BTreeMap::new();
     let mut converting: BTreeMap<ObjectId, BTreeSet<TapKind>> = BTreeMap::new();
-    for source in &sources {
+    for source in sources {
         let entry = taps.entry(source.id).or_default();
         entry.insert(TapKind::of(source.tap));
         if let Some(dear) = &source.dear {

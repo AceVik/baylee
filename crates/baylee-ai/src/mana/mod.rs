@@ -59,7 +59,7 @@ use baylee_mana_net::shape2::{
 };
 use baylee_view::PlayerView;
 
-pub use classes::{Class, TapKind, classes};
+pub use classes::{Class, TapKind, classes, classes_of};
 pub use encode::{Demand, Fields, byte, candidate_input, context, cost_features, offset};
 pub use ledger::{
     Counts, INPUT_BYTES, Ledger, Outside, Parted, SAMPLE_MAGIC, SAMPLE_MOST, SAMPLES_KEPT, Sample,
@@ -431,7 +431,8 @@ impl Engine {
         if heuristic.steps.is_empty() {
             return Err(Outside::NoHeuristicPlan);
         }
-        let walk = classes(view, legal);
+        let sources = crate::seat_mana_sources(view, legal);
+        let walk = classes::classes_of(view, legal, &sources);
         let n = walk.len();
         if n > CLASSES {
             return Err(Outside::Classes);
@@ -508,7 +509,6 @@ impl Engine {
                     .collect()
             })
             .collect();
-        let sources = crate::seat_mana_sources(view, legal);
         let restricted = crate::spend::restricted_sources(view, legal);
         let spell_spec = card_spec(view, legal, spell);
         let actor = view.decision_player.unwrap_or(view.seat);
