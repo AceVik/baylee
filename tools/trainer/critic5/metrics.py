@@ -341,3 +341,83 @@ def apply_calibration(tables, frames):
             mask = np.isnan(out) & (keys == key)
             out[mask] = 1 / (1 + np.exp(-(a * x[mask] + b)))
     return out
+
+
+# --- Kritiker 2: the K0/K1 reading -----------------------------------------------------------------------
+#
+# The calibration layer of K1 is Platt per format x seat count, fitted on the calibration split (never
+# on the fit or the gate split); `k2_reading` reads the gate frames raw and through it, as K0 read
+# terra11 (`k2/k0-terra11.json`): per format, the 18 cells of format x third x decision/passive, and
+# the K1 thresholds of the Kritiker 2 plan (section 5, K1).
+
+K2_LEVELS = (('format', 'seats'), ('format',), ())
+K1 = dict(ece_per_format=.03, explained_variance=.30, explained_variance_decisions=.25, brier_gain=.10,
+          cell_ece=.05, cell_ece_max=.10, cells_needed=15, cells_total=18, fit_gap_relative=.02,
+          min_cell_frames=MIN_CELL_FRAMES)
+
+
+def per_format(frames):
+    """K0's per-format figures of `frames`: frames, ECE (10 bins), explained variance, Brier, the means
+    of the value and the outcome, and the explained variance over the last third of the histories."""
+    found = {}
+    for name in sorted(set(frames['format'])):
+        part = {key: value[frames['format'] == name] for key, value in frames.items()}
+        figures = summary(part)
+        found[name] = dict(frames=figures['frames'], ece=figures['calibration_error_10_bins'],
+                           ev=figures['explained_variance'], brier=figures['brier'],
+                           value_mean=figures['value_mean'], outcome_mean=figures['outcome_mean'],
+                           ev_last_third=figures['explained_variance_last_third'])
+    return found
+
+
+def cells_of(frames, min_frames=MIN_CELL_FRAMES):
+    """The ECE cells (`calibration_cells`) as K0 lists them: `{cell: dict(frames, ece)}` for the cells with
+    frames, plus how many of those with at least `min_frames` frames are within the bound and the cell
+    count that K1 divides by (`K1['cells_total']`)."""
+    cells = calibration_cells(frames, min_frames)
+    read = {name: cell for name, cell in cells['cells'].items() if cell['frames'] >= min_frames}
+    ok = sum(cell['ece'] <= K1['cell_ece'] for cell in read.values())
+    worst = max((cell['ece'] for cell in read.values()), default=None)
+    return dict(cells={name: dict(frames=cell['frames'], ece=cell['ece']) for name, cell in cells['cells'].items()},
+                cells_ok=int(ok), cells_read=len(read), worst_cell_ece=worst)
+
+
+def k2_reading(raw, calibrated, fit, reference=None, draws=400, min_frames=MIN_CELL_FRAMES):
+    """Gate frames `raw` and `calibrated` (same frames, calibrated values), the fit frames for the gap, and
+    optionally the base policy's values `reference` on the gate frames. Returns K0's keys (`raw`,
+    `platt`) and the K1 reading: each threshold with its value and verdict, and `passed` (None where a
+    figure cannot be read)."""
+    result = dict(raw=dict(per_format=per_format(raw)), platt=dict(per_format=per_format(calibrated),
+                                                                    **cells_of(calibrated, min_frames)))
+    result['raw'].update(cells_of(raw, min_frames))
+    checks = {}
+    formats = result['platt']['per_format']
+    checks['ece_le_0_03_per_format'] = {name: dict(value=row['ece'], passed=bool(row['ece'] <= K1['ece_per_format']))
+                                        for name, row in formats.items()}
+    whole, decisions = summary(calibrated), calibrated['kind'] == 'decision'
+    ev_all = whole['explained_variance']
+    ev_decisions = explained_variance(calibrated['value'][decisions].astype(np.float64),
+                                      calibrated['outcome'][decisions].astype(np.float64)) if decisions.any() else None
+    checks['ev_ge_0_30'] = dict(value=ev_all, passed=None if ev_all is None else bool(ev_all >= K1['explained_variance']))
+    checks['ev_decisions_ge_0_25'] = dict(value=ev_decisions, passed=None if ev_decisions is None else bool(
+        ev_decisions >= K1['explained_variance_decisions']))
+    cells = result['platt']
+    checks['cells_ge_15_of_18'] = dict(value=cells['cells_ok'], of=K1['cells_total'],
+                                       passed=bool(cells['cells_ok'] >= K1['cells_needed']))
+    checks['no_cell_over_0_10'] = dict(value=cells['worst_cell_ece'], passed=None if cells['worst_cell_ece'] is None
+                                       else bool(cells['worst_cell_ece'] <= K1['cell_ece_max']))
+    gap = relative_gap(summary(fit), summary(calibrated)) if fit is not None else None
+    checks['fit_gap_le_2_percent'] = dict(value=gap, passed=None if gap is None else bool(abs(gap) <= K1['fit_gap_relative']))
+    if reference is not None:
+        every = np.ones(len(calibrated['value']), dtype=bool)
+        for label, mask in (('all', every), ('decisions', decisions)):
+            result_gain = gain(calibrated, mask, reference, draws)
+            ok = None if result_gain['estimate'] is None or result_gain['low'] is None else bool(
+                result_gain['estimate'] >= K1['brier_gain'] and result_gain['low'] > 0)
+            checks[f'brier_gain_over_base_{label}'] = dict(value=result_gain['estimate'],
+                                                           interval=[result_gain['low'], result_gain['high']],
+                                                           frames=result_gain['frames'], passed=ok)
+    verdicts = [value['passed'] for key, value in checks.items() if key != 'ece_le_0_03_per_format']
+    verdicts += [row['passed'] for row in checks['ece_le_0_03_per_format'].values()]
+    result['k1_reading'] = dict(checks=checks, thresholds=K1, passed=_all(verdicts))
+    return result

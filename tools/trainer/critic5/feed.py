@@ -11,6 +11,7 @@ their order are those of `Mixture.batches` over each step's own lane schedule.
 """
 import queue
 import threading
+import time
 from itertools import islice
 
 import torch
@@ -123,6 +124,8 @@ class Ahead:
         self.queue = queue.Queue(max(1, depth))
         self.stopped = threading.Event()
         self.finished = False
+        #: Seconds the reader has waited for a batch not yet made (`--bench-steps` reports it).
+        self.waited = 0.
         try:
             first = (next(self.source),)
         except StopIteration:
@@ -164,7 +167,9 @@ class Ahead:
     def __next__(self):
         if self.finished:
             raise StopIteration
+        began = time.monotonic()
         kind, value = self.queue.get()
+        self.waited += time.monotonic() - began
         if kind == 'item':
             return value
         self.finished = True
