@@ -63,7 +63,7 @@ impl Label {
         // Never omit an unfamiliar filter, condition or component. Both
         // labels fall back together to the original unambiguous ordinals.
         Some(match cost.parts {
-            [PayLife(n)] => Self::Life(u16::from(*n)),
+            [PayLife(n)] => Self::Life(*n),
             [Sacrifice(filter)] => Self::Plain(sacrifice(filter)?),
             [Discard(Filter::Any)] => Self::Plain(Phrase::BuybackPriceDiscard),
             [

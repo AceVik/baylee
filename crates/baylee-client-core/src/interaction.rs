@@ -781,6 +781,11 @@ impl Interaction {
                 draft: draft.clone(),
             };
         }
+        self.pending_prompt()
+    }
+
+    /// The active seat's decision, after waiting and text entry are resolved.
+    fn pending_prompt(&self) -> Prompt {
         match &self.pending {
             Pending::ChooseManaAbility { .. }
             | Pending::ChooseDamageSource { .. }
