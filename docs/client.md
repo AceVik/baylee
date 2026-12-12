@@ -12614,7 +12614,7 @@ stack, the top bar and the table rows wrap.
 
 **Text entry is the hard part.** A canvas never raises a soft keyboard, which
 would make the sign-in form unusable on a phone and would cost desktop web its
-autofill, password managers, IME and paste. `src/softkeys.rs` keeps one real,
+autofill, password managers, IME and paste. `softkeys/web.rs` keeps one real,
 invisible `<input>` over the page: tapping a lobby field focuses it, the
 browser does the typing, and the client reads the value back and draws it
 itself. Invisible, never hidden — neither `display:none` nor
@@ -12624,6 +12624,11 @@ so the phone raises a text keyboard marked `username` for the sign-in name and
 the password manager knows which box is which. The keyboard is not raised on arrival, only when a
 field is tapped, and `Lobby::focus_epoch` counts *placements* rather than
 changes so tapping the field you are already in still opens it.
+
+Enter and Escape belong to the IME while a candidate is being chosen,
+including the [composition boundary](https://developer.mozilla.org/en-US/docs/Web/API/Element/keydown_event#keydown_events_with_ime).
+Outside composition the field emits one action after the current text.
+Cancellation takes precedence and holding a key cannot submit the next field.
 
 Where the platform owns the typing, the client's own key handling is skipped
 outright — the browser's input has focus, so the canvas sees nothing, and

@@ -117,6 +117,8 @@ impl Inner {
     }
 }
 
+#[cfg(any(test, target_arch = "wasm32"))]
+mod browser_actions;
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]

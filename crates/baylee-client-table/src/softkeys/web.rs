@@ -1,4 +1,5 @@
-use super::{FieldKind, SoftKey};
+use super::{FieldKind, SoftKey, browser_actions::Action};
+use std::{cell::Cell, rc::Rc};
 
 /// The browser back end: one `<input>`, focused and read every frame.
 #[derive(Default)]
@@ -29,10 +30,8 @@ struct Seen {
 /// The element, and the listener that has to outlive it.
 struct Element {
     input: web_sys::HtmlInputElement,
-    /// Set by the `keydown` listener when the action key is pressed.
-    submitted: std::rc::Rc<std::cell::Cell<bool>>,
-    /// Set by the same listener when Escape is pressed.
-    dismissed: std::rc::Rc<std::cell::Cell<bool>>,
+    /// At most one command for this field after its final text update.
+    action: Rc<Cell<Action>>,
     /// Dropping this detaches the callback, so it is kept for exactly as long
     /// as the element is.
     _keydown: wasm_bindgen::closure::Closure<dyn FnMut(web_sys::KeyboardEvent)>,
@@ -121,28 +120,20 @@ impl Inner {
                     document.body()?.append_child(&made).ok()?;
                     made
                 };
-            let submitted = std::rc::Rc::new(std::cell::Cell::new(false));
-            let dismissed = std::rc::Rc::new(std::cell::Cell::new(false));
-            let flag = std::rc::Rc::clone(&submitted);
-            let away = std::rc::Rc::clone(&dismissed);
+            let action = Rc::new(Cell::new(Action::default()));
+            let pending = Rc::clone(&action);
             let keydown = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(
                 move |event: web_sys::KeyboardEvent| {
-                    match event.key().as_str() {
-                        "Enter" => {
-                            // Otherwise the browser tries to submit a form
-                            // that does not exist, which on iOS reloads the
-                            // page.
-                            event.prevent_default();
-                            flag.set(true);
-                        }
-                        // Some browsers answer Escape in a text field by
-                        // reverting it to the value it was opened with, which
-                        // would fight whoever reads this.
-                        "Escape" => {
-                            event.prevent_default();
-                            away.set(true);
-                        }
-                        _ => {}
+                    let mut action = pending.get();
+                    if action.listen(
+                        &event.key(),
+                        event.is_composing(),
+                        event.key_code(),
+                        event.repeat(),
+                    ) {
+                        // Avoid a native form submission or field reset.
+                        event.prevent_default();
+                        pending.set(action);
                     }
                 },
             );
@@ -150,8 +141,7 @@ impl Inner {
                 input.add_event_listener_with_callback("keydown", keydown.as_ref().unchecked_ref());
             self.element = Some(send_wrapper::SendWrapper::new(Element {
                 input,
-                submitted,
-                dismissed,
+                action,
                 _keydown: keydown,
             }));
         }
@@ -195,8 +185,7 @@ impl Inner {
         let _ = element.input.set_attribute("autocomplete", complete);
         let _ = element.input.set_attribute("enterkeyhint", "go");
         element.input.set_value(value);
-        element.submitted.set(false);
-        element.dismissed.set(false);
+        element.action.take();
         let _ = element.input.focus();
         self.open = true;
     }
@@ -221,13 +210,7 @@ impl Inner {
         }
         // Read everything out before touching `self` again: the element is
         // borrowed from it.
-        let Some((seen, submitted, dismissed)) = self.element().map(|e| {
-            (
-                e.read(),
-                e.submitted.replace(false),
-                e.dismissed.replace(false),
-            )
-        }) else {
+        let Some((seen, action)) = self.element().map(|e| (e.read(), e.action.take())) else {
             return Vec::new();
         };
         let mut out = Vec::new();
@@ -249,14 +232,7 @@ impl Inner {
             }),
         }
         self.last = Some(seen);
-        if submitted {
-            out.push(SoftKey::Submit);
-        }
-        // Last, and after the text: Escape means "undo what I typed and let
-        // go", so whoever handles it has to have been told what was typed.
-        if dismissed {
-            out.push(SoftKey::Dismiss);
-        }
+        out.extend(action.event());
         out
     }
 }
