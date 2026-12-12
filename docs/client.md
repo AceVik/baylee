@@ -12547,7 +12547,8 @@ has no route under `/play` and a test keeps it so
 - **Caddy.** `play.caddy` goes into the gateway's site block, imported ahead
   of the proxy, with the proxy in a `handle` of its own; its header says how.
   `/play` redirects to `/play/`; trunk's content-hashed files
-  (`-<16 hex>.js`, `_bg.wasm`, `.css`) are cached for a year as `immutable`,
+  (the client JS, wasm and page CSS with 1–16 lowercase hex digits,
+  since Trunk skips leading zeroes) are cached for a year as `immutable`,
   everything else (the page, `boot.js`, `assets/`) is `no-cache` and
   revalidated; `.wasm` is served as `application/wasm`; answers are zstd or
   gzip compressed; and nothing is logged, because the handover page's address

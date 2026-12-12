@@ -274,33 +274,40 @@ fn hashed_pattern() -> String {
         .lines()
         .find(|l| l.trim_start().starts_with("@hashed path_regexp"))
         .expect("an @hashed matcher");
-    line.trim_start()
+    let pattern = line
+        .trim_start()
         .trim_start_matches("@hashed path_regexp")
-        .trim()
-        .to_string()
+        .trim();
+    assert!(
+        caddy.lines().any(|line| {
+            line.trim().strip_prefix("@unhashed not path_regexp ") == Some(pattern)
+        })
+    );
+    pattern.to_owned()
 }
 
-/// Whether `name` matches the snippet's hashed-file pattern. The pattern is
-/// `-[0-9a-f]{16}(_bg)?\.(js|wasm|css)$`, held here by the assertion below,
-/// so a test with no regex engine can apply it.
+/// Check the request path after `handle_path` strips the `/play` prefix.
 fn is_hashed(name: &str) -> bool {
     assert_eq!(
         hashed_pattern(),
-        r"-[0-9a-f]{16}(_bg)?\.(js|wasm|css)$",
+        r"^/(baylee-client-[0-9a-f]{1,16}(\.js|_bg\.wasm)|page-[0-9a-f]{1,16}\.css)$",
         "the snippet's pattern changed; change is_hashed with it"
     );
-    let Some((stem, ext)) = name.rsplit_once('.') else {
-        return false;
+    let file = name.strip_prefix("/play/").unwrap_or(name);
+    let hash = if let Some(client) = file.strip_prefix("baylee-client-") {
+        client
+            .strip_suffix(".js")
+            .or_else(|| client.strip_suffix("_bg.wasm"))
+    } else {
+        file.strip_prefix("page-")
+            .and_then(|css| css.strip_suffix(".css"))
     };
-    let stem = stem.strip_suffix("_bg").unwrap_or(stem);
-    let Some((_, hash)) = stem.rsplit_once('-') else {
-        return false;
-    };
-    matches!(ext, "js" | "wasm" | "css")
-        && hash.len() == 16
-        && hash
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    hash.is_some_and(|hash| {
+        (1..=16).contains(&hash.len())
+            && hash
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
 }
 
 #[test]
@@ -308,6 +315,9 @@ fn the_hashed_pattern_tells_trunks_names_from_the_rest() {
     for hashed in [
         "baylee-client-4dadb4c935a1dc7e.js",
         "baylee-client-4dadb4c935a1dc7e_bg.wasm",
+        "/play/baylee-client-696da3c4b6f4c83_bg.wasm",
+        "baylee-client-696da3c4b6f4c83.js",
+        "page-a.css",
         "page-0123456789abcdef.css",
     ] {
         assert!(is_hashed(hashed), "{hashed}");
@@ -318,6 +328,11 @@ fn the_hashed_pattern_tells_trunks_names_from_the_rest() {
         "baylee-client.js",
         "assets/fonts/AlegreyaSans-Regular.ttf",
         "page-0123456789ABCDEF.css",
+        "page-0123456789abcdef0.css",
+        "page-.css",
+        "assets/page-feed.css",
+        "baylee-client-f.wasm",
+        "baylee-client-f_bg.js",
         "x-0123456789abcde.js",
     ] {
         assert!(!is_hashed(plain), "{plain}");
