@@ -31,14 +31,23 @@ pub struct Args {
 fn seal(config: &[u8], recipient: &str) -> std::result::Result<String, ()> {
     let recipient = Recipient::from_str(recipient).map_err(|_| ())?;
     let all: Value = serde_json::from_slice(config).map_err(|_| ())?;
-    let remote = all.get("colab").filter(|remote| remote.is_object()).ok_or(())?;
+    let remote = all
+        .get("colab")
+        .filter(|remote| remote.is_object())
+        .ok_or(())?;
     let plain = serde_json::to_vec(remote).map_err(|_| ())?;
-    let encryptor = age::Encryptor::with_recipients(std::iter::once(&recipient as &dyn age::Recipient)).map_err(|_| ())?;
+    let encryptor =
+        age::Encryptor::with_recipients(std::iter::once(&recipient as &dyn age::Recipient))
+            .map_err(|_| ())?;
     let mut armored = Vec::new();
-    let out = age::armor::ArmoredWriter::wrap_output(&mut armored, age::armor::Format::AsciiArmor).map_err(|_| ())?;
+    let out = age::armor::ArmoredWriter::wrap_output(&mut armored, age::armor::Format::AsciiArmor)
+        .map_err(|_| ())?;
     let mut writer = encryptor.wrap_output(out).map_err(|_| ())?;
     writer.write_all(&plain).map_err(|_| ())?;
-    writer.finish().and_then(age::armor::ArmoredWriter::finish).map_err(|_| ())?;
+    writer
+        .finish()
+        .and_then(age::armor::ArmoredWriter::finish)
+        .map_err(|_| ())?;
     String::from_utf8(armored).map_err(|_| ())
 }
 
@@ -51,7 +60,11 @@ fn dump() -> std::result::Result<Vec<u8>, ()> {
         .stderr(Stdio::null())
         .output()
         .map_err(|_| ())?;
-    if out.status.success() { Ok(out.stdout) } else { Err(()) }
+    if out.status.success() {
+        Ok(out.stdout)
+    } else {
+        Err(())
+    }
 }
 
 pub fn run(args: &Args) -> Result<()> {
@@ -76,7 +89,11 @@ mod tests {
         let reader = age::armor::ArmoredReader::new(sealed.as_bytes());
         let decryptor = age::Decryptor::new(reader).unwrap();
         let mut plain = Vec::new();
-        decryptor.decrypt(std::iter::once(identity as &dyn age::Identity)).unwrap().read_to_end(&mut plain).unwrap();
+        decryptor
+            .decrypt(std::iter::once(identity as &dyn age::Identity))
+            .unwrap()
+            .read_to_end(&mut plain)
+            .unwrap();
         plain
     }
 
@@ -85,19 +102,34 @@ mod tests {
         let identity = age::x25519::Identity::generate();
         let sealed = seal(DUMMY.as_bytes(), &identity.to_public().to_string()).unwrap();
         assert!(sealed.starts_with("-----BEGIN AGE ENCRYPTED FILE-----"));
-        assert!(!sealed.contains("DUMMY"), "the ciphertext shows no plaintext");
+        assert!(
+            !sealed.contains("DUMMY"),
+            "the ciphertext shows no plaintext"
+        );
         let plain: Value = serde_json::from_slice(&open(&sealed, &identity)).unwrap();
         assert_eq!(plain["token"], "DUMMY-TOKEN-1");
         assert_eq!(plain["scope"], "drive.file");
-        assert!(!plain.to_string().contains("DUMMY-OTHER-REMOTE"), "the other remote stays behind");
+        assert!(
+            !plain.to_string().contains("DUMMY-OTHER-REMOTE"),
+            "the other remote stays behind"
+        );
     }
 
     #[test]
     fn another_identity_cannot_open_it() {
-        let sealed = seal(DUMMY.as_bytes(), &age::x25519::Identity::generate().to_public().to_string()).unwrap();
+        let sealed = seal(
+            DUMMY.as_bytes(),
+            &age::x25519::Identity::generate().to_public().to_string(),
+        )
+        .unwrap();
         let stranger = age::x25519::Identity::generate();
-        let decryptor = age::Decryptor::new(age::armor::ArmoredReader::new(sealed.as_bytes())).unwrap();
-        assert!(decryptor.decrypt(std::iter::once(&stranger as &dyn age::Identity)).is_err());
+        let decryptor =
+            age::Decryptor::new(age::armor::ArmoredReader::new(sealed.as_bytes())).unwrap();
+        assert!(
+            decryptor
+                .decrypt(std::iter::once(&stranger as &dyn age::Identity))
+                .is_err()
+        );
     }
 
     #[test]
