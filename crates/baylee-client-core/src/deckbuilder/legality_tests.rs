@@ -225,6 +225,28 @@ fn a_commander_is_one_card_of_the_hundred() {
 }
 
 #[test]
+fn saved_commander_counts_the_leader_once_and_requires_its_main_row() {
+    let mut b = builder();
+    b.set_pool_facts(table(
+        "commander",
+        &[("Island", "legal"), ("General Tazri", "legal")],
+    ));
+    let mut saved = crate::prefs::DeckFormatVariant {
+        label: "Allies".into(),
+        format: "commander".into(),
+        cards: vec!["99 Island".into(), "1 General Tazri".into()],
+        sideboard: Vec::new(),
+        commanders: vec!["General Tazri".into()],
+        banlist_id: None,
+    };
+    let (report, totals) = b.variant_overview(&saved);
+    assert_eq!(report.standing(), Standing::Legal);
+    assert_eq!(totals, Some([100, 0]));
+    saved.cards.pop();
+    assert_eq!(b.validate_variant(&saved).standing(), Standing::Unknown);
+}
+
+#[test]
 fn a_list_is_held_up_to_the_deck_and_named() {
     let mut b = builder();
     b.set_format(FREEFORM);

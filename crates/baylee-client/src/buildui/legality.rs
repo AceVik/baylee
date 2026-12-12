@@ -340,20 +340,8 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
         let var_desc = surfaces::prose(commands, kit, Phrase::BuildVariantsNote.text(lang), true);
         let mut var_items = vec![var_head_row, var_desc];
         for (idx, variant) in variants.iter().enumerate() {
-            let report = deck.validate_variant(variant);
+            let (report, counts) = deck.variant_overview(variant);
             let (v_mark, v_ink) = sign(report.standing());
-            let main_cnt: u32 = variant
-                .cards
-                .iter()
-                .filter_map(|r| baylee_core::deckrow::parse(r).ok())
-                .map(|r| r.count)
-                .sum();
-            let side_cnt: u32 = variant
-                .sideboard
-                .iter()
-                .filter_map(|r| baylee_core::deckrow::parse(r).ok())
-                .map(|r| r.count)
-                .sum();
             let status_word = match report.standing() {
                 Standing::Legal => Phrase::BuildVariantLegal.text(lang).to_string(),
                 Standing::Illegal => {
@@ -391,14 +379,11 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
                 tokens::INK,
                 true,
             );
-            let v_meta = cell(
-                commands,
-                kit,
-                &format!("{main_cnt} / {side_cnt} \u{b7} {status_word}"),
-                m.small * 0.9,
-                v_ink,
-                false,
-            );
+            let meta = match counts {
+                Some([main, side]) => format!("{main} / {side} \u{b7} {status_word}"),
+                None => status_word,
+            };
+            let v_meta = cell(commands, kit, &meta, m.small * 0.9, v_ink, false);
             let load_chip = controls::chip(
                 commands,
                 kit,
