@@ -26,6 +26,7 @@ mod count;
 mod drive;
 mod plan;
 mod pool;
+mod report;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -89,6 +90,7 @@ struct Options {
     only: Vec<String>,
     dry_run: bool,
     check_remote: bool,
+    count_report: Option<PathBuf>,
     keep_going: bool,
     keep_local: bool,
     retry_failed: bool,
@@ -132,6 +134,7 @@ fn parse_options(args: &[String]) -> Result<Options> {
         only: Vec::new(),
         dry_run: false,
         check_remote: false,
+        count_report: None,
         keep_going: false,
         keep_local: false,
         retry_failed: false,
@@ -185,6 +188,7 @@ fn parse_options(args: &[String]) -> Result<Options> {
             "--only" => o.only.push(value()?.clone()),
             "--dry-run" => o.dry_run = true,
             "--check-remote" => o.check_remote = true,
+            "--count-report" => o.count_report = Some(value()?.into()),
             "--keep-going" => o.keep_going = true,
             "--keep-local" => o.keep_local = true,
             "--retry-failed" => o.retry_failed = true,
@@ -202,7 +206,11 @@ fn parse_options(args: &[String]) -> Result<Options> {
         o.plan.is_none() || o.smoke.is_none(),
         "--plan and --smoke exclude each other"
     );
-    if !o.dry_run && o.write_plan.is_none() && o.make_decks.is_none() {
+    if !o.dry_run
+        && o.write_plan.is_none()
+        && o.make_decks.is_none()
+        && o.count_report.is_none()
+    {
         ensure!(
             o.eval4.is_some() && o.net.is_some(),
             "k2-collect: --eval4 and --net are required (or --dry-run)"
@@ -824,6 +832,12 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             &Path::new(r).join(&plan.round).join("records"),
         ))),
     };
+    if let Some(path) = &o.count_report {
+        let remote = remote.as_deref().context("--count-report needs a remote")?;
+        fs::write(path, report::count_report(remote, &plan, o.max_answer_cap)?)?;
+        eprintln!("k2-collect: count report written to {}", path.display());
+        return Ok(());
+    }
     let settings = Settings {
         net: o.net.clone().unwrap_or_default(),
         precision: o.precision.clone(),
