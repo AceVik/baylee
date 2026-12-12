@@ -10,9 +10,11 @@
 
 mod encode;
 mod explore;
+mod payable;
 
 pub use encode::{
     CANDIDATES, CLASSES, Candidate, DEMANDS, Demand, FLAG_DOMINATED, FLAG_FRONT, FLAG_PLANNER,
     FORMAT, ROW_BYTES, context, layout, row,
 };
 pub use explore::{Class, Edge, Exploration, Limits, Node, TapKind, classes, explore};
+pub use payable::{StaticInput, X_GIVEN, demand};

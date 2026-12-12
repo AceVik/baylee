@@ -14,15 +14,17 @@ use std::time::Instant;
 use baylee_client_core::manaplan::Plan;
 use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_core::mana::ManaCost;
+use baylee_mana_net::options::{self, Outcome};
 use baylee_core::types::TypeSet;
 use baylee_engine::choice::{CastModeKind, LegalActions, PlayerAction};
 use baylee_gamehost::Session;
 use baylee_train::mana4::{
-    self, Candidate, Demand, Exploration, Limits, Node, TapKind, classes, explore,
+    self, Candidate, Demand, Exploration, Limits, Node, StaticInput, TapKind, classes, explore,
 };
 use baylee_train::netplay4::{Script4, ScriptAnswer4};
 use baylee_view::{HandObject, PlayerView};
 
+use super::agree;
 use super::rollout;
 use super::stats::Stats;
 
@@ -66,7 +68,7 @@ fn price_of(
     ))
 }
 
-const PART_NAMES: [&str; 8] = [
+pub(super) const PART_NAMES: [&str; 8] = [
     "card",
     "ability",
     "pair",
@@ -140,6 +142,154 @@ impl Asked {
         vector.push(-i32::from(node.priced));
         vector
     }
+}
+
+impl Asked {
+    /// The afterstate vector of the payment `node` out of the static answer,
+    /// in the layout of [`Self::vector`]. Life and permanents are changes.
+    fn static_vector(&self, out: &Outcome, node: &Node) -> Vec<i32> {
+        let mut vector = Vec::new();
+        let demands = self.cards.len() + self.abilities.len();
+        for demand in 0..demands {
+            vector.push(i32::from(out.pay >> demand & 1 == 1));
+        }
+        for &(a, b) in &self.pairs {
+            let at = |id| self.cards.iter().position(|&card| card == id);
+            let bit = match (at(a), at(b)) {
+                (Some(a), Some(b)) if a != b => {
+                    let (a, b) = (a.min(b), a.max(b));
+                    a < options::PAIR_DEMANDS
+                        && b < options::PAIR_DEMANDS
+                        && out.pair >> options::pair_index(a, b) & 1 == 1
+                }
+                _ => false,
+            };
+            vector.push(i32::from(bit));
+        }
+        vector.extend([out.creatures, out.power, out.life, out.permanents]);
+        vector.push(-node.used.iter().map(|&used| i32::from(used)).sum::<i32>());
+        vector.push(-i32::from(node.priced));
+        vector
+    }
+}
+
+/// Reads the same candidates through `baylee_mana_net::options` and tallies
+/// where its bits differ from the walk's (`agree`).
+#[allow(clippy::too_many_arguments, reason = "One situation's read-only pieces")]
+fn compare_static(
+    view: &PlayerView,
+    legal: &LegalActions,
+    asked: &Asked,
+    walk: &Exploration,
+    payments: &[&Node],
+    planner: &Node,
+    vectors: &[Vec<i32>],
+    planner_vector: &[i32],
+    stats: &mut Stats,
+) {
+    let started = Instant::now();
+    let sources = baylee_ai::seat_mana_sources(view, legal);
+    let mut costs: Vec<(ManaCost, Option<usize>)> = Vec::new();
+    for id in &asked.cards {
+        let cost = view
+            .hand
+            .iter()
+            .find(|hand| hand.id == *id)
+            .and_then(|hand| price_of(view, legal, hand))
+            .map_or(ManaCost::ZERO, |(cost, _)| cost);
+        costs.push((cost, None));
+    }
+    for &(id, index) in &asked.abilities {
+        let cost = legal
+            .unpaid_abilities
+            .iter()
+            .find(|(of, at, _)| (*of, *at) == (id, index))
+            .map_or(ManaCost::ZERO, |(.., cost)| *cost);
+        costs.push((cost, walk.class_of(id)));
+    }
+    let input = StaticInput::new(view, &sources, &walk.classes, &costs);
+    let core = Instant::now();
+    let nodes: Vec<&Node> = payments
+        .iter()
+        .copied()
+        .chain(std::iter::once(planner))
+        .collect();
+    let outcomes: Vec<Outcome> = nodes.iter().map(|node| input.outcome(&node.used)).collect();
+    let core_ns = core.elapsed();
+    let stat: Vec<Vec<i32>> = nodes
+        .iter()
+        .zip(&outcomes)
+        .map(|(node, out)| asked.static_vector(out, node))
+        .collect();
+    let total_ns = started.elapsed();
+    let ns = |time: std::time::Duration| u32::try_from(time.as_nanos()).unwrap_or(u32::MAX);
+    stats.static_ns.push(ns(total_ns));
+    stats.core_ns.push(ns(core_ns));
+    if input.unread > 0 {
+        stats.bump("agree_unread");
+    }
+    // The walk's vectors with the seat's life and permanents as changes.
+    let root = &walk.nodes[0];
+    let pairs = asked.cards.len() + asked.abilities.len() + asked.pairs.len();
+    let walk_vectors: Vec<Vec<i32>> = vectors
+        .iter()
+        .map(Vec::as_slice)
+        .chain(std::iter::once(planner_vector))
+        .map(|vector| {
+            let mut vector = vector.to_vec();
+            vector[pairs + 2] -= root.life;
+            vector[pairs + 3] -= i32::try_from(root.permanents).unwrap_or(0);
+            vector
+        })
+        .collect();
+    let describe = |at: usize, index: usize, w: i32, s: i32| {
+        let used: Vec<String> = walk
+            .classes
+            .iter()
+            .zip(&nodes[at].used)
+            .filter(|&(_, &used)| used > 0)
+            .map(|(class, used)| format!("{used}x {}", class.name))
+            .collect();
+        let cards = asked.cards.len();
+        let what = if index < cards {
+            let id = asked.cards[index];
+            format!(
+                "card {} cost {:?}",
+                view.hand
+                    .iter()
+                    .find(|hand| hand.id == id)
+                    .map_or("?", |hand| hand.name.as_str()),
+                costs[index].0
+            )
+        } else if index < cards + asked.abilities.len() {
+            let (id, at) = asked.abilities[index - cards];
+            format!(
+                "ability {at} of {} cost {:?}",
+                view.object(id).map_or("?", |o| &*o.name),
+                costs[index].0
+            )
+        } else {
+            PART_NAMES[asked.part(index)].to_owned()
+        };
+        let board: Vec<String> = walk
+            .classes
+            .iter()
+            .map(|class| format!("{}x {}", class.members.len(), class.name))
+            .collect();
+        format!(
+            "{what}: walk {w}, static {s}; after taps [{}]; board [{}]",
+            used.join(", "),
+            board.join(", ")
+        )
+    };
+    agree::tally(
+        stats,
+        &PART_NAMES,
+        &|index| asked.part(index),
+        &walk_vectors,
+        &stat,
+        &describe,
+    );
 }
 
 fn dominates(a: &[i32], b: &[i32]) -> bool {
@@ -398,6 +548,9 @@ pub(super) fn analyse(
         .collect();
     let planner_vector = asked.vector(&walk, &planner);
     stats.sum("label_seconds", started.elapsed().as_secs_f64());
+    compare_static(
+        view, legal, &asked, &walk, &payments, &planner, &vectors, &planner_vector, stats,
+    );
 
     let bucket = match payments.len() {
         1 => "1",

@@ -41,6 +41,12 @@ pub(super) struct Stats {
     pub rows: Vec<u8>,
     /// The dominated situations of this game, for the catalogue.
     pub catalogue: Vec<Value>,
+    /// Nanoseconds of each situation's static path: the adapter and the
+    /// function, and the function alone.
+    pub static_ns: Vec<u32>,
+    pub core_ns: Vec<u32>,
+    /// Static-versus-walk disagreements in words.
+    pub disagreements: Vec<String>,
 }
 
 impl Stats {
@@ -100,6 +106,13 @@ impl Stats {
     }
 
     pub fn add(&mut self, other: &Self) {
+        self.static_ns.extend_from_slice(&other.static_ns);
+        self.core_ns.extend_from_slice(&other.core_ns);
+        for text in &other.disagreements {
+            if self.disagreements.len() < 40 {
+                self.disagreements.push(text.clone());
+            }
+        }
         for example in &other.examples {
             self.example(example.clone());
         }
@@ -143,7 +156,8 @@ impl Stats {
             .collect();
         json!({"games": self.games, "rejected": self.rejected,
             "counts": self.counts, "sums": self.sums, "paired": paired,
-            "examples": self.examples})
+            "examples": self.examples,
+            "agreement": super::agree::report(self, &super::situation::PART_NAMES)})
     }
 }
 

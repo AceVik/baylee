@@ -15,6 +15,7 @@
 //! This crate also owns the shape ([`shape`]), which the labeler writes rows
 //! in (`baylee_train::mana4`).
 
+pub mod options;
 pub mod shape;
 
 mod net;

@@ -27,6 +27,7 @@ use anyhow::Context as _;
 use clap::Parser;
 use rayon::prelude::*;
 
+mod agree;
 mod records;
 mod replay;
 mod rollout;
