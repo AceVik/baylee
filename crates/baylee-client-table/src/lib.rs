@@ -103,7 +103,6 @@ pub mod participant_names;
 pub mod platemat;
 pub mod prefs;
 pub mod quality;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod rank_art;
 pub mod records;
 pub mod replay;

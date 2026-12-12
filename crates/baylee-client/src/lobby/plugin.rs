@@ -22,7 +22,6 @@ impl Plugin for LobbyPlugin {
         );
         app.add_message::<bevy::window::FileDragAndDrop>();
         crate::ambience::install(app);
-        #[cfg(not(target_arch = "wasm32"))]
         crate::rank_art::install(app);
         // A deletion waiting for its Undo goes out as the client closes.
         #[cfg(not(target_arch = "wasm32"))]
