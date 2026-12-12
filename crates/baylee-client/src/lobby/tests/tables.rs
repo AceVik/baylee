@@ -739,6 +739,15 @@ fn playing_the_house_offline_is_still_one_press() {
     let words = labels(&mut app);
     assert!(words.contains(&Phrase::OfflineReadyToPlay.text(Lang::En).to_string()));
     assert!(!words.contains(&Phrase::NoTablesOpen.text(Lang::En).to_string()));
+    let mut text = app.world_mut().query::<(&Text, &ChildOf)>();
+    let (_, parent) = text
+        .iter(app.world())
+        .find(|(t, _)| t.0 == Phrase::OfflineReadyToPlay.text(Lang::En))
+        .expect("one hint");
+    let panel = app.world().entity(parent.parent());
+    assert!(panel.contains::<BackgroundGradient>());
+    assert!(!panel.contains::<ScrollPosition>());
+    assert_eq!(panel.get::<Node>().unwrap().height, Val::Auto);
     let mut controls = app.world_mut().query::<&Press>();
     assert_eq!(
         controls

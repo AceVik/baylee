@@ -172,7 +172,7 @@ OpenATableFor = Open a table for
 NoTablesOpen = The tables are quiet for now. Open yours and invite someone to play.
 
 # Empty offline play area: only the local house AI is available.
-OfflineReadyToPlay = Your deck is ready. Play the house AI now, or create a table to choose its seats and teams.
+OfflineReadyToPlay = Play the house AI now, or create a table to choose its seats and teams.
 
 # The gateway stopped answering: the feed closed or a request found
 # nobody there. Stays until it answers again.

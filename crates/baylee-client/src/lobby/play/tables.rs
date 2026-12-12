@@ -18,6 +18,16 @@ pub(super) fn tables(
     let lang = lobby.lang();
     let phone = kit.m.frame == ShellFrame::Phone;
     let wide = matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast);
+    if lobby.offline() && lobby.games().is_empty() && strips::strip(lobby).is_none() {
+        let hint = crate::shellkit::states::hint(
+            commands,
+            kit,
+            crate::hud::glyph::CHAIR,
+            Phrase::OfflineReadyToPlay.text(lang),
+        );
+        commands.entity(parent).add_child(hint);
+        return None;
+    }
     let panel = commands
         .spawn((
             Role::Panel,
