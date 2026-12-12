@@ -4533,6 +4533,71 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  "/lobby/games/{id}/seating":
+    post:
+      summary: Choose a seat or resolve a seating request
+      description: |-
+        A seated player may move to an open seat, exchange with
+        the house, or ask another person for a swap. The host can fix or release
+        a seat, assign a player and resolve individual starting positions.
+        A stale revision cannot approve another request.
+      operationId: change
+      tags:
+      - Lobby
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The waiting room's game id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SeatCommand"
+        required: true
+      responses:
+        "200":
+          description: The caller's current listing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LobbyListing"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - The caller has no claimed seat
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No such room
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: The command is no longer available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /settings:
     get:
       summary: The account's client preferences
@@ -10109,6 +10174,9 @@ components:
     LobbyTable:
       type: object
       properties:
+        places:
+          $ref: "#/components/schemas/SeatLayout"
+          description: Seating controls and decisions for a seated reader in a waiting room.
         clock:
           $ref: "#/components/schemas/TableClock"
           description: The pace the table plays at.
@@ -11942,6 +12010,24 @@ components:
       - english_name
       - type_line
       description: One printing that matched a catalog search.
+    SeatAction:
+      type: string
+      enum:
+      - choose
+      - place
+      - lock
+      - unlock
+      - accept
+      - cancel
+      - keep
+      - follow
+      - copy_from
+      - copy_to
+      - swap_setup
+      description: >-
+        The requested seating operation. Choose asks another person first. Place
+        assigns a fixed position as host. Keep, follow and copy resolve setup choices.
+        `swap_setup` exchanges just the two positions.
     SeatBody:
       type: object
       properties:
@@ -11995,6 +12081,36 @@ components:
         What to change about one chair; an absent field leaves that setting as it is.
         `kind`, `ai` and `team` are the host's; `deck_id` is the chair's own player's (or
         the host's, for a chair nobody sits in).
+    SeatCommand:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Current seating revision from the listing.
+        from:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Source chair, zero based.
+        to:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Destination chair, or the same chair for lock and unlock.
+        action:
+          $ref: "#/components/schemas/SeatAction"
+          description: The choice being made.
+      required:
+      - revision
+      - from
+      - to
+      - action
+      additionalProperties: false
+      description: A command against the exact seating revision shown to the caller.
     SeatCosmetics:
       type: object
       properties:
@@ -12072,6 +12188,57 @@ components:
       - human
       - ai
       description: "What a chair is for: a person (`human`), once one takes it, or the house AI (`ai`), which fills it the moment it is configured."
+    SeatLayout:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Reject commands drawn for an earlier arrangement.
+        locked:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Bit zero locks chair one. Dedicated external bridges remain fixed.
+        offers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeatOffer"
+          description: Active requests relevant to the caller.
+      required:
+      - revision
+      - locked
+      - offers
+      description: Seating controls for a participant in an ordinary waiting room.
+    SeatOffer:
+      type: object
+      properties:
+        from:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Origin of the move.
+        to:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Destination of the move.
+        setup:
+          type: boolean
+          description: The players agreed and the host must choose how to move the setups.
+        assign:
+          type: boolean
+          description: An explicit host assignment will fix the source occupant at the destination.
+      required:
+      - from
+      - to
+      - setup
+      - assign
+      description: A pending decision visible to the two participants and the host.
     Sent:
       type: string
       enum:

@@ -16,7 +16,7 @@ fn mcp_identity(
 }
 
 /// Keep the distinguishing suffix when players share a long prefix.
-fn display_name(name: &str, limit: usize) -> String {
+pub(in crate::lobby::room) fn display_name(name: &str, limit: usize) -> String {
     if name.chars().count() <= limit {
         return name.to_owned();
     }

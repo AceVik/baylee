@@ -384,7 +384,7 @@ pub(crate) fn populate(state: &mut LobbyState) -> bool {
 /// Seats the fixture's account as the host of a waiting room with one guest
 /// and two open chairs: the room page and its chair sheets, with no gateway
 /// behind them. Only after [`populate`].
-pub(crate) fn host_room(state: &mut LobbyState, large: bool) -> bool {
+pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
     if !enabled() || !fixture_session(state) {
         return false;
     }
@@ -394,13 +394,13 @@ pub(crate) fn host_room(state: &mut LobbyState, large: bool) -> bool {
         taken: who.is_some(),
         player: who.map(str::to_string),
         you,
-        ready: who.is_some() && !you,
         ..default()
     };
     let id = Uuid::now_v7().to_string();
     let mut room = GameSummary {
         id: id.clone(),
         name: "Abendrunde".into(),
+        places: Some(baylee_protocol::seating::SeatLayout::default()),
         host: Some("Laurel#0001".into()),
         yours: true,
         state: "waiting".into(),
@@ -412,7 +412,37 @@ pub(crate) fn host_room(state: &mut LobbyState, large: bool) -> bool {
         ],
         ..default()
     };
-    if large {
+    if matches!(scene, "swap" | "incoming") {
+        use baylee_core::preset::{RoomSeatSetup, StartingCounter};
+        room.setup.seats = vec![
+            RoomSeatSetup {
+                life: Some(30),
+                permanents: vec!["Forest".into(), "Sol Ring".into()],
+                counters: vec![
+                    vec![],
+                    vec![StartingCounter {
+                        kind: "charge".into(),
+                        amount: 2,
+                    }],
+                ],
+            },
+            RoomSeatSetup {
+                life: Some(25),
+                permanents: vec!["Island".into()],
+                ..default()
+            },
+        ];
+        room.places
+            .get_or_insert_default()
+            .offers
+            .push(baylee_protocol::seating::SeatOffer {
+                from: 1,
+                to: 0,
+                setup: scene == "swap",
+                assign: false,
+            });
+    }
+    if scene == "eight" {
         room.seats = (0..8)
             .map(|i| {
                 let mut s = seat(
@@ -421,6 +451,7 @@ pub(crate) fn host_room(state: &mut LobbyState, large: bool) -> bool {
                     i == 0,
                 );
                 s.team = Some(if i % 2 == 0 { 1 } else { 2 });
+                s.ready = i != 0;
                 s.deck = "Ein ausgesprochen langer Name für ein Commander-Deck".into();
                 s.format = "commander".into();
                 s

@@ -4955,6 +4955,7 @@ from a curl recipe into a contract:
 | sit down | `POST /lobby/games/{id}/join` `{deck_id, seat?}` | `{game_id, seat, seat_token}` |
 | take the chair you are in | `POST /lobby/games/{id}/seat` | `{game_id, seat, seat_token}` |
 | arrange a chair | `POST /lobby/games/{id}/seats/{seat}` `{kind?, ai?, deck_id?, team?}` | the seat |
+| choose or assign a seat | `POST /lobby/games/{id}/seating` `{revision,from,to,action}` | the caller's listing |
 | stand up | `POST /lobby/games/{id}/leave` | `204` |
 | hand a chair to a seat bridge | `POST /lobby/games/{id}/chairs/{seat}/ticket` (§"A host's chair for a seat bridge") | `{ticket, expires_in}` |
 
@@ -6161,6 +6162,25 @@ Starting cards are bounded registry-resolved permanents, never dev commands.
 Listings expose setup and each seat's deck format, never the password.
 A seated client's live listing query follows the room id, independent of search
 pagination. Existing join-order host succession applies unchanged.
+
+**Seating before play.** Joining without a seat takes the first free human
+chair. The listing gives participants in ordinary waiting rooms a `places`
+object. Its `locked` bit mask starts with P1 in bit zero. Commands use
+zero-based seat numbers and the displayed revision. The gateway resolves
+the caller from the authenticated account while holding the lobby lock.
+Each chair participates in at most one offer. Only the participants and
+the host see it. Leaving a room clears the departing player's lock.
+
+`choose` exchanges with an open chair or the house immediately. Another
+person must first `accept` or `cancel`. The sender can withdraw. The host
+may `lock`, `unlock` or `place` (move and lock the source at its destination).
+External bridges, hosted orders and rematch reservations are seat-bound.
+When either chair has an individual setup, the host decides `keep`,
+`follow`, `copy_from` or `copy_to` before the exchange can commit. The host
+may also `swap_setup` without moving anyone. An exchange keeps teams at
+the chairs and moves grants, decks and join order with the players.
+Exchanges and setup changes reset human readiness. A pending setup choice
+blocks Start. Changes in the table arrangement invalidate stale decisions.
 
 New ordinary tables use loop policy `Off`. A host may explicitly select
 `RunOnceThenBreak` (the existing house rule) or `CompRulesDraw` while waiting.

@@ -211,6 +211,7 @@ pub struct LobbyState {
     starts: room::presets::State,
     team_batch: Option<room::teams::Batch>,
     matching_decks: bool,
+    place_picker: Option<room::places::Picker>,
     pub(crate) room_card_edit: Option<(u8, usize)>,
     /// Whether the room's starting-board card search syntax help is open.
     pub(crate) room_board_syntax: bool,
@@ -660,6 +661,7 @@ impl LobbyState {
             starts: room::presets::State::default(),
             team_batch: None,
             matching_decks: false,
+            place_picker: None,
             room_card_edit: None,
             room_board_syntax: false,
             settings: SettingsPane::Closed,

@@ -81,6 +81,10 @@ pub(crate) async fn configure(
         baylee_cards::decks::apply_room_setup(&mut probe, &body.setup)
             .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
         let rules_changed = game.setup != body.setup || game.seats.len() != body.chairs;
+        if rules_changed {
+            game.places.changed();
+            game.places.locked &= u8::MAX >> (8 - body.chairs.min(8));
+        }
         game.seats.truncate(body.chairs);
         while game.seats.len() < body.chairs {
             game.seats.push(lobby::LobbySeat::open(game.seats.len()));

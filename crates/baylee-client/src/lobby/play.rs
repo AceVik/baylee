@@ -1154,7 +1154,12 @@ pub(super) fn follow_the_room(mut state: ResMut<LobbyState>) {
     if state.room_away {
         state.room_away = false;
     }
-    if state.invite_copied || state.teams_edit || state.chair_sheet.is_some() {
+    if state.invite_copied
+        || state.teams_edit
+        || state.place_picker.is_some()
+        || state.chair_sheet.is_some()
+    {
+        state.place_picker = None;
         state.invite_copied = false;
         state.teams_edit = false;
         state.close_chair();

@@ -261,6 +261,14 @@ impl Lobby {
                 self.list()
             }
             LobbyEvent::Games(listing) => {
+                if let Some(edit) = &self.room_edit
+                    && let Some(hand) = &self.awaiting
+                    && let Some(game) = listing.games.iter().find(|g| g.id == hand.game_id)
+                    && game.setup != edit.update.setup
+                    && !self.room_dirty()
+                {
+                    self.room_edit = None;
+                }
                 self.health.no_agents = !listing.agents_available;
                 if let Some(stats) = listing.stats {
                     self.stats = Some(stats);
@@ -279,6 +287,15 @@ impl Lobby {
                     self.games.insert(0, own);
                 }
                 self.total = listing.total;
+                // Only the authenticated listing can move our existing
+                // grant. A skipped waiting frame may already say playing.
+                if let Some(ticket) = &mut self.awaiting
+                    && let Some(game) = self.games.iter().find(|g| g.id == ticket.game_id)
+                    && let Some(seat) = game.my_seat()
+                    && seat < 8
+                {
+                    ticket.seat = seat;
+                }
                 self.sync_room_edit();
                 self.offset = listing.offset;
                 // A seat becomes usable when its table starts playing, which

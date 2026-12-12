@@ -414,6 +414,7 @@ pub(crate) async fn redeem(
         {
             guard.admit(&deck)?;
         }
+        game.places.vacate(seat);
         chair.delegate = Some(lobby::Delegate {
             mcp: false,
             by: host,
@@ -723,6 +724,7 @@ pub(crate) async fn leave(
             let deck = keep_deck.then(|| std::mem::take(&mut chair.deck)).flatten();
             let deck_name = keep_deck.then(|| std::mem::take(&mut chair.deck_name));
             let off_list = chair.off_list;
+            game.places.vacate(seat);
             chair.vacate();
             if let Some(name) = deck_name {
                 chair.deck = deck;

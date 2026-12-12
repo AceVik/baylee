@@ -5,6 +5,7 @@ use crate::lobby::parts;
 
 mod deck;
 mod identity;
+pub(super) use identity::display_name;
 #[derive(Clone, Copy)]
 struct Chair<'a> {
     state: &'a LobbyState,
@@ -101,11 +102,14 @@ pub(super) fn seat_card(
     let chair = Chair {
         state,
         kit,
-        seat,
         index,
+        seat,
         at,
     };
     let empty = identity::draw(commands, line, chair, accent, online_status);
+    if places::row(commands, line, state, kit, game, at) {
+        return None;
+    }
 
     if game.yours && state.teams_edit {
         teams::selector(
@@ -261,7 +265,11 @@ pub(super) fn seat_card(
     let offer_online = false;
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     if offer_online
-        || (game.yours && state.offline.is_some() && !seat.you && seat.kind == SeatKind::Ai)
+        || (game.yours
+            && state.offline.is_some()
+            && at != 0
+            && !seat.you
+            && seat.kind == SeatKind::Ai)
     {
         let link = controls::button_with_icon(
             commands,
@@ -279,7 +287,11 @@ pub(super) fn seat_card(
     }
     if (game.yours && empty && !lobby.offline())
         || offer_online
-        || (game.yours && state.offline.is_some() && !seat.you && seat.kind == SeatKind::Ai)
+        || (game.yours
+            && state.offline.is_some()
+            && at != 0
+            && !seat.you
+            && seat.kind == SeatKind::Ai)
     {
         let label = parts::caption(commands, kit, Phrase::RoomControls.text(lang));
         commands.entity(agents).insert_children(0, &[label]);

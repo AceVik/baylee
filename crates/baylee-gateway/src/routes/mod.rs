@@ -18,6 +18,7 @@ mod replays;
 pub(crate) mod room_list;
 mod rooms;
 mod seat_grant;
+pub(crate) mod seating;
 pub(crate) use seat_grant::SeatGrant;
 pub(crate) mod seat_socket;
 mod settings;

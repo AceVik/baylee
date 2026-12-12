@@ -451,6 +451,13 @@ fn build_with_deck(
             ),
             Expect::Moved,
         ),
+        LobbyRequest::Seating { game_id, command } => (
+            json_post(
+                &format!("{base}/lobby/games/{game_id}/seating"),
+                &serde_json::json!(command),
+            ),
+            Expect::Moved,
+        ),
         LobbyRequest::SetSeat {
             game_id,
             seat,

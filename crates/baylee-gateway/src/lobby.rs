@@ -372,6 +372,8 @@ pub struct LobbyGame {
     pub name: String,
     /// Seats, in turn order. Two or more.
     pub seats: Vec<LobbySeat>,
+    /// Ephemeral waiting-room seat assignments. Never travels to a rematch.
+    pub(crate) places: baylee_protocol::seating::SeatLayout,
     /// The preset the engine is asked to build the game from (present once
     /// both seats are decided).
     pub preset: Option<GamePreset>,
@@ -592,7 +594,8 @@ impl LobbyGame {
     /// Whether every occupied chair can enter the game.
     #[must_use]
     pub fn all_ready(&self) -> bool {
-        self.seats.iter().all(|seat| self.seat_ready(seat))
+        !self.places.offers.iter().any(|o| o.setup)
+            && self.seats.iter().all(|seat| self.seat_ready(seat))
     }
 
     /// A room: `chairs` seats, the host in the first one, the rest open.
@@ -682,6 +685,7 @@ impl LobbyGame {
         else {
             return false;
         };
+        self.places.vacate(chair.seat);
         chair.vacate();
         // A seat bridge it seated goes with it: nobody is left at the table
         // to answer for the chair (`chair.rs`).
@@ -725,6 +729,7 @@ impl LobbyGame {
             host: None,
             name: String::new(),
             seats: Vec::new(),
+            places: baylee_protocol::seating::SeatLayout::default(),
             preset: None,
             house_rules: baylee_core::preset::HouseRules::new_table(),
             setup: baylee_core::preset::RoomSetup::default(),
@@ -1060,6 +1065,7 @@ impl Lobby {
                 // to answer for it.
                 let vouched = chair.delegate.as_ref().is_some_and(|d| d.by == account_id);
                 if chair.account_id.as_deref() == Some(account_id) || vouched {
+                    game.places.vacate(chair.seat);
                     chair.vacate();
                     sat = true;
                 }
@@ -1238,6 +1244,11 @@ impl Lobby {
         let now = crate::auth::now_secs();
         LobbyTable {
             id: g.id.clone(),
+            places: (g.state == LobbyState::Waiting && g.host.is_some() && g.parent.is_none())
+                .then(|| g.resumable_seat(me))
+                .flatten()
+                .and_then(|i| u8::try_from(i).ok())
+                .map(|i| g.places.visible(i, g.hosted_by(me))),
             name: g.name.clone(),
             setup: g.setup.clone(),
             rules: TableRules::of(g, me),
@@ -1360,6 +1371,9 @@ fn as_json<T: serde::Serialize>(rows: Vec<T>) -> Vec<serde_json::Value> {
     reason = "a table's facts the listing states side by side"
 )]
 pub struct LobbyTable {
+    /// @description Seating controls and decisions for a seated reader in a waiting room.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    places: Option<baylee_protocol::seating::SeatLayout>,
     // In key order: the bytes the `json!` it replaced wrote (serde_json sorts keys).
     /// @description The pace the table plays at.
     clock: TableClock,

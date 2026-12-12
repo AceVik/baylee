@@ -356,6 +356,7 @@ pub(in crate::lobby) fn handle(
         }
         state.starts.room = Some(room);
         state.starts.mask = at.map_or(all, |i| 1 << i);
+        state.place_picker = None;
         state.teams_edit = false;
         state.room_deck_seat = None;
         state.room_setup_seat = None;

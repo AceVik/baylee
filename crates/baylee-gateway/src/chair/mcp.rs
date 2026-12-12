@@ -160,6 +160,7 @@ impl Reservation {
         if chair.occupied() {
             return Err(err(StatusCode::CONFLICT, "select an unoccupied chair"));
         }
+        game.places.vacate(seat);
         chair.kind = lobby::SeatKind::Human;
         chair.ai = None;
         chair.hosted = None;

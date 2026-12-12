@@ -14,11 +14,27 @@ mod chair;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(super) mod mcp;
 mod page;
+pub(super) mod places;
 pub(super) mod presets;
 mod rules;
 mod seat;
 pub(super) mod teams;
 pub(super) use page::draw;
+
+fn starting_cards(seat: &baylee_core::preset::RoomSeatSetup) -> String {
+    use std::fmt::Write as _;
+    let mut text = String::new();
+    for (at, card) in seat.permanents.iter().enumerate() {
+        text.push_str("  ·  ");
+        text.push_str(card);
+        if let Some(counters) = seat.counters.get(at) {
+            for c in counters {
+                let _ = write!(text, " ({} ×{})", c.kind, c.amount);
+            }
+        }
+    }
+    text
+}
 
 fn host_game(state: &LobbyState) -> Option<&GameSummary> {
     let ticket = state.lobby.awaiting()?;
@@ -104,6 +120,13 @@ fn start_reason(state: &LobbyState, game: &GameSummary, lang: Lang) -> Option<St
     if state.team_batch.is_some() {
         return Some(Phrase::ArrangingTable.text(lang).into());
     }
+    if game
+        .places
+        .as_ref()
+        .is_some_and(|p| p.offers.iter().any(|o| o.setup))
+    {
+        return Some(Phrase::RoomResolveSeats.text(lang).into());
+    }
     if teams::same_side(game) {
         return Some(Phrase::RoomTeamConflict.text(lang).into());
     }
@@ -166,7 +189,7 @@ fn seat_menu(state: &LobbyState, index: usize, seat: u8) -> Vec<MenuItem<'static
     };
     let mut items = Vec::new();
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    if state.offline.is_some() && game.yours && seat != 0 && game.state == "waiting" {
+    if state.offline.is_some() && game.yours && !chair.you && seat != 0 && game.state == "waiting" {
         mcp::menu(&mut items, lang, seat, chair.kind, index);
     }
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -377,6 +400,7 @@ fn field(
 /// chair starts with.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum RoomPress {
+    Places(places::Action),
     Preset(presets::Action),
     Balance(u8),
     MatchingDecks,
@@ -478,6 +502,7 @@ impl RoomPress {
             ..
         } = cx;
         match self {
+            RoomPress::Places(action) => places::handle(action, state, mailbox, scrolled),
             RoomPress::Preset(action) => presets::handle(action, state, mailbox, scrolled),
             RoomPress::Balance(count) => teams::arrange(state, mailbox, count),
             RoomPress::MatchingDecks => state.matching_decks = !state.matching_decks,
@@ -675,6 +700,7 @@ impl RoomPress {
             }
             RoomPress::SetTeams => {
                 presets::close(state);
+                state.place_picker = None;
                 state.room_setup_seat = None;
                 state.room_card_edit = None;
                 state.room_deck_seat = None;

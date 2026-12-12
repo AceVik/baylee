@@ -527,6 +527,9 @@ impl GameSeat {
 )]
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct GameSummary {
+    /// Only available to a seated player in an ordinary waiting room.
+    #[serde(default)]
+    pub places: Option<baylee_protocol::seating::SeatLayout>,
     /// Opaque game id.
     pub id: String,
     /// What the host called it. May be empty.
@@ -989,6 +992,13 @@ pub enum LobbyRequest {
     TakeSeat {
         /// The table this player has a chair at.
         game_id: String,
+    },
+    /// Request a move, decide a swap or arrange the table's seats.
+    Seating {
+        /// The waiting room.
+        game_id: String,
+        /// A choice bound to a specific seating revision.
+        command: baylee_protocol::seating::SeatCommand,
     },
     /// `POST /lobby/games/{id}/seats/{seat}` — arrange one chair.
     SetSeat {

@@ -394,6 +394,7 @@ pub(crate) async fn join_game(
         }
         chair.joined_seq = Some(seq);
         let seat = chair.seat;
+        game.places.vacate(seat);
         let tell = state.social.invites.lock().spend_joined(
             invited.then_some(body.invite.as_deref()).flatten(),
             chair.account_id.as_deref().unwrap_or_default(),
@@ -741,6 +742,11 @@ pub(crate) async fn set_seat(
         }
         let old = &game.seats[seat];
         let changed = old.kind != chair.kind || old.ai != chair.ai || old.team != chair.team;
+        if old.kind != chair.kind {
+            game.places.vacate(seat);
+        } else if changed {
+            game.places.changed();
+        }
         game.seats[seat] = chair;
         if changed {
             for s in &mut game.seats {
@@ -963,6 +969,7 @@ pub(crate) async fn hand_over(
         let Some(new_host) = chair.account_id.clone() else {
             return Err(err(StatusCode::CONFLICT, "nobody is sitting there"));
         };
+        game.places.changed();
         game.host = Some(new_host);
     }
     // The chairs it handed out and nobody took yet were the host's to give.

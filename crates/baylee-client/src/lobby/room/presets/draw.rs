@@ -2,7 +2,6 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use crate::lobby::{assistant::draw, parts};
-use std::fmt::Write as _;
 
 fn press(a: Action) -> Press {
     Press::Room(RoomPress::Preset(a))
@@ -296,15 +295,7 @@ fn review(commands: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit) 
                 text.push_str("  ·  ");
                 text.push_str(Phrase::RoomStartingCards.fill(lang, &["0"]).as_str());
             }
-            for (at, card) in seat.permanents.iter().enumerate() {
-                text.push_str("  ·  ");
-                text.push_str(card);
-                if let Some(counters) = seat.counters.get(at) {
-                    for c in counters {
-                        let _ = write!(text, " ({} ×{})", c.kind, c.amount);
-                    }
-                }
-            }
+            text.push_str(&super::super::starting_cards(seat));
             let name = format!("P{}", i + 1);
             if let Some((_, targets)) = groups.iter_mut().find(|(t, _)| *t == text) {
                 targets.push(name);

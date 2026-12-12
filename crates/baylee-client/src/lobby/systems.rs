@@ -327,6 +327,11 @@ pub(super) fn poll(
                         state.team_batch = None;
                     }
                     let next = state.lobby.apply(event);
+                    if state.lobby.awaiting().is_none() {
+                        state.place_picker = None;
+                        state.teams_edit = false;
+                        state.team_batch = None;
+                    }
                     if deleted {
                         state.gateway_epoch = state.gateway_epoch.wrapping_add(1);
                     }
@@ -496,6 +501,7 @@ pub(super) fn poll(
     // — the duel, its views, its questions — is the same code either way,
     // which is the whole reason `DuelHost` exists.
     if handover.local {
+        let keyboard = u8::try_from(handover.seat).unwrap_or_default();
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         let mcp = state
             .offline
@@ -522,7 +528,7 @@ pub(super) fn poll(
                     .as_ref()
                     .map_or(Lang::En, |s| baylee_client_core::Lang::of(&s.lang));
                 #[allow(unused_mut)] // only desktop builds can pair a companion
-                let mut names = super::offline::seat_names(&preset, lang);
+                let mut names = super::offline::names_at(&preset, lang, usize::from(keyboard));
                 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
                 if let Some(table) = mcp.as_ref() {
                     for (seat, name) in names.iter_mut().enumerate() {
@@ -536,14 +542,14 @@ pub(super) fn poll(
                 if let Some(table) = mcp {
                     return crate::host::process::ProcessHost::with_mcp(
                         &preset,
-                        PlayerId::new(0),
+                        PlayerId::new(keyboard),
                         &refs,
                         table,
                     )
                     .ok()
                     .map(|host| crate::InstalledHost(Box::new(host)));
                 }
-                crate::host::install(&preset, PlayerId::new(0), &refs)
+                crate::host::install(&preset, PlayerId::new(keyboard), &refs)
             });
         if let Some(host) = host {
             state.connected = true;
@@ -607,7 +613,13 @@ pub(super) fn watch(
     feed: Res<super::feed::Feed>,
     mailbox: Res<Mailbox>,
 ) {
-    if feed.live() || state.lobby.awaiting().is_none() {
+    // Local edits, including MCP events, already refresh the room on change.
+    // A timer here disabled the action buttons for a few frames every 2s.
+    if state.offline.is_some()
+        || state.gateway.is_empty()
+        || feed.live()
+        || state.lobby.awaiting().is_none()
+    {
         *since = 0.0;
         return;
     }

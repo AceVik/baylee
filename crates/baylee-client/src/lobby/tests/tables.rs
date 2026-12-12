@@ -523,6 +523,68 @@ fn hold_the_clock(app: &mut App) {
 }
 
 #[test]
+fn keyboard_follows_the_player_and_a_custom_house_swap_waits_for_the_host() {
+    use crate::lobby::room::{places::Action, presets::Action as Preset};
+    use baylee_protocol::seating::SeatAction;
+    let mut app = seated_in_a_room();
+    hold_the_clock(&mut app);
+    for action in [
+        Preset::Open(None),
+        Preset::Target(0),
+        Preset::Life(30),
+        Preset::Take,
+    ] {
+        tap_control(&mut app, "prepare P1", |p| {
+            *p == Press::Room(RoomPress::Preset(action))
+        });
+    }
+    tap_control(&mut app, "save draft", |p| {
+        *p == Press::Room(RoomPress::SaveRoom(false))
+    });
+    for _ in 0..5 {
+        app.update();
+    }
+    let choose =
+        |app: &mut App, a| tap_control(app, "seating", |p| *p == Press::Room(RoomPress::Places(a)));
+    let submit = |app: &mut App, action| {
+        tap_control(
+            app,
+            "placement decision",
+            |p| matches!(p,Press::Room(RoomPress::Places(Action::Submit(cmd))) if cmd.action==action),
+        );
+        for _ in 0..5 {
+            app.update();
+        }
+    };
+    choose(&mut app, Action::Toggle);
+    choose(&mut app, Action::Destination(1));
+    submit(&mut app, SeatAction::Choose);
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.awaiting().unwrap().seat, 0);
+    assert!(state.lobby.games()[0].places.as_ref().unwrap().offers[0].setup);
+    submit(&mut app, SeatAction::Follow);
+    let state = app.world().resource::<LobbyState>();
+    let game = &state.lobby.games()[0];
+    assert_eq!(state.lobby.awaiting().unwrap().seat, 1);
+    assert!(game.seats[1].you && game.seats[1].host);
+    assert_eq!(game.seats[0].kind, baylee_client_core::lobby::SeatKind::Ai);
+    assert_eq!(game.setup.seats[1].life, Some(30));
+    assert!(!state.lobby.room_dirty());
+    choose(&mut app, Action::Destination(0));
+    submit(&mut app, SeatAction::SwapSetup);
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.games()[0].setup.seats[0].life, Some(30));
+    assert_eq!(state.lobby.awaiting().unwrap().seat, 1);
+    assert!(!state.lobby.room_dirty());
+    tap_control(&mut app, "start after moving", |p| {
+        *p == Press::Room(RoomPress::StartRoom(0))
+    });
+    let state = app.world().resource::<LobbyState>();
+    assert!(matches!(state.lobby.screen(),Screen::Seated(h) if h.local && h.seat==1));
+    assert!(app.world().contains_resource::<InstalledHost>());
+}
+
+#[test]
 fn host_splits_the_room_and_applies_starting_cards_to_one_team() {
     use crate::lobby::room::presets::Action;
     let mut app = headless();

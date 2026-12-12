@@ -50,6 +50,7 @@ pub(super) fn build(state: &Shared) -> Router {
         )
         .route("/lobby/games/{id}/seat", post(take_seat))
         .route("/lobby/games/{id}/seats/{seat}", post(set_seat))
+        .route("/lobby/games/{id}/seating", post(routes::seating::change))
         .route("/lobby/games/{id}/ready", post(set_ready))
         .route("/lobby/games/{id}/start", post(start_room))
         .route("/lobby/games/{id}/host", post(hand_over))

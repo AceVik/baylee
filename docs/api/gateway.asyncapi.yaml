@@ -48050,6 +48050,9 @@ components:
     LobbyTable:
       type: object
       properties:
+        places:
+          $ref: "#/components/schemas/SeatLayout"
+          description: Seating controls and decisions for a seated reader in a waiting room.
         clock:
           $ref: "#/components/schemas/TableClock"
           description: The pace the table plays at.
@@ -48609,6 +48612,57 @@ components:
       - human
       - ai
       description: "What a chair is for: a person (`human`), once one takes it, or the house AI (`ai`), which fills it the moment it is configured."
+    SeatLayout:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Reject commands drawn for an earlier arrangement.
+        locked:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Bit zero locks chair one. Dedicated external bridges remain fixed.
+        offers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeatOffer"
+          description: Active requests relevant to the caller.
+      required:
+      - revision
+      - locked
+      - offers
+      description: Seating controls for a participant in an ordinary waiting room.
+    SeatOffer:
+      type: object
+      properties:
+        from:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Origin of the move.
+        to:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Destination of the move.
+        setup:
+          type: boolean
+          description: The players agreed and the host must choose how to move the setups.
+        assign:
+          type: boolean
+          description: An explicit host assignment will fix the source occupant at the destination.
+      required:
+      - from
+      - to
+      - setup
+      - assign
+      description: A pending decision visible to the two participants and the host.
     SeatStatusKind:
       type: string
       enum:

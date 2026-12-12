@@ -237,15 +237,9 @@ pub(in crate::lobby) fn draw(
             ScrollPosition(Vec2::new(0.0, scroll.get(List::Table))),
         ))
         .id();
-    // The room scrolls under its header, and says so with a bar beside it
-    // while it runs over (the bar went with WP3's rebuild, b0dd3c480; the
-    // seats' deck lists are where it was missed, report 30.10.2026).
-    let bar = crate::lobby::scrollbars::attach(commands, body, columns, m);
-    commands
-        .entity(bar)
-        .insert(crate::lobby::scrollbars::OnlyWhenNeeded)
-        .entry::<Node>()
-        .and_modify(|mut node| node.display = Display::None);
+    // Keep the seat targets in place even during the first layout pass of
+    // a rebuild, before the scrollbar knows whether it needs to be drawn.
+    crate::lobby::scrollbars::attach_stable(commands, body, columns, m);
     let rail = commands
         .spawn((
             Role::Panel,
@@ -419,6 +413,7 @@ pub(in crate::lobby) fn draw(
             "set-teams",
         );
     }
+    places::rail(commands, rail, state, kit, game);
     teams::roster(commands, rail, kit, game);
     if let Some(reason) = &reason {
         let why = parts::line(commands, kit, reason, kit.m.small, tokens::GOLD);
@@ -450,6 +445,7 @@ pub(in crate::lobby) fn draw(
         ))
         .id();
     commands.entity(columns).add_child(seats);
+    places::editor(commands, seats, state, kit, game);
     if game.yours && state.teams_edit {
         teams::panel(commands, seats, state, kit, game);
     }

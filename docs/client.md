@@ -13585,6 +13585,14 @@ previous draft and Save sends the room update. The MCP companion's command
 or JSON can be copied after pairing begins. Both use the public address
 only and leave approval to the host.
 
+The Seating view selects a destination on the numbered roster. The host
+can select a different source, lock or release an assignment, or exchange
+only the setups. Incoming human offers and host decisions appear inline.
+The host sees both starting positions before choosing which should move.
+The authenticated listing supplies the current seat for the existing
+handover. Offline the local keyboard follows the player into the game.
+Legacy gateways omit `places`, so their clients keep the usual roster.
+
 **The Create-table sheet (owner, 12.12.2026).** Two sections share the
 caption column of `lobby::form`. The table section holds name, chairs and
 access. For new online tables a sliding eye switch at the right of the chair

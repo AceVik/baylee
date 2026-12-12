@@ -18,6 +18,25 @@ fn room_position_preview_is_scoped_and_reversible() {
                 && !s.flag("/account/entrance_active")
                 && !s.flag("/account/journey_active")
         })?;
+        client
+            .devctl()
+            .post("shell", &serde_json::json!({"hosted_room":"incoming"}))?;
+        let offer = client.settled()?;
+        offer.expect_shows("Tauschanfrage")?;
+        offer.expect_shows("Annehmen")?;
+        offer.expect_shows("Ablehnen")?;
+        offer.expect_not_shown("Am Platz lassen")?;
+        client
+            .devctl()
+            .post("shell", &serde_json::json!({"hosted_room":"swap"}))?;
+        let decision = client.settled()?;
+        decision.expect_shows("Am Platz lassen")?;
+        decision.expect_shows("Mitnehmen")?;
+        decision.expect_shows("P1 → P2")?;
+        decision.expect_shows("P2 → P1")?;
+        decision.expect_shows("charge ×2")?;
+        decision.expect_layout_ok()?;
+        client.screenshot("room-exchange")?;
         client.devctl().post(
             "shell",
             &serde_json::json!({"hosted_room":"eight","deck_sample":"pool"}),
@@ -26,6 +45,23 @@ fn room_position_preview_is_scoped_and_reversible() {
         let room = client.settled()?;
         room.expect_shows("40 LeP")?;
         room.expect_layout_ok()?;
+        client.click(press("Room(Places(Toggle))"))?;
+        let destination = press("Room(Places(Destination(1)))");
+        let original = client.settled()?.locate(&destination)?;
+        for seat in [1, 2, 1] {
+            client.click(press(format!("Room(Places(Destination({seat})))")))?;
+            let current = client.settled()?;
+            current.expect_shows("Tausch anfragen")?;
+            let next = current.locate(&destination)?;
+            anyhow::ensure!(
+                (original.x - next.x).abs() <= 1.
+                    && (original.y - next.y).abs() <= 1.
+                    && (original.w - next.w).abs() <= 1.
+                    && (original.h - next.h).abs() <= 1.,
+                "changing a target must not move its hit box: {original:?} to {next:?}"
+            );
+        }
+        client.screenshot("room-seating")?;
         client.click(press("Room(SetTeams)"))?;
         client.settled()?.expect_shows("4 vs 4")?;
         client.click(press("Room(Preset(Open(None)))"))?;

@@ -46,6 +46,118 @@ fn say_ready(port: u16, token: &str, game_id: &str) {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn seating_moves_require_consent_and_the_host_decides_positions() {
+    use serde_json::{Value, json};
+    let gw = spawn_gateway("seating");
+    let port = gw.port;
+    let host = login(port, "host", "host");
+    let a = login(port, "alice", "alice");
+    let b = login(port, "bob", "bob");
+    let outsider = login(port, "outsider", "outsider");
+    let (code, body) = http(port, "POST", "/lobby/games", Some(&host), r#"{"seats":4}"#);
+    assert_eq!(code, 200);
+    let base = format!("/lobby/games/{}", json_field(&body, "game_id"));
+    let post = |token: &str, path: &str, data: Value| {
+        let (code, body) = http(
+            port,
+            "POST",
+            &format!("{base}/{path}"),
+            Some(token),
+            &data.to_string(),
+        );
+        assert_eq!(code, 200, "{path} {body}");
+    };
+    let read = |token: &str| {
+        let (_, body) = http(port, "GET", "/lobby/games", Some(token), "");
+        let v: Value = serde_json::from_str(&body).unwrap();
+        v["games"][0].clone()
+    };
+    post(&a, "join", json!({"deck_id":make_deck(port,&a,"one")}));
+    post(&b, "join", json!({"deck_id":make_deck(port,&b,"two")}));
+    let act = |who: &str, from: u8, to: u8, action: &str, expected: u16| {
+        let revision = read(&host)["places"]["revision"].clone();
+        let (code, body) = http(
+            port,
+            "POST",
+            &format!("{base}/seating"),
+            Some(who),
+            &json!({"revision":revision,"from":from,"to":to,"action":action}).to_string(),
+        );
+        assert_eq!(code, expected, "{action} {body}");
+    };
+    assert_eq!(read(&a)["seats"][1]["you"], true);
+    assert_eq!(read(&b)["seats"][2]["you"], true);
+    act(&a, 1, 3, "choose", 200);
+    assert_eq!(read(&a)["seats"][3]["you"], true);
+    act(&a, 3, 2, "choose", 200);
+    let old = read(&b)["places"]["revision"].clone();
+    assert!(read(&outsider).get("places").is_none());
+    act(&outsider, 3, 2, "accept", 403);
+    act(&host, 3, 2, "accept", 409);
+    act(&b, 3, 2, "cancel", 200);
+    act(&b, 3, 2, "accept", 409);
+    assert_eq!(read(&a)["seats"][3]["you"], true);
+    post(
+        &host,
+        "configure",
+        json!({"name":"test","chairs":4,"setup":{
+            "seats":[{},{},{"life":37,"permanents":["Forest"],"counters":[[{"kind":"charge","amount":2}]]},{"life":21}]
+        }}),
+    );
+    post(&host, "seats/2", json!({"team":2}));
+    say_ready(port, &a, &base["/lobby/games/".len()..]);
+    act(&a, 3, 2, "choose", 200);
+    // Neither a late acceptance nor a double-click on the first request
+    // can approve the second request between exactly the same seats.
+    let (status, _) = http(
+        port,
+        "POST",
+        &format!("{base}/seating"),
+        Some(&b),
+        &json!({"revision":old,"from":3,"to":2,"action":"accept"}).to_string(),
+    );
+    assert_eq!(status, 409);
+    act(&b, 3, 2, "accept", 200);
+    assert_eq!(read(&host)["places"]["offers"][0]["setup"], true);
+    assert_eq!(read(&a)["seats"][3]["you"], true);
+    act(&b, 3, 2, "follow", 409);
+    act(&host, 3, 2, "follow", 200);
+    let moved = read(&a);
+    assert_eq!(moved["seats"][2]["you"], true);
+    assert_eq!(moved["seats"][2]["team"], 2);
+    assert_eq!(moved["seats"][2]["deck"], "one");
+    assert_eq!(moved["seats"][2]["ready"], false);
+    assert_eq!(moved["setup"]["seats"][2]["life"], 21);
+    assert_eq!(moved["setup"]["seats"][3]["counters"][0][0]["amount"], 2);
+    act(&host, 2, 3, "swap_setup", 200);
+    assert_eq!(read(&a)["seats"][2]["you"], true);
+    assert_eq!(read(&a)["setup"]["seats"][2]["life"], 37);
+    post(&host, "seats/1", json!({"kind":"ai"}));
+    act(&a, 2, 1, "choose", 200);
+    act(&host, 2, 1, "copy_from", 200);
+    let copied = read(&a);
+    assert_eq!(copied["seats"][1]["you"], true);
+    assert_eq!(copied["setup"]["seats"][1], copied["setup"]["seats"][2]);
+    act(&host, 2, 2, "lock", 200);
+    act(&a, 1, 2, "choose", 409);
+    act(&host, 2, 2, "unlock", 200);
+    act(&host, 1, 2, "place", 200);
+    act(&host, 1, 2, "keep", 200);
+    assert_eq!(read(&a)["seats"][2]["you"], true);
+    act(&a, 2, 1, "choose", 409);
+    act(&a, 2, 2, "unlock", 409);
+    act(&host, 2, 2, "unlock", 200);
+    act(&a, 2, 1, "choose", 200);
+    act(&host, 2, 1, "copy_to", 200);
+    assert_eq!(read(&a)["seats"][1]["you"], true);
+    act(&a, 1, 3, "choose", 200);
+    post(&a, "leave", json!({}));
+    assert_eq!(read(&host)["places"]["offers"], json!([]));
+    act(&b, 1, 3, "accept", 409);
+}
+
+#[tokio::test]
 async fn a_room_is_arranged_in_the_open_and_starts_when_the_host_says_so() {
     let gw = spawn_gateway("rooms");
     let port = gw.port;
