@@ -9,8 +9,7 @@ fn picker(language: &str, title: &str, off: &str, draw: &str, interrupted: &str)
         |client| {
             client.play_offline()?;
             client.click(press("Play(CreateTable)"))?;
-            client.click(press("Play(Adjust)"))?;
-            client.scroll(press("Play(Adjust)"), 12.0)?;
+            client.scroll(press("Play(LifePreset(40))"), 12.0)?;
             client.settled()?.expect_shows(title)?;
             client.settled()?.expect_shows(off)?;
             client.click(press("Play(LoopPolicy(CompRulesDraw))"))?;
@@ -26,7 +25,7 @@ fn picker(language: &str, title: &str, off: &str, draw: &str, interrupted: &str)
                     // original window. The loop rule is the dialog's last
                     // section: scroll to its end to bring the full
                     // explanation into view.
-                    client.scroll(press("Play(Adjust)"), 12.0)?;
+                    client.scroll(press("Play(LifePreset(40))"), 12.0)?;
                     let screen = client.settled()?;
                     screen.expect_layout_ok()?;
                     for words in [title, off] {

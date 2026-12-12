@@ -5796,9 +5796,9 @@ model said of it with Undo, which puts back exactly what the box held when
 the player asked. The line goes when the box is edited or the builder is
 left. `Enter` sends, `Esc` cancels a running job and otherwise closes.
 
-**The Create-table form.** Starting life has common values beside a single-point
-stepper. The clock shortcuts follow the presets offered by the gateway and
-the stepper reaches its entire list. Adjust opens mulligans and loop handling.
+**The Create-table form.** Starting life, decision time and free mulligans
+each have shortcuts, step buttons and a text box. The assistant updates the
+same fields. The loop rule is always visible.
 For a new table only, the prompt stands first in
 the form with a send mark at its end. The answer fills only the fields it
 decides (template, chairs, life, free mulligans, the clock by its wire
@@ -13555,7 +13555,7 @@ formats. Planechase is labelled unavailable until its actual rules exist.
 
 A fourth template, **Mixed** (owner, 10.10.2026), opens a table for decks of
 different formats (`RoomSetup.format = mixed`, `docs/protocol.md` §"A mixed
-table"): 20 life for every seat unless Adjust or a seat's own life says
+table"): 20 life for every seat unless starting life or a seat's own life says
 otherwise, no format warning before a Join (`play::format_warning`), every
 seat's deck marked as fitting (`play::fits`), the Commander chip admitting the
 table, and *Mixed*/*Gemischt* where the list, the room's title and its rules
@@ -13563,29 +13563,24 @@ rail name a table's format (`play::table_format`, `shelf::format_label`).
 Edit rules over a mixed room reads it back as Mixed, and Apply keeps or clears
 it with the template chosen.
 
-**The Create-table sheet is a form (owner, 04.12.2026).** It was four titled
-sections, each with a sentence of its own, and at 1440 × 900 its lower half
-scrolled out of sight. It is now one form (`play/create.rs` on `lobby::form`,
-which the chair's sheet shares, so the two read alike): the captions in one
-column down the sheet, what each sets beside it, in the order *Name*,
-*Players* (and what the seats come to), *Template* (four tiles, each its mark
-over its name, the chosen one lit and ticked; what a template brings is its
-hover hint and the second line of the next row), *Starting rules* (the
-template's rules in a line, *Adjust* beside it), and at a gateway *Access*
-(the password, and *Allow spectators* as a toggle) and *Clock*. Offline the
-last two are not drawn. *Adjust* opens a quiet box in place (`form::inset`):
-life and free mulligans as steppers side by side, the loop rule as a
-segmented control, and the chosen rule's sentence in a line that keeps two
-lines' height. The assistant's prompt, where Central offers it, stands above
-the form, and the wand marks a field it filled after that field's caption
-(`create_assist::caption`). At 1440 × 900 and the default text step
-everything is in view without scrolling, *Adjust* open included (the sheet
-then stands from 96 to 852 of the window's 900; the e2e `loop_rule_picker`
-reads the loop rule at the desktop floor and at a laptop's size). On a phone and a compact window the captions
-stand over their controls (`form::stacked`) and the tiles two to a row.
-Choosing in the form never moves a row under the choice: a row is at least a
-control high, a line under a control holds its height empty, and the chosen
-tile's wider border is taken from its padding.
+**The Create-table sheet (owner, 12.12.2026).** Two sections share the
+caption column of `lobby::form`. The table section holds name, chairs and
+access. For new online tables a sliding eye switch at the right of the chair
+count allows spectators by default. Offline there is no switch or password.
+The game section holds template, starting life, the new online table's
+decision clock, free mulligans and the loop rule with its explanation.
+The four template tiles keep their hover hints. The assistant stands above
+the form and marks the fields it filled. Compact frames stack captions
+above their controls and put two tiles in each row.
+
+The three direct-entry fields select their contents on focus. Life takes
+1–999, free mulligans 0–7. The clock accepts seconds, minutes with an
+`m` or `min` suffix and minutes with two-digit seconds (`1:30`).
+Zero means untimed where offered. Only exact durations from the gateway's
+list can be submitted. Its step buttons traverse durations in ascending
+order and keep the original gateway indices. Invalid entries keep the form
+open. Enter in a number field confirms that field. The primary button
+checks all three values before opening or applying.
 
 **A sheet's scrollbar never changes the sheet's width.** A sheet body that
 may scroll (`surfaces::sheet_box_headed`, `sheet_box_with`) used to stand its

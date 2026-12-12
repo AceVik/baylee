@@ -211,24 +211,3 @@ pub(super) fn said(commands: &mut Commands, kit: Kit, tone: Tone, text: &str) ->
         });
     line
 }
-
-/// A quiet box inside a row: what a disclosure opens, what this machine
-/// has. One look for both sheets.
-pub(super) fn inset(commands: &mut Commands, kit: Kit) -> Entity {
-    commands
-        .spawn((
-            Node {
-                width: percent(100),
-                flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(6.0),
-                padding: UiRect::axes(kit.m.px(12.0), kit.m.px(8.0)),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                ..default()
-            },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.32)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.78)),
-            Pickable::IGNORE,
-        ))
-        .id()
-}

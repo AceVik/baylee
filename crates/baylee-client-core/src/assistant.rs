@@ -518,9 +518,6 @@ impl TableAsked {
             draft.spectators = spectators;
             filled.insert(Filled::Spectators);
         }
-        if filled.has(Filled::Life) || filled.has(Filled::Mulligans) {
-            draft.adjust = true;
-        }
         let renamed = plan
             .name
             .as_deref()

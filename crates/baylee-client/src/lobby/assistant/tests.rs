@@ -29,6 +29,7 @@ mod untrusted {
     fn asking() -> LobbyState {
         let mut s = ready();
         s.play.sheet = Some((TableDraft::default(), false));
+        crate::lobby::play::values::write_all(&mut s);
         s.lobby.set_field(Field::RoomName, "Evening");
         s.lobby.set_field(Field::RoomPassword, "local-only");
         s.lobby.set_field(

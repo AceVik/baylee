@@ -872,6 +872,10 @@ fn the_sheets_choices_are_chosen_by_the_arrows_and_enter_opens() {
     key(&mut app, KeyCode::Tab, Key::Tab);
     assert_eq!(stop(&mut app).map(|s| s.0), Some("players"));
     key(&mut app, KeyCode::Tab, Key::Tab);
+    assert_eq!(stop(&mut app).map(|s| s.0), Some("spectators"));
+    key(&mut app, KeyCode::Tab, Key::Tab);
+    assert_eq!(stop(&mut app).map(|s| s.0), Some("password"));
+    key(&mut app, KeyCode::Tab, Key::Tab);
     assert_eq!(
         stop(&mut app).map(|s| s.0),
         Some("templates"),

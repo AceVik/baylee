@@ -18,6 +18,7 @@ mod create_assist;
 pub(super) mod discovery;
 mod hero;
 mod tables;
+pub(super) mod values;
 
 use super::decks::DecksPress;
 use super::menus::{self, ShellMenu};
@@ -123,13 +124,12 @@ pub(crate) enum PlayPress {
     StepPlayers(bool),
     /// The sheet: a template.
     Template(Template),
-    /// The sheet: Adjust unfolds the rules.
-    Adjust,
     /// The sheet: starting life up or down.
     Life(i32),
     LifePreset(i32),
     /// The sheet: free mulligans up or down.
     Mulligans(bool),
+    MulliganPreset(u8),
     /// The sheet's clock stepper: the next slower clock in the gateway's
     /// list (`true`) or the next faster one.
     StepClock(bool),
@@ -832,6 +832,31 @@ pub(super) fn open_sheet(
     state.lobby.focus_on(Field::RoomName);
     state.play.sheet_opener = Some(opener);
     state.play.sheet = Some((draft, editing));
+    values::write_all(state);
+}
+
+/// Both Enter and the primary button must validate the current text.
+pub(super) fn submit_sheet(state: &mut LobbyState, mailbox: &Mailbox) {
+    if state.lobby.busy() || !values::read(state) {
+        return;
+    }
+    let Some((draft, editing)) = state.play.sheet.take() else {
+        return;
+    };
+    let request = if editing {
+        state.lobby.apply_table(&draft)
+    } else {
+        state.room_setup_seat = None;
+        state.room_card_edit = None;
+        state.room_deck_seat = None;
+        state.lobby.open_table(&draft)
+    };
+    if request.is_none() {
+        state.play.sheet = Some((draft, editing));
+    } else {
+        state.lobby.park_caret();
+    }
+    dispatch(state, mailbox, request);
 }
 
 impl PlayPress {
@@ -976,21 +1001,25 @@ impl PlayPress {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
                     draft.pick(template);
                 }
+                values::write(state, Field::TableLife);
             }
-            PlayPress::Adjust => {
+            PlayPress::MulliganPreset(value) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.adjust = !draft.adjust;
+                    draft.mulligans = value.min(7);
                 }
+                values::write(state, Field::TableMulligans);
             }
             PlayPress::Life(delta) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
                     draft.life = (draft.life + delta).clamp(1, 999);
                 }
+                values::write(state, Field::TableLife);
             }
             PlayPress::LifePreset(value) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
                     draft.life = value.clamp(1, 999);
                 }
+                values::write(state, Field::TableLife);
             }
             PlayPress::Mulligans(more) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
@@ -1000,6 +1029,7 @@ impl PlayPress {
                         draft.mulligans.saturating_sub(1)
                     };
                 }
+                values::write(state, Field::TableMulligans);
             }
             PlayPress::ClockPreset(index) => {
                 if state.can_play_online()
@@ -1008,40 +1038,29 @@ impl PlayPress {
                 {
                     draft.clock = index;
                 }
+                values::write(state, Field::TableTime);
             }
             PlayPress::StepClock(later) => {
-                let count = state.lobby.clocks().len();
+                let clocks = state.lobby.clocks();
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.clock = model::step_clock(draft.clock, count, later);
+                    draft.clock = model::step_clock(draft.clock, &clocks, later);
                 }
+                values::write(state, Field::TableTime);
             }
-            PlayPress::Open => {
-                let Some((draft, editing)) = state.play.sheet.take() else {
-                    return;
-                };
-                let request = if editing {
-                    state.lobby.apply_table(&draft)
-                } else {
-                    state.room_setup_seat = None;
-                    state.room_card_edit = None;
-                    state.room_deck_seat = None;
-                    state.lobby.open_table(&draft)
-                };
-                if request.is_none() {
-                    // Refused (the status line says why): the sheet stays.
-                    state.play.sheet = Some((draft, editing));
-                } else {
-                    // The name box is gone with the sheet; park the caret so
-                    // focus returns to the opener without trapping shortcuts.
-                    state.lobby.park_caret();
-                }
-                dispatch(state, mailbox, request);
-            }
+            PlayPress::Open => submit_sheet(state, mailbox),
             PlayPress::CloseSheet => {
                 state.play.sheet = None;
                 state.play.picker = false;
                 state.play.password_for = None;
-                if matches!(state.lobby.focus(), Field::RoomName | Field::RoomPassword) {
+                if matches!(
+                    state.lobby.focus(),
+                    Field::RoomName
+                        | Field::RoomPassword
+                        | Field::TableLife
+                        | Field::TableTime
+                        | Field::TableMulligans
+                        | Field::TableAssist
+                ) {
                     state.lobby.park_caret();
                 }
             }

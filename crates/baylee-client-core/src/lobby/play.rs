@@ -151,17 +151,21 @@ pub fn clock_help(lang: Lang, clock: &ClockPreset) -> String {
     )
 }
 
-/// Where the sheet's clock stepper lands from `at` in a list of `count`:
-/// one step `later` (slower, further down the gateway's list) or back,
-/// held at both ends. A list this long is a stepper, not a row of segments
-/// (fourteen clocks do not fit a phone's width).
+/// Walk durations in order while retaining the gateway's wire indices.
+/// The first entry is the default, which may be anywhere in that order.
+/// An untimed table is the last step after the longest finite duration.
 #[must_use]
-pub fn step_clock(at: usize, count: usize, later: bool) -> usize {
-    let last = count.saturating_sub(1);
+pub fn step_clock(at: usize, clocks: &[ClockPreset], later: bool) -> usize {
+    let at = at.min(clocks.len().saturating_sub(1));
+    let mut order: Vec<_> = (0..clocks.len()).collect();
+    order.sort_by_key(|&i| (clocks[i].decide_secs == 0, clocks[i].decide_secs));
+    let Some(pos) = order.iter().position(|&i| i == at) else {
+        return 0;
+    };
     if later {
-        (at + 1).min(last)
+        order.get(pos + 1).copied().unwrap_or(at)
     } else {
-        at.min(last).saturating_sub(1)
+        order[pos.saturating_sub(1)]
     }
 }
 
@@ -495,7 +499,7 @@ pub enum Template {
     /// Decks of every format at one table ([`TableFormat::Mixed`]): nobody
     /// is warned about their deck's format. 20 life for everyone, the basic
     /// game's (CR 103.4), because no one format's number is the table's;
-    /// Adjust, or a seat's own life in the room, gives a commander deck its
+    /// The starting life field or a seat's own life gives a commander deck its
     /// 40.
     Mixed,
 }
@@ -545,14 +549,12 @@ pub struct TableDraft {
     pub players: usize,
     /// The template chosen.
     pub template: Template,
-    /// Starting life (Adjust).
+    /// Starting life.
     pub life: i32,
-    /// Free mulligans (Adjust).
+    /// Free mulligans.
     pub mulligans: u8,
     /// Which of the gateway's clocks, by position.
     pub clock: usize,
-    /// Whether Adjust is unfolded.
-    pub adjust: bool,
     /// Whether players without a chair may watch the table.
     pub spectators: bool,
 }
@@ -574,7 +576,6 @@ impl TableDraft {
             life: template.life(),
             mulligans: RoomSetup::default().free_mulligans,
             clock: 0,
-            adjust: false,
             spectators: true,
         }
     }
@@ -752,7 +753,6 @@ impl Lobby {
             life: setup.starting_life,
             mulligans: setup.free_mulligans,
             clock: 0,
-            adjust: false,
             spectators: true,
         })
     }
@@ -1021,16 +1021,19 @@ mod tests {
         );
     }
 
-    /// Fourteen clocks are a stepper, and it stops at both ends.
     #[test]
-    fn the_clock_stepper_walks_the_list_and_stops_at_its_ends() {
-        let count = known_clocks().len();
-        assert_eq!(step_clock(0, count, true), 1);
-        assert_eq!(step_clock(1, count, false), 0);
-        assert_eq!(step_clock(0, count, false), 0);
-        assert_eq!(step_clock(count - 1, count, true), count - 1);
-        assert_eq!(step_clock(99, count, false), count - 2, "out of range");
-        assert_eq!(step_clock(0, 0, true), 0, "no clocks at all");
+    fn the_clock_stepper_orders_durations_without_changing_the_wire_indices() {
+        let clocks = known_clocks();
+        assert_eq!(clocks[step_clock(0, &clocks, true)].decide_secs, 300);
+        assert_eq!(clocks[step_clock(0, &clocks, false)].decide_secs, 120);
+        let mut reversed = clocks;
+        reversed.reverse();
+        assert_eq!(step_clock(0, &reversed, true), 0);
+        assert_eq!(step_clock(0, &reversed, false), 1);
+        assert_eq!(step_clock(1, &reversed, true), 0);
+        let fastest = reversed.iter().position(|c| c.decide_secs == 15).unwrap();
+        assert_eq!(step_clock(fastest, &reversed, false), fastest);
+        assert_eq!(step_clock(0, &[], true), 0);
     }
 
     /// A mixed table (owner, 10.10.2026) is said as such, warns nobody

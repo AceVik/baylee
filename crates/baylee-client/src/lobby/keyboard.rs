@@ -567,7 +567,9 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
     let sheet = state.play.sheet.is_some() || state.play.password_for.is_some();
     let room = state.lobby.awaiting().is_some() && !state.room_away;
     match state.lobby.focus() {
-        Field::RoomName => state.play.sheet.is_some(),
+        Field::RoomName | Field::TableLife | Field::TableMulligans => state.play.sheet.is_some(),
+        Field::TableTime => state.can_play_online() && matches!(state.play.sheet, Some((_, false))),
+        Field::TableAssist => matches!(state.play.sheet, Some((_, false))),
         Field::RoomPassword => sheet,
         Field::RoomBoard(seat) => room && state.room_setup_seat == Some(seat),
         Field::RoomCounter => room && state.room_setup_seat.is_some(),
@@ -900,18 +902,18 @@ fn text_field_keys(
                 }
             }
             Key::Enter if table && state.play.sheet.is_some() => {
-                if let Some((draft, editing)) = state.play.sheet.take() {
-                    let request = if editing {
-                        state.lobby.apply_table(&draft)
-                    } else {
-                        state.lobby.open_table(&draft)
-                    };
-                    if request.is_none() {
-                        state.play.sheet = Some((draft, editing));
-                    } else {
-                        state.lobby.park_caret();
+                let field = state.lobby.focus();
+                if matches!(
+                    field,
+                    Field::TableLife | Field::TableTime | Field::TableMulligans
+                ) {
+                    play::values::read(state);
+                    if play::values::valid(state, field) {
+                        play::values::write(state, field);
+                        state.lobby.select_all();
                     }
-                    dispatch(state, mailbox, request);
+                } else {
+                    play::submit_sheet(state, mailbox);
                 }
             }
             // The shelf's search filters as it is typed; Enter has nothing

@@ -25,7 +25,7 @@ fn create_shortcuts_use_the_gateways_order_and_keep_single_steps() {
         PlayPress::LifePreset(60),
         PlayPress::Life(-1),
         PlayPress::ClockPreset(5),
-        PlayPress::StepClock(false),
+        PlayPress::StepClock(true),
     ] {
         tap_control(&mut app, &format!("visible {action:?}"), |p| {
             *p == Press::Play(action)
@@ -35,7 +35,63 @@ fn create_shortcuts_use_the_gateways_order_and_keep_single_steps() {
     let (draft, _) = state.play.sheet.as_ref().unwrap();
     assert_eq!(draft.life, 59);
     assert_eq!(draft.clock, 4);
-    assert!(!draft.adjust);
+    assert_eq!(state.lobby.field(Field::TableLife), "59");
+    assert_eq!(state.lobby.field(Field::TableTime), "15:00");
+}
+
+#[test]
+fn create_values_replace_on_focus_and_reject_invalid_submissions() {
+    let mut app = headless();
+    stocked(&mut app);
+    app.update();
+    press(&mut app, Press::Play(PlayPress::CreateTable));
+    let enter = |app: &mut App, field: Field, input: &str| {
+        press(app, Press::Shared(SharedPress::Focus(field)));
+        for ch in input.chars() {
+            app.world_mut().write_message(typed(ch));
+        }
+        app.update();
+        app.world_mut()
+            .write_message(pressed(KeyCode::Enter, Key::Enter));
+        app.update();
+        assert!(app.world().resource::<LobbyState>().play.sheet.is_some());
+    };
+    enter(&mut app, Field::TableLife, "37");
+    enter(&mut app, Field::TableTime, "90");
+    enter(&mut app, Field::TableMulligans, "6");
+    let state = app.world().resource::<LobbyState>();
+    let (draft, _) = state.play.sheet.as_ref().unwrap();
+    assert!(draft.spectators);
+    assert_eq!((draft.life, draft.mulligans), (37, 6));
+    assert_eq!(state.lobby.clocks()[draft.clock].decide_secs, 90);
+    assert_eq!(state.lobby.field(Field::TableTime), "1:30");
+    press(&mut app, Press::Play(PlayPress::Spectators));
+    for (field, invalid, reset) in [
+        (Field::TableLife, "1000", PlayPress::LifePreset(40)),
+        (Field::TableTime, "1:17", PlayPress::ClockPreset(0)),
+        (Field::TableMulligans, "8", PlayPress::MulliganPreset(2)),
+    ] {
+        enter(&mut app, field, invalid);
+        let open = press_target(&mut app, Press::Play(PlayPress::Open));
+        assert!(
+            app.world()
+                .get::<crate::shellkit::controls::Disabled>(open)
+                .is_some()
+        );
+        press(&mut app, Press::Play(PlayPress::Open));
+        assert!(app.world().resource::<LobbyState>().play.sheet.is_some());
+        press(&mut app, Press::Play(reset));
+        let open = press_target(&mut app, Press::Play(PlayPress::Open));
+        assert!(
+            app.world()
+                .get::<crate::shellkit::controls::Disabled>(open)
+                .is_none()
+        );
+    }
+    let state = app.world().resource::<LobbyState>();
+    let (draft, _) = state.play.sheet.as_ref().unwrap();
+    assert!(!draft.spectators);
+    assert_eq!((draft.life, draft.mulligans, draft.clock), (40, 2, 0));
 }
 
 #[test]

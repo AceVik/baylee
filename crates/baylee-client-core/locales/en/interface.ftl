@@ -4677,7 +4677,9 @@ StopWatching = Stop watching
 SpectatorCount = { $count } watching
 
 # A new room's option: whether players without a chair may watch.
-AllowSpectators = Allow spectators
+TableWatchOn = Spectators allowed
+# Spectator toggle, disabled.
+TableWatchOff = Spectators not allowed
 
 # The lobby's line after a spectator leaves a table.
 StoppedWatching = You stopped watching
@@ -8174,9 +8176,6 @@ SheetPlayers = Players
 # The sheet's templates.
 SheetTemplate = Template
 
-# The sheet's rules drawer.
-SheetAdjust = Adjust
-
 # The sheet's empty password box.
 SheetNoPassword = No password
 
@@ -10623,34 +10622,31 @@ CreateTemplateFiveLand = 5 basic lands in play
 # The create-table sheet: what the mixed-formats template is.
 CreateTemplateMixed = Any deck format welcome
 
-# The create-table sheet's row of what the template brings (starting life,
-# free mulligans), with Adjust at its end.
-CreateRules = Starting rules
-
-# The create-table sheet's row of the password and of who may watch.
+# The create-table sheet's password row.
 CreateAccess = Access
 
-# The starting life, inside the create-table sheet's Adjust box.
-CreateLife = Life
+# The starting life on the create-table sheet.
+CreateLife = Starting life
 
-# The free mulligans, inside the create-table sheet's Adjust box.
-CreateMulligans = Mulligans
+# The free mulligans on the create-table sheet.
+CreateMulligans = Free mulligans
 
-# The loop rule, inside the create-table sheet's Adjust box: the caption of
-# its three choices.
+# The caption of the three loop rules.
 CreateLoops = Loops
 
-# The seat count hint for two seats.
-CreateSeatHintTwo = 1v1 Duel
+# Validation in the starting life field.
+TableLifeRange = Enter 1 to 999 life points.
 
-# The seat count hint for three seats.
-CreateSeatHintThree = 3-player Free-for-All
+# Validation in the free mulligans field.
+TableMulliganRange = Enter 0 to 7 free mulligans.
 
-# The seat count hint for four seats.
-CreateSeatHintFour = Classic 4-player Pod
+# Decision time input examples.
+TableTimeFormat = Per decision · 90 s or 1:30 · 0 turns off the clock
+# Timing unit under the clock caption.
+TablePerDecision = per decision
 
-# The seat count hint for more seats.
-CreateSeatHintMany = Large Multiplayer Table
+# Gateway durations available for a table.
+TableTimeChoices = Available times
 
 # Automatic repetition handling in the create-table rules.
 TableLoopsOff = Off

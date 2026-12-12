@@ -313,6 +313,17 @@ pub(super) fn text_field_hinted(
                 flex_grow: 1.0,
                 flex_basis: px(0),
                 min_width: px(0),
+                justify_content: if matches!(
+                    look.press,
+                    Press::Shared(SharedPress::Focus(
+                        Field::TableLife | Field::TableTime | Field::TableMulligans
+                    ))
+                ) && look.buffer.text().len() <= 5
+                {
+                    JustifyContent::Center
+                } else {
+                    JustifyContent::FlexStart
+                },
                 height: percent(100),
                 align_items: AlignItems::Center,
                 padding: UiRect::horizontal(px(2)),

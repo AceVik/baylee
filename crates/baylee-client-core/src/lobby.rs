@@ -128,6 +128,12 @@ pub enum Field {
     /// The assistant's prompt at the top of the Create-table form
     /// (`crate::assistant`).
     TableAssist,
+    /// Editable starting life in the table sheet.
+    TableLife,
+    /// Decision time in seconds or minutes and seconds.
+    TableTime,
+    /// Free mulligans before the normal hand-size penalty.
+    TableMulligans,
     /// Search query for one seat’s starting permanents.
     RoomBoard(u8),
     /// Counter type entered in the selected permanent editor.
@@ -1194,6 +1200,9 @@ pub struct Lobby {
     /// The assistant's prompt over the Create-table form, at most
     /// [`crate::assistant::MAX_PROMPT_CHARS`] characters.
     table_assist: TextBuffer,
+    table_life: TextBuffer,
+    table_time: TextBuffer,
+    table_mulligans: TextBuffer,
     room_counter: TextBuffer,
     room_print_target: Option<(u8, usize)>,
     room_boards: [TextBuffer; 8],
@@ -1479,6 +1488,9 @@ impl Lobby {
             | Field::SettingsSearch
             | Field::RoomName
             | Field::TableAssist
+            | Field::TableLife
+            | Field::TableTime
+            | Field::TableMulligans
             | Field::RoomBoard(_)
             | Field::RoomCounter => FieldKind::Name,
             Field::Password | Field::PasswordAgain
@@ -1512,6 +1524,9 @@ impl Lobby {
             Field::RoomPassword => &self.room_password,
             Field::RoomName => &self.room_name,
             Field::TableAssist => &self.table_assist,
+            Field::TableLife => &self.table_life,
+            Field::TableTime => &self.table_time,
+            Field::TableMulligans => &self.table_mulligans,
             Field::RoomCounter => &self.room_counter,
             Field::RoomBoard(at) => &self.room_boards[usize::from(at).min(7)],
             Field::Search => &self.search,
@@ -2087,7 +2102,14 @@ impl Lobby {
         self.focus = field;
         self.caret_parked = false;
         self.focus_epoch += 1;
-        if matches!(field, Field::Gateway | Field::GatewaySearch) {
+        if matches!(
+            field,
+            Field::Gateway
+                | Field::GatewaySearch
+                | Field::TableLife
+                | Field::TableTime
+                | Field::TableMulligans
+        ) {
             self.buffer_mut(field).select_all();
         }
     }
@@ -2253,6 +2275,9 @@ impl Lobby {
                 Field::RoomPassword
                 | Field::RoomName
                 | Field::TableAssist
+                | Field::TableLife
+                | Field::TableTime
+                | Field::TableMulligans
                 | Field::RoomBoard(_)
                 | Field::RoomCounter
                 | Field::Search
@@ -2269,8 +2294,20 @@ impl Lobby {
                 }
                 // The Create-table sheet's name and the assistant's prompt
                 // over it, before there is a room.
-                Field::RoomName | Field::TableAssist if self.awaiting.is_none() => true,
-                Field::RoomName | Field::RoomBoard(_) | Field::RoomCounter => {
+                Field::RoomName
+                | Field::TableAssist
+                | Field::TableLife
+                | Field::TableTime
+                | Field::TableMulligans
+                    if self.awaiting.is_none() =>
+                {
+                    true
+                }
+                Field::RoomName
+                | Field::TableLife
+                | Field::TableMulligans
+                | Field::RoomBoard(_)
+                | Field::RoomCounter => {
                     self.awaiting.is_some() && self.room_edit.as_ref().is_some_and(|d| d.host)
                 }
                 Field::RoomPassword => {
@@ -2788,6 +2825,9 @@ impl Lobby {
             Field::RoomPassword => &mut self.room_password,
             Field::RoomName => &mut self.room_name,
             Field::TableAssist => &mut self.table_assist,
+            Field::TableLife => &mut self.table_life,
+            Field::TableTime => &mut self.table_time,
+            Field::TableMulligans => &mut self.table_mulligans,
             Field::RoomCounter => &mut self.room_counter,
             Field::RoomBoard(at) => &mut self.room_boards[usize::from(at).min(7)],
             Field::Search => &mut self.search,

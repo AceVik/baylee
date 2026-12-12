@@ -147,7 +147,14 @@ fn radio(stop: &Stop, press: Option<&Press>) -> bool {
     stop.table == super::orders::CREATE.name
         && matches!(
             press,
-            Some(Press::Play(PlayPress::Players(_) | PlayPress::Template(_)))
+            Some(Press::Play(
+                PlayPress::Players(_)
+                    | PlayPress::Template(_)
+                    | PlayPress::LifePreset(_)
+                    | PlayPress::ClockPreset(_)
+                    | PlayPress::MulliganPreset(_)
+                    | PlayPress::LoopPolicy(_)
+            ))
         )
 }
 

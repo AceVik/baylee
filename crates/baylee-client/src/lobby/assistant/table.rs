@@ -5,7 +5,7 @@
 //! the job ran keeps the player's value, and one press puts the whole form
 //! back as it was. A table's password is never in an answer.
 
-use super::super::LobbyState;
+use super::super::{LobbyState, play::values};
 use baylee_client_core::Field;
 use baylee_client_core::assistant::{Filled, FilledSet, TableAsked, TablePlan, Task};
 use baylee_client_core::i18n::Phrase;
@@ -94,6 +94,9 @@ pub(super) fn land(state: &mut LobbyState, plan: &TablePlan) {
     if state.assist.table.words.as_deref() != Some(state.lobby.field(Field::TableAssist).trim()) {
         return;
     }
+    if !values::read(state) {
+        return;
+    }
     let name = state.lobby.field(Field::RoomName).to_string();
     let clocks = state.lobby.clocks();
     let Some((draft, false)) = state.play.sheet.as_mut() else {
@@ -110,6 +113,7 @@ pub(super) fn land(state: &mut LobbyState, plan: &TablePlan) {
         state.lobby.set_field(Field::RoomName, renamed);
     }
     state.lobby.set_field(Field::TableAssist, "");
+    values::write_all(state);
     let surface = &mut state.assist.table;
     surface.marks = filled;
     surface.marked = Some((after, renamed.unwrap_or(name)));
@@ -126,6 +130,7 @@ pub(crate) fn undo(state: &mut LobbyState) {
         let (before, name) = landed.before;
         *draft = before;
         state.lobby.set_field(Field::RoomName, &name);
+        values::write_all(state);
     }
     state.assist.table.marks = FilledSet::default();
     state.assist.table.marked = None;

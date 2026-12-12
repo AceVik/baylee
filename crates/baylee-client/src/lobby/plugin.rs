@@ -140,6 +140,7 @@ impl Plugin for LobbyPlugin {
                         keyboard
                             .before(crate::shellkit::focus::FocusSystems)
                             .run_if(table_settings::lobby_or_over_table),
+                        play::values::sync.run_if(in_state(DuelPhase::Closed)),
                         crate::tableseats::reconcile.run_if(in_state(DuelPhase::Closed)),
                     )
                         .chain(),
