@@ -1,5 +1,6 @@
 //! Native development tools, independent of the game engine and renderer.
 mod art;
+mod colab_seal;
 mod forge;
 mod hooks;
 mod installers;
@@ -78,6 +79,8 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Seal the `colab` rclone remote to an age recipient (prints only the armored ciphertext).
+    ColabSeal(colab_seal::Args),
     /// Claude's card-test debt bookkeeping hooks.
     #[command(disable_help_flag = true)]
     Hooks {
@@ -135,6 +138,7 @@ fn main() -> anyhow::Result<()> {
         Command::Forge { args } => forge::run(root, &args),
         Command::Prints(args) => prints::run(&args),
         Command::Art { args } => art::run(root, &args),
+        Command::ColabSeal(args) => colab_seal::run(&args),
         Command::Hooks { args } => hooks::run(root, &args),
         Command::Perf { args } => perf::run(root, &args),
         Command::Pgo { args } => pgo::run(root, &args),

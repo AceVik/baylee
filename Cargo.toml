@@ -231,6 +231,8 @@ opus-decoder = "=0.1.1"
 # Nothing builds it by default, so CI never downloads the runtime.
 ort = { version = "=2.0.0-rc.15", default-features = false }
 base64 = "0.23"
+# Sealed Colab transfer (`tools colab-seal`): X25519 recipients (age 0.13 files them under "legacy"; pyrage on the runtime speaks only these), armored output.
+age = { version = "0.13", default-features = false, features = ["armor", "legacy"] }
 # The client's updater (`baylee-update`, #326). `semver` orders release tags,
 # pre-releases included, and was already in the tree. `ed25519-dalek` checks
 # the signature over every release archive: the dalek project's crate,
