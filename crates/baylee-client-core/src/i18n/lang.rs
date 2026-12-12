@@ -36,14 +36,7 @@ mod tests {
             assert_eq!(lang as usize, index);
             assert_eq!(Lang::supported(lang.code()), lang);
             assert!(!lang.name().is_empty());
-            assert_eq!(
-                Lang::of(lang.code()),
-                if Lang::ALL.contains(&lang) {
-                    lang
-                } else {
-                    Lang::En
-                }
-            );
+            assert_eq!(Lang::of(lang.code()), lang);
         }
         assert_eq!(Lang::PtBr.catalog_code(), "pt");
         assert_eq!(Lang::ZhHans.catalog_code(), "zhs");
@@ -64,14 +57,7 @@ mod tests {
             ("zht", Lang::ZhHant),
         ] {
             assert_eq!(Lang::supported(code), lang, "{code}");
-            assert_eq!(
-                Lang::of(code),
-                if Lang::ALL.contains(&lang) {
-                    lang
-                } else {
-                    Lang::En
-                }
-            );
+            assert_eq!(Lang::of(code), lang);
         }
         assert_eq!(Lang::supported("unknown"), Lang::En);
     }
@@ -80,8 +66,8 @@ mod tests {
 impl Lang {
     /// Locales whose interface text is ready to offer. Add a language here
     /// when its Fluent resources and fonts are shipped.
-    pub const ALL: [Self; 2] = [Self::En, Self::De];
-    /// All languages planned for the interface, in picker order.
+    pub const ALL: [Self; 11] = Self::SUPPORTED;
+    /// All languages in Central, in picker order.
     pub const SUPPORTED: [Self; 11] = [
         Self::En,
         Self::De,
