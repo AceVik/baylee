@@ -92,6 +92,8 @@ fn cards_at(id: &str, path: &Path) -> Result<Cards> {
 /// What may not be seated or drawn.
 pub struct Blocklist {
     excluded: Excluded,
+    /// Decks of the blocklist are refused; off when the decks are shared with the gates by design.
+    enforce_decks: bool,
     seeds: Vec<(u64, u64)>,
     /// The sources, for the dry run.
     pub report: Value,
@@ -164,6 +166,7 @@ impl Blocklist {
         });
         Ok(Self {
             excluded: Excluded::from_lists(lists),
+            enforce_decks: true,
             seeds,
             report,
         })
@@ -171,8 +174,24 @@ impl Blocklist {
 
     /// Whether the deck with these cards is identical to or near a blocked deck.
     #[must_use]
-    pub fn hits(&self, cards: &[u32]) -> bool {
+    pub fn would_hit(&self, cards: &[u32]) -> bool {
         self.excluded.hits(cards)
+    }
+
+    /// [`Self::would_hit`], where decks are enforced.
+    #[must_use]
+    pub fn hits(&self, cards: &[u32]) -> bool {
+        self.enforce_decks && self.would_hit(cards)
+    }
+
+    /// The gates seat the live and implemented decks by design (owner, 12 Dec): decks that
+    /// overlap the gate decks stay in the pool and are only counted. Seeds stay blocked.
+    #[must_use]
+    pub fn decks_shared_by_design(mut self) -> Self {
+        self.enforce_decks = false;
+        self.report["decks_enforced"] = json!(false);
+        self.report["held_out"] = json!("deals and seeds of the gates, not their decks");
+        self
     }
 
     /// A blocklist of the given card lists with the built-in seed ranges.
@@ -181,6 +200,7 @@ impl Blocklist {
     pub fn for_tests(lists: Vec<Cards>) -> Self {
         Self {
             excluded: Excluded::from_lists(lists),
+            enforce_decks: true,
             seeds: BLOCKED_SEEDS.to_vec(),
             report: json!({}),
         }
@@ -269,6 +289,7 @@ pub fn build_pool(
     dir: &Path,
 ) -> Result<Pool> {
     let mut seen: BTreeMap<Cards, String> = BTreeMap::new();
+    let mut shared = 0_u64;
     let (
         mut total,
         mut not_train,
@@ -290,6 +311,7 @@ pub fn build_pool(
             } else if e.held_out {
                 held_out += 1;
             } else if let Ok(cards) = cards_at(&e.id, &e.path) {
+                shared += u64::from(blocklist.would_hit(&cards) && !blocklist.hits(&cards));
                 if blocklist.hits(&cards) {
                     near += 1;
                 } else if let std::collections::btree_map::Entry::Vacant(v) = seen.entry(cards) {
@@ -354,6 +376,7 @@ pub fn build_pool(
         "format": format, "decks_in_manifests": total, "kept": kept.len(), "kept_by_role": by_role,
         "dropped": {"not_train": not_train, "other_format": other_format, "held_out_cards": held_out,
                     "unreadable": unreadable, "identical_to_kept": duplicate, "blocklist_identical_or_near": near},
+        "kept_though_shared_with_gate_decks": shared,
         "live_weight": live_weight,
         "weights": {"live": live_weight, "repo": w_repo, "generated": w_gen},
         "draw_weight_total": {"live": draw_total("live"), "repo": draw_total("repo"), "generated": draw_total("generated")},
@@ -587,6 +610,40 @@ mod tests {
         );
         let half = build_pool("commander", &specs, 4, 50, &bl, &d.join("p2")).unwrap();
         assert_eq!(half.report["weights"]["generated"], 2);
+    }
+
+    /// By design the gates' decks stay in the pool: near and identical copies are kept and counted,
+    /// the seeds stay blocked.
+    #[test]
+    fn decks_shared_with_the_gate_by_design_stay_in_the_pool() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let entry = |id: &str, file: &str, split: &str| {
+            let p = write(d, &format!("{id}.txt"), &deck_text(file, 0));
+            json!({"id": id, "path": p, "split": split, "format": "commander"})
+        };
+        let manifest = write(
+            d,
+            "m.json",
+            &json!({"decks": [entry("gate-v", "victory.txt", "test"), entry("train-v-copy", "victory.txt", "train"), entry("train-b", "breya.txt", "train")]}).to_string(),
+        );
+        let specs = [PoolSpec {
+            manifest,
+            root: d.to_owned(),
+            role: "live".into(),
+        }];
+        let bl = Blocklist::build(&specs, &BlocklistSpec::default())
+            .unwrap()
+            .decks_shared_by_design();
+        let pool = build_pool("commander", &specs, 3, 100, &bl, &d.join("p")).unwrap();
+        assert_eq!(pool.decks, 2, "{}", pool.report);
+        assert_eq!(pool.report["kept_though_shared_with_gate_decks"], 1);
+        assert!(bl.check_seeds("b", 97_962_000, 97_962_100).is_err());
+        let copy = cards_at("c", &d.join("train-v-copy.txt")).unwrap();
+        assert!(
+            bl.audit_run(&json!({"decks": [{"key": "c", "cards": copy}]}))
+                .is_ok()
+        );
     }
 
     #[test]
