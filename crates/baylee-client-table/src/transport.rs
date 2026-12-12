@@ -99,11 +99,12 @@ mod native {
     /// The certificate settings for a `ureq` agent: strict in every profile.
     ///
     /// `platform` asks for the system's own trust store, which
-    /// is what card art uses (#250); everything else trusts the bundled
-    /// public roots, which do not depend on how a phone was set up.
+    /// is what card art uses (#250). Android's `NativeActivity` does not
+    /// bundle the platform verifier's Java bridge. Selecting it panics on
+    /// the first artwork request, so use the same public roots as the gateway.
     pub fn tls(platform: bool) -> ureq::tls::TlsConfig {
         use ureq::tls::{RootCerts, TlsConfig};
-        let roots = if platform {
+        let roots = if platform && !cfg!(target_os = "android") {
             RootCerts::PlatformVerifier
         } else {
             RootCerts::WebPki

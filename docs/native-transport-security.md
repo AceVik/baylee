@@ -15,7 +15,9 @@ The gateway HTTP/WebSocket transport in `baylee-client-table/src/transport.rs` v
 TLS certificates in **every** build profile. Debug builds no longer accept
 arbitrary self-signed certificates. HTTPS and WSS use the same public root set;
 the separate artwork HTTP policy can use the operating system's trust store,
-but certificate verification remains enabled there as well.
+but certificate verification remains enabled there as well. The Android
+NativeActivity uses the bundled public roots for artwork too. It ships
+without the Android platform verifier's Java bridge.
 
 Cleartext HTTP/WS is accepted only for numeric loopback addresses such as
 `127.0.0.1` and `[::1]`. DNS names, including `localhost`, are not a cleartext

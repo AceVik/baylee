@@ -147,6 +147,17 @@ fn untrusted_tls_peer() -> (std::net::SocketAddr, std::thread::JoinHandle<bool>)
 }
 
 #[test]
+fn artwork_uses_available_certificate_verifiers() {
+    use ureq::tls::RootCerts;
+    assert!(matches!(tls(false).root_certs(), RootCerts::WebPki));
+    assert_eq!(
+        matches!(tls(true).root_certs(), RootCerts::WebPki),
+        cfg!(target_os = "android")
+    );
+    assert!(!tls(true).disable_verification());
+}
+
+#[test]
 fn every_profile_rejects_an_untrusted_https_gateway_before_credentials() {
     assert!(!tls(false).disable_verification());
     assert!(!tls(true).disable_verification());

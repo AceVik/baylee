@@ -210,9 +210,11 @@ Screenshots from `simctl io` showed different poses both before and after
 switching to Settings and returning to the same process. A physical iPhone
 has not been tested.
 
-Separate Android finding during that offline run: two blocking workers
-reported an uninitialized `rustls-platform-verifier` in the device log.
-The animation continued. Online functionality needs its own verification.
+Two artwork workers initially panicked when Android attempted to use
+`rustls-platform-verifier` without its Java bridge. With bundled roots
+the Pixel fetched and displayed the lobby deck image and populated the
+art cache without either panic. This test used the offline lobby and
+did not exercise a signed-in Android session.
 
 ## What is verified, and what is not
 
