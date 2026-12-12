@@ -5,6 +5,7 @@
 use super::*;
 
 mod cards;
+mod hits;
 use cards::cards_json;
 
 /// Where the table camera stands, read off its transform.

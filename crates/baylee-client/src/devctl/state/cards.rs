@@ -1,6 +1,8 @@
 //! The table, hand and stack as seen by a local UI driver.
 
+use super::hits::Quad;
 use super::{Believed, Duel, Vec2, Visibility, quoted};
+use bevy::math::Rect;
 
 /// Where every drawn card is on screen, and which card it is.
 ///
@@ -22,10 +24,9 @@ use super::{Believed, Duel, Vec2, Visibility, quoted};
 /// **live** `Transform`, so a card mid-glide reports where it is rather than
 /// where it is going. And the box is the card's own four corners put through
 /// that transform, so a tapped card reports the wider, shorter box it
-/// actually covers rather than an upright one around its middle. The height a
-/// card is drawn at is *not* one of the careful parts: `CARD_LIFT` moves a
-/// card 0.14 px at a duel, which is why aiming at the felt under one has
-/// worked all along.
+/// actually covers rather than an upright one around its middle. For cards
+/// covered by another card, report a point on the visible part. Don't tell a
+/// driver to click a completely hidden card.
 pub(super) fn cards_json(believed: &Believed, duel: &Duel, window: Vec2) -> String {
     let Some(rig) = believed.rig.as_deref().and_then(|shown| shown.rig()) else {
         return "null".to_string();
@@ -34,39 +35,37 @@ pub(super) fn cards_json(believed: &Believed, duel: &Duel, window: Vec2) -> Stri
         return "null".to_string();
     }
     let lens = crate::table::Lens::new(rig, window);
-    let on_the_table = believed.cards.iter().filter_map(|(visual, at, seen)| {
-        if *seen == Visibility::Hidden {
-            return None;
-        }
-        let (mut mid, size) = crate::table::card_box(&lens, at)?;
-        // An attached card lies tucked under its host permanent, with only
-        // its peeking strip (`ATTACH_PEEK`) exposed past the host's edge.
-        // Report `at_x`/`at_y` on that visible strip so clicking its `/state`
-        // coordinates hits the attachment rather than the host covering its middle.
-        if let Some(host_id) = duel
-            .view
-            .as_ref()
-            .and_then(|v| v.object(visual.object))
-            .and_then(|o| o.attached_to)
-            && let Some((_, host_at, _)) = believed
-                .cards
-                .iter()
-                .find(|(v, _, s)| v.object == host_id && *s != Visibility::Hidden)
-            && let Some((host_mid, _)) = crate::table::card_box(&lens, host_at)
+    let eye = rig.eye().translation;
+    let mut quads = Vec::new();
+    let mut visuals = Vec::new();
+    for (visual, at, seen) in &believed.cards {
+        if *seen != Visibility::Hidden
+            && let Some(quad) = Quad::new(&lens, eye, *at)
         {
-            let delta = mid - host_mid;
-            if delta.length_squared() > 1.0 {
-                let dir = delta.normalize();
-                mid += Vec2::new(dir.x * size.x * 0.42, dir.y * size.y * 0.42);
-            }
+            quads.push(quad);
+            visuals.push(visual);
         }
+    }
+    let ui = believed.ui();
+    let panels: Vec<_> = believed
+        .stack
+        .iter()
+        .chain(believed.hand.iter())
+        .filter(|(_, node, _)| !node.is_empty())
+        .map(|(_, node, place)| {
+            let scale = node.inverse_scale_factor * ui;
+            Rect::from_center_size(place.translation * scale, node.size() * scale)
+        })
+        .collect();
+    let on_the_table = quads.iter().zip(visuals).filter_map(|(quad, visual)| {
+        let mid = quad.aim(&lens, &quads, &panels)?;
         Some(card_row(
             duel,
             "table",
             visual.object,
             visual.count,
             mid,
-            size,
+            quad.size,
         ))
     });
     // The hand is `bevy_ui` and needs no projection at all: the layout has
