@@ -4,8 +4,8 @@
 //! page and says in one line how the queue stands, so nothing in the lobby
 //! unfolds and pushes the tiles under it down.
 use super::{
-    Action, Cx, Format, Hub, Kit, Lang, League, LobbyRequest, LobbyState, OwnRank, Phrase, api,
-    choice, draw, format_name, join, native, orders, queue,
+    Action, Cx, Format, Hub, Kit, League, LobbyRequest, LobbyState, OwnRank, Phrase, api, choice,
+    draw, format_name, join, native, orders, queue,
 };
 use crate::{
     lobby::{Mailbox, ranked_profile::Book},
@@ -397,7 +397,7 @@ pub(super) fn patch(
     let kit = Kit {
         fonts,
         m: desk.metrics,
-        german: state.lobby.lang() == Lang::De,
+        language: state.lobby.lang(),
     };
     let view = queue::look(&state, own, settings.as_deref());
     if painted.queue.as_ref() != Some(&view) {

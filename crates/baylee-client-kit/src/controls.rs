@@ -24,27 +24,22 @@ pub use compact::{
     segmented_icons_compact,
 };
 
-/// What every maker needs: the fonts, the sizes, and whether the labels are
-/// German (which takes 10 px of side padding instead of 12, §2.3).
+/// Fonts, sizing and the active interface language.
 #[derive(Clone, Copy)]
 pub struct Kit<'a> {
     /// The interface's faces.
     pub fonts: &'a UiFonts,
     /// The sizes.
     pub m: ShellMetrics,
-    /// Whether the interface speaks German.
-    pub german: bool,
+    /// Locale used to resolve labels, hints and actions together.
+    pub language: baylee_client_core::Lang,
 }
 
 impl Kit<'_> {
     /// The language the labels are in.
     #[must_use]
     pub const fn lang(self) -> baylee_client_core::i18n::Lang {
-        if self.german {
-            baylee_client_core::i18n::Lang::De
-        } else {
-            baylee_client_core::i18n::Lang::En
-        }
+        self.language
     }
 }
 
@@ -424,7 +419,11 @@ fn shaped(
     action: impl Bundle,
     wide: bool,
 ) -> Entity {
-    let side = if kit.german { 10.0 } else { 12.0 };
+    let side = if kit.lang() == baylee_client_core::Lang::De {
+        10.0
+    } else {
+        12.0
+    };
     let dead = matches!(live, Live::No(_));
     let ink = if dead { tokens::DISABLED } else { weight.ink() };
     let ground = if dead {
@@ -2095,7 +2094,7 @@ mod tests {
                 super::super::size::Viewport::desktop(1920.0, 1080.0),
                 super::super::size::TextSize::M,
             ),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let made = {
             let mut commands = app.world_mut().commands();
@@ -2526,7 +2525,7 @@ mod tests {
                 let kit = Kit {
                     fonts: &fonts,
                     m: ShellMetrics::of(view, step),
-                    german: false,
+                    language: baylee_client_core::Lang::En,
                 };
                 let (root, btn, seg, icons) =
                     spawn_row_for_height_check(&mut app.world_mut().commands(), kit);
@@ -2588,7 +2587,7 @@ mod tests {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1440.0, 900.0), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let (col_root, col_seg, row_root, row_seg) = {
             let mut commands = app.world_mut().commands();
@@ -2704,7 +2703,7 @@ mod tests {
                     },
                     TextSize::M,
                 ),
-                german: false,
+                language: baylee_client_core::Lang::En,
             };
             let (root, btn) = {
                 let mut commands = app.world_mut().commands();
@@ -2873,7 +2872,7 @@ mod tests {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1280.0, 800.0), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
 
         // 1. Short dialog with 2 buttons: symmetric 50%/50% split and hidden scrollbar.
@@ -3118,7 +3117,7 @@ mod tests {
                 crate::Viewport::desktop(1280.0, 800.0),
                 crate::TextSize::default(),
             ),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
 
         let bg_tip = app
@@ -3221,7 +3220,7 @@ mod tests {
         let desktop = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let phone = Kit {
             fonts: &fonts,
@@ -3234,7 +3233,7 @@ mod tests {
                 },
                 TextSize::M,
             ),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let (desktop_sheet_scrim, desktop_dialog_scrim, phone_sheet_scrim) = {
             let mut commands = app.world_mut().commands();
@@ -3309,7 +3308,7 @@ mod tests {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1728.0, 1052.0), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         {
             let mut commands = app.world_mut().commands();
@@ -3408,7 +3407,7 @@ mod tests {
                 super::super::size::Viewport::desktop(1440.0, 900.0),
                 super::super::size::TextSize::M,
             ),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let mut wrappers = Vec::new();
         {

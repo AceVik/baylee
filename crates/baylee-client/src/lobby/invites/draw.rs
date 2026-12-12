@@ -144,7 +144,7 @@ pub(super) fn draw(
     let kit = Kit {
         fonts: &fonts,
         m: metrics,
-        german: lang == Lang::De,
+        language: lang,
     };
     // A new frame (the sheet opened, or the window or the language changed
     // under it): what was typed is typed into the new fields, and the parts

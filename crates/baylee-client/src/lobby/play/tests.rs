@@ -25,7 +25,7 @@ fn desktop_tables_fit_short_lists_and_scroll_long_ones() {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1600., 900.), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let mut commands = app.world_mut().commands();
         let root = commands
@@ -96,7 +96,7 @@ fn a_narrow_desktop_hero_keeps_deck_words_and_actions_inside_its_lane() {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1280.0, 800.0), TextSize::M),
-            german: lang == Lang::De,
+            language: lang,
         };
         let mut commands = app.world_mut().commands();
         let lane = commands
@@ -151,7 +151,7 @@ fn play_lane_stable_gutter_stands_inside_the_column_gap() {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(width, height), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let scrolled = Scrolled::default();
         let mut commands = app.world_mut().commands();
@@ -303,7 +303,7 @@ fn play_lane_fits_loading_and_loaded_tiles_without_overhang_or_scrollbar() {
                 let kit = Kit {
                     fonts: &fonts,
                     m: ShellMetrics::of(Viewport::desktop(width, height), TextSize::M),
-                    german: lang == Lang::De,
+                    language: lang,
                 };
                 let scrolled = Scrolled::default();
                 let mut commands = app.world_mut().commands();

@@ -242,7 +242,7 @@ pub(super) fn kit_for(
             TextSize::L,
             ui,
         ),
-        german: lang == Lang::De,
+        language: lang,
     }
 }
 

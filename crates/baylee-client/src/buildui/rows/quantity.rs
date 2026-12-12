@@ -73,7 +73,7 @@ mod tests {
                 let kit = Kit {
                     fonts: &fonts,
                     m: ShellMetrics::of(view, step),
-                    german: false,
+                    language: baylee_client_core::Lang::En,
                 };
                 let mut commands = app.world_mut().commands();
                 let root = commands

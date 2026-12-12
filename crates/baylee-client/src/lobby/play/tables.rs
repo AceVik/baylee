@@ -867,7 +867,7 @@ mod tests {
                 let kit = Kit {
                     fonts: &fonts,
                     m,
-                    german: lang == Lang::De,
+                    language: lang,
                 };
                 let scrolled = Scrolled::default();
                 let mut commands = app.world_mut().commands();

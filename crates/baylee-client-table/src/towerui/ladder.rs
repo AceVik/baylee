@@ -55,7 +55,7 @@ const BELOW: f32 = 0.62;
 pub struct Levels {
     definition: Definition,
     metrics: ShellMetrics,
-    german: bool,
+    language: baylee_client_core::Lang,
     /// The ladder's slot under the description.
     slot: Entity,
     /// The foot's hint, put away while the key it names is held.
@@ -122,7 +122,7 @@ pub(super) fn attach(
     commands.entity(tip).insert(Levels {
         definition,
         metrics: kit.m,
-        german: kit.german,
+        language: kit.language,
         slot,
         hint: row,
         built: false,
@@ -439,7 +439,7 @@ pub fn compare_levels(
             let kit = Kit {
                 fonts,
                 m: levels.metrics,
-                german: levels.german,
+                language: levels.language,
             };
             build(&mut commands, kit, levels.slot, levels.definition);
             levels.built = true;

@@ -782,7 +782,7 @@ fn folded_daily_and_weekly_briefings_fit_without_scrollbar_at_default_desktop() 
             let kit = Kit {
                 fonts: &fonts,
                 m: ShellMetrics::of(Viewport::desktop(1728.0, 1052.0), TextSize::M),
-                german: lang == Lang::De,
+                language: lang,
             };
             let scrolled = Scrolled::default();
             let mut commands = app.world_mut().commands();

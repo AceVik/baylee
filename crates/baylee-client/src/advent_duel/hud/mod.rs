@@ -170,7 +170,7 @@ fn sync_hud(
     let kit = Kit {
         fonts: &fonts,
         m: metrics,
-        german: lang == Lang::De,
+        language: lang,
     };
 
     if current_phase == DuelPhase::Finished {

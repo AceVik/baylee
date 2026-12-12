@@ -243,7 +243,7 @@ pub(crate) fn draw(
     let kit = crate::shellkit::controls::Kit {
         fonts: &fonts,
         m: shell_m,
-        german: state.lobby.lang() == Lang::De,
+        language: state.lobby.lang(),
     };
     let root = commands
         .spawn((

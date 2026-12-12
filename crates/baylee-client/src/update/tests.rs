@@ -295,7 +295,7 @@ fn the_switches_flip_this_devices_choice_and_tell_the_thread() {
                     crate::shellkit::size::Viewport::desktop(1280.0, 800.0),
                     crate::shellkit::size::TextSize::M,
                 ),
-                german: false,
+                language: baylee_client_core::Lang::En,
             };
             controls(&mut commands, kit, Metrics::of(1280.0), Lang::En);
         })

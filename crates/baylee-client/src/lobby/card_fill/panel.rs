@@ -84,7 +84,7 @@ pub(in crate::lobby) fn stand_panel(
         let kit = Kit {
             fonts,
             m,
-            german: lang == Lang::De,
+            language: lang,
         };
         let entity = header::popover(
             &mut commands,

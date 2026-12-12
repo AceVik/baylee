@@ -786,7 +786,7 @@ mod tests {
         let kit = crate::shellkit::controls::Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let status = {
             let state = LobbyState::new();

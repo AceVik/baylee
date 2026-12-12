@@ -367,7 +367,7 @@ pub(super) fn render(
     let kit = Kit {
         m: metrics,
         fonts: &fonts,
-        german: lang == Lang::De,
+        language: lang,
     };
     let same_shell = paint
         .shell

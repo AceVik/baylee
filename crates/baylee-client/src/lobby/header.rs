@@ -453,7 +453,7 @@ pub(super) fn identity(state: &LobbyState, kit: Kit) -> String {
         kit.m.text,
         kit.m.header,
         kit.m.hit,
-        kit.german,
+        kit.lang().code(),
         state.showing_gateway_hub()
     )
 }
@@ -2023,7 +2023,7 @@ pub(super) fn toast_lane(
     let kit = Kit {
         fonts: &fonts,
         m: kit_metrics(width, height, step, *input),
-        german: lang == Lang::De,
+        language: lang,
     };
     let phone = kit.m.frame == Frame::Phone;
     let rest = LaneRest {

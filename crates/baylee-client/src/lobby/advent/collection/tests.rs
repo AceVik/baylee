@@ -69,7 +69,11 @@ pub(in crate::lobby) fn collection() -> Book {
 pub(in crate::lobby) fn kit(fonts: &UiFonts, german: bool) -> Kit<'_> {
     Kit {
         fonts,
-        german,
+        language: if german {
+            baylee_client_core::Lang::De
+        } else {
+            baylee_client_core::Lang::En
+        },
         m: crate::lobby::header::kit_metrics(1100., 740., default(), default()),
     }
 }

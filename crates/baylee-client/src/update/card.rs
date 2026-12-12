@@ -225,7 +225,7 @@ pub(super) fn show_toast(
     let kit = Kit {
         fonts: &fonts,
         m,
-        german: want.lang == Lang::De,
+        language: want.lang,
     };
     let card = Card {
         shown: want.shown.as_ref(),

@@ -562,7 +562,7 @@ pub(super) fn ui(
     let kit = crate::shellkit::controls::Kit {
         fonts: &fonts,
         m: shell_m,
-        german: state.lobby.lang() == Lang::De,
+        language: state.lobby.lang(),
     };
     // The builder's Save key cap, from the account's keymap.
     let save_keys = prefs.all().shell_keys.hint(

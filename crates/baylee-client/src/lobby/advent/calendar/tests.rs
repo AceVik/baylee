@@ -30,7 +30,11 @@ fn advent_door_intro_card_shows_real_engine_puzzle_and_replay_in_both_languages(
                 let kit = Kit {
                     fonts: &fonts,
                     m: crate::lobby::header::kit_metrics(1100., 720., default(), default()),
-                    german,
+                    language: if german {
+                        baylee_client_core::Lang::De
+                    } else {
+                        baylee_client_core::Lang::En
+                    },
                 };
                 puzzle::draw(&mut cmd, root, kit, &book, 1);
             })
@@ -105,7 +109,7 @@ fn physical_clicks_open_the_full_width_plaque_and_its_shell_controls() {
             let kit = Kit {
                 fonts: &fonts,
                 m: kit_metrics(1100., 720., default(), default()),
-                german: false,
+                language: baylee_client_core::Lang::En,
             };
             (
                 seasonal::plaque(&mut commands, kit),
@@ -352,7 +356,7 @@ fn the_plaque_stands_on_last_sessions_season_until_central_answers() {
             let kit = Kit {
                 fonts: &fonts,
                 m: kit_metrics(1100., 720., default(), default()),
-                german: false,
+                language: baylee_client_core::Lang::En,
             };
             seasonal::plaque(&mut commands, kit)
         })

@@ -66,7 +66,7 @@ fn kit_of(fonts: &UiFonts, metrics: crate::lobby::Metrics, lang: Lang) -> Kit<'_
             },
             TextSize::default(),
         ),
-        german: lang == Lang::De,
+        language: lang,
     }
 }
 

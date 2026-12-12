@@ -214,7 +214,7 @@ mod tests {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1600.0, 900.0), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
         state.lobby.builder_mut().set_pool(

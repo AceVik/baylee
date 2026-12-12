@@ -347,7 +347,7 @@ mod tests {
                 super::super::super::Viewport::desktop(1280.0, 800.0),
                 crate::TextSize::default(),
             ),
-            german: false,
+            language: baylee_client_core::Lang::En,
         }
     }
 

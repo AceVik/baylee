@@ -70,7 +70,7 @@ pub(super) fn draw(
     let kit = Kit {
         fonts: &fonts,
         m: metrics,
-        german: lang == Lang::De,
+        language: lang,
     };
     let own = book.mine.as_deref() == Some(handle);
     let entry = book.known.get(handle);

@@ -2033,7 +2033,7 @@ struct UiVertexOutput {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
-            german: true,
+            language: baylee_client_core::Lang::De,
         };
         let mut commands = app.world_mut().commands();
         let holder = corner(&mut commands, &state, kit);
@@ -2125,7 +2125,7 @@ struct UiVertexOutput {
             let kit = Kit {
                 fonts: &fonts,
                 m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
-                german: lang == Lang::De,
+                language: lang,
             };
             let scrolled = Scrolled::default();
             let mut commands = app.world_mut().commands();
@@ -2256,7 +2256,7 @@ struct UiVertexOutput {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1920.0, 1080.0), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let scrolled = Scrolled::default();
         let mut commands = app.world_mut().commands();

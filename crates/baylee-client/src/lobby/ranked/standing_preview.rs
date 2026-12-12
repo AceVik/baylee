@@ -35,7 +35,7 @@ impl StandingPreview {
         let kit = Kit {
             fonts,
             m: self.metrics,
-            german: self.lang == Lang::De,
+            language: self.lang,
         };
         let accent = parts::medal(self.position).unwrap_or(tokens::ACCENT);
         let panel = commands

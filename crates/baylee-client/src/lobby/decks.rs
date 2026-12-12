@@ -3750,7 +3750,7 @@ mod tests {
             let kit = Kit {
                 fonts: &fonts,
                 m: ShellMetrics::of(Viewport::desktop(1440.0, 900.0), TextSize::M),
-                german: lang == Lang::De,
+                language: lang,
             };
             let mut commands = app.world_mut().commands();
             let root = commands

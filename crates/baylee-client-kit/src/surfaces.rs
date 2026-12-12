@@ -2283,7 +2283,7 @@ mod tests {
         Kit {
             fonts,
             m: ShellMetrics::of(Viewport::desktop(1440.0, 900.0), TextSize::default()),
-            german: false,
+            language: baylee_client_core::Lang::En,
         }
     }
 
@@ -2400,7 +2400,7 @@ mod tests {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
-            german: true,
+            language: baylee_client_core::Lang::De,
         };
         let short_meta = "Grafik \u{b7} Kurz";
         let long_meta = "Grafik \u{b7} Wie steil die Kamera auf einen Tisch mit drei oder mehr Plätzen blickt. Steil zeichnet dein eigenes Brett etwa ein Drittel größer und die fernen Plätze etwas kleiner; flach hält sie ungefähr gleich groß";

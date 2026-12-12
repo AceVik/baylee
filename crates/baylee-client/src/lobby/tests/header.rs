@@ -1248,7 +1248,7 @@ fn builder_header_keeps_contextual_actions_inside_the_shared_frame() {
                 kit: Kit {
                     fonts: &fonts,
                     m,
-                    german: lang == Lang::De,
+                    language: lang,
                 },
                 state: &state,
                 prefs: &prefs,
@@ -1347,7 +1347,7 @@ fn builder_header_keeps_contextual_actions_inside_the_shared_frame() {
         kit: Kit {
             fonts: &fonts,
             m,
-            german: false,
+            language: baylee_client_core::Lang::En,
         },
         state: &guest_state,
         prefs: &prefs,

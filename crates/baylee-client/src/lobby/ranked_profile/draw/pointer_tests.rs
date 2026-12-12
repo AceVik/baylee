@@ -10,7 +10,7 @@ fn ranked_profile_refresh_and_close_accept_the_pressed_sheet_controls() {
     let fonts = UiFonts::default();
     let kit = Kit {
         fonts: &fonts,
-        german: false,
+        language: baylee_client_core::Lang::En,
         m: crate::lobby::header::kit_metrics(
             1000.,
             700.,

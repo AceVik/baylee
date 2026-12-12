@@ -89,7 +89,7 @@ fn advent_appearance_opener_and_actions_accept_real_pointer_clicks_on_the_focus_
     let fonts = UiFonts::default();
     let kit = Kit {
         fonts: &fonts,
-        german: false,
+        language: baylee_client_core::Lang::En,
         m: crate::lobby::header::kit_metrics(
             1100.,
             740.,

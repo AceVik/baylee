@@ -1858,7 +1858,7 @@ mod tests {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(width, height), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         // Without a camera the interface lays out at a scale of one,
         // whatever `UiScale` says.
@@ -1970,7 +1970,7 @@ mod tests {
             let kit = Kit {
                 fonts: &fonts,
                 m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
-                german: lang == Lang::De,
+                language: lang,
             };
             let mut commands = app.world_mut().commands();
             let root = commands

@@ -724,7 +724,7 @@ pub(super) fn patch(
     let kit = Kit {
         fonts,
         m: slots.metrics,
-        german: state.lobby.lang() == Lang::De,
+        language: state.lobby.lang(),
     };
     let viewport = Viewport {
         format: ui.format,

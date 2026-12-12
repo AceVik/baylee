@@ -402,7 +402,7 @@ pub(super) fn render(
     let kit = Kit {
         fonts: &fonts,
         m: metrics,
-        german: lang == Lang::De,
+        language: lang,
     };
     let cd = (book.screen, book.revision);
     let calendar = book.released();
@@ -884,7 +884,7 @@ fn advent_button(
     weight: Weight,
     action: impl Bundle,
 ) -> Entity {
-    let side = if kit.german { 11.0 } else { 13.0 };
+    let side = if kit.lang() == Lang::De { 11.0 } else { 13.0 };
     let nominal = surfaces::whole_pixels(kit.m.text);
     let line_h = row_line_height(nominal);
     let (ground, hot_ground, rim, hot_rim, ink) = advent_button_palette(weight);

@@ -255,7 +255,7 @@ fn draw(
             },
             step,
         ),
-        german: lang == Lang::De,
+        language: lang,
     };
     let search = controls::search(
         &mut commands,
@@ -382,7 +382,7 @@ fn draw_rows(
             },
             step,
         ),
-        german: lang == Lang::De,
+        language: lang,
     };
     let standard = ShellKeymap::standard();
     let keymap = prefs.as_deref().map_or(&standard, |p| &p.all().shell_keys);
