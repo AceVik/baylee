@@ -9,6 +9,7 @@
 //! | `baylee` | a Baylee net seat |
 //! | `house` | the rule-based house AI |
 //! | `llm:<model>@<effort>` | a language model, exact declared model id and effort |
+//! | `llm:mcp-unknown` | a language model on an MCP seat that declared no model (#596) |
 //! | `human` | a person at a client |
 //! | `unknown` | none of the above can be said |
 //!
@@ -53,6 +54,9 @@ pub const HOUSE: &str = "house";
 pub const HUMAN: &str = "human";
 /// Class of a seat nothing can be said of.
 pub const UNKNOWN: &str = "unknown";
+/// Class of a language-model seat that declared itself as an MCP controller without a model
+/// (#596): a language model, which one is not said.
+pub const MCP_UNKNOWN: &str = "llm:mcp-unknown";
 
 /// The class of a language model: `llm:<model>@<effort>`. An empty effort or
 /// model stays empty, so that the text after `llm:` is a `model@effort`
@@ -135,7 +139,11 @@ fn declared_class(kind: MindKind, model: &str, effort: &str) -> Option<String> {
         MindKind::House => Some(HOUSE.to_owned()),
         MindKind::LlmApi | MindKind::LlmCli => Some(llm_class(model, effort)),
         // An MCP-paired controller declares no model of its own: not a known class.
-        MindKind::Scripted | MindKind::Mcp => Some(UNKNOWN.to_owned()),
+        MindKind::Scripted => Some(UNKNOWN.to_owned()),
+        // An MCP seat is a language model driven by a desktop client; before #596 it declared no
+        // model, and "which model" is then not said (and not guessed): a class of its own.
+        MindKind::Mcp if model.is_empty() => Some(MCP_UNKNOWN.to_owned()),
+        MindKind::Mcp => Some(llm_class(model, effort)),
         MindKind::Undeclared => None,
     }
 }
@@ -357,6 +365,24 @@ mod tests {
         assert_eq!(
             seated_pilots(&human, &Fallback::Live).unwrap(),
             ["human", "unknown"]
+        );
+    }
+
+    /// #596: an MCP seat without a model is a language model of no stated model; with one it is that model.
+    #[test]
+    fn an_mcp_seat_without_a_model_has_its_own_llm_class() {
+        let bytes = record(
+            [None, None],
+            &[
+                mind(0, &json!({"kind": "mcp"})),
+                mind(1, &json!({"kind": "mcp", "model": "gpt-6.1-terra", "effort": "low"})),
+                input(1, 0, "seat"),
+                input(2, 1, "seat"),
+            ],
+        );
+        assert_eq!(
+            seated_pilots(&bytes, &Fallback::Live).unwrap(),
+            ["llm:mcp-unknown", "llm:gpt-6.1-terra@low"]
         );
     }
 

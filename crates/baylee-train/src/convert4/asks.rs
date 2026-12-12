@@ -33,6 +33,11 @@ pub struct Asks4<'a> {
     /// With live BC (`--live-bc-model`): the declared models (`model` or `model@effort`; empty = all) whose seats
     /// the loss reads; every other seat's frames weigh nothing.
     pub live_model: &'a [String],
+    /// With live BC: House seats, seats that declared no mind (Baylee nets), persons and
+    /// model-less MCP seats weigh too, whatever `live_model` says of language models; the
+    /// caller scales them by who played them (`pilot_weight`). Without it only a person or a
+    /// language model of the filter does.
+    pub live_tiers: bool,
     /// A critic's conversion (`convert4 --value-only`): the frames carry the
     /// game's outcome per seat and the answer each decision played (the
     /// target's index), and no policy: every decision weighs nothing, no

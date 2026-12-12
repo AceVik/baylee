@@ -12,6 +12,7 @@ pub mod exploration;
 pub mod files;
 pub mod h2_pair;
 pub mod h2_plan;
+pub mod h2b_plan;
 #[cfg(target_os = "linux")]
 pub mod guard;
 pub mod legacy;

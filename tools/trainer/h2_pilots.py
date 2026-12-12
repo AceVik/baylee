@@ -38,7 +38,11 @@ def segment_tables(dataset, plan, split):
             raise ValueError(f"Game {game} is {line['split']} in the plan, {split} in the data")
         if seat >= len(line["pilots"]):
             raise ValueError(f"Game {game} has no pilot for seat {seat}")
-        scale[number] = line["scale"]
+        # terra12b plans scale each seat (House and Baylee seats are capped); H2 plans have one scale.
+        seat_scale = line.get("seat_scale")
+        if seat_scale is not None and seat >= len(seat_scale):
+            raise ValueError(f"Game {game} has no scale for seat {seat}")
+        scale[number] = line["scale"] if seat_scale is None else seat_scale[seat]
         pilot[number] = line["pilots"][seat]
     if pilot.max(initial=0) > classes:
         raise ValueError("A pilot class lies beyond the class list")
