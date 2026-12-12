@@ -68,6 +68,7 @@ struct Options {
     live_weight: u64,
     gen_dir: PathBuf,
     gen_ratio_pct: u64,
+    block_gate_decks: bool,
     make_decks: Option<PathBuf>,
     gen_count: usize,
     gen_seed: u64,
@@ -110,6 +111,7 @@ fn parse_options(args: &[String]) -> Result<Options> {
         live_weight: 3,
         gen_dir: GEN_DECKS.into(),
         gen_ratio_pct: 100,
+        block_gate_decks: false,
         make_decks: None,
         gen_count: 1000,
         gen_seed: pool::GEN_DECK_SEED,
@@ -153,6 +155,7 @@ fn parse_options(args: &[String]) -> Result<Options> {
             "--gate-evals-dir" => o.gate_evals_dir = value()?.into(),
             "--live-weight" => o.live_weight = number(value()?)?,
             "--gen-dir" => o.gen_dir = value()?.into(),
+            "--block-gate-decks" => o.block_gate_decks = true,
             "--gen-ratio" => o.gen_ratio_pct = number(value()?)?,
             "--make-decks" => o.make_decks = Some(value()?.into()),
             "--gen-count" => o.gen_count = usize::try_from(number(value()?)?)?,
@@ -296,6 +299,7 @@ fn default_plan_of(o: &Options, root: &Path) -> Result<Plan> {
             pools,
             live_weight: o.live_weight,
             gen_ratio_pct: o.gen_ratio_pct,
+            block_gate_decks: o.block_gate_decks,
             blocklist: BlocklistSpec {
                 gate_evals,
                 ..BlocklistSpec::default()
@@ -333,6 +337,7 @@ fn default_plan_of(o: &Options, root: &Path) -> Result<Plan> {
             pools,
             live_weight: o.live_weight,
             gen_ratio_pct: o.gen_ratio_pct,
+            block_gate_decks: o.block_gate_decks,
             blocklist: BlocklistSpec {
                 gate_evals,
                 ..BlocklistSpec::default()
@@ -717,9 +722,15 @@ fn print_dry_run(
     println!(
         "  every block's seeds are disjoint from each other and from the gate ranges: ok (validated)"
     );
-    println!(
-        "  every pool deck is a train deck, none identical to or >= 0.8 shared with a blocklist deck: ok (built so)"
-    );
+    if plan.block_gate_decks {
+        println!(
+            "  every pool deck is a train deck, none identical to or >= 0.8 shared with a gate deck: ok (built so)"
+        );
+    } else {
+        println!(
+            "  decks shared with the gate by design (--block-gate-decks refuses them): every pool deck is a train deck; held out = deals and seeds"
+        );
+    }
     println!(
         "  eval4 line has no --numbers-only, deck split train, gate seeds absent: ok (unit-tested)"
     );
@@ -778,7 +789,10 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             return Ok(());
         }
     }
-    let blocklist = Blocklist::build(&all_specs(&plan), &plan.blocklist)?;
+    let mut blocklist = Blocklist::build(&all_specs(&plan), &plan.blocklist)?;
+    if !plan.block_gate_decks {
+        blocklist = blocklist.decks_shared_by_design();
+    }
     plan.validate(&blocklist)?;
     let pool_dir = o.out.join("pool");
     let mut pools: BTreeMap<String, Pool> = BTreeMap::new();
