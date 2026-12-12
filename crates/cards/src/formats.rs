@@ -25,7 +25,7 @@ use baylee_core::types::{SupertypeSet, TypeSet};
 use crate::decks::{leader_of, may_lead_together};
 
 pub use baylee_cardtext::{ListRules, ListStatus, PoolFacts, Problem, Report, Standing, Unchecked};
-pub use rules::{DeckCards, Rules, validate, validate_loaded};
+pub use rules::{DeckCards, Rules, validate, validate_highlander, validate_loaded};
 
 /// A deck's shape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

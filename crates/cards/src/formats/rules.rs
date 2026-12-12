@@ -22,7 +22,7 @@ use baylee_cards_dsl::Coverage;
 use baylee_cardtext::{Legality, ListRules, ListStatus, PoolFacts, Problem, Report};
 use baylee_core::ids::CardIndex;
 
-use super::{FREEFORM, shape_of, shape_problems};
+use super::{FREEFORM, Shape, shape_of, shape_problems};
 use crate::decks::LoadedDeck;
 
 /// A deck as a check reads it: one entry per copy.
@@ -51,10 +51,35 @@ pub struct Rules<'a> {
 /// Everything wrong with `deck` under `rules`, and what could not be asked.
 #[must_use]
 pub fn validate(deck: DeckCards<'_>, rules: Rules<'_>) -> Report {
+    check_deck(deck, rules, shape_of(rules.format))
+}
+
+/// Detailed builder report for Baylee Highlander. The catalog only has
+/// Vintage verdicts. Applying Vintage's constructed shape would miss both
+/// the 100-card requirement and duplicates split across the sideboard.
+/// Ranked admission remains the host's decision in [`crate::ranked::admit`].
+#[must_use]
+pub fn validate_highlander(
+    deck: DeckCards<'_>,
+    facts: Option<&PoolFacts>,
+    list: Option<&ListRules>,
+) -> Report {
+    check_deck(
+        deck,
+        Rules {
+            format: "vintage",
+            facts,
+            list,
+        },
+        Some(Shape::Highlander),
+    )
+}
+
+fn check_deck(deck: DeckCards<'_>, rules: Rules<'_>, shape: Option<Shape>) -> Report {
     let mut report = Report::default();
     let free = rules.format.eq_ignore_ascii_case(FREEFORM);
     if !free {
-        match shape_of(rules.format) {
+        match shape {
             Some(shape) => {
                 report.problems = shape_problems(shape, deck.main, deck.side, deck.leaders);
             }

@@ -38,7 +38,10 @@ marked `Generated` and `Implemented` both have rules-complete coverage.
 | Commander | Ordinary Commander, 100 including the leaders, singleton, no sideboard, commander identity including circled colors | `commander` | 40 |
 
 Baylee Highlander uses its existing singleton shape with Vintage paper-card
-legality. The catalog has no separate Baylee Highlander verdict. Commander
+legality. The catalog has no separate Baylee Highlander verdict. The client
+uses `formats::validate_highlander` for both open decks and saved variants.
+It can already flag a wrong size or duplicate before the catalog arrives.
+The host still makes the admission decision. Commander
 retains the game's ordinary commander rules for a two-player table. Every
 ranked duel uses zero free opening mulligans, a randomly selected starting
 player and automatic draws for mandatory loops. The Standard legality check

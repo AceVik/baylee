@@ -317,18 +317,33 @@ impl DeckBuilder {
         if let Some(limits) = &self.limited {
             return limits.check(&main, &side, &leaders);
         }
-        formats::validate(
+        self.check_format(
             DeckCards {
                 main: &main,
                 side: &side,
                 leaders: &leaders,
             },
-            Rules {
-                format: self.held_format(),
-                facts: self.pool_facts.as_deref(),
-                list: self.list.as_ref().map(|list| &*list.rules),
-            },
+            self.held_format(),
+            self.list.as_ref().map(|list| &*list.rules),
         )
+    }
+
+    /// The open deck and saved variants must use the same catalog key and
+    /// shape. Keep the saved format for the title and problem descriptions.
+    fn check_format(&self, deck: DeckCards<'_>, format: &str, list: Option<&ListRules>) -> Report {
+        let facts = self.pool_facts.as_deref();
+        if format.eq_ignore_ascii_case(HIGHLANDER) {
+            formats::validate_highlander(deck, facts, list)
+        } else {
+            formats::validate(
+                deck,
+                Rules {
+                    format,
+                    facts,
+                    list,
+                },
+            )
+        }
     }
 
     /// Whether the deck can be called anything yet: rows waiting for the
@@ -409,7 +424,13 @@ impl DeckBuilder {
         if let Some(limits) = &self.limited {
             return Phrase::CheckCountExactly.fill(lang, &[&have, &limits.total.to_string()]);
         }
-        match formats::shape_of(self.held_format()) {
+        let format = self.held_format();
+        let shape = if format.eq_ignore_ascii_case(HIGHLANDER) {
+            Some(formats::Shape::Highlander)
+        } else {
+            formats::shape_of(format)
+        };
+        match shape {
             Some(formats::Shape::Constructed) => Phrase::CheckCountAtLeast
                 .fill(lang, &[&have, &formats::CONSTRUCTED_MIN.to_string()]),
             Some(formats::Shape::Highlander | formats::Shape::Commander) => {
@@ -514,17 +535,14 @@ impl DeckBuilder {
             .as_deref()
             .and_then(|id| self.list.as_ref().filter(|l| l.id == id))
             .map(|l| &*l.rules);
-        formats::validate(
+        self.check_format(
             DeckCards {
                 main: &main,
                 side: &side,
                 leaders: &leaders,
             },
-            Rules {
-                format: &variant.format,
-                facts: self.pool_facts.as_deref(),
-                list: list_rules,
-            },
+            &variant.format,
+            list_rules,
         )
     }
 }
