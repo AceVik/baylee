@@ -51,6 +51,8 @@ pub(super) struct Stats {
     pub core_ns: Vec<u32>,
     /// Static-versus-walk disagreements in words.
     pub disagreements: Vec<String>,
+    /// Residual cases of the diagnosis, in words.
+    pub diag_examples: Vec<String>,
 }
 
 impl Stats {
@@ -117,6 +119,11 @@ impl Stats {
                 self.disagreements.push(text.clone());
             }
         }
+        for text in &other.diag_examples {
+            if self.diag_examples.len() < 400 {
+                self.diag_examples.push(text.clone());
+            }
+        }
         for example in &other.examples {
             self.example(example.clone());
         }
@@ -161,7 +168,7 @@ impl Stats {
         json!({"games": self.games, "rejected": self.rejected,
             "counts": self.counts, "sums": self.sums, "paired": paired,
             "examples": self.examples,
-            "agreement": super::agree::report(self, &super::situation::PART_NAMES)})
+            "agreement": super::agree::report(self, &super::situation::PART_NAMES, &super::situation::variant_names())})
     }
 }
 

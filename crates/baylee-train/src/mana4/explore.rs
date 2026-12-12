@@ -24,7 +24,9 @@ pub enum TapKind {
 }
 
 impl TapKind {
-    const fn of(tap: Tap) -> Self {
+    /// The way `tap` taps a permanent.
+    #[must_use]
+    pub const fn of(tap: Tap) -> Self {
         match tap {
             Tap::Intrinsic => Self::Intrinsic,
             Tap::Ability(index) => Self::Ability(index),
@@ -75,6 +77,9 @@ pub struct Class {
     /// Those of them the planner reads as costing something beyond the tap
     /// (a life, a counter, energy, a sacrifice, damage dealt by a trigger).
     pub priced: Vec<TapKind>,
+    /// Those of them that spend mana first (a Signet, a filter land): they
+    /// can only follow the taps that make the mana, whatever their class.
+    pub converting: Vec<TapKind>,
     /// Its token (`encode::layout`, `class_columns`), the member count left
     /// for [`classes`] to fill in.
     pub features: [u8; super::encode::CLASS_FEATURES],
@@ -92,6 +97,7 @@ pub fn classes(view: &PlayerView, legal: &LegalActions) -> Vec<Class> {
     let mut taps: BTreeMap<ObjectId, BTreeSet<TapKind>> = BTreeMap::new();
     let mut reading: BTreeMap<ObjectId, String> = BTreeMap::new();
     let mut priced: BTreeMap<ObjectId, BTreeSet<TapKind>> = BTreeMap::new();
+    let mut converting: BTreeMap<ObjectId, BTreeSet<TapKind>> = BTreeMap::new();
     for source in &sources {
         let entry = taps.entry(source.id).or_default();
         entry.insert(TapKind::of(source.tap));
@@ -110,6 +116,10 @@ pub fn classes(view: &PlayerView, legal: &LegalActions) -> Vec<Class> {
         }
         if let Some(converter) = &source.converter {
             entry.insert(TapKind::of(converter.tap));
+            converting
+                .entry(source.id)
+                .or_default()
+                .insert(TapKind::of(converter.tap));
         }
         let _ = write!(
             reading.entry(source.id).or_default(),
@@ -164,6 +174,7 @@ pub fn classes(view: &PlayerView, legal: &LegalActions) -> Vec<Class> {
                 members: Vec::new(),
                 taps: kinds.into_iter().collect(),
                 priced: priced.get(&id).into_iter().flatten().copied().collect(),
+                converting: converting.get(&id).into_iter().flatten().copied().collect(),
                 creature,
                 power,
                 features: features(view, legal, &sources, id, restricted.contains(&id)),
@@ -220,6 +231,9 @@ pub struct Limits {
     pub nodes: usize,
     /// Taps of one node.
     pub depth: usize,
+    /// Walk the taps in class order alone, as P2 and P2b did: a converter
+    /// whose class comes before the class that feeds it is never reached.
+    pub legacy_order: bool,
 }
 
 /// A finished walk.
@@ -234,6 +248,9 @@ pub struct Exploration {
     pub cut: bool,
     /// Forks made.
     pub forks: usize,
+    /// What the walk could not follow, by the kind of question or refusal
+    /// that ended a tap (`ChooseX`, `refused`, `not_priority`), with counts.
+    pub ignored: BTreeMap<String, usize>,
 }
 
 /// The fork of `session` for `player` after `actions`, when every one is taken.
@@ -320,6 +337,16 @@ pub fn explore(
     let mut nodes = vec![root];
     let mut queue: VecDeque<(usize, LegalActions)> = VecDeque::from([(0, root_legal)]);
     let mut cut = false;
+    let mut ignored: BTreeMap<String, usize> = BTreeMap::new();
+    // The order the taps of one multiset are tried in: taps that spend mana
+    // come after the ones that make it.
+    let rank = |class: usize, tap: TapKind| {
+        (
+            !limits.legacy_order && classes[class].converting.contains(&tap),
+            class,
+            tap,
+        )
+    };
     'walk: while let Some((at, legal)) = queue.pop_front() {
         if nodes[at].edges.len() >= limits.depth || done(&nodes[at]) {
             continue;
@@ -329,7 +356,7 @@ pub fn explore(
             for &tap in &class.taps {
                 if last
                     .as_ref()
-                    .is_some_and(|last| (class_index, tap) < (last.class, last.tap))
+                    .is_some_and(|last| rank(class_index, tap) < rank(last.class, last.tap))
                 {
                     continue;
                 }
@@ -344,6 +371,7 @@ pub fn explore(
                     actions.extend(tail.iter().cloned());
                     forks += 1;
                     let Some(fork) = replayed(session, player, seed, &actions) else {
+                        *ignored.entry(format!("refused {:?}", tap)).or_default() += 1;
                         continue;
                     };
                     match fork.view_for_with_context(player) {
@@ -362,7 +390,10 @@ pub fn explore(
                                 tap,
                                 colors,
                             };
-                            if last.as_ref().is_some_and(|last| edge < *last) {
+                            if last.as_ref().is_some_and(|last| {
+                                (rank(edge.class, edge.tap), &edge.colors)
+                                    < (rank(last.class, last.tap), &last.colors)
+                            }) {
                                 continue;
                             }
                             let mut edges = nodes[at].edges.clone();
@@ -378,7 +409,52 @@ pub fn explore(
                                 queue.push_back((nodes.len() - 1, legal));
                             }
                         }
-                        _ => {}
+                        Some((Pending::ChooseCards { options, min, max, .. }, _))
+                            if tail.len() < 4 && !options.is_empty() =>
+                        {
+                            // A cost that takes other permanents (tap a
+                            // creature, sacrifice, discard): the first ones
+                            // the engine offers.
+                            let count = usize::from(min.max(1)).min(usize::from(max)).min(options.len());
+                            let mut tail = tail.clone();
+                            tail.push(PlayerAction::ChooseObjects {
+                                objects: options.iter().take(count).copied().collect(),
+                            });
+                            open.push((tail, colors));
+                        }
+                        Some((Pending::ChooseTargets { options, player_options, .. }, _))
+                            if tail.len() < 4 && (!options.is_empty() || !player_options.is_empty()) =>
+                        {
+                            let mut tail = tail.clone();
+                            tail.push(PlayerAction::ChooseTargets {
+                                objects: options.iter().take(1).copied().collect(),
+                                players: if options.is_empty() {
+                                    player_options.iter().take(1).copied().collect()
+                                } else {
+                                    Vec::new()
+                                },
+                            });
+                            open.push((tail, colors));
+                        }
+                        Some((Pending::ChooseNumber { min, max, .. }, _)) if tail.len() < 4 => {
+                            let mut tail = tail.clone();
+                            tail.push(PlayerAction::ChooseNumber(1.clamp(min, max)));
+                            open.push((tail, colors));
+                        }
+                        Some((pending, _)) => {
+                            let name = format!("{pending:?}");
+                            let name = name.split([' ', '{', '(']).next().unwrap_or_default();
+                            *ignored.entry(format!("pending {name} after {}", classes[class_index].name)).or_default() += 1;
+                        }
+                        None => {
+                            let other = fork
+                                .view_for_with_payment_context(player)
+                                .map(|(p, _)| format!("{p:?}"))
+                                .or_else(|| fork.view_for_with_announcement_context(player).map(|(p, _)| format!("{p:?}")));
+                            let other = other.or_else(|| Some(format!("RAW {:?}", fork.pending())));
+                            let other = other.map(|s| s.chars().take(300).collect::<String>());
+                            *ignored.entry(format!("no_view after {} {:?} other {:?} actions {:?} colors {:?}", classes[class_index].name, tap, other, tail.iter().map(|a| format!("{a:?}").chars().take(70).collect::<String>()).collect::<Vec<_>>(), colors)).or_default() += 1;
+                        }
                     }
                 }
             }
@@ -389,6 +465,7 @@ pub fn explore(
         nodes,
         cut,
         forks,
+        ignored,
     })
 }
 

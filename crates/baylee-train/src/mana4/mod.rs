@@ -17,4 +17,4 @@ pub use encode::{
     FORMAT, ROW_BYTES, context, layout, row,
 };
 pub use explore::{Class, Edge, Exploration, Limits, Node, TapKind, classes, explore};
-pub use payable::{StaticInput, X_GIVEN, demand};
+pub use payable::{DemandSpec, Facts, Features, StaticInput, X_GIVEN, demand};

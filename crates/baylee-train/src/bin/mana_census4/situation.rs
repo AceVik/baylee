@@ -8,7 +8,7 @@
 //! payable after it when some node casts that card out of the permanents the
 //! payment left. The other cards are judged at the present moment, with the
 //! spell not yet cast.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use baylee_client_core::manaplan::Plan;
@@ -16,10 +16,11 @@ use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_core::mana::ManaCost;
 use baylee_mana_net::options::{self, Outcome};
 use baylee_core::types::TypeSet;
-use baylee_engine::choice::{CastModeKind, LegalActions, PlayerAction};
+use baylee_engine::choice::{CastModeKind, LegalActions, PlayerAction, Spend};
 use baylee_gamehost::Session;
 use baylee_train::mana4::{
-    self, Candidate, Demand, Exploration, Limits, Node, StaticInput, TapKind, classes, explore,
+    self, Candidate, Demand, DemandSpec, Exploration, Facts, Features, Limits, Node, StaticInput,
+    TapKind, classes, explore,
 };
 use baylee_train::netplay4::{Script4, ScriptAnswer4};
 use baylee_view::{HandObject, PlayerView};
@@ -37,6 +38,13 @@ const DEMAND_CAP: usize = 8;
 /// Cards whose pairs a vector asks about.
 const PAIR_CAP: usize = 5;
 
+/// Whether the walk tries the taps in class order alone (`MANA_LEGACY_ORDER=1`),
+/// as the walks of P2 and P2b did.
+fn legacy_order() -> bool {
+    static LEGACY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LEGACY.get_or_init(|| std::env::var_os("MANA_LEGACY_ORDER").is_some_and(|v| v == "1"))
+}
+
 /// Every permanent the engine offers the seat a mana tap on.
 pub(super) fn source_ids(view: &PlayerView, legal: &LegalActions) -> BTreeSet<ObjectId> {
     classes(view, legal)
@@ -50,11 +58,21 @@ fn price_of(
     legal: &LegalActions,
     hand: &HandObject,
 ) -> Option<(ManaCost, bool)> {
+    price_at(view, legal, hand, None)
+}
+
+/// The price of casting `hand` as it is, `{X}` at `x` (one by default).
+fn price_at(
+    view: &PlayerView,
+    legal: &LegalActions,
+    hand: &HandObject,
+    x: Option<u32>,
+) -> Option<(ManaCost, bool)> {
     let def = baylee_cards::by_index(hand.card.index)?;
     let face = def.faces.get(usize::from(hand.card.face))?;
     let printed = face.mana_cost;
     let variable = printed.has_variable();
-    let printed = printed.with_x(u32::from(variable));
+    let printed = printed.with_x(x.unwrap_or_else(|| u32::from(variable)));
     Some((
         baylee_ai::spell_price(
             view,
@@ -173,12 +191,318 @@ impl Asked {
     }
 }
 
+/// The readings of the static input the census compares: the base (what P2
+/// measured), each richer field alone, all of them, and all but each one.
+fn variants() -> Vec<(String, Features)> {
+    let mut out = vec![("base".to_owned(), Features::BASE)];
+    for (at, name) in Features::NAMES.iter().enumerate() {
+        out.push((format!("only_{name}"), Features(1 << at)));
+    }
+    out.push(("all".to_owned(), Features::ALL));
+    for (at, name) in Features::NAMES.iter().enumerate() {
+        out.push((format!("all_but_{name}"), Features(Features::ALL.0 & !(1 << at))));
+    }
+    out
+}
+
+/// The names of [`variants`], for the report.
+pub(super) fn variant_names() -> Vec<String> {
+    variants().into_iter().map(|(name, _)| name).collect()
+}
+
+/// The life and permanents one tap of each kind changes, per class, as the
+/// node with that one tap shows (the best of its colour answers).
+fn tap_prices(walk: &Exploration) -> Vec<BTreeMap<TapKind, (i32, i32)>> {
+    let root = &walk.nodes[0];
+    let mut prices: Vec<BTreeMap<TapKind, (i32, i32)>> = vec![BTreeMap::new(); walk.classes.len()];
+    for node in walk.nodes.iter().filter(|node| node.edges.len() == 1) {
+        let price = (
+            node.life - root.life,
+            i32::try_from(node.permanents).unwrap_or(0) - i32::try_from(root.permanents).unwrap_or(0),
+        );
+        let slot = prices[node.edges[0].class]
+            .entry(node.edges[0].tap)
+            .or_insert(price);
+        *slot = (slot.0.max(price.0), slot.1.max(price.1));
+    }
+    prices
+}
+
+/// What the engine says about the card `id` of the hand, as a demand.
+fn card_spec(view: &PlayerView, legal: &LegalActions, id: ObjectId) -> DemandSpec {
+    let hand = view.hand.iter().find(|hand| hand.id == id);
+    let price = |x: Option<u32>| {
+        hand.and_then(|hand| price_at(view, legal, hand, x))
+            .map_or(ManaCost::ZERO, |(cost, _)| cost)
+    };
+    let ways: Vec<_> = legal
+        .cast_ways
+        .iter()
+        .filter(|(of, way)| *of == id && way.kind != CastModeKind::Normal)
+        .collect();
+    let alternatives = hand.map_or_else(Vec::new, |hand| {
+        ways.iter()
+            .map(|(_, way)| {
+                baylee_ai::spell_price(view, hand.id, Some(hand.card), legal, way.kind, way.cost.with_x(0))
+            })
+            .collect()
+    });
+    DemandSpec {
+        cost: price(None),
+        cost_x0: price(Some(0)),
+        own: None,
+        spend: Some(Spend::cast(id, CastModeKind::Normal)),
+        alternatives,
+        // A spree card needs a mode: its printed price alone is no cast.
+        only_alternatives: ways.iter().any(|(_, way)| matches!(way.kind, CastModeKind::Modes(_))),
+    }
+}
+
+/// What the engine says about each demand now, for the static input.
+fn demand_specs(
+    view: &PlayerView,
+    legal: &LegalActions,
+    asked: &Asked,
+    walk: &Exploration,
+) -> Vec<DemandSpec> {
+    let mut specs: Vec<DemandSpec> = asked.cards.iter().map(|&id| card_spec(view, legal, id)).collect();
+    for &(id, index) in &asked.abilities {
+        let cost = legal
+            .unpaid_abilities
+            .iter()
+            .find(|(of, at, _)| (*of, *at) == (id, index))
+            .map_or(ManaCost::ZERO, |(.., cost)| *cost);
+        specs.push(DemandSpec {
+            cost,
+            cost_x0: cost,
+            own: walk.class_of(id),
+            spend: Some(Spend::Activate(id)),
+            alternatives: Vec::new(),
+            only_alternatives: false,
+        });
+    }
+    specs
+}
+
+/// What the features of a walk class say, for a reader of the residuals.
+fn class_flags(class: &mana4::Class) -> String {
+    let f = &class.features;
+    let mut flags = Vec::new();
+    for (at, name) in [
+        (17, "converter"),
+        (16, "dear_mode"),
+        (18, "restricted"),
+        (13, "bundle"),
+        (14, "snow"),
+        (15, "priced"),
+        (19, "bonus"),
+        (23, "summoning_sick"),
+    ] {
+        if f[at] > 0 {
+            flags.push(name);
+        }
+    }
+    if f[12] > 1 {
+        flags.push("amount_over_1");
+    }
+    if f[21] > 0 {
+        flags.push("has_ability");
+    }
+    flags.join("+")
+}
+
+/// For every card and ability bit the static input gets wrong, asks the walk
+/// what it knows: where the static input says payable and the walk does not,
+/// whether the walk ever tried the taps the static witness uses and what the
+/// engine said there; where the walk says payable and the static input does
+/// not, which kinds of permanent the walk's witness taps. Counters
+/// `diag_...` carry the answers.
+fn diagnose(
+    stats: &mut Stats,
+    asked: &Asked,
+    walk: &Exploration,
+    nodes: &[&Node],
+    walk_vectors: &[Vec<i32>],
+    all: &[Vec<i32>],
+    input: &StaticInput,
+) {
+    let demands = asked.cards.len() + asked.abilities.len();
+    let cards = asked.cards.len();
+    for (c, node) in nodes.iter().enumerate() {
+        for index in 0..demands {
+            let (w, s) = (walk_vectors[c][index], all[c][index]);
+            if w == s {
+                continue;
+            }
+            let kind = if index < cards { "card" } else { "ability" };
+            let left = walk.left(&node.used);
+            let offered = |n: &Node| {
+                if index < cards {
+                    n.castable.contains(&asked.cards[index])
+                } else {
+                    n.abilities.contains(&asked.abilities[index - cards])
+                }
+            };
+            if s > w {
+                // The smallest sets of the remaining permanents the static
+                // input pays with.
+                let total: usize = left.iter().map(|&n| usize::from(n)).sum();
+                let mut witness: Option<Vec<u16>> = None;
+                let mut tried = 0_usize;
+                'size: for size in 0..=total.min(DEPTH_CAP) {
+                    let mut pick = vec![0_u16; left.len()];
+                    let mut stack: Vec<(usize, usize)> = vec![(0, size)];
+                    // Every way of taking `size` permanents out of `left`.
+                    fn deal(
+                        at: usize,
+                        rest: usize,
+                        left: &[u16],
+                        pick: &mut Vec<u16>,
+                        visit: &mut dyn FnMut(&[u16]) -> bool,
+                    ) -> bool {
+                        if at == left.len() {
+                            return rest == 0 && visit(pick);
+                        }
+                        for n in 0..=usize::from(left[at]).min(rest) {
+                            pick[at] = u16::try_from(n).unwrap_or(0);
+                            if deal(at + 1, rest - n, left, pick, visit) {
+                                return true;
+                            }
+                        }
+                        pick[at] = 0;
+                        false
+                    }
+                    stack.clear();
+                    let mut found = false;
+                    let mut visit = |pick: &[u16]| {
+                        tried += 1;
+                        if tried > 4000 {
+                            return true;
+                        }
+                        // The static input pays out of what `pick` leaves
+                        // of the whole board.
+                        let used: Vec<u16> = walk
+                            .classes
+                            .iter()
+                            .zip(pick)
+                            .map(|(class, &p)| {
+                                u16::try_from(class.members.len()).unwrap_or(0).saturating_sub(p)
+                            })
+                            .collect();
+                        if input.outcome(&used, node.priced).pay >> index & 1 == 1 {
+                            witness = Some(pick.to_vec());
+                            found = true;
+                            return true;
+                        }
+                        false
+                    };
+                    deal(0, size, &left, &mut pick, &mut visit);
+                    if found {
+                        break 'size;
+                    }
+                    if tried > 4000 {
+                        break;
+                    }
+                }
+                let Some(witness) = witness else {
+                    stats.bump(&format!("diag_over_{kind}_no_witness_found"));
+                    continue;
+                };
+                let taken: Vec<String> = walk
+                    .classes
+                    .iter()
+                    .zip(&witness)
+                    .filter(|&(_, &n)| n > 0)
+                    .map(|(class, &n)| format!("{}:{}", class.name, class_flags(class)).replace(' ', "_") + &format!("x{n}"))
+                    .collect();
+                let tried_nodes: Vec<&Node> = walk.nodes.iter().filter(|n| n.used == witness).collect();
+                let verdict = if tried_nodes.is_empty() {
+                    "walk_never_tapped_the_witness"
+                } else if tried_nodes.iter().any(|n| offered(n)) {
+                    "walk_offers_it_elsewhere"
+                } else {
+                    "engine_refuses_at_the_witness"
+                };
+                stats.bump(&format!("diag_over_{kind}_{verdict}"));
+                if verdict != "walk_offers_it_elsewhere" && stats.diag_examples.len() < 400 {
+                    let depth_of = |n: &Node| n.edges.len();
+                    let nodes_by_depth: Vec<usize> = (0..=DEPTH_CAP)
+                        .map(|d| walk.nodes.iter().filter(|n| depth_of(n) == d).count())
+                        .collect();
+                    let singles: Vec<String> = walk
+                        .classes
+                        .iter()
+                        .zip(&witness)
+                        .enumerate()
+                        .filter(|&(_, (_, &n))| n > 0)
+                        .map(|(k, (class, _))| {
+                            let nodes: Vec<&Node> = walk
+                                .nodes
+                                .iter()
+                                .filter(|n| n.edges.len() == 1 && n.edges[0].class == k)
+                                .collect();
+                            format!(
+                                "{} taps {:?} priced {:?} single_nodes {}",
+                                class.name,
+                                class.taps,
+                                class.priced,
+                                nodes.len()
+                            )
+                        })
+                        .collect();
+                    let what = if index < cards {
+                        format!("card #{index}")
+                    } else {
+                        format!("ability {:?}", asked.abilities[index - cards])
+                    };
+                    stats.diag_examples.push(format!(
+                        "{kind} {what} {verdict}: witness [{}]; board [{}]; nodes {}, by depth {:?}, nodes with exactly the witness {}; walk-used {:?}; singles [{}]",
+                        taken.join(", "),
+                        walk.classes.iter().map(|c| format!("{}x{}", c.members.len(), c.name)).collect::<Vec<_>>().join(", "),
+                        walk.nodes.len(),
+                        nodes_by_depth,
+                        tried_nodes.len(),
+                        node.used,
+                        singles.join("; ")
+                    ));
+                }
+                for part in &taken {
+                    stats.bump(&format!("diag_over_{kind}_{verdict}_with_{part}"));
+                }
+            } else {
+                // The walk pays: which permanents does its smallest witness tap?
+                let witness = walk
+                    .nodes
+                    .iter()
+                    .filter(|n| offered(n) && n.used.iter().zip(&left).all(|(u, l)| u <= l))
+                    .min_by_key(|n| n.used.iter().map(|&u| u32::from(u)).sum::<u32>());
+                let Some(witness) = witness else {
+                    stats.bump(&format!("diag_under_{kind}_no_witness"));
+                    continue;
+                };
+                stats.bump(&format!("diag_under_{kind}"));
+                for (class, &n) in walk.classes.iter().zip(&witness.used) {
+                    if n > 0 {
+                        stats.bump(&format!(
+                            "diag_under_{kind}_with_{}:{}",
+                            class.name.replace(' ', "_"),
+                            class_flags(class).replace(' ', "_")
+                        ));
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Reads the same candidates through `baylee_mana_net::options` and tallies
-/// where its bits differ from the walk's (`agree`).
+/// where its bits differ from the walk's (`agree`), for every reading of
+/// [`variants`]. Returns the vectors of the reading with every field.
 #[allow(clippy::too_many_arguments, reason = "One situation's read-only pieces")]
 fn compare_static(
     view: &PlayerView,
     legal: &LegalActions,
+    card: ObjectId,
     asked: &Asked,
     walk: &Exploration,
     payments: &[&Node],
@@ -187,45 +511,50 @@ fn compare_static(
     planner_vector: &[i32],
     stats: &mut Stats,
 ) -> Vec<Vec<i32>> {
-    let started = Instant::now();
-    let sources = baylee_ai::seat_mana_sources(view, legal);
-    let mut costs: Vec<(ManaCost, Option<usize>)> = Vec::new();
-    for id in &asked.cards {
-        let cost = view
-            .hand
-            .iter()
-            .find(|hand| hand.id == *id)
-            .and_then(|hand| price_of(view, legal, hand))
-            .map_or(ManaCost::ZERO, |(cost, _)| cost);
-        costs.push((cost, None));
-    }
-    for &(id, index) in &asked.abilities {
-        let cost = legal
-            .unpaid_abilities
-            .iter()
-            .find(|(of, at, _)| (*of, *at) == (id, index))
-            .map_or(ManaCost::ZERO, |(.., cost)| *cost);
-        costs.push((cost, walk.class_of(id)));
-    }
-    let input = StaticInput::new(view, &sources, &walk.classes, &costs);
-    let core = Instant::now();
     let nodes: Vec<&Node> = payments
         .iter()
         .copied()
         .chain(std::iter::once(planner))
         .collect();
-    let outcomes: Vec<Outcome> = nodes.iter().map(|node| input.outcome(&node.used)).collect();
-    let core_ns = core.elapsed();
-    let stat: Vec<Vec<i32>> = nodes
-        .iter()
-        .zip(&outcomes)
-        .map(|(node, out)| asked.static_vector(out, node))
-        .collect();
+    let prices = tap_prices(walk);
+    let life = walk.nodes[0].life;
+    let build = |features: Features| -> StaticInput {
+        let sources = baylee_ai::seat_mana_sources(view, legal);
+        let restricted = baylee_ai::spend::restricted_sources(view, legal);
+        let specs = demand_specs(view, legal, asked, walk);
+        let spell = card_spec(view, legal, card);
+        let facts = Facts {
+            view,
+            legal,
+            sources: &sources,
+            restricted: &restricted,
+            walk: &walk.classes,
+            prices: &prices,
+            spell: Some(&spell),
+            life,
+        };
+        StaticInput::new(&facts, &specs, features)
+    };
+    let read = |features: Features| -> (Vec<Vec<i32>>, usize) {
+        let input = build(features);
+        let outcomes: Vec<Outcome> = nodes.iter().map(|node| input.outcome(&node.used, node.priced)).collect();
+        (
+            nodes
+                .iter()
+                .zip(&outcomes)
+                .map(|(node, out)| asked.static_vector(out, node))
+                .collect(),
+            input.unread,
+        )
+    };
+    // The reading with every field, timed as the runtime would run it.
+    let started = Instant::now();
+    let (all, unread) = read(Features::ALL);
     let total_ns = started.elapsed();
     let ns = |time: std::time::Duration| u32::try_from(time.as_nanos()).unwrap_or(u32::MAX);
     stats.static_ns.push(ns(total_ns));
-    stats.core_ns.push(ns(core_ns));
-    if input.unread > 0 {
+    stats.core_ns.push(ns(total_ns));
+    if unread > 0 {
         stats.bump("agree_unread");
     }
     // The walk's vectors with the seat's life and permanents as changes.
@@ -242,6 +571,7 @@ fn compare_static(
             vector
         })
         .collect();
+    let specs = demand_specs(view, legal, asked, walk);
     let describe = |at: usize, index: usize, w: i32, s: i32| {
         let used: Vec<String> = walk
             .classes
@@ -254,19 +584,20 @@ fn compare_static(
         let what = if index < cards {
             let id = asked.cards[index];
             format!(
-                "card {} cost {:?}",
+                "card {} cost {:?} alternatives {:?}",
                 view.hand
                     .iter()
                     .find(|hand| hand.id == id)
                     .map_or("?", |hand| hand.name.as_str()),
-                costs[index].0
+                specs[index].cost,
+                specs[index].alternatives
             )
         } else if index < cards + asked.abilities.len() {
             let (id, at) = asked.abilities[index - cards];
             format!(
                 "ability {at} of {} cost {:?}",
                 view.object(id).map_or("?", |o| &*o.name),
-                costs[index].0
+                specs[index].cost
             )
         } else {
             PART_NAMES[asked.part(index)].to_owned()
@@ -274,23 +605,66 @@ fn compare_static(
         let board: Vec<String> = walk
             .classes
             .iter()
-            .map(|class| format!("{}x {}", class.members.len(), class.name))
+            .map(|class| format!("{}x {} {:?}", class.members.len(), class.name, &class.features[6..24]))
             .collect();
+        let spell_spec = card_spec(view, legal, card);
+        let prices_text: Vec<String> = walk
+            .classes
+            .iter()
+            .zip(&prices)
+            .filter(|(_, by_tap)| by_tap.values().any(|price| *price != (0, 0)))
+            .map(|(class, by_tap)| format!("{} {:?}", class.name, by_tap))
+            .collect();
+        let pool = view
+            .seat(view.decision_player.unwrap_or(view.seat))
+            .map(|seat| seat.mana_pool);
         format!(
-            "{what}: walk {w}, static {s}; after taps [{}]; board [{}]",
+            "{what}: walk {w}, static {s}; spell {:?} alts {:?}{}; pool {:?}; prices [{}]; after taps [{}]; board [{}]",
+            spell_spec.cost,
+            spell_spec.alternatives,
+            if spell_spec.only_alternatives { " (only)" } else { "" },
+            pool.map(|p| [p.white, p.blue, p.black, p.red, p.green, p.colorless]),
+            prices_text.join("; "),
             used.join(", "),
             board.join(", ")
         )
     };
-    agree::tally(
+    let mut by_name: Vec<(String, Vec<Vec<i32>>)> = Vec::new();
+    for (name, features) in variants() {
+        let vectors = if features == Features::ALL {
+            all.clone()
+        } else {
+            read(features).0
+        };
+        by_name.push((name, vectors));
+    }
+    for (name, vectors) in &by_name {
+        agree::tally(
+            stats,
+            &format!("var_{name}_"),
+            &PART_NAMES,
+            &|index| asked.part(index),
+            &walk_vectors,
+            vectors,
+            (name == "all").then_some(&describe as &dyn Fn(usize, usize, i32, i32) -> String),
+        );
+    }
+    let singles: Vec<Vec<Vec<i32>>> = by_name[1..=Features::NAMES.len()]
+        .iter()
+        .map(|(_, vectors)| vectors.clone())
+        .collect();
+    agree::attribute(
         stats,
+        &Features::NAMES,
         &PART_NAMES,
         &|index| asked.part(index),
         &walk_vectors,
-        &stat,
-        &describe,
+        &by_name[0].1,
+        &singles,
+        &all,
     );
-    stat
+    diagnose(stats, asked, walk, &nodes, &walk_vectors, &all, &build(Features::ALL));
+    all
 }
 
 fn dominates(a: &[i32], b: &[i32]) -> bool {
@@ -438,6 +812,7 @@ pub(super) fn analyse(
     let limits = Limits {
         nodes: NODE_CAP,
         depth: (deepest + 1).min(DEPTH_CAP),
+        legacy_order: legacy_order(),
     };
     let Some(walk) = explore(session, player, seed, limits, &|node| {
         wanted.is_subset(&node.castable)
@@ -455,6 +830,9 @@ pub(super) fn analyse(
     stats.sum("walk_seconds", started.elapsed().as_secs_f64());
     stats.sum_count("walk_nodes", walk.nodes.len());
     stats.sum_count("walk_forks", walk.forks);
+    for (what, count) in &walk.ignored {
+        stats.sum_count(&format!("walk_ignored {what}"), *count);
+    }
     stats.sum_count("classes", walk.classes.len());
     if walk.classes.len() > 32 {
         stats.bump("classes_over_32");
@@ -551,7 +929,7 @@ pub(super) fn analyse(
     stats.sum("label_seconds", started.elapsed().as_secs_f64());
     // One static vector per payment, then the planner's.
     let static_vectors = compare_static(
-        view, legal, &asked, &walk, &payments, &planner, &vectors, &planner_vector, stats,
+        view, legal, card, &asked, &walk, &payments, &planner, &vectors, &planner_vector, stats,
     );
 
     let bucket = match payments.len() {
