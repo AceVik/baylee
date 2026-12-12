@@ -29,13 +29,14 @@ kit enables Bevy's `complex_script_segmentation` for word boundaries in
 Chinese and Japanese, including their language names in other locales. The
 table and lobby use the same Bevy text collection. The test
 `hud::scripts::tests::all_translated_cjk_glyphs_are_available_in_the_selected_face`
-names any missing character and its fragment. These are interface subsets,
+names any missing character and its fragment or type dictionary row. These are interface subsets,
 so uncommon characters in player names or external card text can still
 need additional coverage.
 
 To extend a subset, use the corresponding variable TTF linked from
 [the font review](legal.md#cjk-interface-fonts-12-december-2026).
-Collect the locale’s characters at U+2000 and above in a UTF-8 text file,
+Collect the locale’s characters at U+2000 and above from its Fluent files
+and matching `data/type-names.tsv` values (`ja`, `ko`, `zhs` or `zht`) in a UTF-8 text file,
 plus U+3001–301E, U+FF01–FF5E and, for Japanese, U+3041–30FF. Run
 `hb-subset` with `--text-file=<file> --variations=wght=500 --no-hinting`
 and `--output-file=assets/fonts/NotoSans-<code>.ttf` from the client crate.

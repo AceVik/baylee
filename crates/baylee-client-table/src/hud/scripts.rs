@@ -160,13 +160,22 @@ mod tests {
             let Some(file) = face(lang) else { continue };
             let data = bytes(file);
             let map = swash::FontRef::from_index(&data, 0).unwrap().charmap();
+            let check = |text: &str, source: &str| {
+                for c in text.chars().filter(|c| matches!(u32::from(*c), 0x3000..=0xd7ff | 0xf900..=0xfaff | 0xff01..=0xffef | 0x20000..=0x323af)) {
+                    assert_ne!(map.map(c), 0, "{source} missing {c} in {file}");
+                }
+            };
             for table in ["interface", "chat", "replay", "server"] {
                 for entry in fs::read_dir(root.join(lang.code()).join(table)).unwrap() {
                     let path = entry.unwrap().path();
                     let text = fs::read_to_string(&path).unwrap();
-                    for c in text.chars().filter(|c| matches!(u32::from(*c), 0x3000..=0xd7ff | 0xf900..=0xfaff | 0xff01..=0xffef | 0x20000..=0x323af)) {
-                        assert_ne!(map.map(c),0,"{} missing {c} in {file}",path.display());
-                    }
+                    check(&text, &path.to_string_lossy());
+                }
+            }
+            for row in include_str!("../../../../data/type-names.tsv").lines() {
+                let mut fields = row.split('\t');
+                if fields.nth(1) == Some(lang.catalog_code()) {
+                    check(fields.next().unwrap(), row);
                 }
             }
         }
