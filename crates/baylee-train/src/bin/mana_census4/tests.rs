@@ -101,7 +101,7 @@ fn sample() -> &'static Path {
 /// to the built-in model, as `main` runs it: the total of its counts.
 fn census() -> &'static Stats {
     static TOTAL: std::sync::OnceLock<Stats> = std::sync::OnceLock::new();
-    let total = TOTAL.get_or_init(|| {
+    TOTAL.get_or_init(|| {
         let net = baylee_mana_net::net2::Net::from_bytes(baylee_mana_net::model::EMBEDDED)
             .expect("the built-in model reads");
         situation::set_net(net);
@@ -126,8 +126,7 @@ fn census() -> &'static Stats {
             total.add(&stats);
         }
         total
-    });
-    total
+    })
 }
 
 /// C1: the fast static function equals the reference on every vector the
@@ -184,7 +183,12 @@ fn the_row_is_the_census_row() {
 /// situations; these are this sample's 48): one situation of the 48 reads
 /// other demands, another context and so other candidates than the census
 /// (the asked abilities hang on the candidate set, Design §4); the payments
-/// and the picks are the same at all 48.
+/// and the picks are the same at all 48. The plan's floors are not asserted
+/// here; the census CLI on the first 200 games of `a-cmd2` (`--runtime
+/// --net mana-v2.bmn --shards-out …`) read on 12.12.2026: of 756, same
+/// classes 756, payments 735, pick 752, demands 708, context 692,
+/// candidates 677 (19 more, 5 fewer), row 677; 208 net picks other than
+/// the planner's, 204 of them realised.
 #[test]
 fn the_rest_of_the_row_holds_its_floors() {
     let total = census();
