@@ -52,7 +52,9 @@ pub enum Kind {
     Scalar,
     /// `x86_64` with AVX2.
     Avx2,
-    /// `x86_64` with AVX-512 F and VNNI.
+    /// `x86_64` with AVX-512 VNNI and VL, on 256-bit vectors: at the net's
+    /// widths a row is one or two of them, and the wider vector's reduction
+    /// and its frequency licence cost more than its width gains.
     Avx512Vnni,
     /// `aarch64` NEON, which every `aarch64` has.
     Neon,
@@ -105,8 +107,9 @@ impl Kind {
             Self::Avx2 => std::arch::is_x86_feature_detected!("avx2"),
             #[cfg(target_arch = "x86_64")]
             Self::Avx512Vnni => {
-                std::arch::is_x86_feature_detected!("avx512f")
+                std::arch::is_x86_feature_detected!("avx2")
                     && std::arch::is_x86_feature_detected!("avx512vnni")
+                    && std::arch::is_x86_feature_detected!("avx512vl")
             }
             #[cfg(target_arch = "aarch64")]
             Self::Neon => std::arch::is_aarch64_feature_detected!("neon"),
@@ -227,7 +230,8 @@ impl Mat {
     ///
     /// # Panics
     /// When `x` is shorter than [`Self::stride`] or `acc` than [`Self::rows`].
-    #[inline]
+    #[inline(always)]
+    #[allow(clippy::inline_always, reason = "So that a forward pass compiled for a kernel's features holds the kernel")]
     pub fn apply(&self, kernel: Kernel, x: &[u8], acc: &mut [i32]) {
         let x = &x[..self.stride];
         let acc = &mut acc[..self.rows];
@@ -247,7 +251,7 @@ impl Mat {
             }
             #[cfg(target_arch = "x86_64")]
             Kind::Avx512Vnni => {
-                // SAFETY: as above, for AVX-512 F and VNNI.
+                // SAFETY: as above, for AVX-512 VNNI and VL with AVX2.
                 unsafe {
                     x86::vnni(weights.as_ptr(), self.stride, self.rows, x.as_ptr(), acc.as_mut_ptr());
                 }
@@ -298,11 +302,9 @@ pub fn scalar(weights: &[i8], stride: usize, x: &[u8], acc: &mut [i32]) {
 #[allow(clippy::cast_ptr_alignment, reason = "Every load and store through these casts is an unaligned one")]
 mod x86 {
     use core::arch::x86_64::{
-        __m128i, __m256i, __m512i, _mm_add_epi32, _mm_loadu_si128, _mm_set_epi32,
-        _mm_storeu_si128, _mm256_add_epi32, _mm256_castsi256_si128, _mm256_extracti128_si256,
+        __m128i, __m256i, _mm_add_epi32, _mm_loadu_si128, _mm_storeu_si128, _mm256_add_epi32, _mm256_castsi256_si128, _mm256_extracti128_si256,
         _mm256_hadd_epi32, _mm256_loadu_si256, _mm256_madd_epi16, _mm256_maddubs_epi16,
-        _mm256_set1_epi16, _mm256_setzero_si256, _mm512_dpbusd_epi32, _mm512_loadu_si512,
-        _mm512_reduce_add_epi32, _mm512_setzero_si512,
+        _mm256_dpbusd_epi32, _mm256_set1_epi16, _mm256_setzero_si256,
     };
 
     /// # Safety
@@ -359,10 +361,11 @@ mod x86 {
     }
 
     /// # Safety
-    /// AVX-512 F and VNNI must be available. `weights` must be readable for
-    /// `rows × stride` bytes, `x` for `stride` bytes, and `acc` readable and
-    /// writable for `rows` `i32`s; `stride` a multiple of 64 and `rows` of 4.
-    #[target_feature(enable = "avx512f,avx512vnni")]
+    /// AVX-512 VNNI and VL (and so AVX2) must be available. `weights` must
+    /// be readable for `rows × stride` bytes, `x` for `stride` bytes, and
+    /// `acc` readable and writable for `rows` `i32`s; `stride` a multiple of
+    /// 32 and `rows` of 4.
+    #[target_feature(enable = "avx2,avx512vnni,avx512vl")]
     pub(super) unsafe fn vnni(
         weights: *const i8,
         stride: usize,
@@ -372,28 +375,31 @@ mod x86 {
     ) {
         let mut row = 0;
         while row < rows {
-            let mut sums = [_mm512_setzero_si512(); 4];
+            let mut sums = [_mm256_setzero_si256(); 4];
             let mut col = 0;
             while col < stride {
-                // SAFETY: `col + 64 <= stride`, so the 64 bytes at `x + col`
+                // SAFETY: `col + 32 <= stride`, so the 32 bytes at `x + col`
                 // are inside `x`; the load is unaligned.
-                let input = unsafe { _mm512_loadu_si512(x.add(col).cast::<__m512i>()) };
+                let input = unsafe { _mm256_loadu_si256(x.add(col).cast::<__m256i>()) };
                 for (lane, sum) in sums.iter_mut().enumerate() {
-                    // SAFETY: `row + lane < rows` and `col + 64 <= stride`, so
-                    // the 64 bytes are inside the `rows × stride` weights.
+                    // SAFETY: `row + lane < rows` and `col + 32 <= stride`, so
+                    // the 32 bytes are inside the `rows × stride` weights.
                     let weight = unsafe {
-                        _mm512_loadu_si512(weights.add((row + lane) * stride + col).cast::<__m512i>())
+                        _mm256_loadu_si256(weights.add((row + lane) * stride + col).cast::<__m256i>())
                     };
                     // `vpdpbusd`: u8 · i8, four products into each i32, wrapping.
-                    *sum = _mm512_dpbusd_epi32(*sum, input, weight);
+                    *sum = _mm256_dpbusd_epi32(*sum, input, weight);
                 }
-                col += 64;
+                col += 32;
             }
-            let four = _mm_set_epi32(
-                _mm512_reduce_add_epi32(sums[3]),
-                _mm512_reduce_add_epi32(sums[2]),
-                _mm512_reduce_add_epi32(sums[1]),
-                _mm512_reduce_add_epi32(sums[0]),
+            // Four sums of eight lanes each into four `i32`s.
+            let halves = _mm256_hadd_epi32(
+                _mm256_hadd_epi32(sums[0], sums[1]),
+                _mm256_hadd_epi32(sums[2], sums[3]),
+            );
+            let four = _mm_add_epi32(
+                _mm256_castsi256_si128(halves),
+                _mm256_extracti128_si256::<1>(halves),
             );
             // SAFETY: `row + 4 <= rows`, so the four `i32`s at `acc + row`
             // are inside `acc`; the load and the store are unaligned.

@@ -23,7 +23,7 @@
 
 pub mod kernel;
 
-use kernel::{Kernel, Mat, padded, rows4};
+use kernel::{Kernel, Kind, Mat, padded, rows4};
 
 use crate::net2::{self, Candidate, Net, Score, Situation, clamp, input, signed_input};
 use crate::shape2::{
@@ -259,7 +259,8 @@ impl PackedNet {
     }
 
     /// A token from its feature bytes.
-    #[inline]
+    #[inline(always)]
+    #[allow(clippy::inline_always, reason = "Inlined into the pass")]
     fn embed(
         layer: &Layer,
         kernel: Kernel,
@@ -295,6 +296,84 @@ impl PackedNet {
         scratch: &'s mut Scratch,
     ) -> &'s [Score] {
         assert_eq!(scratch.width, self.width, "a scratch of another width");
+        // The whole pass is compiled once per instruction set, so the loops
+        // around the kernel (activations, pools, a candidate's halves) are
+        // vectorised with it and the kernel is inlined into them.
+        match kernel.kind() {
+            #[cfg(target_arch = "x86_64")]
+            Kind::Avx2 => {
+                // SAFETY: a `Kernel` of this kind exists only where AVX2 was
+                // detected (`Kernel::get`).
+                unsafe { self.scores_avx2(kernel, at, scratch) }
+            }
+            #[cfg(target_arch = "x86_64")]
+            Kind::Avx512Vnni => {
+                // SAFETY: a `Kernel` of this kind exists only where AVX2 and
+                // AVX-512 VNNI and VL were detected (`Kernel::get`).
+                unsafe { self.scores_vnni(kernel, at, scratch) }
+            }
+            #[cfg(target_arch = "aarch64")]
+            Kind::NeonDot => {
+                // SAFETY: a `Kernel` of this kind exists only where NEON and
+                // the dot product were detected (`Kernel::get`).
+                unsafe { self.scores_dot(kernel, at, scratch) }
+            }
+            _ => self.pass(kernel, at, scratch),
+        }
+    }
+
+    /// # Safety
+    /// AVX2 must be available.
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    unsafe fn scores_avx2<'s>(
+        &self,
+        kernel: Kernel,
+        at: &Situation<'_>,
+        scratch: &'s mut Scratch,
+    ) -> &'s [Score] {
+        self.pass(kernel, at, scratch)
+    }
+
+    /// # Safety
+    /// AVX2 and AVX-512 VNNI and VL must be available.
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2,avx512vnni,avx512vl")]
+    unsafe fn scores_vnni<'s>(
+        &self,
+        kernel: Kernel,
+        at: &Situation<'_>,
+        scratch: &'s mut Scratch,
+    ) -> &'s [Score] {
+        self.pass(kernel, at, scratch)
+    }
+
+    /// # Safety
+    /// NEON and the dot-product extension must be available.
+    #[cfg(target_arch = "aarch64")]
+    #[target_feature(enable = "neon,dotprod")]
+    unsafe fn scores_dot<'s>(
+        &self,
+        kernel: Kernel,
+        at: &Situation<'_>,
+        scratch: &'s mut Scratch,
+    ) -> &'s [Score] {
+        self.pass(kernel, at, scratch)
+    }
+
+    /// The forward pass, inlined into each of the entries above.
+    #[inline(always)]
+    #[allow(
+        clippy::too_many_lines,
+        clippy::inline_always,
+        reason = "One forward pass read top to bottom, compiled once per instruction set"
+    )]
+    fn pass<'s>(
+        &self,
+        kernel: Kernel,
+        at: &Situation<'_>,
+        scratch: &'s mut Scratch,
+    ) -> &'s [Score] {
         let d = self.width;
         let stride = padded(d);
         let s = scratch;
@@ -434,8 +513,12 @@ impl PackedNet {
     }
 
     /// One candidate's scores, the tokens and the shared sums being in `s`.
-    #[inline]
-    #[allow(clippy::too_many_arguments, reason = "One candidate's whole context")]
+    #[inline(always)]
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::inline_always,
+        reason = "One candidate's whole context, inlined into the pass"
+    )]
     fn score(
         &self,
         kernel: Kernel,
