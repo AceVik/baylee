@@ -1,0 +1,130 @@
+ImportDeck = Importar
+ExportDeck = Exportar
+ImportTitle = Importar un deck
+ExportTitle = Exportar este deck
+PasteFromClipboard = Pegar
+ImportClear = Limpiar
+ImportTake = Importar deck
+TransferClose = Cerrar
+ImportBoxEmpty = Aún no has pegado nada
+ImportedDeckName = Deck importado
+ImportHowTo = Copia una lista de deck, una exportación de Baylee, JSON o YAML, o una exportación de Moxfield (More → Export → Copy for Moxfield). Pégala aquí con Pegar o Ctrl/Cmd+V. El formato se detecta automáticamente.
+ImportReadAs = Leído como { $format }. Filas: { $count } · Cartas: { $copies }
+ImportReplaces = La importación reemplaza el deck del editor por uno nuevo sin guardar. El deck guardado permanece como está.
+ImportMoxfieldLink = Ese es un enlace a un deck de { $site }, que Baylee no puede leer directamente. Abre el deck en { $site } → More → Export → Copy for Moxfield y pégalo aquí.
+ImportNotFetched = Esta versión aún no puede obtener decks enlazados desde { $site }. Exporta allí el deck como texto y pégalo aquí.
+ImportUnknownLink = Baylee no puede leer decks de { $host }. Exporta allí el deck como lista de texto y pégala aquí.
+ImportTook = Importado desde { $format }. Filas: { $count } · Cartas: { $copies }
+ImportWaitingForPool = Esperando al catálogo de cartas para comprobar los nombres…
+ImportUnknownCards = No están en el catálogo de este gateway: { $count }. Quítalas antes de guardar:
+ImportSkipped = Líneas que no son filas de deck: { $count }
+ImportSkippedLine = { "  " }línea { $line }: { $text }
+ImportMaybeNotKept = Filas de maybeboard no conservadas, ya que Baylee no guarda maybeboard: { $count }
+ImportNotALeader = { $card } no puede liderar un deck, así que no está marcada como comandante.
+ImportNamedForYou = El archivo no nombra el deck, así que se llama «{ $deck }».
+ImportDefaultPrinting = Las filas sin edición usan la edición predeterminada: { $count }
+ImportDefaultLanguage = Las filas sin idioma están en inglés: { $count }
+ImportNoCommander = El archivo no indica un comandante. Para un deck de Commander, elige uno en el menú de cartas de la lista.
+ImportTooLarge = Ese texto es demasiado grande para un deck: máximo 256 KiB.
+ImportTooManyRows = Un archivo de deck admite hasta 1000 filas; este tiene { $count }.
+ImportNothing = No se reconoce el formato de la lista de deck.
+ImportUnreadable = No se encontraron filas de deck. La línea { $line } dice: { $text }
+ImportSyntax = No se pudo leer el archivo: { $error }
+ImportVersion = Este documento de deck es de la versión { $version }; esta compilación lee la versión 1. Actualiza Baylee para importarlo.
+ImportDeckName = El nombre del deck es demasiado largo o contiene un salto de línea.
+ImportCardRefused = No se puede importar la carta { $position }: { $reason }
+ImportCardName = no tiene nombre.
+ImportCardCount = su cantidad debe estar entre 1 y 1000000.
+ImportCardNote = su nota supera los 500 caracteres.
+ImportCardUnstorable = su nombre o edición no pueden guardarse tal como están escritos.
+ExportComplete = Este formato conserva toda la información del deck.
+ExportLeavesOut = { $format } no puede contenerlo todo; se omitió:
+LossName = el nombre del deck
+LossLang = idiomas, filas: { $count }
+LossScryfallId = identificadores exactos de edición, filas: { $count }
+LossNote = notas, filas: { $count }
+LossFinish = acabados holográfico, purpurina y galaxia, escritos como no foil, filas: { $count }
+LossCollectorNumber = números de coleccionista sin edición, filas: { $count }
+LossMaybeboard = el maybeboard, filas: { $count }
+ExportCopied = Copiado al portapapeles.
+ExportCopyFailed = No se pudo escribir en el portapapeles. Guárdalo como archivo.
+ExportSavedTo = Guardado como { $path }
+ExportDownloaded = Descargando { $file }
+ExportSaveFailed = No se pudo guardar el archivo: { $error }
+ImportKeys = Ctrl/Cmd+V pega · Enter importa · Esc cierra
+ImportSearchKeys = Enter elige la primera carta · Esc vuelve a la lista
+ImportAdded = Añadido a «{ $deck }». Filas: { $count } · Cartas: { $copies }
+ImportLeftOut = Omitidas por no estar en el catálogo de este gateway: { $count }
+ImportDone = Deck importado
+ImportAnother = Importar otro
+ImportRawText = Texto pegado
+ImportRawTextTip = Mostrar el texto exactamente como se pegó
+ImportDeckNameLabel = NOMBRE DEL DECK
+ImportShowAll = Todas { $count }
+ImportShowUnknown = Desconocidas { $count }
+ImportShowStubs = Provisionales { $count }
+ImportShowStubsTip = Cartas que Baylee aún no puede jugar como están impresas
+ImportSearchHint = Añadir carta: nombre, tipo, texto…
+ImportReplaceHint = Busca la carta deseada…
+ImportReplacing = Reemplazando «{ $name }»: elige la carta deseada.
+ImportAdding = Elige una carta para añadirla a la lista.
+ImportBackToList = Volver a la lista
+ImportZoneCommander = COMANDANTE · { $count }
+ImportZoneMain = DECK PRINCIPAL · { $count }
+ImportZoneSide = SIDEBOARD · { $count }
+ImportZoneMaybe = MAYBEBOARD · { $count } · no importado
+ImportUnknownCard = No está en el catálogo de cartas
+ImportDidYouMean = ¿Querías decir { $name }?
+ImportTakeGuess = Usar esta carta
+ImportReplace = Reemplazar por otra carta
+ImportRowRemove = Quitar de la importación
+ImportRowToSide = Mover al sideboard
+ImportRowToMain = Mover al deck principal
+ImportRowLead = Elegir como comandante
+ImportRowUnlead = Dejar de ser comandante
+ImportAddMain = Añadir al deck principal
+ImportAddSide = Añadir al sideboard
+ImportInList = { $count } en la lista
+ImportNoResults = Ninguna carta coincide.
+ImportNoNear = No se encontró un nombre similar. Escribe para buscar.
+ImportNoneUnknown = Todos los nombres están en el catálogo de cartas.
+ImportNoneStubs = Todas las cartas aquí son jugables.
+ImportListEmpty = La lista está vacía. Añade una carta con la búsqueda o pega un deck.
+ImportTakeCount =
+    { $count ->
+        [one] Importar { $count } carta
+       *[other] Importar { $count } cartas
+    }
+ImportReset = Restablecer
+ImportResetTip = Deshacer todos los cambios de esta lista
+ImportAsNew = Como deck nuevo
+ImportIntoDeck = Añadir a este deck
+ImportIntoDeckTip = Las cartas se añaden al deck del editor. Se conservan su nombre, formato y comandante.
+ImportFormats = Lista de texto · Baylee · JSON · YAML · Moxfield
+ImportDropHint = O arrastra un archivo de deck a la ventana.
+ImportNotText = Ese archivo no es texto. Baylee lee un deck desde una lista de texto o una exportación JSON o YAML.
+ImportAskTitle = ¿Importar este deck?
+ImportAskUnknown =
+    { $count ->
+        [one] { $count } nombre no está en el catálogo de cartas y se omite del deck.
+       *[other] { $count } nombres no están en el catálogo de cartas y se omiten del deck.
+    }
+ImportAskUnsaved = El deck del editor tiene cambios sin guardar. Se perderán cuando lo reemplace el nuevo deck.
+ImportResetNothing = Aún no se ha cambiado nada.
+ImportNothingToTake = No se puede importar ninguna carta de esta lista.
+ImportAddingTo = Añadiendo a «{ $deck }»
+ImportPasteOver = Leer de nuevo el portapapeles; reemplaza esta lista.
+ImportClearTip = Vaciar el diálogo y empezar de nuevo.
+ExportKeys = ← → formato · Ctrl/Cmd+C copia · Ctrl/Cmd+S guarda · Esc cierra
+ImportNoneStubsShaky =
+    { $count ->
+        [one] Sin cartas provisionales. { $count } carta aún no está completamente implementada: { $names }.
+       *[other] Sin cartas provisionales. { $count } cartas aún no están completamente implementadas: { $names }.
+    }
+ImportPublicFile = Solicita este archivo público directamente a { $site }. Solo se descarga el archivo. Enviar su texto a la IA es una decisión aparte.
+ImportFetch = Cargar archivo
+ImportUndoAssistant = Descartar lectura de IA
+ImportFetching = Cargando archivo público…
+ImportFetchFailed = Archivo no disponible. Usa un archivo público de deck UTF-8 de hasta 256 KiB o pega su texto.
+ImportFileHint = Pega una lista, una descripción o un enlace público a un archivo de GitHub (p. ej., .txt).
+ImportPrintSummary = Edición especificada · { $prints }    Foil · { $foils }    Grabado · { $etched }
