@@ -588,6 +588,12 @@ impl Plugin for DuelPlugin {
             .add_message::<DuelReport>()
             .add_message::<crate::Sent>()
             .init_resource::<crate::manaui::ManaCoverage>()
+            .add_systems(
+                PostUpdate,
+                hud::scripts::register
+                    .after(bevy::text::load_font_assets_into_font_collection)
+                    .before(bevy::text::detect_text_needs_rerender),
+            )
             // The one door between a symbol's glyph and its fallback letters,
             // before UI and text layout so nothing flashes the other form.
             .add_systems(

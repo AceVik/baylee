@@ -21,6 +21,25 @@ the printing's own language (`docs/protocol.md` §"Card text").
 3. A font that draws the script, its licence recorded in `docs/legal.md`.
 4. `cargo test -p baylee-client-core i18n::` and the web UI's tests.
 
+## East Asian text
+
+The picker has two small permanent subsets for the language names. The
+active interface loads a separate Noto Sans JP, KR, SC or TC subset. The
+table and lobby use the same Bevy text collection. The test
+`hud::scripts::tests::all_translated_cjk_glyphs_are_available_in_the_selected_face`
+names any missing character and its fragment. These are interface subsets,
+so uncommon characters in player names or external card text can still
+need additional coverage.
+
+To extend a subset, use the corresponding variable TTF linked from
+[the font review](legal.md#cjk-interface-fonts-12-december-2026).
+Collect the locale’s characters at U+2000 and above in a UTF-8 text file,
+plus U+3001–301E, U+FF01–FF5E and, for Japanese, U+3041–30FF. Run
+`hb-subset` with `--text-file=<file> --variations=wght=500 --no-hinting`
+and `--output-file=assets/fonts/NotoSans-<code>.ttf` from the client crate.
+The Han picker subset uses SC for 日本語简体中文繁體 and the Hangul subset
+uses KR for 한국어. Keep the licence alongside the files.
+
 ## Rules for every language
 
 - **Magic's own terms are the official ones of that language**, as its

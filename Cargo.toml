@@ -187,6 +187,7 @@ winit = { version = "0.30", default-features = false }
 # version bevy_text already resolves, so it adds no second copy, and it is
 # pure Rust, which is what makes it work in the browser build too.
 swash = "0.2"
+parlance = "0.1.2"
 # Half floats for the felt's baked slow fields (`feltmat::warp_image`, an
 # `Rgba16Float` texture). The version bevy_image already resolves, so it adds
 # no second copy.

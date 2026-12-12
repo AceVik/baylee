@@ -74,6 +74,11 @@ Italic), which sets the interface, and Faustina by Omnibus-Type (upright and
 italic,
 variable weight), which sets card names and rules text — both licensed under
 the SIL Open Font License 1.1, whose text is in assets/fonts/licenses/;
+Noto Sans JP, KR, SC and TC (https://github.com/google/fonts/tree/main/ofl),
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name
+'Source'. These are modified subsets of the variable fonts for the interface
+and language menu, distributed under the SIL Open Font License 1.1
+(assets/fonts/licenses/OFL-NotoSansCJK.txt).
 Font Awesome Free 6.7.2 by Fonticons, Inc. (https://fontawesome.com), whose
 font files are licensed under the SIL Open Font License 1.1 with Reserved
 Font Name "Font Awesome" (assets/fonts/licenses/OFL-FontAwesome.txt; CC BY

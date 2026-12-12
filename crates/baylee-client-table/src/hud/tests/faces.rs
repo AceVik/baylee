@@ -10,7 +10,7 @@
 /// Typed out a second time on purpose. The point is to hold the loader's
 /// strings against the directory, and a list built from the loader could
 /// only ever agree with it.
-const SHIPPED: [&str; 8] = [
+const SHIPPED: [&str; 14] = [
     "AlegreyaSans-Regular.ttf",
     "AlegreyaSans-Medium.ttf",
     "AlegreyaSans-Bold.ttf",
@@ -19,6 +19,12 @@ const SHIPPED: [&str; 8] = [
     "Faustina.ttf",
     "Faustina-Italic.ttf",
     "fa-solid-900.ttf",
+    "NotoSans-picker-han.ttf",
+    "NotoSans-picker-hangul.ttf",
+    "NotoSans-ja.ttf",
+    "NotoSans-ko.ttf",
+    "NotoSans-zh-hans.ttf",
+    "NotoSans-zh-hant.ttf",
 ];
 
 fn path(file: &str) -> std::path::PathBuf {

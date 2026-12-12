@@ -53,6 +53,8 @@ naga = { workspace = true, optional = true }
 # The keyword rail's marks, baked from the Mana font at startup; see
 # `markatlas.rs`.
 swash.workspace = true
+# Script identifiers for Bevy Text's fallback font collection.
+parlance.workspace = true
 # The felt's baked slow fields are half floats; see `feltmat::warp_image`.
 half.workspace = true
 prost.workspace = true

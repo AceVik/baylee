@@ -46,6 +46,8 @@ pub use baylee_client_kit::fonts::{
 };
 pub use baylee_client_kit::fonts::{UiFonts, setup_fonts};
 
+pub(crate) mod scripts;
+
 // Font Awesome glyph codepoints used across the overlay (fa-solid-900).
 pub use baylee_client_kit::glyph;
 

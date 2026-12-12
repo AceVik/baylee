@@ -4,6 +4,23 @@ Private, non-commercial fan project hosted as open source on GitHub.
 Not legal advice; for a public/commercial launch consult a Fachanwalt für
 Urheber- und Medienrecht.
 
+### CJK interface fonts (12 December 2026)
+
+The client uses subsets of Google Fonts’ [Noto Sans JP](https://github.com/google/fonts/tree/main/ofl/notosansjp),
+[KR](https://github.com/google/fonts/tree/main/ofl/notosanskr),
+[SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) and
+[TC](https://github.com/google/fonts/tree/main/ofl/notosanstc). The four
+licences are identical. The [OFL 1.1, clause 2](https://openfontlicense.org/open-font-license-official-text/)
+permits bundling “provided that each copy contains the above copyright
+notice and this license”. Both travel in
+`assets/fonts/licenses/OFL-NotoSansCJK.txt`. The subsets retain the Noto
+family names. None uses the [reserved name “Source”](https://github.com/google/fonts/blob/main/ofl/notosansjp/OFL.txt).
+The fonts cover client text and add no card imagery, logos or game symbols.
+The [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy)
+notice, free access and runtime handling of Scryfall images remain unchanged.
+
+### Previous reviews
+
 Central login review (19 October 2026): the [Wizards Fan Content Policy and
 FAQ](https://company.wizards.com/en/legal/fancontentpolicy) was checked for the
 new account-first native screen. Its access rule says: "You can’t require
