@@ -3042,11 +3042,162 @@ pub(crate) fn mana_ability_price(
                     | baylee_cards_dsl::CostPart::Sacrifice(_)
             )
         })
-        .count();
+        .count()
+        + price_sacrifices(view, id, cost.parts, effects);
+    // Signed: a gain (The Great Henge's two life) lowers the price, as the
+    // walk's node shows it; a conditional effect counts where its condition
+    // holds on the view (Tomb of Urami's damage unless an Ogre is there).
     (
-        cost_self_harm(view, cost.parts).saturating_add(effects_self_harm(effects, true).max(0)),
+        cost_self_harm(view, cost.parts).saturating_add(price_effects(view, effects)),
         i32::try_from(sacrificed).unwrap_or(i32::MAX),
     )
+}
+
+/// The permanents the effects of a mana ability sacrifice: its own, outright or
+/// when its last counter of a kind is gone (Gemstone Mine).
+fn price_sacrifices(
+    view: &PlayerView,
+    id: ObjectId,
+    parts: &[baylee_cards_dsl::CostPart],
+    effects: &[Effect],
+) -> usize {
+    effects
+        .iter()
+        .map(|effect| match effect {
+            Effect::SacrificeSelf => 1,
+            Effect::IfNoCountersOnSelf { kind, then } => {
+                let kind = crate::worth::counter_view(*kind);
+                let held = view.object(id).map_or(0, |object| {
+                    object
+                        .counters
+                        .iter()
+                        .filter(|entry| entry.kind == kind)
+                        .map(|entry| usize::from(entry.count))
+                        .sum::<usize>()
+                });
+                let removed: usize = parts
+                    .iter()
+                    .map(|part| match part {
+                        baylee_cards_dsl::CostPart::RemoveCounterSelf { kind: of, n }
+                            if crate::worth::counter_view(*of) == kind =>
+                        {
+                            usize::from(*n)
+                        }
+                        _ => 0,
+                    })
+                    .sum();
+                if held.saturating_sub(removed) == 0 {
+                    price_sacrifices(view, id, parts, then)
+                } else {
+                    0
+                }
+            }
+            Effect::IfCondition {
+                condition,
+                then,
+                otherwise,
+            } => {
+                if condition_holds(view, condition).unwrap_or(true) {
+                    price_sacrifices(view, id, parts, then)
+                } else {
+                    price_sacrifices(view, id, parts, otherwise)
+                }
+            }
+            Effect::Sequence(inner) => price_sacrifices(view, id, parts, inner),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// [`effects_self_harm`] for [`mana_ability_price`]: the same sums, and the
+/// branch of a conditional effect that the view says is taken.
+fn price_effects(view: &PlayerView, effects: &[Effect]) -> i32 {
+    effects
+        .iter()
+        .map(|effect| match effect {
+            Effect::IfCondition {
+                condition,
+                then,
+                otherwise,
+            } => {
+                if condition_holds(view, condition).unwrap_or(true) {
+                    price_effects(view, then)
+                } else {
+                    price_effects(view, otherwise)
+                }
+            }
+            Effect::Sequence(inner) => price_effects(view, inner),
+            Effect::DealDamage {
+                amount,
+                target: baylee_cards_dsl::TargetSpec::Player(who),
+            }
+            | Effect::LoseLife {
+                amount,
+                target: who,
+            } if player_rel_hits_you(*who, true) => price_amount(view, amount),
+            Effect::GainLife { amount } => -price_amount(view, amount),
+            Effect::GainLifeFor { amount, who } if player_rel_hits_you(*who, true) => {
+                -price_amount(view, amount)
+            }
+            _ => 0,
+        })
+        .fold(0_i32, i32::saturating_add)
+}
+
+/// An amount as a price reads it: a conditional one by the branch the view
+/// says is taken.
+fn price_amount(view: &PlayerView, amount: &baylee_cards_dsl::Amount) -> i32 {
+    match amount {
+        baylee_cards_dsl::Amount::IfCondition {
+            condition,
+            then,
+            otherwise,
+        } => price_amount(
+            view,
+            if condition_holds(view, condition).unwrap_or(false) {
+                then
+            } else {
+                otherwise
+            },
+        ),
+        other => crate::tactics::amount(*other, 0).max(0),
+    }
+}
+
+/// Whether `condition` holds for the deciding player, where the view can say
+/// (a count of permanents of one subtype); `None` otherwise.
+fn condition_holds(view: &PlayerView, condition: &baylee_cards_dsl::Condition) -> Option<bool> {
+    use baylee_cards_dsl::{Condition, Filter};
+    let count = |filter: &Filter| -> Option<usize> {
+        let Filter::HasSubtype(subtype) = filter else {
+            return None;
+        };
+        let you = resource_player(view);
+        Some(
+            view.battlefield
+                .iter()
+                .filter(|object| object.controller == you && object.subtypes.contains(*subtype))
+                .count(),
+        )
+    };
+    match condition {
+        Condition::ControlCountAtMost(filter, most) => Some(count(filter)? <= usize::from(*most)),
+        Condition::ControlCount(filter, least) => Some(count(filter)? >= usize::from(*least)),
+        Condition::Not(inner) => condition_holds(view, inner).map(|held| !held),
+        // The view does not say who has the city's blessing; ten permanents
+        // (Ascend) are what it takes.
+        Condition::CitysBlessing => {
+            let you = resource_player(view);
+            Some(
+                view.battlefield
+                    .iter()
+                    .filter(|object| object.controller == you)
+                    .count()
+                    >= 10,
+            )
+        }
+        _ => None,
+    }
 }
 
 fn cost_self_harm(view: &PlayerView, parts: &[baylee_cards_dsl::CostPart]) -> i32 {

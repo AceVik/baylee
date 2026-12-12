@@ -178,17 +178,10 @@ fn the_row_is_the_census_row() {
     assert!(outside.is_empty(), "outside the net: {outside:?}");
 }
 
-/// F5, the rest of the row, held as floors where the sample stood on
-/// 12.12.2026 (the plan's floors are of the 200-game slice, 756
-/// situations; these are this sample's 48): one situation of the 48 reads
-/// other demands, another context and so other candidates than the census
-/// (the asked abilities hang on the candidate set, Design §4); the payments
-/// and the picks are the same at all 48. The plan's floors are not asserted
-/// here; the census CLI on the first 200 games of `a-cmd2` (`--runtime
-/// --net mana-v2.bmn --shards-out …`) read on 12.12.2026: of 756, same
-/// classes 756, payments 735, pick 752, demands 708, context 692,
-/// candidates 677 (19 more, 5 fewer), row 677; 208 net picks other than
-/// the planner's, 204 of them realised.
+/// F5, the rest of the row, on this sample (the first 20 games of `a-cmd2`,
+/// 48 situations): all 48 agree on every part since 13.12.2026 (the tap
+/// prices of conditional mana abilities, the reach of the walk's abilities).
+/// The plan's floors of the 200-game slice are `the_200_game_slice_holds_its_floors`.
 #[test]
 fn the_rest_of_the_row_holds_its_floors() {
     let total = census();
@@ -197,13 +190,79 @@ fn the_rest_of_the_row_holds_its_floors() {
     for (name, floor) in [
         ("runtime_same_classes", 48),
         ("runtime_same_payments", 48),
-        ("runtime_same_demands", 47),
-        ("runtime_same_context", 47),
-        ("runtime_same_candidates", 47),
-        ("runtime_same_row", 47),
+        ("runtime_same_demands", 48),
+        ("runtime_same_context", 48),
+        ("runtime_same_candidates", 48),
+        ("runtime_same_row", 48),
         ("runtime_same_pick", 48),
         ("runtime_net_disagrees_with_planner", 9),
         ("runtime_pick_realised", 8),
+    ] {
+        assert!(count(name) >= floor, "{name} {} under {floor}", count(name));
+    }
+}
+
+/// The census over the first 200 games of a recorded run (`a-cmd2`), as the
+/// CLI reads it, for the plan's F5 floors. The run is not checked in: its
+/// directory is `MANA_CENSUS_RUN` (a directory with `games.jsonl`).
+fn census_of_run(directory: &Path, games: usize) -> Stats {
+    use rayon::prelude::*;
+    let net = baylee_mana_net::net2::Net::from_bytes(baylee_mana_net::model::EMBEDDED)
+        .expect("the built-in model reads");
+    situation::set_net(net);
+    situation::set_runtime(None);
+    let options = replay::Options {
+        emit: true,
+        rollouts: 0,
+        alternatives: 2,
+        worlds: 2,
+    };
+    let entries = records::entries(directory).expect("the run's index");
+    let entries = &entries[..entries.len().min(games)];
+    let parts: Vec<Stats> = entries
+        .par_iter()
+        .map(|entry| {
+            let mut stats = Stats::default();
+            stats.emit = options.emit;
+            records::record(directory, entry)
+                .and_then(|lines| replay::game(&lines, options, &mut stats))
+                .unwrap_or_else(|error| panic!("{} at {}: {error:#}", entry.shard, entry.offset));
+            stats.games += 1;
+            stats.close_game();
+            stats
+        })
+        .collect();
+    let mut total = Stats::default();
+    for part in &parts {
+        total.add(part);
+    }
+    total
+}
+
+/// F5 on the 200-game slice of `a-cmd2` (756 situations): the floors are what
+/// the client's path agrees with the census's row on, 13.12.2026. What parts
+/// is the walk's own doing (the nodes it explores and the abilities the engine
+/// offers at them), which the client's static search cannot see; see
+/// `MANA-CLIENT-DESIGN.md` §4.
+#[test]
+#[ignore = "needs the recorded run: MANA_CENSUS_RUN=<dir with games.jsonl> (a-cmd2), several minutes"]
+fn the_200_game_slice_holds_its_floors() {
+    let Some(directory) = std::env::var_os("MANA_CENSUS_RUN") else {
+        panic!("MANA_CENSUS_RUN names the run directory");
+    };
+    let total = census_of_run(Path::new(&directory), 200);
+    let count = |name: &str| total.counts.get(name).copied().unwrap_or(0);
+    assert_eq!(count("runtime_assessed"), 756, "the slice's situations");
+    for (name, floor) in [
+        ("runtime_same_classes", 756),
+        ("runtime_same_payments", 735),
+        ("runtime_same_demands", 727),
+        ("runtime_same_context", 707),
+        ("runtime_same_candidates", 707),
+        ("runtime_same_row", 707),
+        ("runtime_same_pick", 754),
+        ("runtime_net_disagrees_with_planner", 208),
+        ("runtime_pick_realised", 204),
     ] {
         assert!(count(name) >= floor, "{name} {} under {floor}", count(name));
     }

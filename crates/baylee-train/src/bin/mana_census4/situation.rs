@@ -74,6 +74,7 @@ fn runtime_probe(
     price: &ManaCost,
     format: u8,
     row: &[u8],
+    census_asked: &[(ObjectId, u32)],
     stats: &mut Stats,
 ) {
     use baylee_mana_net::shape2::{OFFSETS, at};
@@ -168,6 +169,61 @@ fn runtime_probe(
                 stats.bump(name);
             }
         }
+        if std::env::var_os("MANA_RUNTIME_DIAG").is_some()
+            && !(same_classes && same_demands && same_context && same_candidates)
+        {
+            let names: Vec<String> = baylee_ai::mana::classes(view, legal)
+                .iter()
+                .map(|class| class.name.clone())
+                .collect();
+            eprintln!(
+                "RUNTIME_CLASSES {} spell {} turn {} {:?}",
+                names.join(" | "),
+                view.hand
+                    .iter()
+                    .find(|hand| hand.id == card)
+                    .map_or("?", |hand| &*hand.name),
+                view.turn,
+                view.phase
+            );
+            let nm = |id: ObjectId| {
+                view.object(id)
+                    .map_or_else(|| format!("{id:?}"), |o| o.name.to_string())
+            };
+            let legal_abilities: Vec<String> = legal
+                .abilities
+                .iter()
+                .map(|&(id, i)| format!("{}#{i}", nm(id)))
+                .collect();
+            let unpaid: Vec<String> = legal
+                .unpaid_abilities
+                .iter()
+                .map(|(id, i, cost)| format!("{}#{i}:{cost:?}", nm(*id)))
+                .collect();
+            eprintln!(
+                "RUNTIME_ASKED client {:?} census {:?}",
+                read.asked
+                    .iter()
+                    .map(|&(id, i)| format!("{}#{i}", nm(id)))
+                    .collect::<Vec<_>>(),
+                census_asked
+                    .iter()
+                    .map(|&(id, i)| format!("{}#{i}", nm(id)))
+                    .collect::<Vec<_>>()
+            );
+            eprintln!(
+                "RUNTIME_ABILITIES legal [{}] unpaid [{}] castable {:?} payable {:?} hand {:?}",
+                legal_abilities.join(", "),
+                unpaid.join(", "),
+                legal.castable.iter().map(|&id| nm(id)).collect::<Vec<_>>(),
+                legal.payable.iter().map(|&id| nm(id)).collect::<Vec<_>>(),
+                view.hand
+                    .iter()
+                    .map(|h| h.name.to_string())
+                    .collect::<Vec<_>>()
+            );
+            diagnose_row(&own, row, &a, &b, same_demands, same_context);
+        }
         if a.len() != b.len() {
             stats.bump(if a.len() > b.len() {
                 "runtime_more_candidates"
@@ -185,6 +241,16 @@ fn runtime_probe(
                 stats.bump("runtime_same_pick");
             } else {
                 stats.bump("runtime_other_pick");
+                if std::env::var_os("MANA_RUNTIME_DIAG").is_some() {
+                    eprintln!(
+                        "RUNTIME_OTHERPICK spell {} turn {}",
+                        view.hand
+                            .iter()
+                            .find(|hand| hand.id == card)
+                            .map_or("?", |hand| &*hand.name),
+                        view.turn
+                    );
+                }
             }
         }
         if read.disagrees() {
@@ -1334,7 +1400,16 @@ pub(super) fn analyse(
         let row_ns = row_started.elapsed();
         match made {
             Ok(Some(row)) => {
-                runtime_probe(view, legal, card, &price, stats.format, &row, stats);
+                runtime_probe(
+                    view,
+                    legal,
+                    card,
+                    &price,
+                    stats.format,
+                    &row,
+                    &asked.abilities,
+                    stats,
+                );
                 if let Some(net) = NET.get() {
                     let picked = Instant::now();
                     let pick = net.row_pick(&row);
@@ -1702,4 +1777,104 @@ mod tests {
         assert_eq!(abilities_asked(&walk, &payments, 1), vec![(karakas, 1)]);
         assert!(node_abilities(&walk).len() >= 2);
     }
+}
+
+/// `MANA_RUNTIME_DIAG=1`: words one situation whose client row is not the
+/// census's: which part differs, and the candidates only one side has.
+fn diagnose_row(
+    own: &[u8],
+    row: &[u8],
+    ours: &[&[u8]],
+    theirs: &[&[u8]],
+    demands: bool,
+    context: bool,
+) {
+    use baylee_mana_net::shape2::{OFFSETS, at};
+    let hex = |bytes: &[u8]| {
+        bytes
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    };
+    let mut text = String::from("RUNTIME_DIAG");
+    if !demands {
+        for (slot, (a, b)) in own[OFFSETS[1]..OFFSETS[2]]
+            .chunks(24)
+            .zip(row[OFFSETS[1]..OFFSETS[2]].chunks(24))
+            .enumerate()
+        {
+            if a != b {
+                text.push_str(&format!(
+                    "\n  demand {slot}: client {} census {}",
+                    hex(a),
+                    hex(b)
+                ));
+            }
+        }
+    }
+    if !context {
+        text.push_str(&format!(
+            "\n  context: client {} census {}",
+            hex(&own[OFFSETS[2]..OFFSETS[3]]),
+            hex(&row[OFFSETS[2]..OFFSETS[3]])
+        ));
+    }
+    for (name, side, other) in [("client only", ours, theirs), ("census only", theirs, ours)] {
+        for candidate in side.iter().filter(|candidate| !other.contains(candidate)) {
+            let used = &candidate[..at::TAPS];
+            let used = &used[..used
+                .iter()
+                .rposition(|&byte| byte != 0)
+                .map_or(0, |last| last + 1)];
+            text.push_str(&format!(
+                "\n  {name}: used {used:?} taps {} priced {} rest {}",
+                candidate[at::TAPS],
+                candidate[at::PRICED],
+                hex(&candidate[at::FLAGS..baylee_ai::mana::INPUT_BYTES])
+            ));
+        }
+    }
+    // One tag line a situation: which parts differ, for counting.
+    let mut tags = Vec::new();
+    if !demands {
+        tags.push("demands".to_owned());
+    }
+    if !context {
+        tags.push("context".to_owned());
+    }
+    let key = |candidate: &[u8]| candidate[..=at::PRICED].to_vec();
+    let only = |side: &[&[u8]], other: &[&[u8]]| {
+        side.iter()
+            .filter(|c| !other.iter().any(|o| key(o) == key(c)))
+            .count()
+    };
+    if only(ours, theirs) > 0 {
+        tags.push(format!("client_only_taps{}", only(ours, theirs)));
+    }
+    if only(theirs, ours) > 0 {
+        tags.push(format!("census_only_taps{}", only(theirs, ours)));
+    }
+    for (name, from, to) in [
+        ("pay", at::FLAGS + 1, at::FLAGS + 3),
+        ("pair", at::FLAGS + 3, at::FLAGS + 7),
+        ("creatures", at::FLAGS + 7, at::FLAGS + 8),
+        ("power", at::FLAGS + 8, at::FLAGS + 9),
+        ("life", at::FLAGS + 9, at::FLAGS + 10),
+        ("permanents", at::FLAGS + 10, at::FLAGS + 11),
+    ] {
+        let differs = ours.iter().any(|c| {
+            theirs
+                .iter()
+                .any(|o| key(o) == key(c) && o[from..to] != c[from..to])
+        });
+        if differs {
+            tags.push(name.to_owned());
+        }
+    }
+    eprintln!("RTAG {}", tags.join(" "));
+    eprintln!(
+        "{text} (client {} census {} candidates)",
+        ours.len(),
+        theirs.len()
+    );
 }

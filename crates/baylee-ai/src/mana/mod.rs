@@ -187,6 +187,8 @@ pub struct Assessment {
     /// Whether the static function ran on the reference (a situation past
     /// the fast engine's sizes).
     pub reference: bool,
+    /// The abilities whose payability the demands past the cards ask about.
+    pub asked: Vec<(ObjectId, u32)>,
     taps: Vec<Taps>,
     outcomes: Vec<Outcome>,
     members: Vec<Vec<ObjectId>>,
@@ -466,6 +468,26 @@ impl Engine {
             .into_iter()
             .take(CARD_CAP)
             .collect();
+        // How many taps the labeler's walk goes deep.
+        let deepest = view
+            .hand
+            .iter()
+            .filter(|hand| hand.id == spell || cards.contains(&hand.id))
+            .map(|hand| hand.mana_value as usize)
+            .max()
+            .unwrap_or(0)
+            .max(heuristic.steps.len());
+        let depth = (deepest + 1).min(DEPTH_CAP);
+        // The walk lists an ability only at a node that has made its mana, so
+        // one that costs more than `depth` taps can make (at most the best
+        // class's amount each) is never listed, and so never asked about.
+        let reach = depth
+            * walk
+                .iter()
+                .map(|class| usize::from(class.features[12]))
+                .max()
+                .unwrap_or(1)
+                .max(1);
         let is_tap = |id: ObjectId, index: u32| {
             walk.iter().any(|class| {
                 class.members.contains(&id) && class.taps.contains(&TapKind::Ability(index))
@@ -482,6 +504,13 @@ impl Engine {
                     .map(|&(id, index, _)| (id, index)),
             )
             .filter(|&(id, index)| !is_tap(id, index) && !crate::is_mana_ability(view, id, index))
+            .filter(|&(id, index)| {
+                legal
+                    .unpaid_abilities
+                    .iter()
+                    .find(|(of, at, _)| (*of, *at) == (id, index))
+                    .is_none_or(|(.., cost)| cost.cmc() as usize <= reach)
+            })
             .collect::<BTreeSet<_>>()
             .into_iter()
             .take(options::MAX_DEMANDS - 1 - cards.len())
@@ -571,15 +600,6 @@ impl Engine {
         // by size and then by class, as the labeler's walk meets them.
         let work = &mut self.work;
         work.reference = !fits;
-        let deepest = view
-            .hand
-            .iter()
-            .filter(|hand| hand.id == spell || cards.contains(&hand.id))
-            .map(|hand| hand.mana_value as usize)
-            .max()
-            .unwrap_or(0)
-            .max(heuristic.steps.len());
-        let depth = (deepest + 1).min(DEPTH_CAP);
         self.found.clear();
         self.frontier.clear();
         self.frontier.push(([0; CLASSES], 0));
@@ -693,6 +713,8 @@ impl Engine {
             work.classes.push((slot as u8, class.features));
             work.members.push(class.members.clone());
         }
+        work.asked.clear();
+        work.asked.extend(asked.iter().map(|&at| abilities[at]));
         let mut demands = Vec::with_capacity(1 + cards.len() + asked.len());
         demands.push(Demand {
             kind: 1,
