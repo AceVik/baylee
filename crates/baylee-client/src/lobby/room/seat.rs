@@ -1,6 +1,7 @@
 //! An individual chair in the waiting room.
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::lobby::parts;
 
 fn mcp_identity(
     marker: String,
@@ -48,24 +49,33 @@ pub(super) fn seat_card(
     let phone = kit.m.frame == ShellFrame::Phone;
     let at = u8::try_from(seat.seat).unwrap_or(0);
     let mut anchor = None;
+    let accent = seat.team.map_or(
+        if seat.you {
+            tokens::ACCENT
+        } else {
+            tokens::BORDER
+        },
+        teams::tint,
+    );
     let card = commands
         .spawn((
             Role::Row,
             Node {
                 width: percent(100),
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(6.0),
-                padding: UiRect::axes(px_fixed(kit.m.pad), kit.m.px(8.0)),
+                row_gap: kit.m.px(10.0),
+                padding: UiRect::axes(px_fixed(kit.m.pad), kit.m.px(10.0)),
+                flex_shrink: 0.,
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
                 ..default()
             },
-            BackgroundColor(tokens::PANEL),
-            BorderColor::all(if seat.you {
-                tokens::ACCENT
-            } else {
-                tokens::BORDER
-            }),
+            BackgroundColor(tokens::PANEL.with_alpha(0.90)),
+            BackgroundGradient::from(LinearGradient::to_right(vec![
+                ColorStop::new(accent.with_alpha(0.14), percent(0)),
+                ColorStop::new(Color::NONE, percent(68)),
+            ])),
+            BorderColor::all(accent.with_alpha(0.72)),
             surfaces::elevation_card(),
             Pickable::IGNORE,
         ))
@@ -77,11 +87,7 @@ pub(super) fn seat_card(
                 align_items: AlignItems::Center,
                 column_gap: px_fixed(kit.m.gap),
                 row_gap: kit.m.px(6.0),
-                flex_wrap: if phone {
-                    FlexWrap::Wrap
-                } else {
-                    FlexWrap::NoWrap
-                },
+                flex_wrap: FlexWrap::Wrap,
                 min_height: px_fixed(kit.m.hit),
                 ..default()
             },
@@ -93,8 +99,8 @@ pub(super) fn seat_card(
     let number = commands
         .spawn((
             Node {
-                width: kit.m.px(30.0),
-                height: kit.m.px(30.0),
+                width: kit.m.px(38.0),
+                height: kit.m.px(38.0),
                 flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -102,14 +108,15 @@ pub(super) fn seat_card(
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
                 ..default()
             },
-            BorderColor::all(tokens::BORDER),
+            BorderColor::all(accent),
+            BackgroundColor(accent.with_alpha(0.14)),
             Pickable::IGNORE,
         ))
         .id();
     let digit = crate::lobby::parts::line(
         commands,
         kit,
-        &(seat.seat + 1).to_string(),
+        &format!("P{}", seat.seat + 1),
         kit.m.small,
         tokens::INK,
     );
@@ -142,8 +149,9 @@ pub(super) fn seat_card(
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(10.0),
-                width: kit.m.px(if phone { 156.0 } else { 212.0 }),
-                flex_shrink: 0.0,
+                width: kit.m.px(if phone { 208.0 } else { 284.0 }),
+                max_width: percent(100),
+                flex_shrink: 0.,
                 ..default()
             },
             Pickable::IGNORE,
@@ -156,6 +164,7 @@ pub(super) fn seat_card(
                 flex_grow: 1.0,
                 flex_shrink: 1.0,
                 min_width: px(0),
+                overflow: Overflow::clip_x(),
                 ..default()
             },
             Pickable::IGNORE,
@@ -224,7 +233,11 @@ pub(super) fn seat_card(
         } else if empty {
             (Phrase::RoomEmptySeat.text(lang).to_string(), None)
         } else {
-            let player = seat.player.clone().unwrap_or_default();
+            let player = seat.player.as_deref().unwrap_or_default();
+            let player = player
+                .rsplit_once('#')
+                .map_or(player, |(name, _)| name)
+                .to_owned();
             person.clone_from(&seat.player);
             let guest = (seat.guest && !seat.you).then(|| ChatPhrase::GuestTag.text(lang));
             let under = if seat.host {
@@ -261,9 +274,17 @@ pub(super) fn seat_card(
     }
     let title = commands
         .spawn((
-            Text::new(name),
+            Text::new(crate::lobby::decks::shortened(
+                &name,
+                if phone { 11 } else { 17 },
+            )),
             crate::hud::tf_bold(kit.fonts, kit.m.text),
             TextColor(if empty { tokens::MUTED } else { tokens::INK }),
+            Node {
+                max_width: percent(100),
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
@@ -272,20 +293,25 @@ pub(super) fn seat_card(
     if let Some(handle) = person {
         #[cfg(not(target_arch = "wasm32"))]
         if !seat.guest {
-            commands.entity(title).insert((
-                crate::ui_button::UiButton,
-                crate::lobby::ranked_profile::OpenProfile(handle.clone()),
-            ));
             let portrait =
-                crate::shellkit::avatar::disc(commands, kit.fonts, &handle, kit.m.scaled(32.0));
+                crate::shellkit::avatar::disc(commands, kit.fonts, &handle, kit.m.scaled(54.0));
+            for e in [title, portrait] {
+                commands.entity(e).insert((
+                    Pickable::default(),
+                    crate::ui_button::UiButton,
+                    crate::lobby::ranked_profile::OpenProfile(handle.clone()),
+                ));
+            }
             commands.entity(identity).add_child(portrait);
+            let honours = crate::lobby::ranked_profile::ribbon(commands, kit, &handle);
+            commands.entity(who).add_child(honours);
         }
         commands.entity(title).insert((
             Pickable::default(),
             crate::shellkit::avatar::PersonLink::named(handle, seat.guest),
         ));
     }
-    if let Some((said, ink)) = under {
+    if let Some((said, ink)) = under.filter(|_| !seat.host || seat.guest) {
         let l = crate::lobby::parts::line(commands, kit, &said, kit.m.small, ink);
         if seat.guest && !seat.you {
             commands.entity(l).insert((
@@ -297,7 +323,39 @@ pub(super) fn seat_card(
     }
     commands.entity(identity).add_child(who);
     commands.entity(line).add_child(identity);
+    if seat.host && !seat.guest {
+        let host = parts::badge_with(
+            commands,
+            kit,
+            '\u{f521}',
+            Phrase::RoomHost.text(lang),
+            tokens::GOLD,
+        );
+        commands.entity(line).add_child(host);
+    } else if seat.taken && !seat.you && seat.kind == SeatKind::Human && !online_delegate {
+        let (icon, label, colour) = if seat.ready {
+            (crate::hud::glyph::CHECK, Phrase::Ready, tokens::ACCENT)
+        } else {
+            ('\u{f017}', Phrase::RoomWaiting, tokens::MUTED)
+        };
+        let status = parts::badge_with(commands, kit, icon, label.text(lang), colour);
+        commands.entity(line).add_child(status);
+    }
 
+    if game.yours && state.teams_edit {
+        teams::selector(
+            commands,
+            line,
+            kit,
+            index,
+            seat,
+            game.seats.len(),
+            &mut walk,
+        );
+        return None;
+    }
+
+    let agents = parts::row(commands, kit, true);
     if empty {
         // An open chair: the host may give it to the house or a model.
         if game.yours && !lobby.offline() {
@@ -311,7 +369,7 @@ pub(super) fn seat_card(
             );
             walk(commands, ai);
             anchor = Some((at, ai, true));
-            commands.entity(line).add_child(ai);
+            commands.entity(agents).add_child(ai);
             // Desktop builds only (M-3): nothing to spawn elsewhere. A
             // desktop without its bridge shows the control off, with why.
             let press = Press::Room(RoomPress::OpenChair(index, seat.seat));
@@ -336,7 +394,7 @@ pub(super) fn seat_card(
             };
             if let Some(llm) = llm {
                 walk(commands, llm);
-                commands.entity(line).add_child(llm);
+                commands.entity(agents).add_child(llm);
             }
             // A model the gateway runs: any platform, registered hosts only,
             // and only when one is open to this account.
@@ -349,7 +407,7 @@ pub(super) fn seat_card(
                     Press::Room(RoomPress::HostedOpen(index, seat.seat)),
                 );
                 walk(commands, hosted);
-                commands.entity(line).add_child(hosted);
+                commands.entity(agents).add_child(hosted);
             }
         }
         // An order that failed left the chair open: say why.
@@ -373,7 +431,9 @@ pub(super) fn seat_card(
                 column_gap: kit.m.px(8.0),
                 flex_grow: 1.0,
                 flex_shrink: 1.0,
-                min_width: px(0),
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: kit.m.px(6.),
+                min_width: kit.m.px(170.),
                 ..default()
             },
             Pickable::IGNORE,
@@ -384,37 +444,45 @@ pub(super) fn seat_card(
         let label = if seat.deck.is_empty() {
             Phrase::RoomPickDeck.text(lang).to_string()
         } else {
-            seat.deck.clone()
+            crate::lobby::decks::shortened(&seat.deck, 24)
         };
-        let pick = crate::lobby::parts::menu_button(
+        let pick = crate::lobby::parts::menu_button_open(
             commands,
             kit,
             &label,
             Weight::Secondary,
+            state.room_deck_seat == Some(seat.seat),
             Press::Room(RoomPress::RoomDeckPicker(seat.seat)),
         );
         walk(commands, pick);
+        if label != seat.deck && !seat.deck.is_empty() {
+            controls::attach_tooltip(commands, pick, kit, &seat.deck);
+        }
         commands.entity(deck_line).add_child(pick);
     } else {
-        let label = crate::lobby::parts::line(
+        let text = crate::lobby::decks::shortened(&seat.deck, 24);
+        let deck = parts::glyph_line(
             commands,
             kit,
-            Phrase::RoomDeckWord.text(lang),
-            kit.m.small,
-            tokens::MUTED,
-        );
-        let deck = crate::lobby::parts::line(
-            commands,
-            kit,
+            '\u{f5fd}',
             if seat.deck.is_empty() {
                 Phrase::RoomNoDeck.text(lang)
             } else {
-                &seat.deck
+                &text
             },
-            kit.m.text,
-            tokens::INK,
+            if seat.deck.is_empty() {
+                tokens::MUTED
+            } else {
+                tokens::INK
+            },
         );
-        commands.entity(deck_line).add_children(&[label, deck]);
+        if text != seat.deck {
+            commands.entity(deck).insert((
+                Pickable::default(),
+                crate::lobby::hint::HoverHint(seat.deck.clone()),
+            ));
+        }
+        commands.entity(deck_line).add_child(deck);
     }
     // Fits or not: the seat's deck against the table's (S-4, heuristic 5):
     // the host's format, or every deck at a mixed table.
@@ -449,31 +517,9 @@ pub(super) fn seat_card(
         };
         commands.entity(deck_line).add_child(chip);
     }
-    let side = seat.team.map_or_else(
-        || Phrase::SeatSideNone.text(lang).to_string(),
-        |t| Phrase::SeatSide.fill(lang, &[&t.to_string()]),
-    );
-    if game.yours && state.teams_edit {
-        let next = seat.team.map_or(1, |t| {
-            if usize::from(t) >= game.seats.len() {
-                0
-            } else {
-                t + 1
-            }
-        });
-        let chip = controls::chip(
-            commands,
-            kit,
-            &side,
-            seat.team.is_some(),
-            None,
-            false,
-            Press::Room(RoomPress::SeatTeam(index, seat.seat, next)),
-        );
-        walk(commands, chip);
-        commands.entity(deck_line).add_child(chip);
-    } else if seat.team.is_some() {
-        let chip = crate::lobby::parts::badge(commands, kit, &side, tokens::INK);
+    if let Some(t) = seat.team {
+        let side = Phrase::SeatSide.fill(lang, &[&t.to_string()]);
+        let chip = parts::badge_with(commands, kit, '\u{f0c0}', &side, teams::tint(t));
         commands.entity(deck_line).add_child(chip);
     }
     commands.entity(line).add_child(deck_line);
@@ -512,10 +558,67 @@ pub(super) fn seat_card(
         walk(commands, toggle);
         commands.entity(line).add_children(&[words, toggle]);
     }
+    let setup = if game.yours {
+        lobby.room_draft().map_or(&game.setup, |d| &d.setup)
+    } else {
+        &game.setup
+    };
+    let personal = setup.seats.get(seat.seat as usize);
+    let life = personal.and_then(|s| s.life).unwrap_or(setup.starting_life);
+    if game.yours || personal.is_some_and(|s| !s.permanents.is_empty()) {
+        let pos = controls::button_with_icon(
+            commands,
+            kit,
+            '\u{f004}',
+            &Phrase::RoomSeatLife.fill(lang, &[&life.to_string()]),
+            if state.room_setup_seat == Some(at) {
+                Weight::Primary
+            } else {
+                Weight::Ghost
+            },
+            Live::Yes,
+            None,
+            Press::Room(RoomPress::Position(at)),
+        );
+        controls::attach_tooltip(commands, pos, kit, Phrase::RoomStartingPosition.text(lang));
+        walk(commands, pos);
+        commands.entity(line).add_child(pos);
+    } else {
+        let hp = parts::badge_with(commands, kit, '\u{f004}', &life.to_string(), tokens::GOLD);
+        commands.entity(line).add_child(hp);
+    }
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    let offer_online = mcp::online::can_offer(state, game, seat);
+    let offer_online = mcp::online::can_offer(state, game, seat) && online_status.is_none();
     #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
     let offer_online = false;
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    if offer_online
+        || (game.yours && state.offline.is_some() && !seat.you && seat.kind == SeatKind::Ai)
+    {
+        let link = controls::button_with_icon(
+            commands,
+            kit,
+            '\u{f0c1}',
+            "MCP",
+            Weight::Secondary,
+            Live::Yes,
+            None,
+            Press::Room(RoomPress::Mcp(mcp::Press::Pair(at))),
+        );
+        controls::attach_tooltip(commands, link, kit, Phrase::RoomMcpGuide.text(lang));
+        walk(commands, link);
+        commands.entity(agents).add_child(link);
+    }
+    if (game.yours && empty && !lobby.offline())
+        || offer_online
+        || (game.yours && state.offline.is_some() && !seat.you && seat.kind == SeatKind::Ai)
+    {
+        let label = parts::caption(commands, kit, Phrase::RoomControls.text(lang));
+        commands.entity(agents).insert_children(0, &[label]);
+        commands.entity(card).add_child(agents);
+    } else {
+        commands.entity(agents).despawn();
+    }
     if game.yours && (!empty || offer_online) {
         let more = crate::lobby::parts::icon_button(
             commands,
@@ -577,13 +680,75 @@ pub(super) fn seat_card(
                 Pickable::IGNORE,
             ))
             .id();
-        let shown = crate::lobby::deck_picker::filter_and_sort(
+        let mut shown = crate::lobby::deck_picker::filter_and_sort(
             lobby.decks(),
             lobby.staged_delete(),
             None,
             lobby.field(Field::DeckSearch),
             &state.deck_picker,
         );
+        let filter = table_format.filter(|&t| t != client_core::lobby::play::DUEL && t != "mixed");
+        if let Some(fmt) = filter
+            && state.matching_decks
+        {
+            shown.retain(|&i| client_core::lobby::play::fits(fmt, &lobby.decks()[i].format));
+        }
+        let summary = parts::row(commands, kit, true);
+        let count = parts::line(
+            commands,
+            kit,
+            &format!(
+                "P{}   ·   {}   ·   {} / {}",
+                at + 1,
+                Phrase::RoomPickDeck.text(lang),
+                shown.len(),
+                lobby.decks().len()
+            ),
+            kit.m.small,
+            tokens::INK,
+        );
+        commands.entity(summary).add_child(count);
+        if filter.is_some() {
+            let matching = controls::chip(
+                commands,
+                kit,
+                Phrase::RoomMatchFormat.text(lang),
+                state.matching_decks,
+                None,
+                false,
+                Press::Room(RoomPress::MatchingDecks),
+            );
+            walk(commands, matching);
+            commands.entity(summary).add_child(matching);
+        }
+        if state
+            .deck_picker
+            .has_filters(lobby.field(Field::DeckSearch))
+            || state.matching_decks
+        {
+            let reset = controls::chip(
+                commands,
+                kit,
+                Phrase::RoomClearFilters.text(lang),
+                false,
+                None,
+                false,
+                Press::Room(RoomPress::ResetDeckFilters),
+            );
+            walk(commands, reset);
+            commands.entity(summary).add_child(reset);
+        }
+        if shown.is_empty() {
+            let help = parts::line(
+                commands,
+                kit,
+                Phrase::RoomEmptyResults.text(lang),
+                kit.m.small,
+                tokens::GOLD,
+            );
+            commands.entity(summary).add_child(help);
+        }
+        commands.entity(picker_box).insert_children(0, &[summary]);
         for at in shown {
             let deck = &lobby.decks()[at];
             // A deck holding a card blocked on this gateway is shown and
@@ -701,29 +866,35 @@ pub(super) fn seat_card(
         }
         commands.entity(card).add_child(row_);
     }
-    // Life override and starting position: a drawer under the card, "for
-    // testing and puzzles".
-    let setup = if game.yours {
-        lobby.room_draft().map_or(&game.setup, |d| &d.setup)
-    } else {
-        &game.setup
-    };
-    let personal = setup.seats.get(seat.seat as usize);
     if state.room_setup_seat == Some(at) {
-        let drawer = commands
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: kit.m.px(6.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        let caption =
-            crate::lobby::parts::caption(commands, kit, Phrase::RoomForTesting.text(lang));
-        commands.entity(drawer).add_child(caption);
-        let life = personal.and_then(|s| s.life).unwrap_or(setup.starting_life);
+        let drawer = super::panel(commands, card, kit, tokens::GOLD);
+        let header = parts::row(commands, kit, true);
+        let caption = parts::caption(
+            commands,
+            kit,
+            &format!(
+                "P{}   ·   {}",
+                at + 1,
+                Phrase::RoomStartingPosition.text(lang)
+            ),
+        );
+        commands.entity(header).add_child(caption);
+        if game.yours {
+            let gap = parts::grow(commands);
+            let wizard = controls::button_with_icon(
+                commands,
+                kit,
+                crate::hud::glyph::ASSIST,
+                Phrase::StartAssistant.text(lang),
+                Weight::Secondary,
+                Live::Yes,
+                None,
+                Press::Room(RoomPress::Preset(presets::Action::Open(Some(at)))),
+            );
+            walk(commands, wizard);
+            commands.entity(header).add_children(&[gap, wizard]);
+        }
+        commands.entity(drawer).add_child(header);
         if game.yours {
             stepper(
                 commands,
@@ -750,7 +921,6 @@ pub(super) fn seat_card(
             );
             commands.entity(drawer).add_child(apply);
         }
-        commands.entity(card).add_child(drawer);
     } else if personal.is_some_and(|p| !p.permanents.is_empty() || p.life.is_some()) {
         let count = personal.map_or(0, |s| s.permanents.len());
         let note = crate::lobby::parts::line(

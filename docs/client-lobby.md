@@ -378,6 +378,9 @@ seats nobody. `POST /shell {"hosted_room":true}` after it does: the
 fixture's account then hosts a waiting room with one guest and two open
 chairs (`ranked/visual_fixture.rs`, `host_room`), which is the room page and
 a chair's sheet (`Room(OpenChair(0, 2))`) with no gateway behind them.
+`{"hosted_room":"eight"}` instead gives eight long names, long deck titles
+and two teams. Without a local Central endpoint these rooms show synthetic
+public ranks to exercise the avatar frames, podium and division art.
 
 The isolated native check is `cargo dev central client --monitor 1 --challenges`.
 Build the dev-control client and the `challenge` publisher first. It runs the real

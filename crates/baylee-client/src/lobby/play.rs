@@ -1142,8 +1142,14 @@ pub(super) fn follow_the_room(mut state: ResMut<LobbyState>) {
         state.play.password_for = None;
         state.lobby.park_caret();
     }
+    if state.starts.open() && !super::room::presets::here(&state) {
+        super::room::presets::close(&mut state);
+    }
     if state.lobby.awaiting().is_some() {
         return;
+    }
+    if state.team_batch.is_some() {
+        state.team_batch = None;
     }
     if state.room_away {
         state.room_away = false;

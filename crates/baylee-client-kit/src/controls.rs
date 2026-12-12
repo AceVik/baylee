@@ -1019,6 +1019,20 @@ pub fn hard_chip(commands: &mut Commands, kit: Kit, text: &str, action: impl Bun
     hit(commands, kit, face, action)
 }
 
+/// A choice that keeps its category colour even when another option is
+/// selected. Selection is indicated by the filled surface and typography.
+pub fn category_chip(
+    commands: &mut Commands,
+    kit: Kit,
+    text: &str,
+    on: bool,
+    ink: Color,
+    action: impl Bundle,
+) -> Entity {
+    let face = chip_face(commands, kit, text, on, Some(ink), None, false);
+    hit(commands, kit, face, action)
+}
+
 /// A [`chip`]'s visual, rimmed in `rim` when given and as its state says
 /// otherwise.
 fn chip_face(

@@ -115,13 +115,13 @@ pub(super) fn handle(press: Press, state: &mut LobbyState) {
     };
     match press {
         Press::Pair(seat) => reserve(state, game, seat),
-        Press::Copy(seat) => {
+        Press::Copy(seat) | Press::CopyConfig(seat) => {
             if let Some(pairing) = state
                 .online_mcp
                 .chair(&game, seat)
                 .and_then(OnlineSeat::pairing)
             {
-                state.clipboard_out = Some(format!("baylee-client --mcp-seat {}", pairing.id));
+                state.clipboard_out = Some(super::clipboard(press, seat, &pairing.id));
             }
         }
         Press::Approve(seat, request) => {

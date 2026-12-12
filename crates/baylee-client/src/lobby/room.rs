@@ -14,9 +14,51 @@ mod chair;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(super) mod mcp;
 mod page;
+pub(super) mod presets;
 mod rules;
 mod seat;
+pub(super) mod teams;
 pub(super) use page::draw;
+
+fn host_game(state: &LobbyState) -> Option<&GameSummary> {
+    let ticket = state.lobby.awaiting()?;
+    state
+        .lobby
+        .games()
+        .iter()
+        .find(|g| g.id == ticket.game_id && g.state == "waiting" && g.yours)
+}
+
+fn panel(commands: &mut Commands, parent: Entity, kit: Kit, accent: Color) -> Entity {
+    let pane = section(commands, kit, accent);
+    commands.entity(parent).add_child(pane);
+    pane
+}
+
+fn section(commands: &mut Commands, kit: Kit, accent: Color) -> Entity {
+    commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(10.),
+                padding: UiRect::all(kit.m.px(14.)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
+                flex_shrink: 0.,
+                ..default()
+            },
+            BackgroundColor(tokens::PANEL.with_alpha(0.94)),
+            BackgroundGradient::from(LinearGradient::to_right(vec![
+                ColorStop::new(accent.with_alpha(0.09), percent(0)),
+                ColorStop::new(Color::NONE, percent(90)),
+            ])),
+            BorderColor::all(accent.with_alpha(0.48)),
+            surfaces::elevation_card(),
+            Pickable::IGNORE,
+        ))
+        .id()
+}
 
 /// Mirror the gateway: a host chooses for automated and open chairs,
 /// while a person keeps control of their own deck.
@@ -58,6 +100,12 @@ fn start_reason(state: &LobbyState, game: &GameSummary, lang: Lang) -> Option<St
     let lobby = &state.lobby;
     if !game.yours {
         return None;
+    }
+    if state.team_batch.is_some() {
+        return Some(Phrase::ArrangingTable.text(lang).into());
+    }
+    if teams::same_side(game) {
+        return Some(Phrase::RoomTeamConflict.text(lang).into());
     }
     if !lobby.games_can_start() {
         return Some(Phrase::PlayNoHost.text(lang).to_string());
@@ -369,6 +417,10 @@ fn field(
 /// chair starts with.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum RoomPress {
+    Preset(presets::Action),
+    Balance(u8),
+    MatchingDecks,
+    ResetDeckFilters,
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     Mcp(mcp::Press),
     /// A control of the chair sheet (a language model's adapter, model,
@@ -394,6 +446,7 @@ pub(crate) enum RoomPress {
     RoomDeckPicker(u32),
     /// Expand or collapse a seat's optional starting-position editor.
     RoomSetup(u8),
+    Position(u8),
     RoomCardAdd(u8, usize, bool),
     RoomCardRemove(u8, usize),
     RoomCardEdit(u8, usize),
@@ -465,6 +518,14 @@ impl RoomPress {
             ..
         } = cx;
         match self {
+            RoomPress::Preset(action) => presets::handle(action, state, mailbox, scrolled),
+            RoomPress::Balance(count) => teams::arrange(state, mailbox, count),
+            RoomPress::MatchingDecks => state.matching_decks = !state.matching_decks,
+            RoomPress::ResetDeckFilters => {
+                state.matching_decks = false;
+                state.deck_picker = super::deck_picker::State::default();
+                state.lobby.set_field(Field::DeckSearch, "");
+            }
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             RoomPress::Mcp(press) => mcp::handle(press, state, mailbox),
             RoomPress::RoomCardAdd(seat, slot, printing) => {
@@ -499,6 +560,9 @@ impl RoomPress {
                 state.lobby.room_counter_step(seat, at, counter, delta);
             }
             RoomPress::RoomDeckPicker(seat) => {
+                presets::close(state);
+                state.room_setup_seat = None;
+                state.room_card_edit = None;
                 state.room_deck_seat = (state.room_deck_seat != Some(seat)).then_some(seat);
                 if state.room_deck_seat.is_some()
                     && state.lobby.decks().is_empty()
@@ -508,7 +572,11 @@ impl RoomPress {
                     dispatch(state, mailbox, request);
                 }
             }
-            RoomPress::RoomSetup(seat) => {
+            RoomPress::RoomSetup(seat) | RoomPress::Position(seat) => {
+                presets::close(state);
+                state.room_deck_seat = None;
+                let request = state.lobby.pool_for_the_table();
+                dispatch(state, mailbox, request);
                 state.room_setup_seat = (state.room_setup_seat != Some(seat)).then_some(seat);
                 state.room_card_edit = None;
                 state.room_board_syntax = false;
@@ -542,6 +610,11 @@ impl RoomPress {
                 }
             }
             RoomPress::StartRoom(index) => {
+                if state.team_batch.is_some()
+                    || state.lobby.games().get(index).is_some_and(teams::same_side)
+                {
+                    return;
+                }
                 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
                 if state
                     .lobby
@@ -575,7 +648,17 @@ impl RoomPress {
                 }
             }
             RoomPress::SeatTeam(index, seat, team) => {
-                let game = state.lobby.games().get(index).map(|g| g.id.clone());
+                if state.team_batch.is_some() {
+                    return;
+                }
+                let game = state
+                    .lobby
+                    .games()
+                    .get(index)
+                    .filter(|g| {
+                        g.yours && g.state == "waiting" && usize::from(team) <= g.seats.len()
+                    })
+                    .map(|g| g.id.clone());
                 if let Some(game) = game {
                     let request = state.lobby.seat_team(&game, seat, team);
                     dispatch(state, mailbox, request);
@@ -630,9 +713,15 @@ impl RoomPress {
                     );
                 }
             }
-            // Each seat shows its side as a chip that steps through the
-            // sides (the gateway takes one chair at a time).
-            RoomPress::SetTeams => state.teams_edit = !state.teams_edit,
+            RoomPress::SetTeams => {
+                presets::close(state);
+                state.room_setup_seat = None;
+                state.room_card_edit = None;
+                state.room_deck_seat = None;
+                state.lobby.park_caret();
+                state.teams_edit = !state.teams_edit;
+                scrolled.set(List::Table, 0.);
+            }
             RoomPress::SeatAiOpen(index, seat, profile) => {
                 let game = state.lobby.games().get(index).map(|g| g.id.clone());
                 if let Some(game) = game {

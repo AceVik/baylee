@@ -318,7 +318,7 @@ pub(in crate::lobby) fn sized(app: &mut App, width: f32) {
 }
 
 /// Two cards, in the shape `GET /pool` sends them.
-fn pool_cards() -> Vec<baylee_client_core::PoolCard> {
+pub(in crate::lobby) fn pool_cards() -> Vec<baylee_client_core::PoolCard> {
     serde_json::from_value(serde_json::json!([
         {
             "index": 1,

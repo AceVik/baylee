@@ -2,6 +2,48 @@
 use baylee_client_e2e::prelude::*;
 
 #[test]
+#[ignore = "opens a client window: cargo dev e2e room_position"]
+fn room_position_preview_is_scoped_and_reversible() {
+    let launch = Launch::new()
+        .viewport(Viewport::LAPTOP)
+        .lang("de")
+        .env("BAYLEE_E2E_RANKED_FIXTURE", "1");
+    e2e::run_with(launch, |client| {
+        client
+            .devctl()
+            .post("shell", &serde_json::json!({"ranked_lobby":true}))?;
+        client.wait_until("local lobby", |s| {
+            s.control("Play(CreateTable)").is_some()
+                && s.at_rest()
+                && !s.flag("/account/entrance_active")
+                && !s.flag("/account/journey_active")
+        })?;
+        client.devctl().post(
+            "shell",
+            &serde_json::json!({"hosted_room":"eight","deck_sample":"pool"}),
+        )?;
+        client.wait_until("hosted room", |s| s.control("Room(SetTeams)").is_some())?;
+        let room = client.settled()?;
+        room.expect_layout_ok()?;
+        client.click(press("Room(SetTeams)"))?;
+        client.settled()?.expect_shows("4 vs 4")?;
+        client.click(press("Room(Preset(Open(None)))"))?;
+        client.click(press("Room(Preset(Team(2)))"))?;
+        client.click(press("Room(Preset(Lands))"))?;
+        let review = client.settled()?;
+        review.expect_shows("P2 + P4 + P6 + P8")?;
+        review.expect_shows("Forest")?;
+        review.expect_not_shown("Änderungen speichern")?;
+        client.screenshot("room-position")?;
+        client.click(press("Room(Preset(Take))"))?;
+        client.settled()?.expect_shows("Änderungen speichern")?;
+        client.click(press("Room(Preset(Undo))"))?;
+        client.settled()?.expect_not_shown("Änderungen speichern")?;
+        Ok(())
+    });
+}
+
+#[test]
 #[ignore = "opens a client window: cargo dev e2e table_value_editors"]
 fn table_value_editors_align_and_confirm_without_opening_a_room() {
     let launch = Launch::new()

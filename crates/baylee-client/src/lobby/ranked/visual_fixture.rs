@@ -119,8 +119,89 @@ pub(super) fn install(app: &mut App) {
             Update,
             (
                 seat_an_ai,
+                room_profiles,
                 dev_own_profile.before(super::apply_player_defaults),
             ),
+        );
+    }
+}
+
+/// Cover the podium, ordinary divisions, and missing profiles without
+/// accepting handles from outside the fixture's isolated waiting room.
+fn room_profiles(state: Res<LobbyState>, mut book: ResMut<crate::lobby::ranked_profile::Book>) {
+    if !fixture_session(&state) || std::env::var_os("BAYLEE_CENTRAL_DEV_ENDPOINT").is_some() {
+        return;
+    }
+    let Some(ticket) = state.lobby.awaiting() else {
+        return;
+    };
+    let Some(game) = state
+        .lobby
+        .games()
+        .iter()
+        .find(|g| g.id == ticket.game_id && g.name == "Abendrunde")
+    else {
+        return;
+    };
+    let ranks = [
+        (League::Champion, None, Some(1)),
+        (League::Diamond, Some(2), None),
+        (League::Champion, None, Some(2)),
+        (League::Gold, Some(4), None),
+        (League::Champion, None, Some(3)),
+        (League::Master, None, None),
+        (League::Platinum, Some(1), None),
+        (League::Bronze, Some(3), None),
+    ];
+    for ((seat, (league, division, champion_place)), elo) in game
+        .seats
+        .iter()
+        .zip(ranks)
+        .zip([2710, 1830, 2675, 1550, 2660, 2200, 1790, 1210])
+    {
+        let Some(key) = seat
+            .player
+            .as_ref()
+            .filter(|h| book.arrival_profile(h).is_none())
+        else {
+            continue;
+        };
+        let games = 120 + seat.seat;
+        book.seed_public(
+            key.clone(),
+            crate::lobby::ranked_profile::Profile {
+                account: *Uuid::now_v7().as_bytes(),
+                season: api::Season {
+                    id: [1; 16],
+                    name: "S1".into(),
+                    starts: 0,
+                    ends: None,
+                },
+                formats: vec![api::Standing {
+                    format: Format::Commander,
+                    track: api::Track::Player,
+                    deck: None,
+                    rank: Rank {
+                        league,
+                        division,
+                        champion_place,
+                    },
+                    elo,
+                    placement_games: 10,
+                    games,
+                    wins: 77,
+                    losses: games - 77,
+                    draws: 0,
+                    career: api::Record {
+                        games,
+                        wins: 77,
+                        losses: games - 77,
+                        draws: 0,
+                    },
+                }],
+                awards: Vec::new(),
+                ai: None,
+            },
         );
     }
 }
@@ -303,7 +384,7 @@ pub(crate) fn populate(state: &mut LobbyState) -> bool {
 /// Seats the fixture's account as the host of a waiting room with one guest
 /// and two open chairs: the room page and its chair sheets, with no gateway
 /// behind them. Only after [`populate`].
-pub(crate) fn host_room(state: &mut LobbyState) -> bool {
+pub(crate) fn host_room(state: &mut LobbyState, large: bool) -> bool {
     if !enabled() || !fixture_session(state) {
         return false;
     }
@@ -317,7 +398,7 @@ pub(crate) fn host_room(state: &mut LobbyState) -> bool {
         ..default()
     };
     let id = Uuid::now_v7().to_string();
-    let room = GameSummary {
+    let mut room = GameSummary {
         id: id.clone(),
         name: "Abendrunde".into(),
         host: Some("Laurel#0001".into()),
@@ -331,9 +412,21 @@ pub(crate) fn host_room(state: &mut LobbyState) -> bool {
         ],
         ..default()
     };
-    state
-        .lobby
-        .apply(LobbyEvent::Games(GameListing::of(vec![room])));
+    if large {
+        room.seats = (0..8)
+            .map(|i| {
+                let mut s = seat(
+                    i,
+                    Some(&format!("NachtwandererAmSilbersee{}#1234", i + 1)),
+                    i == 0,
+                );
+                s.team = Some(if i % 2 == 0 { 1 } else { 2 });
+                s.deck = "Ein ausgesprochen langer Name für ein Commander-Deck".into();
+                s.format = "commander".into();
+                s
+            })
+            .collect();
+    }
     state.lobby.apply(LobbyEvent::Seated(
         baylee_client_core::lobby::SeatHandover {
             game_id: id,
@@ -342,6 +435,9 @@ pub(crate) fn host_room(state: &mut LobbyState) -> bool {
             local: false,
         },
     ));
+    state
+        .lobby
+        .apply(LobbyEvent::Games(GameListing::of(vec![room])));
     true
 }
 

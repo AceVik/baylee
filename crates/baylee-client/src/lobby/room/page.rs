@@ -1,6 +1,7 @@
 //! The waiting room page.
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::lobby::parts;
 
 /// The room (the shell design, §5; WP2): the title row with Copy invite,
 /// Leave and Start; the rules rail with Edit rules and Set teams; one card
@@ -21,7 +22,7 @@ pub(in crate::lobby) fn draw(
     let lang = lobby.lang();
     let game = &lobby.games()[index];
     let phone = kit.m.frame == ShellFrame::Phone;
-    let side = phone || matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast);
+    let side = !matches!(kit.m.frame, ShellFrame::Compact);
     let draft = lobby.room_draft();
     let setup = if game.yours {
         draft.map_or(&game.setup, |d| &d.setup)
@@ -251,6 +252,8 @@ pub(in crate::lobby) fn draw(
             Node {
                 width: if phone {
                     px(220)
+                } else if kit.m.frame == ShellFrame::Narrow {
+                    kit.m.px(254.)
                 } else if side {
                     percent(26)
                 } else {
@@ -273,6 +276,30 @@ pub(in crate::lobby) fn draw(
         ))
         .id();
     commands.entity(columns).add_child(rail);
+    let counters = parts::row(commands, kit, false);
+    let n = game.seats.len();
+    let occupied = game
+        .seats
+        .iter()
+        .filter(|s| s.taken || s.kind == SeatKind::Ai)
+        .count();
+    let decks = game.seats.iter().filter(|s| !s.deck.is_empty()).count();
+    let ready = game.seats.iter().filter(|s| s.ready).count();
+    for (glyph, value, label) in [
+        ('\u{f0c0}', occupied, Phrase::RoomOccupied),
+        ('\u{f5fd}', decks, Phrase::RoomDecks),
+        (crate::hud::glyph::CHECK, ready, Phrase::Ready),
+    ] {
+        parts::stat(
+            commands,
+            counters,
+            kit,
+            glyph,
+            &format!("{value}/{n}"),
+            label.text(lang),
+        );
+    }
+    commands.entity(rail).add_child(counters);
     let caption = crate::lobby::parts::caption(commands, kit, Phrase::RoomRules.text(lang));
     commands.entity(rail).add_child(caption);
     let chairs = draft.map_or(game.seats.len(), |d| d.chairs);
@@ -280,34 +307,36 @@ pub(in crate::lobby) fn draw(
         || Phrase::FormatFreeform.text(lang).to_string(),
         |f| client_core::lobby::shelf::format_label(lang, f),
     );
-    let lines = [
-        Phrase::RoomRulesPlayers.fill(lang, &[&format, &chairs.to_string()]),
-        format!(
-            "{} · {}",
+    let mut lines = vec![
+        (
+            '\u{f0c0}',
+            Phrase::RoomRulesPlayers.fill(lang, &[&format, &chairs.to_string()]),
+        ),
+        (
+            '\u{f004}',
             Phrase::RulesLife.fill(lang, &[&setup.starting_life.to_string()]),
+        ),
+        (
+            '\u{f2f1}',
             Phrase::RulesMulligans.fill_count(lang, usize::from(setup.free_mulligans), &[]),
         ),
-        {
-            let clock = game.clock.map_or_else(
-                || Phrase::ClockCasual.text(lang).to_string(),
-                |c| client_core::lobby::play::table_clock_label(lang, &lobby.clocks(), c),
-            );
-            if game.locked {
-                format!("{clock} · {}", Phrase::RoomPasswordSet.text(lang))
-            } else {
-                clock
-            }
-        },
     ];
-    for line in lines {
-        let l = crate::lobby::parts::line(commands, kit, &line, kit.m.text, tokens::INK);
+    if let Some(clock) = game.clock {
+        lines.push((
+            '\u{f017}',
+            client_core::lobby::play::table_clock_label(lang, &lobby.clocks(), clock),
+        ));
+    }
+    for (glyph, line) in lines {
+        let l = parts::glyph_line(commands, kit, glyph, &line, tokens::INK);
         commands.entity(rail).add_child(l);
     }
     rules::draw(commands, rail, state, kit, index, game);
     if game.yours {
-        let edit = controls::button(
+        let edit = controls::button_with_icon(
             commands,
             kit,
+            '\u{f1de}',
             Phrase::SheetEditRules.text(lang),
             Weight::Secondary,
             Live::Yes,
@@ -329,55 +358,81 @@ pub(in crate::lobby) fn draw(
         ))
         .id();
     commands.entity(rail).add_child(rule);
-    let teams_on = game.seats.iter().any(|s| s.team.is_some());
-    let teams = crate::lobby::parts::row(commands, kit, true);
-    let said = crate::lobby::parts::line(
-        commands,
-        kit,
-        if teams_on {
-            Phrase::RoomTeamsOn.text(lang)
-        } else {
-            Phrase::RoomTeamsOff.text(lang)
-        },
-        kit.m.small,
-        tokens::MUTED,
-    );
-    commands.entity(teams).add_child(said);
     if game.yours {
-        let set = controls::button(
+        let opened = presets::here(state);
+        let mut action =
+            |glyph: char, phrase: Phrase, weight: Weight, press: RoomPress, stop: &'static str| {
+                let e = controls::button_with_icon(
+                    commands,
+                    kit,
+                    glyph,
+                    phrase.text(lang),
+                    weight,
+                    Live::Yes,
+                    None,
+                    Press::Room(press),
+                );
+                orders::stop(commands, e, &orders::ROOM, stop);
+                commands.entity(rail).add_child(e);
+            };
+        action(
+            crate::hud::glyph::ASSIST,
+            if opened {
+                Phrase::StartClose
+            } else {
+                Phrase::StartOpen
+            },
+            if opened {
+                Weight::Primary
+            } else {
+                Weight::Secondary
+            },
+            RoomPress::Preset(if opened {
+                presets::Action::Close
+            } else {
+                presets::Action::Open(None)
+            }),
+            "starts",
+        );
+        if lobby.room_dirty() {
+            action(
+                crate::hud::glyph::CHECK,
+                Phrase::RoomSaveAll,
+                Weight::Primary,
+                RoomPress::SaveRoom(false),
+                "save-start",
+            );
+        }
+        action(
+            '\u{f0c0}',
+            if state.teams_edit {
+                Phrase::RoomTeamsDone
+            } else {
+                Phrase::RoomSetTeams
+            },
+            if state.teams_edit {
+                Weight::Primary
+            } else {
+                Weight::Secondary
+            },
+            RoomPress::SetTeams,
+            "set-teams",
+        );
+    }
+    teams::roster(commands, rail, kit, game);
+    if let Some(reason) = &reason {
+        let why = parts::line(commands, kit, reason, kit.m.small, tokens::GOLD);
+        commands.entity(rail).add_child(why);
+    }
+    if !phone && !lobby.offline() {
+        let note = parts::line(
             commands,
             kit,
-            Phrase::RoomSetTeams.text(lang),
-            Weight::Ghost,
-            Live::Yes,
-            None,
-            Press::Room(RoomPress::SetTeams),
+            Phrase::RoomSuccession.text(lang),
+            kit.m.small,
+            tokens::MUTED,
         );
-        crate::lobby::orders::stop(commands, set, &crate::lobby::orders::ROOM, "set-teams");
-        commands.entity(teams).add_child(set);
-    }
-    commands.entity(rail).add_child(teams);
-    if !phone {
-        for note in [
-            Some(Phrase::RoomPlanechase),
-            (!lobby.offline()).then_some(Phrase::RoomSuccession),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            let l = crate::lobby::parts::line(
-                commands,
-                kit,
-                note.text(lang),
-                kit.m.small,
-                tokens::MUTED,
-            );
-            commands.entity(rail).add_child(l);
-        }
-    }
-    if phone && let Some(reason) = &reason {
-        let why = crate::lobby::parts::line(commands, kit, reason, kit.m.small, tokens::GOLD);
-        commands.entity(rail).add_child(why);
+        commands.entity(rail).add_child(note);
     }
 
     let seats = commands
@@ -395,6 +450,12 @@ pub(in crate::lobby) fn draw(
         ))
         .id();
     commands.entity(columns).add_child(seats);
+    if game.yours && state.teams_edit {
+        teams::panel(commands, seats, state, kit, game);
+    }
+    if presets::here(state) {
+        presets::editor(commands, seats, state, kit, m, game);
+    }
     let mut anchors = Vec::new();
     let mut walked = 0;
     for seat in &game.seats {

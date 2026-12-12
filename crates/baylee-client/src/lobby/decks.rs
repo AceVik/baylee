@@ -2567,7 +2567,7 @@ fn tile_compact(
 
 /// `text` cut to at most `most` characters at a word, with an ellipsis
 /// when anything was cut.
-fn shortened(text: &str, most: usize) -> String {
+pub(super) fn shortened(text: &str, most: usize) -> String {
     if text.chars().count() <= most {
         return text.to_string();
     }

@@ -295,6 +295,14 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
 /// `Esc`, before anything under it: a running job is called off first;
 /// then the search's popover closes. Whether it took the key.
 pub(super) fn escape(state: &mut LobbyState) -> bool {
+    if super::room::presets::here(state) && state.chair_sheet.is_none() && !state.lists_sheet {
+        if super::room::presets::pending(state) {
+            super::room::presets::interrupt(state);
+        } else {
+            super::room::presets::close(state);
+        }
+        return true;
+    }
     let building = matches!(state.lobby.screen(), super::Screen::Build);
     if building && state.assist.search.open {
         if state.assist.core.running(Task::Search) {

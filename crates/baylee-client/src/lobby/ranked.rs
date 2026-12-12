@@ -43,7 +43,7 @@ struct OwnRank {
 
 /// The share of `games` won, in whole percent rounded to the nearest;
 /// `None` before the first game.
-fn win_rate(wins: u32, games: u32) -> Option<u32> {
+pub(super) fn win_rate(wins: u32, games: u32) -> Option<u32> {
     (games > 0)
         .then(|| (u64::from(wins) * 200 + u64::from(games)) / (u64::from(games) * 2))
         .map(|percent| u32::try_from(percent.min(100)).unwrap_or(100))

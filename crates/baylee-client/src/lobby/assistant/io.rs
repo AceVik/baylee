@@ -13,6 +13,7 @@
 use super::super::{LobbyState, Screen, central::Handle};
 use super::{Seen, deck, search, table};
 use crate::DuelPhase;
+use crate::lobby::room::presets;
 use crate::settings::ClientSettings;
 use baylee_account::Error;
 use baylee_account::sdk::assistant::{Polled, Started};
@@ -89,7 +90,7 @@ fn taken<T>(inbox: &Inbox<T>) -> Option<Option<T>> {
 /// Whether a place that asks is open: the deck builder, or the form for a
 /// new table.
 fn wanted(state: &LobbyState) -> bool {
-    matches!(state.lobby.screen(), Screen::Build) || table::here(state)
+    matches!(state.lobby.screen(), Screen::Build) || table::here(state) || presets::here(state)
 }
 
 /// Whether the offer wants asking for again.
@@ -120,6 +121,7 @@ fn tick(
         || assist.search.open
         || assist.search.landed.is_some()
         || assist.table.busy()
+        || presets::pending(&state)
         || deck::busy(&assist.deck)
         || settings
             .as_ref()
@@ -153,9 +155,12 @@ fn tick(
         lobby.assist.dropping.clear();
     }
     let in_builder = matches!(lobby.lobby.screen(), Screen::Build);
-    search::settle(lobby, in_builder);
-    table::settle(lobby);
-    deck::settle(lobby);
+    presets::settle(lobby);
+    if !presets::pending(lobby) {
+        search::settle(lobby, in_builder);
+        table::settle(lobby);
+        deck::settle(lobby);
+    }
     if moved || Seen::of(&lobby.assist) != before {
         state.set_changed();
     }
@@ -348,6 +353,10 @@ pub(super) fn finish(state: &mut LobbyState, id: [u8; 16], answer: Answer, left:
     };
     if job.ask.task() != job.task || answer.check(&job.ask).is_err() || !readable(&answer) {
         state.assist.core.said = Some((job.task, Phrase::AssistUnreadable));
+        return;
+    }
+    if presets::pending(state) {
+        presets::land(state, &answer);
         return;
     }
     match answer {

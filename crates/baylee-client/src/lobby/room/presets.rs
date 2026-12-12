@@ -1,0 +1,392 @@
+//! A host may prepare positions for one chair, a selection or the whole
+//! table. The player chooses the recipients locally. Central gets only
+//! the explicit prompt. Even a checked answer only produces a preview.
+#[allow(clippy::wildcard_imports)]
+use super::*;
+use baylee_client_core::{
+    assistant::{self as ai, Answer, Ask, TableAsk, TableTemplate, Task},
+    lobby::room::StartChange,
+};
+use baylee_core::preset::RoomSetup;
+mod draw;
+pub(super) use draw::editor;
+
+impl State {
+    pub(in crate::lobby) fn open(&self) -> bool {
+        self.room.is_some()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Mode {
+    #[default]
+    Rules,
+    Cards,
+    Find,
+}
+impl Mode {
+    fn task(self) -> Task {
+        match self {
+            Self::Rules => Task::Table,
+            Self::Cards => Task::Deck,
+            Self::Find => Task::Search,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Action {
+    Open(Option<u8>),
+    Close,
+    Target(u8),
+    All,
+    Team(u8),
+    Mode(Mode),
+    Life(i32),
+    Lands,
+    Reset,
+    Copy(u8),
+    Find(usize),
+    Send,
+    Cancel,
+    Take,
+    Undo,
+}
+
+#[derive(Default)]
+pub(in crate::lobby) struct State {
+    room: Option<(String, u64)>,
+    mask: u8,
+    mode: Mode,
+    request: Option<Request>,
+    result_prompt: Option<String>,
+    preview: Option<Proposal>,
+    undo: Option<Proposal>,
+    found: Vec<(usize, String)>,
+    problem: Option<Phrase>,
+}
+
+struct Request {
+    prompt: String,
+    before: RoomSetup,
+    chairs: usize,
+    mask: u8,
+    task: Task,
+}
+
+struct Proposal {
+    before: RoomSetup,
+    after: RoomSetup,
+    chairs: usize,
+    mask: u8,
+}
+
+fn everyone(chairs: usize) -> u8 {
+    u8::MAX >> (8 - chairs.min(8)).min(7)
+}
+
+pub(in crate::lobby) fn here(state: &LobbyState) -> bool {
+    !state.room_away
+        && state.play.sheet.is_none()
+        && matches!(state.lobby.screen(), Screen::Table)
+        && state.starts.room.as_ref().is_some_and(|(id, serial)| {
+            *serial == state.lobby.session_serial() && host_game(state).is_some_and(|g| g.id == *id)
+        })
+}
+
+pub(in crate::lobby) fn pending(state: &LobbyState) -> bool {
+    state.starts.request.is_some()
+}
+
+pub(in crate::lobby) fn interrupt(state: &mut LobbyState) {
+    if let Some(req) = state.starts.request.take() {
+        state.assist.call_off(req.task);
+    }
+    state.starts.preview = None;
+    state.starts.result_prompt = None;
+    state.starts.found.clear();
+    state.starts.problem = None;
+}
+
+pub(in crate::lobby) fn close(state: &mut LobbyState) {
+    if state.starts.room.is_none() {
+        return;
+    }
+    interrupt(state);
+    state.assist.core.unsay(state.starts.mode.task());
+    state.starts = State::default();
+    state.lobby.set_field(Field::RoomAssist, "");
+    if state.lobby.focus() == Field::RoomAssist {
+        state.lobby.park_caret();
+    }
+}
+
+pub(in crate::lobby) fn settle(state: &mut LobbyState) {
+    if !here(state) {
+        close(state);
+        return;
+    }
+    let prompt = state.lobby.field(Field::RoomAssist).trim();
+    if state
+        .starts
+        .request
+        .as_ref()
+        .is_some_and(|req| !state.assist.core.running(req.task) || prompt != req.prompt)
+        || state
+            .starts
+            .result_prompt
+            .as_deref()
+            .is_some_and(|p| p != prompt)
+    {
+        interrupt(state);
+    }
+}
+
+fn preview(state: &mut LobbyState, change: &StartChange) {
+    let Some(d) = state.lobby.room_draft() else {
+        return;
+    };
+    let mask = state.starts.mask;
+    state.starts.preview = change
+        .preview(&d.setup, d.chairs, mask)
+        .map(|after| Proposal {
+            before: d.setup.clone(),
+            after,
+            chairs: d.chairs,
+            mask,
+        });
+    state.starts.problem = state
+        .starts
+        .preview
+        .is_none()
+        .then_some(Phrase::StartInvalid);
+}
+
+fn stage(state: &mut LobbyState, undo: bool) {
+    let Some((id, _)) = state.starts.room.as_ref() else {
+        return;
+    };
+    let Some(mut p) = (if undo {
+        state.starts.undo.take()
+    } else {
+        state.starts.preview.take()
+    }) else {
+        return;
+    };
+    if undo {
+        std::mem::swap(&mut p.before, &mut p.after);
+    }
+    if !state
+        .lobby
+        .stage_start(id, p.chairs, &p.before, p.after.clone())
+    {
+        state.starts.problem = Some(Phrase::StartChanged);
+        return;
+    }
+    state.starts.undo = (!undo).then_some(p);
+    state.starts.preview = None;
+    state.starts.problem = None;
+    state.room_card_edit = None;
+}
+
+pub(in crate::lobby) fn send(state: &mut LobbyState) {
+    if !here(state) || pending(state) {
+        return;
+    }
+    let prompt = state.lobby.field(Field::RoomAssist).trim().to_owned();
+    if prompt.is_empty() || state.starts.mask == 0 {
+        return;
+    }
+    let Some(d) = state.lobby.room_draft() else {
+        return;
+    };
+    let ask = match state.starts.mode {
+        Mode::Rules => Ask::Table(TableAsk {
+            prompt: prompt.clone(),
+            clocks: Vec::new(),
+            levels: Vec::new(),
+        }),
+        Mode::Find => ai::search_ask(&prompt, ""),
+        Mode::Cards => {
+            let Some(ask) = ai::deck_ask(&prompt) else {
+                return;
+            };
+            ask
+        }
+    };
+    let task = state.starts.mode.task();
+    if state.assist.send(task, ask) {
+        state.starts.result_prompt = None;
+        state.starts.problem = None;
+        state.starts.preview = None;
+        state.starts.found.clear();
+        state.starts.request = Some(Request {
+            prompt,
+            before: d.setup.clone(),
+            chairs: d.chairs,
+            mask: state.starts.mask,
+            task,
+        });
+    }
+}
+
+pub(in crate::lobby) fn land(state: &mut LobbyState, answer: &Answer) {
+    let Some(req) = state.starts.request.take() else {
+        return;
+    };
+    if !here(state)
+        || req.mask != state.starts.mask
+        || state.lobby.field(Field::RoomAssist).trim() != req.prompt
+        || !state
+            .lobby
+            .room_draft()
+            .is_some_and(|d| d.chairs == req.chairs && d.setup == req.before)
+    {
+        state.starts.problem = Some(Phrase::StartChanged);
+        return;
+    }
+    state.starts.result_prompt = Some(req.prompt.clone());
+    let change = match answer {
+        Answer::Table(plan) if req.task == Task::Table => {
+            let lands = plan.template == Some(TableTemplate::FiveLand);
+            if plan.mulligans.is_some() && req.mask != everyone(req.chairs) {
+                state.starts.problem = Some(Phrase::StartAllOnly);
+                return;
+            }
+            (lands || plan.life.is_some() || plan.mulligans.is_some()).then_some(
+                StartChange::Rules {
+                    life: plan.life.map(i32::from),
+                    mulligans: plan.mulligans,
+                    lands,
+                },
+            )
+        }
+        Answer::Deck(plan) if req.task == Task::Deck => {
+            state.lobby.starting_cards(plan, &req.prompt)
+        }
+        Answer::Search(plan) if req.task == Task::Search => {
+            if let Some(query) = ai::filter(plan) {
+                state.starts.found = state
+                    .lobby
+                    .starting_matches(query)
+                    .into_iter()
+                    .filter_map(|i| {
+                        state
+                            .lobby
+                            .builder()
+                            .card(i)
+                            .map(|c| (i, c.english_name.clone()))
+                    })
+                    .collect();
+                if !state.starts.found.is_empty() {
+                    return;
+                }
+            }
+            None
+        }
+        _ => None,
+    };
+    if let Some(change) = change {
+        preview(state, &change);
+    } else {
+        state.starts.problem = Some(Phrase::StartNoResult);
+    }
+}
+
+pub(in crate::lobby) fn handle(
+    action: Action,
+    state: &mut LobbyState,
+    mailbox: &Mailbox,
+    scroll: &mut Scrolled,
+) {
+    let Some(game) = host_game(state) else {
+        return;
+    };
+    let n = game.seats.len();
+    let all = everyone(n);
+    if let Action::Open(at) = action {
+        let room = (game.id.clone(), state.lobby.session_serial());
+        if at.is_some_and(|i| usize::from(i) >= n) {
+            return;
+        }
+        interrupt(state);
+        if state.starts.room.as_ref() != Some(&room) {
+            state.starts = State::default();
+        }
+        state.starts.room = Some(room);
+        state.starts.mask = at.map_or(all, |i| 1 << i);
+        state.teams_edit = false;
+        state.room_deck_seat = None;
+        state.room_setup_seat = None;
+        state.room_card_edit = None;
+        state.lobby.park_caret();
+        scroll.set(List::Table, 0.);
+        let request = state.lobby.pool_for_the_table();
+        dispatch(state, mailbox, request);
+        return;
+    }
+    if !here(state) {
+        return;
+    }
+    match action {
+        Action::Close => close(state),
+        Action::Send => send(state),
+        Action::Take => stage(state, false),
+        Action::Undo => stage(state, true),
+        Action::Find(at) => {
+            if let Some((slot, name)) = state.starts.found.get(at)
+                && state
+                    .lobby
+                    .builder()
+                    .card(*slot)
+                    .is_some_and(|c| c.english_name == *name)
+            {
+                let add = StartChange::Add(vec![name.clone()]);
+                preview(state, &add);
+            }
+        }
+        _ => {
+            let group = if let Action::Team(t) = action {
+                game.seats
+                    .iter()
+                    .filter(|s| s.team == Some(t) && s.seat < 8)
+                    .fold(0u8, |mask, s| mask | (1 << s.seat))
+            } else {
+                0
+            };
+            interrupt(state);
+            match action {
+                Action::All => state.starts.mask = all,
+                Action::Target(at) if usize::from(at) < n => {
+                    let mask = state.starts.mask;
+                    let bit = 1 << at;
+                    state.starts.mask = if mask == all || mask == bit {
+                        bit
+                    } else {
+                        mask ^ bit
+                    };
+                }
+                Action::Team(_) if group != 0 => state.starts.mask = group,
+                Action::Mode(mode) => state.starts.mode = mode,
+                Action::Life(life) => preview(
+                    state,
+                    &StartChange::Rules {
+                        life: Some(life),
+                        mulligans: None,
+                        lands: false,
+                    },
+                ),
+                Action::Lands => preview(
+                    state,
+                    &StartChange::Rules {
+                        life: None,
+                        mulligans: None,
+                        lands: true,
+                    },
+                ),
+                Action::Reset => preview(state, &StartChange::Reset),
+                Action::Copy(i) => preview(state, &StartChange::Copy(usize::from(i))),
+                _ => {}
+            }
+        }
+    }
+}

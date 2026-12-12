@@ -425,7 +425,7 @@ fn offline_play_can_be_pressed_all_the_way_to_a_table() {
     // performer and not only the two buttons that open and close it.
     press(&mut app, Press::Room(RoomPress::SetTeams));
     tap_control(&mut app, "chair one onto a side", |p| {
-        matches!(p, Press::Room(RoomPress::SeatTeam(0, 0, _)))
+        matches!(p, Press::Room(RoomPress::SeatTeam(0, 0, 1)))
     });
     assert_eq!(
         app.world().resource::<LobbyState>().lobby.games()[0].seats[0].team,
@@ -520,6 +520,67 @@ fn hold_the_clock(app: &mut App) {
     app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
         std::time::Duration::ZERO,
     ));
+}
+
+#[test]
+fn host_splits_the_room_and_applies_starting_cards_to_one_team() {
+    use crate::lobby::room::presets::Action;
+    let mut app = headless();
+    hold_the_clock(&mut app);
+    app.world_mut().resource_mut::<LobbyState>().offline =
+        Some(super::offline::Offline::without_a_file());
+    tap_control(&mut app, "offline", |p| {
+        *p == Press::Front(FrontPress::PlayOffline)
+    });
+    open_a_table(&mut app);
+    press(&mut app, Press::Room(RoomPress::SetTeams));
+    tap_control(&mut app, "split into two teams", |p| {
+        *p == Press::Room(RoomPress::Balance(2))
+    });
+    for _ in 0..15 {
+        app.update();
+    }
+    let state = app.world().resource::<LobbyState>();
+    let teams = state.lobby.games()[0]
+        .seats
+        .iter()
+        .map(|s| s.team)
+        .collect::<Vec<_>>();
+    assert_eq!(teams, [Some(1), Some(2), Some(1), Some(2)]);
+    assert!(state.team_batch.is_none());
+    let pick = |app: &mut App, a| {
+        tap_control(app, "preset control", |p| {
+            *p == Press::Room(RoomPress::Preset(a))
+        });
+    };
+    pick(&mut app, Action::Open(None));
+    pick(&mut app, Action::Team(2));
+    pick(&mut app, Action::Lands);
+    assert!(!app.world().resource::<LobbyState>().lobby.room_dirty());
+    pick(&mut app, Action::Take);
+    let state = app.world().resource::<LobbyState>();
+    let setup = &state.lobby.room_draft().unwrap().setup;
+    assert_eq!(
+        setup
+            .seats
+            .iter()
+            .map(|s| s.permanents.len())
+            .collect::<Vec<_>>(),
+        [0, 5, 0, 5]
+    );
+    pick(&mut app, Action::Undo);
+    assert!(!app.world().resource::<LobbyState>().lobby.room_dirty());
+    pick(&mut app, Action::Life(30));
+    pick(&mut app, Action::Take);
+    tap_control(&mut app, "save draft", |p| {
+        *p == Press::Room(RoomPress::SaveRoom(false))
+    });
+    let state = app.world().resource::<LobbyState>();
+    let setup = &state.lobby.games()[0].setup;
+    assert_eq!(
+        setup.seats.iter().map(|s| s.life).collect::<Vec<_>>(),
+        [None, Some(30), None, Some(30)]
+    );
 }
 
 /// Opens (or shuts) a seat's drawer the way the host does: its `⋯`, then

@@ -128,6 +128,8 @@ pub enum Field {
     /// The assistant's prompt at the top of the Create-table form
     /// (`crate::assistant`).
     TableAssist,
+    /// Host's description of the starting position, separate from table creation.
+    RoomAssist,
     /// Editable starting life in the table sheet.
     TableLife,
     /// Decision time in seconds or minutes and seconds.
@@ -1199,6 +1201,7 @@ pub struct Lobby {
     /// The assistant's prompt over the Create-table form, at most
     /// [`crate::assistant::MAX_PROMPT_CHARS`] characters.
     table_assist: TextBuffer,
+    room_assist: TextBuffer,
     table_life: TextBuffer,
     table_time: TextBuffer,
     table_mulligans: TextBuffer,
@@ -1487,6 +1490,7 @@ impl Lobby {
             | Field::SettingsSearch
             | Field::RoomName
             | Field::TableAssist
+            | Field::RoomAssist
             | Field::TableLife
             | Field::TableTime
             | Field::TableMulligans
@@ -1523,6 +1527,7 @@ impl Lobby {
             Field::RoomPassword => &self.room_password,
             Field::RoomName => &self.room_name,
             Field::TableAssist => &self.table_assist,
+            Field::RoomAssist => &self.room_assist,
             Field::TableLife => &self.table_life,
             Field::TableTime => &self.table_time,
             Field::TableMulligans => &self.table_mulligans,
@@ -2274,6 +2279,7 @@ impl Lobby {
                 Field::RoomPassword
                 | Field::RoomName
                 | Field::TableAssist
+                | Field::RoomAssist
                 | Field::TableLife
                 | Field::TableTime
                 | Field::TableMulligans
@@ -2303,6 +2309,7 @@ impl Lobby {
                     true
                 }
                 Field::RoomName
+                | Field::RoomAssist
                 | Field::TableLife
                 | Field::TableMulligans
                 | Field::RoomBoard(_)
@@ -2353,7 +2360,9 @@ impl Lobby {
         buffer.insert(text);
         // Central refuses a longer prompt whole: the box holds no more.
         let limit = crate::assistant::MAX_PROMPT_CHARS;
-        if focus == Field::TableAssist && buffer.text().chars().count() > limit {
+        if matches!(focus, Field::TableAssist | Field::RoomAssist)
+            && buffer.text().chars().count() > limit
+        {
             let kept: String = buffer.text().chars().take(limit).collect();
             let caret = buffer.cursor().min(kept.len());
             buffer.set(&kept, caret, None);
@@ -2824,6 +2833,7 @@ impl Lobby {
             Field::RoomPassword => &mut self.room_password,
             Field::RoomName => &mut self.room_name,
             Field::TableAssist => &mut self.table_assist,
+            Field::RoomAssist => &mut self.room_assist,
             Field::TableLife => &mut self.table_life,
             Field::TableTime => &mut self.table_time,
             Field::TableMulligans => &mut self.table_mulligans,

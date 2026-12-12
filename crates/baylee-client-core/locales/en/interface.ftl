@@ -8219,9 +8219,51 @@ RoomTeamsOff = Teams: off
 
 # The rail: sides for each chair.
 RoomSetTeams = Set teams
+RoomTeam = Team
+RoomTeamsDone = Done with teams
+RoomBalance = Split seats
+RoomEveryoneSolo = Free for all
+RoomSolo = Solo
+RoomTeamHint = Seats alternate between teams. You can reassign any seat below. Players who switch teams must ready up again.
+RoomTeamInterrupted = The split was interrupted. Check the teams before starting.
+RoomTeamConflict = Everyone is on the same team. Leave at least one opposing side.
+RoomSaveAll = Save changes
+RoomControls = Fill seat
+RoomMcpGuide = Pair an external agent, copy its launch command and approve its request at the table.
+RoomMatchFormat = Matching format
+RoomClearFilters = Clear filters
+RoomEmptyResults = No matching decks
+StartOpen = Starting positions
+StartClose = Close editor
+StartTargets = Seats
+StartAll = All
+StartQuick = Shortcuts
+StartReset = Table defaults
+StartCopy = Copy starting position from
+StartLands = + 5 basic lands
+StartAssistant = AI assistant
+StartValues = Starting rules
+StartList = Card list
+StartFind = Find cards
+StartExample = e.g. 35 life and five basic lands
+StartCardsExample = e.g. 2 Forest, 1 Sol Ring, 1 Llanowar Elves
+StartFindExample = e.g. one-mana green creatures that make mana
+StartAsk = Suggest
+StartReview = Preview · Starting position after applying
+StartTake = Add to draft
+StartInvalid = Check the selection. Each seat can start with up to 32 permanents.
+StartChanged = The room has changed. Preview the changes again.
+StartAllOnly = Free mulligans affect the entire table. Select all seats to set them.
+StartNoResult = No matching suggestion. Check your input and use only permanent cards from the pool for starting cards.
 
 # A chair nobody holds.
-RoomEmptySeat = — empty —
+RoomEmptySeat = Open seat
+RoomOccupied = Seated
+RoomDecks = Decks
+RoomRecord = { $games } games · { $wins }% wins
+RoomMcpJson = Copy MCP JSON
+RoomSeatLife = { $life } life
+RoomWaiting = Waiting
 
 # Why Start waits. `$players` who.
 # Arguments: players
@@ -10107,7 +10149,7 @@ ListNewName = My list
 RoomRulesList = Ban list: { $list }
 
 # A room without a list.
-RoomRulesNoList = No ban list: every deck may sit down
+RoomRulesNoList = No ban list
 
 # A room's own list, to someone not at the table.
 RoomRulesOwnList = Ban list: the host's own

@@ -570,6 +570,7 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
         Field::RoomName | Field::TableLife | Field::TableMulligans => state.play.sheet.is_some(),
         Field::TableTime => state.can_play_online() && matches!(state.play.sheet, Some((_, false))),
         Field::TableAssist => matches!(state.play.sheet, Some((_, false))),
+        Field::RoomAssist => super::room::presets::here(state),
         Field::RoomPassword => sheet,
         Field::RoomBoard(seat) => room && state.room_setup_seat == Some(seat),
         Field::RoomCounter => room && state.room_setup_seat.is_some(),
@@ -675,6 +676,9 @@ fn cycle_form_focus(state: &mut LobbyState, direction: Tab) {
     // The room draws no name or password box (Edit rules opens the sheet
     // for them, WP2): only an open drawer's board search and counter.
     let mut fields = Vec::new();
+    if state.starts.open() {
+        fields.push(Field::RoomAssist);
+    }
     if let Some(seat) = state
         .room_setup_seat
         .filter(|s| usize::from(*s) < room.seats.len())
@@ -891,6 +895,9 @@ fn text_field_keys(
             }
             // Enter in the assistant's prompt sends it, and opens no table
             // (`assistant::table`).
+            Key::Enter if table && state.lobby.focus() == Field::RoomAssist => {
+                super::room::presets::send(state);
+            }
             Key::Enter if table && state.lobby.focus() == Field::TableAssist => {
                 super::assistant::table::send(state);
             }

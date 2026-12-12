@@ -13563,6 +13563,26 @@ rail name a table's format (`play::table_format`, `shelf::format_label`).
 Edit rules over a mixed room reads it back as Mixed, and Apply keeps or clears
 it with the template chosen.
 
+**Waiting-room controls (12.12.2026).** The rail counts occupied seats,
+decks and readiness. A registered player's avatar and public rank share
+the profile cache and use the same best player standing. The ribbon opens
+the profile. Its hint gives the format and the career record for that
+standing. The team editor replaces deck and agent actions with a colour
+and a numbered choice per seat. Automatic splits alternate seats and send
+one ordinary team change at a time. A changed listing or a failed request
+stops the batch, leaving acknowledged changes visible.
+
+The host can target one chair, several, a team or all in Starting position.
+Quick changes and copying (including printings and counters) work locally.
+The optional Central assistant takes only the text entered for the chosen
+task. A table answer may set life, shared mulligans or five basics. Card
+lists must resolve completely to permanents in the local pool. Search
+results need a further pick. Recipient selection stays local. A preview
+can enter the draft only while its source is current. Undo restores the
+previous draft and Save sends the room update. The MCP companion's command
+or JSON can be copied after pairing begins. Both use the public address
+only and leave approval to the host.
+
 **The Create-table sheet (owner, 12.12.2026).** Two sections share the
 caption column of `lobby::form`. The table section holds name, chairs and
 access. For new online tables a sliding eye switch at the right of the chair

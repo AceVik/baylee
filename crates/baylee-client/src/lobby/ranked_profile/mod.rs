@@ -13,6 +13,8 @@ use std::sync::{Mutex, mpsc};
 mod awards;
 mod draw;
 mod model;
+mod ribbon;
+pub(super) use ribbon::ribbon;
 pub(in crate::lobby) mod table;
 pub(crate) use model::Profile;
 #[cfg(test)]
@@ -202,6 +204,11 @@ impl Book {
     pub(crate) fn seed_own_for_test(&mut self, key: impl Into<String>, profile: Profile) {
         let key = key.into();
         self.mine = Some(key.clone());
+        self.seed_public(key, profile);
+    }
+
+    #[cfg(any(test, feature = "dev-control"))]
+    pub(crate) fn seed_public(&mut self, key: String, profile: Profile) {
         self.known.insert(
             key,
             Entry {
@@ -247,7 +254,7 @@ pub(super) fn install(app: &mut App) {
         })
         .add_systems(
             PostUpdate,
-            (wear_frames, compact_ranks).before(bevy::ui::UiSystems::Prepare),
+            (wear_frames, compact_ranks, ribbon::refresh).before(bevy::ui::UiSystems::Prepare),
         );
 }
 

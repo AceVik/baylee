@@ -321,6 +321,11 @@ pub(super) fn poll(
                     }
                     let deleted = matches!(event, LobbyEvent::AccountDeleted);
                     let guest_deleted = deleted && state.lobby.guest();
+                    let teams_refreshed =
+                        state.team_batch.is_some() && matches!(event, LobbyEvent::Games(_));
+                    if matches!(event, LobbyEvent::Failed(_)) {
+                        state.team_batch = None;
+                    }
                     let next = state.lobby.apply(event);
                     if deleted {
                         state.gateway_epoch = state.gateway_epoch.wrapping_add(1);
@@ -354,6 +359,9 @@ pub(super) fn poll(
                     // The Create-table sheet's rules, once its room is open.
                     let setup = state.lobby.take_pending_setup();
                     dispatch(&mut state, &mailbox, setup);
+                    if teams_refreshed {
+                        super::room::teams::advance(&mut state, &mailbox);
+                    }
                 }
                 Reply::Replays(page) => super::replays::online_page(&mut state, &page),
                 Reply::ReplaysArchived(page) => super::replays::archived_page(&mut state, &page),

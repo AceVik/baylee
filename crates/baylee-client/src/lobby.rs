@@ -208,6 +208,9 @@ pub struct LobbyState {
     pub(crate) room_deck_seat: Option<u32>,
     /// The seat whose optional starting-position editor is expanded.
     pub(crate) room_setup_seat: Option<u8>,
+    starts: room::presets::State,
+    team_batch: Option<room::teams::Batch>,
+    matching_decks: bool,
     pub(crate) room_card_edit: Option<(u8, usize)>,
     /// Whether the room's starting-board card search syntax help is open.
     pub(crate) room_board_syntax: bool,
@@ -654,6 +657,9 @@ impl LobbyState {
             deck_picker: deck_picker::State::default(),
             room_deck_seat: None,
             room_setup_seat: None,
+            starts: room::presets::State::default(),
+            team_batch: None,
+            matching_decks: false,
             room_card_edit: None,
             room_board_syntax: false,
             settings: SettingsPane::Closed,

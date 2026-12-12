@@ -15,12 +15,46 @@ use uuid::Uuid;
 pub(crate) enum Press {
     Pair(u8),
     Copy(u8),
+    CopyConfig(u8),
     Approve(u8, Uuid),
     Revoke(u8),
 }
 
+/// Use separate argv entries: paths containing spaces and public pairing
+/// addresses never pass through a shell or get interpreted as JSON syntax.
+fn configuration(bin: &str, seat: u8, id: &str) -> String {
+    let name = format!("baylee-p{}", u16::from(seat) + 1);
+    serde_json::json!({"mcpServers":{(name):{"command":bin,"args":["--mcp-seat",id]}}}).to_string()
+}
+
+fn clipboard(press: Press, seat: u8, id: &str) -> String {
+    if matches!(press, Press::CopyConfig(_)) {
+        let exe = std::env::current_exe().ok();
+        let bin = exe
+            .as_deref()
+            .and_then(std::path::Path::to_str)
+            .unwrap_or("baylee-client");
+        configuration(bin, seat, id)
+    } else {
+        format!("baylee-client --mcp-seat {id}")
+    }
+}
+
 fn action(press: Press) -> LobbyPress {
     LobbyPress::Room(RoomPress::Mcp(press))
+}
+
+#[test]
+fn copy_config_contains_only_the_companion_and_public_address() {
+    let bin = "C:\\Games\\Baylee Dev\\client.exe";
+    let id = "quoted\"address";
+    let value: serde_json::Value = serde_json::from_str(&configuration(bin, 2, id)).unwrap();
+    assert_eq!(
+        value,
+        serde_json::json!({"mcpServers":{"baylee-p3":{
+            "command":bin,"args":["--mcp-seat",id]
+        }}})
+    );
 }
 
 pub(super) fn status(pair: &Pairing) -> Phrase {
@@ -67,10 +101,20 @@ pub(super) fn controls(
     pair: &Pairing,
     walk: &mut impl FnMut(&mut Commands, Entity),
 ) {
+    let guide = super::panel(commands, card, kit, tokens::ACCENT);
     let row = parts::row(commands, kit, true);
-    let copy = controls::button(
+    let status = parts::badge_with(
         commands,
         kit,
+        '\u{f0c1}',
+        status(pair).text(lang),
+        tokens::ACCENT,
+    );
+    commands.entity(row).add_child(status);
+    let copy = controls::button_with_icon(
+        commands,
+        kit,
+        '\u{f0c5}',
         Phrase::RoomMcpCopy.text(lang),
         Weight::Secondary,
         Live::Yes,
@@ -79,7 +123,19 @@ pub(super) fn controls(
     );
     walk(commands, copy);
     commands.entity(row).add_child(copy);
-    commands.entity(card).add_child(row);
+    let json = controls::button_with_icon(
+        commands,
+        kit,
+        '\u{f121}',
+        Phrase::RoomMcpJson.text(lang),
+        Weight::Secondary,
+        Live::Yes,
+        None,
+        action(Press::CopyConfig(seat)),
+    );
+    walk(commands, json);
+    commands.entity(row).add_child(json);
+    commands.entity(guide).add_child(row);
     if let Some(request) = pair.pending_request {
         let label = Phrase::RoomMcpApprove.fill(lang, &[&request.to_string()]);
         let approve = controls::button(
@@ -92,11 +148,11 @@ pub(super) fn controls(
             action(Press::Approve(seat, request)),
         );
         walk(commands, approve);
-        commands.entity(card).add_child(approve);
+        commands.entity(guide).add_child(approve);
     } else if !pair.approved {
         let setup = Phrase::RoomMcpSetup.fill(lang, &[&pair.id]);
         let note = parts::line(commands, kit, &setup, kit.m.small, tokens::INK);
-        commands.entity(card).add_child(note);
+        commands.entity(guide).add_child(note);
     }
 }
 
@@ -112,9 +168,9 @@ pub(super) fn handle(press: Press, state: &mut LobbyState, mailbox: &Mailbox) {
                 return;
             }
         }
-        Press::Copy(seat) => {
+        Press::Copy(seat) | Press::CopyConfig(seat) => {
             if let Some(pair) = offline.mcp().and_then(|t| t.pairing(seat)) {
-                state.clipboard_out = Some(format!("baylee-client --mcp-seat {}", pair.id));
+                state.clipboard_out = Some(clipboard(press, seat, &pair.id));
             }
             return;
         }
