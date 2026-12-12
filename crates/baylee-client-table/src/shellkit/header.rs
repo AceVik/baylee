@@ -154,7 +154,7 @@ pub fn frame(commands: &mut Commands, kit: Kit) -> Entity {
                 ..default()
             },
             BackgroundColor(tokens::PANEL.with_alpha(surface::OPACITY)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.65)),
+            BorderColor::all(super::glass::rim().top),
             GlobalZIndex(tokens::z::POPOVER - 1),
             super::surfaces::elevation_panel(),
         ))

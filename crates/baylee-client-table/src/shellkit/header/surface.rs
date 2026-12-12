@@ -2,9 +2,10 @@
 
 #[allow(clippy::wildcard_imports)] // the header module's shared vocabulary
 use super::*;
+use crate::shellkit::glass::{Density, tints};
 
-/// A restrained view of the ambient scene through every header and strip.
-pub(super) const OPACITY: f32 = 0.92;
+/// Fallback while the animated glass is being attached.
+pub(super) const OPACITY: f32 = 0.64;
 
 /// Marks the top header bar (`false`) or seated strip (`true`) to receive a
 /// continuously animated silk-aurora background shader surface.
@@ -64,21 +65,8 @@ pub(super) fn dress_bar_world(world: &mut World, bar: Entity, is_strip: bool) {
     else {
         return;
     };
-    let (low, high, pad, seed) = if is_strip {
-        (
-            Color::srgba(0.08, 0.13, 0.19, OPACITY),
-            Color::srgba(0.19, 0.32, 0.43, OPACITY),
-            2.2,
-            2.1,
-        )
-    } else {
-        (
-            Color::srgba(0.08, 0.12, 0.17, OPACITY),
-            Color::srgba(0.18, 0.31, 0.42, OPACITY),
-            2.0,
-            1.7,
-        )
-    };
+    let [high, low, _] = tints(Density::Clear);
+    let (pad, seed) = if is_strip { (2.2, 2.1) } else { (2.0, 1.7) };
     let energy = if still { 0.0 } else { 1.0 };
     let handle = materials.add(crate::ambience::AmbienceMaterial {
         params: crate::ambience::AmbienceParams {
@@ -169,11 +157,12 @@ mod tests {
                 .get::<MaterialNode<crate::ambience::AmbienceMaterial>>(child)
                 .unwrap();
             let assets = world.resource::<Assets<crate::ambience::AmbienceMaterial>>();
-            let alpha = assets.get(&material.0).unwrap().params.low.w;
-            assert!(
-                (0.90..=0.95).contains(&alpha),
-                "slight transparency: {alpha}"
-            );
+            let params = &assets.get(&material.0).unwrap().params;
+            let [head, middle, _] =
+                crate::shellkit::glass::tints(crate::shellkit::glass::Density::Clear);
+            assert_eq!(params.low.w, middle.alpha());
+            assert_eq!(params.high.w, head.alpha());
+            assert!(params.low.w < params.high.w && params.high.w < 0.7);
         }
         // A retained header must keep its material and child on idle frames.
         app.update();
