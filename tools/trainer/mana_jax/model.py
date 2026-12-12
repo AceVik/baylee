@@ -162,14 +162,16 @@ def split(rows: jax.Array, layout: Layout):
     )
 
 
-def forward(ops, layers, rows: jax.Array, layout: Layout, shape: Shape, reads_planner):
-    """Scores `(batch, candidates)` and the candidates' hidden layer.
+class Encoded:
+    """What the situation alone says, before any candidate is looked at."""
 
-    `rows` are bytes. With `INT` the scores are the `int32` of the Rust net;
-    otherwise they are in activation steps. `reads_planner` (0 or 1) says
-    whether the net is told which candidate is the planner's own.
-    """
-    classes, demands, context, candidates = split(rows.astype(jnp.int32), layout)
+    def __init__(self, members, class_mask, c, d, ctx, demand_pool):
+        self.members, self.class_mask, self.c, self.d = members, class_mask, c, d
+        self.ctx, self.demand_pool = ctx, demand_pool
+
+
+def encode(ops, layers, classes, demands, context, layout: Layout, shape: Shape) -> Encoded:
+    """The class and demand tokens after the message rounds, the context and the demand pool."""
     shifts = layer_shifts(shape)
 
     def scaled(tokens, scale):
@@ -197,6 +199,28 @@ def forward(ops, layers, rows: jax.Array, layout: Layout, shape: Shape, reads_pl
         class_pool, demand_pool = pooled(c, class_mask), pooled(d, demand_mask)
         c, d = dense(3 + 2 * at, beside(c, demand_pool)), dense(4 + 2 * at, beside(d, class_pool))
     demand_pool = pooled(d, demand_mask)
+    return Encoded(members, class_mask, c, d, ctx, demand_pool)
+
+
+def forward(ops, layers, rows: jax.Array, layout: Layout, shape: Shape, reads_planner):
+    """Scores `(batch, candidates)` and the candidates' hidden layer.
+
+    `rows` are bytes. With `INT` the scores are the `int32` of the Rust net;
+    otherwise they are in activation steps. `reads_planner` (0 or 1) says
+    whether the net is told which candidate is the planner's own.
+    """
+    classes, demands, context, candidates = split(rows.astype(jnp.int32), layout)
+    shifts = layer_shifts(shape)
+    seen = encode(ops, layers, classes, demands, context, layout, shape)
+    members, class_mask, c, ctx, demand_pool = (
+        seen.members, seen.class_mask, seen.c, seen.ctx, seen.demand_pool
+    )
+
+    def scaled(tokens, scale):
+        return jnp.minimum(tokens * jnp.asarray(scale, jnp.int32), 127).astype(ops.dtype)
+
+    def dense(at, x):
+        return ops.clamp(ops.sums(layers[at], shifts[at], x), shifts[at])
 
     used = candidates[..., : layout.classes]
     labels = candidates[..., layout.classes :]
