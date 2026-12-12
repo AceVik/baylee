@@ -30,6 +30,9 @@ struct Args {
     /// Upper bound of the House and Baylee share of each format's weight.
     #[arg(long, default_value_t = 0.20)]
     tier_cap: f64,
+    /// The `live_union` report: which export each record file came from.
+    #[arg(long)]
+    union_report: Option<PathBuf>,
     #[arg(long, default_value_t = 8)]
     threads: usize,
 }
@@ -49,7 +52,17 @@ fn main() -> Result<()> {
     if sources.keys().ne(shares.keys()) {
         bail!("formats in the data {:?} differ from the shares {:?}", sources.keys(), shares.keys());
     }
-    let plan = plan(&sources, &classes, &shares, args.tier_cap)?;
+    let mut export_of = BTreeMap::new();
+    if let Some(path) = &args.union_report {
+        let report: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
+        for file in report["files"].as_array().context("union report has no files")? {
+            export_of.insert(
+                file["file"].as_str().context("file")?.to_owned(),
+                file["export"].as_str().context("export")?.to_owned(),
+            );
+        }
+    }
+    let plan = plan(&sources, &classes, &shares, args.tier_cap, &export_of)?;
     let games: BTreeMap<String, serde_json::Value> = plan
         .games
         .iter()

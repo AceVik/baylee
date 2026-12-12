@@ -33,6 +33,8 @@ pub struct GameFacts {
     pub seat_weight: Vec<f64>,
     /// Number of frames with a positive `loss_weight` per seat (its weighted decisions).
     pub seat_decisions: Vec<u64>,
+    /// The record file the game came from (the marker's `source_shard` file name).
+    pub source_file: String,
     /// The marker's `game_type` (`with_llm`, `with_human`, `pure_ai`); empty on older markers.
     pub game_type: String,
     /// The marker's `seat_outcome_classes` (`win`, `draw`, `loss`); empty on older markers.
@@ -353,12 +355,17 @@ fn read_game(root: &Path, shard: &Path, train: bool) -> Result<(u32, GameFacts)>
     );
     seat_weight.resize(seat_weight.len().max(pilots.len()), 0.0);
     seat_decisions.resize(seat_weight.len(), 0);
+    let source_file = marker["source_shard"]
+        .as_str()
+        .and_then(|p| p.rsplit('/').next())
+        .unwrap_or_default()
+        .to_owned();
     let game_type = marker["game_type"].as_str().unwrap_or_default().to_owned();
     let outcomes = marker["seat_outcome_classes"]
         .as_array()
         .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
         .unwrap_or_default();
-    Ok((id, GameFacts { format, train, pilots, decks, seat_weight, seat_decisions, game_type, outcomes }))
+    Ok((id, GameFacts { format, train, pilots, decks, seat_weight, seat_decisions, source_file, game_type, outcomes }))
 }
 
 #[cfg(test)]
