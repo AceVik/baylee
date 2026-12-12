@@ -304,10 +304,17 @@ fn finish_tables(
     let lobby = &state.lobby;
     let lang = lobby.lang();
     let held = strips::strip(lobby);
-    // A scroll viewport has no intrinsic height. Give short desktop lists
-    // their natural size and let flex shrink long lists to the screen.
-    let rows = f32::from(u16::try_from(order.len()).unwrap_or(u16::MAX));
-    let list_height = if matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast) {
+    // A scroll viewport has no intrinsic height. Fit a short listing to its
+    // rows. A busy room needs a bounded viewport for virtual scrolling.
+    let wide = matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast);
+    if wide && order.len() > 4 {
+        commands
+            .entity(panel)
+            .entry::<Node>()
+            .and_modify(|mut n| n.height = percent(100));
+    }
+    let list_height = if wide && order.len() <= 4 {
+        let rows = f32::from(u16::try_from(order.len()).unwrap_or_default());
         kit.m.px(if order.is_empty() {
             176.
         } else {

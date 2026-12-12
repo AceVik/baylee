@@ -62,7 +62,11 @@ fn desktop_tables_fit_short_lists_and_scroll_long_ones() {
                 list.size()
             );
         } else {
-            assert!((3. * pitch..900.).contains(&list.size().y));
+            assert!(
+                (3. * pitch..900.).contains(&list.size().y),
+                "list {:?}, pitch {pitch}",
+                list.size()
+            );
             assert!(list.content_size().y > list.size().y);
         }
     }
