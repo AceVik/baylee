@@ -125,6 +125,24 @@ struct Args {
     /// or comma-separate); every other seat weighs nothing.
     #[arg(long, requires = "live_bc", value_delimiter = ',')]
     live_bc_model: Vec<String>,
+    /// With `--live-bc`: weight House seats, Baylee seats (declared no mind), persons and MCP
+    /// seats too, each by its tier and outcome (`--outcome-weight`); off, only a person or a
+    /// model of `--live-bc-model` weighs, at 1.
+    #[arg(long, requires = "live_bc")]
+    live_bc_tiers: bool,
+    /// With `--live-bc-tiers`: the ladder `[tier.]outcome=weight,...` over the defaults
+    /// `baylee.win=0.08,baylee.draw=0.04,baylee.loss=0.02,house.win=0.30,house.draw=0.20,
+    /// house.loss=0.15,llm.win=3.0,llm.draw=1.5,llm.loss=1.0` (`llm` = model or person). `win=2`
+    /// sets an outcome for every tier. Never 0.
+    #[arg(long, requires = "live_bc_tiers", default_value = "")]
+    outcome_weight: String,
+    /// With `--live-bc-tiers`: factor of a game in which no seat was a model or a person.
+    #[arg(long, requires = "live_bc_tiers", default_value_t = 0.25)]
+    pure_ai_factor: f32,
+    /// With `--live-bc-tiers`: `[format/]class=weight` (a trailing `*` in the class matches any
+    /// suffix; 0 allowed), e.g. `highlander/llm:gpt-6.1-sol@*=0`. Repeatable.
+    #[arg(long, requires = "live_bc_tiers")]
+    class_weight: Vec<String>,
     /// BC-only self-imitation: keep only the net decisions of the seats a
     /// `train_ops group-weights` file lists, at their weights; games it does
     /// not list are skipped.
@@ -870,6 +888,14 @@ fn main() -> anyhow::Result<()> {
     let converted = Arc::new(AtomicUsize::new(0));
     // `--live-bc`: the decision frames the policy loss reads, and their weights.
     let live_weight = Arc::new(Mutex::new((0_u64, 0.0_f64)));
+    let ladder = baylee_train::convert4::pilot_weight::Ladder::parse(&args.outcome_weight)
+        .map_err(anyhow::Error::msg)?;
+    let class_weights = baylee_train::convert4::pilot_weight::ClassWeights::parse(&args.class_weight)
+        .map_err(anyhow::Error::msg)?;
+    anyhow::ensure!(
+        args.pure_ai_factor.is_finite() && args.pure_ai_factor > 0.0,
+        "--pure-ai-factor must be above 0"
+    );
     let replay_checks = Arc::new(Mutex::new(std::collections::BTreeMap::<&str, u64>::new()));
     let worker_dir = args.out.join("workers");
     fs::create_dir_all(&worker_dir)?;
@@ -1004,6 +1030,10 @@ fn main() -> anyhow::Result<()> {
     }
     if args.live_bc {
         meta["live_bc_version"] = json!(1);
+        if args.live_bc_tiers {
+            meta["live_bc_tiers"] = json!({"ladder": ladder.to_json(), "pure_ai_factor": args.pure_ai_factor,
+                "class_weights": class_weights.to_json()});
+        }
         if !args.live_bc_model.is_empty() {
             meta["live_bc_model"] = json!(&args.live_bc_model);
         }
@@ -1106,6 +1136,10 @@ fn main() -> anyhow::Result<()> {
         let value_prefix = args.value_prefix_on_divergence;
         let value_tally = value_tally.clone();
         let live_model = args.live_bc_model.clone();
+        let live_tiers = args.live_bc_tiers;
+        let ladder = ladder.clone();
+        let class_weights = class_weights.clone();
+        let pure_ai_factor = args.pure_ai_factor;
         let encoder_version = args.encoder_version;
         let search_weighting = search_targets
             .as_ref()
@@ -1147,6 +1181,23 @@ fn main() -> anyhow::Result<()> {
                         continue;
                     }
                 };
+                if live_tiers
+                    && let Some(reason) = baylee_train::convert4::pilot_weight::abnormal_end(&bytes)
+                {
+                    eprintln!("[convert4] dropping game {}: {reason}", gref.game_id);
+                    rejected.lock().expect("rejection lock").push(json!({
+                        "game_id": gref.game_id, "shard": gref.shard_path, "source": gref.source,
+                        "offset": gref.offset, "len": gref.len, "reason": reason,
+                        "dropped": "abnormal", "format": baylee_train::pilot::deal(&bytes).ok().map(|d| d["format"].clone()),
+                        "decision_inputs": baylee_train::convert4::decision_inputs(&bytes),
+                    }));
+                    journal_worker(&journal, gref, "rejected")?;
+                    continue;
+                }
+                let pilot_weights = baylee_train::convert4::pilot_weight::GameWeights::new(
+                    &pilots,
+                    baylee_train::pilot::deal(&bytes).ok().as_ref().and_then(|d| d["format"].as_str()).unwrap_or(""),
+                    &ladder, &class_weights, pure_ai_factor);
                 if let Some(binding)=&gref.on_policy {binding.verify(&bytes)?;}
                 let mut writer = GameWriter::new(&root, gref.validation, gref.game_id, rule_roots.clone())?.with_proposers(proposers.clone());
                 let mut frame_labels = gref.shadow.as_ref()
@@ -1183,6 +1234,9 @@ fn main() -> anyhow::Result<()> {
                     if write_probes { game_probes.extend(probes::Row::of(&step)); }
                     if let Some(labels) = &mut frame_labels { labels.push(&step)?; }
                     if let Some(labels)=&mut llm_labels {labels.push(&step)?;}
+                    if live_tiers && step.is_decision && step.loss_weight > 0.0 {
+                        step.loss_weight *= pilot_weights.factor(step.seat, step.outcome);
+                    }
                     if live_bc && step.is_decision && step.loss_weight > 0.0 {
                         game_live_weight.0 += 1;
                         game_live_weight.1 += f64::from(step.loss_weight);
@@ -1201,11 +1255,11 @@ fn main() -> anyhow::Result<()> {
                             Some(gref.sidecar.as_deref().expect("checked behavior sidecar")),Some(&mut labels),None,false,encoder_version,None,gref.team_hands,emit))
                 } else if live_bc {
                     baylee_train::convert4::stream_game4_asking(&bytes,gref.game_id,include_passive,None,None,None,true,encoder_version,None,gref.team_hands,
-                        baylee_train::convert4::Asks4 { live_model: &live_model, value_only, value_prefix, ..Default::default() },emit)
+                        baylee_train::convert4::Asks4 { live_model: &live_model, live_tiers, value_only, value_prefix, ..Default::default() },emit)
                 } else {
                     let asks = baylee_train::convert4::Asks4 { roots: search_roots.as_ref(), certified: gref.on_policy.is_some(),
                         contract: gref.on_policy.as_ref().map_or_else(ProbabilityContract::default, on_policy::GameBinding::contract),
-                        probability_coverage: probability_coverage.as_deref().zip(gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat)), live_model: &[], value_only, value_prefix, probe: None };
+                        probability_coverage: probability_coverage.as_deref().zip(gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat)), live_model: &[], live_tiers: false, value_only, value_prefix, probe: None };
                     baylee_train::convert4::stream_game4_asking(&bytes,gref.game_id,include_passive,gref.sidecar.as_deref(),None,None,false,encoder_version,gref.producer_encoder.as_ref(),gref.team_hands,asks,emit)
                 };
                 let extracted = match result {
@@ -1435,6 +1489,13 @@ fn main() -> anyhow::Result<()> {
         let (decisions, sum) = *live_weight.lock().expect("live weight lock");
         meta["live_bc_weighted_decisions"] = json!(decisions);
         meta["live_bc_weight_sum"] = json!(sum);
+        if args.live_bc_tiers {
+            let dropped: Vec<Value> = rejected.iter()
+                .filter(|r| r["dropped"] == "abnormal").cloned().collect();
+            meta["live_bc_tiers"]["abnormal_games_dropped"] = json!(dropped.len());
+            meta["live_bc_tiers"]["abnormal_decision_inputs_dropped"] =
+                json!(dropped.iter().filter_map(|r| r["decision_inputs"].as_u64()).sum::<u64>());
+        }
     }
     if args.llm_bc {
         anyhow::ensure!(
