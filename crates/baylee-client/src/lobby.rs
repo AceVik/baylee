@@ -1227,6 +1227,7 @@ mod hub;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod invites;
 mod keyboard;
+mod languages;
 mod library_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod links;
