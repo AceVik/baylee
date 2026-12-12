@@ -77,16 +77,15 @@ and turn. `[package.metadata.android.application.activity]` carries
 `orientation = "sensorLandscape"` (both landscape directions, neither portrait
 one, and the device's own rotation lock is not consulted); the iOS side is
 `UISupportedInterfaceOrientations` in `ios-sim-run.sh`'s plist, saying the
-same thing. What makes it safe on Android is cargo-apk's default
-`configChanges`, packaged as `0x4a0` —
-`orientation|keyboardHidden|screenSize` — which keeps the activity through a
-rotation rather than recreating it, and a recreated `NativeActivity` re-enters
-`android_main` in a process that still has an event loop. Read it back out of
-a built APK rather than trusting the manifest source:
+same thing. The Android activity handles configuration changes for
+`orientation|keyboardHidden|screenSize|smallestScreenSize|screenLayout|density`
+(`0x1da0`). Switching a foldable between displays can change several of
+these at once. A recreated `NativeActivity` would re-enter `android_main`
+in a process that still has an event loop. Check the packaged manifest:
 
 ```sh
 "$ANDROID_HOME"/build-tools/*/aapt2 dump xmltree \
-    --file AndroidManifest.xml target/debug/apk/baylee.apk | grep -i orientation
+    --file AndroidManifest.xml target/debug/apk/baylee.apk | grep -Ei 'orientation|configChanges'
 # android:screenOrientation(0x0101001e)=6      # 6 is sensorLandscape
 ```
 
@@ -164,7 +163,9 @@ No Xcode project, deliberately: a simulator app is a directory with a Mach-O
 binary and an `Info.plist`, nothing is signed, and `simctl install` takes it as
 it is. A project would be a second place for the build settings to live in.
 dev-control needs no forwarding here — the client binds *this* machine's
-loopback.
+loopback. With Xcode 27.2, open Device Hub from Xcode's Applications
+directory to see the running simulator. If the device is shown upright,
+use Rotate Left so the landscape client is upright in the device frame.
 
 **A phone's run loop is not a desktop's**, and this is the one line of code
 the two phone targets needed. `WinitSettings::default()` is `game()`, which
@@ -410,24 +411,18 @@ points at scale 3. The native canvas fit scales the entire landscape UI
 into those bounds. Verify this with `xcrun simctl io <UDID> screenshot
 <path.png>` to see the composited screen, including the home indicator.
 
-Remaining emulator issue:
+### Android emulator on Apple Silicon
 
-- **The Android emulator loses the device.** With `-gpu host` the guest gets
-  the host GPU through gfxstream (`AdapterInfo … "Apple M1 Max", driver:
-  "MoltenVK"`), and one frame after `Creating new window baylee` it reports
-  `DeviceLost … (driver implementation is at fault)`, then panics in
-  `wgpu-hal … swapchain: Trying to destroy a SwapchainAcquireSemaphore that is
-  still in use by a SurfaceTexture`. `-gpu swiftshader_indirect` did not help —
-  the emulator logged `option: host` anyway and then wedged at 0 % CPU without
-  ever opening its adb port. The physical Pixel was the thing to try instead,
-  and it worked — so this is a dead end that costs nothing, not a blocker.
+Use one AVD at a time and prefer `-gpu host`. On this M1 Max, Android
+Emulator 37.3.10 with an API 35 ARM64 Pixel 8 Pro presented the full
+2992 × 1344 login, animated lobby and create-table dialog. A tap opened
+the native keyboard and 42 life persisted after closing it. The previous
+device loss on the first frame with MoltenVK was not reproduced in this
+configuration. Use `-read-only -no-snapshot` for disposable test sessions
+and `adb -s emulator-<port>` for every operation, especially when a real
+phone is also paired.
 
-The `WinitSettings::mobile()` above is not a candidate fix for it: that was a
-run loop nobody woke, and this is a device the driver hands back. The obvious
-next lever is not one either, and that is worth writing down before someone
-spends an hour on it — `-feature -Vulkan` would push the guest onto GLES, which
-wgpu does support on Android, except that the SDK's own
-`emulator/lib/advancedFeatures.ini` already says `Vulkan = off` and there is no
-override in `~/.android/`, and the guest reported a Vulkan adapter anyway. So
-whatever turns it on comes from the system image or from gfxstream itself, and
-the flag is not the switch it looks like.
+Software rendering is much slower and does not provide useful timing
+measurements. The API 35 ranchu bridge crashed while naming a Vulkan
+object with lavapipe on 37.1.11. The Android software-adapter path
+therefore omits the wgpu DEBUG flag while retaining validation.

@@ -141,11 +141,13 @@ pub fn render_settings() -> (WgpuSettings, Option<AdapterProbe>) {
     }
     let probe = AdapterProbe::ask(&settings);
     // Pixel 11 Pro XL: PowerVR's SPIR-V compiler aborts on the WGSL OpSource
-    // emitted by wgpu's DEBUG flag. Preserve the separate validation flags.
+    // emitted by wgpu's DEBUG flag. Android 15's ranchu Vulkan bridge can
+    // also crash in vk_common_SetDebugUtilsObjectNameEXT with lavapipe.
+    // DEBUG enables that extension. Preserve the separate validation flags.
     if cfg!(target_os = "android")
         && probe
             .as_ref()
-            .is_some_and(|p| p.name.starts_with("PowerVR"))
+            .is_some_and(|p| p.software || p.name.starts_with("PowerVR"))
     {
         settings
             .instance_flags
