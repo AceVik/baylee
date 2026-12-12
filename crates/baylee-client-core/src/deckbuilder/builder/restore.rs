@@ -1,24 +1,32 @@
 //! Restore the rows of stored decks and their format variants.
 use super::{BuildField, DeckBuilder, Entry, Held, PrintChoice, Zone};
+use crate::prefs::DeckFormatVariant;
 
 impl DeckBuilder {
-    /// Empties both lists, keeping the name and the deck being edited.
-    pub fn clear_deck(&mut self) {
+    /// The picker and a late pool reply must never target the previous rows.
+    fn reset_rows(&mut self) {
         self.main.clear();
         self.side.clear();
         self.commanders.clear();
+        self.pending_commander.clear();
+        self.stale_commander = None;
         self.pending.clear();
         self.missing.clear();
+        self.last_added.clear();
+        if self.picker.is_some() {
+            self.close_picker();
+        }
+    }
+
+    /// Empties both lists, keeping the name and the deck being edited.
+    pub fn clear_deck(&mut self) {
+        self.reset_rows();
         self.touch();
     }
 
     /// Starts a new, empty deck.
     pub fn start_new(&mut self) {
-        self.main.clear();
-        self.side.clear();
-        self.commanders.clear();
-        self.pending.clear();
-        self.missing.clear();
+        self.reset_rows();
         self.name.clear();
         self.editing = None;
         self.in_place = true;
@@ -27,11 +35,6 @@ impl DeckBuilder {
         self.dirty = false;
         self.changes = 0;
         self.naming = false;
-        self.last_added.clear();
-        self.picker = None;
-        self.commanders.clear();
-        self.pending_commander.clear();
-        self.stale_commander = None;
         self.format.clear();
         self.recheck();
         // A nameless deck cannot be saved, so that is where the caret starts.
@@ -58,6 +61,25 @@ impl DeckBuilder {
         self.in_place = false;
         self.editing = Some(id.to_string());
         self.name = crate::textbuf::TextBuffer::new(name);
+        self.restore_rows(cards, sideboard, commanders);
+        self.recheck();
+        // This one already has a name; what is wanted is the next card.
+        self.focus_on(BuildField::Search);
+    }
+
+    /// Replaces the working rows as one edit, preserving the deck ID and name.
+    /// Keep a loaded list only when the variant actually calls for it.
+    pub fn apply_variant(&mut self, variant: &DeckFormatVariant) {
+        self.reset_rows();
+        if self.list.as_ref().map(|list| &list.id) != variant.banlist_id.as_ref() {
+            self.list = None;
+        }
+        self.restore_rows(&variant.cards, &variant.sideboard, &variant.commanders);
+        self.format.clone_from(&variant.format);
+        self.touch();
+    }
+
+    fn restore_rows(&mut self, cards: &[String], sideboard: &[String], commanders: &[String]) {
         // A commander is a name too, and races the pool the same way its
         // rows do.
         self.pending_commander = commanders.to_vec();
@@ -68,47 +90,14 @@ impl DeckBuilder {
                     // saved again has to come back out the way it went in, or
                     // editing one line would quietly strip every other line's
                     // foils.
-                    Ok(parsed) => self.hold_rows(vec![parsed], zone),
+                    Ok(parsed) => self.hold_rows([parsed], zone),
                     // A malformed row will never resolve, whatever the pool
                     // holds, so it is missing right away.
                     Err(_) => self.missing.push(row.clone()),
                 }
             }
         }
-        self.resolve_pending();
-        self.dirty = false;
-        self.changes = 0;
-        self.naming = false;
-        // This one already has a name; what is wanted is the next card.
-        self.focus_on(BuildField::Search);
-    }
-
-    /// Replaces the working deck's format, main deck, sideboard, and commanders
-    /// with a saved format variant while keeping the deck's ID and name.
-    pub fn apply_variant(
-        &mut self,
-        format: &str,
-        cards: &[String],
-        sideboard: &[String],
-        commanders: &[String],
-    ) {
-        self.main.clear();
-        self.side.clear();
-        self.commanders.clear();
-        self.pending.clear();
-        self.missing.clear();
-        self.pending_commander = commanders.to_vec();
-        for (rows, zone) in [(cards, Zone::Main), (sideboard, Zone::Side)] {
-            for row in rows {
-                match baylee_core::deckrow::parse(row) {
-                    Ok(parsed) => self.hold_rows(vec![parsed], zone),
-                    Err(_) => self.missing.push(row.clone()),
-                }
-            }
-        }
         self.resolve_rows();
-        self.format = format.to_string();
-        self.touch();
     }
 
     /// Turns held rows into deck entries, as far as the pool allows, and

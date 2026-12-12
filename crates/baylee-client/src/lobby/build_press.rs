@@ -729,25 +729,18 @@ impl BuildPress {
             BuildPress::LoadFormatVariant(at) => {
                 let deck_key = state.lobby.builder().editing().unwrap_or("new").to_owned();
                 if let Some(variant) = prefs.all().variants_for_deck(&deck_key).get(at).cloned() {
-                    state.lobby.builder_mut().apply_variant(
-                        &variant.format,
-                        &variant.cards,
-                        &variant.sideboard,
-                        &variant.commanders,
-                    );
-                    if let Some(banlist_id) = variant.banlist_id {
-                        if state.lobby.token().is_some() {
-                            dispatch(
-                                state,
-                                mailbox,
-                                Some(LobbyRequest::LoadBanlist {
-                                    id: banlist_id,
-                                    into: ListFor::Deck,
-                                }),
-                            );
-                        }
-                    } else {
-                        state.lobby.builder_mut().set_list(None);
+                    state.lobby.builder_mut().apply_variant(&variant);
+                    if let Some(banlist_id) = variant.banlist_id
+                        && state.lobby.token().is_some()
+                    {
+                        dispatch(
+                            state,
+                            mailbox,
+                            Some(LobbyRequest::LoadBanlist {
+                                id: banlist_id,
+                                into: ListFor::Deck,
+                            }),
+                        );
                     }
                     if (!state.gateway.is_empty() && state.lobby.token().is_some())
                         || state.offline.is_some()

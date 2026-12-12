@@ -1,5 +1,5 @@
 //! Checking saved format variants alongside the active deck.
-use super::{CardIndex, DeckBuilder, DeckCards, FREEFORM, Report};
+use super::{CardIndex, ChosenList, DeckBuilder, DeckCards, Report};
 use crate::deckbuilder::{MAX_DECK_CARDS, MAX_DECK_LINES};
 use crate::prefs::DeckFormatVariant;
 use baylee_core::deckrow;
@@ -67,8 +67,7 @@ impl DeckBuilder {
             None => None,
         };
         let format = list
-            .map(|list| list.format.as_str())
-            .filter(|&key| key != FREEFORM)
+            .and_then(ChosenList::required_format)
             .unwrap_or(&variant.format);
         let index = |name: &str| {
             let card = self.pool.get(self.slot_of(name)?)?;
@@ -108,6 +107,7 @@ impl DeckBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use baylee_cards::formats::FREEFORM;
     use baylee_cardtext::Standing;
 
     fn variant() -> DeckFormatVariant {

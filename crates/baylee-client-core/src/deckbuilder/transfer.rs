@@ -940,7 +940,7 @@ impl DeckBuilder {
 
     /// Rows held by name until the pool resolves them: a stored deck's and an
     /// imported one's alike.
-    pub(super) fn hold_rows(&mut self, rows: Vec<Row>, zone: Zone) {
+    pub(super) fn hold_rows(&mut self, rows: impl IntoIterator<Item = Row>, zone: Zone) {
         for Row {
             count,
             name,

@@ -182,18 +182,75 @@ fn an_add_goes_to_the_zone_chosen() {
 }
 
 #[test]
+fn clearing_before_the_pool_arrives_cannot_restore_an_old_commander() {
+    let mut b = DeckBuilder::new();
+    b.load("d1", "Kept", &["1 Zed".into()], &[], &["Zed".into()]);
+    b.clear_deck();
+    let mut cards = pool();
+    cards[0].commander = true;
+    b.set_pool(cards, true);
+    assert!(b.commanders().is_empty());
+    assert!(b.rows(Zone::Main).is_empty());
+    assert_eq!(b.editing(), Some("d1"));
+}
+
+fn modern_variant() -> crate::prefs::DeckFormatVariant {
+    crate::prefs::DeckFormatVariant {
+        label: "Modern".into(),
+        format: "modern".into(),
+        cards: vec!["1 Xis".into()],
+        sideboard: vec![],
+        commanders: vec![],
+        banlist_id: None,
+    }
+}
+
+#[test]
+fn switching_variant_drops_row_state_including_the_pending_printing_picker() {
+    let mut b = builder();
+    b.load("d1", "Kept", &["1 Wyl".into()], &[], &["Wyl".into()]);
+    assert!(b.stale_commander.is_some());
+    assert!(b.add(0, Zone::Main));
+    assert!(b.open_row_picker(0, Zone::Main).is_some());
+    b.apply_variant(&modern_variant());
+    assert!(b.stale_commander.is_none());
+    assert!(b.last_added().is_empty());
+    assert!(b.picker().is_none());
+    assert_eq!(b.rows(Zone::Main), ["1 Xis"]);
+    assert_eq!(b.editing(), Some("d1"));
+}
+
+#[test]
+fn a_variant_never_uses_another_variants_banlist_while_waiting_for_its_own() {
+    let mut b = builder();
+    let mut variant = modern_variant();
+    variant.banlist_id = Some("old".into());
+    b.set_list(Some(legality::ChosenList {
+        id: "old".into(),
+        name: "Old".into(),
+        format: "modern".into(),
+        builtin: false,
+        rules: std::sync::Arc::default(),
+    }));
+    b.apply_variant(&variant);
+    assert_eq!(b.list().unwrap().id, "old");
+    variant.banlist_id = Some("new".into());
+    b.apply_variant(&variant);
+    assert!(b.list().is_none());
+}
+
+#[test]
 fn a_variant_replaces_the_cards_and_the_format_and_counts_as_one_edit() {
     let mut b = builder();
     b.set_name("Kept");
     assert!(b.add(0, Zone::Main));
     assert!(b.add(1, Zone::Side));
     let before = b.changes();
-    b.apply_variant(
-        "modern",
-        &["3 Wyl".into(), "not a row".into(), "1 Nowhere".into()],
-        &["2 Xis".into()],
-        &[],
-    );
+    b.apply_variant(&crate::prefs::DeckFormatVariant {
+        cards: vec!["3 Wyl".into(), "not a row".into(), "1 Nowhere".into()],
+        sideboard: vec!["2 Xis".into()],
+        ..modern_variant()
+    });
     assert_eq!(b.rows(Zone::Main), ["3 Wyl"]);
     assert_eq!(b.rows(Zone::Side), ["2 Xis"]);
     assert_eq!(b.name(), "Kept");

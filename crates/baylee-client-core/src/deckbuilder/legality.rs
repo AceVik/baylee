@@ -39,6 +39,13 @@ pub struct ChosenList {
     pub rules: Arc<ListRules>,
 }
 
+impl ChosenList {
+    /// Only a format-specific list overrides the deck's own format.
+    fn required_format(&self) -> Option<&str> {
+        (self.format != FREEFORM).then_some(&self.format)
+    }
+}
+
 /// One line of the overview.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Line {
@@ -84,8 +91,7 @@ impl DeckBuilder {
     fn held_format(&self) -> &str {
         self.list
             .as_ref()
-            .map(|list| list.format.as_str())
-            .filter(|format| *format != FREEFORM)
+            .and_then(ChosenList::required_format)
             .unwrap_or_else(|| self.format())
     }
 
