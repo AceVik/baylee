@@ -136,12 +136,13 @@ fn the_padding_is_zero_and_unread() {
     assert_eq!(mat.cols(), 70);
 }
 
-/// A4's row count as the plan states it. `Mat::rows` is documented as the
-/// padded count (the length `acc` must have), so plan and code disagree.
+/// A4's row count: `rows` is the real count, `padded_rows` the length `acc`
+/// must have.
 #[test]
-#[ignore = "finding: Mat::rows() is the padded row count (8), as its doc says; the plan expects 5"]
 fn the_padded_matrix_has_five_rows() {
-    assert_eq!(five_by_seventy().rows(), 5);
+    let mat = five_by_seventy();
+    assert_eq!(mat.rows(), 5);
+    assert_eq!(mat.padded_rows(), 8);
 }
 
 /// A5: a kernel is offered exactly where it runs, and the names are fixed.

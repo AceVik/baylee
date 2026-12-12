@@ -50,7 +50,7 @@ impl Layer {
             dense.weights[row * dense.cols + from + col]
         });
         let mut biases = dense.biases.clone();
-        biases.resize(mat.rows(), 0);
+        biases.resize(mat.padded_rows(), 0);
         Self {
             mat,
             biases,
@@ -273,7 +273,7 @@ impl PackedNet {
         for ((slot, &byte), &scale) in features.iter_mut().zip(token).zip(scale) {
             *slot = input(byte, scale) as u8;
         }
-        let acc = &mut acc[..layer.mat.rows()];
+        let acc = &mut acc[..layer.mat.padded_rows()];
         acc.copy_from_slice(&layer.biases);
         layer.mat.apply(kernel, features, acc);
         activate(acc, layer.shift, out);
@@ -440,7 +440,7 @@ impl PackedNet {
             );
 
             s.shared[..d].copy_from_slice(&s.demand_pool);
-            let rows = class_round.own.mat.rows();
+            let rows = class_round.own.mat.padded_rows();
             s.base[..rows].copy_from_slice(&class_round.own.biases);
             class_round
                 .shared
@@ -452,7 +452,7 @@ impl PackedNet {
             }
 
             s.shared[..d].copy_from_slice(&s.class_pool);
-            let rows = demand_round.own.mat.rows();
+            let rows = demand_round.own.mat.padded_rows();
             s.base[..rows].copy_from_slice(&demand_round.own.biases);
             demand_round
                 .shared
@@ -482,10 +482,10 @@ impl PackedNet {
         let mut weights = [(0_i32, 0_i32); DEMANDS];
         let own = &self.weigh_demand.own;
         let mut pair_base = [0_i32; 4];
-        pair_base[..own.mat.rows()].copy_from_slice(&own.biases);
+        pair_base[..own.mat.padded_rows()].copy_from_slice(&own.biases);
         self.weigh_demand
             .shared
-            .apply(kernel, &s.shared, &mut pair_base[..own.mat.rows()]);
+            .apply(kernel, &s.shared, &mut pair_base[..own.mat.padded_rows()]);
         for slot in 0..DEMANDS {
             if !present[slot] {
                 continue;
@@ -494,15 +494,17 @@ impl PackedNet {
             own.mat.apply(
                 kernel,
                 &s.demands[slot * stride..][..stride],
-                &mut out[..own.mat.rows()],
+                &mut out[..own.mat.padded_rows()],
             );
             weights[slot] = (clamp(out[0], own.shift), clamp(out[1], own.shift));
         }
         let board_layer = &self.weigh_board;
-        s.small[..board_layer.mat.rows()].copy_from_slice(&board_layer.biases);
-        board_layer
-            .mat
-            .apply(kernel, &s.shared, &mut s.small[..board_layer.mat.rows()]);
+        s.small[..board_layer.mat.padded_rows()].copy_from_slice(&board_layer.biases);
+        board_layer.mat.apply(
+            kernel,
+            &s.shared,
+            &mut s.small[..board_layer.mat.padded_rows()],
+        );
         let mut board = [0_i32; net2::M_FIELDS];
         for (weight, &sum) in board.iter_mut().zip(&s.small) {
             *weight = clamp(sum, board_layer.shift);
@@ -518,7 +520,7 @@ impl PackedNet {
         }
 
         // Candidates: the shared part of their layer once.
-        let rows = self.candidate.mat.rows();
+        let rows = self.candidate.mat.padded_rows();
         s.base[..rows].copy_from_slice(&self.candidate.biases);
         self.candidate_shared
             .apply(kernel, &s.shared, &mut s.base[..rows]);
@@ -575,7 +577,7 @@ impl PackedNet {
         }
         activate(&s.half_sums, 2, &mut s.halves[..2 * d]);
 
-        let rows = self.candidate.mat.rows();
+        let rows = self.candidate.mat.padded_rows();
         s.acc[..rows].copy_from_slice(&s.base[..rows]);
         self.candidate
             .mat
@@ -602,7 +604,7 @@ impl PackedNet {
         for index in 0..PAIRS {
             s.free_in[d + DEMANDS - 1 + index] = (candidate.pair >> index & 1) as u8 * bit;
         }
-        let rows = self.free.mat.rows();
+        let rows = self.free.mat.padded_rows();
         s.acc[..rows].copy_from_slice(&self.free.biases);
         self.free.mat.apply(kernel, &s.free_in, &mut s.acc[..rows]);
         let fields = [
@@ -616,10 +618,12 @@ impl PackedNet {
         }
         activate(&s.acc[..d], self.free.shift, &mut s.free_hidden[..d]);
         let mut f = [0_i32; 4];
-        f[..self.free_score.mat.rows()].copy_from_slice(&self.free_score.biases);
-        self.free_score
-            .mat
-            .apply(kernel, &s.free_hidden, &mut f[..self.free_score.mat.rows()]);
+        f[..self.free_score.mat.padded_rows()].copy_from_slice(&self.free_score.biases);
+        self.free_score.mat.apply(
+            kernel,
+            &s.free_hidden,
+            &mut f[..self.free_score.mat.padded_rows()],
+        );
 
         // Head M.
         let mut m = 0_i32;

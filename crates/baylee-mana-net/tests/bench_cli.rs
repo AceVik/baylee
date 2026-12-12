@@ -13,10 +13,25 @@ fn at(path: &str) -> String {
     format!("{}/{path}", env!("CARGO_MANIFEST_DIR"))
 }
 
+/// The bench as a child process. Under `qemu-user` (a cross-built test run
+/// by an emulator) the child needs the emulator's library prefix, which
+/// the runner's `-L` does not hand down; the standard cross sysroot is the
+/// default there, and a set `QEMU_LD_PREFIX` wins. Native runs ignore it.
+fn bench() -> Command {
+    let mut command = Command::new(BENCH);
+    if cfg!(target_arch = "aarch64")
+        && std::env::var_os("QEMU_LD_PREFIX").is_none()
+        && std::path::Path::new("/usr/aarch64-linux-gnu").is_dir()
+    {
+        command.env("QEMU_LD_PREFIX", "/usr/aarch64-linux-gnu");
+    }
+    command
+}
+
 /// K2: `mana_bench sum models/mana-v2.bmn` is the sidecar's text.
 #[test]
 fn the_sum_of_the_built_in_model_is_its_sidecar() {
-    let out = Command::new(BENCH)
+    let out = bench()
         .args(["sum", &at("models/mana-v2.bmn")])
         .output()
         .expect("the bench runs");
@@ -26,14 +41,17 @@ fn the_sum_of_the_built_in_model_is_its_sidecar() {
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), sidecar.trim());
 }
 
-/// K3: a kernel of another architecture ends the run with code 2.
+/// K3: a kernel of another architecture ends the run with code 2. The model is
+/// given, so this holds in a build without the built-in model too.
 #[cfg(target_arch = "x86_64")]
 #[test]
 fn a_kernel_that_does_not_run_here_is_refused() {
-    let out = Command::new(BENCH)
+    let out = bench()
         .args([
             "net",
             &at("tests/data/v2/rows.bin"),
+            "--model",
+            &at("models/mana-v2.bmn"),
             "--kernel",
             "neon",
             "--passes",

@@ -171,6 +171,7 @@ impl Kernel {
 /// A weight matrix in the kernels' layout.
 pub struct Mat {
     rows: usize,
+    padded_rows: usize,
     cols: usize,
     stride: usize,
     blocks: Vec<Block>,
@@ -190,17 +191,24 @@ impl Mat {
             }
         }
         Self {
-            rows: padded_rows,
+            rows,
+            padded_rows,
             cols,
             stride,
             blocks,
         }
     }
 
-    /// Rows, padded to a multiple of four: the length `acc` must have.
+    /// Rows that carry weights.
     #[must_use]
     pub const fn rows(&self) -> usize {
         self.rows
+    }
+
+    /// Rows, padded to a multiple of four: the length `acc` must have.
+    #[must_use]
+    pub const fn padded_rows(&self) -> usize {
+        self.padded_rows
     }
 
     /// Columns that carry weights.
@@ -235,7 +243,7 @@ impl Mat {
     /// the kernels then stop agreeing ([`Kind::Avx2`] saturates).
     ///
     /// # Panics
-    /// When `x` is shorter than [`Self::stride`] or `acc` than [`Self::rows`].
+    /// When `x` is shorter than [`Self::stride`] or `acc` than [`Self::padded_rows`].
     #[inline(always)]
     #[allow(
         clippy::inline_always,
@@ -243,7 +251,7 @@ impl Mat {
     )]
     pub fn apply(&self, kernel: Kernel, x: &[u8], acc: &mut [i32]) {
         let x = &x[..self.stride];
-        let acc = &mut acc[..self.rows];
+        let acc = &mut acc[..self.padded_rows];
         debug_assert!(x.iter().all(|&value| value <= 127));
         let weights = self.weights();
         match kernel.0 {
@@ -258,7 +266,7 @@ impl Mat {
                     x86::avx2(
                         weights.as_ptr(),
                         self.stride,
-                        self.rows,
+                        self.padded_rows,
                         x.as_ptr(),
                         acc.as_mut_ptr(),
                     );
@@ -271,7 +279,7 @@ impl Mat {
                     x86::vnni(
                         weights.as_ptr(),
                         self.stride,
-                        self.rows,
+                        self.padded_rows,
                         x.as_ptr(),
                         acc.as_mut_ptr(),
                     );
@@ -284,7 +292,7 @@ impl Mat {
                     arm::neon(
                         weights.as_ptr(),
                         self.stride,
-                        self.rows,
+                        self.padded_rows,
                         x.as_ptr(),
                         acc.as_mut_ptr(),
                     );
@@ -297,7 +305,7 @@ impl Mat {
                     arm::dot(
                         weights.as_ptr(),
                         self.stride,
-                        self.rows,
+                        self.padded_rows,
                         x.as_ptr(),
                         acc.as_mut_ptr(),
                     );
@@ -310,7 +318,7 @@ impl Mat {
                     wasm::simd128(
                         weights.as_ptr(),
                         self.stride,
-                        self.rows,
+                        self.padded_rows,
                         x.as_ptr(),
                         acc.as_mut_ptr(),
                     );
@@ -323,7 +331,7 @@ impl Mat {
                     wasm::relaxed(
                         weights.as_ptr(),
                         self.stride,
-                        self.rows,
+                        self.padded_rows,
                         x.as_ptr(),
                         acc.as_mut_ptr(),
                     );
@@ -665,7 +673,10 @@ mod tests {
     #[test]
     fn a_matrix_is_padded_to_blocks_and_fours() {
         let mat = Mat::pack(6, 131, |row, col| ((row * 7 + col) % 5) as i8 - 2);
-        assert_eq!((mat.rows(), mat.cols(), mat.stride()), (8, 131, 192));
+        assert_eq!(
+            (mat.rows(), mat.padded_rows(), mat.cols(), mat.stride()),
+            (6, 8, 131, 192)
+        );
         assert_eq!(mat.weights().len(), 8 * 192);
         assert_eq!(mat.weights()[192 + 3], ((7 + 3) % 5) as i8 - 2);
         assert_eq!(mat.weights()[130 + 1], 0);
@@ -690,7 +701,7 @@ mod tests {
                 }
             })
             .collect();
-        let start: Vec<i32> = (0..mat.rows())
+        let start: Vec<i32> = (0..mat.padded_rows())
             .map(|row| i32::MAX - 1000 * row as i32)
             .collect();
         let mut want = start.clone();

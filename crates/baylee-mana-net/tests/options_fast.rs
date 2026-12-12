@@ -114,10 +114,9 @@ fn overflow_is_reported_not_guessed() {
 
 /// C2's form case as the plan states it: a demand with more than
 /// `FORMS_PER_DEMAND` forms (six Phyrexian groups, 64 forms) is refused.
-/// `options_fast` truncates such a demand to its first 24 forms, as the
-/// reference does, and refuses only past `MAX_PIPS` or `KEPT_CAP`.
+/// `options_fast` refuses it ([`Overflow::Forms`]); the engine then asks the
+/// reference, which truncates to its first 24 forms.
 #[test]
-#[ignore = "finding: a demand of more than FORMS_PER_DEMAND forms is truncated (Ok), not refused with Overflow::Forms"]
 fn a_demand_past_the_forms_it_keeps_is_refused() {
     let mut demand = Demand::generic(1);
     for colour in 0..6 {

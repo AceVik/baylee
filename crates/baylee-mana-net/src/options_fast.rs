@@ -27,10 +27,11 @@
 //! * at most [`MAX_RESTRICTED`] restricted entries per class
 //!   ([`Overflow::Restricted`]);
 //! * at most [`MAX_WAYS`] ways per class ([`Overflow::Ways`]);
-//! * at most [`FORMS_PER_DEMAND`] forms per demand, by truncation exactly as
-//!   the reference does it; [`Overflow::Forms`] only when a cost has more than
-//!   [`MAX_PIPS`] pip entries (with its Phyrexian and `{2/W}` groups), or
-//!   more than [`KEPT_CAP`] forms are alive while dominated ones are pruned.
+//! * at most [`FORMS_PER_DEMAND`] forms per demand: a demand with more (the
+//!   reference truncates it) is refused with [`Overflow::Forms`], as is a cost
+//!   with more than [`MAX_PIPS`] pip entries (with its Phyrexian and `{2/W}`
+//!   groups), or more than [`KEPT_CAP`] forms alive while dominated ones are
+//!   pruned.
 
 use crate::options::{self, Class, Convert, Demand, Outcome, Way};
 
@@ -1218,10 +1219,12 @@ fn expand(
 ) -> Result<usize, Overflow> {
     let (mask, count) = group;
     let mut made = 0;
-    'all: for choice in &cur[..ncur] {
+    for choice in &cur[..ncur] {
         for by_other in 0..=count {
             if made == FORMS_PER_DEMAND {
-                break 'all;
+                // One form more than a demand keeps: the reference truncates
+                // here, so this is refused and the engine uses the reference.
+                return Err(Overflow::Forms);
             }
             let mut c = *choice;
             if count > by_other {
@@ -1294,7 +1297,10 @@ fn build_forms(
             kept_n = keep + 1;
         }
     }
-    let n = kept_n.min(FORMS_PER_DEMAND);
+    if kept_n > FORMS_PER_DEMAND {
+        return Err(Overflow::Forms);
+    }
+    let n = kept_n;
     slot[..n].copy_from_slice(&kept[..n]);
     *nforms = len8(n);
     Ok(())
@@ -1531,24 +1537,38 @@ mod tests {
     }
 
     /// Runs the reference, `None` when it panics (debug builds trap overflow).
+    #[cfg(not(target_family = "wasm"))]
     fn guarded<T>(f: impl FnOnce() -> T) -> Option<T> {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
     }
 
+    /// wasm aborts on a panic, so a panicking reference cannot be skipped:
+    /// only the cases that never reach it run there (see `fuzz_random_situations`).
+    #[cfg(target_family = "wasm")]
+    fn guarded<T>(f: impl FnOnce() -> T) -> Option<T> {
+        Some(f())
+    }
+
     fn fuzz(rng: &mut Rng, cases: usize, make: fn(&mut Rng) -> Case) -> (usize, usize) {
         let mut fast = Fast::new();
-        let (mut checks, mut skipped) = (0, 0);
+        let (mut checks, mut skipped, mut refused) = (0, 0, 0_usize);
         let mut stats = [0_usize; 5];
         for _ in 0..cases {
             let case = make(rng);
-            fast.prepare(
+            let loaded = fast.prepare(
                 &case.classes,
                 &case.demands,
                 case.life,
                 case.splittable,
                 case.payer,
-            )
-            .unwrap();
+            );
+            if loaded == Err(Overflow::Forms) {
+                // Past the forms a demand keeps: the reference truncates, the
+                // fast path refuses (and the engine asks the reference).
+                refused += 1;
+                continue;
+            }
+            loaded.unwrap();
             let prepared = reference(&case);
             assert_eq!(fast.demands(), prepared.demands());
             for _ in 0..6 {
@@ -1588,16 +1608,19 @@ mod tests {
                 );
             }
         }
-        eprintln!("stats covers/pay/pair/life/conv: {stats:?}");
+        eprintln!("stats covers/pay/pair/life/conv: {stats:?}, {refused} refused for forms");
         (checks, skipped)
     }
 
+    /// The random cases reach the reference's debug-only overflow (C3), which
+    /// native builds skip by catching the panic; wasm has panic=abort.
+    #[cfg(not(target_family = "wasm"))]
     #[test]
     fn fuzz_random_situations() {
         let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
         let (checks, skipped) = fuzz(&mut rng, 24_000, random_case);
         eprintln!("random: {checks} checks, {skipped} skipped (reference panicked)");
-        assert!(checks > 100_000);
+        assert!(checks > 80_000);
     }
 
     #[test]
@@ -1616,14 +1639,17 @@ mod tests {
         let big: Vec<Case> = (0..4).map(|_| random_case(&mut rng)).collect();
         for round in 0..30 {
             let case = &big[round % big.len()];
-            fast.prepare(
+            let loaded = fast.prepare(
                 &case.classes,
                 &case.demands,
                 case.life,
                 case.splittable,
                 case.payer,
-            )
-            .unwrap();
+            );
+            if loaded == Err(Overflow::Forms) {
+                continue;
+            }
+            loaded.unwrap();
             let prepared = reference(case);
             let used = vec![0_u16; case.classes.len()];
             if let Some(want) = guarded(|| prepared.outcome_priced(&used, None)) {
@@ -1709,8 +1735,9 @@ mod tests {
     }
 
     #[test]
-    fn forms_capacity_matches_the_reference() {
-        // Eight Phyrexian groups: the reference truncates to 24 after each.
+    fn forms_past_the_capacity_are_refused() {
+        // Eight Phyrexian groups: past 24 forms, which the reference truncates
+        // and the fast path refuses.
         let mut demand = Demand::generic(2).pip(3, 1);
         for i in 0..8 {
             demand = demand.phyrexian(1 << (i % 5), 3);
@@ -1718,11 +1745,10 @@ mod tests {
         demand.alternatives.push(Demand::generic(1));
         let classes = [Class::new(3, 31, 1)];
         let mut fast = Fast::new();
-        let prepared = Prepared::with_life(&classes, &[demand.clone()], 20);
-        assert_eq!(fast.prepare(&classes, &[demand], 20, false, None), Ok(()));
-        for used in 0..=3 {
-            assert_eq!(fast.outcome(&[used], None), prepared.outcome(&[used]));
-        }
+        assert_eq!(
+            fast.prepare(&classes, &[demand], 20, false, None),
+            Err(Overflow::Forms)
+        );
     }
 
     /// Timing smoke: nanoseconds per `outcome`, reference against fast.
