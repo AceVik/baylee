@@ -406,5 +406,18 @@ fn a_trunk_build_is_what_the_snippet_serves() {
         );
     }
     assert!(named.iter().any(|u| u == "/play/boot.js"), "{named:?}");
+    for path in [
+        "player/champion-1.png",
+        "deck/gold-iv.png",
+        "frames/player/champion-2.png",
+        "frames/deck/papier.png",
+    ] {
+        let file = std::path::Path::new("ranks").join(path);
+        assert_eq!(
+            std::fs::read(dist.join("assets").join(&file)).unwrap(),
+            std::fs::read(repo().join("art/baylee").join(&file)).unwrap(),
+            "wrong web rank painting at {path}"
+        );
+    }
     let _ = std::fs::remove_dir_all(&dist);
 }

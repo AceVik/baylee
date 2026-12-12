@@ -30,6 +30,11 @@
        no fonts, and every glyph the client draws — the icons, the mana
        symbols — silently renders as nothing. -->
   <link data-trunk rel="copy-dir" href="assets">
+  <!-- Large rank paintings are fetched only when the corresponding seat or
+       deck is visible. Keep gallery sheets and source files out of dist. -->
+  <link data-trunk rel="copy-dir" href="../../art/baylee/ranks/player" data-target-path="assets/ranks/player">
+  <link data-trunk rel="copy-dir" href="../../art/baylee/ranks/deck" data-target-path="assets/ranks/deck">
+  <link data-trunk rel="copy-dir" href="../../art/baylee/ranks/frames" data-target-path="assets/ranks/frames">
 </head>
 <body></body>
 </html>

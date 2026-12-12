@@ -68,8 +68,23 @@ pub(super) const STYLES: [Style; 12] = [
     ),
 ];
 
-/// Embeds the rank paintings in `embedded`, so that they are in the binary.
+/// Keep the finish in the shader library on every platform. The browser
+/// fetches only the paintings it displays, from Trunk's same-origin assets.
 pub fn embed(embedded: &EmbeddedAssetRegistry) {
+    #[cfg(not(target_arch = "wasm32"))]
+    embed_paintings(embedded);
+    embedded.insert_asset(
+        bevy::asset::io::embedded::watched_path(
+            file!(),
+            "../../../../art/baylee/ranks/finish.wgsl",
+        ),
+        Path::new("baylee_client_table/rank_art/finish.wesl"),
+        include_bytes!("../../../../art/baylee/ranks/finish.wgsl"),
+    );
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn embed_paintings(embedded: &EmbeddedAssetRegistry) {
     macro_rules! painting {
         ($track:literal, $stem:literal) => {
             embedded.insert_asset(
@@ -146,12 +161,4 @@ pub fn embed(embedded: &EmbeddedAssetRegistry) {
     painting!("frames/deck", "champion-3");
     painting!("frames/deck", "champion-2");
     painting!("frames/deck", "champion-1");
-    embedded.insert_asset(
-        bevy::asset::io::embedded::watched_path(
-            file!(),
-            "../../../../art/baylee/ranks/finish.wgsl",
-        ),
-        Path::new("baylee_client_table/rank_art/finish.wesl"),
-        include_bytes!("../../../../art/baylee/ranks/finish.wgsl"),
-    );
 }
