@@ -345,9 +345,9 @@ impl DeckBuilder {
     pub fn localize_types(&mut self, lang: crate::i18n::Lang) -> bool {
         let mut changed = false;
         for card in &mut self.pool {
-            let translated = super::types::translated(&card.type_line, lang);
+            let translated = crate::type_names::translated_line(&card.type_line, lang);
             if translated != card.type_line {
-                card.type_line = translated;
+                card.type_line = translated.into_owned();
                 changed = true;
             }
         }
