@@ -1,7 +1,7 @@
 //! The account worker owns Central's master key. Chat receives only its scoped device key.
 #![forbid(unsafe_code)]
 
-use super::{Choice, Error, Job, SecretStore, SocialHost, WORKER_BUSY, Zeroizing, social};
+use super::{Error, Job, SecretStore, SocialHost, WORKER_BUSY, social};
 use crate::lobby::central::Handle;
 use baylee_account::chat::ChatDevice;
 use baylee_client_core::social::vault::password::ContextGuard;
@@ -60,12 +60,7 @@ impl SecretStore for CentralStore {
     }
 }
 
-pub(super) fn begin(
-    host: &mut SocialHost,
-    handle: Handle,
-    choice: Choice,
-    password: Zeroizing<String>,
-) {
+pub(super) fn begin(host: &mut SocialHost, handle: Handle) {
     if host.vault.busy() || host.machine.is_some() {
         return;
     }
@@ -103,16 +98,7 @@ pub(super) fn begin(
                 }
             }
             let _done = Done;
-            let result = restore::start(
-                &root,
-                session,
-                handle,
-                choice,
-                password,
-                prefs,
-                keep,
-                &cancel_job,
-            );
+            let result = restore::start(&root, session, handle, prefs, keep, &cancel_job);
             let _ = sender.send(result);
         });
     if launched.is_err() {

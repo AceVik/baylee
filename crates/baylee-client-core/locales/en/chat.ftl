@@ -4,7 +4,7 @@
 VaultTitle = Encrypted local vault
 
 # Local encrypted vault.
-VaultExplain = The account password unlocks local chat keys. After a password reset, use the original vault password. An optional new password rewraps the same keys. Creating or importing requires repeating the chosen password in the last field. Imports preserve their sources. A new vault creates a new chat device; previous keys and history remain untouched. Guests and browser tabs keep keys in memory only.
+VaultExplain = Your account password unlocks local chat keys. After a password reset, use your previous vault password. A new password protects the same keys. Repeat it in the last field. Creating a vault adds a new chat device. Guests and browser tabs keep keys in memory only.
 
 # Local encrypted vault.
 VaultOpen = Unlock chat
@@ -25,12 +25,6 @@ VaultNewPassword = New vault password (optional)
 VaultUnlock = Unlock / change vault password
 
 # Local encrypted vault.
-VaultImportFile = Import legacy key file
-
-# Local encrypted vault.
-VaultImportKeychain = Import from system keychain (may ask for access)
-
-# Local encrypted vault.
 VaultCreate = Create new encrypted vault
 
 # Local encrypted vault.
@@ -46,13 +40,13 @@ VaultWorking = Unlocking… You can continue playing while this finishes.
 VaultWrongPassword = Cannot unlock: wrong original password or damaged vault. Nothing was replaced.
 
 # Local encrypted vault.
-VaultMissing = No encrypted vault or importable key was found. Choose an import or explicitly create a new device.
+VaultMissing = No encrypted vault found. You can create a new vault.
 
 # Local encrypted vault.
 VaultBusy = Another vault operation or Baylee process is still using the vault.
 
 # Local encrypted vault.
-VaultExists = Existing vault or chat data found. Unlock or import it; it will not be overwritten.
+VaultExists = A vault or chat data already exists. Unlocking preserves the existing keys.
 
 # Local encrypted vault.
 VaultFailed = The vault could not be safely read or saved. Existing data was preserved.
@@ -279,9 +273,6 @@ NoticeBody =
        *[other] days
     } until delivery and sees who writes to whom, group names and online status. Reporting sends that message to moderators. Anyone who can use your unlocked device can read its chat history.
 
-# Where the keys are: the keychain.
-KeysInKeychain = Your keys are kept in this computer's keychain.
-
 # Password-wrapped random local encryption key.
 KeysInPasswordVault = Your keys are encrypted locally. Your account password unlocks the vault; a password reset cannot recover it. Keep your original password until you have changed the vault password too.
 
@@ -299,9 +290,6 @@ ArchiveFailed = Chat backup failed · latest changes may exist only on this devi
 
 # Every completed local write is in an acknowledged Central manifest.
 ArchiveSaved = This device's chat is backed up
-
-# Legacy key file, only available for explicit import.
-KeysInFile = Your keys are kept in a file only your user account can read (the system keychain was not available).
 
 # Where the keys are: memory.
 KeysInMemory = Your keys are kept in memory only and are lost when Baylee closes.

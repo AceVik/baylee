@@ -52,6 +52,34 @@ pub fn keyed(url: &str) -> &str {
     if moved(url) == PINNED { KEYED } else { url }
 }
 
+/// Both official addresses have already been used for Central chat even
+/// before the pinned address flips. Keep the original archive authoritative.
+/// This affects neither gateway tickets nor standalone password vaults.
+#[must_use]
+pub fn chat_origins(url: &str) -> (&str, Option<&'static str>) {
+    const ALIAS: &str = "https://gateway.baylee.app";
+    match url.trim_end_matches('/') {
+        KEYED | ALIAS => (KEYED, Some(ALIAS)),
+        other => (keyed(other), None),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn central_chat_is_shared_only_by_the_two_exact_live_origins() {
+    let alias = "https://gateway.baylee.app";
+    assert_eq!(chat_origins(KEYED), (KEYED, Some(alias)));
+    assert_eq!(chat_origins(&format!("{alias}/")), chat_origins(KEYED));
+    for url in [
+        "http://gateway.baylee.app",
+        "https://gateway.baylee.app/other",
+        "https://gateway.baylee.app.example",
+        "https://baylee.acevik.de:123",
+    ] {
+        assert_eq!(chat_origins(url), (url, None));
+    }
+}
+
 /// The address the live gateway's keys are bound to, before and after its
 /// move: the vault's scope (its folder name and its associated data), the
 /// chat folder, the keychain slot and the account's chat records name the

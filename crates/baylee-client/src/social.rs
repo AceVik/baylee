@@ -963,7 +963,11 @@ fn context_of(
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
 pub(crate) fn state_json(host: &SocialHost, ui: &ChatUi) -> serde_json::Value {
     let Some(machine) = host.machine.as_ref() else {
-        return serde_json::json!({ "active": false, "info": format!("{:?}", host.info) });
+        return serde_json::json!({
+            "active": false, "info": format!("{:?}", host.info),
+            "restoring": host.vault.busy(),
+            "restore_error": host.vault.error.map(|error| format!("{error:?}")),
+        });
     };
     let prefs = machine.prefs();
     let tabs: Vec<serde_json::Value> = window::drawn_tabs(machine, ui.at_table)
@@ -1025,7 +1029,6 @@ pub(crate) fn state_json(host: &SocialHost, ui: &ChatUi) -> serde_json::Value {
         })).collect::<Vec<_>>(),
         "toasts": host.toasts.len(),
         "table": machine.table().map(|t| serde_json::json!({"game": t.game, "playing": t.playing, "watching": t.watching, "me_seat": t.me_seat})),
-        "key_home_file": matches!(machine.encryption_note().home, social::KeyHome::File),
     })
 }
 

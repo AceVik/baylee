@@ -1,7 +1,7 @@
-//! One-time legacy trust import and bounded handoff of an exclusively locked local vault.
+//! Encrypted archive bootstrap and bounded handoff of an exclusively locked local vault.
 use super::{
-    ChatDevice, ChatDisk, ContextGuard, Error, Handle, MemoryDisk, Scope, Session, Social,
-    ensure_running, folder, social, sync,
+    ChatDevice, ChatDisk, ContextGuard, Error, Handle, MemoryDisk, Scope, Social, ensure_running,
+    folder, social, sync,
 };
 use std::{
     path::{Path, PathBuf},
@@ -38,10 +38,7 @@ fn wait_for_context(
 pub(super) fn archive(
     handle: &Handle,
     device: &ChatDevice,
-    local: Option<&ChatDevice>,
-    root: &Path,
     context: &ContextGuard,
-    session: &Session,
 ) -> Result<MemoryDisk, Error> {
     // The remote read must succeed even for an initial import. Unavailability,
     // corruption, or an existing remote root must never trigger a local fallback.
@@ -50,17 +47,7 @@ pub(super) fn archive(
             .chat_history(device.clone())
             .map_err(super::account_err)?,
     };
-    if local.is_none_or(|local| local.device != device.device || local.key != device.key) {
-        return Ok(remote);
-    }
-    let initial = local_initial(
-        device,
-        [
-            folder(context, device),
-            context.directory().join("chat"),
-            root.join(social::disk::chat_folder(&session.gateway, &session.tag)),
-        ],
-    )?;
+    let initial = local_initial(device, [folder(context, device)])?;
     Ok(initial.unwrap_or(remote))
 }
 

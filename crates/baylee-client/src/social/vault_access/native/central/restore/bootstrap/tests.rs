@@ -1,3 +1,4 @@
+use super::super::Session;
 use super::*;
 use crate::social::OsEntropy;
 use baylee_account::chat::{DeviceKey, HistorySnapshot};

@@ -1,7 +1,7 @@
 # Password-protected local chat vault
 
-The native client no longer opens the OS credential store when social chat
-starts. Registered accounts use `vault/<scope>/password.vault`; guests and
+Central chat starts from the encrypted account archive. Only standalone
+gateway accounts use `vault/<scope>/password.vault`; guests and
 browser tabs keep chat keys and history only in memory. `BAYLEE_KEY_STORE=off`
 is no longer a chat persistence mode. It cannot enable a plaintext fallback.
 
@@ -12,8 +12,7 @@ nonce and 48-byte wrapped data key, then a 24-byte nonce and 112-byte encrypted
 device-secrets payload. The random data key is 256 bits. The payload contains
 the existing signing seed, key-agreement seed, and chat-history vault key,
 96 bytes total. Existing `baylee-seal` history encryption and its HKDF-separated
-subkeys remain unchanged, so importing an old device preserves its identity,
-safety number, and access to existing encrypted history.
+subkeys remain unchanged.
 
 The password wrapping key is Argon2id v1.3 with 64 MiB, three passes, four lanes,
 and 32 output bytes: RFC 9106's second recommended profile. Version 1 fixes
@@ -26,8 +25,7 @@ stops the operation.
 The scope is SHA-256 over a versioned domain, validated account tag, delimiter,
 and canonical full HTTP(S) gateway URL. It preserves path case, scheme, and
 non-default port; URL userinfo, query, and fragment are rejected. The full scope
-is both the filesystem namespace and AEAD associated data. Legacy OS entry
-names remain `tag@host[:port]` only when explicitly importing those entries.
+is both the filesystem namespace and AEAD associated data. The temporary desktop cleanup addresses old OS entries by `tag@host[:port]`.
 
 References checked for this implementation:
 
@@ -40,14 +38,11 @@ References checked for this implementation:
 
 ## Session lifecycle and recovery
 
-For a gateway's own accounts (not Baylee Central's, which use the account key
-below), a successful account-auth response hands its password to the vault worker,
+For a gateway’s own accounts, a successful account-auth response hands its password to the vault worker,
 bound to the gateway and returned session token. Failed responses discard the
 handoff. Unconsumed handoffs expire after two minutes and are discarded when
-the account/gateway changes. The worker performs the KDF, key-file I/O, legacy
-store access, and history restoration; the render thread polls its result.
-Only one vault job runs per process, including an explicitly requested keychain
-import that is still waiting for the operating system.
+the account/gateway changes. One worker performs the KDF, encrypted file I/O
+and history restoration. The render thread polls its result.
 
 An existing vault opens with the login password. A resumed session without a
 password remains chat-locked until the player opens **Unlock chat**. Nothing
@@ -73,79 +68,26 @@ backdoor. If the original password is lost, preserve a backup of the whole
 account vault folder before manually moving it aside to create a new device;
 the old history cannot be promised recoverable.
 
-## The account key
+## Central accounts and retirement of old imports
 
-The owner, 30.10.2026: the password opens the account's master key once and
-is dropped; it is never kept for anything else. For a Baylee Central account
-the chat's device keys live in Central's encrypted archive
-(`central-chat-sync.md`); a local password vault is only the source of a
-one-time import. Before this change the client kept the password for 120
-seconds after a Central sign-in to open that vault at the first gateway
-admission; that hand-off is gone.
+Central sign-in never enumerates or unlocks standalone vaults. Chat derives its
+identity from the signed-in account and restores the authenticated Central
+archive. It reads no password vault, wrapper, OS key or plaintext key file.
+See [Central chat sync](central-chat-sync.md).
 
-Instead a vault can carry a second way in: its data key wrapped under a key
-derived from the account's master key (`central-crypto`'s local vault key,
-HKDF-SHA-512 over the master key, the account context and the vault's 32-byte
-scope), in `account-key.wrap` beside `password.vault`. Version 1 is exactly 80
-bytes: `BAYAKW01`, a 24-byte nonce, and the XChaCha20-Poly1305 ciphertext and
-tag of the data key, bound to the scope. The vault file itself is never
-changed by it, so a gateway's own account (no master key) opens the vault
-with its password exactly as before.
+After Central acknowledges the initial archive upload, a temporary desktop
+migration removes the scoped `account-key.wrap` and `account-key.miss`.
+Where the original private chat directory exists, it removes the Unix
+`device.key` and requests deletion of the corresponding `baylee-chat` OS
+entry without reading it. A success or missing entry is recorded by
+`legacy-retired`. Cleanup errors do not prevent chat. This can discard an
+old unimported key permanently. Encrypted vaults and old history remain.
+Mobile builds contain no desktop cleanup.
 
-- **At a Central sign-in with the password**, in the sign-in's own thread
-  and before the password is dropped, every local vault that password opens
-  gains the account's wrapper (`attach_account_keys`). The scope comes from
-  the vault's folder name, so no gateway or tag is needed. Only the live
-  Central's sign-in does this: a development endpoint would wrap the
-  device's real vaults under its own issuer's key.
-- **What a sign-in costs.** A vault the account's key already opens costs no
-  Argon2id run. Neither does a vault this account's password already failed
-  to open: that failure leaves `account-key.miss` beside it, 48 bytes
-  (`BAYAKM01`, a 24-byte nonce, and an XChaCha20-Poly1305 tag under the
-  account's key for that scope over the scope and the whole vault file). It
-  holds nothing of the password, and it no longer holds once the vault file
-  changes, or for another account. Every other vault is a try of one
-  Argon2id run, at most eight per sign-in in the order of their folder
-  names; a ninth waits for the next sign-in, which no longer spends a try on
-  the eight before it. A vault another process holds is skipped. A wrapper
-  of another account, or of the vault before it was made again, is
-  replaced when the password opens the vault. A password change keeps the
-  master key and so the account's key: a vault the old password failed on
-  is not tried with the new one at a sign-in, and the password typed at the
-  unlock still opens it and writes the wrapper.
-- **At a Central chat start** the import tries the account's key first,
-  through the account worker (which keeps the master key); the password is
-  used only where the player typed it into the existing unlock, and that
-  import then writes the wrapper too. A wrapper that cannot be checked or
-  read (another length or version, another owner, a mode others can read,
-  a second link) counts as none, so the password still imports, and the
-  new wrapper replaces it. A wrapper that cannot be written (a full disk, a
-  read-only folder) never fails that import; the next one asks again.
-- A wrapper of another account or scope, or of a vault made again since
-  (another data key), fails authentication and releases nothing.
+## Creation and durable storage
 
-The vault file stays password-wrapped: removing that wrapper (or the file)
-once its keys are confirmed in Central's archive would end the password's
-last offline-guessable copy on the device, and is left to a later decision,
-since it deletes or rewrites a player's file.
-
-## Creation, import, and durable storage
-
-Missing vaults require an explicit choice. **Create new encrypted vault** has a
-second confirmation because it creates a new E2E device. Creation and imports
-also require a matching repeat of the actual chosen wrapping password, using
-the optional new-password field when supplied and otherwise the first field. **Import legacy key
-file** and **Import from system keychain** read their source only after the
-player selects them. The latter may show an OS access prompt, on its worker.
-There is no automatic OS-store availability probe or keychain read.
-
-Migration preserves legacy sources byte-for-byte and copies ciphertext into
-the new scoped chat folder. Existing state must authenticate under the imported
-key. An interrupted import can be resumed with the same device and password;
-conflicting destination bytes are refused. The legacy `device.key`, OS entry,
-and old chat directory are never deleted. In particular, an old plaintext key
-file remains a security exposure until its owner explicitly removes it after
-checking the migration and backups. Revoking a device archives its encrypted
+Creating a new standalone encrypted vault requires an explicit confirmation
+and two matching copies of the chosen password. Revoking a device archives its encrypted
 vault under a UUIDv7 name; it cannot silently register that revoked device on
 the next launch.
 

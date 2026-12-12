@@ -1,23 +1,21 @@
 ### One thing the chat says.
 
 VaultTitle = Verschlüsselter lokaler Tresor
-VaultExplain = Das Account-Passwort entsperrt die lokalen Chat-Schlüssel. Nach einem Passwort-Reset brauchst du das bisherige Tresorpasswort. Ein optionales neues Passwort verschlüsselt dieselben Schlüssel neu. Beim Erstellen oder Importieren musst du das gewählte Passwort im letzten Feld wiederholen. Importquellen bleiben erhalten. Ein neuer Tresor erstellt ein neues Chat-Gerät; bisherige Schlüssel und Verläufe bleiben unangetastet. Gäste und Browser-Tabs halten Schlüssel nur im Arbeitsspeicher.
+VaultExplain = Das Account-Passwort entsperrt die lokalen Chat-Schlüssel. Nach einem Passwort-Reset brauchst du das bisherige Tresorpasswort. Ein neues Passwort verschlüsselt dieselben Schlüssel neu. Wiederhole es im letzten Feld. Ein neuer Tresor erstellt ein neues Chat-Gerät. Gäste und Browser-Tabs halten Schlüssel nur im Arbeitsspeicher.
 VaultOpen = Chat entsperren
 VaultPassword = Tresorpasswort
 VaultPasswordAgain = Neues Tresorpasswort wiederholen
 VaultPasswordMismatch = Die neuen Tresorpasswörter stimmen nicht überein.
 VaultNewPassword = Neues Tresorpasswort (optional)
 VaultUnlock = Entsperren / Tresorpasswort ändern
-VaultImportFile = Bisherige Schlüsseldatei importieren
-VaultImportKeychain = Aus System-Schlüsselbund importieren (kann nach Zugriff fragen)
 VaultCreate = Neuen verschlüsselten Tresor erstellen
 VaultConfirmCreate = Bestätigen: neues Chat-Gerät erstellen
 VaultLater = Ohne Chat fortfahren · Esc
 VaultWorking = Wird entsperrt… Du kannst währenddessen weiterspielen.
 VaultWrongPassword = Entsperren fehlgeschlagen: bisheriges Passwort falsch oder Tresor beschädigt. Nichts wurde ersetzt.
-VaultMissing = Kein verschlüsselter Tresor oder importierbarer Schlüssel gefunden. Wähle einen Import oder erstelle ausdrücklich ein neues Gerät.
+VaultMissing = Kein verschlüsselter Tresor gefunden. Du kannst einen neuen Tresor erstellen.
 VaultBusy = Ein anderer Tresorvorgang oder Baylee-Prozess verwendet den Tresor noch.
-VaultExists = Vorhandene Tresor- oder Chat-Daten gefunden. Entsperre oder importiere sie; sie werden nicht überschrieben.
+VaultExists = Tresor oder Chat-Daten bereits vorhanden. Beim Entsperren bleiben die bisherigen Schlüssel erhalten.
 VaultFailed = Der Tresor konnte nicht sicher gelesen oder gespeichert werden. Vorhandene Daten bleiben erhalten.
 MessageDropped = Eine Nachricht hat die Prüfung nicht bestanden und wurde verworfen
 UnknownDevice = Eine Nachricht von { $player } kam von einem Gerät, das nicht geprüft werden konnte, und wurde verworfen
@@ -92,14 +90,12 @@ NoticeBody =
         [one] Tag
        *[other] Tage
     } auf und sieht, wer wem schreibt, Gruppennamen und den Online-Status. Beim Melden wird diese Nachricht an die Moderation gesendet. Wer dein entsperrtes Gerät benutzen kann, kann dessen Chat-Verlauf lesen.
-KeysInKeychain = Deine Schlüssel liegen im Schlüsselbund dieses Rechners.
 KeysInPasswordVault = Deine Schlüssel sind lokal verschlüsselt. Dein Account-Passwort entsperrt den Tresor; ein Passwort-Reset kann ihn nicht wiederherstellen. Bewahre das bisherige Passwort auf, bis du auch das Tresorpasswort geändert hast.
 KeysInCentralVault = Deine Chat-Schlüssel liegen verschlüsselt in deinem Baylee-Account. Eine Account-Sitzung nutzt die gemeinsame Chat-Identität; die Anmeldung stellt ihr verschlüsseltes Archiv und ausstehende Zustellungen wieder her.
 CentralDeviceSignOut = Melde dich vom Account ab, um diese Installation zu trennen. Die gemeinsame Chat-Identität bleibt auf deinem nächsten Gerät verfügbar.
 ArchivePending = Chat-Sicherung ausstehend · dieses Gerät online lassen
 ArchiveFailed = Chat-Sicherung fehlgeschlagen · letzte Änderungen eventuell nur auf diesem Gerät
 ArchiveSaved = Chat dieses Geräts gesichert
-KeysInFile = Deine Schlüssel liegen in einer Datei, die nur dein Benutzerkonto lesen kann (der Schlüsselbund des Systems war nicht verfügbar).
 KeysInMemory = Deine Schlüssel liegen nur im Arbeitsspeicher und gehen verloren, wenn Baylee geschlossen wird.
 SafetyCompare = Vergleiche diese Nummern mit { $player }, persönlich oder in einem Anruf. Wenn sie übereinstimmen, markiere sie als verifiziert.
 SafetyVerified = Verifiziert

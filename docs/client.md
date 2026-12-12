@@ -11316,13 +11316,13 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   a gateway whose `GET /info` names `social` (version and `keep_days`), and
   drops it at sign-out. Every `/social/ws` dial buys a fresh ticket with the
   session (`POST /ws-ticket {"socket":"social"}`); a `403` stops dialling for
-  good, any other failure redials after 0.5 s doubling to 15 s. Registered
-  native accounts unlock a password-encrypted local vault off the render
+  good, any other failure redials after 0.5 s doubling to 15 s. Standalone
+  gateway accounts unlock a password-encrypted local vault off the render
   thread before chat starts; session resume may require **Unlock chat**.
   Guests and browser tabs keep chat keys/history only in memory. Normal
   startup never reads the OS keychain, and `BAYLEE_KEY_STORE=off` does not
-  enable a plaintext chat fallback. Legacy sources are read only by explicit
-  import and preserved. See [password-vault.md](password-vault.md) for the key
+  enable a plaintext chat fallback. The desktop migration removes old key
+  sources without reading them. See [password-vault.md](password-vault.md) for the key
   hierarchy, password changes/reset recovery, and migration. The sealed state
   file is written 2 s after its last change.
 - **One window, two frames.** At a table the log's panel is the chat window
@@ -12221,9 +12221,9 @@ devices, so what holds the address is moved in one of two ways.
   too (`filed`), so an installed client shows its own pinned row and no
   second one.
 
-A Central sign-in hands the chat no password: every local vault the password
-opens gains the account's key, found by its folder under whichever address
-it is filed (`docs/password-vault.md` §"The account key"). A browser's
+A Central sign-in gives chat the authenticated account archive. Chat never
+unlocks local password vaults. Both official gateway addresses share the
+same Central chat scope (`gateway_list::chat_origins`). A browser's
 `localStorage` belongs to the page's origin: `/play/` on the new host starts
 empty, and a browser guest kept on the old host stays there. Tests:
 `gateway_list` (the mapping), `settings` (a file from before the move),

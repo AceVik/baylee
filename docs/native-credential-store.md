@@ -1,6 +1,6 @@
 # Native credential storage
 
-`baylee-keyring` is the shared adapter used by the legacy chat-key importer and
+`baylee-keyring` is the shared adapter used by the temporary desktop chat cleanup and
 the language-model seat. Normal account chat storage uses Central's encrypted
 archive; this adapter does not change that design or introduce another copy of
 the account password.

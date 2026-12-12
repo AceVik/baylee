@@ -57,7 +57,14 @@ fn select(
         return Err(Error::Authentication);
     }
     Ok(ChatDevice {
-        gateway: session.gateway.clone(),
+        gateway: records.first().map_or_else(
+            || {
+                baylee_client_core::lobby::gateway_list::chat_origins(&session.gateway)
+                    .0
+                    .to_owned()
+            },
+            |source| source.gateway.clone(),
+        ),
         tag: session.tag.clone(),
         installation: uuid::Uuid::now_v7().to_string(),
         device: keys.device_id().into(),
@@ -117,6 +124,30 @@ mod tests {
         assert_eq!(restored.installation, selected.installation);
         assert!(restored.key == selected.key);
         assert!(records[0].key == legacy.key);
+    }
+
+    #[test]
+    fn live_alias_creates_one_identity_and_preserves_a_preexisting_slot() {
+        use baylee_client_core::lobby::gateway_list::KEYED;
+        let mut me = session();
+        me.gateway = "https://gateway.baylee.app".into();
+        let original = select(&[], &key(42), &me).unwrap();
+        assert_eq!(original.gateway, KEYED);
+        let mut alias = original.clone();
+        alias.gateway.clone_from(&me.gateway);
+        alias.installation = uuid::Uuid::now_v7().to_string();
+        let mut records = vec![original.clone(), alias.clone()];
+        let history = super::super::split_archives(&mut records);
+        assert_eq!(records.len(), 1);
+        assert_eq!(history.len(), 1);
+        assert_eq!(
+            select(&records, &key(42), &me).unwrap().installation,
+            original.installation
+        );
+        assert_eq!(
+            select(&history, &key(42), &me).unwrap().installation,
+            alias.installation
+        );
     }
 
     #[test]
