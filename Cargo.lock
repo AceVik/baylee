@@ -2475,7 +2475,7 @@ dependencies = [
 
 [[package]]
 name = "baylee-mana-net"
-version = "0.3.3-beta.o1"
+version = "0.3.4-beta.o2"
 
 [[package]]
 name = "baylee-mcp"

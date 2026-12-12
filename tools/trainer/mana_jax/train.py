@@ -252,7 +252,7 @@ def judge(layout, shape, quantized, planner, sets, chunk):
     return out
 
 
-def run_oracle(args, layout, shape, train_rows, sets) -> None:
+def run_oracle(args, layout, shape, train_rows, sets, walk_sets=None) -> None:
     """P1: the option fields as inputs, heads M and F (`mana_jax.oracle`). Writes `report.json`."""
     from . import oracle
 
@@ -297,8 +297,15 @@ def run_oracle(args, layout, shape, train_rows, sets) -> None:
         report["chosen"][head] = {
             "member": best,
             "median_over_members": {n: float(np.median([report["members"][n]["worst_tie"][at] for at in of])) for n in sets},
-            "sets": {n: oracle.error_parts(sets[n], scores[n][best], layout) for n in sets},
+            "sets": {n: oracle.error_parts(sets[n] if walk_sets is None else walk_sets[n], scores[n][best], layout)
+                     for n in sets},
         }
+        if walk_sets is not None:
+            # `error_parts` reads the walk's fields; the static ones are the inputs.
+            report["chosen"][head]["static_fields_errors_by_part"] = {
+                n: oracle.error_parts(sets[n], scores[n][best], layout)["by_part"] for n in sets}
+    if walk_sets is not None:
+        report["static_only_baseline"] = {n: oracle.static_baseline(sets[n], walk_sets[n], layout) for n in sets}
     (args.out / "report.json").write_text(json.dumps(report, indent=1))
     print(json.dumps({head: {n: s["rate"] for n, s in c["sets"].items()} for head, c in report["chosen"].items()}, indent=1))
 
@@ -330,6 +337,9 @@ def main() -> None:
                         help="P1: the option fields of a candidate are inputs (heads M and F)")
     parser.add_argument("--head", choices=["M", "F", "both"], default="both",
                         help="with --oracle-inputs: the monotone head, the free one, or both side by side")
+    parser.add_argument("--paired", action="store_true",
+                        help="P2b: every --train/--val directory holds S/ (static option fields) and W/ "
+                             "(walk) shards of the same rows; inputs are S, labels are W")
     parser.add_argument("--host-data", action="store_true",
                         help="keep the rows in host memory and send each stretch its batches")
     args = parser.parse_args()
@@ -337,11 +347,25 @@ def main() -> None:
 
     layout = read_layout(args.layout)
     shape = model.Shape(args.width, args.rounds)
-    train_rows = read_shards(args.train, layout)
-    sets = {}
-    for named in args.val:
-        name, _, directory = named.partition("=")
-        sets[name] = read_shards([Path(directory)], layout)
+    walk_sets = None
+    if args.paired:
+        from . import oracle
+
+        def paired(directory):
+            return oracle.combine(read_shards([directory / "S"], layout), read_shards([directory / "W"], layout), layout)
+
+        train_rows = np.concatenate([paired(directory) for directory in args.train])
+        sets, walk_sets = {}, {}
+        for named in args.val:
+            name, _, directory = named.partition("=")
+            sets[name] = paired(Path(directory))
+            walk_sets[name] = read_shards([Path(directory) / "W"], layout)
+    else:
+        train_rows = read_shards(args.train, layout)
+        sets = {}
+        for named in args.val:
+            name, _, directory = named.partition("=")
+            sets[name] = read_shards([Path(directory)], layout)
     print(
         f"{len(train_rows)} training rows · "
         + " · ".join(f"{name} {len(rows)}" for name, rows in sets.items())
@@ -349,7 +373,7 @@ def main() -> None:
         flush=True,
     )
     if args.oracle_inputs:
-        return run_oracle(args, layout, shape, train_rows, sets)
+        return run_oracle(args, layout, shape, train_rows, sets, walk_sets)
     data = train_rows if args.host_data else jnp.asarray(train_rows)
     key = jax.random.key(args.seed)
     # What a checkpoint must agree with; the schedule and the batches follow from it.

@@ -60,6 +60,14 @@ struct Args {
     /// cases (`mana4-shard-v1`); none without it. Must hold no run yet.
     #[arg(long)]
     shards_out: Option<PathBuf>,
+    /// Where the situations are written twice, as `mana-v2-p2b` rows: per run
+    /// `train/` and `val/` with `S/` (static option fields) and `W/` (walk),
+    /// split by the seat's deck. Must hold no run yet.
+    #[arg(long)]
+    paired_out: Option<PathBuf>,
+    /// Share of decks held out for `val/`, in percent.
+    #[arg(long, default_value_t = 15)]
+    val_percent: u64,
     /// Rows of one shard.
     #[arg(long, default_value_t = 50_000)]
     shard_rows: usize,
@@ -78,8 +86,13 @@ fn main() -> anyhow::Result<()> {
         .as_deref()
         .map(|directory| shards::Writer::new(directory, args.shard_rows))
         .transpose()?;
+    let mut paired = args
+        .paired_out
+        .as_deref()
+        .map(|directory| shards::Paired::new(directory, args.shard_rows, args.val_percent))
+        .transpose()?;
     let options = replay::Options {
-        emit: writer.is_some(),
+        emit: writer.is_some() || paired.is_some(),
         rollouts: args.rollouts,
         alternatives: args.alternatives,
         worlds: args.worlds,
@@ -117,6 +130,12 @@ fn main() -> anyhow::Result<()> {
                     .collect();
                 for (game, entry) in games.iter().zip(chunk) {
                     run.add(game);
+                    if let Some(paired) = &mut paired {
+                        let name = directory
+                            .file_name()
+                            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                        paired.add(&name, &entry.decks, &game.rows, &game.static_rows, &game.row_seats)?;
+                    }
                     if let Some(writer) = &mut writer {
                         let of = serde_json::json!({"directory": directory, "shard": entry.shard,
                         "offset": entry.offset, "len": entry.len});
@@ -129,8 +148,10 @@ fn main() -> anyhow::Result<()> {
         }
     }
     let rows = writer.map(shards::Writer::finish).transpose()?;
+    let paired_report = paired.map(shards::Paired::finish).transpose()?;
     let report = serde_json::json!({
         "rows_written": rows,
+        "paired": paired_report,
         "schema_version": 1,
         "engine_revision": baylee_build::COMMIT,
         "engine_dirty": baylee_build::DIRTY,

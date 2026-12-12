@@ -240,3 +240,60 @@ def error_parts(rows: np.ndarray, scores: np.ndarray, layout: Layout) -> dict:
         "by_part": dict(sorted(by_part.items(), key=lambda kv: -kv[1])),
         "by_candidates": {str(k): v for k, v in sorted(by_count.items())},
     }
+
+
+def combine(static_rows: np.ndarray, walk_rows: np.ndarray, layout: Layout) -> np.ndarray:
+    """P2b: rows whose option fields are the static function's and whose flags are the walk's.
+
+    `static_rows` and `walk_rows` are the same situations, row for row (`mana_census4
+    --paired-out`); only the candidate labels differ. The flag byte (planner, dominated,
+    front, present) is the walk's, so the loss and the judge read the walk's dominance
+    while every field the heads read is static.
+    """
+    if static_rows.shape != walk_rows.shape:
+        raise ValueError("static and walk rows are not aligned")
+    out = static_rows.copy()
+    flags = layout.offsets[2] + np.arange(layout.candidates) * layout.candidate_bytes + layout.classes + 2
+    out[:, flags] = walk_rows[:, flags]
+    # Inputs must not differ from the walk's where the situation itself is concerned.
+    head = layout.offsets[2]
+    if not np.array_equal(static_rows[:, :head], walk_rows[:, :head]):
+        raise ValueError("the situation parts of the paired rows differ")
+    return out
+
+
+def static_baseline(static_rows: np.ndarray, walk_rows: np.ndarray, layout: Layout) -> dict:
+    """The pick that is statically non-dominated, scored against the walk.
+
+    Candidate order carries the walk's flags (dominated ones are last), so no first-index
+    pick is read. Two numbers: `worst` counts a row as an error when any statically
+    non-dominated candidate is walk-dominated (the best a pick among them can guarantee);
+    `expected` is the chance that a uniform pick among them is walk-dominated.
+    """
+    present, _, _, payable, scalars, _ = decode(static_rows, layout)
+    _, walk_dominated, *_ = decode(walk_rows, layout)
+    vectors = np.concatenate([payable, scalars], axis=-1).astype(np.int16)
+    open_rows = walk_dominated.any(axis=1)
+    worst = np.zeros(len(vectors), bool)
+    expected = np.zeros(len(vectors))
+    no_front = 0
+    for at in range(0, len(vectors), 1024):
+        v = vectors[at : at + 1024]
+        pr = present[at : at + 1024]
+        # other[b, j, i]: candidate j dominates candidate i.
+        ge = (v[:, :, None, :] >= v[:, None, :, :]).all(-1)
+        gt = (v[:, :, None, :] > v[:, None, :, :]).any(-1)
+        dominated = (ge & gt & pr[:, :, None]).any(axis=1)
+        front = pr & ~dominated
+        bad = front & walk_dominated[at : at + 1024]
+        worst[at : at + 1024] = bad.any(axis=1)
+        expected[at : at + 1024] = bad.sum(1) / np.maximum(front.sum(1), 1)
+        no_front += int((~front.any(axis=1)).sum())
+    asked = max(int(open_rows.sum()), 1)
+    return {
+        "open": int(open_rows.sum()),
+        "errors_worst": int((worst & open_rows).sum()),
+        "rate_worst": float((worst & open_rows).sum() / asked),
+        "rate_expected_uniform_pick": float(expected[open_rows].sum() / asked),
+        "rows_without_a_static_front": no_front,
+    }

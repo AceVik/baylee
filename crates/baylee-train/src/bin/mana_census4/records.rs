@@ -14,6 +14,9 @@ pub(super) struct Entry {
     pub shard: String,
     pub offset: u64,
     pub len: u64,
+    /// The deck of each seat, as the run names it.
+    #[serde(default)]
+    pub decks: Vec<String>,
 }
 
 pub(super) fn directories(root: &Path) -> anyhow::Result<Vec<PathBuf>> {

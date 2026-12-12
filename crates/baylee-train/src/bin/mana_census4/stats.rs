@@ -39,6 +39,10 @@ pub(super) struct Stats {
     pub at: (u64, u8),
     /// The rows of this game (`mana4::ROW_BYTES` each).
     pub rows: Vec<u8>,
+    /// The same rows with the option fields from the static function.
+    pub static_rows: Vec<u8>,
+    /// The seat each row's situation is of.
+    pub row_seats: Vec<u8>,
     /// The dominated situations of this game, for the catalogue.
     pub catalogue: Vec<Value>,
     /// Nanoseconds of each situation's static path: the adapter and the

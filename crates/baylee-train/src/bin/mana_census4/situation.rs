@@ -186,7 +186,7 @@ fn compare_static(
     vectors: &[Vec<i32>],
     planner_vector: &[i32],
     stats: &mut Stats,
-) {
+) -> Vec<Vec<i32>> {
     let started = Instant::now();
     let sources = baylee_ai::seat_mana_sources(view, legal);
     let mut costs: Vec<(ManaCost, Option<usize>)> = Vec::new();
@@ -290,6 +290,7 @@ fn compare_static(
         &stat,
         &describe,
     );
+    stat
 }
 
 fn dominates(a: &[i32], b: &[i32]) -> bool {
@@ -548,7 +549,8 @@ pub(super) fn analyse(
         .collect();
     let planner_vector = asked.vector(&walk, &planner);
     stats.sum("label_seconds", started.elapsed().as_secs_f64());
-    compare_static(
+    // One static vector per payment, then the planner's.
+    let static_vectors = compare_static(
         view, legal, &asked, &walk, &payments, &planner, &vectors, &planner_vector, stats,
     );
 
@@ -599,7 +601,7 @@ pub(super) fn analyse(
             });
         }
         let root = &walk.nodes[0];
-        let candidate = |node: &Node, vector: &[i32]| {
+        let candidate = |node: &Node, vector: &[i32], delta: Option<(i32, i32)>| {
             let singles = asked.cards.len() + asked.abilities.len();
             let pairs = singles + asked.pairs.len();
             let payable = vector[..singles]
@@ -626,29 +628,44 @@ pub(super) fn analyse(
                     .map(|&bit| bit.unsigned_abs())
                     .sum(),
                 creatures: (vector[pairs], vector[pairs + 1]),
-                delta: (
+                delta: delta.unwrap_or((
                     node.life - root.life,
                     i32::try_from(node.permanents).unwrap_or(0)
                         - i32::try_from(root.permanents).unwrap_or(0),
-                ),
+                )),
             }
         };
-        let mut candidates: Vec<Candidate> = Vec::new();
-        for (node, vector) in std::iter::once((&planner, &planner_vector))
-            .chain(payments.iter().copied().zip(&vectors))
+        // Each candidate twice: as the walk reads it, and with the option fields
+        // out of the static function (`mana-v2-p2b`), the labels the walk's.
+        let singles = asked.cards.len() + asked.abilities.len();
+        let pairs = singles + asked.pairs.len();
+        let static_last = static_vectors.len() - 1;
+        let mut candidates: Vec<(Candidate, Candidate)> = Vec::new();
+        for (node, vector, stat) in std::iter::once((&planner, &planner_vector, &static_vectors[static_last]))
+            .chain(
+                payments
+                    .iter()
+                    .copied()
+                    .zip(&vectors)
+                    .zip(&static_vectors)
+                    .map(|((node, vector), stat)| (node, vector, stat)),
+            )
         {
             // A candidate is which permanents are tapped. Payments that tap
             // the same ones for other colours are one candidate, and it is
             // as good as the best of them: the colours are the payer's to
             // choose once the permanents are.
-            let next = candidate(node, vector);
+            let walked = candidate(node, vector, None);
+            let mut statik = candidate(node, stat, Some((stat[pairs + 2], stat[pairs + 3])));
+            statik.flags = walked.flags;
+            let next = (walked, statik);
             match candidates
                 .iter_mut()
-                .find(|c| (&c.used, c.priced) == (&next.used, next.priced))
+                .find(|c| (&c.0.used, c.0.priced) == (&next.0.used, next.0.priced))
             {
                 Some(twin) => {
-                    if twin.flags & mana4::FLAG_DOMINATED != 0
-                        && next.flags & mana4::FLAG_FRONT != 0
+                    if twin.0.flags & mana4::FLAG_DOMINATED != 0
+                        && next.0.flags & mana4::FLAG_FRONT != 0
                     {
                         *twin = next;
                     }
@@ -656,8 +673,11 @@ pub(super) fn analyse(
                 None => candidates.push(next),
             }
         }
-        candidates[0].flags |= mana4::FLAG_PLANNER;
-        candidates[1..].sort_by_key(|c| c.flags & mana4::FLAG_DOMINATED);
+        candidates[0].0.flags |= mana4::FLAG_PLANNER;
+        candidates[0].1.flags |= mana4::FLAG_PLANNER;
+        candidates[1..].sort_by_key(|c| c.0.flags & mana4::FLAG_DOMINATED);
+        let (candidates, static_candidates): (Vec<Candidate>, Vec<Candidate>) =
+            candidates.into_iter().unzip();
         if candidates.len() > mana4::CANDIDATES {
             stats.bump("row_candidates_cut");
         }
@@ -665,12 +685,17 @@ pub(super) fn analyse(
             stats.bump("row_demands_cut");
         }
         let context = mana4::context(view, walk.classes.len(), demands.len(), candidates.len());
-        match mana4::row(&walk.classes, &demands, context, &candidates) {
-            Some(row) => {
+        match (
+            mana4::row(&walk.classes, &demands, context, &candidates),
+            mana4::row(&walk.classes, &demands, context, &static_candidates),
+        ) {
+            (Some(row), Some(static_row)) => {
                 stats.rows.extend_from_slice(&row);
+                stats.static_rows.extend_from_slice(&static_row);
+                stats.row_seats.push(actor.get());
                 stats.bump("rows");
             }
-            None => stats.bump("row_classes_over_32"),
+            _ => stats.bump("row_classes_over_32"),
         }
     };
     if distinct.len() < 2 {
