@@ -39,6 +39,7 @@
 mod server;
 pub use server::{known_server_message, server_message};
 
+mod calendar;
 mod casing;
 mod lang;
 mod names;

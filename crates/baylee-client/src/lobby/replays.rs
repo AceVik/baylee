@@ -1398,29 +1398,8 @@ fn day_heading(day: i64, today: i64, ms: u64, offset: i32, lang: Lang) -> String
     match today - day {
         0 => ReplayPhrase::Today.text(lang).to_uppercase(),
         1 => ReplayPhrase::Yesterday.text(lang).to_uppercase(),
-        _ => {
-            let at = local_time(ms, offset);
-            at.map_or_else(String::new, |at| match lang {
-                Lang::De => format!("{}. {}", at.day(), month(lang, at.month())),
-                _ => format!("{} {}", at.day(), month(lang, at.month())),
-            })
-            .to_uppercase()
-        }
-    }
-}
-
-fn month(lang: Lang, month: time::Month) -> &'static str {
-    let at = u8::from(month).saturating_sub(1) as usize;
-    let en = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    let de = [
-        "Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sep.", "Okt.", "Nov.",
-        "Dez.",
-    ];
-    match lang {
-        Lang::De => de[at.min(11)],
-        _ => en[at.min(11)],
+        _ => local_time(ms, offset)
+            .map_or_else(String::new, |at| lang.month_day(at.date()).to_uppercase()),
     }
 }
 

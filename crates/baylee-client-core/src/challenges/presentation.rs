@@ -8,25 +8,11 @@ pub fn date(seconds: i64, lang: Lang) -> String {
     let Ok(at) = OffsetDateTime::from_unix_timestamp(seconds) else {
         return "—".into();
     };
-    let month = [
-        Phrase::CalendarJanuary,
-        Phrase::CalendarFebruary,
-        Phrase::CalendarMarch,
-        Phrase::CalendarApril,
-        Phrase::CalendarMay,
-        Phrase::CalendarJune,
-        Phrase::CalendarJuly,
-        Phrase::CalendarAugust,
-        Phrase::CalendarSeptember,
-        Phrase::CalendarOctober,
-        Phrase::CalendarNovember,
-        Phrase::CalendarDecember,
-    ][usize::from(u8::from(at.month()) - 1)];
     Phrase::ChallengeCalendarDate.fill(
         lang,
         &[
             &at.day().to_string(),
-            month.text(lang),
+            lang.month_name(at.month()),
             &at.year().to_string(),
             &format!("{:02}:{:02}", at.hour(), at.minute()),
         ],

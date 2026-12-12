@@ -3,7 +3,7 @@
 //! choose, the link a code makes, which invites a filter shows and the words
 //! for an invite's state. Central's own answers are `central_api::social`.
 
-use crate::i18n::{Lang, Phrase};
+use crate::i18n::Lang;
 use crate::social::ChatPhrase;
 use central_api::social::{FriendInviteStatus, FriendInviteSummary, Person};
 
@@ -93,25 +93,11 @@ pub fn when(seconds: i64, offset: i32, lang: Lang) -> String {
     else {
         return "—".into();
     };
-    let month = [
-        Phrase::CalendarJanuary,
-        Phrase::CalendarFebruary,
-        Phrase::CalendarMarch,
-        Phrase::CalendarApril,
-        Phrase::CalendarMay,
-        Phrase::CalendarJune,
-        Phrase::CalendarJuly,
-        Phrase::CalendarAugust,
-        Phrase::CalendarSeptember,
-        Phrase::CalendarOctober,
-        Phrase::CalendarNovember,
-        Phrase::CalendarDecember,
-    ][usize::from(u8::from(at.month()) - 1)];
     ChatPhrase::InviteDate.fill(
         lang,
         &[
             &at.day().to_string(),
-            month.text(lang),
+            lang.month_name(at.month()),
             &format!("{:02}:{:02}", at.hour(), at.minute()),
         ],
     )
