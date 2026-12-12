@@ -45,6 +45,8 @@ mod attack;
 pub use attack::AttackOption;
 mod block;
 pub use block::BlockRow;
+mod cost_choice;
+pub use cost_choice::{cost_choice_labels, either_cost_branch};
 mod ending;
 pub use ending::{
     Outcome, ending_reason, loss_lines, loss_phrases, outcome, table_losses, verdict,
@@ -327,6 +329,9 @@ pub enum Prompt {
         /// asked.
         library: Option<PlayerId>,
     },
+    /// Two known additional costs. The engine's yes and no still select
+    /// the first and second branches respectively.
+    CostChoice,
     /// A yes-or-no question.
     YesNo {
         /// What is being decided.
@@ -860,6 +865,9 @@ impl Interaction {
                 },
                 library: None,
             },
+            pending @ Pending::YesNo { .. } if cost_choice::recognised(pending) => {
+                Prompt::CostChoice
+            }
             Pending::YesNo { prompt, .. } => Prompt::YesNo {
                 question: *prompt,
                 whose: None,

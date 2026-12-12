@@ -4056,3 +4056,15 @@ AssistDeckTooLong
 AssistDeckRead
 AssistDeckTook
 AssistNoDeck
+CostChoiceHeading
+CostChoiceMana
+CostChoiceCreature
+CostChoiceArtifact
+CostChoiceCreatureEnchantment
+CostChoiceCreatureWalker
+CostChoiceArtifactCreature
+CostChoiceTapArtifact
+CostChoiceReveal
+CostChoiceExileTwo
+CostChoiceForage
+CostChoiceBlight

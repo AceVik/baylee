@@ -1,0 +1,12 @@
+CostChoiceHeading = Wähle die Zusatzkosten
+CostChoiceMana = { $mana } bezahlen
+CostChoiceCreature = Eine Kreatur opfern
+CostChoiceArtifact = Ein Artefakt opfern
+CostChoiceCreatureEnchantment = Kreatur oder Verzauberung opfern
+CostChoiceCreatureWalker = Kreatur oder Planeswalker opfern
+CostChoiceArtifactCreature = Artefakt oder Kreatur opfern
+CostChoiceTapArtifact = Ein Artefakt tappen
+CostChoiceReveal = Handkarte vorzeigen · { $subtype }
+CostChoiceExileTwo = Zwei Friedhofskarten ins Exil schicken
+CostChoiceForage = Nahrung suchen
+CostChoiceBlight = { $amount } −1/−1-Marken auf eigene Kreatur
