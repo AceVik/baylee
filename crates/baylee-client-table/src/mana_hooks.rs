@@ -16,6 +16,9 @@ use crate::mana_stream::{self as stream, Opening};
 /// so a suggestion is read against the planner that made it.
 pub const PLANNER: &str = "manaplan";
 
+/// The planner's name while the Mana AI (the net) proposes the payment.
+pub const PLANNER_NET: &str = "mana-net";
+
 /// [`PLANNER`]'s revision.
 pub const PLANNER_REVISION: u32 = 1;
 
@@ -206,7 +209,11 @@ impl Duel {
     pub fn mana_client(&self) -> mana::Client {
         mana::Client {
             build: baylee_build::short().to_owned(),
-            planner: PLANNER.to_owned(),
+            planner: match self.mana_payment {
+                baylee_ai::mana::Payment::Net => PLANNER_NET,
+                baylee_ai::mana::Payment::Heuristic => PLANNER,
+            }
+            .to_owned(),
             planner_revision: PLANNER_REVISION,
             input: None,
             autopay_default: None,

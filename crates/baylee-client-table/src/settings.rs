@@ -263,6 +263,18 @@ pub struct ClientSettings {
     /// request, and again when Central names another provider. Empty: never.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub assistant_told: String,
+    /// Who proposes the lands a spell taps: the Mana AI (the default) or the
+    /// heuristic. This device's; an unknown or missing value reads as the net.
+    #[serde(
+        default,
+        deserialize_with = "baylee_client_core::graphics::lenient",
+        skip_serializing_if = "is_default_payment"
+    )]
+    pub mana_payment: baylee_client_core::tableview::ManaPayment,
+}
+
+fn is_default_payment(p: &baylee_client_core::tableview::ManaPayment) -> bool {
+    *p == baylee_client_core::tableview::ManaPayment::default()
 }
 
 fn yes() -> bool {
@@ -301,6 +313,7 @@ impl Default for ClientSettings {
             ranked_gateway_terms: std::collections::BTreeMap::new(),
             ranked_last_format: std::collections::BTreeMap::new(),
             assistant_told: String::new(),
+            mana_payment: baylee_client_core::tableview::ManaPayment::default(),
         }
     }
 }
@@ -947,6 +960,7 @@ mod tests {
                 "commander".to_string(),
             )]),
             assistant_told: "DeepSeek".to_string(),
+            mana_payment: baylee_client_core::tableview::ManaPayment::Heuristic,
         };
         let text = serde_json::to_string_pretty(&written).expect("serializes");
         let read: ClientSettings = serde_json::from_str(&text).expect("decodes");

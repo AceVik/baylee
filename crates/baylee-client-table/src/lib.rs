@@ -184,6 +184,31 @@ pub enum DuelCommand {
     Close,
 }
 
+/// The format of the game that the next [`DuelCommand::Open`] opens, as
+/// `FormatId as u8`; `None` where the opener does not know it. Written by
+/// the opener just before `Open`, and read with it ([`Duel::mana_format`]):
+/// an `Open` with no such message opens with `None`, so one game's format
+/// never carries into the next.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OpeningFormat(pub Option<u8>);
+
+impl OpeningFormat {
+    /// The format a lobby table's rules name by key (`"commander"`,
+    /// `"highlander"`, `"freeform"`); any other key (a Scryfall format the
+    /// host picked) is not a format the engine plays by, so `None`.
+    #[must_use]
+    pub fn of_key(key: Option<&str>) -> Self {
+        use baylee_core::preset::FormatId;
+        let id = match key.map(str::to_ascii_lowercase).as_deref() {
+            Some("commander") => Some(FormatId::Commander),
+            Some("highlander") => Some(FormatId::Highlander),
+            Some("freeform") => Some(FormatId::Freeform),
+            _ => None,
+        };
+        Self(id.map(|id| id as u8))
+    }
+}
+
 /// Something the duel tells the embedding application.
 #[derive(Message, Clone, Debug)]
 pub enum DuelReport {
@@ -1134,14 +1159,17 @@ pub use duel_plugin::*;
 /// Opens and closes the duel on request.
 fn handle_commands(
     mut commands: MessageReader<DuelCommand>,
+    mut formats: MessageReader<OpeningFormat>,
     phase: Res<State<DuelPhase>>,
     mut next: ResMut<NextState<DuelPhase>>,
     mut duel: ResMut<Duel>,
 ) {
+    let format = formats.read().last().and_then(|f| f.0);
     for command in commands.read() {
         match command {
             DuelCommand::Open if *phase.get() == DuelPhase::Closed => {
                 *duel = Duel::default();
+                duel.mana_format = format;
                 next.set(DuelPhase::Opening);
             }
             DuelCommand::Close => next.set(DuelPhase::Closed),

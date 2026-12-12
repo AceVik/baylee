@@ -766,6 +766,10 @@ pub(crate) fn reset_section(
             edit.shell_keys = defaults.shell_keys;
         }
         Section::Gameplay => {
+            if let Some(settings) = settings {
+                settings.mana_payment = baylee_client_core::tableview::ManaPayment::default();
+                settings.save();
+            }
             let mut edit = prefs.edit();
             edit.auto = defaults.auto;
             edit.orders = defaults.orders;

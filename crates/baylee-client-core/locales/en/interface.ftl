@@ -11992,3 +11992,15 @@ AssistDeckTook = Imported with the assistant. Rows: { $count } · Cards: { $copi
 
 # The assistant found no deck list in the text.
 AssistNoDeck = The assistant found no deck list in this text.
+
+# The mana-payment row (Settings > Gameplay)
+RowManaPayment = Mana payment
+
+# What the mana-payment row does
+HelpManaPayment = Who suggests which lands a spell taps: the Mana AI (a small neural network) or the earlier heuristic. The other one still computes alongside for comparison; if the Mana AI fails, the heuristic pays automatically.
+
+# The Mana AI choice
+ManaPaymentNet = Mana AI
+
+# The heuristic choice
+ManaPaymentHeuristic = Heuristic

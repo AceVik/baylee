@@ -4937,3 +4937,7 @@ AssistDeckTooLong = Der Assistent liest höchstens 60.000 Zeichen. Füge weniger
 AssistDeckRead = Vom Assistenten gelesen. Zeilen: { $count } · Karten: { $copies }. Er kann sich verlesen: Prüfe die Liste, bevor du sie übernimmst.
 AssistDeckTook = Mit dem Assistenten importiert. Zeilen: { $count } · Karten: { $copies }
 AssistNoDeck = Der Assistent hat in diesem Text keine Deckliste gefunden.
+RowManaPayment = Mana-Bezahlung
+HelpManaPayment = Wer vorschlägt, welche Länder ein Zauber tappt: die Mana-AI (ein kleines neuronales Netz) oder die bisherige Heuristik. Die jeweils andere rechnet zum Vergleich mit; fällt die Mana-AI aus, zahlt automatisch die Heuristik.
+ManaPaymentNet = Mana-AI
+ManaPaymentHeuristic = Heuristik

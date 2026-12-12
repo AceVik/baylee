@@ -290,6 +290,8 @@ pub enum Row {
     AbilityAnswers,
     /// What the client remembers about sorting triggers.
     TriggerOrder,
+    /// Who proposes the lands a spell taps: the Mana AI or the heuristic.
+    ManaPayment,
     // Account
     /// The handle, and copying it.
     Handle,
@@ -587,6 +589,13 @@ pub const ROWS: &[RowDef] = &[
         P::RowTriggerOrder,
         P::HelpTriggerOrder,
     ),
+    def(
+        Row::ManaPayment,
+        S::Gameplay,
+        D,
+        P::RowManaPayment,
+        P::HelpManaPayment,
+    ),
     def(Row::Handle, S::Account, A, P::RowHandle, P::HelpHandle),
     def(
         Row::DeleteAccount,
@@ -859,6 +868,7 @@ mod tests {
             Row::Ambient,
             Row::Master,
             Row::Effects,
+            Row::ManaPayment,
             Row::TableLean,
             Row::VisitCamera,
             Row::Arrangement,

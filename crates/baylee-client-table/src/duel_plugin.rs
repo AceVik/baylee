@@ -570,6 +570,7 @@ impl Plugin for DuelPlugin {
             // table has one text field of its own, the browser's filter box.
             .init_resource::<softkeys::SoftKeyboard>()
             .add_message::<DuelCommand>()
+            .add_message::<crate::OpeningFormat>()
             .add_message::<DuelReport>()
             .add_message::<crate::Sent>()
             .init_resource::<crate::manaui::ManaCoverage>()
