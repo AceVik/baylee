@@ -281,7 +281,7 @@ def fit_main():
         tb = traceback.format_exc()
         try: status("h2b", "error", error=tb[-600:]); rc("copyto", LOG, f"{REMOTE}/kernel-error.log", check=False)
         except BaseException: pass
-        say(tb); return 1
+        print(tb, flush=True); return 1
 
 
 def main():
