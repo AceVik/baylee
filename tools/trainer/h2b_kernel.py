@@ -99,7 +99,7 @@ def boot():
     g["SYNC"] = int(E.get("H2B_SYNC", "120"))
     g["FIT_FLAGS"] = ["240" if p == "--checkpoint-every" else a for p, a in zip(["", *g["FIT_FLAGS"]], g["FIT_FLAGS"])]   # 240 steps = ~6 min at 1.57 s/step
     g["STREAM_LOCAL"] = f"{WORKD}/stream"
-    g["STREAM_SRC"] = f"{REMOTE}/data/stream"
+    g["STREAM_SRC"] = E.get("H2B_STREAM_SRC", f"{REMOTE}/data/stream")   # H2B_STREAM_SRC: smoke tests only
     g["FIT_HOURS_MAX"] = 1e9                       # no time gate here; the VM's own 12 h limit is the cap
 
 
