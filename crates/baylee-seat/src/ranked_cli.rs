@@ -45,6 +45,16 @@ pub struct RankedCommand {
     /// and the environment are unchanged).
     #[arg(long, requires = "mcp_profile", allow_hyphen_values = true)]
     mcp_controller_arg: Vec<String>,
+    /// The agent CLI that drives the seat (for example `codex`); the game
+    /// record then names the model (needs `--mcp-declare-model`).
+    #[arg(long, requires_all = ["mcp_profile", "mcp_declare_model"])]
+    mcp_declare_tool: Option<String>,
+    /// The model id the controller CLI runs (needs `--mcp-declare-tool`).
+    #[arg(long, requires_all = ["mcp_profile", "mcp_declare_tool"])]
+    mcp_declare_model: Option<String>,
+    /// The reasoning effort the controller runs with (optional).
+    #[arg(long, requires = "mcp_declare_tool")]
+    mcp_declare_effort: Option<String>,
 }
 
 /// Builds the pilot and runs the runner with it.
@@ -61,19 +71,82 @@ pub async fn run(command: &RankedCommand, keys: Arc<dyn KeyStore>) -> anyhow::Re
             },
             keys,
         )?),
-        (None, Some(profile)) => Arc::new(McpPilot::new(
-            command
-                .mcp_worker
-                .clone()
-                .ok_or_else(|| anyhow::anyhow!("Missing --mcp-worker"))?,
-            command
-                .mcp_controller
-                .clone()
-                .ok_or_else(|| anyhow::anyhow!("Missing --mcp-controller"))?,
-            command.mcp_controller_arg.clone(),
-            profile.clone(),
-        )?),
+        (None, Some(profile)) => {
+            let pilot = McpPilot::new(
+                command
+                    .mcp_worker
+                    .clone()
+                    .ok_or_else(|| anyhow::anyhow!("Missing --mcp-worker"))?,
+                command
+                    .mcp_controller
+                    .clone()
+                    .ok_or_else(|| anyhow::anyhow!("Missing --mcp-controller"))?,
+                command.mcp_controller_arg.clone(),
+                profile.clone(),
+            )?;
+            Arc::new(
+                match (&command.mcp_declare_tool, &command.mcp_declare_model) {
+                    (Some(tool), Some(model)) => {
+                        pilot.declaring(tool, model, command.mcp_declare_effort.as_deref())?
+                    }
+                    _ => pilot,
+                },
+            )
+        }
         (None, None) => Arc::new(HousePilot::new(&command.level)?),
     };
     cli::run(args, pilot).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser as _;
+
+    #[derive(clap::Parser)]
+    struct Wrap {
+        #[command(flatten)]
+        ranked: RankedCommand,
+    }
+
+    const BASE: [&str; 11] = [
+        "x",
+        "--account",
+        "a",
+        "--token-file",
+        "/t",
+        "--mcp-profile",
+        "terra",
+        "--mcp-worker",
+        "/w",
+        "--mcp-controller",
+        "/c",
+    ];
+
+    fn parse(extra: &[&str]) -> Result<Wrap, clap::Error> {
+        Wrap::try_parse_from(BASE.iter().chain(extra))
+    }
+
+    #[test]
+    fn the_declare_flags_come_together_and_need_a_profile() {
+        let ok = parse(&[
+            "--mcp-declare-tool",
+            "codex",
+            "--mcp-declare-model",
+            "gpt-6.1-terra",
+            "--mcp-declare-effort",
+            "low",
+        ])
+        .unwrap();
+        assert_eq!(ok.ranked.mcp_declare_tool.as_deref(), Some("codex"));
+        assert_eq!(ok.ranked.mcp_declare_effort.as_deref(), Some("low"));
+        assert!(parse(&[]).unwrap().ranked.mcp_declare_tool.is_none());
+        assert!(parse(&["--mcp-declare-tool", "codex"]).is_err());
+        assert!(parse(&["--mcp-declare-model", "m"]).is_err());
+        assert!(parse(&["--mcp-declare-effort", "low"]).is_err());
+        assert!(
+            Wrap::try_parse_from(["x", "--mcp-declare-tool", "c", "--mcp-declare-model", "m"])
+                .is_err()
+        );
+    }
 }

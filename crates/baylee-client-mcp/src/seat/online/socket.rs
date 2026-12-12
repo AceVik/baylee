@@ -30,6 +30,8 @@ pub(super) async fn play(
 pub(in crate::seat) struct PlayCounts {
     pub(in crate::seat) counts: Counts,
     pub(in crate::seat) failure: Option<Failure>,
+    /// The mind the runner declared for the seat, if any.
+    pub(in crate::seat) declared: Option<v1::SeatMind>,
     newest_decision: Option<u64>,
 }
 
@@ -54,6 +56,18 @@ pub(in crate::seat) async fn play_counted(
     }
 }
 
+/// The mind the seat declares: the runner's declared one when the protocol
+/// accepts it, else an MCP companion's.
+fn seat_mind(declared: Option<&v1::SeatMind>) -> v1::SeatMind {
+    declared
+        .filter(|mind| baylee_protocol::mind::fault(mind).is_none())
+        .cloned()
+        .unwrap_or_else(|| v1::SeatMind {
+            kind: v1::seat_mind::Kind::Mcp.into(),
+            ..Default::default()
+        })
+}
+
 async fn attached(
     socket: &mut Socket,
     link: &mut impl Transport,
@@ -62,14 +76,7 @@ async fn attached(
     pending: &mut Option<v1::GuardedAction>,
     counts: &mut PlayCounts,
 ) -> Result<OnlinePhase, ()> {
-    send(
-        socket,
-        Msg::SeatMind(v1::SeatMind {
-            kind: v1::seat_mind::Kind::Mcp.into(),
-            ..Default::default()
-        }),
-    )
-    .await?;
+    send(socket, Msg::SeatMind(seat_mind(counts.declared.as_ref()))).await?;
     send(socket, Msg::SeatReady(v1::SeatReady {})).await?;
     let mut reader = SeatViews::default();
     let mut view = None;
@@ -270,4 +277,28 @@ async fn send(socket: &mut Socket, msg: Msg) -> Result<(), ()> {
         ))
         .await
         .map_err(|_| ())
+}
+
+#[cfg(test)]
+mod declaration_tests {
+    use super::*;
+
+    fn mind(kind: v1::seat_mind::Kind, model: &str) -> v1::SeatMind {
+        v1::SeatMind {
+            kind: kind.into(),
+            provider: "codex".to_owned(),
+            model: model.to_owned(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_seat_declares_the_runners_mind_only_when_the_protocol_accepts_it() {
+        let plain = seat_mind(None);
+        assert_eq!(plain.kind, i32::from(v1::seat_mind::Kind::Mcp));
+        let declared = mind(v1::seat_mind::Kind::LlmCli, "gpt-6.1-terra");
+        assert_eq!(seat_mind(Some(&declared)), declared);
+        let refused = mind(v1::seat_mind::Kind::LlmCli, "https://x.invalid/m");
+        assert_eq!(seat_mind(Some(&refused)), plain);
+    }
 }
