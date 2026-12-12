@@ -1,0 +1,12 @@
+CostChoiceHeading = 추가비용 선택
+CostChoiceMana = { $mana } 지불
+CostChoiceCreature = 생물 한 개 희생
+CostChoiceArtifact = 마법물체 한 개 희생
+CostChoiceCreatureEnchantment = 생물 또는 부여마법 한 개 희생
+CostChoiceCreatureWalker = 생물 또는 플레인즈워커 한 개 희생
+CostChoiceArtifactCreature = 마법물체 또는 생물 한 개 희생
+CostChoiceTapArtifact = 마법물체 한 개 탭
+CostChoiceReveal = 손에서 { $subtype } 카드 한 장 공개
+CostChoiceExileTwo = 내 무덤에서 카드 두 장 추방
+CostChoiceForage = 먹이찾기
+CostChoiceBlight = 내 생물에 −1/−1 카운터 { $amount }개
