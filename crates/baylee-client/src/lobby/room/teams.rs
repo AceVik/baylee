@@ -27,6 +27,16 @@ fn balanced(count: usize, teams: u8) -> Vec<u8> {
         .collect()
 }
 
+pub(super) fn split_label(n: usize, teams: u8, lang: Lang) -> String {
+    if teams == 0 {
+        return Phrase::RoomEveryoneSolo.text(lang).to_owned();
+    }
+    (1..=teams)
+        .map(|t| ((n + usize::from(teams - t)) / usize::from(teams)).to_string())
+        .collect::<Vec<_>>()
+        .join(" vs ")
+}
+
 pub(super) fn same_side(game: &GameSummary) -> bool {
     game.seats
         .first()
@@ -222,14 +232,7 @@ pub(super) fn panel(
         if teams > 0 && usize::from(teams) >= n {
             continue;
         }
-        let text = if teams == 0 {
-            Phrase::RoomEveryoneSolo.text(lang).to_owned()
-        } else {
-            (1..=teams)
-                .map(|t| ((n + usize::from(teams - t)) / usize::from(teams)).to_string())
-                .collect::<Vec<_>>()
-                .join(" vs ")
-        };
+        let text = split_label(n, teams, lang);
         let pick = controls::button(
             commands,
             kit,

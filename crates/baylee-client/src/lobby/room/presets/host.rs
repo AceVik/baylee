@@ -230,10 +230,10 @@ fn table_button(
     index: usize,
     control: TableControl,
 ) -> Option<Resolved> {
+    use TableControl as T;
     let l = &state.lobby;
     let lang = l.lang();
     let action = |word: Phrase, b| Some(Resolved::new(word.text(lang).to_owned(), b));
-    use TableControl as T;
     match control {
         T::Rules => action(Phrase::RoomRules, Button::EditRules),
         T::Teams => action(Phrase::RoomSetTeams, Button::SetTeams),
@@ -367,11 +367,7 @@ fn resolve(state: &LobbyState, game: &GameSummary, plan: &RoomPlan) -> Option<Re
             ))
         }
         RoomPlan::Balance { teams } => {
-            let title = if *teams == 0 {
-                Phrase::RoomEveryoneSolo.text(lang).into()
-            } else {
-                format!("{} · {teams}", Phrase::RoomSetTeams.text(lang))
-            };
+            let title = teams::split_label(game.seats.len(), *teams, lang);
             Some(Resolved::new(title, Button::Balance(*teams)))
         }
         RoomPlan::Seat {

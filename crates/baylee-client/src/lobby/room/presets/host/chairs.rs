@@ -98,6 +98,73 @@ pub(super) fn movement(
     ))
 }
 
+fn model_button(
+    state: &LobbyState,
+    index: usize,
+    seat: &GameSeat,
+    op: SeatControl,
+    choice: Option<&str>,
+    button: impl Fn(Phrase, Button) -> Option<Resolved>,
+) -> Option<Resolved> {
+    use SeatControl as C;
+    let lobby = &state.lobby;
+    let online = !lobby.offline();
+    let free = seat.open() && !places::bound(state, seat);
+    match op {
+        C::Model
+            if online
+                && (free || state.llm.planned(seat.seat).is_some())
+                && matches!(state.llm.offer(), crate::tableseats::Offer::Ready) =>
+        {
+            let Some(name) = choice else {
+                return button(
+                    Phrase::RoomLanguageModel,
+                    Button::OpenChair(index, seat.seat),
+                );
+            };
+            let at = unique(
+                state
+                    .llm
+                    .profiles()
+                    .iter()
+                    .map(|(key, _)| (*key).to_owned()),
+                name,
+            )?;
+            let mut proposal = button(
+                Phrase::RoomLanguageModel,
+                Button::OpenAdapter(index, seat.seat, at),
+            )?;
+            let _ = write!(proposal.title, " · {name}");
+            Some(proposal)
+        }
+        C::Hosted if free && online && lobby.offers_hosted() => {
+            let Some(name) = choice else {
+                return button(Phrase::HostedEntry, Button::HostedOpen(index, seat.seat));
+            };
+            let p = unique(
+                lobby.hosted_profiles().iter().map(|p| p.label.clone()),
+                name,
+            )?;
+            let profile = &lobby.hosted_profiles()[p];
+            let rows = lobby.hosted_offer(crate::lobby::parts::local_offset());
+            let at = rows
+                .iter()
+                .position(|row| row.available && row.id == profile.id)?;
+            let mut proposal = button(
+                Phrase::HostedEntry,
+                Button::HostedOrder(index, seat.seat, at),
+            )?;
+            let _ = write!(proposal.title, " · {}", rows[at].words);
+            Some(proposal.bind(&profile.id))
+        }
+        C::CancelHosted if online && seat.hosted.is_some() => button(
+            Phrase::HostedTakeBack,
+            Button::HostedCancel(index, seat.seat),
+        ),
+        _ => None,
+    }
+}
+
 pub(super) fn seat_button(
     state: &LobbyState,
     game: &GameSummary,
@@ -165,56 +232,9 @@ pub(super) fn seat_button(
             let _ = write!(proposal.title, " · {}", deck.name);
             Some(proposal.bind(&deck.id))
         }
-        C::Model
-            if online
-                && (free || state.llm.planned(seat.seat).is_some())
-                && matches!(state.llm.offer(), crate::tableseats::Offer::Ready) =>
-        {
-            let Some(name) = choice else {
-                return button(
-                    Phrase::RoomLanguageModel,
-                    Button::OpenChair(index, seat.seat),
-                );
-            };
-            let at = unique(
-                state
-                    .llm
-                    .profiles()
-                    .iter()
-                    .map(|(key, _)| (*key).to_owned()),
-                name,
-            )?;
-            let mut proposal = button(
-                Phrase::RoomLanguageModel,
-                Button::OpenAdapter(index, seat.seat, at),
-            )?;
-            let _ = write!(proposal.title, " · {name}");
-            Some(proposal)
+        C::Model | C::Hosted | C::CancelHosted => {
+            model_button(state, index, seat, op, choice, button)
         }
-        C::Hosted if free && online && lobby.offers_hosted() => {
-            let Some(name) = choice else {
-                return button(Phrase::HostedEntry, Button::HostedOpen(index, seat.seat));
-            };
-            let p = unique(
-                lobby.hosted_profiles().iter().map(|p| p.label.clone()),
-                name,
-            )?;
-            let profile = &lobby.hosted_profiles()[p];
-            let rows = lobby.hosted_offer(crate::lobby::parts::local_offset());
-            let at = rows
-                .iter()
-                .position(|row| row.available && row.id == profile.id)?;
-            let mut proposal = button(
-                Phrase::HostedEntry,
-                Button::HostedOrder(index, seat.seat, at),
-            )?;
-            let _ = write!(proposal.title, " · {}", rows[at].words);
-            Some(proposal.bind(&profile.id))
-        }
-        C::CancelHosted if online && seat.hosted.is_some() => button(
-            Phrase::HostedTakeBack,
-            Button::HostedCancel(index, seat.seat),
-        ),
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         C::Pair | C::CopyPair | C::CopyConfig | C::Approve | C::Revoke => {
             companion(state, game, seat, place, op)

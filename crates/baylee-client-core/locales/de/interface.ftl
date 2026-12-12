@@ -2802,6 +2802,7 @@ HostPrompt = z. B. Gib P2 und P4 je 30 LeP und einen Sol Ring
 HostTeamsExample = Teile alle Plätze in zwei ausgeglichene Teams auf.
 HostStartExample = Gib P1 und P2 je 30 Lebenspunkte und einen Sol Ring.
 HostMoveExample = Tausche nur die Startaufstellungen von P1 und P2.
+# Arguments: seat
 HostPairExample = Bereite die MCP-Kopplung für P{ $seat } vor.
 HostUnavailable = Diese Aktion ist hier nicht verfügbar. Prüfe Platz, Namen und Belegung oder formuliere eine einzelne Änderung.
 HostPreview = Vorschlag · noch nicht ausgeführt
@@ -2941,8 +2942,8 @@ LeaveHostingQuestion = „{ $name }“ verlassen?
 LeaveHostingHint = Du leitest diesen Tisch: Er geht an den, der am längsten sitzt, oder schließt, wenn sonst niemand sitzt.
 RoomOpenSeats =
     { $count ->
-        [one] { $count } Platz ist frei – ein Spieler, das Haus oder ein Modell nimmt ihn
-       *[other] { $count } Plätze sind frei – Spieler, das Haus oder Modelle nehmen sie
+        [one] Vor dem Start noch { $count } Platz besetzen.
+       *[other] Vor dem Start noch { $count } Plätze besetzen.
     }
 DecksSortSaved = Speicherdatum
 DecksSortName = Name

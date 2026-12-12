@@ -18,6 +18,7 @@ fn assistant_handover(client: &mut Client) -> Result<()> {
     client.click(press("Room(Preset(Example(0)))"))?;
     let teams = client.settled()?;
     teams.expect_layout_ok()?;
+    teams.expect_shows("2 vs 2")?;
     teams.expect_shows("P1 + P3")?;
     teams.expect_shows("P2 + P4")?;
     teams.expect_shows("Jetzt ausführen")?;
@@ -26,11 +27,14 @@ fn assistant_handover(client: &mut Client) -> Result<()> {
         .devctl()
         .post("shell", &serde_json::json!({"hosted_room":"guest"}))?;
     let guest = client.settled()?;
+    guest.expect_layout_ok()?;
     for word in [
         "Nur Gastgeber",
         "Tischassistent",
         "KI fragen",
         "Tausche nur die Startaufstellungen",
+        "Teile alle Plätze",
+        "P1 + P3",
         "KI-Assistent",
         "Jetzt ausführen",
     ] {

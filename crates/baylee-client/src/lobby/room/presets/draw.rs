@@ -385,15 +385,18 @@ fn host_panel(
     let examples = row(c, panel, kit);
     label(c, examples, kit, Phrase::HostExamples);
     for (i, (word, example, _)) in host::examples(state, game).into_iter().enumerate() {
+        let selected = state.lobby.field(Field::RoomAssist) == example;
         let button = controls::category_chip(
             c,
             kit,
             word.text(lang),
-            state.lobby.field(Field::RoomAssist) == example,
+            selected,
             tokens::ACCENT,
             press(Action::Example(u8::try_from(i).unwrap_or_default())),
         );
-        controls::attach_tooltip(c, button, kit, &example);
+        if !selected {
+            controls::attach_tooltip(c, button, kit, &example);
+        }
         orders::item(c, button, &orders::ROOM, "start-options", 1 + i);
         c.entity(examples).add_child(button);
     }

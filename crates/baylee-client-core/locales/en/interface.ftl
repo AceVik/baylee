@@ -8240,6 +8240,7 @@ HostPrompt = e.g. Give P2 and P4 30 life and a Sol Ring each
 HostTeamsExample = Split all seats into two balanced teams.
 HostStartExample = Give P1 and P2 30 life and one Sol Ring each.
 HostMoveExample = Swap the starting positions of P1 and P2
+# Arguments: seat
 HostPairExample = Prepare MCP pairing for P{ $seat }.
 HostUnavailable = This action is unavailable here. Check the seat, name and occupant or ask for one change at a time.
 HostPreview = Proposal · awaiting confirmation
@@ -8497,8 +8498,8 @@ LeaveHostingHint = You host this table: it passes to the player seated longest, 
 # Arguments: count
 RoomOpenSeats =
     { $count ->
-        [one] { $count } seat is open — a player, the house or a model takes it
-       *[other] { $count } seats are open — players, the house or models take them
+        [one] Fill { $count } more seat before starting.
+       *[other] Fill { $count } more seats before starting.
     }
 
 # The decks' sort: newest save first.
