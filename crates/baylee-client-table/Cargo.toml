@@ -156,6 +156,7 @@ sysinfo = { workspace = true, features = ["disk"] }
 # should not carry it to find that out.
 [target.'cfg(target_os = "android")'.dependencies]
 bevy = { workspace = true, features = ["android-native-activity"] }
+jni.workspace = true
 
 # The system clipboard, for `Ctrl`/`Cmd`+`V` into the report form and the
 # lobby's fields. Without it `bevy_clipboard` keeps an in-process buffer, and

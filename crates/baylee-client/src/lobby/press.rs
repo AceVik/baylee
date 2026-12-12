@@ -137,7 +137,13 @@ impl SharedPress {
                     settings.save();
                 }
             }
-            SharedPress::Focus(field) => state.lobby.focus_on(field),
+            SharedPress::Focus(field) => {
+                state.lobby.focus_on(field);
+                #[cfg(target_os = "android")]
+                {
+                    state.ime_request = Some(Press::Shared(self));
+                }
+            }
             SharedPress::Reveal(field) => state.lobby.toggle_reveal(field),
             // An empty part of the artwork dialog dismisses its set
             // autocomplete.

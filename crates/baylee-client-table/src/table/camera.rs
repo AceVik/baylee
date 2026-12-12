@@ -926,6 +926,22 @@ impl Canvas {
         }
     }
 
+    fn with_clearance(
+        mut self,
+        edges: Option<&crate::hud::scale::SafeEdges>,
+        window: &Window,
+        ui: Option<&UiScale>,
+    ) -> Self {
+        if let Some(edges) = edges {
+            let margin = edges.margin(window, ui.map_or(1., |s| s.0));
+            self.left += margin.x;
+            self.right += margin.x;
+            self.top = self.top.max(margin.y);
+            self.bottom = self.bottom.max(margin.y);
+        }
+        self
+    }
+
     /// With the hand's drawer shut on a phone (DESIGN-v8 WA11): only the
     /// actions bar covers the bottom, and the table takes the cards' height.
     #[must_use]
@@ -1014,7 +1030,12 @@ impl Canvas {
 /// places, none of which has a window — it answers a view arriving, a
 /// preference changing, a focus moving. The window changes on its own
 /// schedule, and this is the one place that notices.
-pub fn track_canvas(windows: Query<&Window>, ui: Option<Res<UiScale>>, mut duel: ResMut<Duel>) {
+pub fn track_canvas(
+    windows: Query<&Window>,
+    ui: Option<Res<UiScale>>,
+    mut duel: ResMut<Duel>,
+    edges: Option<Res<crate::hud::scale::SafeEdges>>,
+) {
     // The arrangement in effect is decided by `arrangement::choose`, which
     // runs just before this and seats the table again when it changes.
     let Ok(window) = windows.single() else {
@@ -1025,6 +1046,7 @@ pub fn track_canvas(windows: Query<&Window>, ui: Option<Res<UiScale>>, mut duel:
         .with_drawer(duel.hand_drawn_open)
         .with_spectator(duel.watching && duel.replay.is_none() && !duel.hand_drawn_open)
         .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open)
+        .with_clearance(edges.as_deref(), window, ui.as_deref())
         .aspect();
     let frame = baylee_client_core::tableview::TableFrame::of(space.x, space.y);
     // A resize is a rebuild of the whole layout, so the comparison has to be
@@ -1087,6 +1109,7 @@ pub fn track_proposals(mut duel: ResMut<Duel>, mut scratch: Local<ProposalScratc
 /// set by gestures that no longer exist.
 pub fn frame_table(
     mut duel: ResMut<Duel>,
+    edges: Option<Res<crate::hud::scale::SafeEdges>>,
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
     settings: Option<Res<crate::settings::ClientSettings>>,
@@ -1109,7 +1132,8 @@ pub fn frame_table(
     )
     .with_drawer(duel.hand_drawn_open)
     .with_spectator(duel.watching && duel.replay.is_none() && !duel.hand_drawn_open)
-    .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open);
+    .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open)
+    .with_clearance(edges.as_deref(), window, ui.as_deref());
     // The device's lean and visit camera, and the arrangement in effect at
     // this table — not the device's default, which this game's switch, the
     // per-count memory and the offer may all have overruled.

@@ -17,6 +17,72 @@ pub(super) struct LobbyScreen;
 #[derive(Component)]
 pub(crate) struct LobbyRoot;
 
+/// Let the veil paint and intercept taps all the way to the glass.
+/// Equal padding on the inside keeps the sheet's layout in safe bounds.
+/// A change of safe area rebuilds the lobby and its modal stack.
+pub(super) fn extend_scrims(
+    roots: Query<
+        &Node,
+        (
+            With<LobbyRoot>,
+            Without<crate::shellkit::surfaces::ModalScrim>,
+        ),
+    >,
+    parents: Query<&ChildOf>,
+    mut scrims: Query<(Entity, &mut Node), Added<crate::shellkit::surfaces::ModalScrim>>,
+) {
+    for (entity, mut node) in &mut scrims {
+        let Some(root) = parents
+            .iter_ancestors(entity)
+            .find_map(|e| roots.get(e).ok())
+        else {
+            continue;
+        };
+        let (Val::Px(x), Val::Px(y)) = (root.left, root.top) else {
+            continue;
+        };
+        expand_veil(&mut node, x, y);
+    }
+}
+
+fn expand_veil(node: &mut Node, x: f32, y: f32) {
+    let pad = |v, extra| match v {
+        Val::Px(p) => Val::Px(p + extra),
+        _ => v,
+    };
+    if x > 0. {
+        node.left = px(-x);
+        node.right = px(-x);
+        node.width = Val::Auto;
+        node.padding.left = pad(node.padding.left, x);
+        node.padding.right = pad(node.padding.right, x);
+    }
+    if y > 0. {
+        node.top = px(-y);
+        node.bottom = px(-y);
+        node.height = Val::Auto;
+        node.padding.top = pad(node.padding.top, y);
+        node.padding.bottom = pad(node.padding.bottom, y);
+    }
+}
+
+#[test]
+fn veil_reaches_both_edges_without_moving_the_sheet() {
+    let mut node = Node {
+        width: percent(100),
+        height: percent(100),
+        padding: UiRect::axes(px(18), px(12)),
+        ..default()
+    };
+    expand_veil(&mut node, 53., 0.);
+    assert_eq!(
+        (node.left, node.right, node.width),
+        (px(-53), px(-53), Val::Auto)
+    );
+    assert_eq!(node.padding, UiRect::axes(px(71), px(12)));
+    assert_eq!(node.height, percent(100));
+}
+
 /// How often [`ui`] has rebuilt the tree, and why (§10 of the shell design).
 ///
 /// The measurement every perf claim about the lobby is held to: a rebuild
@@ -261,6 +327,7 @@ pub(super) type KitInputs<'w> = (
     Option<Res<'w, crate::settings::ClientSettings>>,
     Option<Res<'w, crate::quality::InUse>>,
     Option<Res<'w, crate::quality::DisplayTrial>>,
+    Option<Res<'w, crate::hud::scale::SafeEdges>>,
 );
 
 /// What the lobby's tree was last built for, on the kit's side: the size
@@ -268,6 +335,7 @@ pub(super) type KitInputs<'w> = (
 /// whether a seated strip stands (the builder's patch path draws none).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) struct KitDrawn {
+    margins: [u32; 2],
     frame: Frame,
     step: crate::shellkit::TextSize,
     input: crate::shellkit::InputClass,
@@ -366,9 +434,20 @@ pub(super) fn ui(
     mut rebuilds: ResMut<UiRebuilds>,
 ) {
     let (root, headers, desks, community_rows) = roots;
-    let (width, height) = windows.iter().next().map_or((1280.0, 800.0), |w| {
-        crate::hud::scale::desktop_dimensions(w, ui.as_deref())
-    });
+    let (width, height, margin) = windows
+        .iter()
+        .next()
+        .map_or((1280., 800., Vec2::ZERO), |w| {
+            let full = crate::hud::scale::desktop_space(w, ui.as_deref());
+            let margin = kit_inputs
+                .4
+                .as_deref()
+                .copied()
+                .unwrap_or_default()
+                .margin(w, ui.as_deref().map_or(1., |s| s.0.min(1.)));
+            let content = full - 2. * margin;
+            (content.x, content.y, margin)
+        });
     let metrics = Metrics::of(width);
     let step = kit_inputs
         .1
@@ -398,6 +477,7 @@ pub(super) fn ui(
         0
     };
     let kit_now = KitDrawn {
+        margins: margin.to_array().map(f32::to_bits),
         frame: shell_m.frame,
         step,
         input: *kit_inputs.0,
@@ -574,10 +654,20 @@ pub(super) fn ui(
             LobbyRoot,
             Node {
                 position_type: PositionType::Absolute,
-                left: px(0),
-                top: px(0),
-                width: percent(100),
-                height: percent(100),
+                left: px(margin.x),
+                top: px(margin.y),
+                right: px(margin.x),
+                bottom: px(margin.y),
+                width: if margin.x > 0. {
+                    Val::Auto
+                } else {
+                    percent(100)
+                },
+                height: if margin.y > 0. {
+                    Val::Auto
+                } else {
+                    percent(100)
+                },
                 flex_direction: FlexDirection::Column,
                 align_items: if full_bleed {
                     AlignItems::Stretch
@@ -615,7 +705,7 @@ pub(super) fn ui(
     // the player left — including halfway through a deck.
     if state.settings.is_open() {
         super::header::draw(&mut commands, root, &state, kit, retained_header.as_ref());
-        let (_, _, in_use, trial) = &kit_inputs;
+        let (_, _, in_use, trial, _) = &kit_inputs;
         let settings = kit_inputs.1.as_deref();
         let view = crate::settingsui::View {
             state: &state,

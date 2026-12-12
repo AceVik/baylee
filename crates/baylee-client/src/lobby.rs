@@ -100,6 +100,9 @@ pub struct LobbyState {
     pub(crate) bearer: crate::replay::Bearer,
     /// The renderer-free state machine.
     pub lobby: Lobby,
+    /// Only an explicit field activation may raise the Android keyboard.
+    #[cfg(target_os = "android")]
+    ime_request: Option<Press>,
     /// Explicitly selected gateway base URL for this session.
     pub gateway: String,
     pub(crate) gateways: Vec<String>,
@@ -639,6 +642,8 @@ impl LobbyState {
             probes: std::collections::HashMap::new(),
             adding: None,
             lobby,
+            #[cfg(target_os = "android")]
+            ime_request: None,
             gateway: crate::settings::gateway_url(),
             lang,
             connected: false,

@@ -198,6 +198,15 @@ pub(crate) fn draw(
         Vec2::new(w.width(), w.height())
     });
     let ui_scale = ui.as_deref().map_or(1.0, |u| u.0);
+    let margin = window.map_or(Vec2::ZERO, |w| {
+        kit_inputs
+            .4
+            .as_deref()
+            .copied()
+            .unwrap_or_default()
+            .margin(w, ui_scale)
+    });
+    let size = size - 2. * margin * ui_scale;
     let settings = kit_inputs.1.as_deref();
     let step = settings.map_or_else(Default::default, |s| s.text_size);
     let now = Drawn {
@@ -229,7 +238,7 @@ pub(crate) fn draw(
         ui_scale,
     );
     // The window in the HUD's units, which is what the root spans.
-    let space = window.map_or(size, |w| crate::hud::scale::space(w, ui.as_deref()));
+    let space = size / ui_scale.max(f32::EPSILON);
     let metrics = Metrics::of(space.x).at_scale(shell_m.scale);
     let kit = crate::shellkit::controls::Kit {
         fonts: &fonts,
@@ -246,6 +255,7 @@ pub(crate) fn draw(
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
+                padding: UiRect::axes(px(margin.x), px(margin.y)),
                 ..default()
             },
             // The table stays in sight, dimmed: the panels carry their own
@@ -255,7 +265,7 @@ pub(crate) fn draw(
             GlobalZIndex(ROOT_Z),
         ))
         .id();
-    let (_, _, in_use, trial) = &kit_inputs;
+    let (_, _, in_use, trial, _) = &kit_inputs;
     let view = crate::settingsui::View {
         state: &state,
         prefs: prefs.all(),

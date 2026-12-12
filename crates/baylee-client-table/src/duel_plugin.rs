@@ -466,6 +466,10 @@ impl Plugin for DuelPlugin {
         crate::outside::install(app);
         face::world_text::install(app);
         add_present_systems(app);
+        #[cfg(target_os = "android")]
+        hud::scale::android::install(app);
+        #[cfg(target_os = "android")]
+        app.add_systems(Update, softkeys::forward_keypad);
         app.init_resource::<UiScale>()
             .add_systems(PreUpdate, hud::scale::follow_the_window);
         arrangement::plugin(app);

@@ -7,8 +7,8 @@
 //!
 //! So on wasm the client keeps one real, invisible `<input>` over the page.
 //! Focusing a lobby field focuses it; the browser does the typing, and the
-//! client reads the value back and draws it itself. Everywhere else this is a
-//! no-op and the ordinary key-event path handles the typing.
+//! client reads the value back and draws it itself. Android does the same
+//! with an `EditText` on the activity thread.
 //!
 //! The element is *invisible*, never hidden: `display:none` and
 //! `visibility:hidden` cannot hold focus, and focus is the entire point.
@@ -66,7 +66,7 @@ impl SoftKeyboard {
     /// character would be entered twice.
     #[must_use]
     pub fn owns_typing() -> bool {
-        cfg!(target_arch = "wasm32")
+        cfg!(any(target_arch = "wasm32", target_os = "android"))
     }
 
     /// Points the input at a field and shows the keyboard.
@@ -85,12 +85,19 @@ impl SoftKeyboard {
     }
 }
 
-/// The no-op back end: every platform that already has a keyboard attached.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(target_os = "android")]
+use android::Inner;
+#[cfg(target_os = "android")]
+pub(crate) use android::forward_keypad;
+
+/// The no-op back end: platforms using the ordinary key-event path.
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 #[derive(Default)]
 struct Inner;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 #[allow(clippy::unused_self)] // the wasm back end below needs every one of them
 impl Inner {
     fn open(&mut self, _kind: FieldKind, _value: &str) {}

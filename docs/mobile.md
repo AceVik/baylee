@@ -188,6 +188,25 @@ not one. Chrome on Android will treat it as one if the origin is listed under
 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`; Safari has no such
 switch, so on iOS this needs HTTPS or the native build.
 
+## Android landscape layout and typing
+
+The Android activity draws behind the camera cutout. System bars hide on
+focus and can be recalled by swiping. On focus or resize, the UI thread
+measures the cutout after relayout. The larger inset on each axis applies
+to both opposing edges for controls and camera framing. Backgrounds and
+the main navigation strip still span the display. Modal scrims extend to
+the edges too, with matching inner padding to keep the dialog in place.
+The landscape minimum canvas fits inside that safe rectangle.
+
+A field activation opens a single transparent Android editor. It holds
+the IME connection across field changes. The lobby renders the text and
+selection, translating Android UTF-16 offsets to UTF-8. Android window
+panning is disabled. The lobby measures the covered height and lifts the
+form only as far as the caret needs, keeping the UI scale constant.
+Back dismisses the keyboard without submitting. Life and mulligans use
+numeric input and the clock requests time input. Android 11 and later use
+IME insets. Earlier versions have a best-effort system inset fallback.
+
 ## Login and lobby motion
 
 Android and iOS embed two 1280 × 720, 30 fps AVIF tracks in place of
@@ -197,6 +216,14 @@ still, so the background retains its detail in stationary regions. The
 player uses two decoder threads and four lookahead frames per scene,
 about 7 MiB per active ring including its reference frame. Reduced motion
 and Low ambient effects still stop playback.
+
+The decoder wakes as ring slots become available or playback changes.
+The renderer selects the nearest mobile frame and records the plane
+copies in Bevy's frame encoder. At most eight staging buffers are in
+flight or ready for reuse. After the menu settles, phones match the
+track's 30 fps until the next interaction. To measure this on a device,
+build with `CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_DEV_DEBUG=0 cargo dev android`
+and sample the activity's actual presentation timestamps after warm-up.
 
 The Android ARM64 packaging crate links its shared library with
 `-Wl,-Bsymbolic` so rav1d's NEON instructions can address their local
@@ -383,13 +410,8 @@ points at scale 3. The native canvas fit scales the entire landscape UI
 into those bounds. Verify this with `xcrun simctl io <UDID> screenshot
 <path.png>` to see the composited screen, including the home indicator.
 
-Two things do **not** work yet:
+Remaining emulator issue:
 
-- **The lobby is readable on Android but not yet usable by hand.** The panel
-  backgrounds do not draw and the two input fields come out smeared, so a
-  person cannot sign in on the phone even though every label is legible.
-  This is what is *left* after the multisampling fix below, and it is a much
-  smaller thing than what it started as.
 - **The Android emulator loses the device.** With `-gpu host` the guest gets
   the host GPU through gfxstream (`AdapterInfo … "Apple M1 Max", driver:
   "MoltenVK"`), and one frame after `Creating new window baylee` it reports

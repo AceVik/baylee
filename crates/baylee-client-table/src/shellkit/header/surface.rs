@@ -15,6 +15,39 @@ pub struct HeaderSurface(pub bool);
 #[derive(Component)]
 pub struct HeaderSurfaceDressed;
 
+/// Extend the material, bottom rule and shadow across the cutout gutters.
+/// Equal inner padding keeps every control at its original safe coordinate.
+#[derive(Component)]
+pub(super) struct FullWidthBand(pub(super) f32);
+
+fn extend_bands(
+    windows: Query<&Window>,
+    scale: Option<Res<UiScale>>,
+    edges: Option<Res<crate::hud::scale::SafeEdges>>,
+    mut bands: Query<(&FullWidthBand, &mut Node)>,
+) {
+    let (Some(edges), Ok(window)) = (edges, windows.single()) else {
+        return;
+    };
+    let scale = scale.as_deref().map_or(1., |s| s.0.min(1.));
+    let inset = edges.margin(window, scale).x;
+    let width = if inset > 0. {
+        Val::Px(window.width() / scale)
+    } else {
+        Val::Percent(100.)
+    };
+    for (band, mut node) in &mut bands {
+        let edge = Val::Px(-inset);
+        if node.width != width || node.margin.left != edge {
+            node.width = width;
+            node.margin.left = edge;
+            node.margin.right = edge;
+            node.padding.left = Val::Px(band.0 + inset);
+            node.padding.right = Val::Px(band.0 + inset);
+        }
+    }
+}
+
 /// Attaches the silk-aurora shader child to `bar` in `world` if `AmbienceMaterial`
 /// assets are available and `bar` has not yet been dressed.
 pub(super) fn dress_bar_world(world: &mut World, bar: Entity, is_strip: bool) {
@@ -103,7 +136,7 @@ pub fn install(app: &mut App) {
     }
     app.add_systems(
         PostUpdate,
-        dress_header_surfaces
+        (dress_header_surfaces, extend_bands)
             .before(bevy::ui::UiSystems::Prepare)
             .before(bevy::ui::UiSystems::Content)
             .before(bevy::ui::UiSystems::Layout)

@@ -435,6 +435,10 @@ impl BuildPress {
                     deck.close_panel();
                 }
                 deck.focus_on(field);
+                #[cfg(target_os = "android")]
+                {
+                    state.ime_request = Some(Press::Build(self));
+                }
                 crate::buildui::move_nav(state, crate::buildui::Nav::Field);
             }
             BuildPress::Rename => {

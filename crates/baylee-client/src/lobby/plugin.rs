@@ -11,6 +11,15 @@ impl Plugin for LobbyPlugin {
             app.add_plugins(bevy::ui_widgets::ScrollbarPlugin);
         }
         crate::prefs::install(app);
+        app.add_systems(
+            PostUpdate,
+            shell::extend_scrims.before(bevy::ui::UiSystems::Prepare),
+        );
+        #[cfg(target_os = "android")]
+        app.add_systems(
+            PostUpdate,
+            field::lift_form.before(bevy::ui::UiSystems::Layout),
+        );
         app.add_message::<bevy::window::FileDragAndDrop>();
         crate::ambience::install(app);
         #[cfg(not(target_arch = "wasm32"))]

@@ -9,18 +9,47 @@ use crate::DuelPhase;
 use crate::shellkit::Platform;
 use bevy::prelude::*;
 
+#[cfg(target_os = "android")]
+pub(crate) mod android;
+
+/// Symmetric space reserved for controls on each axis, in physical pixels.
+/// The scene, picking and the projection keep the entire window.
+#[derive(Resource, Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct SafeEdges(UVec2);
+
+impl SafeEdges {
+    #[cfg(any(test, target_os = "android"))]
+    fn from_cutout(left: u32, top: u32, right: u32, bottom: u32) -> Self {
+        Self(UVec2::new(left.max(right), top.max(bottom)))
+    }
+
+    /// One margin on each side in Bevy UI units. Clamp stale insets during
+    /// surface recreation so that the layout always has positive dimensions.
+    #[must_use]
+    pub fn margin(self, window: &Window, scale: f32) -> Vec2 {
+        self.0.min(window.physical_size() / 4).as_vec2()
+            / (window.scale_factor() * scale.max(f32::EPSILON))
+    }
+}
+
 /// Applies the desktop canvas fit and, at a table, the big-screen step.
 /// Writes only on change: changing this resource relays out every UI tree.
 pub fn follow_the_window(
     phase: Option<Res<State<DuelPhase>>>,
     windows: Query<&Window>,
     mut ui: ResMut<UiScale>,
+    edges: Option<Res<SafeEdges>>,
 ) {
     let open = phase.is_some_and(|p| *p.get() != DuelPhase::Closed);
     let want = match windows.single() {
         Ok(window) => {
             let size = Vec2::new(window.width(), window.height());
-            let fit = fit_scale(size, Platform::current());
+            let margin = edges
+                .as_deref()
+                .copied()
+                .unwrap_or_default()
+                .margin(window, 1.);
+            let fit = fit_scale(size - 2. * margin, Platform::current());
             fit * if open { table_scale(size / fit) } else { 1.0 }
         }
         _ => 1.0,
@@ -33,6 +62,24 @@ pub fn follow_the_window(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cutouts_leave_the_lobby_centred_in_either_landscape_orientation() {
+        let window = Window {
+            resolution: bevy::window::WindowResolution::new(2404, 1080)
+                .with_scale_factor_override(2.4375),
+            ..default()
+        };
+        let scale = window.height() / 720.;
+        let edges = SafeEdges::from_cutout(161, 0, 0, 0);
+        assert_eq!(edges, SafeEdges::from_cutout(0, 0, 161, 0));
+        let margin = edges.margin(&window, scale);
+        let canvas = space(&window, Some(&UiScale(scale)));
+        assert!((margin.x * scale * window.scale_factor() - 161.).abs() < 0.001);
+        assert!((canvas.x - 2. * margin.x - 1388.).abs() < 0.001);
+        assert_eq!(SafeEdges::default().margin(&window, scale), Vec2::ZERO);
+        assert_eq!(SafeEdges::from_cutout(12, 8, 24, 3).0, UVec2::new(24, 8));
+    }
 
     #[test]
     fn native_canvas_shrinks_uniformly_and_preserves_web_layout() {
