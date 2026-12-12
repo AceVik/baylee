@@ -4068,3 +4068,7 @@ CostChoiceReveal
 CostChoiceExileTwo
 CostChoiceForage
 CostChoiceBlight
+CardFaceDown
+ArrivalWinsShort
+ArrivalLossesShort
+ArrivalDrawsShort

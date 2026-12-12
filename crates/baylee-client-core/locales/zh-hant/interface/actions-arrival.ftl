@@ -101,3 +101,6 @@ ArrivalTeam = 第 { $number } 隊
 ArrivalPrivateDeck = Deck 詳情不公開
 ArrivalDeckUndisclosed = 無法取得 Deck 詳情
 ArrivalDeckRating = Deck 評分估計
+ArrivalWinsShort = 勝
+ArrivalLossesShort = 負
+ArrivalDrawsShort = 平

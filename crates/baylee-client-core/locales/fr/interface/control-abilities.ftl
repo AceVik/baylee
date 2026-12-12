@@ -17,6 +17,7 @@ SourceHistorical = incarnation précédente
 SourceVersion = incarnation { $version }
 SourceReferences = { $count } sur la pile
 SourceFaceDown = Source face cachée
+CardFaceDown = Face cachée
 SourceUnknown = Source inconnue
 DamageCombat = blessures de combat
 DamageNoncombat = blessures non-combat

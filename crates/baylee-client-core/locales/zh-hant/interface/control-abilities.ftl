@@ -17,6 +17,7 @@ SourceHistorical = 先前的存在
 SourceVersion = 第 { $version } 次存在
 SourceReferences = 堆疊上有 { $count } 個
 SourceFaceDown = 面朝下的來源
+CardFaceDown = 面朝下
 SourceUnknown = 未知來源
 DamageCombat = 戰鬥傷害
 DamageNoncombat = 非戰鬥傷害

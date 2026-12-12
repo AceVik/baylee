@@ -261,22 +261,10 @@ pub(in crate::hud) fn stack_choice_chips(
         chips.push((None, format!("X = {x}")));
     }
     if item.face_down && item.art.is_some() {
-        chips.push((
-            None,
-            match lang {
-                Lang::De => "Verdeckt".to_string(),
-                _ => "Face-down".to_string(),
-            },
-        ));
+        chips.push((None, Phrase::CardFaceDown.text(lang).to_owned()));
     }
     if item.flashed_back {
-        chips.push((
-            None,
-            match lang {
-                Lang::De => "Rückblende".to_string(),
-                _ => "Flashback".to_string(),
-            },
-        ));
+        chips.push((None, Phrase::CastFlashback.text(lang).to_owned()));
     }
     if item.copy_original.is_some() {
         let copied_name = view.object(item.id).map_or_else(

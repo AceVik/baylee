@@ -102,3 +102,6 @@ ArrivalTeam = Équipe { $number }
 ArrivalPrivateDeck = Détails du deck privés
 ArrivalDeckUndisclosed = Détails du deck indisponibles
 ArrivalDeckRating = Estimation du niveau du deck
+ArrivalWinsShort = V
+ArrivalLossesShort = D
+ArrivalDrawsShort = N

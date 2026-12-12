@@ -62,6 +62,9 @@ SourceReferences = { $count } on the stack
 # Generic public label for a face-down source.
 SourceFaceDown = Face-down source
 
+# Short label for a hidden face on a card or stack entry.
+CardFaceDown = Face-down
+
 # No entitled identity is available for the offered source.
 SourceUnknown = Unknown source
 

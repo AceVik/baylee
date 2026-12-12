@@ -1147,16 +1147,13 @@ fn apply_slot_updates(
     }
 }
 
-fn stat_suffixes(lang: Lang) -> (&'static str, &'static str, &'static str) {
-    if lang == Lang::De {
-        ("S", "N", "R")
-    } else {
-        ("W", "L", "D")
-    }
-}
-
 fn format_stat_values(stats: SeasonStats, lang: Lang) -> (String, String, String, String) {
-    let (w, l, d) = stat_suffixes(lang);
+    let [w, l, d] = [
+        Phrase::ArrivalWinsShort,
+        Phrase::ArrivalLossesShort,
+        Phrase::ArrivalDrawsShort,
+    ]
+    .map(|p| p.text(lang));
     (
         format!("{} {w}", stats.wins),
         format!("{} {l}", stats.losses),

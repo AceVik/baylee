@@ -101,3 +101,6 @@ ArrivalTeam = チーム{ $number }
 ArrivalPrivateDeck = デッキの詳細は非公開
 ArrivalDeckUndisclosed = デッキの詳細を表示できません
 ArrivalDeckRating = デッキ評価の推定値
+ArrivalWinsShort = 勝
+ArrivalLossesShort = 敗
+ArrivalDrawsShort = 分

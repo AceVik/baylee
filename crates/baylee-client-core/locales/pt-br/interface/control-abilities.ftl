@@ -17,6 +17,7 @@ SourceHistorical = encarnação anterior
 SourceVersion = encarnação { $version }
 SourceReferences = { $count } na pilha
 SourceFaceDown = Fonte com a face para baixo
+CardFaceDown = Virada para baixo
 SourceUnknown = Fonte desconhecida
 DamageCombat = dano de combate
 DamageNoncombat = dano que não é de combate

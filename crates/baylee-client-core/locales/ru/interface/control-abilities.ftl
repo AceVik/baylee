@@ -17,6 +17,7 @@ SourceHistorical = предыдущее воплощение
 SourceVersion = воплощение { $version }
 SourceReferences = В стеке: { $count }
 SourceFaceDown = Источник лицом вниз
+CardFaceDown = Рубашкой вверх
 SourceUnknown = Неизвестный источник
 DamageCombat = боевые повреждения
 DamageNoncombat = небоевые повреждения

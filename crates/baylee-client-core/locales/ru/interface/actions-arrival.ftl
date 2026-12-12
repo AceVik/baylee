@@ -104,3 +104,6 @@ ArrivalTeam = Команда { $number }
 ArrivalPrivateDeck = Данные колоды скрыты
 ArrivalDeckUndisclosed = Данные колоды недоступны
 ArrivalDeckRating = Оценка колоды
+ArrivalWinsShort = В
+ArrivalLossesShort = П
+ArrivalDrawsShort = Н

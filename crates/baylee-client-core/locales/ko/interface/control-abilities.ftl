@@ -17,6 +17,7 @@ SourceHistorical = 이전 화신
 SourceVersion = 화신 { $version }
 SourceReferences = 스택에 { $count }개
 SourceFaceDown = 뒷면 원천
+CardFaceDown = 뒷면
 SourceUnknown = 알 수 없는 원천
 DamageCombat = 전투피해
 DamageNoncombat = 비전투피해

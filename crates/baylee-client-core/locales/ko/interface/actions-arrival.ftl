@@ -101,3 +101,6 @@ ArrivalTeam = { $number }팀
 ArrivalPrivateDeck = Deck 상세 정보 비공개
 ArrivalDeckUndisclosed = Deck 상세 정보를 사용할 수 없음
 ArrivalDeckRating = Deck 등급 추정치
+ArrivalWinsShort = 승
+ArrivalLossesShort = 패
+ArrivalDrawsShort = 무

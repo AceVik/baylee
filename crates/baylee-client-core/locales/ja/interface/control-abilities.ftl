@@ -17,6 +17,7 @@ SourceHistorical = 以前の状態
 SourceVersion = 状態{ $version }
 SourceReferences = スタックに{ $count }個
 SourceFaceDown = 裏向きの発生源
+CardFaceDown = 裏向き
 SourceUnknown = 不明な発生源
 DamageCombat = 戦闘ダメージ
 DamageNoncombat = 戦闘でないダメージ

@@ -17,6 +17,7 @@ SourceHistorical = 先前化身
 SourceVersion = 化身 { $version }
 SourceReferences = 堆叠上有 { $count } 个
 SourceFaceDown = 面朝下的来源
+CardFaceDown = 面朝下
 SourceUnknown = 未知来源
 DamageCombat = 战斗伤害
 DamageNoncombat = 非战斗伤害

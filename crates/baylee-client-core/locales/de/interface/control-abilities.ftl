@@ -17,6 +17,7 @@ SourceHistorical = früheres Objekt
 SourceVersion = Objektversion { $version }
 SourceReferences = { $count } auf dem Stapel
 SourceFaceDown = Verdeckte Quelle
+CardFaceDown = Verdeckt
 SourceUnknown = Unbekannte Quelle
 DamageCombat = Kampfschaden
 DamageNoncombat = Nichtkampfschaden

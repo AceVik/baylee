@@ -561,10 +561,7 @@ pub(in crate::hud) fn spawn_stack_entry(
         )
     };
     let title = if title.is_empty() || title == "Face-down" {
-        match lang {
-            Lang::De => "Verdeckt".to_string(),
-            _ => "Face-down".to_string(),
-        }
+        Phrase::CardFaceDown.text(lang).to_owned()
     } else {
         title
     };

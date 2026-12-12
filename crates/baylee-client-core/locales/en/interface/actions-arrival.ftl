@@ -463,3 +463,12 @@ ArrivalDeckUndisclosed = Deck details unavailable
 
 ArrivalDeckRating = Deck rating estimate
 
+# Wins on the player and deck plates.
+ArrivalWinsShort = W
+
+# Losses on the player and deck plates.
+ArrivalLossesShort = L
+
+# Draws on the player and deck plates.
+ArrivalDrawsShort = D
+
