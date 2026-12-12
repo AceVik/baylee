@@ -75,6 +75,10 @@ pub struct Report {
     pub cells: BTreeMap<String, Cell>,
     /// Marker classes of the form `llm:...` the class list does not name.
     pub unlisted_llm_classes: BTreeMap<String, usize>,
+    /// Per source export (by `sources`), train split only.
+    pub by_export: BTreeMap<String, Cell>,
+    /// Games per source export, all splits.
+    pub games_by_export: BTreeMap<String, usize>,
 }
 
 /// The plan: a line per game (by game id) and the report.
@@ -96,6 +100,7 @@ pub fn plan(
     classes: &[String],
     shares: &BTreeMap<String, f64>,
     tier_cap: f64,
+    export_of: &BTreeMap<String, String>,
 ) -> Result<Plan> {
     ensure!((shares.values().sum::<f64>() - 1.0).abs() < 1e-9, "format shares must sum to 1");
     ensure!(tier_cap > 0.0 && tier_cap < 1.0, "the cap is a share in (0, 1)");
@@ -127,6 +132,8 @@ pub fn plan(
         report.format_scale.insert(name.clone(), format_scale);
         report.final_share.insert(name.clone(), shares[name]);
         for (&id, facts) in games {
+            let export = export_of.get(&facts.source_file).map_or("?", String::as_str).to_owned();
+            *report.games_by_export.entry(export.clone()).or_default() += 1;
             let mut pilots = Vec::new();
             let mut seat_scale = Vec::new();
             for (seat, marker) in facts.pilots.iter().enumerate() {
@@ -148,6 +155,11 @@ pub fn plan(
                     cell.raw += weight;
                     cell.capped += weight * factor;
                     cell.effective += weight * scale;
+                    let by = report.by_export.entry(export.clone()).or_default();
+                    by.decisions += facts.seat_decisions.get(seat).copied().unwrap_or(0);
+                    by.raw += weight;
+                    by.capped += weight * factor;
+                    by.effective += weight * scale;
                 }
             }
             ensure!(
@@ -193,15 +205,15 @@ mod tests {
         let mut s = BTreeMap::new();
         // Standard: AI 60 of 100 (over the cap); highlander: 5 of 100 (under it).
         s.insert("s".into(), [(1, game(true, &["llm:a@", "unknown"], &[40.0, 60.0]))].into_iter().collect());
-        s.insert("h".into(), [(1, game(true, &["llm:a@", "house"], &[95.0, 5.0]))].into_iter().collect());
-        s.insert("c".into(), [(1, game(true, &["llm:a@", "house"], &[100.0, 0.0])), (2, game(false, &["llm:a@", "house"], &[7.0, 7.0]))].into_iter().collect());
+        s.insert("h".into(), [(2, game(true, &["llm:a@", "house"], &[95.0, 5.0]))].into_iter().collect());
+        s.insert("c".into(), [(3, game(true, &["llm:a@", "house"], &[100.0, 0.0])), (4, game(false, &["llm:a@", "house"], &[7.0, 7.0]))].into_iter().collect());
         s
     }
 
     #[test]
     fn the_cap_binds_where_it_must_and_formats_hold_their_share() {
         let classes = vec!["llm:a@".to_owned(), "house".to_owned(), "baylee".to_owned()];
-        let p = plan(&sources(), &classes, &shares(), 0.2).unwrap();
+        let p = plan(&sources(), &classes, &shares(), 0.2, &BTreeMap::new()).unwrap();
         let r = &p.report;
         assert!((r.ai_share_before_cap["s"] - 0.6).abs() < 1e-12);
         assert!((r.ai_share_after_cap["s"] - 0.2).abs() < 1e-12);
@@ -219,13 +231,13 @@ mod tests {
         let line = &p.games[&1];
         assert_eq!(line.pilots, vec![0, 2]);
         assert!(line.seat_scale[1] < line.seat_scale[0]);
-        assert_eq!(p.games[&2].split, "val");
+        assert_eq!(p.games[&4].split, "val");
     }
 
     #[test]
     fn a_tier_cap_of_a_share_outside_zero_one_is_refused() {
         let classes = vec!["llm:a@".to_owned()];
-        assert!(plan(&sources(), &classes, &shares(), 1.0).is_err());
-        assert!(plan(&sources(), &classes, &shares(), 0.0).is_err());
+        assert!(plan(&sources(), &classes, &shares(), 1.0, &BTreeMap::new()).is_err());
+        assert!(plan(&sources(), &classes, &shares(), 0.0, &BTreeMap::new()).is_err());
     }
 }
