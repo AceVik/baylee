@@ -322,13 +322,18 @@ def main(default_architecture="v4") -> None:
             source_cfg = M.Config5(**ckpt_init["config"])
             expected = cfg.to_dict()
             expected.pop("pilot_classes")
-            if (ckpt_init.get("model_version") != 5 or source_cfg.to_dict() != expected
+            source_config = source_cfg.to_dict()
+            source_classes = source_config.pop("pilot_classes", [])   # terra12 already has a table: terra12b continues its class list
+            if (ckpt_init.get("model_version") != 5 or source_config != expected
                     or ckpt_init.get("architecture") != identity.get("architecture")):
-                raise ValueError("Pilot-table transfer must preserve all other model configuration, from a net without a table")
-            upgraded = M.warmstart_pilot_table(ckpt_init["state_dict"], net)
+                raise ValueError("Pilot-table transfer must preserve all other model configuration, from a net without a table or with a prefix of the classes")
+            if source_classes:
+                upgraded = M.warmstart_pilot_table_extend(ckpt_init["state_dict"], net, source_classes)
+            else:
+                upgraded = M.warmstart_pilot_table(ckpt_init["state_dict"], net)
             from torch_io4 import file_digest
-            identity["pilot_warmstart"] = {"kind": "weights_only_zero_table", "source_checkpoint_sha256": file_digest(init_pt),
-                                           "pilot_classes": list(cfg.pilot_classes)}
+            identity["pilot_warmstart"] = {"kind": "weights_only_zero_table" if not source_classes else "weights_only_extended_table",
+                                           "source_checkpoint_sha256": file_digest(init_pt), "pilot_classes": list(cfg.pilot_classes)}
         elif args.thinking_warmstart:
             source_cfg = M.Config5(**ckpt_init["config"])
             if (ckpt_init.get("model_version") != 5 or source_cfg.thinking_revision != 1
