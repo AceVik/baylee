@@ -25,6 +25,8 @@ the printing's own language (`docs/protocol.md` §"Card text").
 
 The picker has two small permanent subsets for the language names. The
 active interface loads a separate Noto Sans JP, KR, SC or TC subset. The
+kit enables Bevy's `complex_script_segmentation` for word boundaries in
+Chinese and Japanese, including their language names in other locales. The
 table and lobby use the same Bevy text collection. The test
 `hud::scripts::tests::all_translated_cjk_glyphs_are_available_in_the_selected_face`
 names any missing character and its fragment. These are interface subsets,
