@@ -627,6 +627,8 @@ fn a_flashback_card_as_the_only_graveyard_card_is_not_reachable() {
 /// reads (`mana_ai::to_play`). A smoke check; the test plan has the rest.
 #[test]
 fn the_click_asks_the_mana_ai_and_the_net_answers() {
+    // The process has one engine: the tests that ask it take turns.
+    let _serial = crate::mana_ai_tests::engine_serial();
     let card = ObjectId::new(50, 0);
     let mut duel = duel_holding_a_sorcery();
     duel.mana_format = Some(baylee_core::preset::FormatId::Commander as u8);

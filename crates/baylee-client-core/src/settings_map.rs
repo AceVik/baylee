@@ -1000,4 +1000,36 @@ mod tests {
             assert!(search("chat", Lang::En, builds).contains(&Row::ChatPrivacy));
         }
     }
+
+    /// I4 (`MANA-CLIENT-TESTPLAN.md`): the mana payment row stands in
+    /// Gameplay, is this device's, is drawn by every build, and says
+    /// itself and both its choices in every language; in German as the
+    /// owner named them.
+    #[test]
+    fn the_mana_payment_row_is_a_gameplay_row_of_the_device() {
+        let row = of(Row::ManaPayment);
+        assert_eq!(row.section, Section::Gameplay);
+        assert_eq!(row.scope, Scope::Device);
+        for builds in [Builds::DESKTOP, Builds::WEB, Builds::PHONE] {
+            assert!(offered(Row::ManaPayment, builds), "{builds:?}");
+            assert!(
+                rows_of(Section::Gameplay, builds).any(|d| d.row == Row::ManaPayment),
+                "{builds:?}"
+            );
+        }
+        let phrases = [
+            Phrase::RowManaPayment,
+            Phrase::HelpManaPayment,
+            Phrase::ManaPaymentNet,
+            Phrase::ManaPaymentHeuristic,
+        ];
+        for phrase in phrases {
+            for lang in Lang::ALL {
+                assert!(!phrase.text(lang).is_empty(), "{phrase:?} in {lang:?}");
+            }
+        }
+        assert_eq!(Phrase::RowManaPayment.text(Lang::De), "Mana-Bezahlung");
+        assert_eq!(Phrase::ManaPaymentNet.text(Lang::De), "Mana-AI");
+        assert_eq!(Phrase::ManaPaymentHeuristic.text(Lang::De), "Heuristik");
+    }
 }

@@ -1076,4 +1076,44 @@ mod tests {
         assert!(!url.ends_with('/'), "{url}");
         assert!(url.starts_with("http"), "{url}");
     }
+
+    /// I1 (`MANA-CLIENT-TESTPLAN.md`): the Mana-AI pays unless this device
+    /// says otherwise.
+    #[test]
+    fn the_mana_payment_defaults_to_the_net() {
+        use baylee_client_core::tableview::ManaPayment;
+        assert_eq!(ClientSettings::default().mana_payment, ManaPayment::Net);
+        assert_eq!(ManaPayment::default(), ManaPayment::Net);
+    }
+
+    /// I2: "heuristic" reads as `Heuristic` and writes back as it was; the
+    /// default is left out of a saved file.
+    #[test]
+    fn the_mana_payment_round_trips() {
+        use baylee_client_core::tableview::ManaPayment;
+        let settings: ClientSettings =
+            serde_json::from_str(r#"{"mana_payment":"heuristic"}"#).expect("decodes");
+        assert_eq!(settings.mana_payment, ManaPayment::Heuristic);
+        let json = serde_json::to_value(&settings).expect("encodes");
+        assert_eq!(json["mana_payment"], "heuristic");
+        let back: ClientSettings = serde_json::from_value(json).expect("decodes again");
+        assert_eq!(back.mana_payment, ManaPayment::Heuristic);
+        let default = serde_json::to_value(ClientSettings::default()).expect("encodes");
+        assert!(default.get("mana_payment").is_none(), "the default is left out");
+    }
+
+    /// I3: a missing, unknown or mistyped value reads as the net, and the
+    /// file's other settings stay.
+    #[test]
+    fn an_unreadable_mana_payment_reads_as_the_net() {
+        use baylee_client_core::tableview::ManaPayment;
+        for value in ["", r#","mana_payment":"quatsch""#, r#","mana_payment":7"#] {
+            let text = format!(r#"{{"preview_scale":1.25,"lang":"de"{value}}}"#);
+            let settings: ClientSettings = serde_json::from_str(&text)
+                .unwrap_or_else(|e| panic!("{text} does not decode: {e}"));
+            assert_eq!(settings.mana_payment, ManaPayment::Net, "{text}");
+            assert!((settings.preview_scale - 1.25).abs() < f32::EPSILON, "{text}");
+            assert_eq!(settings.lang, "de", "{text}");
+        }
+    }
 }
