@@ -2550,6 +2550,7 @@ dependencies = [
 name = "baylee-protocol"
 version = "0.3.4-beta.o2"
 dependencies = [
+ "base64 0.23.1",
  "bytes",
  "prost",
  "prost-build",

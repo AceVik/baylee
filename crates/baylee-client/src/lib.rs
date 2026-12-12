@@ -44,6 +44,7 @@ pub mod devctl;
 /// `baylee:` links from the website: how they reach the client.
 pub mod links;
 pub mod lobby;
+pub(crate) mod mana_compare_sender;
 pub(crate) mod mana_sender;
 pub mod music;
 // Profile pictures from Baylee Central, where `baylee-avif` builds.

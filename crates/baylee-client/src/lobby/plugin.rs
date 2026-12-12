@@ -33,6 +33,8 @@ impl Plugin for LobbyPlugin {
         crate::report::install(app);
         // The table's mana stream, sent to the gateway of its game (#574).
         crate::mana_sender::install(app);
+        // Its comparison data (`mana_compare_v1`), a channel of its own.
+        crate::mana_compare_sender::install(app);
         // Friends and chat, over the lobby and every table (beta.8).
         crate::social::install(app);
         // What the lobby, the chat and the report form tell the table.
