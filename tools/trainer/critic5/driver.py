@@ -196,6 +196,9 @@ def arguments(argv=None):
                     help='Read new packs during the fit: every pack directory (with a pack.json) that appears in DIR '
                          'joins the training sets at the next step boundary, after --follow-every steps at the soonest')
     ap.add_argument('--follow-every', type=int, default=10, metavar='N', help='Steps between two looks at --follow')
+    ap.add_argument('--follow-data', metavar='WEIGHT:HOLD:DOMAIN[:SEATS]',
+                    help='Instead of each followed pack\'s own plan, give all its sets this weight, hold-out modulus, '
+                         'domain and seats')
     ap.add_argument('--pilot-classes', default='', metavar='CLASS,...',
                     help='Pilot classes the vocabulary has from the start, beside those of the data: a pack that joins '
                          'with --follow may name no class the vocabulary has not met')
@@ -215,6 +218,8 @@ def arguments(argv=None):
                          'unmeasured ones, no measuring pass, and write to --report the seconds, frames and decisions '
                          'a second, the data wait and the device memory (critic5.bench)')
     ap.add_argument('--bench-warmup', type=int, default=2, metavar='N', help='Steps --bench-steps takes unmeasured first')
+    ap.add_argument('--bench-profile', action='store_true',
+                    help='With --bench-steps: one more step under the torch profiler, for the device\'s share of the wall time')
     ap.add_argument('--precision-gate', type=int, default=0, metavar='STEPS',
                     help='Kritiker 2\'s precision gate: over STEPS steps read each step\'s gradient in float32 and in '
                          'bfloat16 on the same weights and batches; passes where the norms differ by at most 10 %%. '
@@ -262,6 +267,7 @@ def arguments(argv=None):
             or args.checkpoint_every < 0 or args.precision_gap < 0 or args.board_chunk < 0
             or args.bench_steps < 0 or args.bench_warmup < 0 or args.precision_gate < 0):
         ap.error('Invalid critic training settings')
+    args.follow_spec = None
     if (not 0 <= args.calibration_share < 100 or args.endgame_weight < 0 or args.follow_every < 1
             or not 0 <= args.mixed_target_weight <= 1 or not 0 <= args.td_lambda <= 1 or not 0 < args.ema_decay < 1):
         ap.error('Invalid Kritiker 2 settings')
@@ -274,10 +280,14 @@ def arguments(argv=None):
             ap.error('--move-head fork trains the advantage head from --search-advantage labels: give that flag')
         args.move_weight = 0.
     if args.follow:
-        if args.pack or args.rate_only or args.rate_out or args.search_advantage or args.sanity_rows or args.plan_out:
-            ap.error('--follow reads packs beside a fit: no --pack, --rate-out, --search-advantage or --plan-out')
+        if args.rate_only or args.rate_out or args.search_advantage or args.sanity_rows or args.plan_out:
+            ap.error('--follow reads packs beside a fit: no --rate-out, --search-advantage or --plan-out')
         if args.deck_hold_out_every or args.hold_out_deck:
             ap.error('--follow adds sets whose decks would change the held-out ones: give --deck-hold-out-every 0')
+        try:
+            args.follow_spec = parse_spec('x=' + args.follow_data) if args.follow_data else None
+        except ValueError as error:
+            ap.error(str(error))
     if args.bake_condition:
         opponent, _, mode = args.bake_condition.partition(',')
         if args.condition != 'on' or opponent not in condition.OPPONENTS or mode not in condition.MODES:
@@ -375,11 +385,11 @@ def _counts(values):
     return counts
 
 
-def describe(mixture, unknown):
+def describe(mixture, unknown, calibration=False):
     sets = []
     for number, part in enumerate(mixture.parts):
         splits = {}
-        for name in (TRAIN, GAME_HOLD_OUT, DECK_HOLD_OUT, CALIBRATION, OTHER_FOLD):
+        for name in (TRAIN, GAME_HOLD_OUT, DECK_HOLD_OUT, *((CALIBRATION,) if calibration else ()), OTHER_FOLD):
             histories = mixture.histories(number, name)
             splits[name] = dict(histories=len(histories), frames=sum(mixture.frames(history) for history in histories))
         sets.append(dict(path=str(part.spec.path), fingerprint=part.dataset.fingerprint, weight=part.spec.weight,
@@ -778,7 +788,8 @@ def main(argv=None):
             return pack.write_plan(args, mixture, training, measured, data_identity(args, parts), caches,
                                    before_cache(args, file_digest(reference), parts, measured, vocabulary, contract))
         # A pack that lacks a frame of this run is refused here, not at the step that reads it.
-        pack.check_cover(args, mixture, training, measured, args.pack_plan)
+        if not joins:
+            pack.check_cover(args, mixture, training, measured, args.pack_plan)
         if args.measure_only:
             reference_net = None
             if args.reference:
@@ -918,8 +929,7 @@ def main(argv=None):
                     weights = LaneWeights(mixture, vocabulary, args.pilot_weights, not args.no_format_balance)
                     long = {history[0] for history in mixture.long_menus(training)[1]}
                     # The steps still to take in this epoch draw from what is left and what has come.
-                    rest = np.concatenate([order[position:], np.arange(old_count, len(training))]).astype(order.dtype)
-                    order = np.concatenate([order[:position], order_rng.permutation(rest)])
+                    order = interleave(order, position, np.arange(old_count, len(training)), order_rng)
                     joins.append(dict(step=steps, pack=str(directory), histories=len(training) - old_count))
                     follower.take(directory)
                     print(f'[critic5] joined {directory} at step={steps}: {len(training) - old_count} fit histories '
@@ -973,7 +983,7 @@ def main(argv=None):
         gate1 = metrics._all([gates['step_a']['passed'], gates['decision_frames']['passed'],
                               gates['calibration_cells']['passed'], gates['prior']['passed']])
         report = dict(
-            kind=KIND, init=str(init), init_sha256=init_sha, sets=describe(mixture, unknown),
+            kind=KIND, init=str(init), init_sha256=init_sha, sets=describe(mixture, unknown, bool(args.calibration_share)),
             held_out_decks=held, named_decks_never_seated=sorted(set(args.hold_out_deck) - seated),
             fold=dict(fold=args.fold, deals=crossfit.fold_counts(parts), duplicates_dropped=duplicates),
             settings=dict(epochs=args.epochs, max_steps=args.max_steps, steps=steps, histories_per_step=args.histories_per_step, lanes=args.lanes,
@@ -1043,6 +1053,9 @@ def open_followed(directory, saved, net, args, resources, held, parts, vocabular
     one part that is held out (the calibration or the gate) in another, or fit histories without frames."""
     data, plan = pack.pack_data(directory, [])
     specs = [parse_spec(text) for text in data]
+    if args.follow_spec is not None:
+        specs = [Spec(spec.path, args.follow_spec.weight, args.follow_spec.hold, args.follow_spec.domain,
+                      args.follow_spec.seats) for spec in specs]
     datasets = open_datasets(specs, saved, net, args, resources)
     known = {part.dataset.fingerprint for part in parts}
     for spec, dataset in zip(specs, datasets):
@@ -1105,6 +1118,20 @@ def calibration_layer(args, frames, holdout, reference):
                                                           args.bootstrap_draws, args.min_cell_frames))
 
 
+def interleave(order, position, fresh, rng):
+    """`order` with the histories `fresh` (shuffled) put among those it has not yet taken (from
+    `position`), the old ones keeping their order: a pack the fit started on holds the frames of exactly
+    that order, so a join may only delay it."""
+    rest, fresh = order[position:], rng.permutation(fresh)
+    total = len(rest) + len(fresh)
+    place = np.zeros(total, dtype=bool)
+    place[rng.choice(total, len(fresh), replace=False)] = True
+    merged = np.empty(total, dtype=order.dtype)
+    merged[place] = fresh
+    merged[~place] = rest
+    return np.concatenate([order[:position], merged])
+
+
 def probe(args, net, heads, mixture, training, prefixes, device, weights, settings, long):
     """`--bench-steps` or `--precision-gate`: the steps of this run's order, measured, writing only `--report`."""
     groups = optimizer_groups(net, heads, args)
@@ -1140,7 +1167,7 @@ def write_rates(args, saved, net, heads, mixture, prefixes, weights, device, sha
         resources.callback(rated.close)
         rated.threads = mixture.threads
         assign_splits(rate_parts, [], True, fold)
-        use = Heads(heads.domain, heads.pilots.extended(extended), heads.adv)
+        use = Heads(heads.domain, heads.pilots.extended(extended), heads.adv, heads.condition, heads.endgame)
         lane_weights, rated_prefixes = LaneWeights(rated, extended), rated.prefixes()
     else:
         rated, rated_prefixes, lane_weights, use = mixture, prefixes, weights, heads

@@ -6,7 +6,10 @@ Every flag of that work has a test here: `--condition` (and its warm-start check
 """
 import io
 import json
+import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -17,8 +20,8 @@ import torch
 
 import model4 as M
 from critic5 import condition, crossfit, mixed, metrics
-from critic5.driver import HEADS_KEY, arguments, main
-from critic5.fit import ENDGAME_CYCLES, endgame_labels, endgame_loss
+from critic5.driver import HEADS_KEY, arguments, interleave, main
+from critic5.fit import ENDGAME_CYCLES, TURN_UNIT, endgame_labels, endgame_loss
 from critic5.pack import Follower
 from recurrent_ppo4.checkpoint import load_policy
 from test_critic5_plan6 import two_layer_net, write_markers
@@ -121,7 +124,7 @@ class Endgame(unittest.TestCase):
         seat_feat = torch.zeros(1, len(turns), 8, M.SEAT_FEAT_WIDTH)
         seat_feat[..., :seats, M.SEAT_FEAT_PRESENT] = 1
         global_feat = torch.zeros(1, len(turns), M.GLOBAL_FEAT_WIDTH)
-        global_feat[0, :, 0] = torch.tensor(turns, dtype=torch.float32)
+        global_feat[0, :, 0] = torch.tensor(turns, dtype=torch.float32) * TURN_UNIT
         return dict(global_feat=global_feat, seat_feat=seat_feat, step_valid=torch.ones(1, len(turns), dtype=torch.bool))
 
     def test_a_frame_within_two_turn_cycles_of_the_games_end_is_the_label(self):
@@ -260,7 +263,7 @@ class Driver(unittest.TestCase):
 
     def test_the_share_changes_no_split_where_it_is_zero(self):
         left = self.run_main('share0', '--max-steps', '1')[0]['sets'][0]['splits']
-        self.assertEqual(left['calibration']['histories'], 0)
+        self.assertNotIn('calibration', left)
 
     def test_split_functions(self):
         keys = [f'key-{number}' for number in range(400)]
@@ -337,6 +340,67 @@ class Driver(unittest.TestCase):
         self.assertTrue(all(-1.0001 <= row['cosine'] <= 1.0001 for row in report['steps_detail']))
         with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()):
             arguments(self.arguments + ['--precision-gate', '2', '--bench-steps', '2'])
+
+
+MAIN_TREE = os.environ.get('K2_MAIN_TRAINER')
+
+
+@unittest.skipUnless(MAIN_TREE, 'K2_MAIN_TRAINER names the trainer directory of origin/main')
+class IdenticalToMain(unittest.TestCase):
+    """With every Kritiker 2 flag off, the fit is origin/main's, bit for bit (float32), on the CPU and, where
+    there is one, on the GPU."""
+
+    @classmethod
+    def setUpClass(cls):
+        torch.set_num_threads(1)
+        cls.directory = tempfile.TemporaryDirectory()
+        cls.root = Path(cls.directory.name)
+        cls.data, cls.source, _ = write_collection(cls.root, two_layer_net(7))
+        markers_for(cls.data)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.directory.cleanup()
+
+    def arguments(self, device, *extra):
+        return ['--init', str(self.source), '--data', f'{self.data}=1:4:0', '--deck-hold-out-every', '0',
+                '--holdout-floor', '0', '--hold-by', 'game', '--epochs', '2', '--histories-per-step', '2',
+                '--lanes', '2', '--unroll', '3', '--loader-workers', '0', '--device', device, '--seed', '3',
+                '--lr-lower', '1e-3', '--lr-upper', '1e-3', '--lr-heads', '1e-3', '--min-cell-frames', '5',
+                '--bootstrap-draws', '20', '--torch-threads', '1', '--fold', 'A', *extra]
+
+    def same_as_main(self, device, *extra):
+        ours, theirs = self.root / f'ours-{device}.pt', self.root / f'main-{device}.pt'
+        with redirect_stdout(io.StringIO()):
+            main(self.arguments(device, '--out', str(ours), *extra))
+        env = dict(os.environ, PYTHONPATH=MAIN_TREE)
+        done = subprocess.run([sys.executable, str(Path(MAIN_TREE) / 'train_critic5.py'),
+                               *self.arguments(device, '--out', str(theirs), *extra)], cwd=MAIN_TREE, env=env,
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr[-2000:])
+        left = torch.load(ours, map_location='cpu', weights_only=False)
+        right = torch.load(theirs, map_location='cpu', weights_only=False)
+        self.assertEqual(list(left['state_dict']), list(right['state_dict']))
+        for key, value in left['state_dict'].items():
+            self.assertTrue(torch.equal(value, right['state_dict'][key]), key)
+        for key in ('domain',):
+            self.assertTrue(torch.equal(left[HEADS_KEY][key], right[HEADS_KEY][key]), key)
+        for key, value in left[HEADS_KEY]['adv_head'].items():
+            self.assertTrue(torch.equal(value, right[HEADS_KEY]['adv_head'][key]), key)
+        for name, table in left[HEADS_KEY]['pilots']['tables'].items():
+            self.assertTrue(torch.equal(table, right[HEADS_KEY]['pilots']['tables'][name]), name)
+        self.assertEqual(left['critic5']['after'], right['critic5']['after'])
+        self.assertEqual(left['critic5']['epochs'], right['critic5']['epochs'])
+
+    def test_cpu(self):
+        self.same_as_main('cpu')
+
+    def test_cpu_with_the_levers_main_has(self):
+        self.same_as_main('cpu', '--board-chunk', '2', '--activation-checkpointing', 'off')
+
+    @unittest.skipUnless(torch.cuda.is_available(), 'no GPU')
+    def test_gpu(self):
+        self.same_as_main('cuda')
 
 
 class Follow(unittest.TestCase):
@@ -421,6 +485,21 @@ class Follow(unittest.TestCase):
         _native(['pack-run', '--plan', plan, '--out', arrived / 'block-0001'])
         with self.assertRaisesRegex(ValueError, 'gate deal must never train'):
             self.run_main('leak', '--max-steps', '0', '--follow', str(arrived), '--follow-every', '1')
+
+    def test_a_join_delays_the_old_order_and_never_reorders_it(self):
+        order = np.array([5, 3, 9, 1, 7, 2, 8])
+        merged = interleave(order, 2, np.array([10, 11, 12]), np.random.default_rng(4))
+        self.assertEqual(merged[:2].tolist(), [5, 3])
+        self.assertEqual(sorted(merged.tolist()), sorted(order.tolist() + [10, 11, 12]))
+        self.assertEqual([value for value in merged.tolist() if value < 10], order.tolist())
+        again = interleave(order, 2, np.array([10, 11, 12]), np.random.default_rng(4))
+        self.assertEqual(merged.tolist(), again.tolist())
+
+    def test_follow_data_gives_the_pack_other_hold_outs(self):
+        report, _, _ = self.run_main('override', '--max-steps', '0', '--follow', str(self.arrived), '--follow-every', '1',
+                                     '--follow-data', '1.0:0:0:all')
+        self.assertEqual(report['sets'][1]['hold'], 0)
+        self.assertEqual(report['sets'][1]['domain'], 0)
 
     def test_the_follower_sees_a_pack_only_once_its_manifest_is_there(self):
         watched = self.root / 'watched'
