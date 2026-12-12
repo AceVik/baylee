@@ -10,6 +10,8 @@ use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 use bevy::ui::UiGlobalTransform;
 
+mod interior;
+
 /// How fast the scene's frame follows its panel when the panel changes size
 /// (the account form's two tabs are not the same height).
 const FRAME_RATE: f32 = 10.0;
@@ -390,6 +392,9 @@ impl Plugin for VistaPlugin {
             assets.load("scenes/tavern-lobby.png"),
         ]);
         app.insert_resource(art).init_resource::<Moving>();
+        if cfg!(target_arch = "wasm32") {
+            app.add_systems(Update, interior::reveal.after(paint));
+        }
         // Native clients decode the two tracks embedded for their target.
         #[cfg(not(target_arch = "wasm32"))]
         loops::install(app);
@@ -417,29 +422,31 @@ pub fn surface(
     kind: Vista,
     assets: Option<&AssetServer>,
 ) -> Entity {
-    let scene_path = match kind {
-        Vista::Interior => "scenes/tavern-lobby.png",
-        Vista::Front | Vista::Wait => "scenes/baylees-world.png",
-    };
+    // Both layers already exist on the sign-in screen. Share its painting
+    // until the first transition to the interior in a browser.
+    let lazy = cfg!(target_arch = "wasm32") && kind == Vista::Interior;
+    let scene_path = interior::initial_path(kind, lazy);
     let handle = materials.add(VistaMaterial::of(
         assets.map_or_else(Handle::default, |a| a.load(scene_path)),
     ));
-    commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(0.0),
-                top: Val::Px(0.0),
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                ..default()
-            },
-            MaterialNode(handle),
-            kind,
-            Settled::default(),
-            Pickable::IGNORE,
-        ))
-        .id()
+    let mut surface = commands.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(0.0),
+            top: Val::Px(0.0),
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            ..default()
+        },
+        MaterialNode(handle),
+        kind,
+        Settled::default(),
+        Pickable::IGNORE,
+    ));
+    if lazy {
+        surface.insert(interior::Pending::default());
+    }
+    surface.id()
 }
 
 /// Where a framed node stands, in the field's units of a surface `size`

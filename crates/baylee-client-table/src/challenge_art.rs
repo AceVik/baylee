@@ -68,7 +68,9 @@ pub fn install(app: &mut App) {
     {
         return;
     }
-    let cache = {
+    let cache = if cfg!(target_arch = "wasm32") {
+        Landscapes::default()
+    } else {
         let server = app.world().resource::<AssetServer>();
         Landscapes(PATHS.map(|path| Some(server.load(path))))
     };
