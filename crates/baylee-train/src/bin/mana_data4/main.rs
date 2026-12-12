@@ -974,7 +974,7 @@ fn harvest(
                 text(&games_at),
                 "--threads".into(),
                 threads.to_string(),
-                "--shards-out".into(),
+                "--split-out".into(),
                 text(&shards_at),
                 "--out".into(),
                 text(&report),
@@ -997,7 +997,8 @@ fn harvest(
             // The report is the last file of a set: where it is, the set is.
             // A copy that fails is not the end of the harvest: the set stays
             // here and `rclone copy` of the root brings it later.
-            let copied = copy(&shards_at, format!("shards/{name}"))
+            let copied = copy(&games_at, format!("games/{name}"))
+                .and_then(|()| copy(&shards_at, format!("shards/{name}")))
                 .and_then(|()| copy(&decks_report, "reports".into()))
                 .and_then(|()| copy(&report, "reports".into()));
             if let Err(error) = copied {
