@@ -5684,6 +5684,15 @@ new search does start at the top, because it is a different list.
 
 ### Importing a deck: read, review, take
 
+The review and the editor use the same print thumbnail and large hover.
+An explicit Scryfall ID takes precedence. For visible rows giving a set
+without an ID, the client checks the picker's cache and then the active
+gateway's printing catalogue, one registry index at a time. A unique match
+in the requested language (English by default) and collector number, when
+given, updates both pictures together, including an already open hover.
+Missing or ambiguous matches leave the reference picture in place. Looking
+at a row never changes the imported choices.
+
 The import dialog (owner, 4.12.2026; `buildui/transfer/import.rs`, every
 decision in `client-core::deckbuilder::transfer` and `transfer::review`,
 the rules in `docs/deck-format.md` §"Import into the builder") is one large
@@ -5787,7 +5796,10 @@ model said of it with Undo, which puts back exactly what the box held when
 the player asked. The line goes when the box is edited or the builder is
 left. `Enter` sends, `Esc` cancels a running job and otherwise closes.
 
-**The Create-table form.** For a new table only, the prompt stands first in
+**The Create-table form.** Starting life has common values beside a single-point
+stepper. The clock shortcuts follow the presets offered by the gateway and
+the stepper reaches its entire list. Adjust opens mulligans and loop handling.
+For a new table only, the prompt stands first in
 the form with a send mark at its end. The answer fills only the fields it
 decides (template, chairs, life, free mulligans, the clock by its wire
 name, spectators, the name), each marked with the wand after its caption

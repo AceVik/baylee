@@ -4,6 +4,41 @@
 use super::*;
 
 #[test]
+fn create_shortcuts_use_the_gateways_order_and_keep_single_steps() {
+    let mut app = headless();
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.apply(LobbyEvent::LoggedIn {
+            token: "tok".into(),
+            username: None,
+        });
+        state.lobby.apply(LobbyEvent::Decks(Vec::new()));
+        state.lobby.apply(LobbyEvent::Games(GameListing::default()));
+        let mut clocks = baylee_client_core::lobby::play::known_clocks();
+        clocks.reverse();
+        clocks.truncate(6);
+        state.lobby.set_clocks(clocks);
+    }
+    app.update();
+    press(&mut app, Press::Play(PlayPress::CreateTable));
+    for action in [
+        PlayPress::LifePreset(60),
+        PlayPress::Life(-1),
+        PlayPress::ClockPreset(5),
+        PlayPress::StepClock(false),
+    ] {
+        tap_control(&mut app, &format!("visible {action:?}"), |p| {
+            *p == Press::Play(action)
+        });
+    }
+    let state = app.world().resource::<LobbyState>();
+    let (draft, _) = state.play.sheet.as_ref().unwrap();
+    assert_eq!(draft.life, 59);
+    assert_eq!(draft.clock, 4);
+    assert!(!draft.adjust);
+}
+
+#[test]
 fn an_empty_search_has_a_working_way_back_to_all_tables() {
     let mut app = headless();
     {

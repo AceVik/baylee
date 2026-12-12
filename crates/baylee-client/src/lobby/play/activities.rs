@@ -255,9 +255,9 @@ fn tile(commands: &mut Commands, parent: Entity, kit: Kit, tile: Tile<'_>) -> (E
         .entity(card)
         .entry::<Node>()
         .and_modify(move |mut node| {
-            node.min_height = kit.m.px(164.0);
-            node.padding = UiRect::all(kit.m.px(12.0));
-            node.row_gap = kit.m.px(6.0);
+            node.min_height = kit.m.px(132.0);
+            node.padding = UiRect::all(kit.m.px(10.0));
+            node.row_gap = kit.m.px(5.0);
             node.flex_shrink = 0.0;
         });
     let picture = commands
@@ -265,9 +265,9 @@ fn tile(commands: &mut Commands, parent: Entity, kit: Kit, tile: Tile<'_>) -> (E
             tile.scene,
             Node {
                 width: percent(100),
-                height: Val::Vh(10.0),
-                min_height: kit.m.px(64.0),
-                max_height: kit.m.px(128.0),
+                height: Val::Vh(7.5),
+                min_height: kit.m.px(52.0),
+                max_height: kit.m.px(96.0),
                 min_width: px(0),
                 border_radius: BorderRadius::all(kit.m.px(9.0)),
                 overflow: Overflow::clip(),
@@ -300,9 +300,10 @@ fn tile(commands: &mut Commands, parent: Entity, kit: Kit, tile: Tile<'_>) -> (E
         tile.action,
     );
     orders::stop(commands, button, &orders::PLAY, tile.stop);
-    commands
-        .entity(card)
-        .insert(BorderColor::all(tile.accent.with_alpha(0.4)));
+    commands.entity(card).insert((
+        BorderColor::all(tile.accent.with_alpha(0.5)),
+        crate::shellkit::glass::ground(crate::shellkit::glass::Density::Clear),
+    ));
     commands.entity(card).add_children(&[picture, button, copy]);
     commands.entity(parent).add_child(card);
     (card, copy)

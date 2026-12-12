@@ -30,23 +30,23 @@ pub(super) fn tables(
                 } else {
                     percent(100)
                 },
-                height: if wide || phone {
-                    percent(100)
+                height: if phone { percent(100) } else { Val::Auto },
+                align_self: if wide {
+                    AlignSelf::Start
                 } else {
-                    Val::Auto
+                    AlignSelf::Stretch
                 },
-                align_self: AlignSelf::Stretch,
-                max_width: if wide { kit.m.px(1000.0) } else { Val::Auto },
+                max_width: if wide { kit.m.px(910.0) } else { Val::Auto },
                 max_height: percent(100),
                 min_height: px(0),
                 flex_direction: FlexDirection::Column,
-                padding: UiRect::all(px_fixed(kit.m.pad)),
+                padding: UiRect::all(px_fixed(kit.m.pad * 0.8)),
                 row_gap: px_fixed(kit.m.gap),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
                 ..default()
             },
-            crate::shellkit::glass::pane(crate::shellkit::glass::Density::Reading),
+            crate::shellkit::glass::pane(crate::shellkit::glass::Density::Clear),
         ))
         .id();
     commands.entity(parent).add_child(panel);
@@ -304,10 +304,23 @@ fn finish_tables(
     let lobby = &state.lobby;
     let lang = lobby.lang();
     let held = strips::strip(lobby);
+    // A scroll viewport has no intrinsic height. Give short desktop lists
+    // their natural size and let flex shrink long lists to the screen.
+    let rows = f32::from(u16::try_from(order.len()).unwrap_or(u16::MAX));
+    let list_height = if matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast) {
+        kit.m.px(if order.is_empty() {
+            176.
+        } else {
+            rows * discovery::row_stride(kit.m.frame) - 8.
+        })
+    } else {
+        Val::Auto
+    };
     let list = commands
         .spawn((
             Node {
                 width: percent(100),
+                height: list_height,
                 flex_grow: 1.0,
                 min_height: px(0),
                 flex_direction: FlexDirection::Column,
@@ -534,16 +547,19 @@ fn table_row(
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
                 row_gap: kit.m.px(4.0),
-                padding: UiRect::axes(kit.m.px(16.0), kit.m.px(12.0)),
+                padding: UiRect::axes(kit.m.px(14.0), kit.m.px(8.0)),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(12.0)),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL),
+            BackgroundColor(tokens::CONTROL.with_alpha(0.6)),
             BorderColor::all(tokens::BORDER.with_alpha(0.45)),
             surfaces::elevation_control(),
             UiTransform::default(),
-            crate::ambience::Feel::tinting_to(tokens::CONTROL, tokens::SELECTED),
+            crate::ambience::Feel::tinting_to(
+                tokens::CONTROL.with_alpha(0.6),
+                tokens::SELECTED.with_alpha(0.85),
+            ),
             crate::ambience::FeelShadow,
             Pickable::default(),
         ))

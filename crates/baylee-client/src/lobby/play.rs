@@ -127,11 +127,13 @@ pub(crate) enum PlayPress {
     Adjust,
     /// The sheet: starting life up or down.
     Life(i32),
+    LifePreset(i32),
     /// The sheet: free mulligans up or down.
     Mulligans(bool),
     /// The sheet's clock stepper: the next slower clock in the gateway's
     /// list (`true`) or the next faster one.
     StepClock(bool),
+    ClockPreset(usize),
     /// The sheet's primary: Open table, or Apply over a room.
     Open,
     /// Close a sheet without doing anything.
@@ -277,11 +279,11 @@ fn activity_lane(
                     280
                 })
             } else if wide {
-                percent(34)
+                percent(32)
             } else {
                 percent(100)
             };
-            n.max_width = if wide { kit.m.px(560.0) } else { Val::Auto };
+            n.max_width = if wide { kit.m.px(500.0) } else { Val::Auto };
             if side {
                 n.height = percent(100);
                 n.align_self = AlignSelf::Stretch;
@@ -985,6 +987,11 @@ impl PlayPress {
                     draft.life = (draft.life + delta).clamp(1, 999);
                 }
             }
+            PlayPress::LifePreset(value) => {
+                if let Some((draft, _)) = state.play.sheet.as_mut() {
+                    draft.life = value.clamp(1, 999);
+                }
+            }
             PlayPress::Mulligans(more) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
                     draft.mulligans = if more {
@@ -992,6 +999,14 @@ impl PlayPress {
                     } else {
                         draft.mulligans.saturating_sub(1)
                     };
+                }
+            }
+            PlayPress::ClockPreset(index) => {
+                if state.can_play_online()
+                    && index < state.lobby.clocks().len()
+                    && let Some((draft, false)) = state.play.sheet.as_mut()
+                {
+                    draft.clock = index;
                 }
             }
             PlayPress::StepClock(later) => {

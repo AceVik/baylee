@@ -7,7 +7,7 @@ pub(in crate::lobby) const fn row_stride(frame: ShellFrame) -> f32 {
     if matches!(frame, ShellFrame::Phone) {
         92.0
     } else {
-        112.0
+        94.0
     }
 }
 

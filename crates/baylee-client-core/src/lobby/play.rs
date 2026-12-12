@@ -100,6 +100,16 @@ fn span(lang: Lang, secs: u32) -> String {
     }
 }
 
+/// Compact duration on the create-table shortcuts, including untimed play.
+#[must_use]
+pub fn clock_duration(lang: Lang, clock: &ClockPreset) -> String {
+    if clock.decide_secs == 0 {
+        Phrase::ClockUntimed.text(lang).to_owned()
+    } else {
+        span(lang, clock.decide_secs)
+    }
+}
+
 /// How long a running table has been going, compact: "12 min",
 /// "1 h 5 min". Whole minutes only: the listing is a snapshot, and
 /// seconds would be wrong the moment they were drawn.

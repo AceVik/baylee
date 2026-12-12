@@ -3,6 +3,72 @@ use super::*;
 use crate::shellkit::{ShellMetrics, TextSize, Viewport};
 
 #[test]
+fn desktop_tables_fit_short_lists_and_scroll_long_ones() {
+    use client_core::lobby::{GameListing, LobbyEvent};
+    for count in [2, 40] {
+        let (mut app, fonts) = crate::face::testing::layout_app();
+        let mut state = LobbyState::default();
+        state.lobby.apply(LobbyEvent::LoggedIn {
+            token: "test".into(),
+            username: None,
+        });
+        state.lobby.apply(LobbyEvent::Games(GameListing::of(
+            (0..count)
+                .map(|id| GameSummary {
+                    id: id.to_string(),
+                    name: format!("Table {id}"),
+                    state: "waiting".into(),
+                    ..default()
+                })
+                .collect(),
+        )));
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(Viewport::desktop(1600., 900.), TextSize::M),
+            german: false,
+        };
+        let mut commands = app.world_mut().commands();
+        let root = commands
+            .spawn(Node {
+                width: px_fixed(1600.),
+                height: px_fixed(900.),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            })
+            .id();
+        draw(
+            &mut commands,
+            root,
+            &state,
+            Metrics::of(1600.),
+            kit,
+            &Scrolled::default(),
+        );
+        app.world_mut().flush();
+        for _ in 0..4 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let (_, list) = world
+            .query::<(&Scrollable, &ComputedNode)>()
+            .iter(world)
+            .find(|(s, _)| s.0 == List::Games)
+            .unwrap();
+        let pitch = discovery::row_stride(kit.m.frame) * kit.m.scale;
+        if count == 2 {
+            assert!(
+                (1.85 * pitch..=2.1 * pitch).contains(&list.size().y),
+                "{:?}",
+                list.size()
+            );
+        } else {
+            assert!((3. * pitch..900.).contains(&list.size().y));
+            assert!(list.content_size().y > list.size().y);
+        }
+    }
+}
+
+#[test]
 fn a_narrow_desktop_hero_keeps_deck_words_and_actions_inside_its_lane() {
     for lang in [Lang::En, Lang::De] {
         let (mut app, fonts) = crate::face::testing::layout_app();

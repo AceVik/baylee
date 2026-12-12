@@ -1,8 +1,8 @@
 //! The Create-table sheet (§5): one form, read top to bottom (`lobby::form`),
-//! every row of it in view at once on a laptop's screen.
+//! with the primary settings immediately accessible.
 //!
 //! Name, players, template and what the template brings; the access and the
-//! clock of an online table. *Adjust* opens the template's numbers and the
+//! clock of an online table. *Adjust* opens the free mulligans and the
 //! loop rule in a box inside its own row. The same sheet edits the rules of
 //! an open room (**Apply**), without the assistant and the clock.
 
@@ -249,9 +249,91 @@ fn setting(commands: &mut Commands, kit: Kit, words: &[Entity], control: Entity)
     line
 }
 
-/// What *Adjust* opens: the starting life and the free mulligans side by
-/// side, the loop rule under them, and what the chosen rule means in a
-/// line that keeps its height whichever it is.
+/// The same arrangement for both shortcuts: common values at the left,
+/// fine adjustments at the right. Stack the two controls on narrow sheets.
+fn with_presets(
+    commands: &mut Commands,
+    kit: Kit,
+    presets: Entity,
+    stepper: Entity,
+) -> Vec<Entity> {
+    if stacked(kit) {
+        return vec![presets, stepper];
+    }
+    hold(commands, stepper);
+    commands
+        .entity(presets)
+        .entry::<Node>()
+        .and_modify(|mut n| {
+            n.flex_grow = 1.;
+            n.flex_basis = px(0);
+            n.min_width = px(0);
+        });
+    vec![form::beside(commands, kit, &[presets, stepper])]
+}
+
+fn life_controls(commands: &mut Commands, kit: Kit, life: i32) -> Vec<Entity> {
+    const VALUES: [i32; 6] = [20, 25, 30, 40, 60, 100];
+    let labels = VALUES.map(|v| v.to_string());
+    let presets = controls::segmented(
+        commands,
+        kit,
+        &labels.each_ref().map(String::as_str),
+        VALUES
+            .iter()
+            .position(|v| *v == life)
+            .unwrap_or(VALUES.len()),
+        |at| Press::Play(PlayPress::LifePreset(VALUES[at])),
+    );
+    orders::items_of(commands, presets, &orders::CREATE, "life-presets");
+    // Align the two pairs of +/- buttons with the clock's longest standard value.
+    let stepper = controls::stepper_room(
+        commands,
+        kit,
+        &life.to_string(),
+        Phrase::ClockUntimed.text(kit.lang()),
+        Press::Play(PlayPress::Life(-1)),
+        Press::Play(PlayPress::Life(1)),
+    );
+    orders::items_of(commands, stepper, &orders::CREATE, "life");
+    with_presets(commands, kit, presets, stepper)
+}
+
+/// Take indices from this gateway, even when it reorders or omits presets.
+fn clock_controls(
+    commands: &mut Commands,
+    kit: Kit,
+    clocks: &[model::ClockPreset],
+    current: usize,
+    stepper: Entity,
+) -> Vec<Entity> {
+    let choices: Vec<_> = [30, 60, 180, 600, 0]
+        .into_iter()
+        .filter_map(|secs| clocks.iter().position(|c| c.decide_secs == secs))
+        .collect();
+    if choices.len() < 2 {
+        return vec![stepper];
+    }
+    let labels: Vec<_> = choices
+        .iter()
+        .map(|&i| model::clock_duration(kit.lang(), &clocks[i]))
+        .collect();
+    let labels: Vec<_> = labels.iter().map(String::as_str).collect();
+    let presets = controls::segmented(
+        commands,
+        kit,
+        &labels,
+        choices
+            .iter()
+            .position(|i| *i == current)
+            .unwrap_or(choices.len()),
+        |at| Press::Play(PlayPress::ClockPreset(choices[at])),
+    );
+    orders::items_of(commands, presets, &orders::CREATE, "clock-presets");
+    with_presets(commands, kit, presets, stepper)
+}
+
+/// What *Adjust* opens: free mulligans and the loop rule with its explanation.
 fn adjust_box(commands: &mut Commands, state: &LobbyState, kit: Kit, draft: &TableDraft) -> Entity {
     let lang = state.lobby.lang();
     let ink = |commands: &mut Commands, text: &str| {
@@ -260,19 +342,6 @@ fn adjust_box(commands: &mut Commands, state: &LobbyState, kit: Kit, draft: &Tab
     let mark = |commands: &mut Commands, field: Filled| {
         create_assist::marked(state, field).then(|| create_assist::mark(commands, kit, lang))
     };
-
-    let mut life_words = vec![ink(commands, Phrase::CreateLife.text(lang))];
-    life_words.extend(mark(commands, Filled::Life));
-    let life_step = controls::stepper_room(
-        commands,
-        kit,
-        &draft.life.to_string(),
-        "100",
-        Press::Play(PlayPress::Life(-1)),
-        Press::Play(PlayPress::Life(1)),
-    );
-    orders::items_of(commands, life_step, &orders::CREATE, "life");
-    let life = setting(commands, kit, &life_words, life_step);
 
     let mut mull_words = vec![ink(commands, Phrase::CreateMulligans.text(lang))];
     mull_words.extend(mark(commands, Filled::Mulligans));
@@ -285,24 +354,6 @@ fn adjust_box(commands: &mut Commands, state: &LobbyState, kit: Kit, draft: &Tab
     );
     orders::items_of(commands, mull_step, &orders::CREATE, "mulligans");
     let mulligans = setting(commands, kit, &mull_words, mull_step);
-
-    let numbers = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                flex_direction: if stacked(kit) {
-                    FlexDirection::Column
-                } else {
-                    FlexDirection::Row
-                },
-                column_gap: kit.m.px(24.0),
-                row_gap: kit.m.px(8.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(numbers).add_children(&[life, mulligans]);
 
     let policies = [
         LoopPolicy::Off,
@@ -327,14 +378,16 @@ fn adjust_box(commands: &mut Commands, state: &LobbyState, kit: Kit, draft: &Tab
     orders::items_of(commands, loops, &orders::CREATE, "loops");
     let loop_words = ink(commands, Phrase::CreateLoops.text(lang));
     let loop_line = setting(commands, kit, &[loop_words], loops);
-    commands
-        .entity(loop_line)
-        .entry::<Node>()
-        .and_modify(|mut node| {
-            node.flex_grow = 0.0;
-            node.flex_basis = Val::Auto;
-            node.width = percent(100);
-        });
+    for line in [mulligans, loop_line] {
+        commands
+            .entity(line)
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.flex_grow = 0.0;
+                node.flex_basis = Val::Auto;
+                node.width = percent(100);
+            });
+    }
     let hint = match draft.loop_policy {
         LoopPolicy::Off => Phrase::TableLoopsOffHint,
         LoopPolicy::RunOnceThenBreak => Phrase::TableLoopsBreakHint,
@@ -353,7 +406,7 @@ fn adjust_box(commands: &mut Commands, state: &LobbyState, kit: Kit, draft: &Tab
     let inset = form::inset(commands, kit);
     commands
         .entity(inset)
-        .add_children(&[numbers, loop_line, hint]);
+        .add_children(&[mulligans, loop_line, hint]);
     inset
 }
 
@@ -364,8 +417,8 @@ fn section(commands: &mut Commands, kit: Kit, rows: &[Entity], accent: Color) ->
             Node {
                 width: percent(100),
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(8.),
-                padding: UiRect::all(kit.m.px(9.)),
+                row_gap: kit.m.px(if stacked(kit) { 10. } else { 14. }),
+                padding: UiRect::all(kit.m.px(if stacked(kit) { 12. } else { 17. })),
                 border: UiRect::all(px_fixed(1.)),
                 border_radius: BorderRadius::all(px_fixed(10.)),
                 flex_shrink: 0.,
@@ -499,8 +552,8 @@ pub(super) fn create_sheet(
                     if stacked { 2 } else { 4 },
                     1.0,
                 )],
-                column_gap: kit.m.px(8.0),
-                row_gap: kit.m.px(8.0),
+                column_gap: kit.m.px(12.0),
+                row_gap: kit.m.px(12.0),
                 ..default()
             },
             Pickable::IGNORE,
@@ -512,6 +565,10 @@ pub(super) fn create_sheet(
     }
     let caption = marked(commands, Phrase::SheetTemplate.text(lang), Filled::Template);
     group.push(form::row_with(commands, kit, &caption, &[tiles]));
+
+    let caption = marked(commands, Phrase::CreateLife.text(lang), Filled::Life);
+    let life = life_controls(commands, kit, draft.life);
+    group.push(form::row_with(commands, kit, &caption, &life));
 
     // ---- Starting rules: the numbers the table starts with over what the
     // template is, two lines in a control's height, and Adjust at their end
@@ -643,7 +700,10 @@ pub(super) fn create_sheet(
         // room's clock is set when it opens, so Apply offers no change.
         if !editing {
             let clocks = lobby.clocks();
-            let labels: Vec<String> = clocks.iter().map(|c| model::clock_label(lang, c)).collect();
+            let labels: Vec<String> = clocks
+                .iter()
+                .map(|c| model::clock_duration(lang, c))
+                .collect();
             let at_clock = draft.clock.min(clocks.len().saturating_sub(1));
             let widest = labels
                 .iter()
@@ -659,17 +719,19 @@ pub(super) fn create_sheet(
                 Press::Play(PlayPress::StepClock(true)),
             );
             orders::items_of(commands, clock_step, &orders::CREATE, "clock");
-            let help = clocks
-                .get(draft.clock)
-                .map_or_default(|clock| model::clock_help(lang, clock));
+            let help = clocks.get(at_clock).map_or_default(|clock| {
+                let name = model::clock_label(lang, clock);
+                let description = model::clock_help(lang, clock);
+                if description.is_empty() {
+                    name
+                } else {
+                    format!("{name}  ·  {description}")
+                }
+            });
             let help = form::status(commands, kit, Tone::Plain, &help);
             let caption = marked(commands, Phrase::SheetClock.text(lang), Filled::Clock);
-            let content = if stacked {
-                vec![clock_step, help]
-            } else {
-                hold(commands, clock_step);
-                vec![form::beside(commands, kit, &[clock_step, help])]
-            };
+            let mut content = clock_controls(commands, kit, &clocks, at_clock, clock_step);
+            content.push(help);
             group.push(form::row_with(commands, kit, &caption, &content));
         }
         body.push(section(commands, kit, &group, tokens::MUTED));
@@ -747,7 +809,13 @@ pub(super) fn create_sheet(
     );
     commands
         .entity(surface)
-        .insert(BackgroundColor(Color::srgb(0.028, 0.049, 0.075)));
+        .insert(BackgroundColor(Color::srgb(0.028, 0.049, 0.075)))
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            if !stacked {
+                n.width = kit.m.px(834.);
+            }
+        });
     let scrim = surfaces::sheet(commands, surface);
     commands
         .entity(scrim)
