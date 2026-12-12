@@ -834,17 +834,25 @@ fn typing_retains_the_footer_and_its_send_icon() {
         .find_map(|(entity, press)| matches!(press, DeskPress::Send).then_some(entity))
         .expect("Send");
     let face = app.world().get::<Children>(send).expect("Send face")[0];
-    let icon = app
+    let slot = app.world().get::<Children>(face).expect("Send contents")[0];
+    let indicators = app
         .world()
-        .get::<Children>(face)
-        .expect("Send contents")
-        .iter()
-        .find(|entity| {
-            app.world()
-                .get::<Text>(*entity)
-                .is_some_and(|text| text.0 == crate::hud::glyph::SEND.to_string())
-        })
-        .expect("the paper-plane icon");
+        .get::<Children>(slot)
+        .expect("shared indicator slot");
+    assert_eq!(indicators.len(), 2);
+    let (icon, spinner) = (indicators[0], indicators[1]);
+    assert_eq!(
+        app.world().get::<Text>(icon).expect("paper plane").0,
+        crate::hud::glyph::SEND.to_string()
+    );
+    assert_eq!(
+        app.world()
+            .get::<Node>(spinner)
+            .expect("spinner")
+            .position_type,
+        PositionType::Absolute,
+        "the hidden spinner must take no room in the footer"
+    );
     let font = app.world().get::<TextFont>(icon).expect("icon font");
     let icons = app.world().resource::<crate::hud::UiFonts>().icons.clone();
     assert!(matches!(
