@@ -61,6 +61,8 @@ enum Command {
     Teachers(TeachersArgs),
     /// Baylee net seats from the live runners' games.jsonl and journals.
     Baylee(BayleeArgs),
+    /// Live win rates per instance, format, opponent class and period.
+    Rates(RatesArgs),
 }
 
 #[derive(clap::Args)]
@@ -751,6 +753,7 @@ fn main() -> Result<()> {
         Command::Census(args) => census(&args),
         Command::Teachers(args) => teachers(&args),
         Command::Baylee(args) => baylee(&args),
+        Command::Rates(args) => rates(&args),
         Command::Weights(args) => {
             println!(
                 "{}",
@@ -1142,6 +1145,578 @@ fn teachers(args: &TeachersArgs) -> Result<()> {
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// `rates`: live win rates per instance, format, opponent class and period.
+// ---------------------------------------------------------------------------
+
+#[derive(clap::Args)]
+struct RatesArgs {
+    /// Directory of `<instance>.<format>.jsonl` copies of `decks/<format>/games.jsonl`.
+    #[arg(long)]
+    games_dir: PathBuf,
+    /// Directory of `<instance>.txt` journal lines (as for `baylee`).
+    #[arg(long)]
+    journal_dir: PathBuf,
+    /// The export, for the end reasons of its records (optional).
+    #[arg(long)]
+    export_dir: Option<PathBuf>,
+    /// The instance whose model switch is split into before and after.
+    #[arg(long, default_value = "baylee-ai-r1-2")]
+    focus: String,
+    /// The switch is the first journal line `net <prefix>...` of the focus instance.
+    #[arg(long, default_value = "terra11")]
+    switch_model: String,
+    /// Override of the switch time, UTC `YYYY-MM-DDTHH:MM:SSZ` (e.g. the restart that pinned the net).
+    #[arg(long)]
+    switch_at: Option<String>,
+    /// Days before the switch that make the comparison period.
+    #[arg(long, default_value_t = 7)]
+    days_before: i64,
+    /// The reference instance (Terra low).
+    #[arg(long, default_value = "gpt-terra")]
+    reference: String,
+    #[arg(long)]
+    md_out: PathBuf,
+}
+
+/// One row of a runner's `games.jsonl`, with the model the journal puts at its time.
+struct RateGame {
+    instance: String,
+    format: String,
+    at: i64,
+    model: String,
+    result: String,
+    note: String,
+    /// Opponent class label, finest first: `house/Expert`, `GPT-6.1 Terra (low)`, ...
+    class: String,
+}
+
+/// Classes in report order; a `house/<level>` game counts in `house` too.
+const RATE_CLASSES: [&str; 15] = [
+    "all",
+    "house",
+    "house/Casual",
+    "house/Novice",
+    "house/Steady",
+    "house/Sharp",
+    "house/Expert",
+    "GPT-6.1 Terra (low)",
+    "GPT-6.1 Terra (other level)",
+    "GPT-6.1 Sol (medium)",
+    "GPT-6 Astra (low)",
+    "GPT-6 Luna (medium)",
+    "other LLM",
+    "Baylee AI seat",
+    "no label",
+];
+
+fn rate_class(label: Option<&str>) -> String {
+    let Some(label) = label else {
+        return "no label".to_owned();
+    };
+    if let Some(level) = label.strip_prefix("Haus-KI · ") {
+        format!("house/{level}")
+    } else if label.starts_with("GPT-6.1 Terra") {
+        if label.ends_with("Niedrig") {
+            "GPT-6.1 Terra (low)"
+        } else {
+            "GPT-6.1 Terra (other level)"
+        }
+        .to_owned()
+    } else if label.starts_with("GPT-6.1 Sol") {
+        "GPT-6.1 Sol (medium)".to_owned()
+    } else if label.starts_with("GPT-6 Astra") {
+        "GPT-6 Astra (low)".to_owned()
+    } else if label.starts_with("GPT-6 Luna") {
+        "GPT-6 Luna (medium)".to_owned()
+    } else if label.starts_with("Baylee AI") {
+        "Baylee AI seat".to_owned()
+    } else {
+        "other LLM".to_owned()
+    }
+}
+
+/// Wilson 95 % interval of `wins` in `n` trials.
+fn wilson(wins: u64, n: u64) -> (f64, f64) {
+    if n == 0 {
+        return (0.0, 1.0);
+    }
+    let (n, p, z) = (n as f64, wins as f64 / n as f64, 1.959_964_f64);
+    let denom = 1.0 + z * z / n;
+    let centre = (p + z * z / (2.0 * n)) / denom;
+    let half = z * (p * (1.0 - p) / n + z * z / (4.0 * n * n)).sqrt() / denom;
+    ((centre - half).max(0.0), (centre + half).min(1.0))
+}
+
+#[derive(Default, Clone, Copy)]
+struct RateTally {
+    won: u64,
+    lost: u64,
+    draw: u64,
+    unrated: u64,
+}
+
+impl RateTally {
+    fn add(&mut self, result: &str) {
+        match result {
+            "won" => self.won += 1,
+            "lost" => self.lost += 1,
+            "draw" => self.draw += 1,
+            _ => self.unrated += 1,
+        }
+    }
+    fn total(&self) -> u64 {
+        self.won + self.lost + self.draw + self.unrated
+    }
+    /// `w/n pct [lo-hi]` over decided games; `-` when none.
+    fn show(&self) -> String {
+        let n = self.won + self.lost;
+        if n == 0 {
+            return "-".to_owned();
+        }
+        let (lo, hi) = wilson(self.won, n);
+        format!(
+            "{}/{} {:.1}% [{:.1}-{:.1}]",
+            self.won,
+            n,
+            100.0 * self.won as f64 / n as f64,
+            100.0 * lo,
+            100.0 * hi
+        )
+    }
+}
+
+fn format_name(format: &str) -> &str {
+    match format {
+        "standard" | "Freeform" => "Standard",
+        "highlander" | "Highlander" => "Highlander",
+        "commander" | "Commander" => "Commander",
+        other => other,
+    }
+}
+
+/// The net model in force at `at`: the last journal row up to a margin after it,
+/// else the first row (a game before any row), else `(no net)`.
+fn model_at(journal: &[(i64, String)], at: i64) -> &str {
+    let index = journal.partition_point(|(t, _)| *t <= at + 20);
+    journal
+        .get(index.saturating_sub(1))
+        .map_or("(no net)", |(_, model)| model.as_str())
+}
+
+/// Journal rows `(time, model)` of an instance, by the `net.model` of result lines.
+fn journal_models(dir: &Path, instance: &str) -> Vec<(i64, String)> {
+    let mut rows = Vec::new();
+    if let Ok(text) = std::fs::read_to_string(dir.join(format!("{instance}.txt"))) {
+        for line in text.lines() {
+            let Some(brace) = line.find('{') else {
+                continue;
+            };
+            let Ok(row) = serde_json::from_str::<Value>(&line[brace..]) else {
+                continue;
+            };
+            if let (Some(model), Some(at)) = (row["net"]["model"].as_str(), epoch(line, 60)) {
+                rows.push((at, model.to_owned()));
+            }
+        }
+    }
+    rows.sort();
+    rows
+}
+
+fn load_rate_games(args: &RatesArgs) -> Result<Vec<RateGame>> {
+    let mut files: Vec<_> = std::fs::read_dir(&args.games_dir)?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<std::io::Result<_>>()?;
+    files.sort();
+    let mut games = Vec::new();
+    for path in files {
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .trim_end_matches(".jsonl");
+        let Some((instance, format)) = name.rsplit_once('.') else {
+            continue;
+        };
+        if !(instance.starts_with("baylee-ai") || instance == args.reference) {
+            continue;
+        }
+        let journal = journal_models(&args.journal_dir, instance);
+        for line in std::fs::read_to_string(&path)?
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+        {
+            let row: Value = serde_json::from_str(line)?;
+            let at = row["at"].as_str().and_then(|at| epoch(at, 0)).unwrap_or(0);
+            games.push(RateGame {
+                instance: instance.to_owned(),
+                format: format_name(format).to_owned(),
+                at,
+                model: model_at(&journal, at).to_owned(),
+                result: row["result"].as_str().unwrap_or("?").to_owned(),
+                note: row["note"].as_str().unwrap_or("").to_owned(),
+                class: rate_class(row["opponent"].as_str()),
+            });
+        }
+    }
+    Ok(games)
+}
+
+/// Group label of section D: the reference instance by name, the others by net model.
+fn since_label(game: &RateGame, reference: &str) -> String {
+    if game.instance == reference {
+        format!("reference {reference}")
+    } else {
+        game.model.clone()
+    }
+}
+
+/// Adds a game to every class cell it belongs to.
+fn add_classes(cells: &mut BTreeMap<String, RateTally>, game: &RateGame) {
+    cells.entry("all".to_owned()).or_default().add(&game.result);
+    cells
+        .entry(game.class.clone())
+        .or_default()
+        .add(&game.result);
+    if game.class.starts_with("house/") {
+        cells
+            .entry("house".to_owned())
+            .or_default()
+            .add(&game.result);
+    }
+}
+
+/// Seconds since the epoch of a UTC stamp `YYYY-MM-DDTHH:MM:SSZ`.
+fn parse_utc(text: &str) -> Option<i64> {
+    epoch(text.strip_suffix('Z')?, 0)
+}
+
+fn utc(at: i64) -> String {
+    let days = at.div_euclid(86_400);
+    let secs = at.rem_euclid(86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!(
+        "{y:04}-{m:02}-{d:02} {:02}:{:02}Z",
+        secs / 3600,
+        secs % 3600 / 60
+    )
+}
+
+fn class_table(out: &mut String, header: &str, groups: &[(String, Vec<&RateGame>)]) {
+    use std::fmt::Write as _;
+    let _ = writeln!(
+        out,
+        "| {header} | opponent class | wins/decided, rate [Wilson 95 %] | draws | unrated | games |\n|---|---|---|---|---|---|"
+    );
+    for (key, games) in groups {
+        let mut cells: BTreeMap<String, RateTally> = BTreeMap::new();
+        for game in games {
+            add_classes(&mut cells, game);
+        }
+        for class in RATE_CLASSES {
+            if let Some(t) = cells.get(class) {
+                let _ = writeln!(
+                    out,
+                    "| {key} | {class} | {} | {} | {} | {} |",
+                    t.show(),
+                    t.draw,
+                    t.unrated,
+                    t.total()
+                );
+            }
+        }
+    }
+    out.push('\n');
+}
+
+/// Normal-result tallies per instance and format, and the notes of the others.
+fn abnormal_table(out: &mut String, games: &[RateGame], focus: &str, switch: i64) {
+    use std::fmt::Write as _;
+    let mut cells: BTreeMap<(String, String), (RateTally, BTreeMap<String, u64>)> = BTreeMap::new();
+    for game in games {
+        let period = if game.instance == focus {
+            if game.at >= switch {
+                format!("{} after switch", game.instance)
+            } else {
+                format!("{} before switch", game.instance)
+            }
+        } else {
+            game.instance.clone()
+        };
+        let cell = cells.entry((period, game.format.clone())).or_default();
+        cell.0.add(&game.result);
+        if game.result != "won" && game.result != "lost" {
+            let note = if game.note.is_empty() {
+                format!("{} (no note)", game.result)
+            } else {
+                format!("{}: {}", game.result, game.note)
+            };
+            *cell.1.entry(note).or_default() += 1;
+        }
+    }
+    let _ = writeln!(
+        out,
+        "| instance/period | format | games | draw | unrated | without normal result | notes |\n|---|---|---|---|---|---|---|"
+    );
+    for ((period, format), (t, notes)) in &cells {
+        let abnormal = t.draw + t.unrated;
+        let notes = notes
+            .iter()
+            .map(|(n, c)| format!("{c} x {n}"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        let _ = writeln!(
+            out,
+            "| {period} | {format} | {} | {} | {} | {abnormal} ({:.1}%) | {notes} |",
+            t.total(),
+            t.draw,
+            t.unrated,
+            100.0 * abnormal as f64 / t.total().max(1) as f64
+        );
+    }
+    out.push('\n');
+}
+
+/// End reasons of the export's records per format.
+fn export_end_reasons(dir: &Path) -> Result<String> {
+    use std::fmt::Write as _;
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<std::io::Result<_>>()?;
+    files.sort();
+    files.retain(|p| {
+        p.extension().is_some_and(|e| e == "gz") && !p.to_string_lossy().contains(".mana.")
+    });
+    let cells: Mutex<BTreeMap<(String, String), u64>> = Mutex::new(BTreeMap::new());
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(path) = files.get(i) else { break };
+                    let mut raw = Vec::new();
+                    if let Ok(file) = File::open(path) {
+                        let _ = MultiGzDecoder::new(file).read_to_end(&mut raw);
+                    }
+                    let text = String::from_utf8_lossy(&raw);
+                    let mut lines = text.lines().filter(|l| !l.trim().is_empty());
+                    let format = lines
+                        .next()
+                        .and_then(|l| serde_json::from_str::<Value>(l).ok())
+                        .and_then(|h| h["preset"]["format"].as_str().map(str::to_owned))
+                        .unwrap_or_else(|| "?".to_owned());
+                    let reason = text
+                        .lines()
+                        .rev()
+                        .filter(|l| l.contains("\"kind\":\"end\""))
+                        .find_map(|l| serde_json::from_str::<Value>(l).ok())
+                        .map_or_else(
+                            || "(no end line)".to_owned(),
+                            |end| {
+                                let winners = end["winners"].as_array().map_or(0, Vec::len);
+                                format!(
+                                    "{} (winners: {winners})",
+                                    end["reason"].as_str().unwrap_or("?")
+                                )
+                            },
+                        );
+                    *cells
+                        .lock()
+                        .unwrap()
+                        .entry((format_name(&format).to_owned(), reason))
+                        .or_default() += 1;
+                }
+            });
+        }
+    });
+    let mut out = String::from("| format | end reason | records |\n|---|---|---|\n");
+    for ((format, reason), n) in cells.into_inner().unwrap() {
+        let _ = writeln!(out, "| {format} | {reason} | {n} |");
+    }
+    out.push('\n');
+    Ok(out)
+}
+
+fn rates(args: &RatesArgs) -> Result<()> {
+    use std::fmt::Write as _;
+    let games = load_rate_games(args)?;
+    // The switch: the first journal line of the focus instance naming the net.
+    let needle = format!("net {}", args.switch_model);
+    let journal = std::fs::read_to_string(args.journal_dir.join(format!("{}.txt", args.focus)))?;
+    let switch = match &args.switch_at {
+        Some(at) => parse_utc(at).context("--switch-at is not YYYY-MM-DDTHH:MM:SSZ")?,
+        // Journal lines carry CET (+01:00) stamps; correct in December only.
+        None => journal
+            .lines()
+            .find(|l| l.contains(&needle) && l.contains("strict raw"))
+            .and_then(|l| epoch(l, 60))
+            .context("no switch line in the focus journal")?,
+    };
+    let before_from = switch - args.days_before * 86_400;
+    let last = games.iter().map(|g| g.at).max().unwrap_or(0);
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "Switch of `{}` to `{}...` (first journal line `{needle}`, strict raw): {}. Runner data end: {}.\n",
+        args.focus,
+        args.switch_model,
+        utc(switch),
+        utc(last)
+    );
+    let mut formats: Vec<String> = games.iter().map(|g| g.format.clone()).collect();
+    formats.sort();
+    formats.dedup();
+
+    // B: focus after vs before.
+    let _ = writeln!(
+        out,
+        "## B. {} after the switch vs the {} days before\n",
+        args.focus, args.days_before
+    );
+    let mut groups: Vec<(String, Vec<&RateGame>)> = Vec::new();
+    for format in &formats {
+        let focus: Vec<&RateGame> = games
+            .iter()
+            .filter(|g| g.instance == args.focus && &g.format == format)
+            .collect();
+        groups.push((
+            format!("{format}, after switch"),
+            focus.iter().copied().filter(|g| g.at >= switch).collect(),
+        ));
+        groups.push((
+            format!("{format}, {}d before", args.days_before),
+            focus
+                .iter()
+                .copied()
+                .filter(|g| g.at >= before_from && g.at < switch)
+                .collect(),
+        ));
+    }
+    let _ = writeln!(
+        out,
+        "Pooled over formats and classes, per format below. Before-window: {} to {}.\n",
+        utc(before_from),
+        utc(switch)
+    );
+    class_table(&mut out, "format, period", &groups);
+
+    // A1: per instance, format, model.
+    let _ = writeln!(
+        out,
+        "## A. All periods, per instance, format and net model (model by journal time)\n"
+    );
+    let mut keys: Vec<(String, String)> = games
+        .iter()
+        .map(|g| (g.instance.clone(), g.format.clone()))
+        .collect();
+    keys.sort();
+    keys.dedup();
+    let groups: Vec<(String, Vec<&RateGame>)> = keys
+        .iter()
+        .map(|(i, f)| {
+            (
+                format!("{i} / {f}"),
+                games
+                    .iter()
+                    .filter(|g| &g.instance == i && &g.format == f)
+                    .collect(),
+            )
+        })
+        .collect();
+    class_table(&mut out, "instance / format (all models)", &groups);
+    let _ = writeln!(out, "### {} by net model\n", args.focus);
+    let mut mkeys: Vec<(String, String)> = games
+        .iter()
+        .filter(|g| g.instance == args.focus)
+        .map(|g| (g.model.clone(), g.format.clone()))
+        .collect();
+    mkeys.sort();
+    mkeys.dedup();
+    let groups: Vec<(String, Vec<&RateGame>)> = mkeys
+        .iter()
+        .map(|(m, f)| {
+            (
+                format!("{m} / {f}"),
+                games
+                    .iter()
+                    .filter(|g| g.instance == args.focus && &g.model == m && &g.format == f)
+                    .collect(),
+            )
+        })
+        .collect();
+    class_table(&mut out, "net model / format", &groups);
+
+    // D: since the switch, pooled over the Baylee instances by net model.
+    let _ = writeln!(
+        out,
+        "## D. Since the switch ({}), Baylee instances pooled per net model, and the reference\n",
+        utc(switch)
+    );
+    let mut dkeys: Vec<(String, String)> = games
+        .iter()
+        .filter(|g| g.at >= switch)
+        .map(|g| (since_label(g, &args.reference), g.format.clone()))
+        .collect();
+    dkeys.sort();
+    dkeys.dedup();
+    let groups: Vec<(String, Vec<&RateGame>)> = dkeys
+        .iter()
+        .map(|(m, f)| {
+            (
+                format!("{m} / {f}"),
+                games
+                    .iter()
+                    .filter(|g| {
+                        g.at >= switch && &g.format == f && &since_label(g, &args.reference) == m
+                    })
+                    .collect(),
+            )
+        })
+        .collect();
+    class_table(&mut out, "net model (or reference) / format", &groups);
+
+    // C: abnormal.
+    let _ = writeln!(out, "## C. Games without a normal result (runner view)\n");
+    abnormal_table(&mut out, &games, &args.focus, switch);
+    if let Some(dir) = &args.export_dir {
+        let _ = writeln!(
+            out,
+            "### Export records by end reason (all times, all seats)\n"
+        );
+        out += &export_end_reasons(dir)?;
+    }
+    // Reference span.
+    let reference: Vec<&RateGame> = games
+        .iter()
+        .filter(|g| g.instance == args.reference)
+        .collect();
+    if let (Some(first), Some(lastg)) = (
+        reference.iter().map(|g| g.at).min(),
+        reference.iter().map(|g| g.at).max(),
+    ) {
+        let _ = writeln!(
+            out,
+            "Reference `{}`: {} games, first {}, last {}.",
+            args.reference,
+            reference.len(),
+            utc(first),
+            utc(lastg)
+        );
+    }
+    std::fs::write(&args.md_out, out)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1300,5 +1875,240 @@ mod tests {
             std::fs::read(run.join("records/000042.jsonl.gz")).unwrap(),
             b"gz"
         );
+    }
+    fn tally(won: u64, lost: u64) -> RateTally {
+        RateTally {
+            won,
+            lost,
+            ..RateTally::default()
+        }
+    }
+
+    #[test]
+    fn wilson_matches_published_intervals() {
+        let pct = |(lo, hi): (f64, f64)| (100.0 * lo, 100.0 * hi);
+        let (lo, hi) = pct(wilson(586, 813));
+        assert!(
+            (lo - 68.9).abs() < 0.05 && (hi - 75.1).abs() < 0.05,
+            "{lo} {hi}"
+        );
+        let (lo, hi) = pct(wilson(0, 2));
+        assert!(lo.abs() < 1e-9 && (hi - 65.8).abs() < 0.05, "{lo} {hi}");
+        let (lo, hi) = pct(wilson(2, 2));
+        assert!(
+            (lo - 34.2).abs() < 0.05 && (hi - 100.0).abs() < 1e-9,
+            "{lo} {hi}"
+        );
+        assert_eq!(wilson(0, 0), (0.0, 1.0));
+    }
+
+    #[test]
+    fn tally_shows_decided_games_only() {
+        let mut t = RateTally::default();
+        assert_eq!(t.show(), "-");
+        for result in ["won", "won", "lost", "draw", "unrated", "?"] {
+            t.add(result);
+        }
+        assert_eq!((t.won, t.lost, t.draw, t.unrated), (2, 1, 1, 2));
+        assert_eq!(t.total(), 6);
+        assert_eq!(t.show(), "2/3 66.7% [20.8-93.9]");
+    }
+
+    #[test]
+    fn opponent_labels_map_to_classes() {
+        let class = |l: &str| rate_class(Some(l));
+        assert_eq!(class("Haus-KI · Expert"), "house/Expert");
+        assert_eq!(class("GPT-6.1 Terra · Niedrig"), "GPT-6.1 Terra (low)");
+        assert_eq!(class("GPT-6.1 Terra · Hoch"), "GPT-6.1 Terra (other level)");
+        assert_eq!(class("GPT-6.1 Sol · Mittel"), "GPT-6.1 Sol (medium)");
+        assert_eq!(class("Baylee AI 2 · Commander"), "Baylee AI seat");
+        assert_eq!(class("Claude Opus 5.5 · Niedrig"), "other LLM");
+        assert_eq!(rate_class(None), "no label");
+    }
+
+    #[test]
+    fn house_games_count_in_the_house_cell_too() {
+        let game = |class: &str, result: &str| RateGame {
+            instance: "i".to_owned(),
+            format: "Standard".to_owned(),
+            at: 0,
+            model: "m".to_owned(),
+            result: result.to_owned(),
+            note: String::new(),
+            class: class.to_owned(),
+        };
+        let mut cells = BTreeMap::new();
+        add_classes(&mut cells, &game("house/Sharp", "won"));
+        add_classes(&mut cells, &game("house/Novice", "lost"));
+        add_classes(&mut cells, &game("GPT-6.1 Terra (low)", "lost"));
+        assert_eq!(cells["all"].total(), 3);
+        assert_eq!(cells["house"].show(), tally(1, 1).show());
+        assert_eq!(cells["house/Sharp"].won, 1);
+        assert_eq!(cells["GPT-6.1 Terra (low)"].lost, 1);
+    }
+
+    #[test]
+    fn model_follows_the_journal_with_a_margin() {
+        let journal = vec![(100, "a".to_owned()), (200, "b".to_owned())];
+        assert_eq!(model_at(&journal, 50), "a", "before any row: the first");
+        assert_eq!(model_at(&journal, 150), "a");
+        assert_eq!(model_at(&journal, 190), "b", "20 s margin after the row");
+        assert_eq!(model_at(&journal, 999), "b");
+        assert_eq!(model_at(&[], 5), "(no net)");
+    }
+
+    #[test]
+    fn utc_stamps_round_trip() {
+        let at = parse_utc("2026-12-11T22:40:00Z").unwrap();
+        assert_eq!(utc(at), "2026-12-11 22:40Z");
+        assert_eq!(
+            epoch("2026-12-11T23:40:00+01:00".get(..19).unwrap(), 60),
+            Some(at)
+        );
+        assert_eq!(parse_utc("2026-12-11T22:40:00"), None, "needs the Z");
+        assert_eq!(utc(0), "1970-01-01 00:00Z");
+    }
+
+    fn write_runner(games: &Path, journal: &Path) {
+        std::fs::create_dir_all(games).unwrap();
+        std::fs::create_dir_all(journal).unwrap();
+        let rows = |items: &[(&str, &str, &str)]| {
+            items
+                .iter()
+                .map(|(at, result, opp)| {
+                    json!({"at": at, "result": result, "opponent": opp}).to_string()
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        // The focus instance: two games before the switch, three after.
+        std::fs::write(
+            games.join("baylee-ai-r1-2.standard.jsonl"),
+            rows(&[
+                ("2026-12-11T20:00:00Z", "won", "Haus-KI · Sharp"),
+                ("2026-12-11T21:00:00Z", "lost", "Haus-KI · Sharp"),
+                ("2026-12-11T23:00:00Z", "won", "Haus-KI · Expert"),
+                ("2026-12-11T23:30:00Z", "lost", "GPT-6.1 Terra · Niedrig"),
+                ("2026-12-12T01:00:00Z", "unrated", "Haus-KI · Expert"),
+            ]),
+        )
+        .unwrap();
+        std::fs::write(
+            games.join("baylee-ai-ally.standard.jsonl"),
+            rows(&[("2026-12-12T00:00:00Z", "won", "Haus-KI · Novice")]),
+        )
+        .unwrap();
+        std::fs::write(
+            games.join("gpt-terra.standard.jsonl"),
+            rows(&[("2026-12-12T00:10:00Z", "won", "Haus-KI · Novice")]),
+        )
+        .unwrap();
+        std::fs::write(
+            games.join("haus-sharp.standard.jsonl"),
+            rows(&[("2026-12-12T00:10:00Z", "won", "x")]),
+        )
+        .unwrap();
+        let line = |stamp: &str, model: &str| {
+            format!(
+                "{stamp} acenb seat4[1]: {}",
+                json!({"net": {"model": model}})
+            )
+        };
+        std::fs::write(
+            journal.join("baylee-ai-r1-2.txt"),
+            [
+                line("2026-12-11T21:00:00+01:00", "old"),
+                "2026-12-11T23:40:00+01:00 acenb seat4[1]: net terra11-x strict raw greedy"
+                    .to_owned(),
+                line("2026-12-11T23:50:00+01:00", "terra11-x"),
+            ]
+            .join("\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            journal.join("baylee-ai-ally.txt"),
+            line("2026-12-11T23:00:00+01:00", "link3"),
+        )
+        .unwrap();
+    }
+
+    fn run_rates(dir: &Path, switch_at: Option<&str>) -> String {
+        let (games, journal) = (dir.join("games"), dir.join("journal"));
+        write_runner(&games, &journal);
+        let md_out = dir.join("out.md");
+        rates(&RatesArgs {
+            games_dir: games,
+            journal_dir: journal,
+            export_dir: None,
+            focus: "baylee-ai-r1-2".to_owned(),
+            switch_model: "terra11".to_owned(),
+            switch_at: switch_at.map(str::to_owned),
+            days_before: 7,
+            reference: "gpt-terra".to_owned(),
+            md_out: md_out.clone(),
+        })
+        .unwrap();
+        std::fs::read_to_string(md_out).unwrap()
+    }
+
+    #[test]
+    fn rates_splits_at_the_journal_switch() {
+        let dir = tempfile::tempdir().unwrap();
+        let md = run_rates(dir.path(), None);
+        // Switch = journal line at 23:40 CET = 22:40 UTC.
+        assert!(md.contains("2026-12-11 22:40Z"), "{md}");
+        assert!(
+            md.contains("| Standard, after switch | all | 1/2 50.0% [9.5-90.5] | 0 | 1 | 3 |"),
+            "{md}"
+        );
+        assert!(
+            md.contains("| Standard, 7d before | house | 1/2 50.0% [9.5-90.5] | 0 | 0 | 2 |"),
+            "{md}"
+        );
+        // D pools by the net model the journal puts at the game's time.
+        assert!(
+            md.contains(
+                "| reference gpt-terra / Standard | all | 1/1 100.0% [20.7-100.0] | 0 | 0 | 1 |"
+            ),
+            "{md}"
+        );
+        assert!(
+            md.contains("| link3 / Standard | house | 1/1 100.0% [20.7-100.0] | 0 | 0 | 1 |"),
+            "{md}"
+        );
+        // Only Baylee instances and the reference are read.
+        assert!(!md.contains("haus-sharp"), "{md}");
+        // The unrated game is listed under C, not counted as decided.
+        assert!(
+            md.contains("| baylee-ai-r1-2 after switch | Standard | 3 | 0 | 1 | 1 (33.3%) |"),
+            "{md}"
+        );
+    }
+
+    #[test]
+    fn switch_at_overrides_the_journal() {
+        let dir = tempfile::tempdir().unwrap();
+        let md = run_rates(dir.path(), Some("2026-12-11T20:30:00Z"));
+        assert!(md.contains("2026-12-11 20:30Z"), "{md}");
+        assert!(
+            md.contains("| Standard, after switch | all | 1/3 33.3% [6.1-79.2] | 0 | 1 | 4 |"),
+            "{md}"
+        );
+        let bad = tempfile::tempdir().unwrap();
+        let (games, journal) = (bad.path().join("g"), bad.path().join("j"));
+        write_runner(&games, &journal);
+        let err = rates(&RatesArgs {
+            games_dir: games,
+            journal_dir: journal,
+            export_dir: None,
+            focus: "baylee-ai-r1-2".to_owned(),
+            switch_model: "terra11".to_owned(),
+            switch_at: Some("yesterday".to_owned()),
+            days_before: 7,
+            reference: "gpt-terra".to_owned(),
+            md_out: bad.path().join("o.md"),
+        })
+        .unwrap_err();
+        assert!(err.to_string().contains("--switch-at"), "{err}");
     }
 }
