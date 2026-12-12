@@ -26,43 +26,6 @@ pub enum Lang {
     ZhHant,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::Lang;
-
-    #[test]
-    fn supported_codes_round_trip_and_map_catalogue_languages() {
-        for (index, lang) in Lang::SUPPORTED.into_iter().enumerate() {
-            assert_eq!(lang as usize, index);
-            assert_eq!(Lang::supported(lang.code()), lang);
-            assert!(!lang.name().is_empty());
-            assert_eq!(Lang::of(lang.code()), lang);
-        }
-        assert_eq!(Lang::PtBr.catalog_code(), "pt");
-        assert_eq!(Lang::ZhHans.catalog_code(), "zhs");
-        assert_eq!(Lang::ZhHant.catalog_code(), "zht");
-    }
-
-    #[test]
-    fn regional_aliases_resolve_before_availability_is_checked() {
-        for (code, lang) in [
-            ("DE_at", Lang::De),
-            ("pt-PT", Lang::PtBr),
-            ("zh-CN", Lang::ZhHans),
-            ("zh-Hans-CN", Lang::ZhHans),
-            ("zh-TW", Lang::ZhHant),
-            ("zh_HK", Lang::ZhHant),
-            ("zh-Hant-HK", Lang::ZhHant),
-            ("zhs", Lang::ZhHans),
-            ("zht", Lang::ZhHant),
-        ] {
-            assert_eq!(Lang::supported(code), lang, "{code}");
-            assert_eq!(Lang::of(code), lang);
-        }
-        assert_eq!(Lang::supported("unknown"), Lang::En);
-    }
-}
-
 impl Lang {
     /// Locales whose interface text is ready to offer. Add a language here
     /// when its Fluent resources and fonts are shipped.
@@ -186,5 +149,42 @@ impl Lang {
     pub fn next(self) -> Self {
         let at = Self::ALL.iter().position(|l| *l == self).unwrap_or(0);
         Self::ALL[(at + 1) % Self::ALL.len()]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Lang;
+
+    #[test]
+    fn supported_codes_round_trip_and_map_catalogue_languages() {
+        for (index, lang) in Lang::SUPPORTED.into_iter().enumerate() {
+            assert_eq!(lang as usize, index);
+            assert_eq!(Lang::supported(lang.code()), lang);
+            assert!(!lang.name().is_empty());
+            assert_eq!(Lang::of(lang.code()), lang);
+        }
+        assert_eq!(Lang::PtBr.catalog_code(), "pt");
+        assert_eq!(Lang::ZhHans.catalog_code(), "zhs");
+        assert_eq!(Lang::ZhHant.catalog_code(), "zht");
+    }
+
+    #[test]
+    fn regional_aliases_resolve_before_availability_is_checked() {
+        for (code, lang) in [
+            ("DE_at", Lang::De),
+            ("pt-PT", Lang::PtBr),
+            ("zh-CN", Lang::ZhHans),
+            ("zh-Hans-CN", Lang::ZhHans),
+            ("zh-TW", Lang::ZhHant),
+            ("zh_HK", Lang::ZhHant),
+            ("zh-Hant-HK", Lang::ZhHant),
+            ("zhs", Lang::ZhHans),
+            ("zht", Lang::ZhHant),
+        ] {
+            assert_eq!(Lang::supported(code), lang, "{code}");
+            assert_eq!(Lang::of(code), lang);
+        }
+        assert_eq!(Lang::supported("unknown"), Lang::En);
     }
 }

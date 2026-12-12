@@ -22,10 +22,10 @@ fn german() -> &'static BTreeMap<&'static str, &'static str> {
 /// Translate one type or subtype, falling back to its canonical name.
 #[must_use]
 pub fn name(english: &str, lang: Lang) -> &str {
-    if lang != Lang::De {
-        english
-    } else {
+    if lang == Lang::De {
         german().get(english).copied().unwrap_or(english)
+    } else {
+        english
     }
 }
 
