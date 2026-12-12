@@ -103,6 +103,10 @@ pub struct Plan {
     pub pools: std::collections::BTreeMap<String, Vec<PoolSpec>>,
     /// Weight of a live deck against an implemented one in the draw.
     pub live_weight: u64,
+    /// Refuse decks that overlap a gate deck. Off by default: the gates seat the live and
+    /// implemented decks by design, and what is held out is their deals and seeds.
+    #[serde(default)]
+    pub block_gate_decks: bool,
     /// Draw share of all generated decks, percent of that of all implemented decks.
     #[serde(default = "hundred")]
     pub gen_ratio_pct: u64,
@@ -389,6 +393,8 @@ pub struct DefaultPlan {
     pub live_weight: u64,
     /// Generated:implemented draw share, percent.
     pub gen_ratio_pct: u64,
+    /// Refuse decks that overlap a gate deck.
+    pub block_gate_decks: bool,
     /// Blocklist additions.
     pub blocklist: BlocklistSpec,
     /// Generated decks per block.
@@ -451,6 +457,7 @@ pub fn default_plan(o: &DefaultPlan) -> Result<Plan> {
         pools: o.pools.clone(),
         live_weight: o.live_weight,
         gen_ratio_pct: o.gen_ratio_pct,
+        block_gate_decks: o.block_gate_decks,
         blocklist: o.blocklist.clone(),
         notes,
         blocks,
@@ -494,6 +501,7 @@ mod tests {
             pools: pools(),
             live_weight: 3,
             gen_ratio_pct: 100,
+            block_gate_decks: false,
             blocklist: BlocklistSpec::default(),
             generated: 0,
         }
