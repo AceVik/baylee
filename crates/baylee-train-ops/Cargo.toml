@@ -133,3 +133,7 @@ path = "src/bin/h2_plan.rs"
 [[bin]]
 name = "h2_pair"
 path = "src/bin/h2_pair.rs"
+
+[[bin]]
+name = "h2_subset"
+path = "src/bin/h2_subset.rs"
