@@ -205,7 +205,10 @@ lookup tables with PC-relative relocations. No external player is needed.
 On 12.12.2026 the Pixel 11 Pro XL showed changing wing poses at login
 and dancing figures in the offline tavern. A second pair of captures after
 backgrounding and resuming the same activity confirmed continued playback.
-The iOS simulator target passed `cargo check`. Playback on iOS is unverified.
+The same checks passed on the iPhone 15 Pro simulator with iOS 17.5.
+Screenshots from `simctl io` showed different poses both before and after
+switching to Settings and returning to the same process. A physical iPhone
+has not been tested.
 
 Separate Android finding during that offline run: two blocking workers
 reported an uninitialized `rustls-platform-verifier` in the device log.
@@ -370,13 +373,13 @@ Measured on 14.09.2026 on this machine:
   writes a 3840×2160 picture of the lobby. That took `WinitSettings::mobile()`
   — see above; before it, the same build drew one frame and stopped.
 
-The window is **not** the phone's screen, and the picture is not what a player
-would see. `/health` reports 1280×720 at scale 3, which is
-`WindowResolution::default()` — bevy's own 1280×720 — and not the iPhone 15
-Pro's 393×852 logical. So the lobby in that screenshot is laid out in
-`Metrics`' *desktop* frame, landscape, and what the simulator's own screen
-makes of it was not measured. The run loop is fixed and the harness reaches
-the app; window sizing on iOS is the next question, and it is a different one.
+The original windowed build asked for 1280×720 points at scale 3. The
+simulator displayed only the upper-left portion of that image. Since
+12.12.2026 the iOS window requests borderless fullscreen on the primary
+display. On the iPhone 15 Pro simulator `/health` now reports 852×393
+points at scale 3. The native canvas fit scales the entire landscape UI
+into those bounds. Verify this with `xcrun simctl io <UDID> screenshot
+<path.png>` to see the composited screen, including the home indicator.
 
 Two things do **not** work yet:
 

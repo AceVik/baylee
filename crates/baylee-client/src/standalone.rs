@@ -267,7 +267,15 @@ fn primary_window() -> Window {
     };
     // Starts maximized (decorations kept). A phone has no
     // window manager to ask, and ignores it.
+    #[cfg(not(target_os = "ios"))]
     window.set_maximized(true);
+    // On iOS a windowed request creates a 1280 × 720 point Metal layer
+    // clipped by the phone. Let UIKit choose the landscape display bounds.
+    #[cfg(target_os = "ios")]
+    {
+        window.mode =
+            bevy::window::WindowMode::BorderlessFullscreen(bevy::window::MonitorSelection::Primary);
+    }
     // Hidden until it has frames to show (`show_the_window`):
     // bevy shows a window at its default size and maximizes it
     // on the first frame, so a slow first frame stood as a white,
