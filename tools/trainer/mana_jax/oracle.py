@@ -126,9 +126,22 @@ def loss_of(layout: Layout, shape: model.Shape, heads: str):
     """`-log` of the probability the net gives the front as a whole, as in v1."""
     from .train import label_parts, masked_logits
 
-    fixed = None if heads == "both" else HEADS[heads]
+    fixed = None if heads in ("both", "MF") else HEADS[heads]
 
     def loss(params, hyper, rows, _teacher):
+        if heads == "MF":
+            # Both heads on the same loss, sharing the encoder: M for the order,
+            # F to separate what M cannot (inference reads F inside M's ties).
+            present, front, *_ = label_parts(rows, layout)
+
+            def one(head):
+                logits = jnp.where(present, scores_of(params, rows, layout, shape, head), -1e9)
+                every = jax.nn.logsumexp(logits, axis=-1)
+                right = jax.nn.logsumexp(jnp.where(front, logits, -1e9), axis=-1)
+                return jnp.where(front.any(axis=-1), every - right, 0.0).mean()
+
+            main = one(0) + one(1)
+            return main, main
         head = hyper["head"] if fixed is None else fixed
         scores = scores_of(params, rows, layout, shape, head)
         present, front, *_ = label_parts(rows, layout)
@@ -297,3 +310,27 @@ def static_baseline(static_rows: np.ndarray, walk_rows: np.ndarray, layout: Layo
         "rate_expected_uniform_pick": float(expected[open_rows].sum() / asked),
         "rows_without_a_static_front": no_front,
     }
+
+
+def lexicographic(mono: np.ndarray, free: np.ndarray, present: np.ndarray) -> np.ndarray:
+    """Explicit lexicographic pick as a score: candidates at exactly the top M first, then F.
+
+    No sum, so no epsilon: among the present candidates whose M equals the row's maximum
+    (exact float32 equality, the same values the judge compares), the score is F; every
+    other candidate scores -inf. The pick is the argmax of F inside M's top tie.
+    """
+    m = np.where(present, mono.astype(np.float32), -np.inf)
+    top = present & (m == m.max(axis=1, keepdims=True))
+    return np.where(top, free.astype(np.float64), -np.inf)
+
+
+def tie_baseline(scores: np.ndarray, rows: np.ndarray, layout: Layout) -> dict:
+    """Chance that a uniform pick among the candidates tied at the top score is dominated."""
+    present, dominated, *_ = decode(rows, layout)
+    masked = np.where(present, scores.astype(np.float64), -np.inf)
+    tied = present & (masked == masked.max(axis=1, keepdims=True))
+    open_rows = dominated.any(axis=1)
+    share = (tied & dominated).sum(1) / np.maximum(tied.sum(1), 1)
+    asked = max(int(open_rows.sum()), 1)
+    return {"uniform_among_ties": float(share[open_rows].sum() / asked),
+            "rows_with_a_tie_at_top": int((tied.sum(1) > 1)[open_rows].sum())}

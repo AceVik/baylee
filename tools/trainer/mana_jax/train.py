@@ -259,7 +259,7 @@ def run_oracle(args, layout, shape, train_rows, sets, walk_sets=None) -> None:
     data = train_rows if args.host_data else jnp.asarray(train_rows)
     count = args.population
     rng = np.random.default_rng(args.seed)
-    heads = {"M": [0] * count, "F": [1] * count, "both": [at % 2 for at in range(count)]}[args.head]
+    heads = {"M": [0] * count, "F": [1] * count, "MF": [0] * count, "both": [at % 2 for at in range(count)]}[args.head]
     hypers = {
         "rate": jnp.asarray(10 ** rng.uniform(-3.5, -2.3, count), jnp.float32),
         "head": jnp.asarray(heads, jnp.int32),
@@ -270,6 +270,9 @@ def run_oracle(args, layout, shape, train_rows, sets, walk_sets=None) -> None:
     members = train(model.FLOAT, layout, shape, members, hypers, data, args,
                     loss_fn=oracle.loss_of(layout, shape, args.head))
     scores = oracle.judge_scores(layout, shape, members, hypers["head"], sets, 2048)
+    if args.head == "MF":
+        run_mf(args, layout, shape, members, sets, walk_sets, scores, train_rows)
+        return
     report = {
         "shape": {"width": shape.width, "rounds": shape.rounds}, "steps": args.steps,
         "batch": args.batch, "training_rows": int(len(train_rows)), "heads": args.head,
@@ -310,6 +313,40 @@ def run_oracle(args, layout, shape, train_rows, sets, walk_sets=None) -> None:
     print(json.dumps({head: {n: s["rate"] for n, s in c["sets"].items()} for head, c in report["chosen"].items()}, indent=1))
 
 
+def run_mf(args, layout, shape, members, sets, walk_sets, mono, train_rows) -> None:
+    """Lexicographic M + F: reports M alone, F alone and the lexicographic pick (argmax F among the exact top-M candidates), per set and member."""
+    from . import oracle
+
+    count = args.population
+    free = oracle.judge_scores(layout, shape, members, jnp.ones(count, jnp.int32), sets, 2048)
+    report = {"steps": args.steps, "training_rows": int(len(train_rows)), "chosen": {}, "members": {}}
+    variants = {
+        "M": lambda n, at: mono[n][at],
+        "F": lambda n, at: free[n][at],
+        "MF": lambda n, at: oracle.lexicographic(mono[n][at], free[n][at], oracle.decode(sets[n], layout)[0]),
+    }
+    for variant, scores_of_member in variants.items():
+        rates = {}
+        for n, rows in sets.items():
+            present, dominated, *_ = oracle.decode(rows, layout)
+            open_rows = dominated.any(axis=1)
+            asked = max(int(open_rows.sum()), 1)
+            rates[n] = [float((oracle.picks(scores_of_member(n, at), present, dominated)[1] & open_rows).sum() / asked)
+                        for at in range(count)]
+        best = min(range(count), key=lambda at: np.mean([rates[n][at] for n in sets]))
+        walk = lambda n: sets[n] if walk_sets is None else walk_sets[n]
+        report["chosen"][variant] = {
+            "member": best,
+            "median_over_members": {n: float(np.median(rates[n])) for n in sets},
+            "sets": {n: oracle.error_parts(walk(n), scores_of_member(n, best), layout) for n in sets},
+            "uniform_among_ties": {n: oracle.tie_baseline(scores_of_member(n, best), sets[n], layout) for n in sets},
+        }
+    if walk_sets is not None:
+        report["static_only_baseline"] = {n: oracle.static_baseline(sets[n], walk_sets[n], layout) for n in sets}
+    (args.out / "report.json").write_text(json.dumps(report, indent=1))
+    print(json.dumps({v: {n: s["rate"] for n, s in c["sets"].items()} for v, c in report["chosen"].items()}, indent=1))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--layout", type=Path, required=True)
@@ -335,7 +372,7 @@ def main() -> None:
     parser.add_argument("--checkpoint-seconds", type=float, default=600.0)
     parser.add_argument("--oracle-inputs", action="store_true",
                         help="P1: the option fields of a candidate are inputs (heads M and F)")
-    parser.add_argument("--head", choices=["M", "F", "both"], default="both",
+    parser.add_argument("--head", choices=["M", "F", "both", "MF"], default="both",
                         help="with --oracle-inputs: the monotone head, the free one, or both side by side")
     parser.add_argument("--paired", action="store_true",
                         help="P2b: every --train/--val directory holds S/ (static option fields) and W/ "
