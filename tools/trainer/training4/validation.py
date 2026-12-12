@@ -4,6 +4,7 @@ from legacy_evaluation import native_metrics
 from torch.utils.data import DataLoader
 import model4 as M
 from .loss import compute_step_loss
+from .execution import pilot_kwargs
 from .objective import choice_statistics
 
 
@@ -65,6 +66,7 @@ def evaluate(
                     batch["cand_rules"][:, t].to(device),
                     h,
                     k_tensor,
+                    **pilot_kwargs(net, batch, t, device),
                 )
                 aux_p = net.aux_head(h_next[:, 0])
             _, st = compute_step_loss(

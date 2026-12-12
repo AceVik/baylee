@@ -774,6 +774,12 @@ class TrajectoryDataset4(Dataset):
             # `--bc-advantage-weights`: each frame's policy weight scaled by its critic-rated advantage.
             out["loss_weight"] = out["loss_weight"] * np.concatenate(
                 [rating[np.asarray(seg, dtype=np.int64)], np.ones(U - len(seg), dtype=np.float32)])
+        pilots = getattr(self, "pilot_segments", None)
+        if pilots is not None:
+            # H2: the trajectory's pilot class on every frame and its game's policy-weight scale (`h2_pilots`).
+            scale, pilot = pilots
+            out["loss_weight"] = out["loss_weight"] * np.float32(scale[idx])
+            out["pilot_class"] = np.full(U, pilot[idx], dtype=np.int64)
         return out
 
 

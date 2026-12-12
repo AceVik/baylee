@@ -36,7 +36,7 @@ import torch.nn.functional as F
 
 import dataset4 as D4
 from .device_loss import compute_device_loss, compute_unroll_device_loss
-from .execution import encode_boards, plan_batch, transfer_batch
+from .execution import encode_boards, plan_batch, pilot_kwargs, transfer_batch
 from .deferred import deferred_readouts
 
 #: A lane whose longest menu has more candidates than this goes through the net apart. Menus on
@@ -174,7 +174,8 @@ def run_part(net, M, part, h, *, device, bf16, depth_schedule, step_num, board_c
         with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=bf16):
             output = net(*[batch[name][:, t].to(device) for name in M.INPUT_NAMES[:-2]], h, k,
                          execution_hint=part_plans[t].hint, encoded_board=None if boards is None else boards[t],
-                         policy_heads=part_plans[t].heads if prune_heads else None)
+                         policy_heads=part_plans[t].heads if prune_heads else None,
+                         **pilot_kwargs(net, batch, t, device))
         h_next = output[0]
         valid = batch["step_valid"][:, t].to(device)
         h = torch.where(valid.view(-1, 1, 1), h_next.float(), h)

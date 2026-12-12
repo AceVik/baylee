@@ -71,6 +71,14 @@ def _gather_rows(batch, rows, device):
     return inputs
 
 
+def _pilot_rows(net, batch, rows, device):
+    """`encode_board` keywords of the pilot class of `rows` (flat lane-major row numbers), if the net has a table."""
+    if getattr(net, "pilot_table", None) is None:
+        return {}
+    flat = batch["pilot_class"].reshape(-1)
+    return {"pilot_class": flat.index_select(0, rows.to(flat.device)).to(device, non_blocking=True)}
+
+
 def trimmed_groups(rows, counts, budget):
     """`rows` sorted by entity count, cut into calls of at most `budget` padded tokens.
 
@@ -99,7 +107,7 @@ def encode_trimmed(net, batch, rows, width, device):
     inputs = _gather_rows(batch, rows, device)
     for i in (0, 1, 2, 8):  # entity_feat, entity_dsl, entity_mask, entity_rules
         inputs[i] = inputs[i][:, :width]
-    board, pad = net.encode_board(*inputs)
+    board, pad = net.encode_board(*inputs, **_pilot_rows(net, batch, rows, device))
     extra = M.RECURRENT_SLOTS + batch["entity_feat"].shape[2] - board.shape[1]
     if extra:
         board = torch.cat((board, board.new_zeros(board.shape[0], extra, board.shape[2])), 1)
@@ -135,12 +143,14 @@ def encode_boards_windowed(net, batch, chunk, device, window, nograd_scale=4):
                 rows_per_call = max(1, (budget * nograd_scale) // tokens) if budget else free.numel()
                 for start in range(0, free.numel(), rows_per_call):
                     rows = free[start:start + rows_per_call]
-                    pieces.append((rows, *net.encode_board(*_gather_rows(batch, rows, device))))
+                    pieces.append((rows, *net.encode_board(*_gather_rows(batch, rows, device),
+                                                           **_pilot_rows(net, batch, rows, device))))
     for start in range(0, unroll, chunk):
         end = min(start + chunk, unroll)
         rows = order[:, start:end][mask[:, start:end]]
         if rows.numel():
-            pieces.append((rows, *net.encode_board(*_gather_rows(batch, rows, device))))
+            pieces.append((rows, *net.encode_board(*_gather_rows(batch, rows, device),
+                                                           **_pilot_rows(net, batch, rows, device))))
     width = pieces[0][1].shape[1:]
     board = pieces[0][1].new_zeros((b * unroll, *width))
     pad = pieces[0][2].new_zeros((b * unroll, pieces[0][2].shape[1]))

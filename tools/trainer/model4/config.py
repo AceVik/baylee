@@ -1,5 +1,5 @@
 """V4 tensor contracts and configurable model dimensions."""
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 import torch
 
 RECURRENT_SLOTS = 9
@@ -79,8 +79,14 @@ class Config4:
     activation_checkpointing: bool = False
     default_thinking_steps: int = 2
     max_thinking_steps: int = 8
+    # The pilot classes of a net with a pilot table (`pilot_table`): one row per class and a last row
+    # for `unknown`. Part of the checkpoint's identity; absent where the net has no table.
+    pilot_classes: list = field(default_factory=list)
 
     def __post_init__(self):
+        if (type(self.pilot_classes) is not list or len(set(self.pilot_classes)) != len(self.pilot_classes)
+                or not all(type(name) is str and name for name in self.pilot_classes)):
+            raise ValueError('pilot_classes is a list of distinct class names')
         if type(self.global_feat_width) is not int or self.global_feat_width not in (80, 82):
             raise ValueError('Unsupported global feature width')
         if self.entity_feat_width not in (ENTITY_FEAT_WIDTH, ENTITY_FEAT_WIDTH11) or \
@@ -92,6 +98,8 @@ class Config4:
         values = asdict(self)
         if self.entity_feat_width == ENTITY_FEAT_WIDTH:
             del values['entity_feat_width'], values['cand_feat_width']
+        if not self.pilot_classes:
+            del values['pilot_classes']
         return values
 
 

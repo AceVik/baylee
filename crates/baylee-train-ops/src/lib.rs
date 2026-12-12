@@ -10,6 +10,8 @@ pub mod divergence;
 pub mod evaluation;
 pub mod exploration;
 pub mod files;
+pub mod h2_pair;
+pub mod h2_plan;
 #[cfg(target_os = "linux")]
 pub mod guard;
 pub mod legacy;
