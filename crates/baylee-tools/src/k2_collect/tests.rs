@@ -437,3 +437,20 @@ fn the_dry_run_prints_the_plan_and_plays_nothing() {
     fs::write(&plan_file, serde_json::to_string(&gated).unwrap()).unwrap();
     assert!(run(d, &args).is_err());
 }
+
+/// The count report sums what the filed blocks say and lists a block that is not there as missing.
+#[test]
+fn the_count_report_sums_filed_blocks_and_lists_missing_ones() {
+    let r = rig();
+    let remote = DirRemote::new(&r.dir.path().join("drive"));
+    let plan = blocks(3);
+    let fake = Fake::default();
+    *fake.crash_on.borrow_mut() = Some(plan.blocks[1].id.clone());
+    assert!(go(&r, &fake, &plan, Some(&remote), false, false).is_err());
+    let text = crate::k2_collect::report::count_report(&remote, &plan, MAX_ANSWER_CAP).unwrap();
+    let all = text.lines().find(|l| l.starts_with("| **all**")).unwrap();
+    let cells: Vec<&str> = all.split('|').map(str::trim).collect();
+    assert_eq!(cells[2], "3", "blocks: {all}");
+    assert_eq!(cells[3], "2", "two blocks are not on the remote: {all}");
+    assert!(text.contains("Blocks with games != planned: none"), "{text}");
+}
