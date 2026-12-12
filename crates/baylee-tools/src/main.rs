@@ -3,6 +3,7 @@ mod art;
 mod forge;
 mod hooks;
 mod installers;
+mod k2_collect;
 mod package;
 mod perf;
 mod pgo;
@@ -96,6 +97,12 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Kritiker 2 collection control: blocks of eval4 games, resumable, filed on Drive.
+    #[command(name = "k2-collect", disable_help_flag = true)]
+    K2Collect {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
 }
 
 fn checkout(start: &Path) -> Option<PathBuf> {
@@ -138,6 +145,7 @@ fn main() -> anyhow::Result<()> {
         Command::Hooks { args } => hooks::run(root, &args),
         Command::Perf { args } => perf::run(root, &args),
         Command::Pgo { args } => pgo::run(root, &args),
+        Command::K2Collect { args } => k2_collect::run(root, &args),
     };
     if let Err(error) = &result
         && let Some(cli_error) = error.downcast_ref::<clap::Error>()

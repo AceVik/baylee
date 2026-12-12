@@ -17,6 +17,11 @@ baylee-cards-codegen.workspace = true
 # holds nothing of the client.
 baylee-client-e2e.workspace = true
 baylee-pgo.workspace = true
+# `k2-collect` reads decks like the trainer does (`housedeck`) and holds the
+# same deck-overlap checker (`decksplit::Excluded`).
+baylee-train = { workspace = true, features = ["play"] }
+# Deck files name cards, so the program holds the pool, as every trainer program does.
+baylee-cards-pool.workspace = true
 baylee-update.workspace = true
 anyhow.workspace = true
 clap.workspace = true

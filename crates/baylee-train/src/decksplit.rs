@@ -415,6 +415,87 @@ impl TrainOnly {
     }
 }
 
+/// Decks a collection must never seat: the card lists of the decks of other
+/// runs (`run.json` `decks[]{cards}`, every deck the run built, played or
+/// not), matched exactly (same sorted list) or near ([`NEAR`] of the distinct
+/// cards in common).
+pub struct Excluded {
+    lists: Vec<(Cards, BTreeSet<u32>)>,
+}
+
+impl Excluded {
+    /// The decks of the runs in `directories` (each holds a `run.json`).
+    ///
+    /// # Errors
+    /// A `run.json` that cannot be read, or one that lists no deck.
+    pub fn read(directories: &[PathBuf]) -> anyhow::Result<Self> {
+        let mut lists = Vec::new();
+        for directory in directories {
+            let path = directory.join("run.json");
+            let run: Value = serde_json::from_slice(
+                &std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?,
+            )?;
+            let before = lists.len();
+            for (cards, _) in run_deck_keys(&run) {
+                let distinct = cards.iter().copied().collect();
+                lists.push((cards, distinct));
+            }
+            ensure!(lists.len() > before, "{} lists no deck", path.display());
+        }
+        Ok(Self { lists })
+    }
+
+    /// The decks given as card lists (sorted or not), for callers that read
+    /// decks from somewhere other than a `run.json`.
+    #[must_use]
+    pub fn from_lists(lists: impl IntoIterator<Item = Cards>) -> Self {
+        Self {
+            lists: lists
+                .into_iter()
+                .map(|mut cards| {
+                    cards.sort_unstable();
+                    let distinct = cards.iter().copied().collect();
+                    (cards, distinct)
+                })
+                .collect(),
+        }
+    }
+
+    /// How many decks are held.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.lists.len()
+    }
+
+    /// No deck is held.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.lists.is_empty()
+    }
+
+    /// The largest share of distinct cards `cards` (sorted) has in common with
+    /// an excluded deck: 1.0 and `exact` for an identical list.
+    #[must_use]
+    pub fn closest(&self, cards: &[u32]) -> (f64, bool) {
+        let mine: BTreeSet<u32> = cards.iter().copied().collect();
+        let mut best = (0.0_f64, false);
+        for (list, distinct) in &self.lists {
+            if list.as_slice() == cards {
+                return (1.0, true);
+            }
+            best.0 = best.0.max(share(&mine, distinct));
+        }
+        best
+    }
+
+    /// Whether `cards` (sorted) is excluded: identical or [`NEAR`].
+    #[must_use]
+    pub fn hits(&self, cards: &[u32]) -> bool {
+        let (share, exact) = self.closest(cards);
+        exact || share >= NEAR
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
