@@ -340,4 +340,3 @@ BuildHandSummary =
 
 # The Decks screen's format filter: every format.
 DecksAllFormats = All formats
-

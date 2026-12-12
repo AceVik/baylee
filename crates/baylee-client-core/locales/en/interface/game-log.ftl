@@ -526,4 +526,3 @@ LogCountersLevel =
         [one] level counter
        *[other] level counters
     }
-

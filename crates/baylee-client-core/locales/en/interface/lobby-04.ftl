@@ -157,4 +157,3 @@ InviteLinkAlready = You and { $player } are already friends.
 
 # Central could not be reached, or refused for the moment.
 InviteLinkFailed = The invite could not be accepted right now. Try again later.
-

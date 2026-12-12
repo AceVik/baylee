@@ -265,4 +265,3 @@ ReportGoesGateway = Goes to { $gateway } with your session
 
 # Opens the report form.
 ReportOpen = Report a problem
-

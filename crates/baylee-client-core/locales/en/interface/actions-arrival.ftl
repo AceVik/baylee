@@ -471,4 +471,3 @@ ArrivalLossesShort = L
 
 # Draws on the player and deck plates.
 ArrivalDrawsShort = D
-

@@ -255,4 +255,3 @@ ReplaysKpiAllHands = { $count }× All hands open
 
 # The empty replay list's headline.
 ReplaysNoneYet = No recorded matches yet
-

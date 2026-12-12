@@ -304,4 +304,3 @@ HelpTableLean = How steeply the camera looks at a table of three seats or more. 
 
 # The steep lean
 LeanSteep = Steep
-

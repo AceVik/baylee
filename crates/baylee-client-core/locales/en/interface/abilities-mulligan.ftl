@@ -369,4 +369,3 @@ KeepHand = Keep
 
 # Mulligan
 TakeMulligan = Mulligan
-

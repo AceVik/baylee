@@ -379,4 +379,3 @@ LogConnectionLostPaused = { $player } lost the connection – the game is paused
 # The reading seat is back at its chair.
 # Arguments: player, unused_1, unused_2, unused_3, unused_4, unused_5, unused_6, you_subject
 LogReturnedYou = { $you_subject } came back
-

@@ -167,4 +167,3 @@ RankedNextPage = Next page
 RankedLastPage = Last page
 # On a result card, a first win against that AI.
 RankedFirstWin = First win against this AI
-

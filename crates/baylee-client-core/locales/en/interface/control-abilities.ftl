@@ -381,4 +381,3 @@ EndureAsk =
         [one] Endure 1: put a +1/+1 counter on it instead of creating a 1/1 white Spirit token?
        *[other] Endure { $count }: put { $count } +1/+1 counters on it instead of creating a { $count }/{ $count } white Spirit token?
     }
-

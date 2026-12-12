@@ -90,4 +90,3 @@ AdventResend = Send again
 AdventRewardVerifyFailed = The gateway couldn’t verify this solution. Feel free to try again.
 AdventOpenCollection = View in My collection
 AdventLaunchFailed = The local puzzle couldn’t be started.
-

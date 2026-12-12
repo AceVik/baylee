@@ -307,4 +307,3 @@ SeatFaultKeyNamed = Named like a key. A key never goes in the settings file: set
 
 # A value shaped like a key.
 SeatFaultKeyShaped = This looks like an API key. A key never goes in the settings file: set it in the environment and name its variable under Key variable.
-

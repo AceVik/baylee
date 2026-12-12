@@ -332,4 +332,3 @@ ClockMinutes = { $count } min
 # How long a running table has gone, under an hour. `$count` minutes.
 # Arguments: count
 RunningMinutes = { $count } min
-

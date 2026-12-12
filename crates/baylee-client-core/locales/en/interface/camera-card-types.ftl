@@ -303,4 +303,3 @@ KindCreature = Creature
 
 # Instant
 KindInstant = Instant
-

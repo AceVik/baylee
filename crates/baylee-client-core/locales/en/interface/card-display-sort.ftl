@@ -273,4 +273,3 @@ SortDirDescHint = Order: Descending (Desc)
 
 # The deck builder's sort direction, as a tooltip: the default order.
 SortDirUnsetHint = Order: Default (Unset)
-

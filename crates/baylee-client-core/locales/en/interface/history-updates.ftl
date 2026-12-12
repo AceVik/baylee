@@ -336,4 +336,3 @@ UpdateDetails = Details
 
 # Failed card: copy diagnostic details to clipboard.
 UpdateCopyDetails = Copy details
-

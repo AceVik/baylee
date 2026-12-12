@@ -362,4 +362,3 @@ ToastRefused = The server refused that
 # The player was not found.
 # Arguments: handle
 ToastNoSuchPlayer = There is no player { $handle }
-

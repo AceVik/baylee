@@ -201,4 +201,3 @@ CardCatalogNotConfigured = card catalog not configured
 CardCatalogRequestFailed = card catalog request failed
 
 CardNoteTooLong = card note too long
-

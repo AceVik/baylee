@@ -385,4 +385,3 @@ ControlUnderYours = Controlled
 
 # The same badge on the chip whose chair the table is shown from.
 ControlUnderYoursShown = Shown
-

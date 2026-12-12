@@ -282,4 +282,3 @@ BuildSyntaxBanned = banned in this format (also restricted:)
 
 # The pool's filter disclosure. Chip budget 14.
 BuildFilters = Filters
-

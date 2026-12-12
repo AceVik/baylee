@@ -124,4 +124,3 @@ RankedPrevPage = Vorherige Seite
 RankedNextPage = Nächste Seite
 RankedLastPage = Letzte Seite
 RankedFirstWin = Erster Sieg gegen diese KI
-

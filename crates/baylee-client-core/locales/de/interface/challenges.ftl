@@ -238,4 +238,3 @@ ChallengeNotCompleted = Noch nicht abgeschlossen
 # The places a ranking's page shows, between its two page buttons.
 # Arguments: first, last
 ChallengePlaces = Plätze { $first }–{ $last }
-

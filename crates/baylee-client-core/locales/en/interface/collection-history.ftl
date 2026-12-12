@@ -332,4 +332,3 @@ VersionLabel = Version { $version }
 
 # Library and front-door interface.
 NoPastVersions = Your next save will appear here.
-

@@ -129,4 +129,3 @@ EchoesBadgeUnbroken = Makellos
 EchoesEarnVictories = Gewinne bestätigte Duelle in den Echos des Turms. Jeder Sieg zählt, auch wenn die Expedition später mit einer Niederlage endet.
 EchoesEarnAscents = Schließe Expeditionen mit acht Siegen ab. Jede eroberte Krone zählt einmal.
 EchoesEarnUnbroken = Erreiche acht Siege ohne Niederlage oder Unentschieden in derselben Expedition.
-

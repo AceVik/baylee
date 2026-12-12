@@ -314,4 +314,3 @@ CardFillCards = { $done } of { $total } cards
 # The round of small pictures.
 # Arguments: round, rounds
 CardFillRoundThumbnails = thumbnails, round { $round } of { $rounds }
-

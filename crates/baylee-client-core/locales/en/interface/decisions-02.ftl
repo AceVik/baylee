@@ -542,4 +542,3 @@ CastMutate = Mutate
 
 # Bestow (CR 702.103), the keyword as the German printing names it
 CastBestow = Bestow
-

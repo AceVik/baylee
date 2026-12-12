@@ -321,4 +321,3 @@ ShellSeatedStrip = Seated at “{ $table }” · { $count } of { $total } seated
 # The seated strip while the game is played. `$table` the table.
 # Arguments: table
 ShellPlayingStrip = Playing at “{ $table }”
-

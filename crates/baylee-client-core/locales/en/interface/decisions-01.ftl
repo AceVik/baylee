@@ -382,4 +382,3 @@ NounCardsToTop =
         [one] card to put on top of your library
        *[other] cards to put on top of your library
     }
-

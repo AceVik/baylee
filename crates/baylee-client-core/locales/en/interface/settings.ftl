@@ -229,4 +229,3 @@ SettingsDisplaySection = Display & Motion
 
 # Quick settings text size label.
 SettingsTextSize = Text size
-

@@ -361,4 +361,3 @@ BannedUntil = This account is banned until { $until }. Reason: { $reason }
 # A sign-in refused for a ban for good: `$reason` the admin's reason.
 # Arguments: reason
 BannedForGood = This account is banned. Reason: { $reason }
-

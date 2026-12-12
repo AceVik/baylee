@@ -387,4 +387,3 @@ ImportFetchFailed = File unavailable. Use a public UTF-8 deck file up to 256 KiB
 ImportFileHint = Paste a list, a description or a public GitHub file link (e.g. .txt).
 # Arguments: prints, foils, etched
 ImportPrintSummary = Printing specified · { $prints }    Foil · { $foils }    Etched · { $etched }
-

@@ -69,4 +69,3 @@ HandRequestedByTeammate = { $player } möchte deine Hand sehen
 HandSharingActiveWithTeammate = Hand wird mit { $player } geteilt
 HandShareAllContinuous = Hand dauerhaft mit allen Teammitgliedern teilen
 HandShareAllOnce = Aktuelle Hand allen Teammitgliedern einmalig zeigen
-

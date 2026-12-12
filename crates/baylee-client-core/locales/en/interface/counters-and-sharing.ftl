@@ -258,4 +258,3 @@ HandShareAllContinuous = Share hand with all teammates (whole game)
 
 # Show a one-time snapshot of this seat's current hand to every living teammate.
 HandShareAllOnce = Show current hand to all teammates (once)
-

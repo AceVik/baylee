@@ -257,4 +257,3 @@ ChallengeNotCompleted = Not completed yet
 # The places a ranking's page shows, between its two page buttons.
 # Arguments: first, last
 ChallengePlaces = Places { $first }–{ $last }
-
