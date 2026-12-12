@@ -779,12 +779,15 @@ mod tests {
                 );
             }
             let help = Phrase::HelpMusicSamples.text(lang);
-            assert!(help.contains("48 kHz"));
-            assert!(help.contains(if lang == Lang::De {
-                "44,1 kHz"
-            } else {
-                "44.1 kHz"
-            }));
+            let (studio, original) = match lang {
+                Lang::Ru => ("48 кГц", "44,1 кГц"),
+                Lang::De | Lang::Fr | Lang::Es | Lang::It | Lang::PtBr => ("48 kHz", "44,1 kHz"),
+                _ => ("48 kHz", "44.1 kHz"),
+            };
+            assert!(
+                help.contains(studio) && help.contains(original),
+                "{lang:?}: {help}"
+            );
         }
     }
 

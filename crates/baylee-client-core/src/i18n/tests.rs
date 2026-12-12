@@ -430,14 +430,45 @@ fn every_level_is_named_and_the_one_that_peeks_says_it_is_unfair() {
     for (wire, profile) in baylee_core::preset::AIProfile::NAMED {
         for lang in Lang::ALL {
             let label = ai_name(lang, wire).unwrap_or_else(|| panic!("{wire} has no label"));
+            let warning = match lang {
+                Lang::En | Lang::De => "unfair",
+                Lang::Fr => "déloyal",
+                Lang::Es | Lang::PtBr => "injusto",
+                Lang::It => "sleale",
+                Lang::Ru => "нечестный",
+                Lang::Ja | Lang::ZhHans | Lang::ZhHant => "不公平",
+                Lang::Ko => "불공정",
+            };
             assert_eq!(
-                label.contains("unfair"),
+                label.contains(warning),
                 profile.peeks(),
                 "{wire} in {lang:?}: {label}"
             );
         }
     }
     assert_eq!(ai_name(Lang::De, "seer"), Some("Seher (unfair)"));
+}
+
+#[test]
+fn regional_plural_rules_apply_even_after_switching_languages() {
+    let streams = Phrase::UpdateStatStreams;
+    for (count, noun) in [
+        (1, "соединение"),
+        (2, "соединения"),
+        (5, "соединений"),
+        (11, "соединений"),
+        (21, "соединение"),
+    ] {
+        assert_eq!(
+            streams.text_count(Lang::Ru, count),
+            format!("{count} {noun}")
+        );
+        assert_eq!(streams.text_count(Lang::Ja, count), format!("{count}接続"));
+        assert_eq!(
+            streams.text_count(Lang::ZhHans, count),
+            format!("{count} 个连接")
+        );
+    }
 }
 
 /// Deck builder legality and stats counts use Fluent plural selectors in both

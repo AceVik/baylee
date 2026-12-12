@@ -53,7 +53,15 @@ fn a_verdict_is_a_headline_and_is_written_like_one() {
             ),
         ] {
             let first = line.chars().next().expect("a verdict is never empty");
-            assert!(first.is_uppercase(), "{lang:?}: {line:?}");
+            match lang {
+                Lang::Ja | Lang::Ko | Lang::ZhHans | Lang::ZhHant => {
+                    assert!(
+                        first.is_alphanumeric() && !first.is_lowercase(),
+                        "{lang:?}: {line:?}"
+                    );
+                }
+                _ => assert!(first.is_uppercase(), "{lang:?}: {line:?}"),
+            }
         }
     }
 }

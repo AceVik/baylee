@@ -142,7 +142,11 @@ fn every_decline_and_failure_has_a_sentence() {
             Phrase::AssistBusy,
             Phrase::AssistFailed,
         ] {
-            assert!(phrase.text(lang).ends_with('.'), "{phrase:?}");
+            let end = match lang {
+                Lang::Ja | Lang::ZhHans | Lang::ZhHant => '。',
+                _ => '.',
+            };
+            assert!(phrase.text(lang).ends_with(end), "{phrase:?} {lang:?}");
         }
     }
 }
