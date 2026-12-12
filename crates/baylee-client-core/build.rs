@@ -55,6 +55,7 @@ fn table(out: &mut String, locales: &Path, languages: &[String], stem: &str, nam
     let order_path = locales.join(format!("{stem}.order"));
     let order = std::fs::read_to_string(&order_path).expect("phrase order manifest");
     let english_files = fragments(locales, "en", stem);
+    assert!(!english_files.is_empty(), "{stem}: no English fragments");
     let mut doc = Vec::new();
     let mut by_id = BTreeMap::new();
     for file in &english_files {
@@ -171,13 +172,15 @@ pub(crate) static {table}: crate::i18n::fluent::Table = crate::i18n::fluent::Tab
 
 fn fragments(locales: &Path, language: &str, stem: &str) -> Vec<PathBuf> {
     let dir = locales.join(language).join(stem);
+    if !dir.exists() {
+        return Vec::new();
+    }
     let mut files: Vec<_> = std::fs::read_dir(&dir)
         .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
         .map(|entry| entry.expect("fragment entry").path())
         .filter(|path| path.extension().is_some_and(|ext| ext == "ftl"))
         .collect();
     files.sort();
-    assert!(!files.is_empty(), "{} has no fragments", dir.display());
     files
 }
 
