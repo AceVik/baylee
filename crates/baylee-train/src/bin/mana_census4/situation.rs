@@ -680,6 +680,55 @@ fn compare_static(
     all
 }
 
+/// The smallest nodes of `walk` that cast `card`: no other casting node taps
+/// a part of them.
+pub(super) fn payments_of(walk: &Exploration, card: ObjectId) -> Vec<&Node> {
+    let casting: Vec<&Node> = walk
+        .nodes
+        .iter()
+        .filter(|node| node.castable.contains(&card))
+        .collect();
+    casting
+        .iter()
+        .copied()
+        .filter(|node| {
+            !casting.iter().any(|other| {
+                other.used != node.used && other.used.iter().zip(&node.used).all(|(a, b)| a <= b)
+            })
+        })
+        .collect()
+}
+
+/// The abilities a vector asks about: those some node of the walk offers
+/// whose payability *differs* between the payments in `nodes` (the payments
+/// and the planner's own), at most `cap` of them, in id order.
+///
+/// An ability no payment can touch (Sea Gate Loremaster's free `{T}` draw: its
+/// permanent is no mana source, so no tap of a payment spends it) reads the
+/// same after every payment. As a demand it tells a net nothing and, ranked
+/// by object id, used to push out the abilities that do decide a payment once
+/// the table held `cap` of them.
+pub(super) fn abilities_asked(
+    walk: &Exploration,
+    nodes: &[&Node],
+    cap: usize,
+) -> Vec<(ObjectId, u32)> {
+    walk.nodes
+        .iter()
+        .flat_map(|node| node.abilities.iter().copied())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .filter(|&ability| {
+            let bit = |node: &Node| walk.pays_ability(ability, &walk.left(&node.used));
+            nodes.first().is_some_and(|first| {
+                let first = bit(first);
+                nodes.iter().any(|node| bit(node) != first)
+            })
+        })
+        .take(cap)
+        .collect()
+}
+
 fn dominates(a: &[i32], b: &[i32]) -> bool {
     a.iter().zip(b).all(|(x, y)| x >= y) && a.iter().zip(b).any(|(x, y)| x > y)
 }
@@ -857,20 +906,7 @@ pub(super) fn analyse(
     stats.bump("walked");
 
     // Payments: the smallest nodes that cast the spell.
-    let casting: Vec<&Node> = walk
-        .nodes
-        .iter()
-        .filter(|node| node.castable.contains(&card))
-        .collect();
-    let payments: Vec<&Node> = casting
-        .iter()
-        .copied()
-        .filter(|node| {
-            !casting.iter().any(|other| {
-                other.used != node.used && other.used.iter().zip(&node.used).all(|(a, b)| a <= b)
-            })
-        })
-        .collect();
+    let payments = payments_of(&walk, card);
     if payments.is_empty() {
         stats.bump("skip_engine_has_no_payment");
         return false;
@@ -909,14 +945,15 @@ pub(super) fn analyse(
         .filter(|id| *id != card)
         .take(DEMAND_CAP)
         .collect();
-    let abilities: Vec<(ObjectId, u32)> = walk
-        .nodes
-        .iter()
-        .flat_map(|node| node.abilities.iter().copied())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .take(DEMAND_CAP)
-        .collect();
+    let abilities = abilities_asked(
+        &walk,
+        &payments
+            .iter()
+            .copied()
+            .chain([&planner])
+            .collect::<Vec<_>>(),
+        DEMAND_CAP,
+    );
     let pairs: Vec<(ObjectId, ObjectId)> = cards
         .iter()
         .take(PAIR_CAP)
@@ -1261,5 +1298,147 @@ mod tests {
         };
         let parts: Vec<usize> = (0..10).map(|index| asked.part(index)).collect();
         assert_eq!(parts, vec![0, 0, 1, 2, 3, 3, 4, 5, 6, 7]);
+    }
+
+    /// The G3 cases in `tests/mana_catalog`: one file per case, a table, a
+    /// spell, the payments the labeler must find and the abilities each keeps.
+    #[test]
+    fn the_catalogue_cases_read_as_written() {
+        use baylee_train::mana4::scenario::{ME, find, first_main, table};
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/mana_catalog");
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        files.sort();
+        assert!(files.len() >= 7, "the cases are missing");
+        let strings = |v: &serde_json::Value| -> Vec<String> {
+            v.as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s.as_str().unwrap().to_owned())
+                .collect()
+        };
+        for file in files {
+            let case: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+            let name = file.file_name().unwrap().to_string_lossy().into_owned();
+            let (hand, board) = (strings(&case["hand"]), strings(&case["board"]));
+            let (hand_refs, board_refs): (Vec<&str>, Vec<&str>) = (
+                hand.iter().map(String::as_str).collect(),
+                board.iter().map(String::as_str).collect(),
+            );
+            let library = case["library"]
+                .as_u64()
+                .map(|n| usize::try_from(n).unwrap());
+            let mut session = table((&hand_refs, &board_refs), (&[], &[]), library);
+            let (_, view) = first_main(&mut session);
+            let walk = explore(
+                &session,
+                ME,
+                1,
+                Limits {
+                    nodes: NODE_CAP,
+                    depth: DEPTH_CAP,
+                },
+                &|_| false,
+            )
+            .unwrap();
+            let label =
+                |(id, index): (ObjectId, u32)| format!("{}#{index}", view.object(id).unwrap().name);
+            let card = find(&view, case["spell"].as_str().unwrap());
+            let payments = payments_of(&walk, card);
+            let nodes: Vec<&Node> = payments.clone();
+            let asked = abilities_asked(&walk, &nodes, DEMAND_CAP);
+            let mut got: BTreeSet<(Vec<String>, Vec<String>)> = BTreeSet::new();
+            for node in &payments {
+                let mut taps: Vec<String> = walk
+                    .classes
+                    .iter()
+                    .zip(&node.used)
+                    .flat_map(|(class, &used)| vec![class.name.clone(); usize::from(used)])
+                    .collect();
+                taps.sort();
+                let left = walk.left(&node.used);
+                let mut keeps: Vec<String> = node_abilities(&walk)
+                    .into_iter()
+                    .filter(|&ability| walk.pays_ability(ability, &left))
+                    .map(label)
+                    .collect();
+                keeps.sort();
+                got.insert((taps, keeps));
+            }
+            let want: BTreeSet<(Vec<String>, Vec<String>)> = case["payments"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| {
+                    let (mut taps, mut keeps) = (strings(&p["taps"]), strings(&p["keeps"]));
+                    taps.sort();
+                    keeps.sort();
+                    (taps, keeps)
+                })
+                .collect();
+            assert_eq!(got, want, "{name}: payments and the abilities each keeps");
+            let mut offered: Vec<String> =
+                walk.nodes[0].abilities.iter().copied().map(label).collect();
+            offered.sort();
+            let mut want_offered = strings(&case["offered"]);
+            want_offered.sort();
+            assert_eq!(
+                offered, want_offered,
+                "{name}: abilities offered at the root"
+            );
+            let mut asked: Vec<String> = asked.into_iter().map(label).collect();
+            asked.sort();
+            let mut want_asked = strings(&case["asked"]);
+            want_asked.sort();
+            assert_eq!(asked, want_asked, "{name}: abilities a vector asks about");
+        }
+    }
+
+    /// Every ability any node of the walk offers.
+    fn node_abilities(walk: &Exploration) -> BTreeSet<(ObjectId, u32)> {
+        walk.nodes
+            .iter()
+            .flat_map(|node| node.abilities.iter().copied())
+            .collect()
+    }
+
+    /// With more free abilities than the cap, the ones that decide a payment
+    /// are asked for, not the first by object id.
+    #[test]
+    fn constant_abilities_do_not_crowd_out_the_deciding_one() {
+        use baylee_train::mana4::scenario::{ME, find, first_main, table};
+        let mut session = table(
+            (
+                &["Savannah Lions"],
+                &[
+                    "Sea Gate Loremaster",
+                    "Karakas",
+                    "Plains",
+                    "Isamaru, Hound of Konda",
+                ],
+            ),
+            (&[], &[]),
+            None,
+        );
+        let (_, view) = first_main(&mut session);
+        let walk = explore(
+            &session,
+            ME,
+            1,
+            Limits {
+                nodes: NODE_CAP,
+                depth: DEPTH_CAP,
+            },
+            &|_| false,
+        )
+        .unwrap();
+        let payments = payments_of(&walk, find(&view, "Savannah Lions"));
+        let karakas = find(&view, "Karakas");
+        assert_eq!(abilities_asked(&walk, &payments, 8), vec![(karakas, 1)]);
+        assert_eq!(abilities_asked(&walk, &payments, 1), vec![(karakas, 1)]);
+        assert!(node_abilities(&walk).len() >= 2);
     }
 }

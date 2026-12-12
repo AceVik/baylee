@@ -603,3 +603,162 @@ fn features(
     out[22] = u8::from(legal.unpaid_abilities.iter().any(|(of, ..)| *of == id));
     out
 }
+
+#[cfg(test)]
+mod walk_tests {
+    use super::*;
+    use crate::mana4::scenario::{ME, find, first_main, table};
+
+    const LIMITS: Limits = Limits {
+        nodes: 400,
+        depth: 4,
+    };
+
+    fn walked(hand: &[&str], board: &[&str], library: Option<usize>) -> (Exploration, PlayerView) {
+        let mut session = table((hand, board), (&[], &[]), library);
+        let (_, view) = first_main(&mut session);
+        let walk = explore(&session, ME, 1, LIMITS, &|_| false).expect("a walk");
+        (walk, view)
+    }
+
+    fn class<'a>(walk: &'a Exploration, name: &str) -> (usize, &'a Class) {
+        walk.classes
+            .iter()
+            .enumerate()
+            .find(|(_, class)| class.name == name)
+            .unwrap_or_else(|| panic!("no class {name}: {:?}", walk.classes))
+    }
+
+    /// Whether some node that taps `name` once and nothing else casts `card`.
+    fn alone_casts(walk: &Exploration, name: &str, card: ObjectId) -> bool {
+        let at = class(walk, name).0;
+        walk.nodes.iter().any(|node| {
+            node.castable.contains(&card)
+                && node.used[at] == 1
+                && node.used.iter().sum::<u16>() == 1
+        })
+    }
+
+    const ALLIES: [&str; 4] = [
+        "Hada Freeblade",
+        "Ondu Cleric",
+        "Makindi Aeronaut",
+        "Kabira Vindicator",
+    ];
+
+    /// Harabaz Druid pours X, the Allies its controller has: the walk finds
+    /// the one tap that pays `{2}{G}` exactly when X is three or more.
+    #[test]
+    fn harabaz_druid_alone_pays_a_three_drop_from_three_allies_up() {
+        for (allies, pays) in [(1, false), (3, true), (5, true)] {
+            let mut board = vec!["Harabaz Druid"];
+            board.extend(&ALLIES[..allies - 1]);
+            let (walk, view) = walked(&["Centaur Courser"], &board, None);
+            let card = find(&view, "Centaur Courser");
+            assert_eq!(
+                alone_casts(&walk, "Harabaz Druid", card),
+                pays,
+                "{allies} Allies"
+            );
+        }
+    }
+
+    /// A pain land has two mana abilities (colourless, or coloured for a
+    /// life): both are taps of its class, the dearer one priced.
+    #[test]
+    fn both_mana_abilities_of_a_pain_land_are_taps_of_its_class() {
+        let (walk, _) = walked(&["Grizzly Bears"], &["Llanowar Wastes"], None);
+        let (_, wastes) = class(&walk, "Llanowar Wastes");
+        assert_eq!(wastes.taps, vec![TapKind::Ability(0), TapKind::Ability(1)]);
+        assert_eq!(wastes.priced.len(), 1);
+        let used = |tap| {
+            walk.nodes
+                .iter()
+                .any(|node| node.edges.iter().any(|edge| edge.tap == tap))
+        };
+        assert!(used(TapKind::Ability(0)) && used(TapKind::Ability(1)));
+    }
+
+    /// Both abilities of one source where the second needs a sacrifice: only
+    /// offered while a creature can be given.
+    #[test]
+    fn a_second_mana_ability_that_needs_a_sacrifice_is_a_tap_only_with_one_to_give() {
+        let (without, _) = walked(&[], &["Phyrexian Tower"], None);
+        assert_eq!(
+            class(&without, "Phyrexian Tower").1.taps,
+            vec![TapKind::Ability(0)]
+        );
+        let (with, _) = walked(&[], &["Phyrexian Tower", "Grizzly Bears"], None);
+        assert_eq!(
+            class(&with, "Phyrexian Tower").1.taps,
+            vec![TapKind::Ability(0), TapKind::Ability(1)]
+        );
+    }
+
+    /// Harabaz Druid beside a Great Divide Guide has two taps on one
+    /// permanent, `{T}: Add X` and the granted one mana: both are in its class
+    /// and the walk uses both.
+    #[test]
+    fn a_granted_mana_ability_is_a_second_tap_beside_the_x_ability() {
+        for allies in [1_usize, 3, 5] {
+            let mut board = vec!["Harabaz Druid", "Great Divide Guide"];
+            board.extend(&ALLIES[..allies - 1]);
+            let (walk, view) = walked(&["Centaur Courser"], &board, None);
+            let (_, druid) = class(&walk, "Harabaz Druid");
+            assert_eq!(
+                druid.taps,
+                vec![TapKind::Ability(0), TapKind::Ability(1 << 31)],
+                "{allies} Allies"
+            );
+            let seen = |tap| {
+                walk.nodes.iter().any(|n| {
+                    n.edges
+                        .iter()
+                        .any(|e| e.class == class(&walk, "Harabaz Druid").0 && e.tap == tap)
+                })
+            };
+            assert!(seen(TapKind::Ability(0)) && seen(TapKind::Ability(1 << 31)));
+            // X is three or more only with three Allies: the printed tap pays.
+            let card = find(&view, "Centaur Courser");
+            assert_eq!(alone_casts(&walk, "Harabaz Druid", card), allies >= 3);
+        }
+    }
+
+    /// A free `{T}` ability of a permanent that is no mana source is on the
+    /// ability list at every node, whatever the library holds.
+    #[test]
+    fn a_free_tap_ability_of_a_creature_is_offered_at_every_node() {
+        for library in [Some(40), Some(1)] {
+            let (walk, view) = walked(
+                &["Centaur Courser"],
+                &["Sea Gate Loremaster", "Forest", "Forest"],
+                library,
+            );
+            let loremaster = find(&view, "Sea Gate Loremaster");
+            assert!(walk.class_of(loremaster).is_none());
+            assert!(
+                walk.nodes
+                    .iter()
+                    .all(|node| node.abilities.contains(&(loremaster, 0))),
+                "{library:?}"
+            );
+            assert!(walk.pays_ability((loremaster, 0), &walk.left(&walk.nodes[1].used)));
+        }
+    }
+
+    /// A utility land's free `{T}` ability is listed while its land is
+    /// untapped and a target exists, and drops out once the land is tapped
+    /// for mana.
+    #[test]
+    fn a_utility_lands_ability_follows_its_target_and_its_tap() {
+        let (without, _) = walked(&[], &["Karakas", "Plains"], None);
+        assert!(without.nodes.iter().all(|node| node.abilities.is_empty()));
+        let (with, view) = walked(&[], &["Karakas", "Plains", "Isamaru, Hound of Konda"], None);
+        let karakas = find(&view, "Karakas");
+        let at = class(&with, "Karakas").0;
+        assert!(with.nodes[0].abilities.contains(&(karakas, 1)));
+        for node in &with.nodes {
+            assert_eq!(node.abilities.contains(&(karakas, 1)), node.used[at] == 0);
+        }
+    }
+}
