@@ -72,6 +72,10 @@ Der Spielerrahmen umfasst ein rundes Porträt. Der Deckrahmen folgt einem Stapel
 
 Divisionen steigen mit einem kleinen Lichtkranz auf. Beim Ligaaufstieg kommt ein zweiter gravierter Bogen hinzu, bei Eliterängen ein Strahlenkranz. Die Karte liegt über dem Lobbyinhalt und verschiebt die Bedienelemente nicht. Reduzierte Bewegung hält die Materialphase bei 0,34 und die Aufstiegskarte in ihrer Endgröße.
 
+### Gravuren am Spieltisch
+
+Der Rust-Exporter erzeugt [38 Tischgravuren](table.png) aus denselben Metall- und Edelsteinfarben wie die Profilrahmen. Jede Kachel enthält links eine Ecke und rechts eine runde Fassung mit Schiene. Das Material spiegelt dieselbe Ecke viermal und streckt nur den geraden Abschnitt der Schiene. Die beiden Fassungen bleiben rund. Papier und Holz reflektieren kein wanderndes Licht. Auf dem Spielfeld gilt der Spielerrang, auf dem Bibliotheksstapel der Deckrang.
+
 ## Herkunft und Reproduktion
 
 Die 22 Grundmotive wurden am 22. November 2026 mit ImageGen einzeln für Baylee gestaltet. Die Vorgaben waren ein freigestelltes Relief in Frontalansicht, Licht von links oben, ein geschlossener Helm auf einem spitzen Schild für Spieler und ein Fächer aus Kartenrücken mit Rautenschließe für Decks. Die Materialreihe reicht von Papier und Holz über Metall bis zu blauem Kristall, Amethyst, Rubin und gekröntem Opal. Eingaben waren ausschließlich Textbeschreibungen. Für die Beschriftung verwendet der Export die vorhandenen Schriften Faustina und Alegreya Sans aus dem Client. Ihre Lizenzen liegen [bei den Schriften](../../../crates/baylee-client/assets/fonts/licenses).
@@ -83,5 +87,6 @@ mkdir -p target
 cargo run --locked -- ladder > target/ladder.csv
 cargo run --release --locked -p baylee-rank-art -- target/ladder.csv
 cargo run --release --locked -p baylee-rank-art -- frames
+cargo run --release --locked -p baylee-rank-art -- table
 cargo test --locked
 ```
