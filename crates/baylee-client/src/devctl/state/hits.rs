@@ -42,6 +42,7 @@ impl Quad {
     }
 
     pub(super) fn aim(&self, lens: &Lens, cards: &[Self], panels: &[Rect]) -> Option<Vec2> {
+        const STEPS: i16 = 16;
         let visible = |unit: Vec2| {
             let world = self.pose.transform_point((unit * HALF).extend(0.0));
             let p = lens.project_world(world)?;
@@ -62,7 +63,6 @@ impl Quad {
         // Only covered centres need the search. Take the middle of the
         // longest exposed run along an axis or diagonal, staying away from
         // both edges even after the driver rounds to a physical pixel.
-        const STEPS: i16 = 16;
         let mut best = None;
         let mut longest = 0;
         for axis in [Vec2::X, Vec2::Y, Vec2::ONE, Vec2::new(1.0, -1.0)] {
