@@ -236,6 +236,36 @@ def warmstart_encoder9(state_dict, net):
     return transferred
 
 
+def warmstart_pilot_table_extend(state_dict, net, source_classes):
+    """A net with a pilot table (terra12) to one whose class list continues it (terra12b): every weight and every row is kept, the rows
+    of the new classes are zero. The table has a row per class and a last row for 'unknown', so that row moves to the new last place.
+    With a zero row a seat of a new class computes what an 'unknown'-free source computed; the source's classes must be a prefix."""
+    target_classes = list(net.cfg.pilot_classes)
+    source_classes = list(source_classes)
+    if net.pilot_table is None or target_classes[:len(source_classes)] != source_classes or len(target_classes) < len(source_classes):
+        raise ValueError('Pilot extension needs the source classes as a prefix of the target classes')
+    key = 'pilot_table.weight'
+    expected = net.state_dict()
+    if set(state_dict) != set(expected):
+        raise ValueError('Pilot extension parameter keys differ')
+    old = state_dict[key]
+    if old.shape[0] != len(source_classes) + 1 or old.shape[1:] != expected[key].shape[1:]:
+        raise ValueError('Pilot extension source table has the wrong shape')
+    transferred = {}
+    for name, target in expected.items():
+        if name == key:
+            table = torch.zeros_like(target)
+            table[:len(source_classes)] = old[:len(source_classes)]
+            table[-1] = old[-1]
+            transferred[name] = table
+            continue
+        source = state_dict[name]
+        if source.shape != target.shape or source.dtype != target.dtype:
+            raise ValueError(f'Pilot extension tensor differs: {name}')
+        transferred[name] = source
+    return transferred
+
+
 def warmstart_encoder11(state_dict, net):
     """Encoder 10 to 11: the rows widen, and the new input columns start at zero.
 

@@ -61,7 +61,7 @@ H2_KERNEL_SHA = "aba637392afcfadec9a577433d6b9f26773a48723f1e174e15a333407091a2b
 def stage_h2_kit():
     """The kit files the H2 kernel reads (manifest, requirements, binaries, decks) next to the kernel, then the h2b kit."""
     os.makedirs(STAGE, exist_ok=True)
-    inc = [a for i in ("h2-kernel.py", "kit.sha256", "baylee-venv.requirements.txt", "bin-main-*", "live-decks-*") for a in ("--include", i)]
+    inc = [a for i in ("h2-kernel.py", "kit.sha256", "baylee-venv.requirements.txt", "bin-ops-*", "bin-main-*", "live-decks-*") for a in ("--include", i)]
     rc("copy", "colab:h2/kit", f"{STAGE}/h2/kit", "--transfers", "8", *inc)
     rc("copy", f"{REMOTE}/kit", f"{STAGE}/h2b/kit", "--transfers", "8")
 
@@ -149,6 +149,7 @@ def setup_h2b(data=True):
         os.makedirs(f"{WORKD}/h2-trainer", exist_ok=True)
         with tarfile.open(tar) as t: t.extractall(f"{WORKD}/h2-trainer")
         open(f"{STATE}/trainer.ok", "w").write("ok")
+    untar(kit_file("bin-ops-"), OPS, "bin-ops")   # train_ops: the trainer's native tensor cache (trajectory_cache4) and contract checks
     os.makedirs(STREAM_LOCAL, exist_ok=True)
     start, rest = (fetcher("start"), []) if data else (None, [])
     def after_start():

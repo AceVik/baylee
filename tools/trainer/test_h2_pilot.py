@@ -30,6 +30,24 @@ def batch_inputs(position, rows):
     return [tensor.expand(rows, *tensor.shape[1:]).contiguous() for tensor in inputs]
 
 
+class PilotTableExtension(unittest.TestCase):
+    """terra12b: a net with a table continues it with new classes (rows kept, new rows zero, 'unknown' stays last)."""
+    def test_rows_are_kept_new_rows_are_zero_and_unknown_moves(self):
+        torch.manual_seed(3)
+        old = build(CLASSES[:2]); old.pilot_table.weight.data.normal_()
+        new = build(CLASSES + ["house"])
+        new.load_state_dict(M5.warmstart_pilot_table_extend(old.state_dict(), new, CLASSES[:2]), strict=True)
+        table, source = new.pilot_table.weight, old.pilot_table.weight
+        self.assertTrue(torch.equal(table[:2], source[:2]))
+        self.assertTrue(torch.equal(table[-1], source[-1]))
+        self.assertEqual(int(torch.count_nonzero(table[2:-1])), 0)
+
+    def test_a_source_that_is_not_a_prefix_is_refused(self):
+        old = build(["llm:b@", "llm:a@low"])
+        with self.assertRaises(ValueError):
+            M5.warmstart_pilot_table_extend(old.state_dict(), build(CLASSES), ["llm:b@", "llm:a@low"])
+
+
 class PilotTable(unittest.TestCase):
     def setUp(self):
         torch.set_num_threads(1)
