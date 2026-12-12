@@ -146,7 +146,7 @@ reaches Central, so nobody's load can cost another account its session.
 ## Bigint advisory scope
 
 The waiting-room branch (12.12.2026) pins Central at
-`c2d200bacba790f6ae69695b55f77ba40d32f0a2` for the optional
+`06a65f3f8871bd29080fe78cf36f1afda733182e` for the optional
 `room` assistant task. Against the 10.12 pin, the SDK diff comprises
 the assistant API and transport tests. The crypto tree is unchanged.
 Central instances without the task still support local starting positions.
