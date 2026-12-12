@@ -292,15 +292,7 @@ fn poll(state: &mut LobbyState, handle: &Handle, now: f64) {
         }
         match answer {
             Ok(Polled::Pending { secs }) => state.assist.core.pending(secs),
-            Ok(Polled::Done { answer, left }) => {
-                state.assist.since = None;
-                let _ = state.assist.core.done(left);
-                match answer {
-                    Answer::Search(plan) => search::land(state, &plan),
-                    Answer::Table(plan) => table::land(state, &plan),
-                    Answer::Deck(plan) => deck::land(state, &plan),
-                }
-            }
+            Ok(Polled::Done { answer, left }) => finish(state, polled, answer, left),
             Ok(Polled::Failed(cause)) => end(state, core::failed(cause)),
             Ok(Polled::Gone) => end(state, Phrase::AssistFailed),
             // An answer outside the SDK's bounds is not usable.
@@ -324,6 +316,44 @@ fn poll(state: &mut LobbyState, handle: &Handle, now: f64) {
     }) {
         state.assist.io.polling = Some(Mutex::new(receive));
         state.assist.io.polled_at = now;
+    }
+}
+
+/// A checked suggestion is still untrusted UI text. Refuse invisible
+/// directional controls that can disguise a card name or reverse a note.
+fn readable(answer: &Answer) -> bool {
+    let clean = |s: &str| {
+        !s.chars().any(|c| matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+    };
+    match answer {
+        Answer::Search(p) => clean(&p.query) && p.note.as_deref().is_none_or(clean),
+        Answer::Table(p) => {
+            p.name.as_deref().is_none_or(clean) && p.note.as_deref().is_none_or(clean)
+        }
+        Answer::Deck(p) => {
+            p.name.as_deref().is_none_or(clean) && p.rows.iter().all(|r| clean(&r.name))
+        }
+    }
+}
+
+/// Bind every result to the original job and its exact choices before
+/// dispatching to any editor. No answer represents a button press.
+pub(super) fn finish(state: &mut LobbyState, id: [u8; 16], answer: Answer, left: u16) {
+    if running(state) != Some(id) {
+        return;
+    }
+    state.assist.since = None;
+    let Some(job) = state.assist.core.done(left) else {
+        return;
+    };
+    if job.ask.task() != job.task || answer.check(&job.ask).is_err() || !readable(&answer) {
+        state.assist.core.said = Some((job.task, Phrase::AssistUnreadable));
+        return;
+    }
+    match answer {
+        Answer::Search(plan) => search::land(state, &plan),
+        Answer::Table(plan) => table::land(state, &plan),
+        Answer::Deck(plan) => deck::land(state, &plan),
     }
 }
 

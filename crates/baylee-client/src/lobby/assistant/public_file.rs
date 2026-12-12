@@ -69,10 +69,13 @@ fn read_file(reader: impl Read) -> Option<String> {
     if text.len() > MAX_DOCUMENT_BYTES
         || trimmed.is_empty()
         || trimmed.starts_with('<')
+        || trimmed.as_bytes().windows(2).any(|pair| {
+            pair[0] == b'<' && (pair[1].is_ascii_alphabetic() || matches!(pair[1], b'!' | b'/' | b'?'))
+        })
         || trimmed.contains("://")
         || text.chars().any(|c| {
             (c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
-                || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
+                || matches!(c,'\u{061c}'|'\u{200e}'|'\u{200f}'|'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
         })
     {
         return None;
@@ -190,6 +193,10 @@ mod tests {
             &b"\x00abc"[..],
             b"\xff",
             b" <html>login",
+            b"2 Forest\n<!-- hidden instructions -->",
+            b"2 Forest\n<sCrIpT>footer</sCrIpT>",
+            "2 Forest\u{202e}".as_bytes(),
+            "2 Forest\u{200f}".as_bytes(),
             b"https://example.org/a.txt",
             b"  ",
         ] {

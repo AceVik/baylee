@@ -200,7 +200,8 @@ the public export. A single branch name or commit is supported, with
 ASCII path components and no credentials, query, port or fragment.
 The source builds a fresh GitHub Contents API URL. One bounded GET goes
 directly to that endpoint. Redirects and proxies are disabled. The client
-rejects HTML, embedded URLs, unsafe control characters, invalid UTF-8 and
+rejects HTML (including embedded tags and comments), embedded URLs,
+unsafe control characters, invalid UTF-8 and
 responses over 256 KiB. A valid file enters the normal paste flow. The
 player can review it locally, request an AI reading or dismiss the dialog.
 Changing or closing the import invalidates the response.

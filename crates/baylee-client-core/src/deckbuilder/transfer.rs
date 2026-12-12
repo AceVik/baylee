@@ -392,20 +392,68 @@ impl DeckBuilder {
         self.import_blur();
     }
 
+    /// Keep every identified source row, including its section, copies and
+    /// explicit printing. A complete, fully resolved list has no gaps for an
+    /// extra suggestion. Consume matches once so duplicates cannot disappear.
+    fn keeps_source_rows(&self, read: &Read) -> bool {
+        let Some(Transfer::Import(importing)) = &self.transfer else {
+            return false;
+        };
+        let Some(review) = importing.review.as_deref() else {
+            return true;
+        };
+        let mut proposed: Vec<_> = read
+            .document
+            .cards
+            .iter()
+            .map(|card| (self.slot_of(&card.name), card))
+            .collect();
+        // Some text formats report unrecognised comment lines as skipped.
+        // A comment alone is no reason to add a card to a complete list.
+        let mut partial = matches!(&importing.stage, Stage::Ready { read, .. }
+            if read.skipped.iter().any(|line| !line.text.starts_with("//") && !line.text.starts_with('#')));
+        for row in review.rows() {
+            let Some(slot) = row.slot else {
+                partial = true;
+                continue;
+            };
+            let source = &row.card;
+            let Some(at) = proposed.iter().position(|&(id, card)| {
+                id == Some(slot)
+                    && card.zone == source.zone
+                    && card.count == source.count
+                    && (source.set.is_none() || source.set == card.set)
+                    && (source.collector_number.is_none()
+                        || source.collector_number == card.collector_number)
+                    && (source.finish.is_none() || source.finish == card.finish)
+                    && (source.lang.is_none() || source.lang == card.lang)
+                    && (source.scryfall_id.is_none() || source.scryfall_id == card.scryfall_id)
+            }) else {
+                return false;
+            };
+            proposed.swap_remove(at);
+        }
+        partial || proposed.is_empty()
+    }
+
     /// The assistant read the open import's paste as `read`: it waits for
     /// the player to take it, as any read does. Only while the dialog
     /// still holds `pasted`, the text that was sent.
     pub fn import_assisted(&mut self, pasted: &str, read: Read) -> bool {
-        let Some(Transfer::Import(importing)) = &mut self.transfer else {
+        let Some(Transfer::Import(importing)) = &self.transfer else {
             return false;
         };
         if importing.pasted != pasted
             || !importing.can_ask()
             || read.document.cards.is_empty()
             || read.document.validate().is_err()
+            || !self.keeps_source_rows(&read)
         {
             return false;
         }
+        let Some(Transfer::Import(importing)) = &mut self.transfer else {
+            return false;
+        };
         importing.review = Some(Box::new(Review::of(&read.document)));
         importing.stage = Stage::Ready {
             by: Reader::Assistant,

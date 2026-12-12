@@ -5804,10 +5804,12 @@ the form with a send mark at its end. The answer fills only the fields it
 decides (template, chairs, life, free mulligans, the clock by its wire
 name, spectators, the name), each marked with the wand after its caption
 until the player changes it; a field the player changed while the job ran
-keeps the player's value; the password is never in an answer. Undo puts
-the whole form back. The form has no control for the house AI's chairs, so
-it sends no levels and Central's prompt tells the model to point to the
-room for them.
+keeps the player's value. The password field never goes to the model.
+Editing the prompt cancels the request. The client supplies the check
+message beside Undo because a model note can repeat instructions from
+pasted text. A response with no applicable fields leaves the prompt in
+place. Undo restores the previous draft. Opening the table is a separate
+player action. The form sends no levels for the house AI's chairs.
 
 **The import dialog.** The player may ask for an AI reading of prose, a
 partial list or a clean export under the list (`Importing::can_ask`).
@@ -5815,7 +5817,12 @@ An edited review is protected. A GitHub file link first offers a direct
 public file download (`docs/deck-format.md` §"A pasted link"). A separate
 press sends the text to Central, up to 60,000 characters. The client
 recovers explicit finishes locally, matching card, copies, list and
-printing where given, and reports print, foil and etched copy counts.
+printing where given, including foreign names known to the pool. It reports
+print, foil and etched copy counts. Every locally identified row must
+survive the second reading with its section, quantity and explicit printing.
+A complete, resolved export also rejects additions. On a mismatch the
+original review stays in place. Prose and incomplete lists still require
+the player to check the model's interpretation.
 Deck sites still use pasted exports
 (`docs/legal.md`, 2 December 2026: Moxfield and Archidekt forbid automated
 access, MTGGoldfish is a grey area). The answer's rows land in the dialog

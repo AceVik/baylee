@@ -86,7 +86,7 @@ pub(super) fn land(state: &mut LobbyState, plan: &DeckPlan) {
         state.assist.core.said = Some((Task::Deck, Phrase::AssistUnreadable));
         return;
     }
-    let read = core::read_with_prints(plan, &asked);
+    let read = core::read_with_prints(plan, &asked, state.lobby.builder());
     if !state.lobby.builder_mut().import_assisted(&asked, read) {
         state.assist.core.said = Some((Task::Deck, Phrase::AssistUnreadable));
     }

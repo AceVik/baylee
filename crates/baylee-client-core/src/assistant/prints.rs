@@ -1,21 +1,31 @@
 //! Central supplies the name, quantity, section, set and number. Finishes
 //! are deliberately recovered from the player's source, not invented by a model.
 use super::{DeckPlan, deck_read};
+use crate::deckbuilder::DeckBuilder;
 use baylee_core::preset::Finish;
 use baylee_deckio::{Card, Import, Read};
 
 /// Carry over printing choices only when the text identifies this row
 /// unambiguously. Keep distinct printings of the same card separate.
 #[must_use]
-pub fn read_with_prints(plan: &DeckPlan, source: &str) -> Read {
+pub fn read_with_prints(plan: &DeckPlan, source: &str, builder: &DeckBuilder) -> Read {
     let mut read = deck_read(plan);
     let parsed = match baylee_deckio::import(source) {
         Ok(Import::Read { read, .. }) => read.document.cards,
         _ => Vec::new(),
     };
+    let parsed: Vec<_> = parsed
+        .iter()
+        .map(|row| (row, builder.slot_of(&row.name)))
+        .collect();
     let lower = source.to_lowercase();
     for card in &mut read.document.cards {
-        let mut candidates = parsed.iter().filter(|other| same_row(card, other));
+        let slot = builder.slot_of(&card.name);
+        let mut candidates = parsed.iter().filter_map(|&(other, id)| {
+            ((card.name.eq_ignore_ascii_case(&other.name) || (slot.is_some() && slot == id))
+                && same_row(card, other))
+            .then_some(other)
+        });
         if let Some(found) = candidates.next() {
             if candidates.next().is_none() {
                 let mut print = found.row().print;
@@ -29,7 +39,22 @@ pub fn read_with_prints(plan: &DeckPlan, source: &str) -> Read {
                 card.scryfall_id = print.scryfall_id;
             }
         } else {
-            card.finish = explicit_finish(&lower, card);
+            let known = slot.and_then(|i| builder.card(i));
+            let mut names = vec![card.name.to_lowercase()];
+            if let Some(known) = known {
+                names.push(known.english_name.to_lowercase());
+                names.extend(known.foreign_names.iter().map(|s| s.to_lowercase()));
+            }
+            names.sort_unstable();
+            names.dedup();
+            let mut mentioned = names
+                .iter()
+                .filter(|name| !name.is_empty() && lower.contains(*name));
+            if let Some(name) = mentioned.next()
+                && mentioned.next().is_none()
+            {
+                card.finish = explicit_finish(&lower, card, name);
+            }
         }
     }
     read
@@ -38,7 +63,6 @@ pub fn read_with_prints(plan: &DeckPlan, source: &str) -> Read {
 fn same_row(card: &Card, other: &Card) -> bool {
     card.zone == other.zone
         && card.count == other.count
-        && card.name.eq_ignore_ascii_case(&other.name)
         && card
             .set
             .as_ref()
@@ -51,12 +75,8 @@ fn same_row(card: &Card, other: &Card) -> bool {
 
 /// A free-form line may end with "as foil", "in Foil" or a marker.
 /// Never apply one marker across several mentions or inside a note.
-fn explicit_finish(source: &str, card: &Card) -> Option<Finish> {
-    let name = card.name.to_lowercase();
-    if name.is_empty() {
-        return None;
-    }
-    let mut hits = source.match_indices(&name);
+fn explicit_finish(source: &str, card: &Card, name: &str) -> Option<Finish> {
+    let mut hits = source.match_indices(name);
     let (at, _) = hits.next()?;
     if hits.next().is_some() {
         return None;
@@ -73,6 +93,8 @@ fn explicit_finish(source: &str, card: &Card) -> Option<Finish> {
         .split(" und ")
         .next()?
         .split(" and ")
+        .next()?
+        .split(", dazu ")
         .next()?
         .trim()
         .trim_end_matches(['.', ',', '!']);
@@ -125,7 +147,13 @@ mod tests {
     #[test]
     fn exact_prints_survive_and_mixed_finishes_are_never_guessed() {
         let mut input = plan();
-        let card = |source: &str| read_with_prints(&input, source).document.cards.remove(0);
+        let builder = DeckBuilder::new();
+        let card = |source: &str| {
+            read_with_prints(&input, source, &builder)
+                .document
+                .cards
+                .remove(0)
+        };
         let explicit = card("1 Forest (M11) 247 *F*");
         assert_eq!(explicit.finish, Some(Finish::Foil));
         assert_eq!(explicit.set.as_deref(), Some("M11"));
@@ -137,15 +165,20 @@ mod tests {
         assert_eq!(card("1 Forest *F*\n1 Forest *E*").finish, None);
         assert_eq!(card("1 Forest # *E*").finish, None);
         input.rows[0].set = Some("M11".into());
-        let chosen = read_with_prints(&input, "1 Forest (M11) 247 *F*\n1 Forest (M12) 247 *E*");
+        let chosen = read_with_prints(
+            &input,
+            "1 Forest (M11) 247 *F*\n1 Forest (M12) 247 *E*",
+            &builder,
+        );
         assert_eq!(chosen.document.cards[0].finish, Some(Finish::Foil));
         input.rows[0].number = Some("247".into());
         let listed = read_with_prints(
             &input,
             "Bitte einen Forest aus M11, Nummer 247, in Foil und einen Sol Ring.",
+            &builder,
         );
         assert_eq!(listed.document.cards[0].finish, Some(Finish::Foil));
-        let other = read_with_prints(&input, "Forest und Sol Ring als Foil.");
+        let other = read_with_prints(&input, "Forest und Sol Ring als Foil.", &builder);
         assert_eq!(other.document.cards[0].finish, None);
     }
 }

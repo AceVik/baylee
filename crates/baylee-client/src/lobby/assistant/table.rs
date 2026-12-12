@@ -43,8 +43,6 @@ impl Surface {
 
 /// An answer that filled the form.
 pub(crate) struct Landed {
-    /// What the model said of it, or "Table filled in. …" without a note.
-    pub(crate) note: String,
     /// The form before it.
     before: (TableDraft, String),
 }
@@ -93,14 +91,20 @@ pub(super) fn land(state: &mut LobbyState, plan: &TablePlan) {
     let Some(asked) = state.assist.table.asked.take() else {
         return;
     };
+    if state.assist.table.words.as_deref() != Some(state.lobby.field(Field::TableAssist).trim()) {
+        return;
+    }
     let name = state.lobby.field(Field::RoomName).to_string();
     let clocks = state.lobby.clocks();
-    let lang = state.lobby.lang();
     let Some((draft, false)) = state.play.sheet.as_mut() else {
         return;
     };
     let before = (draft.clone(), name.clone());
     let (filled, renamed) = asked.fill(plan, draft, &name, &clocks);
+    if filled.is_empty() {
+        state.assist.core.said = Some((Task::Table, Phrase::AssistUnreadable));
+        return;
+    }
     let after = draft.clone();
     if let Some(renamed) = &renamed {
         state.lobby.set_field(Field::RoomName, renamed);
@@ -109,13 +113,7 @@ pub(super) fn land(state: &mut LobbyState, plan: &TablePlan) {
     let surface = &mut state.assist.table;
     surface.marks = filled;
     surface.marked = Some((after, renamed.unwrap_or(name)));
-    surface.landed = Some(Landed {
-        note: plan
-            .note
-            .clone()
-            .unwrap_or_else(|| Phrase::AssistTableFilled.text(lang).to_string()),
-        before,
-    });
+    surface.landed = Some(Landed { before });
     surface.landed_at = Some(state.assist.now);
 }
 
@@ -155,6 +153,8 @@ pub(crate) fn settle(state: &mut LobbyState) {
         .as_ref()
         .is_some_and(|words| state.lobby.field(Field::TableAssist).trim() != words);
     if typed {
+        cancel(state);
+        state.assist.table.asked = None;
         state.assist.table.words = None;
         state.assist.core.unsay(Task::Table);
     }
