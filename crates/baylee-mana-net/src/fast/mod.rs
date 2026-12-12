@@ -747,7 +747,7 @@ mod tests {
         let packed = PackedNet::new(&net);
         let mut scratch = Scratch::new(packed.width());
         let mut seen = 0;
-        for bytes in rows.chunks_exact(crate::shape2::ROW_BYTES).take(200) {
+        for bytes in rows.as_chunks::<{ crate::shape2::ROW_BYTES }>().0.iter().take(200) {
             let row = Row::read(bytes).unwrap();
             let want = net.scores(&row.situation());
             for kernel in Kernel::available() {

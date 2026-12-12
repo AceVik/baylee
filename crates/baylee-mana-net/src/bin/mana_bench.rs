@@ -19,6 +19,14 @@
 //! warm-up pass. `options` reports one `outcome` of a candidate on generated
 //! land boards.
 
+#![allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::type_complexity,
+    clippy::needless_pass_by_value,
+    reason = "A bench: times in nanoseconds, small counts, arguments as the command line gives them"
+)]
+
 use std::time::Instant;
 
 use baylee_mana_net::fast::kernel::{Kernel, Kind};
@@ -98,8 +106,10 @@ fn net(
         None => Model::embedded().map_err(|why| why.to_string())?,
     };
     let rows: Vec<Row> = bytes
-        .chunks_exact(ROW_BYTES)
-        .filter_map(Row::read)
+        .as_chunks::<ROW_BYTES>()
+        .0
+        .iter()
+        .filter_map(|row| Row::read(row))
         .collect();
     if rows.is_empty() {
         return Err(format!("{path}: no rows of {ROW_BYTES} bytes"));

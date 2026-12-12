@@ -125,6 +125,10 @@ pub struct Question<'a> {
     pub format: Option<u8>,
 }
 
+/// The caller's planner over only the permanents its argument admits: how a
+/// pick of permanents becomes taps ([`Engine::decide`]).
+pub type Replan<'a> = dyn FnMut(&dyn Fn(ObjectId) -> bool) -> Option<Plan> + 'a;
+
 /// One candidate payment: taps per class, and how many of them are priced.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Taps {
@@ -301,7 +305,7 @@ impl Engine {
         mode: Payment,
         question: &Question<'_>,
         heuristic: Option<Plan>,
-        replan: &mut dyn FnMut(&dyn Fn(ObjectId) -> bool) -> Option<Plan>,
+        replan: &mut Replan<'_>,
     ) -> Option<Plan> {
         self.ledger.counts_mut().decisions += 1;
         let assessed = match &heuristic {
@@ -310,22 +314,19 @@ impl Engine {
         };
         let mut played_net = false;
         let mut answer = None;
-        match assessed {
-            Err(why) => self.ledger.outside(why),
-            Ok(()) => {
-                self.ledger.counts_mut().compared += 1;
-                if mode == Payment::Net && self.work.disagrees() {
-                    answer = self.realise(replan);
-                    if answer.is_none() {
-                        self.ledger.outside(Outside::Unrealised);
-                    }
+        if let Err(why) = assessed { self.ledger.outside(why) } else {
+            self.ledger.counts_mut().compared += 1;
+            if mode == Payment::Net && self.work.disagrees() {
+                answer = self.realise(replan);
+                if answer.is_none() {
+                    self.ledger.outside(Outside::Unrealised);
                 }
-                // The heuristic's own payment is the net's pick as well.
-                played_net = mode == Payment::Net && (answer.is_some() || !self.work.disagrees());
-                if self.work.disagrees() {
-                    self.ledger.counts_mut().disagreements += 1;
-                    self.keep_sample(question, played_net);
-                }
+            }
+            // The heuristic's own payment is the net's pick as well.
+            played_net = mode == Payment::Net && (answer.is_some() || !self.work.disagrees());
+            if self.work.disagrees() {
+                self.ledger.counts_mut().disagreements += 1;
+                self.keep_sample(question, played_net);
             }
         }
         if played_net {
@@ -350,7 +351,7 @@ impl Engine {
     /// permanents, when it taps every one of them and no other.
     fn realise(
         &self,
-        replan: &mut dyn FnMut(&dyn Fn(ObjectId) -> bool) -> Option<Plan>,
+        replan: &mut Replan<'_>,
     ) -> Option<Plan> {
         let picked = self.work.picked();
         let plan = replan(&|id| picked.contains(&id))?;
@@ -367,7 +368,7 @@ impl Engine {
             .hand
             .iter()
             .find(|hand| hand.id == question.spell)
-            .map_or(u32::MAX, |hand| u32::from(hand.card.index.get()));
+            .map_or(u32::MAX, |hand| hand.card.index.get());
         let sample = Sample::of(&Parted {
             model,
             card,

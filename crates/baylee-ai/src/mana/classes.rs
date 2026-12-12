@@ -190,7 +190,7 @@ pub fn classes_of(
                 converting: converting.get(&id).into_iter().flatten().copied().collect(),
                 creature,
                 power,
-                features: features(view, legal, &sources, id, restricted.contains(&id)),
+                features: features(view, legal, sources, id, restricted.contains(&id)),
             })
             .members
             .push(id);
