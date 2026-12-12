@@ -102,14 +102,15 @@ pub(super) fn update(
     let id = card.scryfall_id.clone();
     local.tried.insert(id.clone());
     // The game's Scryfall door sends the same search.
-    let Some(request) = crate::cardtext::scryfall::search(&card.oracle_id, lang) else {
+    let Some((request, code)) =
+        crate::cardtext::scryfall::localized_search(&card.oracle_id, state.lobby.lang())
+    else {
         return;
     };
     let answer: Answer = default();
     let callback = Arc::clone(&answer);
     local.pending = Some(answer);
     local.next_request = time.elapsed_secs_f64() + 0.3;
-    let lang = lang.to_string();
     crate::transport::fetch(request, move |response| {
         // The gateway's own rule over Scryfall's rows, as the game's door
         // reads them, filed under the printing the deck builder asked about.
@@ -118,7 +119,7 @@ pub(super) fn update(
             .filter(|r| r.ok)
             .and_then(|r| {
                 r.text()
-                    .and_then(|body| crate::cardtext::scryfall::entry(&lang, body))
+                    .and_then(|body| crate::cardtext::scryfall::entry(code, body))
             })
             .into_iter()
             .collect();

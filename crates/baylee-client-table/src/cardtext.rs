@@ -732,15 +732,12 @@ fn ask_scryfall(texts: &mut ResMut<CardTexts>, view: &PlayerView, now: f64) {
     };
     texts.scryfall.tried.insert(card);
     texts.scryfall.next_at = now + PACE;
-    let Some(request) = baylee_cards::by_index(card).and_then(|def| {
-        scryfall::search(
-            def.oracle_id,
-            baylee_client_core::Lang::of(&texts.lang).catalog_code(),
-        )
-    }) else {
+    let language = baylee_client_core::Lang::of(&texts.lang);
+    let Some((request, lang)) = baylee_cards::by_index(card)
+        .and_then(|def| scryfall::localized_search(def.oracle_id, language))
+    else {
         return;
     };
-    let lang = baylee_client_core::Lang::of(&texts.lang).catalog_code();
     let slot: Slot = Arc::default();
     let target = Arc::clone(&slot);
     crate::transport::fetch(request, move |result| {
@@ -806,6 +803,17 @@ pub mod scryfall {
     /// Who is asking, which Scryfall asks every client to say. The art
     /// reader says it too (`crate::artreader`).
     pub const AGENT: &str = concat!("baylee-client/", env!("CARGO_PKG_VERSION"));
+
+    /// Pair the request with the catalogue code needed to read its reply.
+    /// UI and cache keys such as `pt-br` and `zh-hant` are not printing codes.
+    #[must_use]
+    pub fn localized_search(
+        oracle_id: &str,
+        language: baylee_client_core::Lang,
+    ) -> Option<(ehttp::Request, &'static str)> {
+        let code = language.catalog_code();
+        Some((search(oracle_id, code)?, code))
+    }
 
     /// The search for every printing of one card in one language.
     ///
@@ -1304,6 +1312,28 @@ mod tests {
         assert!(texts.left_out.contains(&other));
         assert!(!texts.left_out.contains(&card));
         assert_eq!(texts.scryfall.walked, None);
+    }
+
+    #[test]
+    fn regional_languages_use_one_printing_code_for_search_and_reply() {
+        use baylee_client_core::Lang;
+        let (_, oracle_id) = mind_stone_card();
+        for (lang, code, name) in [
+            (Lang::PtBr, "pt", "Ilha"),
+            (Lang::ZhHans, "zhs", "海岛"),
+            (Lang::ZhHant, "zht", "海島"),
+        ] {
+            let (request, read_as) = scryfall::localized_search(oracle_id, lang).unwrap();
+            assert!(request.url.ends_with(&format!("lang%3A{code}")));
+            assert_eq!(read_as, code);
+            let answer = format!(
+                r#"{{"data":[{{"id":"local","lang":"{code}","name":"Island","printed_name":"{name}","type_line":"Basic Land — Island"}}]}}"#
+            );
+            assert_eq!(
+                scryfall::entry(read_as, &answer).unwrap().faces[0].name,
+                name
+            );
+        }
     }
 
     /// The search names the card and the language and nothing else, says
