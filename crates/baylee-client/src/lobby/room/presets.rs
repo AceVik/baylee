@@ -433,7 +433,7 @@ fn open(state: &mut LobbyState, action: Action, mailbox: &Mailbox, scroll: &mut 
     state.room_setup_seat = None;
     state.room_card_edit = None;
     state.lobby.park_caret();
-    scroll.set(List::Table, 0.);
+    scroll.set(List::ChairSheet, 0.);
     let request = state.lobby.pool_for_the_table();
     dispatch(state, mailbox, request);
 }

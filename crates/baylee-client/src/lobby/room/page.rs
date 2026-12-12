@@ -7,12 +7,11 @@ use crate::lobby::parts;
 /// Leave and Start; the rules rail with Edit rules and Set teams; one card
 /// per seat. `Esc` never leaves it (§9.6); the header's nav steps away and
 /// keeps the seat (M-7).
-#[allow(clippy::too_many_lines, clippy::too_many_arguments)] // the page is read in visual order
+#[allow(clippy::too_many_lines)] // the page is read in visual order
 pub(in crate::lobby) fn draw(
     commands: &mut Commands,
     root: Entity,
     state: &LobbyState,
-    fonts: &UiFonts,
     m: Metrics,
     kit: Kit,
     scroll: &Scrolled,
@@ -21,8 +20,8 @@ pub(in crate::lobby) fn draw(
     let lobby = &state.lobby;
     let lang = lobby.lang();
     let game = &lobby.games()[index];
-    let phone = kit.m.frame == ShellFrame::Phone;
-    let side = !matches!(kit.m.frame, ShellFrame::Compact);
+    let phone = matches!(kit.m.frame, ShellFrame::Phone | ShellFrame::Compact);
+    let side = !phone;
     let draft = lobby.room_draft();
     let setup = if game.yours {
         draft.map_or(&game.setup, |d| &d.setup)
@@ -80,15 +79,21 @@ pub(in crate::lobby) fn draw(
         ))
         .id();
     commands.entity(body).add_child(title);
-    let back = controls::button(
-        commands,
-        kit,
-        &format!("\u{2039} {}", Phrase::ShellPlay.text(lang)),
-        Weight::Ghost,
-        Live::Yes,
-        None,
-        Press::Room(RoomPress::StepAway),
-    );
+    let back = if phone {
+        let b = parts::icon_button(commands, kit, '\u{f060}', Press::Room(RoomPress::StepAway));
+        controls::attach_tooltip(commands, b, kit, Phrase::ShellPlay.text(lang));
+        b
+    } else {
+        controls::button(
+            commands,
+            kit,
+            &format!("\u{2039} {}", Phrase::ShellPlay.text(lang)),
+            Weight::Ghost,
+            Live::Yes,
+            None,
+            Press::Room(RoomPress::StepAway),
+        )
+    };
     let name = if game.name.is_empty() {
         Phrase::RoomTitle.text(lang)
     } else {
@@ -156,23 +161,51 @@ pub(in crate::lobby) fn draw(
             .id();
         commands.entity(title).add_child(why);
     }
-    let leave = controls::button(
-        commands,
-        kit,
-        Phrase::Leave.text(lang),
-        if game.yours {
-            Weight::Danger
-        } else {
-            Weight::Secondary
-        },
+    if phone {
+        let options = parts::icon_button(
+            commands,
+            kit,
+            if state.room_options {
+                '\u{f00d}'
+            } else {
+                '\u{f1de}'
+            },
+            Press::Room(RoomPress::Options),
+        );
+        controls::attach_tooltip(commands, options, kit, Phrase::RoomRules.text(lang));
+        commands.entity(title).add_child(options);
+    }
+    let leave = if phone {
+        let b = parts::icon_button(
+            commands,
+            kit,
+            '\u{f2f5}',
+            Press::Room(RoomPress::LeaveTable(index)),
+        );
+        controls::attach_tooltip(commands, b, kit, Phrase::Leave.text(lang));
         if lobby.busy() {
-            Live::No(Phrase::VeilTalking.text(lang))
-        } else {
-            Live::Yes
-        },
-        None,
-        Press::Room(RoomPress::LeaveTable(index)),
-    );
+            commands.entity(b).insert(controls::Disabled);
+        }
+        b
+    } else {
+        controls::button(
+            commands,
+            kit,
+            Phrase::Leave.text(lang),
+            if game.yours {
+                Weight::Danger
+            } else {
+                Weight::Secondary
+            },
+            if lobby.busy() {
+                Live::No(Phrase::VeilTalking.text(lang))
+            } else {
+                Live::Yes
+            },
+            None,
+            Press::Room(RoomPress::LeaveTable(index)),
+        )
+    };
     crate::lobby::orders::stop(commands, leave, &crate::lobby::orders::ROOM, "leave");
     commands.entity(title).add_child(leave);
     if state.can_play_online() && !phone {
@@ -203,7 +236,7 @@ pub(in crate::lobby) fn draw(
                 Some(why) => Live::No(why),
                 None => Live::Yes,
             },
-            Some(if crate::shellkit::keys::mac() {
+            (!phone).then_some(if crate::shellkit::keys::mac() {
                 "Cmd+Enter"
             } else {
                 "Ctrl+Enter"
@@ -229,7 +262,7 @@ pub(in crate::lobby) fn draw(
                 column_gap: px_fixed(kit.m.body),
                 row_gap: px_fixed(kit.m.gap),
                 align_items: AlignItems::Start,
-                padding: UiRect::axes(px_fixed(kit.m.body), px(0)),
+                padding: UiRect::axes(if phone { px(4) } else { px_fixed(kit.m.body) }, px(0)),
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
@@ -239,14 +272,12 @@ pub(in crate::lobby) fn draw(
         .id();
     // Keep the seat targets in place even during the first layout pass of
     // a rebuild, before the scrollbar knows whether it needs to be drawn.
-    crate::lobby::scrollbars::attach_stable(commands, body, columns, m);
+    crate::lobby::scrollbars::attach_slim_stable(commands, body, columns, m);
     let rail = commands
         .spawn((
             Role::Panel,
             Node {
-                width: if phone {
-                    px(220)
-                } else if kit.m.frame == ShellFrame::Narrow {
+                width: if kit.m.frame == ShellFrame::Narrow {
                     kit.m.px(254.)
                 } else if side {
                     percent(26)
@@ -269,7 +300,31 @@ pub(in crate::lobby) fn draw(
             crate::shellkit::glass::pane(crate::shellkit::glass::Density::Reading),
         ))
         .id();
+    if phone && !state.room_options {
+        commands
+            .entity(rail)
+            .entry::<Node>()
+            .and_modify(|mut n| n.display = Display::None);
+    }
     commands.entity(columns).add_child(rail);
+    if state.can_play_online() && phone {
+        let invite = controls::button_with_icon(
+            commands,
+            kit,
+            '\u{f0c1}',
+            if state.invite_copied {
+                Phrase::RoomInviteCopied
+            } else {
+                Phrase::RoomCopyInvite
+            }
+            .text(lang),
+            Weight::Ghost,
+            Live::Yes,
+            None,
+            Press::Room(RoomPress::CopyInvite(index)),
+        );
+        commands.entity(rail).add_child(invite);
+    }
     let counters = parts::row(commands, kit, false);
     let n = game.seats.len();
     let occupied = game
@@ -430,7 +485,9 @@ pub(in crate::lobby) fn draw(
         );
     }
     places::rail(commands, rail, state, kit, game);
-    teams::roster(commands, rail, kit, game);
+    if state.teams_edit || state.place_picker.is_some() {
+        teams::roster(commands, rail, kit, game);
+    }
     if let Some(reason) = &reason {
         let why = parts::line(commands, kit, reason, kit.m.small, tokens::GOLD);
         commands.entity(rail).add_child(why);
@@ -451,7 +508,8 @@ pub(in crate::lobby) fn draw(
             Node {
                 flex_direction: FlexDirection::Column,
                 flex_grow: 1.0,
-                flex_basis: px(0),
+                flex_basis: if side { px(0) } else { Val::Auto },
+                flex_shrink: 0.,
                 min_width: px(0),
                 width: if side { Val::Auto } else { percent(100) },
                 row_gap: kit.m.px(8.0),
@@ -461,30 +519,26 @@ pub(in crate::lobby) fn draw(
         ))
         .id();
     commands.entity(columns).add_child(seats);
-    places::editor(commands, seats, state, kit, game);
+    let details = panes::column(commands, kit);
+    places::editor(
+        commands,
+        if state.place_picker.is_some() {
+            details
+        } else {
+            seats
+        },
+        state,
+        kit,
+        game,
+    );
     if game.yours && state.teams_edit {
         teams::panel(commands, seats, state, kit, game);
     }
     if game.yours && presets::here(state) {
-        presets::editor(commands, seats, state, kit, m, game);
+        presets::editor(commands, details, state, kit, m, game);
     }
-    let mut anchors = Vec::new();
-    let mut walked = 0;
-    for seat in &game.seats {
-        if let Some(anchor) = seat::seat_card(
-            commands,
-            seats,
-            state,
-            fonts,
-            m,
-            kit,
-            index,
-            seat,
-            &mut walked,
-        ) {
-            anchors.push(anchor);
-        }
-    }
+    let anchors = seat::grid::draw(commands, seats, details, state, kit, m, index);
+    panes::draw(commands, root, details, state, kit, scroll, index);
     // The open seat menu, hung from its `⋯` or caret.
     for (seat, anchor, ai) in anchors {
         if ai && state.menu == Some(ShellMenu::SeatAi(seat)) {

@@ -8,6 +8,8 @@ use baylee_protocol::seating::{SeatAction as Move, SeatCommand, SeatLayout, Seat
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     Toggle,
+    Inspect(u8),
+    Close,
     Source(u8),
     Destination(u8),
     Submit(SeatCommand),
@@ -55,12 +57,18 @@ pub(super) fn handle(
     };
     let revision = layout.revision;
     match action {
-        Action::Toggle => {
-            let open = state.place_picker.is_none();
+        Action::Close => state.place_picker = None,
+        Action::Toggle | Action::Inspect(_) => {
+            let to = match action {
+                Action::Inspect(i) if i != me && usize::from(i) < game.seats.len() => Some(i),
+                _ => None,
+            };
+            state.room_detail = None;
+            let open = state.place_picker.is_none() || matches!(action, Action::Inspect(_));
             state.place_picker = open.then_some(Picker {
                 revision,
                 from: me,
-                to: None,
+                to,
             });
             state.teams_edit = false;
             presets::close(state);
@@ -68,7 +76,7 @@ pub(super) fn handle(
             state.room_deck_seat = None;
             state.room_card_edit = None;
             state.lobby.park_caret();
-            scroll.set(List::Table, 0.);
+            scroll.set(List::ChairSheet, 0.);
         }
         Action::Source(from) if game.yours && usize::from(from) < game.seats.len() => {
             state.place_picker = Some(Picker {
@@ -102,7 +110,7 @@ fn press(a: Action) -> Press {
     Press::Room(RoomPress::Places(a))
 }
 
-fn name(game: &GameSummary, kit: Kit, i: u8) -> String {
+pub(super) fn name(game: &GameSummary, kit: Kit, i: u8) -> String {
     let Some(s) = game.seats.get(usize::from(i)) else {
         return String::new();
     };
@@ -437,6 +445,21 @@ fn choices(
         tokens::MUTED,
     );
     c.entity(panel).add_children(&[line, desc]);
+    let targets = parts::row(c, kit, true);
+    c.entity(targets)
+        .entry::<Node>()
+        .and_modify(|mut n| n.justify_content = JustifyContent::Center);
+    for i in 0..game.seats.len().min(8) {
+        row(
+            c,
+            targets,
+            state,
+            kit,
+            game,
+            u8::try_from(i).unwrap_or_default(),
+        );
+    }
+    c.entity(panel).add_child(targets);
     destination_actions(c, panel, state, kit, game, p);
 }
 
@@ -538,74 +561,56 @@ fn destination_actions(
     }
 }
 
-pub(super) fn row(
-    c: &mut Commands,
-    line: Entity,
-    state: &LobbyState,
-    kit: Kit,
-    game: &GameSummary,
-    i: u8,
-) -> bool {
-    let Some(layout) = &game.places else {
-        return false;
-    };
-    let Some(s) = game.seats.get(usize::from(i)) else {
-        return false;
-    };
-    let fixed = layout.pinned(i) || bound(state, s);
+fn row(c: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit, game: &GameSummary, i: u8) {
+    let Some(layout) = &game.places else { return };
     let Some(p) = selection(state, game, layout) else {
-        if fixed {
-            let lock = parts::glyph_line(c, kit, parts::LOCK, "", tokens::GOLD);
-            c.entity(line).add_child(lock);
-        }
-        return false;
+        return;
     };
-    let details = parts::glyph_line(c, kit, '\u{f004}', &position(game, kit, i), tokens::INK);
-    let gap = parts::grow(c);
-    c.entity(line).add_children(&[details, gap]);
-    if let Some(t) = s.team {
-        let team = parts::badge(
-            c,
-            kit,
-            &Phrase::SeatSide.fill(kit.lang(), &[&t.to_string()]),
-            teams::tint(t),
-        );
-        c.entity(line).add_child(team);
-    }
+    let s = &game.seats[usize::from(i)];
+    let fixed = layout.pinned(i) || bound(state, s);
     let active = p.to == Some(i) || p.from == i;
-    let label = if p.from == i {
-        Phrase::PlaceAt
-    } else if p.to == Some(i) {
-        Phrase::PlaceTo
-    } else {
-        Phrase::PlacePick
-    };
+    let group = c
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                width: kit.m.px(182.),
+                max_width: percent(100),
+                row_gap: kit.m.px(3.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let label = name(game, kit, i);
     let button = controls::button_with_icon(
         c,
         kit,
-        if fixed { parts::LOCK } else { '\u{f362}' },
-        label.text(kit.lang()),
+        if fixed {
+            parts::LOCK
+        } else if active {
+            crate::hud::glyph::CHECK
+        } else {
+            '\u{f362}'
+        },
+        &seat::display_name(&label, 15),
         if active {
             Weight::Primary
         } else {
-            Weight::Ghost
+            Weight::Secondary
         },
         Live::Yes,
         None,
         press(Action::Destination(i)),
     );
-    let width = kit.m.px(184.);
-    c.entity(button)
-        .entry::<Node>()
-        .and_modify(move |mut n| n.width = width);
-    if fixed {
-        let hint = if layout.pinned(i) {
-            Phrase::PlaceFixed
-        } else {
-            Phrase::PlaceBound
-        };
-        controls::attach_tooltip(c, button, kit, hint.text(kit.lang()));
-    }
+    let hint = if layout.pinned(i) {
+        Phrase::PlaceFixed.text(kit.lang())
+    } else if fixed {
+        Phrase::PlaceBound.text(kit.lang())
+    } else {
+        &label
+    };
+    controls::attach_tooltip(c, button, kit, hint);
     orders::item(
         c,
         button,
@@ -613,6 +618,66 @@ pub(super) fn row(
         "place-options",
         8 + usize::from(i),
     );
-    c.entity(line).add_child(button);
-    true
+    let side = s.team.map_or_else(
+        || Phrase::RoomTeamFree.text(kit.lang()).to_string(),
+        |t| Phrase::SeatSide.fill(kit.lang(), &[&t.to_string()]),
+    );
+    let info = parts::line(c, kit, &side, kit.m.small, teams::tint(s.team.unwrap_or(0)));
+    let setup = parts::line(c, kit, &position(game, kit, i), kit.m.small, tokens::MUTED);
+    c.entity(group).add_children(&[button, info, setup]);
+    c.entity(parent).add_child(group);
+}
+
+/// The gold pip stays under the viewer. The ring follows the represented chair.
+pub(super) fn map_button(c: &mut Commands, kit: Kit, game: &GameSummary, at: u8) -> Entity {
+    let size = kit.m.px(35.);
+    let face = c
+        .spawn((
+            Node {
+                width: size,
+                height: size,
+                border_radius: BorderRadius::MAX,
+                border: UiRect::all(px_fixed(1.)),
+                ..default()
+            },
+            BorderColor::all(tokens::BORDER),
+            BackgroundColor(tokens::PANEL),
+            baylee_client_kit::feel::Feel::tinting_to(
+                tokens::PANEL,
+                tokens::ACCENT.with_alpha(0.3),
+            ),
+        ))
+        .id();
+    let n = game.seats.len().max(1) as f32;
+    for (i, s) in game.seats.iter().take(8).enumerate() {
+        let angle = (i as f32 + 0.5) * std::f32::consts::TAU / n;
+        let ring = usize::from(at) == i;
+        let radius = if ring { 14. } else { 9. };
+        let ink = if s.you {
+            tokens::GOLD
+        } else {
+            teams::tint(s.team.unwrap_or(0))
+        };
+        let dot = c
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: percent(50. - angle.cos() * 36. - radius),
+                    top: percent(50. - angle.sin() * 36. - radius),
+                    width: percent(2. * radius),
+                    height: percent(2. * radius),
+                    border_radius: BorderRadius::MAX,
+                    border: UiRect::all(px_fixed(if ring { 1.6 } else { 0. })),
+                    ..default()
+                },
+                BorderColor::all(tokens::INK),
+                BackgroundColor(ink),
+                Pickable::IGNORE,
+            ))
+            .id();
+        c.entity(face).add_child(dot);
+    }
+    let hit = controls::hit(c, kit, face, press(Action::Inspect(at)));
+    controls::attach_tooltip(c, hit, kit, Phrase::RoomSeatMapHint.text(kit.lang()));
+    hit
 }

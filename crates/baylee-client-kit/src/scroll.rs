@@ -58,12 +58,18 @@ pub fn scrolled(from: f32, by: f32, view: f32, content: f32, scale: f32) -> f32 
 
 type ListFilter = (With<WheelScrolls>, Without<ScrollsItself>);
 
+/// A drag starting on this control belongs to the item, not the scroll view.
+#[derive(Component)]
+pub struct DragHandle;
+
+type OwnsDrag = Or<(With<bevy::ui_widgets::Scrollbar>, With<DragHandle>)>;
+
 /// Turns a wheel or a swipe into scrolling on the list under the pointer.
 pub fn scroll_lists(
     mut wheels: MessageReader<PointerScroll>,
     mut drags: MessageReader<PointerDrag>,
     parents: Query<&ChildOf>,
-    scrollbars: Query<&bevy::ui_widgets::Scrollbar>,
+    handles: Query<(), OwnsDrag>,
     mut lists: Query<(&mut ScrollPosition, &ComputedNode), ListFilter>,
     mut moved: MessageWriter<ListScrolled>,
     (paused, ui): (Option<Res<ScrollPaused>>, Option<Res<UiScale>>),
@@ -86,7 +92,7 @@ pub fn scroll_lists(
         }
     }
     for drag in drags.read() {
-        if in_scrollbar(drag.entity, &scrollbars, &parents) {
+        if drag_claimed(drag.entity, &handles, &parents) {
             continue;
         }
         // A finger drags the content itself, so it goes the other way again.
@@ -96,14 +102,10 @@ pub fn scroll_lists(
     }
 }
 
-fn in_scrollbar(
-    entity: Entity,
-    scrollbars: &Query<&bevy::ui_widgets::Scrollbar>,
-    parents: &Query<&ChildOf>,
-) -> bool {
+fn drag_claimed(entity: Entity, handles: &Query<(), OwnsDrag>, parents: &Query<&ChildOf>) -> bool {
     let mut current = Some(entity);
     while let Some(e) = current {
-        if scrollbars.contains(e) {
+        if handles.contains(e) {
             return true;
         }
         current = parents.get(e).ok().map(ChildOf::parent);
@@ -226,8 +228,22 @@ mod tests {
                     (scroll(&app) - 150.0).abs() < 1e-3,
                     "drag: UI {ui}, DPI {dpi}"
                 );
+                let handle = app.world_mut().spawn((DragHandle, ChildOf(entity))).id();
+                let label = app.world_mut().spawn(ChildOf(handle)).id();
+                app.world_mut().write_message(PointerDrag {
+                    entity: label,
+                    pointer: pointer.clone(),
+                    button: PointerButton::Primary,
+                    distance: Vec2::new(0., -50.),
+                    delta: Vec2::new(0., -50.),
+                });
+                app.update();
+                assert!(
+                    (scroll(&app) - 150.).abs() < 1e-3,
+                    "the item owns this drag"
+                );
                 app.world_mut().write_message(PointerScroll {
-                    entity,
+                    entity: label,
                     pointer,
                     unit: MouseScrollUnit::Pixel,
                     x: 0.0,

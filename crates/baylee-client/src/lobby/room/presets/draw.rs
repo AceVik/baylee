@@ -84,10 +84,6 @@ pub(in crate::lobby::room) fn editor(
             );
         }
     }
-    let gap = parts::grow(commands);
-    let close = parts::icon_button(commands, kit, '\u{f00d}', press(Action::Close));
-    orders::item(commands, close, &orders::ROOM, "start-actions", 15);
-    commands.entity(picks).add_children(&[gap, close]);
     let quick = row(commands, panel, kit);
     label(commands, quick, kit, Phrase::StartQuick);
     for n in [20, 30, 40] {
@@ -344,13 +340,6 @@ fn host_panel(
 ) {
     let lang = kit.lang();
     let top = row(c, panel, kit);
-    let title = parts::glyph_line(
-        c,
-        kit,
-        crate::hud::glyph::ASSIST,
-        Phrase::HostAssistant.text(lang),
-        tokens::GOLD,
-    );
     let badge = parts::badge_with(
         c,
         kit,
@@ -370,18 +359,7 @@ fn host_panel(
             Phrase::StartTargets.text(lang)
         ),
     );
-    let close = controls::button(
-        c,
-        kit,
-        "×",
-        Weight::Ghost,
-        Live::Yes,
-        None,
-        press(Action::Close),
-    );
-    orders::item(c, close, &orders::ROOM, "start-options", 0);
-    c.entity(top)
-        .add_children(&[title, badge, gap, name, close]);
+    c.entity(top).add_children(&[badge, gap, name]);
     let examples = row(c, panel, kit);
     label(c, examples, kit, Phrase::HostExamples);
     for (i, (word, example, _)) in host::examples(state, game).into_iter().enumerate() {

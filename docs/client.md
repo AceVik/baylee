@@ -13563,12 +13563,21 @@ rail name a table's format (`play::table_format`, `shelf::format_label`).
 Edit rules over a mixed room reads it back as Mixed, and Apply keeps or clears
 it with the template chosen.
 
-**Waiting-room controls (12.12.2026).** The rail counts occupied seats,
-decks and readiness. A registered player's avatar and public rank share
-the profile cache and use the same best player standing. The ribbon opens
-the profile. Its hint gives the format and the career record for that
-standing. The team editor replaces deck and agent actions with a colour
-and a numbered choice per seat. Automatic splits alternate seats and send
+**Waiting-room controls (12.12.2026).** Seats run clockwise in two arcs
+of up to four tiles. The table keeps its order during a team edit.
+The host can drag a portrait or name onto a team, the new team target
+or the solo target. Empty teams disappear when the listing updates.
+The same choices are available by tapping a player or a target. Wheel
+scrolling and swipes outside the drag handles still move the room.
+The circular seat map highlights the viewer and the represented seat.
+It opens the seat picker. Decks, starting positions and player details
+open in sheets with a separate scroll position.
+
+The rail counts occupied seats, decks and readiness. A registered
+player's avatar and public rank share the profile cache and use the
+same best player standing. The ribbon in the detail sheet opens the
+profile. Its hint gives the format and career record for that standing.
+Automatic splits alternate seats and send
 one ordinary team change at a time. A changed listing or a failed request
 stops the batch, leaving acknowledged changes visible.
 

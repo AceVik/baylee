@@ -319,7 +319,6 @@ pub(super) fn create_sheet(
 ) {
     let lobby = &state.lobby;
     let lang = lobby.lang();
-    let phone = kit.m.frame == ShellFrame::Phone;
     let stacked = stacked(kit);
     let mut body = Vec::new();
     // A row's caption, with the assistant's mark when its last answer set
@@ -372,7 +371,7 @@ pub(super) fn create_sheet(
     group.push(form::row_with(commands, kit, &caption, &[name_field]));
 
     // ---- Players and spectator access
-    let players = if phone {
+    let players = if stacked {
         controls::stepper(
             commands,
             kit,

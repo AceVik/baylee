@@ -552,6 +552,21 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
         state.lobby.park_caret();
         return true;
     }
+    if escape && !state.room_away {
+        if state.starts.open() {
+            super::room::presets::close(state);
+            return true;
+        }
+        if state.place_picker.is_some()
+            || state.room_detail.is_some()
+            || state.room_target.is_some()
+            || state.room_setup_seat.is_some()
+            || state.room_deck_seat.is_some()
+        {
+            super::room::panes::close(state);
+            return true;
+        }
+    }
     false
 }
 

@@ -14,6 +14,7 @@ mod chair;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(super) mod mcp;
 mod page;
+pub(super) mod panes;
 pub(super) mod places;
 pub(super) mod presets;
 mod rules;
@@ -401,6 +402,10 @@ fn field(
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum RoomPress {
     Places(places::Action),
+    Inspect(u8),
+    TeamTarget(u8),
+    Options,
+    CloseDetail,
     Preset(presets::Action),
     Balance(u8),
     MatchingDecks,
@@ -515,6 +520,31 @@ impl RoomPress {
         } = cx;
         match action {
             RoomPress::Places(action) => places::handle(action, state, mailbox, scrolled),
+            RoomPress::Inspect(at) => {
+                let Some(ticket) = state.lobby.awaiting() else {
+                    return;
+                };
+                state.room_detail = state
+                    .lobby
+                    .games()
+                    .iter()
+                    .find(|g| g.id == ticket.game_id)
+                    .and_then(|g| Some((g.id.clone(), g.seats.get(usize::from(at))?.clone())));
+                state.room_target = None;
+                scrolled.set(List::ChairSheet, 0.);
+            }
+            RoomPress::TeamTarget(team) => {
+                if host_game(state).is_some() {
+                    state.room_detail = None;
+                    state.room_target = Some(team);
+                    scrolled.set(List::ChairSheet, 0.);
+                }
+            }
+            RoomPress::CloseDetail => panes::close(state),
+            RoomPress::Options => {
+                state.room_options = !state.room_options;
+                scrolled.set(List::Table, 0.);
+            }
             RoomPress::Preset(action) => presets::handle(action, state, mailbox, scrolled),
             RoomPress::Balance(count) => teams::arrange(state, mailbox, count),
             RoomPress::MatchingDecks => state.matching_decks = !state.matching_decks,
@@ -557,6 +587,7 @@ impl RoomPress {
                 state.lobby.room_counter_step(seat, at, counter, delta);
             }
             RoomPress::RoomDeckPicker(seat) => {
+                scrolled.set(List::ChairSheet, 0.);
                 presets::close(state);
                 state.room_setup_seat = None;
                 state.room_card_edit = None;
@@ -570,6 +601,7 @@ impl RoomPress {
                 }
             }
             RoomPress::RoomSetup(seat) | RoomPress::Position(seat) => {
+                scrolled.set(List::ChairSheet, 0.);
                 presets::close(state);
                 state.room_deck_seat = None;
                 let request = state.lobby.pool_for_the_table();
@@ -645,6 +677,8 @@ impl RoomPress {
                 }
             }
             RoomPress::SeatTeam(index, seat, team) => {
+                state.room_target = None;
+                state.room_detail = None;
                 if state.team_batch.is_some() {
                     return;
                 }
@@ -711,6 +745,7 @@ impl RoomPress {
                 }
             }
             RoomPress::SetTeams => {
+                state.room_options = false;
                 presets::close(state);
                 state.place_picker = None;
                 state.room_setup_seat = None;

@@ -54,6 +54,71 @@ fn assistant_handover(client: &mut Client) -> Result<()> {
 }
 
 #[test]
+#[ignore = "opens a client window: cargo dev e2e room_team_drag"]
+fn room_team_drag_creates_moves_and_dissolves_sides() {
+    e2e::run_with(
+        Launch::new().lang("de").viewport(Viewport::LAPTOP),
+        |client| {
+            client.play_offline()?;
+            client.click(press("Play(CreateTable)"))?;
+            client.click(press("Play(Open)"))?;
+            client.wait_until("offline room", |s| s.control("Room(Inspect(0))").is_some())?;
+            for (seat, target, label) in [
+                (0, 1, "Team 1   P1"),
+                (1, 1, "Team 1   P1 · P2"),
+                (0, 2, "Team 2   P1"),
+                (1, 2, "Team 2   P1 · P2"),
+                (1, 0, "Team 2   P1"),
+                (0, 0, "Zum Team hinzufügen"),
+            ] {
+                client.settled()?;
+                client.drag(
+                    press(format!("Room(Inspect({seat}))")),
+                    press(format!("Room(TeamTarget({target}))")),
+                )?;
+                let room = client.settled()?;
+                room.expect_shows(label)?;
+                anyhow::ensure!(
+                    room.control("Room(CloseDetail)").is_none(),
+                    "drag opened the tap overlay"
+                );
+            }
+            let room = client.settled()?;
+            anyhow::ensure!(
+                room.control("Room(TeamTarget(0))").is_none(),
+                "last team should have dissolved"
+            );
+            Ok(())
+        },
+    );
+}
+
+fn team_tiles(client: &mut Client) -> Result<()> {
+    let room = client.settled()?;
+    room.expect_layout_ok()?;
+    room.expect_shows("Zum Team hinzufügen")?;
+    let map = |i| room.locate(&press(format!("Room(Places(Inspect({i})))")));
+    let first = map(0)?;
+    let next = map(1)?;
+    let right = map(3)?;
+    let opposite = map(7)?;
+    anyhow::ensure!(
+        first.y > next.y
+            && next.x > first.x + first.w
+            && right.x > next.x
+            && (right.y - first.y).abs() <= 1.
+            && (first.x - opposite.x).abs() <= 1.
+            && opposite.y > first.y + first.h,
+        "the eight places should follow two clockwise arcs"
+    );
+    client.screenshot("room-teams")?;
+    client.click(press("Room(Inspect(0))"))?;
+    client.settled()?.expect_shows("TEAM AUSWÄHLEN")?;
+    client.click(press("Room(CloseDetail)"))?;
+    Ok(())
+}
+
+#[test]
 #[ignore = "opens a client window: cargo dev e2e room_position"]
 fn room_position_preview_is_scoped_and_reversible() {
     let launch = Launch::new()
@@ -95,10 +160,8 @@ fn room_position_preview_is_scoped_and_reversible() {
             &serde_json::json!({"hosted_room":"eight","deck_sample":"pool"}),
         )?;
         client.wait_until("hosted room", |s| s.control("Room(SetTeams)").is_some())?;
-        let room = client.settled()?;
-        room.expect_shows("40 LeP")?;
-        room.expect_layout_ok()?;
-        client.click(press("Room(Places(Toggle))"))?;
+        team_tiles(client)?;
+        client.click(press("Room(Places(Inspect(0)))"))?;
         let destination = press("Room(Places(Destination(1)))");
         let original = client.settled()?.locate(&destination)?;
         for seat in [1, 2, 1] {
@@ -121,6 +184,7 @@ fn room_position_preview_is_scoped_and_reversible() {
             }
         }
         client.screenshot("room-seating")?;
+        client.click(press("Room(Places(Close))"))?;
         client.click(press("Room(SetTeams)"))?;
         client.settled()?.expect_shows("4 vs 4")?;
         client.click(press("Room(Preset(Open(None)))"))?;

@@ -423,7 +423,9 @@ fn offline_play_can_be_pressed_all_the_way_to_a_table() {
 
     // A chair moved onto a side, to prove the room's own controls reach the
     // performer and not only the two buttons that open and close it.
-    press(&mut app, Press::Room(RoomPress::SetTeams));
+    tap_control(&mut app, "open chair details", |p| {
+        *p == Press::Room(RoomPress::Inspect(0))
+    });
     tap_control(&mut app, "chair one onto a side", |p| {
         matches!(p, Press::Room(RoomPress::SeatTeam(0, 0, 1)))
     });

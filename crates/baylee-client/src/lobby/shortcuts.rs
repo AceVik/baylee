@@ -129,6 +129,16 @@ pub(crate) fn modal_by(state: &LobbyState, screen: Context) -> Vec<&'static str>
         ("deck_picker", state.play.picker),
         ("chair_sheet", state.chair_sheet.is_some()),
         (
+            "room_sheet",
+            screen == Context::Room
+                && (state.room_detail.is_some()
+                    || state.room_target.is_some()
+                    || state.room_deck_seat.is_some()
+                    || state.room_setup_seat.is_some()
+                    || state.place_picker.is_some()
+                    || super::room::presets::here(state)),
+        ),
+        (
             "builder",
             screen == Context::Builder && builder_modal(state),
         ),

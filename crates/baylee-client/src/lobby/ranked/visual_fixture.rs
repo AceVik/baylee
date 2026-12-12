@@ -412,6 +412,9 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
         ],
         ..default()
     };
+    if scene == "two" {
+        room.seats.truncate(2);
+    }
     if scene == "guest" {
         room.yours = false;
         room.host.clone_from(&room.seats[1].player);

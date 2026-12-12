@@ -8220,6 +8220,17 @@ RoomTeamsOff = Teams: off
 # The rail: sides for each chair.
 RoomSetTeams = Set teams
 RoomTeam = Team
+RoomTeamCreate = Add to team
+RoomTeamDrop = Drag a player here to form a new team.
+RoomTeamFree = No team
+RoomTeamDrag = Drag a tile onto a team or tap the tile. Empty teams disappear automatically.
+RoomTeamSelect = Choose a team
+RoomPlayerDetails = Seat details
+RoomDetailsHint = Details and team selection
+RoomSeatMap = Seating chart
+RoomSeatMapHint = Gold marks your seat and a bright ring marks this seat. Matching colours indicate teammates.
+RoomMoveSeat = Change seat
+RoomTeamNew = New team
 RoomTeamsDone = Done with teams
 RoomBalance = Split seats
 RoomEveryoneSolo = Free for all

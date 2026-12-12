@@ -1145,7 +1145,19 @@ pub(super) fn follow_the_room(mut state: ResMut<LobbyState>) {
     if state.starts.open() && !super::room::presets::here(&state) {
         super::room::presets::close(&mut state);
     }
-    if state.lobby.awaiting().is_some() {
+    if let Some(ticket) = state.lobby.awaiting() {
+        if state.room_detail.as_ref().is_some_and(|(id, seat)| {
+            *id != ticket.game_id
+                || state
+                    .lobby
+                    .games()
+                    .iter()
+                    .find(|g| g.id == *id)
+                    .and_then(|g| g.seats.get(seat.seat as usize))
+                    != Some(seat)
+        }) {
+            state.room_detail = None;
+        }
         return;
     }
     if state.team_batch.is_some() {
@@ -1155,11 +1167,17 @@ pub(super) fn follow_the_room(mut state: ResMut<LobbyState>) {
         state.room_away = false;
     }
     if state.invite_copied
+        || state.room_target.is_some()
+        || state.room_options
+        || state.room_detail.is_some()
         || state.teams_edit
         || state.place_picker.is_some()
         || state.chair_sheet.is_some()
     {
         state.place_picker = None;
+        state.room_detail = None;
+        state.room_target = None;
+        state.room_options = false;
         state.invite_copied = false;
         state.teams_edit = false;
         state.close_chair();

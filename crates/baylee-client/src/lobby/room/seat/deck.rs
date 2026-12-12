@@ -18,23 +18,25 @@ pub(super) fn summary(
     } = chair;
     let game = &state.lobby.games()[index];
     let lang = kit.lang();
-    let limit = if matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast) {
-        24
-    } else {
-        15
-    };
+    let limit = if chair.compact { 14 } else { 19 };
     // The host also chooses the deck for local and hosted model chairs.
     let deck_line = commands
         .spawn((
             Node {
                 align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                min_height: if chair.compact {
+                    Val::Auto
+                } else {
+                    px_fixed(kit.m.hit)
+                },
                 column_gap: kit.m.px(8.0),
                 flex_grow: 1.0,
                 flex_basis: px(0),
                 flex_shrink: 1.0,
                 flex_wrap: FlexWrap::Wrap,
                 row_gap: kit.m.px(6.),
-                min_width: kit.m.px(170.),
+                min_width: px(0),
                 ..default()
             },
             Pickable::IGNORE,
@@ -45,7 +47,7 @@ pub(super) fn summary(
         let label = if seat.deck.is_empty() {
             Phrase::RoomPickDeck.text(lang).to_string()
         } else {
-            crate::lobby::decks::shortened(&seat.deck, limit)
+            display_name(&seat.deck, limit)
         };
         let pick = crate::lobby::parts::menu_button_open(
             commands,
@@ -61,7 +63,7 @@ pub(super) fn summary(
         }
         commands.entity(deck_line).add_child(pick);
     } else {
-        let text = crate::lobby::decks::shortened(&seat.deck, limit);
+        let text = display_name(&seat.deck, limit);
         let deck = parts::glyph_line(
             commands,
             kit,
@@ -118,11 +120,6 @@ pub(super) fn summary(
         };
         commands.entity(deck_line).add_child(chip);
     }
-    if let Some(t) = seat.team {
-        let side = Phrase::SeatSide.fill(lang, &[&t.to_string()]);
-        let chip = parts::badge_with(commands, kit, '\u{f0c0}', &side, teams::tint(t));
-        commands.entity(deck_line).add_child(chip);
-    }
     commands.entity(line).add_child(deck_line);
 }
 
@@ -138,7 +135,7 @@ pub(super) fn picker(
         kit,
         seat,
         index,
-        at,
+        ..
     } = chair;
     let lobby = &state.lobby;
     let game = &lobby.games()[index];
@@ -149,17 +146,7 @@ pub(super) fn picker(
         return;
     }
     let table_format = client_core::lobby::play::table_format(game);
-    let picker_box = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(8.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
+    let picker_box = super::super::section(commands, kit, tokens::GOLD);
     let bar = crate::lobby::deck_picker::toolbar(commands, kit, state, lang, None, true);
     commands.entity(picker_box).add_child(bar);
     let grid = commands
@@ -187,6 +174,16 @@ pub(super) fn picker(
         &state.deck_picker,
     );
     let filter = table_format.filter(|&t| t != client_core::lobby::play::DUEL && t != "mixed");
+    // Keep incompatible choices available, with the most relevant decks first.
+    if let Some(fmt) = filter {
+        shown.sort_by_key(|&i| {
+            let deck = &lobby.decks()[i];
+            (
+                !deck.blocked.is_empty(),
+                !client_core::lobby::play::fits(fmt, &deck.format),
+            )
+        });
+    }
     if let Some(fmt) = filter
         && state.matching_decks
     {
@@ -197,9 +194,8 @@ pub(super) fn picker(
         commands,
         kit,
         &format!(
-            "P{}   ·   {}   ·   {} / {}",
-            at + 1,
-            Phrase::RoomPickDeck.text(lang),
+            "{}   ·   {} / {}",
+            Phrase::RoomDecks.text(lang),
             shown.len(),
             lobby.decks().len()
         ),

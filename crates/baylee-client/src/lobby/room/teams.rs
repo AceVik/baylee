@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use crate::lobby::parts;
+pub(in crate::lobby) mod drag;
 
 pub(in crate::lobby) struct Batch {
     game: String,
@@ -176,10 +177,8 @@ pub(super) fn selector(
     kit: Kit,
     index: usize,
     seat: &client_core::lobby::GameSeat,
-    n: usize,
-    walk: &mut impl FnMut(&mut Commands, Entity),
+    game: &GameSummary,
 ) {
-    let gap = parts::grow(commands);
     let group = parts::row(commands, kit, true);
     let gap_size = kit.m.px(4.);
     commands
@@ -189,12 +188,14 @@ pub(super) fn selector(
             node.column_gap = gap_size;
             node.max_width = percent(100);
         });
-    for team in (1..=u8::try_from(n).unwrap_or(8)).chain([0]) {
+    for (team, new) in drag::targets(&current(game)) {
         let selected = seat.team.unwrap_or(0) == team;
-        let name = if team == 0 {
+        let name = if new {
+            Phrase::RoomTeamNew.text(kit.lang()).to_owned()
+        }else if team == 0 {
             Phrase::RoomSolo.text(kit.lang()).to_owned()
         } else {
-            team.to_string()
+            Phrase::SeatSide.fill(kit.lang(), &[&team.to_string()])
         };
         let label = if selected {
             format!("★ {name}")
@@ -203,10 +204,12 @@ pub(super) fn selector(
         };
         let action = Press::Room(RoomPress::SeatTeam(index, seat.seat, team));
         let pick = controls::category_chip(commands, kit, &label, selected, tint(team), action);
-        walk(commands, pick);
+        if selected {
+            commands.entity(pick).insert(controls::Disabled);
+        }
         commands.entity(group).add_child(pick);
     }
-    commands.entity(line).add_children(&[gap, group]);
+    commands.entity(line).add_child(group);
 }
 
 pub(super) fn panel(

@@ -71,6 +71,7 @@ impl Plugin for LobbyPlugin {
         #[cfg(not(target_arch = "wasm32"))]
         crate::advent_duel::install(app);
         echoes::install(app);
+        room::teams::drag::install(app);
         assistant::install(app);
         install_builder(app);
         // A `baylee:` link the lobby follows once it can (`links`): after

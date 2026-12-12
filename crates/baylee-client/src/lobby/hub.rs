@@ -66,16 +66,7 @@ pub(super) fn table(
             .iter()
             .position(|g| g.id == handover.game_id && g.state == "waiting")
     {
-        super::room::draw(
-            commands,
-            root,
-            state,
-            fonts,
-            metrics,
-            kit,
-            scrolled_to,
-            index,
-        );
+        super::room::draw(commands, root, state, metrics, kit, scrolled_to, index);
         return;
     }
 
