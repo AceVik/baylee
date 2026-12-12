@@ -11,24 +11,27 @@ import numpy as np
 import torch
 
 import dataset4 as D
+import model4 as M
 from checkpoint4 import atomic_save, move_optimizer, restore_rng, rng_state
 from policy_training4.targets import probability_contract
+from recurrent_ppo4.episodes import lane_schedule
 from recurrent_ppo4.checkpoint import load_policy
 from value_calibration4.checkpoint import file_digest
 from value_calibration4.model_identity import source_identity
 
-from . import crossfit, metrics, pack, pilots, rates
-from .data import (SEATS, DECK_HOLD_OUT, GAME_HOLD_OUT, OTHER_FOLD, TRAIN, Mixture, assign_splits, held_out_decks, holdout_floor,
+from . import bench, condition, crossfit, metrics, pack, pilots, rates
+from .data import (SEATS, CALIBRATION, DECK_HOLD_OUT, deal_leaks, GAME_HOLD_OUT, OTHER_FOLD, TRAIN, Mixture, assign_splits, held_out_decks, holdout_floor,
                    long_menu_cache, open_part, parse_spec, Spec)
 from .feed import Steps
-from .fit import (BF16, FP32, LONG_MENU_LANES, PRECISIONS, Heads, LaneWeights, Settings, collect, group_step, parse_pilot_weights,
-                  precision_gap, step_parts)
+from .fit import (BF16, FP32, LONG_MENU_LANES, PRECISIONS, Heads, LaneWeights, Settings, collect, critic_outputs, group_step,
+                  parse_pilot_weights, precision_gap, step_parts)
 from .head import AdvantageHead
 
 KIND = 'critic5_whole_network_value_v2'
 RESUME_KIND = 'critic5_training_state_v1'
 # Lanes of the measuring passes for histories with a very long menu (`Mixture.long_menus`).
 NARROW_LANES = 8
+WARM_START_LIMIT = 1e-5
 BEFORE_KIND = 'critic5_before_frames_v1'
 HEADS_KEY = 'critic5_heads'
 THINKING = 'prepare_policy_targets: a net decision at its recorded depth, any other decision at 1'
@@ -172,6 +175,53 @@ def arguments(argv=None):
     ap.add_argument('--precision-gap', type=int, default=0, metavar='BATCHES',
                     help='Train nothing: read the first BATCHES lane batches (of --measure-lanes) of the game '
                          'hold-out in float32 and in bfloat16 and report how far the values lie apart')
+    ap.add_argument('--condition', choices=('off', 'on'), default='off',
+                    help='Kritiker 2: two zero-initialised embedding tables (the opponents\' class, the play mode) added '
+                         'to the seats\' summaries that enter the value readout; the warm start is checked on the CPU '
+                         '(--warm-start-check). Saved under critic5_heads, the state dict unchanged (critic5.condition)')
+    ap.add_argument('--warm-start-check', choices=('on', 'off'), default='on',
+                    help='With --condition on: before training, check on the CPU that the zero tables leave a lane '
+                         'batch\'s values as they were (difference below 1e-5) and that a moved table reaches them')
+    ap.add_argument('--bake-condition', metavar='OPPONENT,MODE',
+                    help='Also write the checkpoint with this opponent class and mode baked into the value readout\'s '
+                         'first bias, for a reader that passes no condition (e.g. house:expert,sample)')
+    ap.add_argument('--endgame-weight', type=float, default=0., metavar='W',
+                    help='Add the endgame head: one logit per frame for "the game ends within two turn cycles", '
+                         'trained with this weight beside the value loss (0: no such head)')
+    ap.add_argument('--calibration-share', type=int, default=0, metavar='PERCENT',
+                    help='Hold out this percentage of the deals (a hash of the deal key, apart from the hold-out) as '
+                         'the calibration split: not trained on, not measured as the gate; the Platt layer per '
+                         'format x seat count is fitted on it (Kritiker 2: 8)')
+    ap.add_argument('--follow', metavar='DIR',
+                    help='Read new packs during the fit: every pack directory (with a pack.json) that appears in DIR '
+                         'joins the training sets at the next step boundary, after --follow-every steps at the soonest')
+    ap.add_argument('--follow-every', type=int, default=10, metavar='N', help='Steps between two looks at --follow')
+    ap.add_argument('--pilot-classes', default='', metavar='CLASS,...',
+                    help='Pilot classes the vocabulary has from the start, beside those of the data: a pack that joins '
+                         'with --follow may name no class the vocabulary has not met')
+    ap.add_argument('--raw-head', action='store_true',
+                    help='With --measure-only: --init is a plain net (terra11, terra12): its own value head is measured '
+                         'as read (zero heads), no --fold checkpoint needed')
+    ap.add_argument('--move-head', choices=('legacy', 'off', 'fork'), default='legacy',
+                    help='legacy: the advantage head trains on played moves as before; off: no advantage head (stage 1, '
+                         'the value alone); fork: the head trains from --search-advantage labels only')
+    ap.add_argument('--mixed-target-weight', type=float, default=0., metavar='W',
+                    help='Stage 2, prepared and off: the weight of a TD(lambda) target from an EMA target net beside '
+                         'the outcome (critic5.mixed); above 0 is not wired into the loss yet')
+    ap.add_argument('--td-lambda', type=float, default=.9)
+    ap.add_argument('--ema-decay', type=float, default=.999)
+    ap.add_argument('--bench-steps', type=int, default=0, metavar='N',
+                    help='Train nothing to keep: take N optimizer steps of this run\'s settings after --bench-warmup '
+                         'unmeasured ones, no measuring pass, and write to --report the seconds, frames and decisions '
+                         'a second, the data wait and the device memory (critic5.bench)')
+    ap.add_argument('--bench-warmup', type=int, default=2, metavar='N', help='Steps --bench-steps takes unmeasured first')
+    ap.add_argument('--precision-gate', type=int, default=0, metavar='STEPS',
+                    help='Kritiker 2\'s precision gate: over STEPS steps read each step\'s gradient in float32 and in '
+                         'bfloat16 on the same weights and batches; passes where the norms differ by at most 10 %%. '
+                         'Writes the verdict to --report; no checkpoint')
+    ap.add_argument('--compile', choices=('off', 'trunk'), default='off',
+                    help='trunk: torch.compile the trunk layers (dynamic shapes). Worth it only where --bench-steps '
+                         'says it gains at least 15 %% in 30 steps')
     ap.add_argument('--device', default='cuda')
     args = ap.parse_args(argv)
     if args.merge_probe:
@@ -209,8 +259,39 @@ def arguments(argv=None):
             or not args.intercept_lr > 0 or args.deck_hold_out_every < 0 or args.loader_workers < -1
             or args.move_weight < 0 or args.search_weight < 0 or args.min_cell_frames < 1
             or args.torch_threads < 0 or args.prefetch_chunks < 0 or args.measure_lanes < 1
-            or args.checkpoint_every < 0 or args.precision_gap < 0 or args.board_chunk < 0):
+            or args.checkpoint_every < 0 or args.precision_gap < 0 or args.board_chunk < 0
+            or args.bench_steps < 0 or args.bench_warmup < 0 or args.precision_gate < 0):
         ap.error('Invalid critic training settings')
+    if (not 0 <= args.calibration_share < 100 or args.endgame_weight < 0 or args.follow_every < 1
+            or not 0 <= args.mixed_target_weight <= 1 or not 0 <= args.td_lambda <= 1 or not 0 < args.ema_decay < 1):
+        ap.error('Invalid Kritiker 2 settings')
+    if args.mixed_target_weight:
+        ap.error('--mixed-target-weight above 0 is stage 2 (W7): prepared in critic5.mixed, not wired into the loss')
+    if args.move_head == 'off':
+        args.no_advantage_head = True
+    if args.move_head == 'fork':
+        if args.no_advantage_head or not args.search_advantage:
+            ap.error('--move-head fork trains the advantage head from --search-advantage labels: give that flag')
+        args.move_weight = 0.
+    if args.follow:
+        if args.pack or args.rate_only or args.rate_out or args.search_advantage or args.sanity_rows or args.plan_out:
+            ap.error('--follow reads packs beside a fit: no --pack, --rate-out, --search-advantage or --plan-out')
+        if args.deck_hold_out_every or args.hold_out_deck:
+            ap.error('--follow adds sets whose decks would change the held-out ones: give --deck-hold-out-every 0')
+    if args.bake_condition:
+        opponent, _, mode = args.bake_condition.partition(',')
+        if args.condition != 'on' or opponent not in condition.OPPONENTS or mode not in condition.MODES:
+            ap.error('--bake-condition OPPONENT,MODE needs --condition on and rows of critic5.condition')
+    if args.raw_head and not args.measure_only:
+        ap.error('--raw-head belongs to --measure-only')
+    if args.bench_steps and args.precision_gate:
+        ap.error('--bench-steps and --precision-gate are two runs')
+    if (args.bench_steps or args.precision_gate) and not args.max_steps:
+        # What a pack has to cover (`pack.check_cover`) is the steps this run takes.
+        args.max_steps = args.bench_warmup + args.bench_steps if args.bench_steps else args.precision_gate
+    if (args.bench_steps or args.precision_gate) and (args.measure_only or args.rate_only or args.rate_out
+                                                      or args.plan_out or args.resume or args.precision_gap):
+        ap.error('--bench-steps and --precision-gate take steps and write only --report')
     if args.holdout_floor < 0:
         ap.error('--holdout-floor is not negative')
     try:
@@ -231,12 +312,14 @@ def arguments(argv=None):
             ap.error('--data is required')
         if not args.specs[0].hold:
             ap.error('The first --data is measured on its game hold-out: give it a HOLD above 0')
-        if not (args.out or args.measure_only or args.precision_gap or args.plan_out):
+        if not (args.out or args.measure_only or args.precision_gap or args.plan_out or args.bench_steps
+                or args.precision_gate):
             ap.error('--out is required')
     if (args.resume or args.checkpoint_every) and (args.rate_only or args.measure_only):
         ap.error('--resume and --checkpoint-every belong to a training run')
-    if args.measure_only and (args.rate_only or args.rate_out or not args.report or not args.fold):
-        ap.error('--measure-only writes only --report, for the critic of a --fold run: give --report and --fold')
+    if args.measure_only and (args.rate_only or args.rate_out or not args.report or (not args.fold and not args.raw_head)):
+        ap.error('--measure-only writes only --report, for the critic of a --fold run: give --report and --fold '
+                 '(or --raw-head for a plain net)')
     if args.rate_out and not (args.fold or args.rate_only):
         ap.error('--rate-out rates the other fold: train with --fold A or B')
     if args.critic_train_layers:
@@ -296,7 +379,7 @@ def describe(mixture, unknown):
     sets = []
     for number, part in enumerate(mixture.parts):
         splits = {}
-        for name in (TRAIN, GAME_HOLD_OUT, DECK_HOLD_OUT, OTHER_FOLD):
+        for name in (TRAIN, GAME_HOLD_OUT, DECK_HOLD_OUT, CALIBRATION, OTHER_FOLD):
             histories = mixture.histories(number, name)
             splits[name] = dict(histories=len(histories), frames=sum(mixture.frames(history) for history in histories))
         sets.append(dict(path=str(part.spec.path), fingerprint=part.dataset.fingerprint, weight=part.spec.weight,
@@ -348,15 +431,28 @@ def optimizer_groups(net, heads, args):
     if heads.adv is not None:
         groups.append(dict(params=list(heads.adv.parameters()), lr=args.lr_heads, weight_decay=args.weight_decay))
     groups.append(dict(params=[heads.domain] + list(heads.pilots.parameters()), lr=args.intercept_lr, weight_decay=0.))
+    for extra in (heads.condition, heads.endgame):
+        if extra is not None:
+            groups.append(dict(params=list(extra.parameters()), lr=args.lr_heads, weight_decay=0.))
     return groups
 
 
-def build_heads(vocabulary, domains, width, device, advantage=True, saved=None):
+def build_heads(vocabulary, domains, width, device, advantage=True, saved=None, with_condition=False, endgame=False):
     heads = Heads(torch.nn.Parameter(torch.zeros(domains, device=device)), pilots.PilotOffsets(vocabulary).to(device),
-                  AdvantageHead(width).to(device) if advantage else None)
+                  AdvantageHead(width).to(device) if advantage else None,
+                  condition.Condition(width).to(device) if with_condition else None,
+                  new_endgame(width, device) if endgame else None)
     if saved is not None:
         heads = load_heads(saved, heads, vocabulary, device)
     return heads
+
+
+def new_endgame(width, device):
+    """The endgame head: a linear read of the state embedding, zero at the start."""
+    head = torch.nn.Linear(width, 1).to(device)
+    torch.nn.init.zeros_(head.weight)
+    torch.nn.init.zeros_(head.bias)
+    return head
 
 
 def load_heads(saved, heads, vocabulary, device):
@@ -370,15 +466,25 @@ def load_heads(saved, heads, vocabulary, device):
     else:
         heads.adv = AdvantageHead(state['adv_width']).to(device)
         heads.adv.load_state_dict(state['adv_head'])
+    # Kritiker 2's additions: a checkpoint of the first critic has none, and a run that does not ask for
+    # them keeps none.
+    if state.get('condition') is not None and heads.condition is not None:
+        heads.condition.load(state['condition'])
+    if state.get('endgame') is not None and heads.endgame is not None:
+        heads.endgame.load_state_dict(state['endgame'])
     return heads
 
 
-def heads_state(heads, args, fold):
+def heads_state(heads, args, fold, platt=None):
     return dict(version=1, adv_head=None if heads.adv is None else {
         key: value.detach().cpu() for key, value in heads.adv.state_dict().items()},
         adv_width=None if heads.adv is None else heads.adv.body[0].in_features // 2,
         pilots=heads.pilots.state(), domain=heads.domain.detach().cpu(), fold=fold,
-        train_layers=None if args.tower is None else list(args.tower))
+        train_layers=None if args.tower is None else list(args.tower),
+        condition=None if heads.condition is None else heads.condition.state(),
+        endgame=None if heads.endgame is None else {key: value.detach().cpu() for key, value in
+                                                    heads.endgame.state_dict().items()},
+        platt=platt)
 
 
 def annotate(frames, mixture):
@@ -441,7 +547,11 @@ def data_identity(args, parts):
                 allow_games_without_decks=args.allow_games_without_decks, unroll=args.unroll, seed=args.seed,
                 advantage_head=not args.no_advantage_head, pilot_weight=args.pilot_weight,
                 format_balance=not args.no_format_balance, measure_lanes=args.measure_lanes,
-                precision=args.precision, board_chunk=args.board_chunk)
+                precision=args.precision, board_chunk=args.board_chunk,
+                # Kritiker 2's settings enter only where they are on: a run without them keeps the
+                # identity (and so the kept "before" frames and the packs' keys) of the first critic.
+                **({} if not args.calibration_share else dict(calibration_share=args.calibration_share)),
+                **({} if args.condition == 'off' else dict(condition=args.condition)))
 
 
 def run_identity(args, init_sha, parts, training):
@@ -454,7 +564,8 @@ def run_identity(args, init_sha, parts, training):
                 lr_upper=args.lr_upper, lr_heads=args.lr_heads, weight_decay=args.weight_decay,
                 intercept_lr=args.intercept_lr, tower=None if args.tower is None else list(args.tower),
                 move_weight=args.move_weight, search_advantage=args.search_advantage,
-                search_weight=args.search_weight)
+                search_weight=args.search_weight,
+                **({} if not args.endgame_weight else dict(endgame_weight=args.endgame_weight)))
 
 
 def check_resume(state, identity):
@@ -556,6 +667,10 @@ def main(argv=None):
     net.critic_board_rows = args.board_chunk * args.lanes
     if args.activation_checkpointing == 'off':
         net.cfg.activation_checkpointing = False
+    if args.compile == 'trunk':
+        # In place (`Module.compile`), so the state dict keeps its names.
+        for layer in net.trunk_layers:
+            layer.compile(dynamic=True)
     # What stays float32 beside the autocast forward may use TF32, as the other bf16 trainers do.
     allow_tf32(args.precision == BF16)
     # The service decodes a batch's lanes on its threads, one batch ahead of the stream.
@@ -567,9 +682,20 @@ def main(argv=None):
             return rate_only(args, saved, net, init, workers, resources, device)
         parts, duplicates = pack.open_parts(args.specs, open_datasets(args.specs, saved, net, args, resources),
                                             args, cache_directory(args))
-        vocabulary = pilots.Vocabulary([name for part in parts for pair in part.classes for name in pair])
+        vocabulary = pilots.Vocabulary([name for part in parts for pair in part.classes for name in pair]
+                                       + [name for name in args.pilot_classes.split(',') if name])
         held = held_out_decks(parts, args.deck_hold_out_every, args.hold_out_deck)
-        unknown = assign_splits(parts, held, args.allow_games_without_decks, args.fold, args.hold_by)
+        unknown = assign_splits(parts, held, args.allow_games_without_decks, args.fold, args.hold_by,
+                                args.calibration_share)
+        initial_parts = len(parts)
+        state = None
+        if args.resume:
+            state = torch.load(Path(args.resume).expanduser(), map_location='cpu', weights_only=False)
+        # Packs a fit followed (`--follow`) are opened again, in their order, before the run goes on.
+        joins = [dict(entry) for entry in (state or {}).get('joins', [])]
+        for entry in joins:
+            parts += open_followed(entry['pack'], saved, net, args, resources, held, parts, vocabulary)
+        follower = pack.Follower(args.follow, [entry['pack'] for entry in joins]) if args.follow else None
         floor = holdout_floor(parts, args.holdout_floor) if args.holdout_floor else None
         newest = parts[0]
         if (args.deck_hold_out_every or args.hold_out_deck) and DECK_HOLD_OUT not in newest.splits:
@@ -599,9 +725,12 @@ def main(argv=None):
             contract = None
             print(f'[critic5] {newest.spec.path}: no certified decisions ({error})', flush=True)
         tower = None if args.tower is None else tower_freeze(net, *args.tower)
+        kept = saved.get(HEADS_KEY, {})
         heads = build_heads(vocabulary, max(spec.domain for spec in args.specs) + 1, net.cfg.d_model, device,
-                            not args.no_advantage_head)
-        if args.measure_only:
+                            not args.no_advantage_head and not args.raw_head,
+                            with_condition=args.condition == 'on' or (args.measure_only and kept.get('condition') is not None),
+                            endgame=bool(args.endgame_weight))
+        if args.measure_only and not args.raw_head:
             if HEADS_KEY not in saved or saved[HEADS_KEY].get('fold') != args.fold:
                 raise ValueError(f'--measure-only needs the critic5 checkpoint of a --fold {args.fold} run')
             heads = load_heads(saved, heads, vocabulary, device)
@@ -611,9 +740,11 @@ def main(argv=None):
         if args.search_advantage:
             from .search import SearchLabels
             search = SearchLabels.load(parts)
-        settings = Settings(args.move_weight, search, args.search_weight)
+        settings = Settings(args.move_weight, search, args.search_weight, args.endgame_weight)
         measured = dict(fit=mixture.histories(0, TRAIN), game_hold_out=mixture.histories(0, GAME_HOLD_OUT),
                         deck_hold_out=mixture.histories(0, DECK_HOLD_OUT))
+        if args.calibration_share:
+            measured['calibration'] = mixture.histories(0, CALIBRATION)
 
         def read(name, part=0, model=None):
             """Annotated frames of a set of the newest collection (certified decisions marked), or of
@@ -649,17 +780,29 @@ def main(argv=None):
         # A pack that lacks a frame of this run is refused here, not at the step that reads it.
         pack.check_cover(args, mixture, training, measured, args.pack_plan)
         if args.measure_only:
-            return measure_only(args, init, read, vocabulary)
+            reference_net = None
+            if args.reference:
+                reference_net = load_policy(torch.load(Path(args.reference).expanduser(), map_location='cpu',
+                                                       weights_only=False), device).eval()
+                reference_net.critic_precision = args.precision
+                reference_net.critic_board_rows = net.critic_board_rows
+            return measure_only(args, init, read, vocabulary, reference_net)
         init_sha = file_digest(init)
         # A step reads its histories with a very long menu apart, in few lanes (`fit.step_parts`).
         long = {history[0] for history in mixture.long_menus(training)[1]}
         print(f'[critic5] long menus: {len(long)} of {len(training)} training histories go in {LONG_MENU_LANES} lanes',
               flush=True)
-        identity = run_identity(args, init_sha, parts, training)
-        state = None
-        if args.resume:
-            state = torch.load(Path(args.resume).expanduser(), map_location='cpu', weights_only=False)
+        if args.bench_steps or args.precision_gate:
+            return probe(args, net, heads, mixture, training, prefixes, device, weights, settings, long)
+        # A run is the same run after packs have joined it: its identity is that of its first sets.
+        identity = run_identity(args, init_sha, parts[:initial_parts],
+                                [history for number in range(initial_parts) for history in
+                                 mixture.histories(number, TRAIN)])
+        if state is not None:
             check_resume(state, identity)
+        warm_check = None
+        if heads.condition is not None and args.warm_start_check == 'on' and state is None:
+            warm_check = warm_start(args, saved, mixture, training, prefixes, weights, vocabulary, heads, net)
         if state is not None:
             before_frames = state['before_frames']
         else:
@@ -703,49 +846,86 @@ def main(argv=None):
             checkpoint = Path(args.checkpoint or Path(args.out).with_suffix('.resume')).expanduser()
             checkpoint.parent.mkdir(parents=True, exist_ok=True)
         started = time.monotonic() - elapsed
+        seen_frames = seen_decisions = 0
         for epoch in range(first_epoch, args.epochs + 1):
             resumed = state is not None and epoch == first_epoch
             # A resumed epoch is finished as it was begun, also where only its hold-out reading is left.
             if not resumed and args.max_steps and steps >= args.max_steps:
                 break
+            position = 0
             if resumed:
                 order, position = state['order'], state['position']
                 losses, moves, pairs, norms = (list(state[name]) for name in ('losses', 'moves', 'pairs', 'norms'))
             else:
                 order, position = order_rng.permutation(len(training)), 0
                 losses, moves, pairs, norms = [], [], [], []
-            starts, step_groups = pack.epoch_steps(training, order, position, steps, args.max_steps,
-                                                   args.histories_per_step)
-            step_lanes = [step_parts(group, args.lanes, long) for group in step_groups]
-            # One stream for the epoch's steps: the service collates the next step while this one trains.
-            feed = (Steps(mixture, step_lanes, device, args.prefetch_chunks)
-                    if args.prefetch_chunks and step_groups else None)
-            try:
-                for start, group, lane_parts in zip(starts, step_groups, step_lanes):
-                    loss, move, pairwise, norm = group_step(
-                        net, heads, optimizer, parameters, mixture, group, prefixes, device, args.lanes, weights,
-                        settings, chunks=None if feed is None else feed.next_step(), parts=lane_parts)
-                    touched.update(name for name, parameter in net.named_parameters() if parameter.grad is not None)
-                    losses.append(loss)
-                    moves.append(move)
-                    pairs.append(pairwise)
-                    norms.append(norm)
-                    steps += 1
-                    if steps % args.log_every == 0:
-                        tail = slice(-args.log_every, None)
-                        print(f'[critic5] step={steps} epoch={epoch} seat_ce={np.mean(losses[tail]):.4f} '
-                              f'move_ce={np.mean(moves[tail]):.4f} grad_norm={np.mean(norms[tail]):.3f} '
-                              f'elapsed_s={time.monotonic() - started:.0f}', flush=True)
-                    if checkpoint is not None and steps % args.checkpoint_every == 0:
-                        atomic_save(training_state(
-                            identity, net, heads, optimizer, order_rng, before_frames, epoch=epoch, order=order,
-                            position=start + args.histories_per_step, steps=steps, losses=losses, moves=moves,
-                            pairs=pairs, norms=norms, epochs=epochs, touched=sorted(touched),
-                            elapsed=time.monotonic() - started), checkpoint)
-                        print(f'[critic5] checkpoint step={steps} {checkpoint}', flush=True)
-            finally:
-                if feed is not None:
-                    feed.close()
+            while True:
+                starts, step_groups = pack.epoch_steps(training, order, position, steps, args.max_steps,
+                                                       args.histories_per_step)
+                if follower is not None:
+                    # A look at `--follow` every few steps: the stream of one chunk ends there.
+                    starts, step_groups = starts[:args.follow_every], step_groups[:args.follow_every]
+                step_lanes = [step_parts(group, args.lanes, long) for group in step_groups]
+                # One stream for the epoch's steps: the service collates the next step while this one trains.
+                feed = (Steps(mixture, step_lanes, device, args.prefetch_chunks)
+                        if args.prefetch_chunks and step_groups else None)
+                try:
+                    for start, group, lane_parts in zip(starts, step_groups, step_lanes):
+                        step_began = time.monotonic()
+                        loss, move, pairwise, norm = group_step(
+                            net, heads, optimizer, parameters, mixture, group, prefixes, device, args.lanes, weights,
+                            settings, chunks=None if feed is None else feed.next_step(), parts=lane_parts)
+                        touched.update(name for name, parameter in net.named_parameters() if parameter.grad is not None)
+                        losses.append(loss)
+                        moves.append(move)
+                        pairs.append(pairwise)
+                        norms.append(norm)
+                        steps += 1
+                        position = start + args.histories_per_step
+                        seen_frames += sum(mixture.frames(history) for history in group)
+                        seen_decisions += sum(int(sum(weights.decisions[segment] for segment in history))
+                                              for history in group)
+                        if steps % args.log_every == 0:
+                            tail = slice(-args.log_every, None)
+                            gone = time.monotonic() - started
+                            print(f'[critic5] step={steps} epoch={epoch} seat_ce={np.mean(losses[tail]):.4f} '
+                                  f'move_ce={np.mean(moves[tail]):.4f} grad_norm={np.mean(norms[tail]):.3f} '
+                                  + (f'endgame_ce={settings.last["endgame"]:.4f} ' if heads.endgame is not None else '')
+                                  + f'elapsed_s={gone:.0f} frames_per_s={seen_frames / max(gone, 1e-9):.1f} '
+                                  f'decisions_per_s={seen_decisions / max(gone, 1e-9):.1f}', flush=True)
+                        if checkpoint is not None and steps % args.checkpoint_every == 0:
+                            atomic_save(training_state(
+                                identity, net, heads, optimizer, order_rng, before_frames, epoch=epoch, order=order,
+                                position=start + args.histories_per_step, steps=steps, losses=losses, moves=moves,
+                                pairs=pairs, norms=norms, epochs=epochs, touched=sorted(touched),
+                                elapsed=time.monotonic() - started, joins=joins), checkpoint)
+                            print(f'[critic5] checkpoint step={steps} {checkpoint}', flush=True)
+                finally:
+                    if feed is not None:
+                        feed.close()
+                if follower is None or not starts:
+                    break
+                for directory in follower.poll():
+                    new_parts = open_followed(directory, saved, net, args, resources, held, parts, vocabulary)
+                    old_count = len(training)
+                    parts = parts + new_parts
+                    mixture.close()
+                    mixture = Mixture(parts)
+                    resources.callback(mixture.close)
+                    mixture.threads, mixture.record, mixture.long_cache = workers, None, cache_directory(args)
+                    prefixes = mixture.prefixes()
+                    training = [history for number in range(len(parts)) for history in mixture.histories(number, TRAIN)]
+                    weights = LaneWeights(mixture, vocabulary, args.pilot_weights, not args.no_format_balance)
+                    long = {history[0] for history in mixture.long_menus(training)[1]}
+                    # The steps still to take in this epoch draw from what is left and what has come.
+                    rest = np.concatenate([order[position:], np.arange(old_count, len(training))]).astype(order.dtype)
+                    order = np.concatenate([order[:position], order_rng.permutation(rest)])
+                    joins.append(dict(step=steps, pack=str(directory), histories=len(training) - old_count))
+                    follower.take(directory)
+                    print(f'[critic5] joined {directory} at step={steps}: {len(training) - old_count} fit histories '
+                          f'(now {len(training)})', flush=True)
+                if position >= len(order) or (args.max_steps and steps >= args.max_steps):
+                    break
             monitored = metrics.summary(read('game_hold_out'))
             epochs.append(dict(epoch=epoch, steps=len(losses), train_seat_cross_entropy_mean=float(np.mean(losses)),
                                train_move_cross_entropy_mean=float(np.mean(moves)),
@@ -783,6 +963,9 @@ def main(argv=None):
             gates['per_format'][name] = dict(
                 summary=metrics.summary(subset(holdout, here)),
                 decision_frames=metrics.decision_gates(subset(holdout, here), reference[here], args.bootstrap_draws))
+        platt = None
+        if args.calibration_share:
+            platt = calibration_layer(args, after_frames, holdout, reference)
         seated = {key for part in parts for seats in part.decks.values() for key in seats if key}
         if args.sanity_rows:
             from . import sanity
@@ -812,6 +995,12 @@ def main(argv=None):
             pilot_offsets=heads.pilots.report(), holdout_floor=floor, hold_by=args.hold_by,
             pilot_weights=args.pilot_weights, format_factors=weights.format_factor, measured=str(newest.spec.path), before=before, after=after,
             other_sets=others, step_a=gates['step_a'], gates=gates, gate1_passed=gate1,
+            k2=None if platt is None else platt['reading'], joins=joins,
+            warm_start=warm_check if heads.condition is not None else None,
+            condition=None if heads.condition is None else dict(
+                opponents=dict(zip(condition.OPPONENTS, heads.condition.opponent.weight.norm(dim=1).tolist())),
+                modes=dict(zip(condition.MODES, heads.condition.mode.weight.norm(dim=1).tolist()))),
+            endgame=None if heads.endgame is None else dict(weight=args.endgame_weight, last_train_ce=settings.last.get('endgame')),
             gate2_passed=gates['drift']['passed'], metric_definitions=metrics.__doc__,
             parameters=dict(trained=len(touched), untouched=len(untouched),
                             untouched_modules=sorted({name.split('.')[0] for name in untouched})))
@@ -823,7 +1012,17 @@ def main(argv=None):
         out.parent.mkdir(parents=True, exist_ok=True)
         atomic_save({**identity, 'structure': saved['structure'],
                      'state_dict': {key: value.detach().cpu() for key, value in net.state_dict().items()},
-                     'critic5': report, HEADS_KEY: heads_state(heads, args, args.fold)}, out)
+                     'critic5': report, HEADS_KEY: heads_state(heads, args, args.fold,
+                                                                None if platt is None else platt['tables'])}, out)
+        if args.bake_condition:
+            opponent, _, mode = args.bake_condition.partition(',')
+            vector = heads.condition.vector(torch.tensor([condition.OPPONENTS.index(opponent)], device=device),
+                                            torch.tensor([condition.MODES.index(mode)], device=device))[0].detach().cpu()
+            baked = condition.bake_state({key: value.detach().cpu() for key, value in net.state_dict().items()},
+                                         vector, net.cfg.d_model)
+            atomic_save({**identity, 'structure': saved['structure'], 'state_dict': baked, 'critic5': report,
+                         HEADS_KEY: heads_state(heads, args, args.fold, None if platt is None else platt['tables']),
+                         'baked_condition': args.bake_condition}, out.with_suffix('.baked.pt'))
         report = dict(report, checkpoint_sha256=file_digest(out))
         if args.rate_out:
             report['rates'] = write_rates(args, saved, net, heads, mixture, prefixes, weights, device,
@@ -835,6 +1034,98 @@ def main(argv=None):
                                              step_a=report['step_a']['all_passed'], after=after), sort_keys=True),
               flush=True)
         return report
+
+
+def open_followed(directory, saved, net, args, resources, held, parts, vocabulary):
+    """The parts of the pack at `directory` that joins a running fit (`--follow`): opened from the opened
+    parts its plan kept, split as the first sets were, and refused where it would break the fit's
+    contract: a set already in it, a pilot class the vocabulary has not met, a deal in the fit split of
+    one part that is held out (the calibration or the gate) in another, or fit histories without frames."""
+    data, plan = pack.pack_data(directory, [])
+    specs = [parse_spec(text) for text in data]
+    datasets = open_datasets(specs, saved, net, args, resources)
+    known = {part.dataset.fingerprint for part in parts}
+    for spec, dataset in zip(specs, datasets):
+        if dataset.fingerprint in known:
+            raise ValueError(f'{directory}: {spec.path} is a set the fit has already')
+    new, _ = pack.open_parts(specs, datasets, args, Path(directory).expanduser() / 'cache')
+    assign_splits(new, held, args.allow_games_without_decks, args.fold, args.hold_by, args.calibration_share)
+    classes = {name for part in new for pair in part.classes for name in pair}
+    if not classes <= set(vocabulary.classes):
+        raise ValueError(f'{directory} names pilot classes the fit has not met: '
+                         f'{sorted(classes - set(vocabulary.classes))}; start the fit with --pilot-classes')
+    leaks = deal_leaks(parts, new)
+    if leaks:
+        raise ValueError(f'{directory}: {leaks} deals are in the fit split of one set and held out (calibration or '
+                         f'gate) in another: stop, a gate deal must never train')
+    for number, part in enumerate(new):
+        pack.check_joined(part, number)
+    return new
+
+
+def warm_start(args, saved, mixture, training, prefixes, weights, vocabulary, heads, net):
+    """The warm-start check of `--condition on`, on the CPU: with zero tables and a non-trivial opponent
+    and mode the first training lane batch reads as it does without the condition (difference below
+    1e-5), and a table that is not zero does move it."""
+    cpu = torch.device('cpu')
+    plain = load_policy(saved, cpu).eval()
+    plain.critic_precision = FP32
+    first = lane_schedule(training[:2], 2)[:1]
+    stream = mixture.batches(first)
+    try:
+        indices, batch = next(stream)
+    finally:
+        stream.close()
+    width = plain.cfg.d_model
+    memory = torch.zeros(len(indices), M.RECURRENT_SLOTS, width)
+    table = condition.Condition(width)
+    probe = (torch.full((len(indices),), condition.OPPONENTS.index('house:expert')),
+             torch.full((len(indices),), condition.MODES.index('sample')))
+
+    def run(vector):
+        return critic_outputs(plain, batch, memory, cpu, condition=vector)[0].values
+
+    zero, moved = condition.warm_start_gap(run, table, probe)
+    print(f'[critic5] warm start: zero tables {zero:.2e} (limit 1e-5), a moved table {moved:.2e}', flush=True)
+    if not zero < WARM_START_LIMIT:
+        raise RuntimeError(f'The condition tables at zero change the values by {zero:.2e}, not below {WARM_START_LIMIT}')
+    if not moved > 0:
+        raise RuntimeError('A condition table that is not zero does not reach the values')
+    return dict(zero_tables=zero, moved_tables=moved, limit=WARM_START_LIMIT)
+
+
+def calibration_layer(args, frames, holdout, reference):
+    """Platt per format x seat count fitted on the calibration split, and K0's reading of the gate frames
+    through it (`metrics.k2_reading`)."""
+    if frames.get('calibration') is None:
+        raise ValueError('--calibration-share: no deal of the newest set is in the calibration split')
+    tables = metrics.fit_calibration(frames['calibration'], levels=metrics.K2_LEVELS, min_frames=args.min_cell_frames)
+    calibrated = dict(holdout, value=metrics.apply_calibration(tables, holdout))
+    return dict(tables=tables, reading=metrics.k2_reading(holdout, calibrated, frames['fit'], reference,
+                                                          args.bootstrap_draws, args.min_cell_frames))
+
+
+def probe(args, net, heads, mixture, training, prefixes, device, weights, settings, long):
+    """`--bench-steps` or `--precision-gate`: the steps of this run's order, measured, writing only `--report`."""
+    groups = optimizer_groups(net, heads, args)
+    parameters = [parameter for group in groups for parameter in group['params']]
+    optimizer = torch.optim.AdamW(groups)
+    order = np.random.default_rng(args.seed).permutation(len(training))
+    if args.bench_steps:
+        report = bench.throughput(net, heads, optimizer, parameters, mixture, training, order, prefixes, device, args,
+                                  weights, settings, long)
+        print('[critic5] bench ' + json.dumps({key: value for key, value in report.items() if key != 'steps_detail'},
+                                              sort_keys=True), flush=True)
+    else:
+        report = bench.precision_gate(net, heads, optimizer, parameters, mixture, training, order, prefixes, device,
+                                      args, weights, settings, long, allow_tf32)
+        print('[critic5] precision gate ' + json.dumps({key: value for key, value in report.items()
+                                                       if key != 'steps_detail'}, sort_keys=True), flush=True)
+    if args.report:
+        path = Path(args.report).expanduser()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(report, indent=1, sort_keys=True, default=_plain))
+    return report
 
 
 def write_rates(args, saved, net, heads, mixture, prefixes, weights, device, sha, resources, vocabulary):
@@ -864,21 +1155,40 @@ def write_rates(args, saved, net, heads, mixture, prefixes, weights, device, sha
                 fold_rated='B' if fold == 'A' else 'A')
 
 
-def measure_only(args, init, read, vocabulary):
+def measure_only(args, init, read, vocabulary, reference_net=None):
     """`--measure-only`: a trained critic's gates on its own run's splits, as read (`raw`) and after a
-    value calibration fitted on the fit split (`calibrated`, see `metrics.fit_calibration`). The
-    decision gates' reference is the uncalibrated critic itself, not terra11."""
-    raw = {name: read(name) for name in ('fit', 'game_hold_out', 'deck_hold_out')}
-    tables = metrics.fit_calibration(raw['fit'], min_frames=args.min_cell_frames)
+    value calibration (`calibrated`, see `metrics.fit_calibration`). The decision gates' reference is the
+    uncalibrated critic itself, not terra11, unless `--reference` names the base policy: then (Kritiker 2)
+    its value head is read on the same gate frames.
+
+    With `--calibration-share` the calibration is K1's: Platt per format x seat count fitted on the
+    calibration split, and the report carries K0's reading and the K1 thresholds (`metrics.k2_reading`,
+    the keys of `k2/k0-terra11.json`). Otherwise it is the first critic's, fitted on the fit split. With
+    `--raw-head` the net is read as it is (terra11's own value head, zero heads)."""
+    names = ('fit', 'game_hold_out', 'deck_hold_out') + (('calibration',) if args.calibration_share else ())
+    raw = {name: read(name) for name in names}
+    k2 = bool(args.calibration_share)
+    source = raw['calibration'] if k2 else raw['fit']
+    if source is None:
+        raise ValueError('--measure-only: no history of the calibration split' if k2 else '--measure-only: no fit history')
+    tables = metrics.fit_calibration(source, levels=metrics.K2_LEVELS if k2 else metrics.CALIBRATION_LEVELS,
+                                     min_frames=args.min_cell_frames)
     calibrated = {name: None if frames is None else dict(frames, value=metrics.apply_calibration(tables, frames))
                   for name, frames in raw.items()}
     holdout_raw = join(raw['game_hold_out'], raw['deck_hold_out'])
+    base = None
+    if reference_net is not None:
+        base = join(read('game_hold_out', model=reference_net), read('deck_hold_out', model=reference_net))['value']
+    reference = holdout_raw['value'] if base is None else base
     report = dict(kind=KIND + '_measure', init=str(init), init_sha256=file_digest(init), fold=args.fold,
-                  calibration=tables, reference='the uncalibrated critic (--measure-only reads no terra11)')
+                  raw_head=args.raw_head, calibration=tables,
+                  calibration_fitted_on='calibration split' if k2 else 'fit split',
+                  reference=('the base policy\'s value head, --reference' if base is not None else
+                             'the uncalibrated critic (--measure-only reads no terra11)'))
     for label, sets in (('raw', raw), ('calibrated', calibrated)):
         summaries = {name: metrics.summary(frames) for name, frames in sets.items()}
         holdout = join(sets['game_hold_out'], sets['deck_hold_out'])
-        gates = gates_report(summaries, sets['fit'], holdout, holdout_raw['value'], args, vocabulary.classes)
+        gates = gates_report(summaries, sets['fit'], holdout, reference, args, vocabulary.classes)
         gates['per_format'] = {name: metrics.summary(subset(holdout, holdout['format'] == name))
                                for name in sorted(set(holdout['format']))}
         gate1 = metrics._all([gates['step_a']['passed'], gates['decision_frames']['passed'],
@@ -886,6 +1196,9 @@ def measure_only(args, init, read, vocabulary):
         report[label] = dict(summaries=summaries, gates=gates, gate1_passed=gate1, gate2_passed=gates['drift']['passed'])
         print(f'[critic5] measure {label} ' + json.dumps(dict(gate1=gate1, hold_out=summaries['game_hold_out']),
                                                           sort_keys=True), flush=True)
+    calibrated_holdout = join(calibrated['game_hold_out'], calibrated['deck_hold_out'])
+    report['k2'] = metrics.k2_reading(holdout_raw, calibrated_holdout, raw['fit'], base if k2 else None,
+                                      args.bootstrap_draws, args.min_cell_frames)
     ranks = metrics.teacher_ranks(holdout_raw, vocabulary.classes)
     report['teacher_rank'] = dict(by_class=ranks, **metrics.teacher_gate(ranks, args.teacher_class))
     path = Path(args.report).expanduser()
@@ -909,7 +1222,8 @@ def rate_only(args, saved, net, init, workers, resources, device):
     mixture = Mixture(parts)
     resources.callback(mixture.close)
     mixture.threads = workers
-    heads = build_heads(vocabulary, 1, net.cfg.d_model, device, saved=saved)
+    heads = build_heads(vocabulary, 1, net.cfg.d_model, device, saved=saved,
+                        with_condition=saved[HEADS_KEY].get('condition') is not None)
     histories = [history for number in range(len(parts)) for history in mixture.histories(number, OTHER_FOLD)]
     if not histories:
         raise ValueError(f'--rate-only: no history belongs to the other fold than {args.fold}')

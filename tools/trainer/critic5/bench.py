@@ -1,0 +1,154 @@
+"""Throughput of the critic's optimizer step, and the precision gate of bfloat16 (Kritiker 2, W8a).
+
+`--bench-steps N` trains N optimizer steps of the run's own settings (the same stream, the same
+`group_step`) with no measuring pass before or after, and reports per step the seconds, the seconds
+the device waited for the next lane batch, the frames and decisions it read and, in total, the rates
+and the device memory. It is the measurement of what a setting (`--lanes`, `--precision`,
+`--board-chunk`, `--activation-checkpointing`, `--compile`) is worth; it trains the net it is given and
+writes nothing but the report.
+
+`--precision-gate N` is the gate bf16 must pass before a long fit uses it: over N steps, on the
+same weights and the same lane batches, the step's gradient is read in float32 and in bfloat16, and
+the gate holds where the norms differ by at most `PRECISION_TOLERANCE` (Kritiker 2 plan, section
+3.1: 10 %; the first critic's were 35 %). The step itself is taken with the float32 gradient, so the
+two readings follow one path. The cosine of the two gradients is reported beside it.
+"""
+import time
+
+import numpy as np
+import torch
+
+from . import pack
+from .feed import Ahead, Steps
+from .fit import BF16, FP32, group_step, step_parts
+
+#: The largest relative difference of the gradient norms (bf16 against fp32) the gate allows.
+PRECISION_TOLERANCE = .10
+
+
+class NoStep:
+    """An optimizer that takes no step: the gradients of `group_step` stay for the reader."""
+
+    def __init__(self, optimizer):
+        self.optimizer = optimizer
+
+    def zero_grad(self, set_to_none=True):
+        self.optimizer.zero_grad(set_to_none=set_to_none)
+
+    def step(self):
+        pass
+
+
+def _flat(parameters):
+    return torch.cat([p.grad.detach().float().flatten() for p in parameters if p.grad is not None])
+
+
+def precision_gate(net, heads, optimizer, parameters, mixture, training, order, prefixes, device, args, weights,
+                   settings, long, allow_tf32):
+    """The precision gate over `args.precision_gate` steps (see the module's doc): a dict with each
+    step's two norms, their relative difference and the gradients' cosine, and `passed`."""
+    count = args.precision_gate
+    starts, groups = pack.epoch_steps(training, order, 0, 0, count, args.histories_per_step)
+    was, tf32 = getattr(net, 'critic_precision', FP32), torch.backends.cuda.matmul.allow_tf32
+    rows = []
+    try:
+        for number, group in enumerate(groups):
+            parts = step_parts(group, args.lanes, long)
+            grads, norms = {}, {}
+            for precision in (FP32, BF16):
+                net.critic_precision = precision
+                allow_tf32(precision == BF16)
+                norms[precision] = group_step(net, heads, NoStep(optimizer), parameters, mixture, group, prefixes,
+                                              device, args.lanes, weights, settings, parts=parts)[3]
+                grads[precision] = _flat(parameters).clone()
+            net.critic_precision = FP32
+            allow_tf32(False)
+            # The step follows the float32 reading: its (clipped) gradients are restored and applied.
+            offset = 0
+            for parameter in parameters:
+                if parameter.grad is not None:
+                    size = parameter.numel()
+                    parameter.grad.copy_(grads[FP32][offset:offset + size].view_as(parameter.grad))
+                    offset += size
+            optimizer.step()
+            full, half = norms[FP32], norms[BF16]
+            cosine = float(torch.nn.functional.cosine_similarity(grads[FP32], grads[BF16], dim=0))
+            rows.append(dict(step=number + 1, norm_fp32=full, norm_bf16=half,
+                             relative_difference=abs(half - full) / max(full, 1e-12), cosine=cosine))
+            print(f'[critic5] precision gate step={number + 1} fp32={full:.4f} bf16={half:.4f} '
+                  f'difference={rows[-1]["relative_difference"]:.4f} cosine={cosine:.5f}', flush=True)
+    finally:
+        net.critic_precision = was
+        allow_tf32(tf32)
+    worst = max(row['relative_difference'] for row in rows)
+    return dict(kind='critic5_precision_gate_v1', steps=len(rows), tolerance=PRECISION_TOLERANCE,
+                worst_relative_difference=worst,
+                mean_relative_difference=float(np.mean([row['relative_difference'] for row in rows])),
+                min_cosine=min(row['cosine'] for row in rows), passed=bool(worst <= PRECISION_TOLERANCE),
+                steps_detail=rows)
+
+
+def _waited(feed):
+    stream = feed.stream if feed is not None else None
+    return stream.waited if isinstance(stream, Ahead) else 0.
+
+
+def throughput(net, heads, optimizer, parameters, mixture, training, order, prefixes, device, args, weights,
+               settings, long):
+    """`--bench-steps`: a report of `args.bench_steps` steps after `args.bench_warmup` unmeasured ones."""
+    total = args.bench_warmup + args.bench_steps
+    _, groups = pack.epoch_steps(training, order, 0, 0, total, args.histories_per_step)
+    if len(groups) < total:
+        raise ValueError(f'--bench-steps {args.bench_steps} with {args.bench_warmup} warm-up steps needs {total} '
+                         f'steps of {args.histories_per_step} histories; the training set has {len(groups)}')
+    step_lanes = [step_parts(group, args.lanes, long) for group in groups]
+    feed = Steps(mixture, step_lanes, device, args.prefetch_chunks) if args.prefetch_chunks else None
+    cuda = torch.device(device).type == 'cuda'
+    rows, mark = [], 0.
+    try:
+        for number, (group, parts) in enumerate(zip(groups, step_lanes)):
+            if number == args.bench_warmup:
+                if cuda:
+                    torch.cuda.synchronize()
+                    torch.cuda.reset_peak_memory_stats()
+                mark = _waited(feed)
+            if cuda:
+                torch.cuda.synchronize()
+            started, waited = time.monotonic(), _waited(feed)
+            loss, move, _, norm = group_step(net, heads, optimizer, parameters, mixture, group, prefixes, device,
+                                             args.lanes, weights, settings,
+                                             chunks=None if feed is None else feed.next_step(), parts=parts)
+            if cuda:
+                torch.cuda.synchronize()
+            seconds = time.monotonic() - started
+            frames = sum(mixture.frames(history) for history in group)
+            decisions = sum(int(sum(weights.decisions[segment] for segment in history)) for history in group)
+            row = dict(step=number + 1, seconds=seconds, wait_seconds=_waited(feed) - waited, frames=frames,
+                       decisions=decisions, loss=loss, move_loss=move, grad_norm=norm, measured=number >= args.bench_warmup)
+            rows.append(row)
+            print(f'[critic5] bench step={row["step"]} seconds={seconds:.2f} wait={row["wait_seconds"]:.2f} '
+                  f'frames={frames} decisions={decisions} loss={loss:.4f}', flush=True)
+    finally:
+        if feed is not None:
+            feed.close()
+    measured = [row for row in rows if row['measured']]
+    seconds = sum(row['seconds'] for row in measured)
+    report = dict(kind='critic5_throughput_v1', steps=len(measured), warmup_steps=args.bench_warmup,
+                  seconds=seconds, seconds_per_step=seconds / len(measured),
+                  wait_seconds=sum(row['wait_seconds'] for row in measured),
+                  frames=sum(row['frames'] for row in measured), decisions=sum(row['decisions'] for row in measured),
+                  histories_per_step=args.histories_per_step, lanes=args.lanes, precision=args.precision,
+                  board_chunk=args.board_chunk, activation_checkpointing=args.activation_checkpointing,
+                  compile=getattr(args, 'compile', 'off'), tower=None if args.tower is None else list(args.tower),
+                  collation_threads=mixture.threads)
+    report['frames_per_s'] = report['frames'] / seconds
+    report['decisions_per_s'] = report['decisions'] / seconds
+    report['data_wait_fraction'] = report['wait_seconds'] / seconds
+    report['final_loss'] = rows[-1]['loss']
+    if cuda:
+        free, whole = torch.cuda.mem_get_info()
+        report['device'] = dict(name=torch.cuda.get_device_name(device), total_bytes=int(whole),
+                                peak_allocated_bytes=int(torch.cuda.max_memory_allocated()),
+                                peak_reserved_bytes=int(torch.cuda.max_memory_reserved()))
+    report['steps_detail'] = rows
+    return report

@@ -15,6 +15,7 @@ import dataset4 as D
 import model4 as M
 from recurrent_ppo4.episodes import lane_schedule
 
+from . import condition as Cond
 from . import head as H
 from .data import DECISION
 from .feed import Inputs, staged
@@ -44,9 +45,11 @@ class Outputs:
     values: torch.Tensor
     seat_logits: torch.Tensor
     advantage: list = field(default_factory=list)
+    #: With an endgame head: its logit per frame `[B, U]`.
+    endgame: object = None
 
 
-def critic_outputs(net, batch, memory, device, adv_head=None, force=None, inputs=None):
+def critic_outputs(net, batch, memory, device, adv_head=None, force=None, inputs=None, condition=None, endgame=None):
     """`(Outputs, memory after)` of one lane batch from `memory`. Without `adv_head` the policy heads
     stay off: only the memory and the value are read. With it the candidate tokens are read too
     (the pointer head's logits are computed and dropped) at the steps with a covered decision and
@@ -54,33 +57,44 @@ def critic_outputs(net, batch, memory, device, adv_head=None, force=None, inputs
     stream made them ahead. A net marked `critic_board_rows = N` has its trunk read up to N frames
     at a time, several of every lane (`Inputs.boards`); the memory and the thinking still go frame by frame. A net
     marked `critic_precision = 'bf16'` runs its forward (and the advantage head's) under bfloat16
-    autocast; the memory carried on, the readings and so every loss stay float32, as the weights do."""
+    autocast; the memory carried on, the readings and so every loss stay float32, as the weights do.
+    `condition` (`condition.Condition.vector`'s `[B, d]`) is added to the seats' summaries entering the
+    value readout; `endgame` (a module over the state embedding) reads one logit per frame."""
     bf16 = getattr(net, 'critic_precision', FP32) == BF16
     kind = torch.device(device).type
     rows = getattr(net, 'critic_board_rows', 0)
     net.clear_structure()
     net.prepare_structure((batch.frame_refs('entity_rules'), batch.frame_refs('cand_rules')))
     inputs = Inputs(batch, device) if inputs is None else inputs
-    values, seats, advantage = [], [], []
+    values, seats, advantage, ends = [], [], [], []
     heads = (False,) * 4 if adv_head is None else (True, False, False, False)
+    injection = None
+    if condition is not None:
+        injection = Cond.install(net)
+        injection.vector = condition
     with torch.autocast(kind, dtype=torch.bfloat16, enabled=bf16):
         boards = inputs.boards(net, rows)
     for t in range(batch['step_valid'].shape[1]):
         frame, k, valid = inputs.step(t)
         # The candidate path runs only at steps where some lane has a covered decision.
         wanted = adv_head is not None and (inputs.covered[t] or (force is not None and bool(force[:, t].any())))
-        readouts = {} if wanted else None
+        readouts = {} if (wanted or endgame is not None) else None
         with torch.autocast(kind, dtype=torch.bfloat16, enabled=bf16):
             output = net.forward_with_seat_logits(*frame, memory, k, execution_hint=inputs.hints[t],
                                                   encoded_board=None if boards is None else boards[t],
                                                   policy_heads=heads if wanted else (False,) * 4, readouts=readouts)
             read = adv_head(readouts['candidate_hidden'], readouts['g_ref']).float() if wanted else None
+            if endgame is not None:
+                ends.append(endgame(readouts['g_ref']).float().squeeze(-1))
         memory = torch.where(valid[:, None, None], output[0].float(), memory)
         values.append(output[4].float())
         seats.append(output[5].float())
         if adv_head is not None:
             advantage.append(read)
-    return Outputs(torch.stack(values, 1), torch.stack(seats, 1), advantage), memory
+    if injection is not None:
+        injection.vector = None
+    return Outputs(torch.stack(values, 1), torch.stack(seats, 1), advantage,
+                   torch.stack(ends, 1) if endgame is not None else None), memory
 
 
 def critic_values(net, batch, memory, device):
@@ -89,12 +103,14 @@ def critic_values(net, batch, memory, device):
     return outputs.values, memory
 
 
-def unrolled(net, mixture, histories, prefixes, device, lanes, adv_head=None, force=None, chunks=None, prefetch=0):
+def unrolled(net, mixture, histories, prefixes, device, lanes, adv_head=None, force=None, chunks=None, prefetch=0,
+             condition=None, endgame=None):
     """`(indices, batch, outputs)` for each lane batch of `histories`, in order. The caller takes
     any gradient before the next batch: the rule cache is cleared after each. `force(indices, batch)`
     returns the `[B, U]` frames whose candidates must be read whatever they are. `chunks` are the
     histories' `(indices, batch, Inputs)` from a stream that runs on (`feed.Steps`); without them
-    this pass has its own stream, `prefetch` batches ahead on the device."""
+    this pass has its own stream, `prefetch` batches ahead on the device. `condition(indices)` gives a lane
+    batch's `[B, d]` condition vector (see `critic_outputs`), `endgame` the endgame head."""
     memory = previous = None
     own = chunks is None
     if own:
@@ -114,7 +130,8 @@ def unrolled(net, mixture, histories, prefixes, device, lanes, adv_head=None, fo
             memory = torch.where(torch.tensor(reset, device=device)[:, None, None],
                                  torch.zeros_like(memory), memory.detach())
             outputs, memory = critic_outputs(net, batch, memory, device, adv_head,
-                                              None if force is None else force(indices, batch), inputs)
+                                              None if force is None else force(indices, batch), inputs,
+                                              None if condition is None else condition(indices), endgame)
             yield indices, batch, outputs
             net.clear_structure()
     finally:
@@ -129,12 +146,19 @@ class Heads:
     domain: torch.nn.Parameter
     pilots: object
     adv: object = None
+    #: `condition.Condition` and the endgame head (a `Linear(d, 1)`), where the run has them.
+    condition: object = None
+    endgame: object = None
 
     def parameters(self):
         yield self.domain
         yield from self.pilots.parameters()
         if self.adv is not None:
             yield from self.adv.parameters()
+        if self.condition is not None:
+            yield from self.condition.parameters()
+        if self.endgame is not None:
+            yield from self.endgame.parameters()
 
     def offsets(self, domain, own, opponent):
         """`(value, move)` logit offsets `[B]` of lanes: the domain's intercept (domain 0 has none) on
@@ -219,15 +243,27 @@ class LaneWeights:
         self.seat = np.zeros(n, dtype=np.int64)
         self.siblings = np.full((n, M.MAX_SEATS), np.nan, dtype=np.float32)
         self.decisions = np.zeros(n, dtype=np.int64)
+        # The condition table rows (`condition`) of each segment, and the turn its game ended on (NaN
+        # where unknown: `read_end_turns` fills it, a game cut at a replay divergence stays NaN).
+        self.opp_cond = np.zeros(n, dtype=np.int64)
+        self.mode_cond = np.zeros(n, dtype=np.int64)
+        self.end_turn = np.full(n, np.nan, dtype=np.float32)
+        self.cut_first = set()
         for number, part in enumerate(mixture.parts):
             start, end = mixture.offsets[number], mixture.offsets[number + 1]
             self.weight[start:end] = part.spec.weight
             self.domain[start:end] = part.spec.domain
             flags = np.asarray(part.dataset.store.index['flags'])
-            for history, game, seat, (own, opponent) in zip(mixture.histories(number), part.games, part.seats,
-                                                           part.classes):
+            conditions = part.conditions or [('unknown', 'unknown')] * len(part.histories)
+            cut = part.cut or [False] * len(part.histories)
+            for history, game, seat, (own, opponent), (opp_label, mode), is_cut in zip(
+                    mixture.histories(number), part.games, part.seats, part.classes, conditions, cut):
                 known = part.outcomes.get(game, {})
+                if is_cut:
+                    self.cut_first.add(history[0])
                 for segment in history:
+                    self.opp_cond[segment] = Cond.OPPONENTS.index(opp_label)
+                    self.mode_cond[segment] = Cond.MODES.index(mode)
                     self.own[segment], self.opponent[segment] = vocabulary.index(own), vocabulary.index(opponent)
                     self.seat[segment] = seat
                     for other, outcome in known.items():
@@ -260,7 +296,28 @@ class LaneWeights:
         take = lambda array, empty=0: torch.from_numpy(np.where(real.reshape((-1,) + (1,) * (array.ndim - 1)),
                                                                  array[at], empty)).to(device)
         return dict(weight=take(self.weight), domain=take(self.domain), own=take(self.own),
-                    opponent=take(self.opponent), seat=take(self.seat), siblings=take(self.siblings, np.nan))
+                    opponent=take(self.opponent), seat=take(self.seat), siblings=take(self.siblings, np.nan),
+                    end_turn=take(self.end_turn, np.nan))
+
+    def ensure_end_turns(self, mixture, histories):
+        """The turn each of `histories`' games ended on, from the last frame's header (the BST4 header's
+        turn), where it is not yet read; a history of a game cut at a replay divergence has none."""
+        for history in histories:
+            if not np.isnan(self.end_turn[history[0]]) or history[0] in self.cut_first:
+                continue
+            part = mixture.part_of(history[-1])
+            dataset = mixture.parts[part].dataset
+            row = int(dataset.segments[history[-1] - mixture.offsets[part]][-1])
+            turn = D.BST4_HDR.unpack_from(dataset.store.read_raw(row))[5]
+            for segment in history:
+                self.end_turn[segment] = turn
+
+    def condition_vector(self, heads, indices, device):
+        """The `[B, d]` condition vector of a lane batch's histories (an exhausted lane: the first row)."""
+        index = np.maximum(np.asarray(indices), 0)
+        opponent = torch.from_numpy(self.opp_cond[index]).to(device)
+        mode = torch.from_numpy(self.mode_cond[index]).to(device)
+        return heads.condition.vector(opponent, mode)
 
     def history(self, history):
         return float(self.weight[history[0]])
@@ -286,6 +343,9 @@ class Settings:
     move_weight: float = 1.
     search: object = None
     search_weight: float = 1.
+    #: Weight of the endgame head's loss (0: no such head trains) and the last step's readings of it.
+    endgame_weight: float = 0.
+    last: dict = field(default_factory=dict)
 
 
 def lane_losses(outputs, batch, info, heads, device, settings, mixture=None, indices=None):
@@ -322,6 +382,31 @@ def lane_losses(outputs, batch, info, heads, device, settings, mixture=None, ind
     return value, move, pairwise, (weight * (valid & usable)).sum(), covered
 
 
+#: The endgame label: the game ends within this many turn cycles (one turn of each present seat).
+ENDGAME_CYCLES = 2
+#: `global_feat[..., 0]`'s unit: one game turn (`TURN_UNIT` of it is a turn in the feature's scale).
+TURN_UNIT = 1.
+
+
+def endgame_labels(batch, info, device):
+    """`(label, usable)` `[B, U]` of the endgame head: a frame's label is 1 where its game ends within
+    `ENDGAME_CYCLES` cycles of turns (that many turns of each present seat) and 0 otherwise; a frame of a
+    game without a known end (`info['end_turn']` NaN: cut at a replay divergence, or unread) is not usable."""
+    turn = batch['global_feat'][..., 0].to(device).float()
+    present = (batch['seat_feat'].to(device).float()[..., M.SEAT_FEAT_PRESENT] > .5).sum(-1).clamp_min(1)
+    left = (info['end_turn'][:, None] - turn) / TURN_UNIT
+    return (left <= ENDGAME_CYCLES * present).float(), torch.isfinite(left)
+
+
+def endgame_loss(outputs, batch, info, device):
+    """`(sum, frames)`: the weighted binary cross-entropy of the endgame head over its usable valid frames."""
+    label, usable = endgame_labels(batch, info, device)
+    valid = batch['step_valid'].to(device) & usable
+    ce = torch.nn.functional.binary_cross_entropy_with_logits(outputs.endgame, label, reduction='none')
+    weight = info['weight'][:, None] * valid
+    return (ce * weight).sum(), weight.sum()
+
+
 def step_parts(group, lanes, long=frozenset()):
     """How a step's histories go through the net: `(histories, lanes)` parts, read one after another.
     The histories with a very long menu (those whose first segment is in `long`) go in
@@ -345,25 +430,36 @@ def group_step(net, heads, optimizer, parameters, mixture, group, prefixes, devi
     parts = [(group, lanes)] if parts is None else parts
     if sorted(history[0] for histories, _ in parts for history in histories) != sorted(history[0] for history in group):
         raise ValueError('A critic step\'s parts are not its histories')
+    if heads.endgame is not None:
+        weights.ensure_end_turns(mixture, group)
     total_weight = sum(weights.history(history) * mixture.frames(history) for history in group)
     total_decisions = sum(weights.history_decisions(history) for history in group)
     if not total_weight:
         raise ValueError('Empty critic step')
     optimizer.zero_grad(set_to_none=True)
     sums = np.zeros(3)
+    ends = np.zeros(2)
+    condition = None if heads.condition is None else (lambda indices: weights.condition_vector(heads, indices, device))
     for number, (histories, width) in enumerate(parts):
         for indices, batch, outputs in unrolled(net, mixture, histories, prefixes, device, width, heads.adv,
-                                                chunks=None if chunks is None else chunks[number]):
+                                                chunks=None if chunks is None else chunks[number],
+                                                condition=condition, endgame=heads.endgame):
             info = weights.lanes(indices, device)
             value, move, pairwise, _, _ = lane_losses(outputs, batch, info, heads, device, settings, mixture, indices)
             loss = value / total_weight
             if heads.adv is not None and total_decisions:
                 loss = loss + settings.move_weight * move / total_decisions
                 loss = loss + settings.search_weight * pairwise / total_decisions
+            if heads.endgame is not None:
+                end_sum, end_frames = endgame_loss(outputs, batch, info, device)
+                loss = loss + settings.endgame_weight * end_sum / total_weight
+                ends += [float(end_sum.detach()), float(end_frames.detach())]
             if not bool(torch.isfinite(loss)):
                 raise FloatingPointError('Nonfinite critic loss')
             loss.backward()
             sums += [float(value.detach()), float(move.detach()), float(pairwise.detach())]
+    if heads.endgame is not None:
+        settings.last['endgame'] = ends[0] / max(ends[1], 1e-12)
     norm = torch.nn.utils.clip_grad_norm_(parameters, 1., error_if_nonfinite=True)
     optimizer.step()
     return (sums[0] / total_weight, sums[1] / max(total_decisions, 1e-12), sums[2] / max(total_decisions, 1e-12),
@@ -452,8 +548,11 @@ def collect(net, mixture, histories, prefixes, device, lanes, contract=None, hea
                   'own', 'opponent', 'seats']
     rows = {name: [] for name in names}
     net.eval()
+    condition = None
+    if heads is not None and heads.condition is not None and weights is not None:
+        condition = lambda indices: weights.condition_vector(heads, indices, device)
     for indices, batch, outputs in unrolled(net, mixture, histories, prefixes, device, lanes,
-                                            heads.adv if move else None, prefetch=prefetch):
+                                            heads.adv if move else None, prefetch=prefetch, condition=condition):
         valid = batch['step_valid'].numpy()
         index = np.broadcast_to(np.asarray(indices)[:, None], valid.shape)
         step = np.broadcast_to(np.arange(valid.shape[1])[None], valid.shape)
