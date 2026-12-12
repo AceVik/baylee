@@ -69,8 +69,10 @@ async fn a_comparison_is_kept_for_its_seat_within_its_bounds() {
             "SELECT count(*) FROM mana_compare WHERE game_id = '{game}'"
         ))
     };
-    // Every batch the account sends below counts against its 30 an hour,
-    // the refused ones included (the allowance is asked first).
+    // Every batch the seated account sends below counts against its 30 an
+    // hour, the refused ones included (the allowance is asked first). The
+    // body over 48 KiB may be refused before the allowance is asked (axum's
+    // body limit), so another account sends it.
     let mut sent = 0;
 
     let (status, _) = http(port, "POST", &path, None, &batch(seat, 1, "net"));
@@ -99,10 +101,14 @@ async fn a_comparison_is_kept_for_its_seat_within_its_bounds() {
     let (status, body) = http(port, "POST", &path, Some(&session), &extra);
     sent += 1;
     assert_eq!(status, 400, "a field the contract does not name: {body}");
+    let unreadable = batch(seat, 1, "net").replacen("TUNTM", "!!!!!", 1);
+    assert_ne!(unreadable, batch(seat, 1, "net"), "the sample was spoilt");
+    let (status, body) = http(port, "POST", &path, Some(&session), &unreadable);
+    sent += 1;
+    assert_eq!(status, 400, "a sample that is not base64: {body}");
     let mut big = batch(seat, 8, "net");
     big.insert_str(1, &format!(r#""pad":"{}","#, "x".repeat(MAX_BATCH_BYTES)));
-    let (status, _) = http(port, "POST", &path, Some(&session), &big);
-    sent += 1;
+    let (status, _) = http(port, "POST", &path, Some(&other), &big);
     assert_eq!(status, 413, "over 48 KiB");
     assert_eq!(rows(), 0, "nothing refused was kept");
 

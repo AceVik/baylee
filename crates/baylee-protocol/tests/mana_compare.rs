@@ -62,6 +62,9 @@ fn the_bounds_are_the_plans() {
     assert_eq!(MODES, ["net", "heuristic"]);
 }
 
+/// A case of a spoilt batch: its name and how it is spoilt.
+type Case = (&'static str, fn(&mut Batch));
+
 /// J5: a valid batch is taken; each case of the plan is refused.
 #[test]
 fn every_bound_refuses_on_its_own() {
@@ -76,9 +79,9 @@ fn every_bound_refuses_on_its_own() {
     samples_only.counts = Counts::default();
     assert_eq!(samples_only.check(), Ok(()), "a sample and no counts");
 
-    let cases: [(&str, fn(&mut Batch)); 11] = [
+    let cases: [Case; 11] = [
         ("another contract", |b| {
-            b.contract = "mana_compare_v2".into()
+            b.contract = "mana_compare_v2".into();
         }),
         ("nine samples", |b| b.samples = vec![sample(100); 9]),
         ("a sample over 3072 bytes", |b| {

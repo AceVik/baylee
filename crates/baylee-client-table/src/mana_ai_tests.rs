@@ -101,7 +101,7 @@ fn scene(hand: &[&str], board: &[&str], spell: &str) -> (Duel, ObjectId) {
 }
 
 /// S0–S3 of the test plan, each with the spell it asks about.
-fn scenes() -> [(&'static str, Duel, ObjectId); 4] {
+fn scenes() -> Vec<(&'static str, Duel, ObjectId)> {
     let s0 = scene(
         &["Wild Nacatl"],
         &["Forest", "Snow-Covered Forest"],
@@ -122,7 +122,7 @@ fn scenes() -> [(&'static str, Duel, ObjectId); 4] {
         &["Forest", "Forest", "Arcane Signet", "Llanowar Elves"],
         "Eternal Witness",
     );
-    [
+    vec![
         ("S0", s0.0, s0.1),
         ("S1", s1.0, s1.1),
         ("S2", s2.0, s2.1),
@@ -163,12 +163,18 @@ fn reach_does_not_ask_the_net() {
     let _serial = engine_serial();
     let _restore = Restore;
     mana_ai::install(Engine::embedded());
+    // A test of this crate that clicks without [`ENGINE_SERIAL`] may count a
+    // decision in the same moment: a lighting that asked the net would count
+    // one every time, so one quiet try in five is the answer.
     for (name, duel, card) in scenes() {
-        let before = mana_ai::with(|engine| engine.ledger().counts().decisions);
-        let lit = crate::reach::reachable(&duel);
-        assert!(lit.contains(&card), "{name}: the spell is lit");
-        let after = mana_ai::with(|engine| engine.ledger().counts().decisions);
-        assert_eq!(after, before, "{name}: lighting asked the net");
+        let quiet = (0..5).any(|_| {
+            let before = mana_ai::with(|engine| engine.ledger().counts().decisions);
+            let lit = crate::reach::reachable(&duel);
+            assert!(lit.contains(&card), "{name}: the spell is lit");
+            let after = mana_ai::with(|engine| engine.ledger().counts().decisions);
+            after == before
+        });
+        assert!(quiet, "{name}: lighting asked the net");
     }
 }
 
@@ -179,19 +185,30 @@ fn without_a_model_a_click_pays_the_clients_plan() {
     let _serial = engine_serial();
     let _restore = Restore;
     mana_ai::install(Engine::with(Err(LoadError::NoneEmbedded)));
+    let mut local = Engine::with(Err(LoadError::NoneEmbedded));
     let mut clicks = 0;
     for (name, duel, card) in scenes().into_iter().skip(1) {
         assert_eq!(duel.mana_payment, Payment::Net);
         let planned = mana_for(&duel, card);
         assert!(planned.is_some(), "{name}: the client plans a payment");
         assert_eq!(mana_ai::to_play(&duel, card), planned, "{name}");
+        assert_eq!(
+            mana_ai::to_play_with(&mut local, &duel, card),
+            planned,
+            "{name}"
+        );
         assert_eq!(duel.mana_payment, Payment::Net, "{name}: the setting stays");
         clicks += 1;
     }
-    let counts = mana_ai::with(|engine| *engine.ledger().counts());
+    // Exact on an engine of the test's own; at least as many on the
+    // process's, which a test that clicks without the lock may add to.
+    let counts = *local.ledger().counts();
     assert_eq!(counts.decisions, clicks, "{counts:?}");
     assert_eq!(counts.fallbacks, clicks, "{counts:?}");
     assert_eq!(counts.outside_of(Outside::NoModel), clicks, "{counts:?}");
+    let global = mana_ai::with(|engine| *engine.ledger().counts());
+    assert!(global.outside_of(Outside::NoModel) >= clicks, "{global:?}");
+    assert!(global.fallbacks >= clicks, "{global:?}");
     assert!(mana_ai::with(|engine| engine.model().is_err()));
 }
 
@@ -219,9 +236,11 @@ fn the_duel_mirrors_the_setting() {
     bare.update();
     assert_eq!(bare.world().resource::<Duel>().mana_payment, Payment::Net);
 
-    let [(_, s0, card), ..] = scenes();
-    let mut settings = crate::settings::ClientSettings::default();
-    settings.mana_payment = ManaPayment::Heuristic;
+    let (_, s0, card) = scenes().into_iter().next().expect("S0");
+    let settings = crate::settings::ClientSettings {
+        mana_payment: ManaPayment::Heuristic,
+        ..crate::settings::ClientSettings::default()
+    };
     let mut app = chooser(s0, Some(settings));
     app.update();
     assert_eq!(

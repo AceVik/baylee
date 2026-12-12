@@ -37,7 +37,7 @@ fn seated(kind: Option<&SeatKind>) -> Option<bool> {
         SeatKind::Ai(agent) | SeatKind::Driven(agent) | SeatKind::StandIn(agent) => {
             Some(agent.mana().is_some())
         }
-        _ => None,
+        SeatKind::Human => None,
     }
 }
 

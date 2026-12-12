@@ -25,8 +25,8 @@ use baylee_mana_net::shape2::{CANDIDATE_BYTES, CANDIDATES, OFFSETS, ROW_BYTES, a
 use common::{COMMANDER, Scene, SpellOnly, s0, s1, s2, s3};
 
 /// S1–S3 with the spell each asks about.
-fn paid_scenes() -> [(Scene, &'static str); 3] {
-    [
+fn paid_scenes() -> Vec<(Scene, &'static str)> {
+    vec![
         (s1(), "Elvish Visionary"),
         (s2(), "Wild Nacatl"),
         (s3(), "Eternal Witness"),
@@ -428,7 +428,7 @@ fn an_unrealised_pick_falls_back() {
             .iter()
             .find(|id| !admit(**id))
             .expect("a permanent outside the pick");
-        let mut step = plan.steps[0].clone();
+        let mut step = plan.steps[0];
         step.source = *extra;
         plan.steps.push(step);
         Some(plan)

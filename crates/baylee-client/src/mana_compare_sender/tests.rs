@@ -284,7 +284,8 @@ fn install_ledger(mut ledger: Ledger) {
 /// left as it is.
 #[test]
 fn nothing_leaves_without_a_gateway_game() {
-    let cases: [(&str, fn(&mut App)); 6] = [
+    type Case = (&'static str, fn(&mut App));
+    let cases: [Case; 6] = [
         ("signed out", |app| {
             app.insert_resource(LobbyState::new());
         }),
@@ -484,9 +485,10 @@ fn a_refusal_stops_the_sender() {
     }
 }
 
-/// J7 (i), this sender's half: eight refusals here stop only this sender,
-/// and only for the game: the payment stream's state is its own resource
-/// (`mana_sender::Sender`), which nothing here writes.
+/// J7 (i), this sender's half only: eight refusals here stop this sender
+/// for the game and never for the session. The payment stream's sender
+/// (`mana_sender`) has no transport seam and is not exercised: that it
+/// keeps sending rests on its state being a resource of its own.
 #[test]
 fn refusals_here_stop_only_this_sender() {
     let mut harness = harness("g1");
