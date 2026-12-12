@@ -127,3 +127,59 @@ pub async fn forget_player(db: &impl ConnectionTrait, key: &str) -> Result<u64, 
         .await?;
     Ok(done.rows_affected())
 }
+
+/// A batch as the record export hands it on: no player key, no terms.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Batch {
+    /// The seat of the sender.
+    pub seat: u8,
+    /// The client, as JSON.
+    pub client: String,
+    /// The model's name.
+    pub model: String,
+    /// The player's switch, `net` or `heuristic`.
+    pub mode: String,
+    /// The game's format.
+    pub format: Option<u8>,
+    /// The game's seats.
+    pub seats: u8,
+    /// The counts, as JSON.
+    pub counts: String,
+    /// The samples, a JSON array of base64 strings.
+    pub samples: String,
+}
+
+/// The batches of one game, by seat and then by arrival.
+///
+/// # Errors
+///
+/// When the statement fails.
+pub async fn batches_of(db: &impl ConnectionTrait, game_id: &str) -> Result<Vec<Batch>, DbErr> {
+    let rows = db
+        .query_all_raw(Statement::from_sql_and_values(
+            db.get_database_backend(),
+            "SELECT seat, client::text AS client, model, mode, format, seats, \
+             counts::text AS counts, samples::text AS samples \
+             FROM mana_compare WHERE game_id = $1 ORDER BY seat, id",
+            [game_id.into()],
+        ))
+        .await?;
+    let small = |value: i16| {
+        u8::try_from(value).map_err(|_| DbErr::Custom("a small number out of range".into()))
+    };
+    rows.iter()
+        .map(|row| {
+            let format: Option<i16> = row.try_get("", "format")?;
+            Ok(Batch {
+                seat: small(row.try_get("", "seat")?)?,
+                client: row.try_get("", "client")?,
+                model: row.try_get("", "model")?,
+                mode: row.try_get("", "mode")?,
+                format: format.map(small).transpose()?,
+                seats: small(row.try_get("", "seats")?)?,
+                counts: row.try_get("", "counts")?,
+                samples: row.try_get("", "samples")?,
+            })
+        })
+        .collect()
+}
