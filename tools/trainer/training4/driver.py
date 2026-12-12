@@ -75,21 +75,37 @@ def main(default_architecture="v4") -> None:
     random.seed(args.seed)
     out_dir = Path(args.out).expanduser()
     out_dir.mkdir(parents=True, exist_ok=True)
-    data_dir = Path(args.data).expanduser()
+    data_dir = Path(args.data).expanduser() if args.data else None
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported() and args.precision == "bf16"
 
-    train_ds = D4.TrajectoryDataset4(
-        data_dir,
-        encoder_version=args.encoder_version,
-        split="train",
-        unroll_len=args.unroll,
-        max_entities=args.max_entities,
-        max_shards=args.max_shards,
-    )
+    stream = None
+    if args.stream_manifest:
+        # Start fast, stream the rest: the validation shard and the starter shard now, the others as they arrive (training4.stream).
+        from . import stream as S
+        stream = S.Shards(args.stream_manifest, device, args.stream_poll, args.stream_wait_timeout)
+        opener = S.Opener(stream.work, args.encoder_version, args.unroll, args.max_entities, args.pilot_plan)
+        validation_dir = stream.val_dir()
+        stream.train_dir(0)
+        starter = opener(0)
+        train_ds = S.StreamDataset(opener, stream.fingerprint, starter.structure, len(starter))
+        starter.store.close()
+        train_sampler = S.StreamSampler(stream, opener, args.batch_size, args.seed)
+        train_sampler.prepare_estimate()
+        print(f"[stream] {len(stream.entries)} shards, val and starter ready; estimated {len(train_sampler)} batches", flush=True)
+    else:
+        validation_dir = Path(args.validation_data).expanduser() if args.validation_data else data_dir
+        train_ds = D4.TrajectoryDataset4(
+            data_dir,
+            encoder_version=args.encoder_version,
+            split="train",
+            unroll_len=args.unroll,
+            max_entities=args.max_entities,
+            max_shards=args.max_shards,
+        )
     val_ds = D4.TrajectoryDataset4(
-        Path(args.validation_data).expanduser() if args.validation_data else data_dir,
+        validation_dir,
         encoder_version=args.encoder_version,
         split="val",
         unroll_len=args.unroll,
@@ -134,9 +150,10 @@ def main(default_architecture="v4") -> None:
             probe_counts = check_splits(train_ds, val_ds, args.distill_advantage_min_worlds)
             print("[distill] probes " + json.dumps(probe_counts), flush=True)
 
-    train_sampler = D4.StatefulBatchSampler4(
-        train_ds, batch_size=args.batch_size, shuffle=True, seed=args.seed
-    )
+    if stream is None:
+        train_sampler = D4.StatefulBatchSampler4(
+            train_ds, batch_size=args.batch_size, shuffle=True, seed=args.seed
+        )
     if args.bc_replay_data:
         from .bc_mixture import BCMixture, BCMixtureSampler
         replay_path = Path(args.bc_replay_data).expanduser()
@@ -247,6 +264,8 @@ def main(default_architecture="v4") -> None:
         cfg.pilot_classes = list(pilot_plan["classes"])
         cfg.__post_init__()
         for dataset, split in ((train_ds, "train"), (val_ds, "val")):
+            if stream is not None and split == "train":
+                continue  # every shard is attached by its opener
             print(f"[pilot-plan] {split}: " + json.dumps(h2_pilots.attach(dataset, pilot_plan, split)), flush=True)
     # Extra architecture initialization must not perturb training RNG in paired runs.
     net = M.PlayerNet5(cfg) if args.architecture == "v5" else M.PlayerNet4(cfg)
@@ -557,6 +576,13 @@ def main(default_architecture="v4") -> None:
         if not 0 <= optimizer_updates <= step_num:
             raise ValueError("Resume optimizer update count exceeds consumed batches")
         resume_epoch, resume_batch = saved["epoch"], saved["next_batch"]
+        if stream is not None:
+            position = saved.get("stream")
+            if position is not None and position["manifest"] != stream.digest:
+                raise ValueError("Resume stream manifest differs from the checkpoint's")
+            if (position is None) != (resume_batch == 0):
+                raise ValueError("Resume checkpoint has no stream position (not a stream run)")
+            train_sampler.resume = None if position is None else (position["shard"], position["pos"])
         resume_h = saved["h"].to(device) if saved["h"] is not None else None
         if kl_anchor is not None and saved.get("anchor_kl_h") is not None:
             kl_anchor.hidden = saved["anchor_kl_h"].to(device)
@@ -588,6 +614,7 @@ def main(default_architecture="v4") -> None:
                          else kl_anchor.hidden.detach().cpu()}),
                      "dataset_fingerprint": train_ds.fingerprint,
                      "validation_fingerprint": val_ds.fingerprint,
+                     **({} if stream is None else {"stream": train_sampler.state(next_batch)}),
                      "package_parent": package_parent,
                      "training_sampler_version": D4.StatefulBatchSampler4.VERSION,
                      "training_loss_version": loss_config.version, "supervised_loss_config": loss_config.to_dict(), "checkpoint_selection": args.checkpoint_selection,

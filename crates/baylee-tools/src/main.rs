@@ -12,6 +12,7 @@ mod recording;
 mod release;
 mod shell;
 mod site;
+mod stream_pack;
 
 use std::path::{Path, PathBuf};
 
@@ -93,6 +94,12 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Cut a training dataset into stratified, checksummed shards for streaming to a Colab runtime.
+    #[command(disable_help_flag = true)]
+    StreamPack {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Build from a profile of this checkout and prove it plays the same games.
     #[command(disable_help_flag = true)]
     Pgo {
@@ -141,6 +148,7 @@ fn main() -> anyhow::Result<()> {
         Command::Art { args } => art::run(root, &args),
         Command::Hooks { args } => hooks::run(root, &args),
         Command::Perf { args } => perf::run(root, &args),
+        Command::StreamPack { args } => stream_pack::run(root, &args),
         Command::Pgo { args } => pgo::run(root, &args),
     };
     if let Err(error) = &result

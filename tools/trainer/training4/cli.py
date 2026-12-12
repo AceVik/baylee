@@ -8,7 +8,14 @@ from .long_menus import LONG_MENU_LANES, MENU_LIMIT
 def parse_args(default_architecture="v4"):
     global M
     ap = argparse.ArgumentParser(description="Train BayleeAI v4/v5 via stateful TBPTT distillation")
-    ap.add_argument("--data", required=True, help="Dataset directory produced by convert4")
+    ap.add_argument("--data", default="", help="Dataset directory produced by convert4 (not with --stream-manifest)")
+    ap.add_argument("--stream-manifest", default="", metavar="DIR",
+                    help="Stream mode: DIR holds manifest.json of `cargo tools stream-pack` and, as a fetcher delivers them "
+                         "(verified, atomically renamed), common.tar, val.tar and train-NNN.tar. Training starts on the starter "
+                         "shard and consumes the shards in manifest order, each once (one epoch); a missing shard is waited for "
+                         "with a GPU keepalive. Resume records shard and position. Use --pilot-plan stream for the packed plan")
+    ap.add_argument("--stream-poll", type=float, default=1.0, help="Seconds between looks for a missing shard (and between keepalive kernels)")
+    ap.add_argument("--stream-wait-timeout", type=float, default=0.0, help="Fail if a shard is still missing after this many seconds (0 = wait)")
     ap.add_argument("--bc-replay-data", default="", help="Opt-in BC-only half-lane mixture: primary data stable table half0 + replay all (same path: complementary half1)")
     ap.add_argument("--bc-epoch-batches", type=int, default=0, help="Opt-in fixed BC mixture epoch: cycle exhausted source schedules; must cover both complete first passes (0 preserves ordinary tails)")
     ap.add_argument("--bc-advantage-weights", action="append", default=[], metavar="RATES.npz",
@@ -169,6 +176,11 @@ def parse_args(default_architecture="v4"):
     from .learner_options import add_learner_options, check_learner_options
     add_learner_options(ap)
     args = ap.parse_args()
+    if bool(args.data) == bool(args.stream_manifest):
+        ap.error("exactly one of --data and --stream-manifest is required")
+    if args.stream_manifest:
+        from .stream import check_options
+        check_options(args, ap)
     check_learner_options(args, ap)
     if args.depth_schedule == "fixed" and args.thinking_curriculum:
         ap.error("--depth-schedule fixed conflicts with --thinking-curriculum")
