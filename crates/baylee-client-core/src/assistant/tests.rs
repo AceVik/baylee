@@ -202,7 +202,7 @@ fn a_table_answer_fills_what_it_decides_and_marks_it() {
     // the template's life, and the chairs the answer said over its two
     assert_eq!((draft.life, draft.players), (20, 4));
     assert_eq!(draft.mulligans, 1);
-    assert_eq!(clocks[draft.clock].name, "casual");
+    assert_eq!(draft.clock.seconds(&clocks), Some(600));
     assert!(!draft.spectators);
     assert_eq!(name.as_deref(), Some("Friday duel"));
     for field in [
@@ -255,8 +255,12 @@ fn a_clock_is_read_by_the_position_the_model_was_given() {
     now.reverse();
     let plan = table(|plan| plan.clock = u8::try_from(at).ok());
     let (filled, _) = asked.fill(&plan, &mut draft, "", &now);
-    assert_eq!(now[draft.clock].name, "blitz");
+    assert_eq!(draft.clock.seconds(&now), Some(30));
     assert!(filled.has(Filled::Clock));
+    draft.clock = ClockChoice::Seconds(77);
+    let (filled, _) = asked.fill(&plan, &mut draft, "", &now);
+    assert_eq!(draft.clock, ClockChoice::Seconds(77));
+    assert!(filled.is_empty());
     // a clock the gateway no longer offers changes nothing
     let gone: Vec<_> = clocks
         .iter()
@@ -265,7 +269,7 @@ fn a_clock_is_read_by_the_position_the_model_was_given() {
         .collect();
     let mut draft = TableDraft::default();
     let (filled, _) = asked.fill(&plan, &mut draft, "", &gone);
-    assert_eq!(draft.clock, 0);
+    assert_eq!(draft.clock, ClockChoice::Preset(0));
     assert!(filled.is_empty());
 }
 

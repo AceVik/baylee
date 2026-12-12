@@ -172,24 +172,12 @@ impl Input {
             }
         };
         if !values::valid(state, self.field) {
-            let mut help = self.range.text(lang).to_owned();
-            if self.field == Field::TableTime {
-                let mut times = state
-                    .lobby
-                    .clocks()
-                    .iter()
-                    .map(|c| c.decide_secs)
-                    .collect::<Vec<_>>();
-                times.sort_unstable();
-                times.dedup();
-                let times = times
-                    .into_iter()
-                    .map(values::duration)
-                    .collect::<Vec<_>>()
-                    .join(" · ");
-                help = format!("{} · {times}", Phrase::TableTimeChoices.text(lang));
-            }
-            content.push(form::status(commands, kit, Tone::Warn, &help));
+            let help = if self.field == Field::TableTime {
+                Phrase::TableTimeRange
+            } else {
+                self.range
+            };
+            content.push(form::status(commands, kit, Tone::Warn, help.text(lang)));
         }
         form::row_with(commands, kit, &caption, &content)
     }
@@ -255,7 +243,7 @@ pub(super) fn clock(
         let labels = labels.iter().map(String::as_str).collect::<Vec<_>>();
         let selected = choices
             .iter()
-            .position(|i| *i == draft.clock)
+            .position(|i| model::ClockChoice::Preset(*i) == draft.clock)
             .unwrap_or(choices.len());
         controls::segmented(commands, kit, &labels, selected, |at| {
             Press::Play(PlayPress::ClockPreset(choices[at]))

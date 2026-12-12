@@ -1,6 +1,9 @@
 //! The editable values on the table sheet. Keep drafts numeric and leave
 //! partial edits visible until the player finishes typing or picks a preset.
-use super::{Field, LobbyState, model::ClockPreset};
+use super::{
+    Field, LobbyState,
+    model::{ClockChoice, ClockPreset},
+};
 use bevy::prelude::*;
 
 fn number(text: &str) -> Option<u32> {
@@ -11,37 +14,42 @@ fn number(text: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
+// Bare numbers are seconds. A colon or a minute suffix makes minutes
+// explicit. Normalize overflow like 1:75, never truncate or wrap the total.
 fn seconds(text: &str) -> Option<u32> {
-    let text = text.trim();
-    if let Some((minutes, secs)) = text.split_once(':') {
-        if secs.len() != 2 || !secs.bytes().all(|c| c.is_ascii_digit()) {
-            return None;
-        }
-        let secs = number(secs).filter(|s| *s < 60)?;
-        return number(minutes)?.checked_mul(60)?.checked_add(secs);
+    let lower = text.trim().to_ascii_lowercase();
+    let combine = |m: &str, s: &str| number(m)?.checked_mul(60)?.checked_add(number(s)?);
+    if let Some((mins, secs)) = lower.split_once(':') {
+        return combine(mins, secs);
     }
-    let lower = text.to_ascii_lowercase();
-    if let Some(mins) = lower
-        .strip_suffix("min")
-        .or_else(|| lower.strip_suffix('m'))
-    {
+    if let Some((mins, tail)) = lower.split_once('m') {
+        let tail = tail.strip_prefix("in").unwrap_or(tail).trim();
+        if !tail.is_empty() {
+            return combine(mins, tail.strip_suffix('s').unwrap_or(tail));
+        }
+        // Decimal minutes are useful in both locales. Only accept fractions
+        // that resolve to whole seconds.
+        if let Some((whole, fraction)) = mins.trim().split_once([',', '.']) {
+            let divisor = 10u32.checked_pow(u32::try_from(fraction.len()).ok()?)?;
+            let scaled = number(fraction)?.checked_mul(60)?;
+            if !scaled.is_multiple_of(divisor) {
+                return None;
+            }
+            return number(whole)?
+                .checked_mul(60)?
+                .checked_add(scaled / divisor);
+        }
         return number(mins)?.checked_mul(60);
     }
     number(lower.strip_suffix('s').unwrap_or(&lower))
 }
 
-pub(super) fn duration(secs: u32) -> String {
+fn duration(secs: u32) -> String {
     format!("{}:{:02}", secs / 60, secs % 60)
 }
 
-/// A gateway may offer two clocks with the same duration but different
-/// reconnect policies. Keep the current one if its duration matches.
-fn clock_index(clocks: &[ClockPreset], current: usize, text: &str) -> Option<usize> {
-    let secs = seconds(text)?;
-    if clocks.get(current).is_some_and(|c| c.decide_secs == secs) {
-        return Some(current);
-    }
-    clocks.iter().position(|c| c.decide_secs == secs)
+fn clock_choice(text: &str, clocks: &[ClockPreset]) -> Option<ClockChoice<usize>> {
+    ClockChoice::from_seconds(seconds(text)?, clocks)
 }
 
 pub(in crate::lobby) fn valid(state: &LobbyState, field: Field) -> bool {
@@ -51,8 +59,7 @@ pub(in crate::lobby) fn valid(state: &LobbyState, field: Field) -> bool {
         Field::TableTime => {
             !state.can_play_online()
                 || matches!(state.play.sheet, Some((_, true)))
-                || seconds(text)
-                    .is_some_and(|s| state.lobby.clocks().iter().any(|c| c.decide_secs == s))
+                || clock_choice(text, &state.lobby.clocks()).is_some()
         }
         Field::TableMulligans => number(text).is_some_and(|n| n <= 7),
         _ => true,
@@ -68,11 +75,10 @@ pub(in crate::lobby) fn write(state: &mut LobbyState, field: Field) {
     let value = match field {
         Field::TableLife => draft.life.to_string(),
         Field::TableTime => {
-            let clocks = state.lobby.clocks();
-            let Some(clock) = clocks.get(draft.clock) else {
+            let Some(secs) = draft.clock.seconds(&state.lobby.clocks()) else {
                 return;
             };
-            duration(clock.decide_secs)
+            duration(secs)
         }
         Field::TableMulligans => draft.mulligans.to_string(),
         _ => return,
@@ -100,11 +106,7 @@ pub(in crate::lobby) fn read(state: &mut LobbyState) -> bool {
         .and_then(|n| u8::try_from(n).ok())
         .filter(|n| *n <= 7);
     let clock = if online && !*editing {
-        clock_index(
-            &state.lobby.clocks(),
-            draft.clock,
-            state.lobby.field(Field::TableTime),
-        )
+        clock_choice(state.lobby.field(Field::TableTime), &state.lobby.clocks())
     } else {
         Some(draft.clock)
     };
@@ -142,26 +144,44 @@ mod tests {
             ("0", 0),
             ("0:00", 0),
             ("60:00", 3600),
+            ("10", 10),
+            ("0:11", 11),
+            ("1:7", 67),
+            ("1:17", 77),
+            ("1m17s", 77),
+            ("1 min 17 s", 77),
+            ("1:75", 135),
+            ("1,5 min", 90),
+            ("1.25m", 75),
+            ("59:59", 3599),
         ] {
-            let index = clock_index(&clocks, 0, input).unwrap();
-            assert_eq!(clocks[index].decide_secs, expected);
+            let clock = clock_choice(input, &clocks).unwrap();
+            assert_eq!(clock.seconds(&clocks), Some(expected), "{input}");
             assert_eq!(seconds(&duration(expected)), Some(expected));
         }
         for invalid in [
             "",
             "-1",
-            "1:60",
-            "1:3",
+            "9",
+            "1:",
             ":30",
             "1:2:3",
             "0:01",
             "30 min s",
             "7.5",
+            "1.01 min",
             "4294967295m",
+            "60:01",
+            "3601",
+            "1m-2s",
         ] {
-            assert_eq!(clock_index(&clocks, 0, invalid), None, "{invalid}");
+            assert_eq!(clock_choice(invalid, &clocks), None, "{invalid}");
         }
+        assert!(matches!(
+            clock_choice("90", &clocks),
+            Some(ClockChoice::Preset(_))
+        ));
         clocks.retain(|c| c.decide_secs != 90);
-        assert_eq!(clock_index(&clocks, 0, "90"), None);
+        assert_eq!(clock_choice("90", &clocks), Some(ClockChoice::Seconds(90)));
     }
 }

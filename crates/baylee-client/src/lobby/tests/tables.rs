@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // this module's own vocabulary
 use super::*;
+use baylee_client_core::lobby::play::ClockChoice;
 
 #[test]
 fn create_shortcuts_use_the_gateways_order_and_keep_single_steps() {
@@ -34,9 +35,39 @@ fn create_shortcuts_use_the_gateways_order_and_keep_single_steps() {
     let state = app.world().resource::<LobbyState>();
     let (draft, _) = state.play.sheet.as_ref().unwrap();
     assert_eq!(draft.life, 59);
-    assert_eq!(draft.clock, 4);
+    assert_eq!(draft.clock, ClockChoice::Preset(4));
     assert_eq!(state.lobby.field(Field::TableLife), "59");
     assert_eq!(state.lobby.field(Field::TableTime), "15:00");
+}
+
+#[test]
+fn create_sends_the_exact_custom_duration_or_a_named_preset() {
+    use baylee_client_core::lobby::play::TableDraft;
+    for secs in [0, 10, 77, 180, 3599, 3600] {
+        let mut app = headless();
+        stocked(&mut app);
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let draft = TableDraft {
+            clock: ClockChoice::from_seconds(secs, &state.lobby.clocks()).unwrap(),
+            ..TableDraft::default()
+        };
+        let request = state.lobby.open_table(&draft).unwrap();
+        let (http, _) = build("http://gw", None, "de", request);
+        let json = body(&http);
+        if let Some(name) = match secs {
+            0 => Some("untimed"),
+            180 => Some("classic"),
+            3600 => Some("marathon"),
+            _ => None,
+        } {
+            assert_eq!(json["clock"], name);
+            assert!(json.get("decision_timeout_secs").is_none());
+        } else {
+            assert_eq!(json["decision_timeout_secs"], secs);
+            assert!(json.get("clock").is_none());
+        }
+        assert!(json.get("reconnect_window_secs").is_none());
+    }
 }
 
 #[test]
@@ -63,12 +94,17 @@ fn create_values_replace_on_focus_and_reject_invalid_submissions() {
     let (draft, _) = state.play.sheet.as_ref().unwrap();
     assert!(draft.spectators);
     assert_eq!((draft.life, draft.mulligans), (37, 6));
-    assert_eq!(state.lobby.clocks()[draft.clock].decide_secs, 90);
+    assert_eq!(draft.clock.seconds(&state.lobby.clocks()), Some(90));
     assert_eq!(state.lobby.field(Field::TableTime), "1:30");
+    enter(&mut app, Field::TableTime, "1:17");
+    let state = app.world().resource::<LobbyState>();
+    let (draft, _) = state.play.sheet.as_ref().unwrap();
+    assert_eq!(draft.clock, ClockChoice::Seconds(77));
+    assert_eq!(state.lobby.field(Field::TableTime), "1:17");
     press(&mut app, Press::Play(PlayPress::Spectators));
     for (field, invalid, reset) in [
         (Field::TableLife, "1000", PlayPress::LifePreset(40)),
-        (Field::TableTime, "1:17", PlayPress::ClockPreset(0)),
+        (Field::TableTime, "1:xx", PlayPress::ClockPreset(0)),
         (Field::TableMulligans, "8", PlayPress::MulliganPreset(2)),
     ] {
         enter(&mut app, field, invalid);
@@ -91,7 +127,10 @@ fn create_values_replace_on_focus_and_reject_invalid_submissions() {
     let state = app.world().resource::<LobbyState>();
     let (draft, _) = state.play.sheet.as_ref().unwrap();
     assert!(!draft.spectators);
-    assert_eq!((draft.life, draft.mulligans, draft.clock), (40, 2, 0));
+    assert_eq!(
+        (draft.life, draft.mulligans, draft.clock),
+        (40, 2, ClockChoice::Preset(0))
+    );
 }
 
 #[test]

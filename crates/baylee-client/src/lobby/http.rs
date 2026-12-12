@@ -7,6 +7,7 @@
 
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+use client_core::lobby::play::ClockChoice;
 
 mod seat;
 #[cfg(not(target_arch = "wasm32"))]
@@ -407,8 +408,10 @@ fn build_with_deck(
             });
             // Left out unless chosen: a gateway that predates either takes
             // its own default, as it always did.
-            if let Some(clock) = clock {
-                body["clock"] = serde_json::Value::String(clock);
+            match clock {
+                Some(ClockChoice::Preset(name)) => body["clock"] = name.into(),
+                Some(ClockChoice::Seconds(secs)) => body["decision_timeout_secs"] = secs.into(),
+                None => {}
             }
             if let Some(ai) = ai {
                 body["ai"] = serde_json::Value::String(ai);

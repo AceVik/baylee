@@ -10641,12 +10641,12 @@ TableLifeRange = Enter 1 to 999 life points.
 TableMulliganRange = Enter 0 to 7 free mulligans.
 
 # Decision time input examples.
-TableTimeFormat = Per decision · 90 s or 1:30 · 0 turns off the clock
+TableTimeFormat = 77 s, 1:17 or 1 min 17 s · 0 for an untimed game
 # Timing unit under the clock caption.
 TablePerDecision = per decision
 
-# Gateway durations available for a table.
-TableTimeChoices = Available times
+# Gateway limits for a custom decision time.
+TableTimeRange = Enter 10 seconds to 60 minutes, e.g. 1:17. Enter 0 for an untimed game.
 
 # Automatic repetition handling in the create-table rules.
 TableLoopsOff = Off

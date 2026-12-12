@@ -951,9 +951,8 @@ pub enum LobbyRequest {
         name: String,
         /// A password for the room. Empty leaves it open.
         password: String,
-        /// The clock, by the name `GET /auth/config` lists; `None` is the
-        /// gateway's default.
-        clock: Option<String>,
+        /// A preset name or an exact duration. None uses the gateway default.
+        clock: Option<play::ClockChoice<String>>,
         /// The house AI's difficulty for [`GameMode::Ai`]; `None` is the
         /// gateway's (steady).
         ai: Option<String>,

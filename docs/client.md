@@ -13575,10 +13575,12 @@ above their controls and put two tiles in each row.
 
 The three direct-entry fields select their contents on focus. Life takes
 1–999, free mulligans 0–7. The clock accepts seconds, minutes with an
-`m` or `min` suffix and minutes with two-digit seconds (`1:30`).
-Zero means untimed where offered. Only exact durations from the gateway's
-list can be submitted. Its step buttons traverse durations in ascending
-order and keep the original gateway indices. Invalid entries keep the form
+`m` or `min` suffix (including decimal minutes that give whole seconds),
+and minutes with seconds (`1:17`, `1m17s`). Zero means untimed. Any whole
+duration from 10 to 3600 seconds is valid. Matching presets use their wire
+names. Other values go directly into `decision_timeout_secs` without rounding.
+From any duration the step buttons select the next shorter or longer preset,
+with untimed last. Invalid entries keep the form
 open. Enter in a number field confirms that field. The primary button
 checks all three values before opening or applying.
 

@@ -151,21 +151,59 @@ pub fn clock_help(lang: Lang, clock: &ClockPreset) -> String {
     )
 }
 
-/// Walk durations in order while retaining the gateway's wire indices.
-/// The first entry is the default, which may be anywhere in that order.
-/// An untimed table is the last step after the longest finite duration.
-#[must_use]
-pub fn step_clock(at: usize, clocks: &[ClockPreset], later: bool) -> usize {
-    let at = at.min(clocks.len().saturating_sub(1));
-    let mut order: Vec<_> = (0..clocks.len()).collect();
-    order.sort_by_key(|&i| (clocks[i].decide_secs == 0, clocks[i].decide_secs));
-    let Some(pos) = order.iter().position(|&i| i == at) else {
-        return 0;
-    };
-    if later {
-        order.get(pos + 1).copied().unwrap_or(at)
-    } else {
-        order[pos.saturating_sub(1)]
+/// The draft identifies a preset by index, the request by its wire name.
+/// A custom duration is independent of the gateway's list in both places.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClockChoice<P> {
+    /// One of the gateway's clocks.
+    Preset(P),
+    /// A `decision_timeout_secs` override. Zero disables the clock.
+    Seconds(u32),
+}
+
+impl ClockChoice<usize> {
+    /// Resolve a typed duration without rounding to one of the shortcuts.
+    #[must_use]
+    pub fn from_seconds(secs: u32, clocks: &[ClockPreset]) -> Option<Self> {
+        // POST /lobby/games, docs/protocol.md: zero or ten seconds to an hour.
+        if !matches!(secs, 0 | 10..=3600) {
+            return None;
+        }
+        Some(
+            clocks
+                .iter()
+                .position(|c| c.decide_secs == secs)
+                .map_or(Self::Seconds(secs), Self::Preset),
+        )
+    }
+
+    /// The duration shown in the text field.
+    #[must_use]
+    pub fn seconds(self, clocks: &[ClockPreset]) -> Option<u32> {
+        match self {
+            Self::Preset(i) => clocks.get(i).map(|c| c.decide_secs),
+            Self::Seconds(n) => Some(n),
+        }
+    }
+
+    /// Move to the next shorter or longer preset, even from a typed duration
+    /// between presets. An untimed table comes after every finite duration.
+    #[must_use]
+    pub fn step(self, clocks: &[ClockPreset], later: bool) -> Self {
+        let Some(secs) = self.seconds(clocks) else {
+            return Self::Preset(0);
+        };
+        let order = |n: u32| (n == 0, n);
+        let choices = clocks
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (order(c.decide_secs), i));
+        let next = if later {
+            choices.filter(|(key, _)| *key > order(secs)).min()
+        } else {
+            choices.filter(|(key, _)| *key < order(secs)).max()
+        };
+        next.map_or(self, |(_, i)| Self::Preset(i))
     }
 }
 
@@ -553,8 +591,8 @@ pub struct TableDraft {
     pub life: i32,
     /// Free mulligans.
     pub mulligans: u8,
-    /// Which of the gateway's clocks, by position.
-    pub clock: usize,
+    /// A listed clock or the host's exact duration.
+    pub clock: ClockChoice<usize>,
     /// Whether players without a chair may watch the table.
     pub spectators: bool,
 }
@@ -575,7 +613,7 @@ impl TableDraft {
             template,
             life: template.life(),
             mulligans: RoomSetup::default().free_mulligans,
-            clock: 0,
+            clock: ClockChoice::Preset(0),
             spectators: true,
         }
     }
@@ -675,7 +713,13 @@ impl Lobby {
     /// ([`Self::take_pending_setup`]), because `POST /lobby/games` takes
     /// none.
     pub fn open_table(&mut self, draft: &TableDraft) -> Option<LobbyRequest> {
-        let clock = self.clocks().get(draft.clock).map(|c| c.name.clone());
+        let clock = match draft.clock {
+            ClockChoice::Preset(i) => self
+                .clocks()
+                .get(i)
+                .map(|c| ClockChoice::Preset(c.name.clone())),
+            ClockChoice::Seconds(n) => Some(ClockChoice::Seconds(n)),
+        };
         let name = self.field(super::Field::RoomName).trim().to_string();
         let request = self.open_room(GameMode::Open, draft.players, name)?;
         let setup = draft.setup();
@@ -752,7 +796,7 @@ impl Lobby {
             template,
             life: setup.starting_life,
             mulligans: setup.free_mulligans,
-            clock: 0,
+            clock: ClockChoice::Preset(0),
             spectators: true,
         })
     }
@@ -992,12 +1036,13 @@ mod tests {
         assert_eq!(draft.loop_policy, LoopPolicy::Off);
         assert_eq!(draft.setup().loop_policy, Some(LoopPolicy::Off));
         let clocks = known_clocks();
-        assert_eq!(clocks[draft.clock].name, "classic");
+        assert_eq!(draft.clock, ClockChoice::Preset(0));
+        assert_eq!(clocks[0].name, "classic");
         assert_eq!(
-            clocks[draft.clock].decide_secs,
-            baylee_core::preset::HouseRules::default().decision_timeout_secs
+            draft.clock.seconds(&clocks),
+            Some(baylee_core::preset::HouseRules::default().decision_timeout_secs)
         );
-        assert_eq!(clocks[draft.clock].decide_secs, 180);
+        assert_eq!(draft.clock.seconds(&clocks), Some(180));
         let names: Vec<&str> = clocks.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(
             names,
@@ -1023,17 +1068,19 @@ mod tests {
 
     #[test]
     fn the_clock_stepper_orders_durations_without_changing_the_wire_indices() {
-        let clocks = known_clocks();
-        assert_eq!(clocks[step_clock(0, &clocks, true)].decide_secs, 300);
-        assert_eq!(clocks[step_clock(0, &clocks, false)].decide_secs, 120);
-        let mut reversed = clocks;
-        reversed.reverse();
-        assert_eq!(step_clock(0, &reversed, true), 0);
-        assert_eq!(step_clock(0, &reversed, false), 1);
-        assert_eq!(step_clock(1, &reversed, true), 0);
-        let fastest = reversed.iter().position(|c| c.decide_secs == 15).unwrap();
-        assert_eq!(step_clock(fastest, &reversed, false), fastest);
-        assert_eq!(step_clock(0, &[], true), 0);
+        use ClockChoice::{Preset, Seconds};
+        let mut clocks = known_clocks();
+        assert_eq!(Preset(0).step(&clocks, true).seconds(&clocks), Some(300));
+        assert_eq!(Preset(0).step(&clocks, false).seconds(&clocks), Some(120));
+        clocks.reverse();
+        assert_eq!(Preset(0).step(&clocks, true), Preset(0));
+        assert_eq!(Preset(0).step(&clocks, false), Preset(1));
+        assert_eq!(Preset(1).step(&clocks, true), Preset(0));
+        assert_eq!(Seconds(77).step(&clocks, true).seconds(&clocks), Some(90));
+        assert_eq!(Seconds(77).step(&clocks, false).seconds(&clocks), Some(60));
+        let fastest = clocks.iter().position(|c| c.decide_secs == 15).unwrap();
+        assert_eq!(Preset(fastest).step(&clocks, false), Preset(fastest));
+        assert_eq!(Preset(0).step(&[], true), Preset(0));
     }
 
     /// A mixed table (owner, 10.10.2026) is said as such, warns nobody

@@ -1036,14 +1036,14 @@ impl PlayPress {
                     && index < state.lobby.clocks().len()
                     && let Some((draft, false)) = state.play.sheet.as_mut()
                 {
-                    draft.clock = index;
+                    draft.clock = model::ClockChoice::Preset(index);
                 }
                 values::write(state, Field::TableTime);
             }
             PlayPress::StepClock(later) => {
                 let clocks = state.lobby.clocks();
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.clock = model::step_clock(draft.clock, &clocks, later);
+                    draft.clock = draft.clock.step(&clocks, later);
                 }
                 values::write(state, Field::TableTime);
             }

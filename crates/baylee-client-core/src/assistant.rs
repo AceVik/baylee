@@ -17,7 +17,7 @@
 use crate::cardquery::{self, Key, Value};
 mod prints;
 use crate::i18n::{Lang, Phrase};
-use crate::lobby::play::{ClockPreset, TableDraft, Template, clock_label};
+use crate::lobby::play::{ClockChoice, ClockPreset, TableDraft, Template, clock_label};
 pub use central_api::assistant::{
     Answer, Ask, Cause, DeckAsk, DeckPlan, DeckRow, DeckSource, Declined, Language,
     MAX_CHOICE_CHARS, MAX_CHOICES, MAX_PROMPT_CHARS, MAX_TEXT_CHARS, Offer, SearchAsk, SearchPlan,
@@ -509,7 +509,7 @@ impl TableAsked {
             .and_then(|wire| clocks.iter().position(|clock| clock.name == *wire))
             && before.clock == asked.clock
         {
-            draft.clock = at;
+            draft.clock = ClockChoice::Preset(at);
             filled.insert(Filled::Clock);
         }
         if let Some(spectators) = plan.spectators

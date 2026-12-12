@@ -39,7 +39,7 @@ fn table_value_editors_align_and_confirm_without_opening_a_room() {
             a.y < b.y && b.y < c.y && ((b.y - a.y) - (c.y - b.y)).abs() <= 2.,
             "number rows should be evenly spaced: {a:?}, {b:?}, {c:?}"
         );
-        for (field, entry) in [(life, "37"), (clock, "90"), (mulligans, "8")] {
+        for (field, entry) in [(life, "37"), (clock, "77"), (mulligans, "8")] {
             client.click(field)?;
             client.type_text(entry)?;
             client.press(Key::named("Enter"))?;
@@ -50,9 +50,22 @@ fn table_value_editors_align_and_confirm_without_opening_a_room() {
         let valid = client.settled()?;
         valid.expect_not_shown("Gib 0 bis 7 freie Mulligans ein.")?;
         valid.expect_shows("37")?;
-        valid.expect_shows("1:30")?;
+        valid.expect_shows("1:17")?;
+        valid.expect_not_shown("Gib 10 Sekunden")?;
         valid.expect_layout_ok()?;
         client.screenshot("table-values")?;
+        client.click(press("Play(StepClock(true))"))?;
+        client.settled()?.expect_shows("1:30")?;
+        for (entry, expected) in [("0:09", "Gib 10 Sekunden"), ("1 min 17 s", "1:17")] {
+            client.click(press("Shared(Focus(TableTime))"))?;
+            client.type_text(entry)?;
+            client.press(Key::named("Enter"))?;
+            client.settled()?.expect_shows(expected)?;
+        }
+        client.click(press("Play(StepClock(false))"))?;
+        let shorter = client.settled()?;
+        shorter.expect_not_shown("Gib 10 Sekunden")?;
+        shorter.expect_shows("1:00")?;
         Ok(())
     });
 }
