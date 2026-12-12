@@ -98,6 +98,25 @@ async fn seating_moves_require_consent_and_the_host_decides_positions() {
     act(&b, 3, 2, "cancel", 200);
     act(&b, 3, 2, "accept", 409);
     assert_eq!(read(&a)["seats"][3]["you"], true);
+    // Two disjoint pairs can negotiate independently. A participant in
+    // one request cannot view or answer the other pair's request.
+    post(
+        &outsider,
+        "join",
+        json!({"deck_id":make_deck(port,&outsider,"third")}),
+    );
+    act(&a, 3, 2, "choose", 200);
+    assert_eq!(read(&outsider)["places"]["offers"], json!([]));
+    act(&outsider, 3, 2, "cancel", 409);
+    act(&outsider, 1, 2, "choose", 409);
+    act(&outsider, 1, 0, "choose", 200);
+    assert_eq!(read(&host)["places"]["offers"].as_array().unwrap().len(), 2);
+    assert_eq!(read(&b)["places"]["offers"].as_array().unwrap().len(), 1);
+    act(&a, 3, 2, "cancel", 200);
+    assert_eq!(read(&host)["places"]["offers"][0]["from"], 1);
+    act(&outsider, 1, 0, "cancel", 200);
+    let (status, _) = http(port, "POST", &format!("{base}/leave"), Some(&outsider), "");
+    assert_eq!(status, 204);
     post(
         &host,
         "configure",
@@ -152,7 +171,8 @@ async fn seating_moves_require_consent_and_the_host_decides_positions() {
     act(&host, 2, 1, "copy_to", 200);
     assert_eq!(read(&a)["seats"][1]["you"], true);
     act(&a, 1, 3, "choose", 200);
-    post(&a, "leave", json!({}));
+    let (status, _) = http(port, "POST", &format!("{base}/leave"), Some(&a), "");
+    assert_eq!(status, 204);
     assert_eq!(read(&host)["places"]["offers"], json!([]));
     act(&b, 1, 3, "accept", 409);
 }

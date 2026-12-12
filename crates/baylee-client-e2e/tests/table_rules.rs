@@ -50,16 +50,22 @@ fn room_position_preview_is_scoped_and_reversible() {
         let original = client.settled()?.locate(&destination)?;
         for seat in [1, 2, 1] {
             client.click(press(format!("Room(Places(Destination({seat})))")))?;
+            // Sample the rebuild too: a first-frame gutter shift is invisible
+            // once the list and its scrollbar have settled.
+            let first = client.screen()?;
+            let second = client.screen()?;
             let current = client.settled()?;
             current.expect_shows("Tausch anfragen")?;
-            let next = current.locate(&destination)?;
-            anyhow::ensure!(
-                (original.x - next.x).abs() <= 1.
-                    && (original.y - next.y).abs() <= 1.
-                    && (original.w - next.w).abs() <= 1.
-                    && (original.h - next.h).abs() <= 1.,
-                "changing a target must not move its hit box: {original:?} to {next:?}"
-            );
+            for sample in [&first, &second, &current] {
+                let next = sample.locate(&destination)?;
+                anyhow::ensure!(
+                    (original.x - next.x).abs() <= 1.
+                        && (original.y - next.y).abs() <= 1.
+                        && (original.w - next.w).abs() <= 1.
+                        && (original.h - next.h).abs() <= 1.,
+                    "changing a target must not move its hit box: {original:?} to {next:?}"
+                );
+            }
         }
         client.screenshot("room-seating")?;
         client.click(press("Room(SetTeams)"))?;

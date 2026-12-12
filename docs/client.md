@@ -13580,8 +13580,11 @@ The optional Central assistant takes only the text entered for the chosen
 task. A table answer may set life, shared mulligans or five basics. Card
 lists must resolve completely to permanents in the local pool. Search
 results need a further pick. Recipient selection stays local. A preview
-can enter the draft only while its source is current. Undo restores the
-previous draft and Save sends the room update. The MCP companion's command
+can enter the draft only while its source is current. A change of player
+or team at a selected seat discards an outstanding suggestion, even if
+the starting cards stayed in place. Readiness alone keeps the preview.
+Undo restores the previous draft and Save sends the room update.
+The MCP companion's command
 or JSON can be copied after pairing begins. Both use the public address
 only and leave approval to the host.
 
@@ -13591,6 +13594,8 @@ only the setups. Incoming human offers and host decisions appear inline.
 The host sees both starting positions before choosing which should move.
 The authenticated listing supplies the current seat for the existing
 handover. Offline the local keyboard follows the player into the game.
+The roster reserves its scrollbar gutter across rebuilds. Local tables
+refresh on edits and MCP events, without the network fallback timer.
 Legacy gateways omit `places`, so their clients keep the usual roster.
 
 **The Create-table sheet (owner, 12.12.2026).** Two sections share the

@@ -5,7 +5,7 @@
 use super::*;
 use baylee_client_core::{
     assistant::{self as ai, Answer, Ask, TableAsk, TableTemplate, Task},
-    lobby::room::StartChange,
+    lobby::{GameSeat, room::StartChange},
 };
 use baylee_core::preset::RoomSetup;
 mod draw;
@@ -56,6 +56,7 @@ pub(crate) enum Action {
 #[derive(Default)]
 pub(in crate::lobby) struct State {
     room: Option<(String, u64)>,
+    roster: Vec<GameSeat>,
     mask: u8,
     mode: Mode,
     request: Option<Request>,
@@ -125,6 +126,37 @@ pub(in crate::lobby) fn settle(state: &mut LobbyState) {
     if !here(state) {
         close(state);
         return;
+    }
+    // A seat can change hands without changing its starting position.
+    // Readiness and deck changes alone do not invalidate a proposal.
+    if let Some(game) = host_game(state) {
+        let before = &state.starts.roster;
+        let changed = before.len() != game.seats.len()
+            || before
+                .iter()
+                .zip(&game.seats)
+                .enumerate()
+                .any(|(i, (a, b))| {
+                    i < 8
+                        && state.starts.mask & (1 << i) != 0
+                        && (a.player != b.player
+                            || a.kind != b.kind
+                            || a.ai != b.ai
+                            || a.team != b.team
+                            || a.taken != b.taken
+                            || a.delegated_by != b.delegated_by)
+                });
+        if changed {
+            let roster = game.seats.clone();
+            let had_preview =
+                pending(state) || state.starts.preview.is_some() || !state.starts.found.is_empty();
+            interrupt(state);
+            state.starts.mask &= everyone(roster.len());
+            state.starts.roster = roster;
+            if had_preview {
+                state.starts.problem = Some(Phrase::StartChanged);
+            }
+        }
     }
     let prompt = state.lobby.field(Field::RoomAssist).trim();
     if state
@@ -347,6 +379,7 @@ pub(in crate::lobby) fn handle(
     let all = everyone(n);
     if let Action::Open(at) = action {
         let room = (game.id.clone(), state.lobby.session_serial());
+        let roster = game.seats.clone();
         if at.is_some_and(|i| usize::from(i) >= n) {
             return;
         }
@@ -355,6 +388,7 @@ pub(in crate::lobby) fn handle(
             state.starts = State::default();
         }
         state.starts.room = Some(room);
+        state.starts.roster = roster;
         state.starts.mask = at.map_or(all, |i| 1 << i);
         state.place_picker = None;
         state.teams_edit = false;

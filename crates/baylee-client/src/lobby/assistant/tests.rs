@@ -156,6 +156,26 @@ mod untrusted {
     }
 
     #[test]
+    fn a_preview_does_not_follow_a_replaced_player() {
+        use baylee_client_core::lobby::GameListing;
+        for change_occupant in [false, true] {
+            let mut s = waiting(Mode::Cards);
+            io::finish(&mut s, [1; 16], suggestion("Forest"), 29);
+            let mut games = s.lobby.games().to_vec();
+            let seat = &mut games[0].seats[1];
+            if change_occupant {
+                seat.player = Some("New player".into());
+                seat.taken = true;
+            } else {
+                seat.ready = true;
+            }
+            s.lobby.apply(LobbyEvent::Games(GameListing::of(games)));
+            select(&mut s, Action::Take);
+            assert_eq!(s.lobby.room_dirty(), !change_occupant);
+        }
+    }
+
+    #[test]
     fn room_discards_stale_wrong_and_unresolvable_replies() {
         for action in [Action::Target(0), Action::Mode(Mode::Find), Action::Cancel] {
             let mut s = waiting(Mode::Cards);

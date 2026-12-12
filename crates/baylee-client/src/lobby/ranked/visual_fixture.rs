@@ -466,9 +466,17 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
             local: false,
         },
     ));
-    state
+    let next = state
         .lobby
         .apply(LobbyEvent::Games(GameListing::of(vec![room])));
+    // A real host gets this reply after opening a room. Leaving the request
+    // unanswered here would keep every network action disabled forever.
+    if matches!(
+        next,
+        Some(baylee_client_core::lobby::LobbyRequest::HostedProfiles)
+    ) {
+        state.lobby.apply(LobbyEvent::HostedProfiles(Vec::new()));
+    }
     true
 }
 
