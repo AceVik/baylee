@@ -148,7 +148,11 @@ fn heuristic_mode_arms_the_clients_plan() {
                 planned,
                 "{name}, {model} model"
             );
-            assert_eq!(engine.ledger().counts().decisions, 1, "{name}, {model} model");
+            assert_eq!(
+                engine.ledger().counts().decisions,
+                1,
+                "{name}, {model} model"
+            );
         }
     }
 }
@@ -260,9 +264,18 @@ fn opener() -> App {
 /// counted so.
 #[test]
 fn the_opening_format_is_the_duels_and_does_not_leak() {
-    assert_eq!(OpeningFormat::of_key(Some("commander")), OpeningFormat(Some(0)));
-    assert_eq!(OpeningFormat::of_key(Some("Highlander")), OpeningFormat(Some(1)));
-    assert_eq!(OpeningFormat::of_key(Some("freeform")), OpeningFormat(Some(2)));
+    assert_eq!(
+        OpeningFormat::of_key(Some("commander")),
+        OpeningFormat(Some(0))
+    );
+    assert_eq!(
+        OpeningFormat::of_key(Some("Highlander")),
+        OpeningFormat(Some(1))
+    );
+    assert_eq!(
+        OpeningFormat::of_key(Some("freeform")),
+        OpeningFormat(Some(2))
+    );
     assert_eq!(OpeningFormat::of_key(Some("modern")), OpeningFormat(None));
     assert_eq!(OpeningFormat::of_key(None), OpeningFormat(None));
 
@@ -287,9 +300,17 @@ fn the_opening_format_is_the_duels_and_does_not_leak() {
         duel.mana_format = None;
         let planned = mana_for(&duel, card);
         let mut engine = Engine::with(Model::unverified(&contrary(16)));
-        assert_eq!(mana_ai::to_play_with(&mut engine, &duel, card), planned, "{name}");
+        assert_eq!(
+            mana_ai::to_play_with(&mut engine, &duel, card),
+            planned,
+            "{name}"
+        );
         let counts = *engine.ledger().counts();
-        assert_eq!(counts.outside_of(Outside::FormatUnknown), 1, "{name}: {counts:?}");
+        assert_eq!(
+            counts.outside_of(Outside::FormatUnknown),
+            1,
+            "{name}: {counts:?}"
+        );
         assert_eq!(counts.fallbacks, 1, "{name}: {counts:?}");
     }
 }

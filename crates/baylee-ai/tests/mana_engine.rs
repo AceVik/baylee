@@ -12,8 +12,8 @@ use std::collections::BTreeSet;
 
 use baylee_ai::mana::model::{LoadError, Model, checksum, contrary, sum_text};
 use baylee_ai::mana::{
-    Counts, Engine, INPUT_BYTES, Ledger, Outside, Payment, SAMPLE_MAGIC, SAMPLE_MOST,
-    SAMPLES_KEPT, Sample,
+    Counts, Engine, INPUT_BYTES, Ledger, Outside, Payment, SAMPLE_MAGIC, SAMPLE_MOST, SAMPLES_KEPT,
+    Sample,
 };
 use baylee_client_core::manaplan::Plan;
 use baylee_core::ids::ObjectId;
@@ -306,7 +306,13 @@ fn questions_outside_the_net_are_named() {
     let colossus_plan = wastes.plan(colossus).expect("a plan");
     let colossus_cost = wastes.price(colossus);
     check(
-        assess_at(&mut engine, &wastes, colossus, &colossus_cost, &colossus_plan),
+        assess_at(
+            &mut engine,
+            &wastes,
+            colossus,
+            &colossus_cost,
+            &colossus_plan,
+        ),
         Outside::NoPayment,
         "twelve Wastes and an eleven-drop",
     );
@@ -374,13 +380,22 @@ fn net_mode_plays_the_pick() {
     let mut engine = common::contrary();
     let mut calls = 0;
     let played = scene
-        .decide(&mut engine, Payment::Net, card, Some(plan.clone()), &mut calls)
+        .decide(
+            &mut engine,
+            Payment::Net,
+            card,
+            Some(plan.clone()),
+            &mut calls,
+        )
         .expect("a payment");
     tied(&engine);
     let read = engine.assessment();
     let picked = common::permanents(&common::walk(&scene), &read.candidates[read.pick]);
     assert_eq!(common::tapped(&played), picked);
-    assert_eq!(Some(&played), scene.replan(card, &|id| picked.contains(&id)).as_ref());
+    assert_eq!(
+        Some(&played),
+        scene.replan(card, &|id| picked.contains(&id)).as_ref()
+    );
     assert_ne!(played, plan, "the pick is another payment than the plan");
     assert_eq!(calls, 1);
     let counts = *engine.ledger().counts();
@@ -438,7 +453,11 @@ fn agreement_plays_the_plan_and_counts_as_net() {
         let mut engine = Engine::embedded();
         let mut calls = 0;
         let played = scene.decide(&mut engine, mode, card, Some(plan.clone()), &mut calls);
-        assert_eq!(engine.assessment().candidates.len(), 1, "S3 has one payment");
+        assert_eq!(
+            engine.assessment().candidates.len(),
+            1,
+            "S3 has one payment"
+        );
         assert_eq!(played.as_ref(), Some(&plan), "{mode:?}");
         assert_eq!(calls, 0, "{mode:?}");
         let counts = *engine.ledger().counts();
@@ -456,7 +475,10 @@ fn no_plan_stays_no_plan() {
     for (mode, fallbacks) in [(Payment::Net, 1), (Payment::Heuristic, 0)] {
         let mut engine = Engine::embedded();
         let mut calls = 0;
-        assert_eq!(scene.decide(&mut engine, mode, card, None, &mut calls), None);
+        assert_eq!(
+            scene.decide(&mut engine, mode, card, None, &mut calls),
+            None
+        );
         assert_eq!(calls, 0);
         let counts = *engine.ledger().counts();
         assert_eq!(counts.outside_of(Outside::NoHeuristicPlan), 1, "{counts:?}");
@@ -485,7 +507,13 @@ fn without_a_model_the_heuristic_pays() {
     let mut engine = Engine::with(Err(LoadError::NoneEmbedded));
     assert_eq!(engine.model().err(), Some(LoadError::NoneEmbedded));
     let mut calls = 0;
-    let played = scene.decide(&mut engine, Payment::Net, card, Some(plan.clone()), &mut calls);
+    let played = scene.decide(
+        &mut engine,
+        Payment::Net,
+        card,
+        Some(plan.clone()),
+        &mut calls,
+    );
     assert_eq!(played.as_ref(), Some(&plan));
     assert_eq!(calls, 0);
     let counts = *engine.ledger().counts();
@@ -499,7 +527,13 @@ fn without_a_model_the_heuristic_pays() {
         "{counts:?}"
     );
     for _ in 1..100 {
-        let played = scene.decide(&mut engine, Payment::Net, card, Some(plan.clone()), &mut calls);
+        let played = scene.decide(
+            &mut engine,
+            Payment::Net,
+            card,
+            Some(plan.clone()),
+            &mut calls,
+        );
         assert_eq!(played.as_ref(), Some(&plan));
     }
     assert_eq!(engine.ledger().counts().fallbacks, 100);
@@ -518,7 +552,9 @@ fn the_cases(mode: Payment, tie: &mut Engine, agree: &mut Engine) -> u32 {
     let _ = zero.decide(tie, mode, nacatl, Some(plan.clone()), &mut calls);
     // A disagreement the planner cannot realise.
     let cost = zero.price(nacatl);
-    let _ = tie.decide(mode, &zero.question(nacatl, &cost), Some(plan), &mut |_| None);
+    let _ = tie.decide(mode, &zero.question(nacatl, &cost), Some(plan), &mut |_| {
+        None
+    });
     // No plan.
     let _ = zero.decide(tie, mode, nacatl, None, &mut calls);
     // An agreement.
@@ -552,7 +588,10 @@ fn the_ledger_adds_up() {
             .sum();
         assert_eq!(counts.decisions, n, "{mode:?} {counts:?}");
         assert_eq!(counts.compared + outside, n, "{mode:?} {counts:?}");
-        assert!(counts.disagreements <= counts.compared, "{mode:?} {counts:?}");
+        assert!(
+            counts.disagreements <= counts.compared,
+            "{mode:?} {counts:?}"
+        );
         assert!(counts.disagreements >= 2, "{mode:?} {counts:?}");
         match mode {
             Payment::Net => assert_eq!(counts.played_net + counts.fallbacks, n, "{counts:?}"),
@@ -610,7 +649,12 @@ fn samples_are_bounded() {
     for format in 0..100_u8 {
         let mut question = scene.question(card, &cost);
         question.format = Some(format);
-        let _ = engine.decide(Payment::Heuristic, &question, Some(plan.clone()), &mut |_| None);
+        let _ = engine.decide(
+            Payment::Heuristic,
+            &question,
+            Some(plan.clone()),
+            &mut |_| None,
+        );
     }
     assert_eq!(engine.ledger().counts().disagreements, 100);
     assert_eq!(SAMPLES_KEPT, 32);
@@ -678,7 +722,9 @@ fn a_sample_reads_back_and_rescores() {
     let mut scratch = Scratch::new(model.packed().width());
     for kernel in Kernel::available() {
         assert_eq!(
-            model.packed().scores(kernel, &parsed.situation(), &mut scratch),
+            model
+                .packed()
+                .scores(kernel, &parsed.situation(), &mut scratch),
             &sample.scores()[..],
             "{}: the sample rescores",
             kernel.kind().name()
@@ -695,7 +741,10 @@ fn a_sample_reads_back_and_rescores() {
         if let Some(sample) = Sample::read(&flipped) {
             let _ = (sample.model(), sample.picks(), sample.scores());
             if let Some(row) = sample.row() {
-                assert!(Row::read(&row).is_some(), "byte {at}: a row of the right size");
+                assert!(
+                    Row::read(&row).is_some(),
+                    "byte {at}: a row of the right size"
+                );
             }
         }
     }
@@ -713,7 +762,14 @@ fn a_sample_holds_nothing_personal() {
         usize::from(bytes[19]),
         usize::from(bytes[20]),
     );
-    assert_eq!((c, d, k), (read.classes.len(), read.demands.len(), read.candidates.len()));
+    assert_eq!(
+        (c, d, k),
+        (
+            read.classes.len(),
+            read.demands.len(),
+            read.candidates.len()
+        )
+    );
     assert_eq!(INPUT_BYTES, 45);
     let head = 4 + 8 + 4 + 8 + 24;
     assert_eq!(bytes.len(), head + c * 25 + d * 25 + k * 45 + k * 8);
@@ -761,7 +817,12 @@ fn a_swapped_model_runs_the_switch() {
                 Payment::Net if read.disagrees() && played != plan => {
                     let picked =
                         common::permanents(&common::walk(&scene), &read.candidates[read.pick]);
-                    assert_eq!(common::tapped(&played), picked, "seed {SEED:#x} {}", scene.name);
+                    assert_eq!(
+                        common::tapped(&played),
+                        picked,
+                        "seed {SEED:#x} {}",
+                        scene.name
+                    );
                 }
                 Payment::Net => {}
             }

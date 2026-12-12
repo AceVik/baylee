@@ -45,7 +45,8 @@ pub(super) fn fetch(
 }
 
 fn sent() -> MutexGuard<'static, Vec<Sent>> {
-    SENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    SENT.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// How many requests wait for an answer.
@@ -129,7 +130,9 @@ fn signed_in() -> LobbyState {
 }
 
 fn harness(game: &str) -> Harness {
-    let serial = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let serial = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     sent().clear();
     mana_ai::install(Engine::embedded());
     let mut app = App::new();
@@ -244,8 +247,9 @@ fn with_samples(n: usize) -> Ledger {
         .expect("Wild Nacatl in hand");
     let (cost, _) = baylee_ai::mana::price_of(&view, &legal, nacatl).expect("a price");
     let pool = view.seat(me).expect("the seat").mana_pool;
-    let plan = baylee_ai::plan_for_spell(&cost, &pool, &view, &legal, nacatl.id, CastModeKind::Normal)
-        .expect("a plan");
+    let plan =
+        baylee_ai::plan_for_spell(&cost, &pool, &view, &legal, nacatl.id, CastModeKind::Normal)
+            .expect("a plan");
     let question = baylee_ai::mana::Question {
         view: &view,
         legal: &legal,
@@ -256,9 +260,17 @@ fn with_samples(n: usize) -> Ledger {
     };
     let mut engine = Engine::with(model::Model::unverified(&model::contrary(16)));
     for _ in 0..n {
-        let _ = engine.decide(Payment::Heuristic, &question, Some(plan.clone()), &mut |_| None);
+        let _ = engine.decide(
+            Payment::Heuristic,
+            &question,
+            Some(plan.clone()),
+            &mut |_| None,
+        );
     }
-    assert_eq!(engine.ledger().waiting(), n.min(baylee_ai::mana::SAMPLES_KEPT));
+    assert_eq!(
+        engine.ledger().waiting(),
+        n.min(baylee_ai::mana::SAMPLES_KEPT)
+    );
     std::mem::take(engine.ledger())
 }
 
@@ -385,7 +397,9 @@ fn a_batch_carries_eight_samples_at_most() {
     let bytes: usize = sent
         .samples
         .iter()
-        .map(|sample| sample.len() / 4 * 3 - sample.bytes().rev().take_while(|&b| b == b'=').count())
+        .map(|sample| {
+            sample.len() / 4 * 3 - sample.bytes().rev().take_while(|&b| b == b'=').count()
+        })
         .sum();
     assert!(bytes <= wire::MAX_SAMPLES_BYTES, "{bytes} bytes of samples");
     assert_eq!(held(), (0, 32 - wire::MAX_SAMPLES));
@@ -421,8 +435,15 @@ fn a_failed_batch_hands_its_counts_on() {
         if status == Some(200) {
             taken += sent.counts.decisions;
         } else {
-            assert_eq!(held().1, 0, "round {round}: the failed batch's sample is gone");
-            assert!(harness.sender().wait_until.is_some(), "round {round}: a wait");
+            assert_eq!(
+                held().1,
+                0,
+                "round {round}: the failed batch's sample is gone"
+            );
+            assert!(
+                harness.sender().wait_until.is_some(),
+                "round {round}: a wait"
+            );
         }
     }
     assert_eq!(taken, decided, "every decision rides in a batch taken");
@@ -455,7 +476,11 @@ fn a_refusal_stops_the_sender() {
         skipped(1);
         harness.rewind(IDLE);
         harness.frame();
-        assert_eq!(waiting(), usize::from(status != 404), "{status}: the next game");
+        assert_eq!(
+            waiting(),
+            usize::from(status != 404),
+            "{status}: the next game"
+        );
     }
 }
 
@@ -513,7 +538,10 @@ fn the_batch_names_its_model_and_mode() {
     assert_eq!(sent.check(), Ok(()));
 
     let long = model_name(Err("ü".repeat(200)));
-    assert!(long.starts_with("none: ") && long.len() <= wire::MAX_MODEL, "{long}");
+    assert!(
+        long.starts_with("none: ") && long.len() <= wire::MAX_MODEL,
+        "{long}"
+    );
     assert!(long.bytes().all(|b| (32..=126).contains(&b)));
 }
 
@@ -564,7 +592,11 @@ fn the_end_of_the_game_sends_a_batch() {
     harness.seen();
     skipped(2);
     harness.frame();
-    assert_eq!(waiting(), 0, "counts alone wait for a sample or five minutes");
+    assert_eq!(
+        waiting(),
+        0,
+        "counts alone wait for a sample or five minutes"
+    );
     harness.app.world_mut().resource_mut::<Duel>().interaction =
         Some(baylee_client_core::interaction::Interaction::new(
             Pending::GameOver(baylee_engine::win::GameResult {

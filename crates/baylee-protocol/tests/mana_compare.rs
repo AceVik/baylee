@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use baylee_protocol::mana::Client;
 use baylee_protocol::mana_compare::{
-    Batch, CONTRACT, Counts, MAX_BATCH_BYTES, MAX_BATCHES_PER_SEAT, MAX_MODEL,
-    MAX_SAMPLE_BYTES, MAX_SAMPLES, MAX_SAMPLES_BYTES, MAX_SAMPLES_PER_SEAT, MODES, encode,
+    Batch, CONTRACT, Counts, MAX_BATCH_BYTES, MAX_BATCHES_PER_SEAT, MAX_MODEL, MAX_SAMPLE_BYTES,
+    MAX_SAMPLES, MAX_SAMPLES_BYTES, MAX_SAMPLES_PER_SEAT, MODES, encode,
 };
 
 /// A sample of `len` bytes behind the magic.
@@ -77,7 +77,9 @@ fn every_bound_refuses_on_its_own() {
     assert_eq!(samples_only.check(), Ok(()), "a sample and no counts");
 
     let cases: [(&str, fn(&mut Batch)); 11] = [
-        ("another contract", |b| b.contract = "mana_compare_v2".into()),
+        ("another contract", |b| {
+            b.contract = "mana_compare_v2".into()
+        }),
         ("nine samples", |b| b.samples = vec![sample(100); 9]),
         ("a sample over 3072 bytes", |b| {
             b.samples = vec![sample(MAX_SAMPLE_BYTES + 1)];
@@ -187,6 +189,8 @@ fn a_batch_names_no_player() {
     fields.sort_unstable();
     assert_eq!(
         fields,
-        ["client", "contract", "counts", "format", "mode", "model", "samples", "seat", "seats"]
+        [
+            "client", "contract", "counts", "format", "mode", "model", "samples", "seat", "seats"
+        ]
     );
 }

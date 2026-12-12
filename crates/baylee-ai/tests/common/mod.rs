@@ -312,8 +312,11 @@ impl SpellOnly {
             &[],
             Features::ALL,
         );
-        let mut prepared =
-            baylee_mana_net::options::Prepared::with_life(&parts.classes, &parts.demands, parts.life);
+        let mut prepared = baylee_mana_net::options::Prepared::with_life(
+            &parts.classes,
+            &parts.demands,
+            parts.life,
+        );
         if let Some(payer) = parts.payer {
             prepared = prepared.paying(payer);
         }

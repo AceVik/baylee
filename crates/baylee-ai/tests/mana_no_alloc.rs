@@ -65,7 +65,10 @@ fn an_assessment_reuses_its_buffers() {
         assert_eq!(assessed, Ok(()));
         counts.push(after - before);
     }
-    eprintln!("allocations per assessment: first {}, then {}", counts[0], counts[1]);
+    eprintln!(
+        "allocations per assessment: first {}, then {}",
+        counts[0], counts[1]
+    );
     assert!(
         counts[1..].iter().all(|&count| count == counts[1]),
         "the same from the second call on: {counts:?}"

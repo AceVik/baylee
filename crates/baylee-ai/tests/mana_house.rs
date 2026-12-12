@@ -144,7 +144,10 @@ fn tapped(action: &PlayerAction) -> Option<ObjectId> {
 fn to_the_cast(scene: &mut Scene, agent: &HeuristicAgent) -> Vec<PlayerAction> {
     let mut actions = Vec::new();
     for _ in 0..32 {
-        let (pending, view) = scene.session.view_for_with_context(ME).expect("ME is asked");
+        let (pending, view) = scene
+            .session
+            .view_for_with_context(ME)
+            .expect("ME is asked");
         let action = agent.act(&view, &pending);
         actions.push(action.clone());
         if matches!(action, PlayerAction::CastSpell { .. }) {
@@ -177,7 +180,10 @@ fn net_mode_taps_the_pick_and_casts_the_same_spell() {
         common::permanents(&common::walk(&scene), &read.candidates[read.pick])
     });
     let first = tapped(&actions[0]).expect("the first action taps");
-    assert!(picked.contains(&first), "{first:?} is not in the pick {picked:?}");
+    assert!(
+        picked.contains(&first),
+        "{first:?} is not in the pick {picked:?}"
+    );
     let mut plain = common::s0();
     let without = to_the_cast(&mut plain, &HeuristicAgent::new(AIProfile::STEADY));
     assert_eq!(actions.last(), without.last(), "the same spell is cast");
@@ -200,7 +206,10 @@ fn the_house_asks_once_a_tap_at_most() {
     let seat = ManaSeat::new(Payment::Net, Some(COMMANDER));
     let agent = HeuristicAgent::new(AIProfile::STEADY).with_mana(seat.clone());
     let actions = to_the_cast(&mut scene, &agent);
-    let taps = actions.iter().filter(|action| tapped(action).is_some()).count();
+    let taps = actions
+        .iter()
+        .filter(|action| tapped(action).is_some())
+        .count();
     assert_eq!(taps, 3, "{actions:?}");
     let decisions = seat.engine(|engine| engine.ledger().counts().decisions);
     assert!(

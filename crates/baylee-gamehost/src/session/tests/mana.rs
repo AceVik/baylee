@@ -52,7 +52,9 @@ fn step(session: &mut Session) {
         session.pump_at_most(1);
         return;
     }
-    let action = session.house_action(DRIVEN).expect("the driven chair is asked");
+    let action = session
+        .house_action(DRIVEN)
+        .expect("the driven chair is asked");
     session
         .act_slice(DRIVEN, action, 0)
         .expect("the answer stands");
@@ -74,7 +76,11 @@ fn set_mana_payment_seats_every_house_chair() {
     let mut on = Session::new(&test_preset()).expect("a table");
     on.set_mana_payment(Payment::Net);
     assert_eq!(seated(on.seat_kind(house)), Some(true));
-    assert_eq!(seated(on.seat_kind(human)), None, "a human's chair has no agent");
+    assert_eq!(
+        seated(on.seat_kind(human)),
+        None,
+        "a human's chair has no agent"
+    );
     assert!(on.stand_in(human));
     assert_eq!(seated(on.seat_kind(human)), Some(true), "the stand-in");
     assert!(on.mana_counts().is_some());
@@ -116,16 +122,17 @@ fn forks_search_with_the_planner() {
             && session
                 .view_for(DRIVEN)
                 .is_some_and(|(pending, _)| matches!(pending, Pending::Priority { .. }))
-            && session
-                .fork_for(DRIVEN, DeckKnowledge::Known, SEED)
-                .is_ok();
+            && session.fork_for(DRIVEN, DeckKnowledge::Known, SEED).is_ok();
         if forkable {
             break;
         }
         step(&mut session);
     }
     let before = session.mana_counts().expect("the Mana-AI");
-    assert!(before.decisions > 0, "seed {SEED:#x}: the house paid for no spell");
+    assert!(
+        before.decisions > 0,
+        "seed {SEED:#x}: the house paid for no spell"
+    );
     let mut fork = session
         .fork_for(DRIVEN, DeckKnowledge::Known, SEED)
         .expect("the table forks");
@@ -136,7 +143,9 @@ fn forks_search_with_the_planner() {
         if fork.needs_pump() {
             answers += fork.pump_at_most(1);
         } else {
-            let action = fork.house_action(DRIVEN).expect("the driven chair is asked");
+            let action = fork
+                .house_action(DRIVEN)
+                .expect("the driven chair is asked");
             fork.act_slice(DRIVEN, action, 0)
                 .expect("the house's answer stands");
             answers += 1;

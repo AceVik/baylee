@@ -520,4 +520,27 @@ mod tests {
         assert!(training.allow("b"));
         assert!(!training.allow("c"), "the gateway's three are spent");
     }
+
+    /// J6 (`MANA-CLIENT-TESTPLAN.md`): an account has 30 comparison batches
+    /// an hour, and a batch the payment stream's allowances refuse costs it
+    /// none of them.
+    #[test]
+    fn a_comparison_refused_by_the_shared_allowance_costs_none_of_its_thirty() {
+        let mut training = Training::from_env(None, &[]).unwrap();
+        training.per_account = RateLimiter::new(HOUR, 2);
+        assert!(training.allow("a"));
+        assert!(training.allow("a"));
+        for _ in 0..50 {
+            assert!(
+                !training.allow_compare("a"),
+                "the account's stream allowance is spent"
+            );
+        }
+        training.per_account = RateLimiter::new(HOUR, PER_ACCOUNT);
+        for at in 0..COMPARE_PER_ACCOUNT {
+            assert!(training.allow_compare("a"), "comparison {at} of the hour");
+        }
+        assert!(!training.allow_compare("a"), "the 31st of the hour");
+        assert!(training.allow("a"), "the payment stream still has its own");
+    }
 }

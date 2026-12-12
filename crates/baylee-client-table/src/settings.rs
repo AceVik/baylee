@@ -1099,7 +1099,10 @@ mod tests {
         let back: ClientSettings = serde_json::from_value(json).expect("decodes again");
         assert_eq!(back.mana_payment, ManaPayment::Heuristic);
         let default = serde_json::to_value(ClientSettings::default()).expect("encodes");
-        assert!(default.get("mana_payment").is_none(), "the default is left out");
+        assert!(
+            default.get("mana_payment").is_none(),
+            "the default is left out"
+        );
     }
 
     /// I3: a missing, unknown or mistyped value reads as the net, and the
@@ -1112,7 +1115,10 @@ mod tests {
             let settings: ClientSettings = serde_json::from_str(&text)
                 .unwrap_or_else(|e| panic!("{text} does not decode: {e}"));
             assert_eq!(settings.mana_payment, ManaPayment::Net, "{text}");
-            assert!((settings.preview_scale - 1.25).abs() < f32::EPSILON, "{text}");
+            assert!(
+                (settings.preview_scale - 1.25).abs() < f32::EPSILON,
+                "{text}"
+            );
             assert_eq!(settings.lang, "de", "{text}");
         }
     }

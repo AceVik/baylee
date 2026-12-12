@@ -1569,11 +1569,11 @@ fn the_mana_payment_is_pressed_saved_and_reset() {
     );
     assert_eq!(payment(&app), ManaPayment::Heuristic);
     assert_eq!(saved(&app), Some("heuristic".into()));
-    let back: crate::settings::ClientSettings =
-        serde_json::from_value(serde_json::to_value(
-            app.world().resource::<crate::settings::ClientSettings>(),
-        ).expect("the settings encode"))
-        .expect("the saved form reads back");
+    let back: crate::settings::ClientSettings = serde_json::from_value(
+        serde_json::to_value(app.world().resource::<crate::settings::ClientSettings>())
+            .expect("the settings encode"),
+    )
+    .expect("the saved form reads back");
     assert_eq!(back.mana_payment, ManaPayment::Heuristic);
     press(
         &mut app,
@@ -1591,5 +1591,9 @@ fn the_mana_payment_is_pressed_saved_and_reset() {
         Press::Settings(SettingsPress::ResetSection(Section::Gameplay)),
     );
     press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
-    assert_eq!(payment(&app), ManaPayment::Net, "the reset puts the net back");
+    assert_eq!(
+        payment(&app),
+        ManaPayment::Net,
+        "the reset puts the net back"
+    );
 }
