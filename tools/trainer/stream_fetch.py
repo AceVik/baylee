@@ -34,7 +34,8 @@ def sha256_file(path):
 
 
 class Fetcher:
-    def __init__(self, src, dst, transfers=16, streams=8, retries=3, use_rclone=None, log=print):
+    def __init__(self, src, dst, transfers=16, streams=8, retries=3, use_rclone=None, log=print, bwlimit=None):
+        self.bwlimit = bwlimit
         self.src, self.dst = src.rstrip("/"), Path(dst)
         self.transfers, self.streams, self.retries, self.log = transfers, streams, retries, log
         self.rclone = shutil.which("rclone") if use_rclone is None else (use_rclone and shutil.which("rclone"))
@@ -47,7 +48,7 @@ class Fetcher:
         if self.rclone:
             cmd = [self.rclone, "copyto", f"{self.src}/{name}", str(part), "--transfers", str(self.transfers),
                    "--multi-thread-streams", str(self.streams), "--multi-thread-cutoff", "32M", "--buffer-size", "16M",
-                   "--retries", "3", "--low-level-retries", "10"]
+                   "--retries", "3", "--low-level-retries", "10"] + (["--bwlimit", self.bwlimit] if self.bwlimit else [])
             r = subprocess.run(cmd, capture_output=True, text=True)
             if r.returncode:
                 raise OSError(f"rclone copyto {name}: {r.stderr.strip()[-300:]}")
@@ -119,8 +120,9 @@ def main(argv=None):
     ap.add_argument("--streams", type=int, default=8)
     ap.add_argument("--retries", type=int, default=3)
     ap.add_argument("--no-rclone", action="store_true")
+    ap.add_argument("--bwlimit", default=os.environ.get("STREAM_BWLIMIT"), help="rclone --bwlimit (total, e.g. 12M); Colab runtimes died under bursts of bulk downloads")
     args = ap.parse_args(argv)
-    fetcher = Fetcher(args.src, args.dst, args.transfers, args.streams, args.retries, use_rclone=not args.no_rclone, log=lambda *a: print(*a, flush=True))
+    fetcher = Fetcher(args.src, args.dst, args.transfers, args.streams, args.retries, use_rclone=not args.no_rclone, bwlimit=args.bwlimit, log=lambda *a: print(*a, flush=True))
     try:
         if args.part in ("start", "all"):
             fetcher.start()
