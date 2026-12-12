@@ -346,7 +346,7 @@ pub struct LoadFailed;
 /// Keep the front door's art resident, including while a restored session
 /// skips its form. The arrival curtain waits for these handles before it lifts.
 #[derive(Resource)]
-pub struct VistaArt([Handle<Image>; 4]);
+pub struct VistaArt(Vec<Handle<Image>>);
 
 impl VistaArt {
     /// Whether every picture of the front door is loaded, with its dependencies.
@@ -380,13 +380,14 @@ impl Plugin for VistaPlugin {
             return;
         }
         let assets = app.world().resource::<AssetServer>();
-        let world_image = assets.load("scenes/baylees-world.png");
-        let tavern_image = assets.load("scenes/tavern-lobby.png");
-        let art = VistaArt([
-            world_image,
+        let art = VistaArt(vec![
+            assets.load("scenes/baylees-world.png"),
             assets.load("scenes/baylee-cloud.png"),
             assets.load("brand/baylee-logo.png"),
-            tavern_image,
+            // In the browser the tavern is a separate 7.6 MB transfer.
+            // The interior loads it itself when the player signs in.
+            #[cfg(not(target_arch = "wasm32"))]
+            assets.load("scenes/tavern-lobby.png"),
         ]);
         app.insert_resource(art).init_resource::<Moving>();
         // Native clients decode the two tracks embedded for their target.
