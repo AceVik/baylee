@@ -11,7 +11,7 @@ use baylee_mcp::http::BearerDigest;
 use baylee_seat::{
     link::{Reporter, Socket, Table as Transport},
     ranked::{
-        mcp::{Bootstrap, Event, Failure, ModelHandoff},
+        mcp::{Bootstrap, Declared, Event, Failure, ModelHandoff},
         open_ranked_socket, socket_url,
     },
 };
@@ -66,6 +66,7 @@ pub async fn run_ranked() -> Result<(), &'static str> {
         dials: 0,
     };
     let mut counts = PlayCounts::default();
+    counts.declared = input.declared.as_ref().map(Declared::mind);
     let (_authority, authorized) = watch::channel(true);
     let access = Arc::new(Access::new(enrollment, since, until, authorized));
     let mut server = start_http(

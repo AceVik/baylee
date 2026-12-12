@@ -401,8 +401,9 @@ gateway-hosted seats (`baylee-seathost`) play through these API profiles only,
 and so does the training collector.
 
 A record or replay that names an agent-CLI mind (`LlmCli`, `KIND_LLM_CLI`) is
-still read and shown as it was; no seat declares that kind any more
-([protocol](protocol.md)). The sections of this page that once described the
+still read and shown as it was; since issue #596 one seat declares it again,
+the Ranked MCP seat whose operator names its agent CLI and model
+([Ranked MCP controller](#ranked-mcp-controller), [protocol](protocol.md)). The sections of this page that once described the
 CLI way (its dialects, its lockdown, its sign-in checks, its spend by tokens
 and calls) are gone; git history has them.
 
@@ -1100,7 +1101,8 @@ baylee-seat ranked --account <id | Name#tag>
     [--state <dir>] [--decks <dir>] [--transcripts <dir>]
     (--level expert | --profile <name> [--config <file>] [--ledger <file>]
         | --mcp-profile <name> --mcp-worker <absolute-path> --mcp-controller <absolute-path>
-          [--mcp-controller-arg <arg>]…)
+          [--mcp-controller-arg <arg>]…
+          [--mcp-declare-tool <word> --mcp-declare-model <id> [--mcp-declare-effort <word>]])
     [--fallback-level expert]
     [--accept-host <origin>]… [--facts-from <origin>] [--facts-file <file>]
     [--games <n>] [--min-think-ms 1500] [--no-carousel]
@@ -1132,6 +1134,20 @@ controller process its arguments, in order, and no one else: the worker and the
 cleared environment are unchanged. The runner kills the controller about five
 seconds after the game ends; a controller that exits before then hands the seat
 to the house.
+
+**Declaring the model (issue #596).** The protocol lets an MCP companion
+declare no model (`baylee_protocol::mind::fault`), so by itself the record
+would name no model for the seat. `--mcp-declare-tool <word>` (for example
+`codex`), `--mcp-declare-model <id>` and optionally `--mcp-declare-effort
+<word>` (all three need `--mcp-profile`; tool and model come together) make
+the seat declare itself as what it is, a model behind an agent CLI: `llm_cli`
+with that provider, model and effort and no level, and the record then names
+the model. The runner refuses at start a declaration `fault` rejects (a model
+with `://`, a key-shaped string) and hands it to the worker in its bootstrap
+(`declared`); the worker declares it only if `fault` passes it again, else
+`mcp` as before. Without the flags the seat declares `mcp`, as it always did.
+The flags only say what the controller runs; the controller's own
+configuration (`model`, `effort`) stays the truth to keep them equal.
 
 **Hold-back.** A dead login would otherwise hand every match to the house under
 the AI's name. After a game that ended in a hand-over, the pilot declines new
@@ -1662,8 +1678,11 @@ chosen above, flags over profile over build (`baylee_seat::declare`):
 - a model behind an API: `llm_api`, the provider (`anthropic`, `openai`),
   the exact model id and the effort, as sent to the provider;
 - a model behind an agent CLI: `llm_cli` (`KIND_LLM_CLI`), kept for records
-  and replays made before 08.12.2026; no seat declares it any more
-  ([An agent over MCP](#an-agent-over-mcp)).
+  and replays made before 08.12.2026; since issue #596 the Ranked MCP seat
+  declares it when its runner is given `--mcp-declare-tool` and
+  `--mcp-declare-model` ([Ranked MCP controller](#ranked-mcp-controller)),
+  because an `mcp` mind carries no model; any other MCP seat still declares
+  `mcp` ([An agent over MCP](#an-agent-over-mcp)).
 
 Each fallback that takes over ([above](#a-fallback-profile)) declares its
 own model before its first answer, so the record names it from there on,

@@ -1,5 +1,5 @@
 //! Run the seat worker and a trusted controller on separate private pipes.
-use super::{Bootstrap, Event};
+use super::{Bootstrap, Declared, Event};
 use crate::{
     Stats,
     bridge::Played,
@@ -76,6 +76,8 @@ pub struct McpPilot {
     /// Arguments for the controller process only.
     controller_args: Vec<String>,
     profile: String,
+    /// The model the controller CLI runs, when the operator declares it.
+    declared: Option<Declared>,
     failures: Mutex<Failures>,
 }
 
@@ -103,8 +105,33 @@ impl McpPilot {
             controller,
             controller_args,
             profile,
+            declared: None,
             failures: Mutex::new(Failures::default()),
         })
+    }
+
+    /// Declare the model behind the controller CLI (issue #596): the seat
+    /// then declares itself `llm_cli` with this tool, model and effort.
+    ///
+    /// # Errors
+    /// The declaration is incomplete or `baylee_protocol::mind::fault`
+    /// refuses it.
+    pub fn declaring(
+        mut self,
+        tool: &str,
+        model: &str,
+        effort: Option<&str>,
+    ) -> anyhow::Result<Self> {
+        self.declared = Some(
+            Declared {
+                provider: tool.to_owned(),
+                model: model.to_owned(),
+                effort: effort.unwrap_or_default().to_owned(),
+            }
+            .checked()
+            .map_err(|why| anyhow!(why))?,
+        );
+        Ok(self)
     }
 
     fn settle(&self, played: bool) {
@@ -141,6 +168,7 @@ impl McpPilot {
                 enrollment_sha256: digest,
                 expires_unix,
                 handoff: first.handoff,
+                declared: self.declared.clone(),
             })
             .await?;
         let Event::Ready { port } = tokio::time::timeout(START, worker.event()).await?? else {
@@ -160,6 +188,9 @@ impl McpPilot {
 
 impl Pilot for McpPilot {
     fn declared(&self) -> SeatMind {
+        if let Some(declared) = &self.declared {
+            return declared.mind();
+        }
         SeatMind {
             kind: seat_mind::Kind::Mcp.into(),
             ..Default::default()
@@ -434,5 +465,25 @@ mod tests {
         assert!(pilot.ready().is_err());
         pilot.settle(true);
         assert_eq!(pilot.ready(), Ok(()));
+    }
+
+    #[test]
+    fn a_declared_model_makes_the_seat_an_llm_cli_and_a_bad_one_is_refused() {
+        let current = std::env::current_exe().unwrap();
+        let make = || McpPilot::new(current.clone(), current.clone(), Vec::new(), "p".to_owned());
+        let plain = make().unwrap();
+        assert_eq!(plain.declared().kind, i32::from(seat_mind::Kind::Mcp));
+        let pilot = make()
+            .unwrap()
+            .declaring("codex", "gpt-6.1-terra", Some("low"))
+            .unwrap();
+        let mind = pilot.declared();
+        assert_eq!(mind.kind, i32::from(seat_mind::Kind::LlmCli));
+        assert_eq!(
+            (&*mind.provider, &*mind.model, &*mind.effort),
+            ("codex", "gpt-6.1-terra", "low")
+        );
+        assert!(make().unwrap().declaring("codex", "a://b", None).is_err());
+        assert!(make().unwrap().declaring("codex", "", None).is_err());
     }
 }

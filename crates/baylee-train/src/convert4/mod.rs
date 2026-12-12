@@ -271,6 +271,7 @@ mod asks;
 pub mod count_boundary;
 pub mod distill_labels;
 mod idle_pass;
+pub mod pilot_weight;
 pub mod llm_bc;
 pub mod question_boundary;
 mod replay;

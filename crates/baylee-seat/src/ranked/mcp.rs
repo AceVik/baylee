@@ -1,6 +1,7 @@
 //! Private line protocol between the Ranked runner and its MCP seat worker.
 pub use baylee_account::ranked::replica::relay::ModelHandoff;
 use baylee_engine::win::GameResult;
+use baylee_protocol::v1::{SeatMind, seat_mind};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 mod pilot;
@@ -20,6 +21,54 @@ pub struct Bootstrap {
     pub expires_unix: u64,
     /// The first single-use Central ranked socket ticket and its scope.
     pub handoff: ModelHandoff,
+    /// The model behind the agent CLI that drives the seat, when the runner
+    /// declares it; absent, the seat declares only its MCP controller kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared: Option<Declared>,
+}
+
+/// What an operator declares about the model an agent CLI plays the seat
+/// with (issue #596). The record names it as a model behind a CLI
+/// (`llm_cli`), because the protocol lets an MCP companion declare none.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Declared {
+    /// The agent CLI's name, for example `codex`.
+    pub provider: String,
+    /// The model id the CLI runs.
+    pub model: String,
+    /// The reasoning effort, or empty.
+    #[serde(default)]
+    pub effort: String,
+}
+
+impl Declared {
+    /// The seat mind this declaration stands for.
+    #[must_use]
+    pub fn mind(&self) -> SeatMind {
+        SeatMind {
+            kind: seat_mind::Kind::LlmCli.into(),
+            provider: self.provider.clone(),
+            model: self.model.clone(),
+            effort: self.effort.clone(),
+            level: String::new(),
+        }
+    }
+
+    /// The declaration, or why the protocol would refuse it.
+    ///
+    /// # Errors
+    /// The tool or model is empty, or the mind fails
+    /// [`baylee_protocol::mind::fault`].
+    pub fn checked(self) -> Result<Self, String> {
+        if self.provider.is_empty() || self.model.is_empty() {
+            return Err("A declared MCP model needs its tool and its model.".to_owned());
+        }
+        match baylee_protocol::mind::fault(&self.mind()) {
+            Some(why) => Err(format!("The declared MCP model is refused: {why}.")),
+            None => Ok(self),
+        }
+    }
 }
 
 /// What the private worker can measure without the controller's model data.
@@ -96,4 +145,48 @@ pub enum Event {
         /// Measurements taken at the worker's engine boundary.
         counts: Counts,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn declared() -> Declared {
+        Declared {
+            provider: "codex".to_owned(),
+            model: "gpt-6.1-terra".to_owned(),
+            effort: "low".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_declaration_is_a_model_behind_a_cli() {
+        let mind = declared().checked().unwrap().mind();
+        assert_eq!(mind.kind, i32::from(seat_mind::Kind::LlmCli));
+        assert_eq!(
+            (&*mind.provider, &*mind.model, &*mind.effort, &*mind.level),
+            ("codex", "gpt-6.1-terra", "low", "")
+        );
+        assert!(baylee_protocol::mind::fault(&mind).is_none());
+    }
+
+    #[test]
+    fn a_declaration_the_protocol_refuses_is_refused_here() {
+        for bad in ["https://example.invalid/m", "bad model", ""] {
+            let mut one = declared();
+            one.model = bad.to_owned();
+            assert!(one.checked().is_err(), "{bad:?}");
+        }
+        let mut one = declared();
+        one.effort = "sk-ant-abcdefghijklmnopqrstuvwxyz0123".to_owned();
+        assert!(one.checked().is_err());
+    }
+
+    #[test]
+    fn a_declaration_survives_the_pipe_and_may_be_absent() {
+        let text = serde_json::to_string(&declared()).unwrap();
+        assert_eq!(serde_json::from_str::<Declared>(&text).unwrap(), declared());
+        let bare: Declared = serde_json::from_str(r#"{"provider":"codex","model":"m"}"#).unwrap();
+        assert!(bare.effort.is_empty());
+    }
 }
