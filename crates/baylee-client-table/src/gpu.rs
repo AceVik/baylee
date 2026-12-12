@@ -135,15 +135,21 @@ pub fn render_settings() -> (WgpuSettings, Option<AdapterProbe>) {
         disabled_features: disabled_features(),
         ..default()
     };
-    let explicit_priority=bevy::render::settings::settings_priority_from_env().is_some();
-    if explicit_priority && !cfg!(target_os="android") {
+    let explicit_priority = bevy::render::settings::settings_priority_from_env().is_some();
+    if explicit_priority && !cfg!(target_os = "android") {
         return (settings, None);
     }
     let probe = AdapterProbe::ask(&settings);
     // Pixel 11 Pro XL: PowerVR's SPIR-V compiler aborts on the WGSL OpSource
     // emitted by wgpu's DEBUG flag. Preserve the separate validation flags.
-    if cfg!(target_os="android") && probe.as_ref().is_some_and(|p|p.name.starts_with("PowerVR")) {
-        settings.instance_flags.remove(bevy::render::settings::InstanceFlags::DEBUG);
+    if cfg!(target_os = "android")
+        && probe
+            .as_ref()
+            .is_some_and(|p| p.name.starts_with("PowerVR"))
+    {
+        settings
+            .instance_flags
+            .remove(bevy::render::settings::InstanceFlags::DEBUG);
     }
     if !explicit_priority && probe.as_ref().is_some_and(|probe| probe.software) {
         settings.priority = WgpuSettingsPriority::WebGPU;
