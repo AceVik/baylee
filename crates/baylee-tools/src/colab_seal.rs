@@ -67,6 +67,13 @@ fn dump() -> std::result::Result<Vec<u8>, ()> {
     }
 }
 
+/// The sealed `colab` remote for `recipient` (armored), for callers inside this crate (`h2b-launch`); no detail on failure.
+pub(crate) fn sealed_for(recipient: &str) -> Result<String> {
+    dump()
+        .and_then(|config| seal(&config, recipient))
+        .map_err(|()| anyhow::anyhow!(FAILED))
+}
+
 pub fn run(args: &Args) -> Result<()> {
     let Ok(sealed) = dump().and_then(|config| seal(&config, &args.recipient)) else {
         bail!(FAILED);
