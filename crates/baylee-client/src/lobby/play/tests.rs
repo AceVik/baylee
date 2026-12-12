@@ -3,6 +3,75 @@ use super::*;
 use crate::shellkit::{ShellMetrics, TextSize, Viewport};
 
 #[test]
+fn translated_captions_and_template_names_stay_in_their_cells() {
+    for lang in [Lang::Fr, Lang::Ru, Lang::Es, Lang::De] {
+        let (mut app, fonts) = crate::face::testing::layout_app();
+        let mut state = LobbyState::default();
+        state.lobby.set_lang(lang);
+        state.lobby.apply(client_core::lobby::LobbyEvent::LoggedIn {
+            token: "local-test".into(),
+            username: None,
+        });
+        let (width, height) = (1280.0, 720.0);
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(Viewport::desktop(width, height), TextSize::M),
+            language: lang,
+        };
+        let mut commands = app.world_mut().commands();
+        let root = commands
+            .spawn(Node {
+                width: px_fixed(width),
+                height: px_fixed(height),
+                ..default()
+            })
+            .id();
+        create_sheet(
+            &mut commands,
+            root,
+            &state,
+            Metrics::of(width),
+            kit,
+            &TableDraft::default(),
+            false,
+            &Scrolled::default(),
+        );
+        app.world_mut().flush();
+        for _ in 0..3 {
+            app.update();
+        }
+        let mut text = app
+            .world_mut()
+            .query::<(&Text, &ComputedNode, &ChildOf, &bevy::text::TextLayoutInfo)>();
+        for phrase in [
+            Phrase::CreateLife,
+            Phrase::CreateMulligans,
+            Phrase::TablePerDecision,
+            Phrase::TemplateFiveLand,
+        ] {
+            let label = phrase.text(lang);
+            let (_, node, parent, layout) = text
+                .iter(app.world())
+                .find(|(t, ..)| t.0 == label)
+                .unwrap_or_else(|| panic!("missing {label}"));
+            let cell = app.world().get::<ComputedNode>(parent.parent()).unwrap();
+            let width = node.size().x.max(layout.size.x);
+            assert!(
+                node.size().x >= cell.size().x * 0.6 && !layout.glyphs.is_empty(),
+                "{label} collapsed to {:?} in a {:?} cell",
+                node.size(),
+                cell.size(),
+            );
+            assert!(
+                width > 0.0 && width <= cell.size().x + 1.0,
+                "{label} occupies {width}px in a {}px column",
+                cell.size().x
+            );
+        }
+    }
+}
+
+#[test]
 fn desktop_tables_fit_short_lists_and_scroll_long_ones() {
     use client_core::lobby::{GameListing, LobbyEvent};
     for count in [2, 40] {

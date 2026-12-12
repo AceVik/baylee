@@ -11,8 +11,8 @@ use crate::shellkit::controls::{self, Kit};
 use crate::shellkit::{Frame, px_fixed, tokens};
 use bevy::prelude::*;
 
-/// The width of the captions' column, at factor 1: the longest caption in
-/// either language ("Denkaufwand", "Startregeln") and a little air.
+/// Width at factor 1. Long translations wrap within this column, leaving
+/// the same space for inputs and presets in every language.
 const CAPTION_W: f32 = 124.0;
 
 /// Font Awesome's warning triangle.
@@ -39,7 +39,25 @@ fn stacked(kit: Kit) -> bool {
 
 /// A row's caption in words: the body's size, in muted ink.
 pub(super) fn caption(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
-    controls::label(commands, kit, text, kit.m.text, tokens::MUTED)
+    let words = controls::label(commands, kit, text, kit.m.text, tokens::MUTED);
+    fit_label(commands, words, Justify::Left);
+    words
+}
+
+/// Bound the text, not the row height. Prefer whole words but allow a
+/// long compound to break before it can cover a neighbouring control.
+pub(super) fn fit_label(commands: &mut Commands, words: Entity, alignment: Justify) {
+    commands.entity(words).insert((
+        Node {
+            min_width: px_fixed(0.0),
+            width: percent(100),
+            ..default()
+        },
+        TextLayout::new(alignment, bevy::text::LineBreak::WordOrCharacter),
+        bevy::ui::LayoutConfig {
+            use_rounding: false,
+        },
+    ));
 }
 
 /// One row of the form: `text` in the captions' column and `content`

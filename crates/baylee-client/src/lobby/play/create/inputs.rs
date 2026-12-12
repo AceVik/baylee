@@ -139,9 +139,12 @@ impl Input {
                 kit.m.small,
                 tokens::MUTED,
             );
+            form::fit_label(commands, unit, Justify::Left);
             let column = commands
                 .spawn((
                     Node {
+                        min_width: px_fixed(0.0),
+                        width: percent(100),
                         flex_direction: FlexDirection::Column,
                         ..default()
                     },

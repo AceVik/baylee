@@ -84,6 +84,7 @@ fn tile_inside(
         kit.m.small * 1.08,
         if on { tokens::INK } else { tokens::MUTED },
     );
+    form::fit_label(commands, words, Justify::Center);
     commands.entity(face).add_children(&[disc, words]);
     if on {
         // The check in the tile's corner, out of the flow: the name keeps
