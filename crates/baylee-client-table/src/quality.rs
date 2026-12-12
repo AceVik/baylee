@@ -13,8 +13,8 @@
 //! 120 fps (`MENU_ACTIVE_FPS` on `High` and `Ultra`, 60 fps on `Medium`, and
 //! 30 fps on `Low`), capped to the monitor's refresh rate when known (e.g.
 //! 60 fps on a 60 Hz display, 120 fps on 120 Hz `ProMotion`). `MENU_SMOOTH_SECS`
-//! after the last input a menu draws at `MENU_FILM_FPS`, the 60 fps its loop
-//! plays at, because faster only drew each picture twice. 3D tables run at the
+//! after the last input a menu draws at the track rate (30 fps on phones,
+//! 60 fps on desktop). 3D tables run at the
 //! preset's full rate (60 fps on `Medium`, 120 fps on `High`, unlimited on
 //! `Ultra`).
 //! When `VSync` is active and the display's refresh rate is at or below the
@@ -728,6 +728,11 @@ fn pace(
         return;
     };
     let (pace, waking) = in_use.0.pace_for_monitor(showing, monitor_mhz);
+    let (pace, waking) = if MOBILE {
+        mobile_film_pace(showing, pace, waking)
+    } else {
+        (pace, waking)
+    };
     let mode = update_mode_for_display(pace, waking, in_use.0.vsync, monitor_mhz);
     if winit.focused_mode != mode || winit.unfocused_mode != mode {
         winit.focused_mode = mode;
@@ -735,9 +740,67 @@ fn pace(
     }
 }
 
+fn mobile_film_pace(showing: Showing, pace: Pace, waking: bool) -> (Pace, bool) {
+    let fps = crate::vista::PHONE_FILM_FPS;
+    if showing.menu
+        && showing.picture
+        && showing.focused
+        && !showing.still
+        && showing.untouched_secs >= baylee_client_core::graphics::MENU_SMOOTH_SECS
+        && matches!(pace, Pace::Fps(rate) if rate > fps)
+    {
+        (Pace::Fps(fps), true)
+    } else {
+        (pace, waking)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_settled_mobile_movie_limits_the_window_to_the_track_rate() {
+        let film = Showing {
+            menu: true,
+            picture: true,
+            still: false,
+            focused: true,
+            hidden: false,
+            untouched_secs: baylee_client_core::graphics::MENU_SMOOTH_SECS,
+        };
+        assert_eq!(
+            mobile_film_pace(film, Pace::Fps(60), false),
+            (Pace::Fps(30), true)
+        );
+        assert_eq!(
+            mobile_film_pace(film, Pace::Paused, true),
+            (Pace::Paused, true)
+        );
+        for state in [
+            Showing {
+                menu: false,
+                ..film
+            },
+            Showing {
+                picture: false,
+                ..film
+            },
+            Showing {
+                untouched_secs: 0.,
+                ..film
+            },
+            Showing {
+                still: true,
+                ..film
+            },
+        ] {
+            assert_eq!(
+                mobile_film_pace(state, Pace::Fps(60), false),
+                (Pace::Fps(60), false)
+            );
+        }
+    }
 
     /// Focused caps, reduced paces, `VBlank`-locked `Continuous` modes on 60 Hz
     /// and 120 Hz `ProMotion`, and `Duration::MAX` 0-fps pause when hidden.

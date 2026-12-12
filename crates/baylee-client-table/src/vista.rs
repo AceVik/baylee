@@ -680,6 +680,9 @@ pub fn paint(
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Moving(pub bool);
 
+/// Both embedded phone tracks use this presentation rate.
+pub(crate) const PHONE_FILM_FPS: u32 = 30;
+
 #[cfg(not(target_arch = "wasm32"))]
 mod loops;
 

@@ -4,6 +4,13 @@ pub(super) const WORLD: &[u8] = include_bytes!("world-mobile.avif");
 pub(super) const TAVERN: &[u8] = include_bytes!("tavern-mobile.avif");
 pub(super) const THREADS: u32 = 2;
 
+/// Quantise to the nearest sample, keeping the clock itself exact. At the
+/// settled movie rate an early timer tick would otherwise repeat one frame
+/// and skip its successor on the next slightly late tick.
+pub(super) fn deadline(playhead: u64) -> u64 {
+    playhead.saturating_add(500_000_000 / u64::from(super::super::PHONE_FILM_FPS))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -18,7 +25,23 @@ mod tests {
             assert!(seq.repeats && seq.alpha.is_none());
             assert_eq!(track.samples.len(), 240);
             assert_eq!(track.duration_ns(), 8_000_000_000);
-            assert_eq!(track.sample_at_ns(1_000_000_000, true), (0, 30));
+            let fps = u64::from(super::super::super::PHONE_FILM_FPS);
+            assert_eq!(
+                track.sample_at_ns(1_000_000_000, true),
+                (0, usize::try_from(fps).unwrap())
+            );
+            for tick in 1..=480_u64 {
+                let now = tick * 1_000_000_000 / fps;
+                let jittered = if tick % 2 == 0 {
+                    now - 4_000_000
+                } else {
+                    now + 4_000_000
+                };
+                assert_eq!(
+                    track.sample_at_ns(deadline(jittered), true),
+                    (tick / 240, usize::try_from(tick % 240).unwrap()),
+                );
+            }
             assert_eq!(track.sample_at_ns(8_000_000_000, true), (1, 0));
             let mut player =
                 Player::open_static(bytes, &Bounds::SHIPPED_LOOP, THREADS).expect(name);
