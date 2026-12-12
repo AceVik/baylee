@@ -5,6 +5,8 @@
 //! what `POST \/decks` enforces, split into blocking and advisory, so a live
 //! save button means the deck will save.
 
+mod restore;
+
 #[allow(clippy::wildcard_imports)] // the builder's own vocabulary
 use super::*;
 
@@ -1489,16 +1491,6 @@ impl DeckBuilder {
         }
     }
 
-    /// Empties both lists, keeping the name and the deck being edited.
-    pub fn clear_deck(&mut self) {
-        self.main.clear();
-        self.side.clear();
-        self.commanders.clear();
-        self.pending.clear();
-        self.missing.clear();
-        self.touch();
-    }
-
     /// Sets the deck's name.
     pub fn set_name(&mut self, name: &str) {
         self.name = crate::textbuf::TextBuffer::new(name);
@@ -2377,201 +2369,6 @@ impl DeckBuilder {
     #[must_use]
     pub const fn saves_in_place(&self) -> bool {
         self.in_place
-    }
-
-    /// Starts a new, empty deck.
-    pub fn start_new(&mut self) {
-        self.main.clear();
-        self.side.clear();
-        self.commanders.clear();
-        self.pending.clear();
-        self.missing.clear();
-        self.name.clear();
-        self.editing = None;
-        self.in_place = true;
-        self.visit = self.visit.wrapping_add(1);
-        self.zone = Zone::Main;
-        self.dirty = false;
-        self.changes = 0;
-        self.naming = false;
-        self.last_added.clear();
-        self.picker = None;
-        self.commanders.clear();
-        self.pending_commander.clear();
-        self.stale_commander = None;
-        self.format.clear();
-        self.recheck();
-        // A nameless deck cannot be saved, so that is where the caret starts.
-        self.focus_on(BuildField::Name);
-    }
-
-    /// Loads a stored deck for editing.
-    ///
-    /// The rows are card *names*; resolving them takes the pool, and the pool
-    /// may not have arrived yet — the two requests race. So a row that cannot
-    /// be resolved is held, not dropped, and [`DeckBuilder::set_pool`] tries
-    /// again. What is still unresolved once the pool is here is genuinely
-    /// missing, and [`DeckBuilder::problems`] refuses to save over it: losing
-    /// a card silently is the one outcome a deck builder must not have.
-    pub fn load(
-        &mut self,
-        id: &str,
-        name: &str,
-        cards: &[String],
-        sideboard: &[String],
-        commanders: &[String],
-    ) {
-        self.start_new();
-        self.in_place = false;
-        self.editing = Some(id.to_string());
-        self.name = crate::textbuf::TextBuffer::new(name);
-        // A commander is a name too, and races the pool the same way its
-        // rows do.
-        self.pending_commander = commanders.to_vec();
-        for (rows, zone) in [(cards, Zone::Main), (sideboard, Zone::Side)] {
-            for row in rows {
-                match baylee_core::deckrow::parse(row) {
-                    // The printing travels with the row: a deck reopened and
-                    // saved again has to come back out the way it went in, or
-                    // editing one line would quietly strip every other line's
-                    // foils.
-                    Ok(parsed) => self.hold_rows(vec![parsed], zone),
-                    // A malformed row will never resolve, whatever the pool
-                    // holds, so it is missing right away.
-                    Err(_) => self.missing.push(row.clone()),
-                }
-            }
-        }
-        self.resolve_pending();
-        self.dirty = false;
-        self.changes = 0;
-        self.naming = false;
-        // This one already has a name; what is wanted is the next card.
-        self.focus_on(BuildField::Search);
-    }
-
-    /// Replaces the working deck's format, main deck, sideboard, and commanders
-    /// with a saved format variant while keeping the deck's ID and name.
-    pub fn apply_variant(
-        &mut self,
-        format: &str,
-        cards: &[String],
-        sideboard: &[String],
-        commanders: &[String],
-    ) {
-        self.main.clear();
-        self.side.clear();
-        self.commanders.clear();
-        self.pending.clear();
-        self.missing.clear();
-        self.pending_commander = commanders.to_vec();
-        for (rows, zone) in [(cards, Zone::Main), (sideboard, Zone::Side)] {
-            for row in rows {
-                match baylee_core::deckrow::parse(row) {
-                    Ok(parsed) => self.hold_rows(vec![parsed], zone),
-                    Err(_) => self.missing.push(row.clone()),
-                }
-            }
-        }
-        self.resolve_rows();
-        self.format = format.to_string();
-        self.touch();
-    }
-
-    /// Turns held rows into deck entries, as far as the pool allows, and
-    /// asks the deck's standing again.
-    pub(super) fn resolve_pending(&mut self) {
-        self.resolve_rows();
-        self.recheck();
-    }
-
-    fn resolve_rows(&mut self) {
-        let pair = self.commanders.len() + self.pending_commander.len() == 2;
-        for name in std::mem::take(&mut self.pending_commander) {
-            let Some(slot) = self.slot_of(&name) else {
-                // No pool yet, or no such card: keep holding the name.
-                self.pending_commander.push(name);
-                continue;
-            };
-            // A Background can be one of two stored commanders in either
-            // position. The format check validates the combination.
-            if self.pool[slot].commander || (pair && !self.pool[slot].partners.is_empty()) {
-                // Pushed rather than `set_commander`ed: a stored deck's
-                // leaders are already in its rows, and re-adding them here
-                // would put a second copy of each in the library. The pair's
-                // legality is the check's to tell; a deck that is already
-                // stored is not the place to start arguing about it, or
-                // reopening one would silently drop a commander.
-                if !self.commanders.contains(&slot) {
-                    self.commanders.push(slot);
-                }
-            } else {
-                self.stale_commander = Some(name);
-            }
-        }
-        if !self.pending.is_empty() {
-            let held = std::mem::take(&mut self.pending);
-            for Held {
-                count,
-                name,
-                zone,
-                print,
-                note,
-            } in held
-            {
-                match self.slot_of(&name) {
-                    Some(slot) => {
-                        let entries = match zone {
-                            Zone::Main => &mut self.main,
-                            Zone::Side => &mut self.side,
-                        };
-                        // Rows merge only when they name the same printing; two
-                        // that do not are two lines in the list they came from.
-                        match entries
-                            .iter_mut()
-                            .find(|e| e.slot == slot && e.print == print)
-                        {
-                            Some(entry) => entry.count = entry.count.saturating_add(count),
-                            None => entries.push(Entry {
-                                slot,
-                                count,
-                                print,
-                                note,
-                            }),
-                        }
-                    }
-                    None if self.loaded() => self.missing.push(name),
-                    // No pool yet: keep holding it.
-                    None => self.pending.push(Held {
-                        count,
-                        name,
-                        zone,
-                        print,
-                        note,
-                    }),
-                }
-            }
-        }
-        // Repair stored or built-in decks that recorded their commander in
-        // `commanders` without duplicating it in `cards`: the builder seats
-        // the commander among the rows of `Zone::Main` so its printing can be
-        // chosen and the 100-card total is accurate.
-        if self.pending.is_empty() && self.loaded() {
-            for &slot in &self.commanders {
-                if self.main.iter().all(|e| e.slot != slot)
-                    && self.side.iter().all(|e| e.slot != slot)
-                {
-                    self.main.push(Entry {
-                        slot,
-                        count: 1,
-                        print: PrintChoice::default(),
-                        note: None,
-                    });
-                }
-            }
-        }
-        self.sort_zone(Zone::Main);
-        self.sort_zone(Zone::Side);
     }
 }
 
