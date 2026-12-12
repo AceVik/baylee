@@ -169,6 +169,14 @@ impl HeuristicAgent {
         self
     }
 
+    /// This agent paying with the planner alone: what a host seats in a
+    /// fork, where play is imagined.
+    #[must_use]
+    pub fn without_mana(mut self) -> Self {
+        self.mana = None;
+        self
+    }
+
     /// The Mana-AI this agent was seated with, for a host that reads its
     /// ledger.
     #[must_use]

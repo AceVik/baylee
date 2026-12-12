@@ -49,7 +49,11 @@ use baylee_core::mana::ManaCost;
 use baylee_core::types::TypeSet;
 use baylee_engine::choice::{CastModeKind, LegalActions, Spend};
 use baylee_mana_net::fast::Scratch;
+/// The kernels a seat can ask for ([`Engine::set_kernel`]).
+pub use baylee_mana_net::fast::kernel;
 use baylee_mana_net::fast::kernel::Kernel;
+/// The weights file and its check, for whoever seats an engine.
+pub use baylee_mana_net::model;
 use baylee_mana_net::model::{LoadError, Model, ModelId};
 use baylee_mana_net::net2::{self, Net, Score, Situation};
 use baylee_mana_net::options::{self, Outcome, Prepared};

@@ -173,3 +173,95 @@ impl Model {
         &self.reference
     }
 }
+
+/// A `BMN2` file of a net that never prefers the planner's own payment: every
+/// weight is zero but three, which make head F 127 for a candidate that is
+/// not the planner's and 63 for the one that is. Head M is the plain sum of
+/// the static fields (every weight one), so among the candidates that tie at
+/// the greatest M the pick is one the planner did not make, where there is
+/// one.
+///
+/// For tests of the switch: a model that is sure to disagree with the
+/// heuristic on a board where two payments leave the same behind.
+#[doc(hidden)]
+#[must_use]
+pub fn contrary(width: u32) -> Vec<u8> {
+    let w = width as usize;
+    let mut out = Vec::new();
+    out.extend_from_slice(b"BMN2");
+    for value in [1, width, 1, 1] {
+        // Version, width, one round, the flag that the planner is told.
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+    let mut layer = |rows: usize, cols: usize, weight: Option<(usize, i8)>, bias: i32| {
+        for value in [rows, cols, 1] {
+            out.extend_from_slice(&(value as u32).to_le_bytes());
+        }
+        let mut weights = vec![0_u8; rows * cols];
+        if let Some((col, value)) = weight {
+            weights[col] = value.to_le_bytes()[0];
+        }
+        out.extend_from_slice(&weights);
+        out.extend_from_slice(&bias.to_le_bytes());
+        out.extend(std::iter::repeat_n(0, (rows - 1) * 4));
+    };
+    for _ in 0..3 {
+        layer(w, 24, None, 0);
+    }
+    layer(w, 3 * w, None, 0);
+    layer(w, 3 * w, None, 0);
+    // The candidate's first unit: 127 unless it is the planner's (the flag
+    // reads 64, the shift is one: (254 - 128 + 1) >> 1 = 63).
+    layer(w, 4 * w + 3, Some((4 * w + 2, -2)), 254);
+    // Head F hands that unit through, and its score is the unit.
+    layer(w, w + crate::net2::F_FIELDS, Some((0, 2)), 0);
+    layer(1, w, Some((0, 1)), 0);
+    layer(2, 3 * w, None, 0);
+    layer(crate::net2::M_FIELDS, 2 * w, None, 0);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fast::Row;
+    use crate::net2::Net;
+    use crate::shape2::ROW_BYTES;
+
+    /// The contrary net loads, and on the parity rows it picks another
+    /// payment than the planner's wherever one ties with it at the top of M.
+    #[test]
+    fn the_contrary_net_leaves_the_planners_payment_where_it_can() {
+        let model = Model::unverified(&contrary(16)).expect("a net");
+        let rows = include_bytes!("../tests/data/v2/rows.bin");
+        let mut scratch = crate::fast::Scratch::new(model.packed().width());
+        let (mut tied, mut alone) = (0, 0);
+        for row in rows.as_chunks::<ROW_BYTES>().0 {
+            let row = Row::read(row).expect("a row");
+            let at = row.situation();
+            let scores = model.reference().scores(&at);
+            for kernel in crate::fast::kernel::Kernel::available() {
+                assert_eq!(
+                    model.packed().scores(kernel, &at, &mut scratch),
+                    &scores[..]
+                );
+            }
+            let pick = Net::pick(&scores).expect("a candidate");
+            let top = scores.iter().map(|score| score.m).max().expect("one");
+            let at_top = |index: usize| scores[index].m == top;
+            let Some(planner) = at.candidates.iter().position(|c| c.planner) else {
+                continue;
+            };
+            let others = (0..scores.len()).any(|index| index != planner && at_top(index));
+            if at_top(planner) && others {
+                tied += 1;
+                assert_ne!(pick, planner, "the planner's payment was picked");
+                assert_eq!((scores[planner].f, scores[pick].f), (63, 127));
+            } else if at_top(planner) {
+                alone += 1;
+                assert_eq!(pick, planner);
+            }
+        }
+        assert!(tied > 0 && alone > 0, "tied {tied}, alone {alone}");
+    }
+}
