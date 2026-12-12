@@ -128,6 +128,34 @@ fn cli_covers_every_legacy_entry_point_without_reading_credentials_or_network() 
     );
 }
 #[test]
+fn photographs_are_named_only_with_canonical_locale_tags() {
+    for lang in super::LANGUAGES {
+        assert!(
+            Args::try_parse_from([
+                "shell", "look", "/tmp/out", "play", "1280x720", "--lang", lang
+            ])
+            .is_ok()
+        );
+        assert!(
+            Args::try_parse_from(["shell", "probe", "play", "1280x720", lang, "touch", "m"])
+                .is_ok()
+        );
+    }
+    assert!(
+        Args::try_parse_from([
+            "shell",
+            "look",
+            "/tmp/out",
+            "play",
+            "1280x720",
+            "--lang",
+            "../../escape"
+        ])
+        .is_err()
+    );
+}
+
+#[test]
 fn budgets_count_unicode_but_exclude_nested_count_badges_and_keycaps() {
     let label = text(2, &"ü".repeat(18), 0.0, 0.0, 20.0, 20.0);
     let mut t = tree(&json!([

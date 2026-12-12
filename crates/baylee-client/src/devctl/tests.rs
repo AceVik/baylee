@@ -51,6 +51,7 @@ fn shell_requests_with_no_available_knobs_still_answer_valid_json() {
         r#"{"unknown":true}"#,
         r#"{"gallery":"true"}"#,
         r#"{"text_size":"invalid"}"#,
+        r#"{"lang":"unknown"}"#,
     ] {
         let answers = ask(&tx, "/shell", body);
         app.update();
@@ -58,6 +59,21 @@ fn shell_requests_with_no_available_knobs_still_answer_valid_json() {
         let parsed: serde_json::Value = serde_json::from_str(&response)
             .unwrap_or_else(|error| panic!("{body}: {error}; response {response}"));
         assert_eq!(parsed, serde_json::json!({"ok": true}), "{body}");
+    }
+}
+
+#[test]
+fn shell_can_select_every_shipped_language_on_the_same_client() {
+    let (mut app, tx) = harness();
+    app.init_resource::<ClientSettings>()
+        .add_systems(Update, shell_knobs.after(pump));
+    for lang in Lang::ALL {
+        let body = serde_json::json!({"lang":lang.code()}).to_string();
+        let answers = ask(&tx, "/shell", &body);
+        app.update();
+        let reply: serde_json::Value = serde_json::from_str(&answers.try_recv().unwrap()).unwrap();
+        assert_eq!(reply["lang"], lang.code());
+        assert_eq!(app.world().resource::<ClientSettings>().lang, lang.code());
     }
 }
 

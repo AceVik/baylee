@@ -340,7 +340,7 @@ fn text_step(name: &str) -> Option<crate::shellkit::TextSize> {
 /// the shell's knobs, for its checks (every field optional).
 ///
 /// `text_size` is the device's step (`xs s m l xl`); `lang` the interface's
-/// language (`en de`), in the settings and the lobby both; `input` pins the
+/// language (a code in `Lang::ALL`), in both settings and lobby; `input` pins the
 /// input class (`touch pointer`, `auto` unpins it); `gallery` opens or
 /// closes the kit's gallery; `update` (an object) feeds the update card a
 /// state (`update::native::dev`). Nothing is written to the settings file.
@@ -369,12 +369,14 @@ fn shell_knobs(
             settings.text_size = step;
             said.push(format!("\"text_size\":{}", step.step()));
         }
-        if let Some(code) = field(body, "lang").filter(|c| matches!(*c, "en" | "de")) {
+        if let Some(code) = field(body, "lang")
+            && let Some(lang) = Lang::ALL.into_iter().find(|lang| lang.code() == code)
+        {
             if let Some(settings) = settings.as_mut() {
                 settings.lang = code.to_string();
             }
             if let Some(lobby) = lobby.as_mut() {
-                lobby.lobby.set_lang(Lang::of(code));
+                lobby.lobby.set_lang(lang);
             }
             said.push(format!("\"lang\":{}", quoted(code)));
         }
