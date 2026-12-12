@@ -170,7 +170,8 @@ fn create_args(vm: &VmOptions, zone: &str, run_secs: u64) -> Vec<String> {
     if vm.provisioning == "spot" {
         args.push("--provisioning-model=SPOT".to_owned());
     }
-    args.push(format!("--metadata=startup-script={STARTUP}"));
+    // the script has commas: gcloud's alternate delimiter syntax (^~^) keeps it one value
+    args.push(format!("--metadata=^~^startup-script={STARTUP}"));
     args
 }
 
