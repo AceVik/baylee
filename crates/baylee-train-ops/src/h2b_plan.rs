@@ -77,6 +77,8 @@ pub struct Report {
     pub unlisted_llm_classes: BTreeMap<String, usize>,
     /// Per source export (by `sources`), train split only.
     pub by_export: BTreeMap<String, Cell>,
+    /// The model-less MCP class (#596) per `format | export`, train split only.
+    pub fallback_by_export: BTreeMap<String, Cell>,
     /// Games per source export, all splits.
     pub games_by_export: BTreeMap<String, usize>,
 }
@@ -155,6 +157,13 @@ pub fn plan(
                     cell.raw += weight;
                     cell.capped += weight * factor;
                     cell.effective += weight * scale;
+                    if tok == "llm:mcp-unknown" {
+                        let f = report.fallback_by_export.entry(format!("{name} | {export}")).or_default();
+                        f.decisions += facts.seat_decisions.get(seat).copied().unwrap_or(0);
+                        f.raw += weight;
+                        f.capped += weight * factor;
+                        f.effective += weight * scale;
+                    }
                     let by = report.by_export.entry(export.clone()).or_default();
                     by.decisions += facts.seat_decisions.get(seat).copied().unwrap_or(0);
                     by.raw += weight;
