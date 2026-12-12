@@ -39,6 +39,7 @@ mod clocks;
 mod driver;
 pub mod foresight;
 mod frames;
+pub mod mana;
 pub mod projection;
 #[cfg(all(feature = "loop-detection", not(feature = "tower")))]
 pub mod ranked;

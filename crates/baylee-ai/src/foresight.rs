@@ -68,6 +68,9 @@ impl HeuristicAgent {
             fallbacks: std::sync::Arc::default(),
             stall: crate::StallMemory::default(),
             work: std::sync::Arc::default(),
+            // A fork is searched with the planner alone: the Mana-AI is
+            // asked about payments that are made, not about imagined ones.
+            mana: None,
         }
     }
 

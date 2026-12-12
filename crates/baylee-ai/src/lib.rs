@@ -75,6 +75,10 @@ pub struct HeuristicAgent {
     /// The last priority action given and where from ([`stall`]), shared
     /// by every clone.
     stall: StallMemory,
+    /// The Mana-AI, where the host seated one ([`Self::with_mana`]): it says
+    /// which permanents pay for the spell the agent chose. Without one the
+    /// planner pays, as it always did.
+    mana: Option<mana::ManaSeat>,
     /// What this agent's combat searches have cost and may still cost
     /// ([`WorkMeter`]). Its own and unbounded unless a host that seats many
     /// copies gives them one between them ([`Self::metered`]).
@@ -92,6 +96,7 @@ impl HeuristicAgent {
             strategy: intelligence::Strategy::default(),
             fallbacks: std::sync::Arc::default(),
             stall: StallMemory::default(),
+            mana: None,
             work: std::sync::Arc::default(),
         }
     }
@@ -153,6 +158,22 @@ impl HeuristicAgent {
     pub fn with_teams(mut self, teams: Vec<Option<u8>>) -> Self {
         self.teams = teams.into();
         self
+    }
+
+    /// Seats the Mana-AI beside the planner: `seat` says whose payment is
+    /// played and which format the game is in. The choice of *what* to cast
+    /// does not change; only which permanents are tapped for it may.
+    #[must_use]
+    pub fn with_mana(mut self, seat: mana::ManaSeat) -> Self {
+        self.mana = Some(seat);
+        self
+    }
+
+    /// The Mana-AI this agent was seated with, for a host that reads its
+    /// ledger.
+    #[must_use]
+    pub const fn mana(&self) -> Option<&mana::ManaSeat> {
+        self.mana.as_ref()
     }
 
     /// Seeds near-equal choices independently for each game. Identical
