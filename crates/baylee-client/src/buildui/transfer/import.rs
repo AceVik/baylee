@@ -139,6 +139,7 @@ pub(in crate::buildui) fn import_dialog(
         )
     };
     commands.entity(surface).insert((
+        crate::lobby::preview::ImportSheet,
         Press::Build(BuildPress::TransferNothing),
         BackgroundColor(Color::srgb(0.029, 0.050, 0.075)),
     ));

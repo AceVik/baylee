@@ -258,6 +258,15 @@ impl DeckBuilder {
         library
     }
 
+    /// The same catalogue the print picker uses. A review may reuse it without
+    /// opening a picker or changing the print choice in the imported text.
+    #[must_use]
+    pub fn cached_printings(&self, index: u32) -> Option<&[Printing]> {
+        self.printings_cache
+            .get(&index)
+            .map(|(prints, _)| prints.as_slice())
+    }
+
     /// The set and artist of a printing the builder has been told about —
     /// the open picker's, or one `GET /printings` answered earlier — for a
     /// text face's foot (WP6). `scryfall_id` empty means the card's own

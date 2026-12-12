@@ -7,12 +7,18 @@
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 
+pub(crate) mod editions;
+
 // ------------------------------------------------------------ hover preview
 
 /// The hover preview's band: over the lobby's sheets and menus and over
 /// the chat window and its pop-ups (`social::window::G_PANEL` to `+ 30`:
 /// a card linked in the chat previews beside it).
 pub const PREVIEW_Z: i32 = 940;
+
+/// A centred import dialog can leave room on either side for the card.
+#[derive(Component)]
+pub(crate) struct ImportSheet;
 
 /// A row that has a card behind it, and what that card looks like.
 ///
@@ -368,6 +374,7 @@ pub(super) fn preview(
     ui_materials: Option<ResMut<UiCardMaterials>>,
     material_assets: Option<ResMut<Assets<CardUiMaterial>>>,
     reading: Reading,
+    import: Query<&ComputedNode, With<ImportSheet>>,
     ui: Option<Res<UiScale>>,
 ) {
     let canvas = windows
@@ -417,7 +424,15 @@ pub(super) fn preview(
     };
 
     let at = hovered.at / ui.as_deref().map_or(1.0, |scale| scale.0);
-    let rect = place(at, canvas);
+    let mut rect = place(at, canvas);
+    if let Ok(sheet) = import.single() {
+        rect = beside_import(
+            rect,
+            at,
+            canvas,
+            sheet.size().x * sheet.inverse_scale_factor(),
+        );
+    }
     let (turning, rect, card_box) = standing(card, text.is_none(), rect, at, canvas);
     let (left, top, width, height) = (
         card_box.min.x,
@@ -630,6 +645,27 @@ fn place(at: Vec2, canvas: Vec2) -> Rect {
     Rect::new(left, top, left + width, top + height)
 }
 
+/// Use the nearest gutter if it fits a readable card. On smaller displays
+/// keep the normal preview size and leave the pointer free to move.
+fn beside_import(rect: Rect, at: Vec2, canvas: Vec2, sheet_width: f32) -> Rect {
+    let gap = 10.;
+    let gutter = (canvas.x - sheet_width) * 0.5;
+    let width = (gutter - 2. * gap).min(rect.width());
+    if sheet_width <= 0. || width < rect.width() * 0.85 {
+        return rect;
+    }
+    let height = rect.height() * width / rect.width();
+    let left = if at.x < canvas.x * 0.5 {
+        gutter - gap - width
+    } else {
+        canvas.x - gutter + gap
+    };
+    Rect::from_center_size(
+        Vec2::new(left + width * 0.5, rect.center().y),
+        Vec2::new(width, height),
+    )
+}
+
 /// Takes the preview down when the builder does.
 pub(super) fn despawn_preview(mut commands: Commands, previews: Query<Entity, With<CardPreview>>) {
     for entity in previews {
@@ -752,6 +788,19 @@ pub(super) fn starter_rows() -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn import_gutters_keep_the_entire_review_visible_when_room_allows() {
+        let canvas = Vec2::new(1728., 1000.);
+        for at in [Vec2::new(420., 120.), Vec2::new(1200., 970.)] {
+            let original = place(at, canvas);
+            let fitted = beside_import(original, at, canvas, 960.);
+            assert!(fitted.max.x < 384. || fitted.min.x > 1344.);
+            assert!(fitted.min.x > 0. && fitted.max.x < canvas.x);
+            assert!(fitted.min.y > 0. && fitted.max.y < canvas.y);
+            assert_eq!(beside_import(original, at, canvas, 1500.), original);
+        }
+    }
+
     use super::*;
     use baylee_client_core::deckbuilder::PoolCard;
 

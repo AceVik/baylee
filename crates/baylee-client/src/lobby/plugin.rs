@@ -217,7 +217,7 @@ impl Plugin for LobbyPlugin {
                             crate::buildui::focus::elide_cells,
                         ),
                         (
-                            thumbnails::load,
+                            (preview::editions::resolve, thumbnails::load).chain(),
                             thumbnails::prefetch_art,
                             thumbnails::load_art,
                             thumbnails::fade_art,

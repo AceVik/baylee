@@ -966,6 +966,11 @@ hashes, which stay in the file only.
   it fetched. A seat token may arrive in the page's URL. The hosted page
   (`https://gateway.baylee.app/play/`, #327) sets no cookie and its policy
   lets it talk only to its own gateway and the three Scryfall hosts below.
+- **Printing previews.** For a visible deck or import row with a set and no
+  printing ID, the client may ask the active gateway for that registry
+  index's printing catalogue. This can reveal individual cards before an
+  import is accepted. The lookup sends no deck text, URL or copy counts
+  and does not request an AI reading.
 - **Third parties:**
   - the client fetches card images from `cards.scryfall.io` and
     `backs.scryfall.io`;

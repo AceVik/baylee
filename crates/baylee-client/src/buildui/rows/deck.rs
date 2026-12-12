@@ -41,6 +41,7 @@ pub(crate) fn deck_row(
         &hover,
         (height - m.scaled(6.0)).max(m.scaled(20.0)),
     );
+    crate::lobby::preview::editions::track(commands, row, thumb, entry.slot, &entry.print);
     commands.entity(thumb).insert((
         Press::Build(BuildPress::PickRowPrint(at)),
         Pickable::default(),

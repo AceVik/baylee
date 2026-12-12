@@ -31,27 +31,23 @@ pub(crate) fn deck_sample(state: &mut LobbyState, sample: &str) -> bool {
         return false;
     }
     if sample == "pool" {
-        let cards = ["Forest", "Island", "Sol Ring"]
-            .into_iter()
-            .zip(1..)
-            .map(|(name, index)| baylee_client_core::PoolCard {
-                index,
-                name: name.to_string(),
-                english_name: name.to_string(),
-                basic_land: index <= 2,
-                coverage: baylee_client_core::deckbuilder::Coverage::Implemented,
-                ..default()
-            })
+        // Keep real print IDs, costs and layout so the review exercises the
+        // exact same thumbnail loader and hover preview as an ordinary deck.
+        let cards = baylee_cards::pool::rows()
+            .iter()
+            .filter(|card| matches!(card.english_name.as_str(), "Forest" | "Island" | "Sol Ring"))
+            .map(baylee_client_core::PoolCard::from_registry)
             .collect();
         state.lobby.apply(LobbyEvent::Pool {
             cards,
             has_text: true,
         });
+        seed_editions(state);
         return true;
     }
     let text = match sample {
         "list" => {
-            "4 Forest (M11) 247 [Foil]\n2 Island (M11) 234 (etched)\n1 Sol Ring (C21) 263\n\nSideboard\n1 Forest"
+            "4 Forest (MDD) 301 [Foil]\n2 Island (MDD) 294 (etched)\n1 Sol Ring (FRC) 21\n\nSideboard\n1 Forest"
         }
         "prose" => {
             "Bitte vier Forest aus M11, Nummer 247, in Foil und einen Sol Ring ins Sideboard."
@@ -70,6 +66,51 @@ pub(crate) fn deck_sample(state: &mut LobbyState, sample: &str) -> bool {
     }
     builder.import_paste(text);
     true
+}
+
+/// Use known catalogue IDs for the choices above, leaving the sideboard
+/// Forest on the compiled reference so both prints can be compared.
+fn seed_editions(state: &mut LobbyState) {
+    use baylee_client_core::deckbuilder::{Printing, Zone};
+    let deck = state.lobby.builder_mut();
+    for (name, set, number, id) in [
+        (
+            "Forest",
+            "mdd",
+            "301",
+            "2e781bfd-f8cb-4d20-b977-4359f3a21311",
+        ),
+        (
+            "Island",
+            "mdd",
+            "294",
+            "1335d293-3dd2-4f13-bd2c-22181f4528ee",
+        ),
+        (
+            "Sol Ring",
+            "frc",
+            "21",
+            "8ee443cc-e17a-493b-9c93-1f9e141a30e4",
+        ),
+    ] {
+        let Some(slot) = deck.pool().iter().position(|c| c.english_name == name) else {
+            continue;
+        };
+        let index = deck.pool()[slot].index;
+        let _ = deck.open_picker(slot, Zone::Main);
+        deck.set_printings(
+            index,
+            vec![Printing {
+                scryfall_id: id.into(),
+                set: set.into(),
+                collector_number: number.into(),
+                lang: "en".into(),
+                ..default()
+            }],
+            true,
+        );
+        deck.close_picker();
+    }
 }
 
 pub(super) fn install(app: &mut App) {

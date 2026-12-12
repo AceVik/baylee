@@ -7,6 +7,17 @@ use std::collections::{BTreeMap, VecDeque};
 
 #[derive(Component)]
 pub(crate) struct Thumbnail(String, baylee_client_core::images::FinishTreatment);
+
+/// A set and collector number have resolved after the row was mounted.
+/// Retain its layout, click handler and the existing lazy loader.
+pub(super) fn replace(commands: &mut Commands, entity: Entity, card: &HoverCard) {
+    if let Some(url) = &card.url {
+        commands
+            .entity(entity)
+            .try_remove::<(ImageNode, MaterialNode<crate::cardmat::CardUiMaterial>)>()
+            .try_insert(Thumbnail(small(url), card.finish));
+    }
+}
 #[derive(Component)]
 pub(crate) struct Quantity(pub usize, pub Zone);
 #[derive(Resource, Default)]

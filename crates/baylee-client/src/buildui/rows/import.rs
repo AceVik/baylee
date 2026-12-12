@@ -304,6 +304,7 @@ fn known(
         &hover,
         (height - m.scaled(6.0)).max(m.scaled(20.0)),
     );
+    crate::lobby::preview::editions::track(commands, entity, thumb, slot, &chosen);
     let dot = pool::rarity_dot(commands, kit, deck.card_rarity(slot), lang);
     let ink = if card.coverage.trustworthy() {
         tokens::INK
