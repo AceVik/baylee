@@ -1,0 +1,36 @@
+{
+  "category": "utility land",
+  "reason": "Karakas can bounce a legendary creature, so tapping the Plains for the one-drop keeps that ability and tapping Karakas does not.",
+  "hand": [
+    "Savannah Lions"
+  ],
+  "board": [
+    "Karakas",
+    "Plains",
+    "Isamaru, Hound of Konda"
+  ],
+  "library": null,
+  "spell": "Savannah Lions",
+  "offered": [
+    "Karakas#1"
+  ],
+  "asked": [
+    "Karakas#1"
+  ],
+  "payments": [
+    {
+      "taps": [
+        "Plains"
+      ],
+      "keeps": [
+        "Karakas#1"
+      ]
+    },
+    {
+      "taps": [
+        "Karakas"
+      ],
+      "keeps": []
+    }
+  ]
+}

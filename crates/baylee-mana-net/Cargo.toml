@@ -1,0 +1,13 @@
+[package]
+name = "baylee-mana-net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Mana-AI's net: which payment of a cost to make, in integer arithmetic"
+
+[lints]
+workspace = true
+
+# No dependencies, no threads, no file access: it builds for wasm32 as it is
+# and answers the same bits everywhere.
+[dependencies]

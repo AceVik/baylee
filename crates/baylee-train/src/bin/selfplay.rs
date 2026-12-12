@@ -160,6 +160,11 @@ struct Args {
     /// Split to filter when `--decks-manifest` is given (`train`, `val`, `test`).
     #[arg(long, default_value = "train")]
     deck_split: String,
+    /// Directories of other runs (each with a `run.json`) whose decks are never
+    /// seated here, by identical card list or by `decksplit::NEAR` of the
+    /// distinct cards in common: test and gate decks, say.
+    #[arg(long, num_args = 1..)]
+    exclude_decks_of: Vec<PathBuf>,
     /// Where the run is written; must not exist yet.
     #[arg(long)]
     out: PathBuf,
@@ -489,6 +494,27 @@ fn main() -> anyhow::Result<()> {
             });
             shape_of.push((shape, held_out_deck));
         }
+        let exclusions = baylee_train::decksplit::Excluded::read(&args.exclude_decks_of)?;
+        let excluded: Vec<bool> = decks
+            .iter()
+            .map(|deck| {
+                !exclusions.is_empty() && exclusions.hits(&baylee_train::decksplit::cards_of(deck))
+            })
+            .collect();
+        if !exclusions.is_empty() {
+            eprintln!(
+                "[selfplay] {} decks held out of play by the {} decks of {} runs: {:?}",
+                excluded.iter().filter(|e| **e).count(),
+                exclusions.len(),
+                args.exclude_decks_of.len(),
+                decks
+                    .iter()
+                    .zip(&excluded)
+                    .filter(|(_, e)| **e)
+                    .map(|(d, _)| d.key.as_str())
+                    .collect::<Vec<_>>()
+            );
+        }
         for shape in &shapes {
             let (mut members, mut house) = (Vec::new(), Vec::new());
             for (i, (s, held_out_deck)) in shape_of.iter().enumerate() {
@@ -500,7 +526,7 @@ fn main() -> anyhow::Result<()> {
                 } else {
                     !generated || !*held_out_deck
                 };
-                if s == shape && plays {
+                if s == shape && plays && !excluded[i] {
                     members.push(i);
                     if !generated {
                         house.push(i);
