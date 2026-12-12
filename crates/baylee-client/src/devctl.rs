@@ -402,32 +402,24 @@ fn shell_knobs(
             said.push(format!("\"gallery\":{}", gallery.open));
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if field(body, "central_lobby") == Some("true")
-            && let Some(lobby) = lobby.as_mut()
-        {
-            crate::lobby::central::demo_central_lobby(lobby);
-            said.push("\"central_lobby\":true".to_string());
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        if field(body, "ranked_lobby") == Some("true")
-            && let Some(lobby) = lobby.as_mut()
-        {
-            let populated = crate::lobby::ranked::visual_fixture::populate(lobby);
-            said.push(format!("\"ranked_lobby\":{populated}"));
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(sample) = field(body, "deck_sample")
-            && let Some(lobby) = lobby.as_mut()
-        {
-            let shown = crate::lobby::ranked::visual_fixture::deck_sample(lobby, sample);
-            said.push(format!("\"deck_sample\":{shown}"));
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        if field(body, "hosted_room") == Some("true")
-            && let Some(lobby) = lobby.as_mut()
-        {
-            let hosted = crate::lobby::ranked::visual_fixture::host_room(lobby);
-            said.push(format!("\"hosted_room\":{hosted}"));
+        if let Some(lobby) = lobby.as_mut() {
+            use crate::lobby::ranked::visual_fixture;
+            if field(body, "central_lobby") == Some("true") {
+                crate::lobby::central::demo_central_lobby(lobby);
+                said.push("\"central_lobby\":true".to_string());
+            }
+            if field(body, "ranked_lobby") == Some("true") {
+                let populated = visual_fixture::populate(lobby);
+                said.push(format!("\"ranked_lobby\":{populated}"));
+            }
+            if let Some(sample) = field(body, "deck_sample") {
+                let shown = visual_fixture::deck_sample(lobby, sample);
+                said.push(format!("\"deck_sample\":{shown}"));
+            }
+            if field(body, "hosted_room") == Some("true") {
+                let hosted = visual_fixture::host_room(lobby);
+                said.push(format!("\"hosted_room\":{hosted}"));
+            }
         }
         if let (Some(stage), Some(mem)) = (field(body, "auth_demo"), auth_progress.as_mut()) {
             use crate::lobby::front::progress::AuthDemo;
