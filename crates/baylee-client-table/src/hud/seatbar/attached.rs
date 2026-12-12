@@ -7,7 +7,7 @@
 //! *"Make it cleaner … and move it closer to the table edge (the mat's outer
 //! edge / the table rim, per arrangement). Clicking it means targeting that
 //! player … NO camera control from this plate."* The plate is the seat's
-//! name and life on its first line, its hand, library, graveyard, exile and
+//! name between matching portrait and life discs, its hand, library, graveyard, exile and
 //! counters on the second, and on a third — only while there is any — the
 //! mana floating in its pool (`client_core::seatplate`, which the players'
 //! strip reads too). A crown stands before the monarch's name and an ∞ after
@@ -35,7 +35,7 @@ use bevy::ecs::system::SystemParam;
 /// The plate's width at scale 1, step L.
 const PLATE_W: f32 = 298.0;
 /// Its padding: across, and above and below.
-const PLATE_PAD_X: f32 = 12.0;
+const PLATE_PAD_X: f32 = 4.0;
 const PLATE_PAD_Y: f32 = 8.0;
 /// Its three lines' heights, and the gap between two.
 const LINE_1: f32 = 22.0;
@@ -60,6 +60,7 @@ pub const fn plate_size(lines: u8) -> Vec2 {
 }
 
 const HEADER_H: f32 = plate_size(2).y;
+const SOCKET: f32 = HEADER_H - 2.0;
 const HEADER_W: f32 = PLATE_W;
 /// The steps' panel: its height across the band and its length along it.
 const TRACK_W: f32 = 60.0;
@@ -192,7 +193,16 @@ pub(super) fn place(
     // tiles on the side that meets it: below the names on my own band,
     // above them on a band whose mat is above it on the screen (the owner,
     // 08.10.2026: the opponent's labels under its bar, mirrored to mine).
-    if matches!(panel, Panel::Phases) {
+    if matches!(panel, Panel::Identity) {
+        let flow = if mat_above {
+            FlexDirection::RowReverse
+        } else {
+            FlexDirection::Row
+        };
+        if node.flex_direction != flow {
+            node.flex_direction = flow;
+        }
+    } else if matches!(panel, Panel::Phases) {
         let flow = if mat_above {
             FlexDirection::ColumnReverse
         } else {
@@ -287,7 +297,7 @@ fn pose_facing(
             (step, top),
             stack,
         )
-        .map(|(at, tilt, scale)| (at, tilt, scale, false));
+        .map(|(at, tilt, scale)| (at, tilt, scale, slot.facing.cos() < 0.0));
     }
     if let Panel::Emblems { width, height } = panel {
         let top = hand_top(duel, lens);
@@ -865,10 +875,18 @@ pub fn life_anchor(
     lens: &crate::table::Lens,
     step: f32,
 ) -> Option<Vec2> {
-    let (corner, angle, scale) = pose(duel, Some(lens), player, Panel::Identity, step)?;
+    let (corner, angle, scale, mirrored) =
+        pose_facing(duel, Some(lens), player, Panel::Identity, step)?;
     let size = plate_size(plate_lines(duel, player));
     let centre = corner + size * 0.5;
-    let life = Vec2::new(PLATE_W - PLATE_PAD_X - 34.0, PLATE_PAD_Y + LINE_1 * 0.5);
+    let life = Vec2::new(
+        if mirrored {
+            HEADER_H * 0.5
+        } else {
+            PLATE_W - HEADER_H * 0.5
+        },
+        HEADER_H * 0.5,
+    );
     Some(centre + Rot2::radians(angle) * (life - size * 0.5) * scale)
 }
 
@@ -1218,7 +1236,7 @@ fn plate_hint(
     }
 }
 
-/// The plate: spine, then three lines (`client_core::seatplate`).
+/// The mirrored plate with an optional row of floating mana.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one plate, one flat build
 fn spawn_identity(
     commands: &mut Commands,
@@ -1256,15 +1274,15 @@ fn spawn_identity(
             width: px(size.x),
             height: px(size.y),
             flex_direction: FlexDirection::Row,
-            align_items: AlignItems::Stretch,
+            align_items: AlignItems::FlexStart,
             border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(5)),
+            border_radius: BorderRadius::all(px(HEADER_H * 0.5)),
             overflow: Overflow::clip(),
             ..default()
         },
         TurnedClip(Overflow::clip()),
-        BackgroundColor(PLATE_GROUND),
-        BorderColor::all(PLATE_RIM),
+        BackgroundColor(Color::NONE),
+        BorderColor::all(Color::NONE),
         palette::elevation_plate(),
     ));
     let lost = plate.lost;
@@ -1281,11 +1299,28 @@ fn spawn_identity(
     } else {
         palette::LEDGE_SOFT
     };
-    let spine = commands
+    let socket = crate::rank_art::table::portrait_socket(
+        commands,
+        fonts,
+        seat.player,
+        crate::hud::ledge::players::portrait_of(statics, seat.player).as_deref(),
+        SOCKET,
+        lost || away,
+        if ai.is_some() || role == baylee_client_core::board::SeatRole::House {
+            glyph::HOUSE
+        } else {
+            glyph::PERSON
+        },
+    );
+    let edge = commands
         .spawn((
             Node {
-                width: px(PLATE_SPINE),
-                flex_shrink: 0.0,
+                position_type: PositionType::Absolute,
+                top: px(SOCKET - 2.0),
+                left: percent(40),
+                right: percent(40),
+                height: px(2),
+                border_radius: BorderRadius::MAX,
                 ..default()
             },
             BackgroundColor(if lost {
@@ -1296,6 +1331,8 @@ fn spawn_identity(
             Pickable::IGNORE,
         ))
         .id();
+    commands.entity(identity).add_child(edge);
+
     let column = commands
         .spawn((
             Node {
@@ -1310,20 +1347,12 @@ fn spawn_identity(
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(identity).add_children(&[spine, column]);
+    commands.entity(identity).add_children(&[socket, column]);
     let kind = ai.map(|badge| badge.kind);
     let first = plate_first_line(commands, fonts, &plate, seat, view, called, role, kind, ink);
-    #[cfg(not(target_arch = "wasm32"))]
-    if ai.is_none() {
-        super::portrait(
-            commands,
-            (identity, identity),
-            fonts,
-            statics,
-            seat.player,
-            LINE_1 + LINE_GAP + LINE_2,
-        );
-    }
+    let life = plate_life(commands, fonts, &plate, ink);
+    crate::rank_art::table::portrait_frame(commands, life, seat.player, SOCKET);
+    commands.entity(identity).add_child(life);
     commands.entity(column).add_child(first);
     if !lost {
         let second = plate_details(commands, fonts, &plate, ink, soft);
@@ -1337,7 +1366,7 @@ fn spawn_identity(
             commands.entity(column).add_child(third);
         }
     }
-    crate::rank_art::table::surface(commands, identity, seat.player);
+    crate::rank_art::table::surface(commands, identity, seat.player, SOCKET, 0.);
     top_lines(commands, identity, seat.player);
 }
 
@@ -1351,7 +1380,7 @@ fn top_lines(commands: &mut Commands, plate: Entity, player: PlayerId) {
     }
 }
 
-/// The plate's first line: crown, mark, name; then life.
+/// The plate's first line with crown, mark and name.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one line, one flat build
 fn plate_first_line(
     commands: &mut Commands,
@@ -1371,6 +1400,7 @@ fn plate_first_line(
                 flex_shrink: 0.0,
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
                 column_gap: px(5),
                 ..default()
             },
@@ -1442,10 +1472,11 @@ fn plate_first_line(
     } else {
         rest_name_ink
     };
-    let (display_name, tag) =
+    let (display_name, _) =
         crate::rank_art::table::name_parts(profile.as_ref().map_or(called, |(_, name)| name));
     let name_entity = commands
         .spawn((
+            baylee_client_kit::elide::ElideText::new(&display_name),
             Text::new(display_name),
             tf_bold(fonts, 15.0),
             TextColor(name_ink),
@@ -1469,36 +1500,6 @@ fn plate_first_line(
         });
     }
     parts.push(name_entity);
-    if let Some(tag) = tag {
-        let tag = commands
-            .spawn((
-                Text::new(tag),
-                tf(fonts, 10.0),
-                TextColor(palette::LEDGE_SOFT),
-                TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
-                Node {
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        parts.push(tag);
-    }
-    // Life at the line's right end.
-    let spring = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    parts.push(spring);
-    if !plate.lost {
-        parts.push(plate_life(commands, fonts, plate, ink));
-    }
     commands.entity(line).add_children(&parts);
     line
 }
@@ -1512,9 +1513,13 @@ fn plate_life(commands: &mut Commands, fonts: &UiFonts, plate: &SeatPlate, ink: 
                 player: plate.player,
             },
             Node {
+                width: px(SOCKET),
+                height: px(SOCKET),
+                flex_direction: FlexDirection::Column,
                 flex_shrink: 0.0,
                 align_items: AlignItems::Center,
-                column_gap: px(4),
+                justify_content: JustifyContent::Center,
+                border_radius: BorderRadius::MAX,
                 ..default()
             },
             BackgroundColor(Color::NONE),
@@ -1524,8 +1529,16 @@ fn plate_life(commands: &mut Commands, fonts: &UiFonts, plate: &SeatPlate, ink: 
                     SeatLifeHeart {
                         player: plate.player,
                     },
-                    Text::new(glyph::HEART.to_string()),
-                    icon_tf(fonts, 11.0),
+                    Text::new(
+                        if plate.lost {
+                            glyph::SKULL
+                        } else {
+                            glyph::HEART
+                        }
+                        .to_string()
+                    ),
+                    icon_tf(fonts, 8.0),
+                    bevy::text::LineHeight::Px(9.0),
                     TextColor(if low {
                         palette::DANGER
                     } else {
@@ -1539,7 +1552,8 @@ fn plate_life(commands: &mut Commands, fonts: &UiFonts, plate: &SeatPlate, ink: 
                         rest_ink: ink,
                     },
                     Text::new(plate.life.to_string()),
-                    tf_bold(fonts, 18.0),
+                    tf_bold(fonts, super::life_number_size(plate.life, 16.5, 35.0, 0.0)),
+                    bevy::text::LineHeight::Px(19.0),
                     TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
                     TextColor(if low { palette::DANGER } else { ink }),
                     Pickable::IGNORE,
@@ -1628,7 +1642,8 @@ fn plate_details(
                 flex_shrink: 0.0,
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                column_gap: px(6),
+                justify_content: JustifyContent::SpaceEvenly,
+                column_gap: px(if plate.details.len() > 5 { 2 } else { 6 }),
                 overflow: Overflow::clip_x(),
                 ..default()
             },
@@ -1647,7 +1662,7 @@ fn plate_details(
                 Node {
                     flex_shrink: 0.0,
                     align_items: AlignItems::Center,
-                    column_gap: px(3),
+                    column_gap: px(if plate.details.len() > 5 { 1 } else { 3 }),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -1658,14 +1673,14 @@ fn plate_details(
             commands,
             fonts,
             mark,
-            10.0,
+            if plate.details.len() > 5 { 8.0 } else { 10.0 },
             if detail.dangerous() { loud } else { soft },
             (),
         );
         let number = commands
             .spawn((
                 Text::new(detail.number()),
-                tf(fonts, 11.5),
+                tf(fonts, if plate.details.len() > 5 { 9.0 } else { 11.5 }),
                 TextColor(loud),
                 Pickable::IGNORE,
             ))
@@ -1834,13 +1849,22 @@ fn spawn_seat_pool(
         .spawn((
             Node {
                 height: px(LINE_3),
+                margin: UiRect {
+                    left: px(-40),
+                    right: px(-40),
+                    top: px(5),
+                    ..default()
+                },
                 flex_shrink: 0.0,
                 align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border_radius: BorderRadius::MAX,
                 column_gap: px(4),
                 overflow: Overflow::clip_x(),
                 ..default()
             },
             TurnedClip(Overflow::clip_x()),
+            BackgroundColor(PLATE_GROUND),
             Pickable::IGNORE,
         ))
         .id();
@@ -1994,6 +2018,7 @@ pub struct SeatBarLive<'w, 's> {
         's,
         (
             &'static SeatLifeText,
+            &'static mut TextFont,
             &'static mut Text,
             &'static mut TextColor,
         ),
@@ -2049,12 +2074,15 @@ pub(super) fn update_in_place(
             }
         }
     }
-    for (life, mut text, mut color) in &mut live.life_texts {
+    for (life, mut font, mut text, mut color) in &mut live.life_texts {
         let Some(seat) = view.seat(life.player) else {
             continue;
         };
         let want_text = seat.life.to_string();
         if text.0 != want_text {
+            font.font_size = bevy::text::FontSize::Px(
+                super::life_number_size(seat.life, 16.5, 35.0, 0.0) * UI_SCALE,
+            );
             text.0 = want_text;
         }
         let want_color = if seat.life <= 5 {
@@ -2183,7 +2211,7 @@ impl PlateLight {
     /// The plate's ground and rim in this light.
     fn paint(self) -> (Color, Color) {
         match self {
-            Self::Rest => (PLATE_GROUND, PLATE_RIM),
+            Self::Rest => (Color::NONE, Color::NONE),
             Self::Offered => (PLATE_GROUND, palette::CANDLE.with_alpha(0.55)),
             Self::Aimed => (
                 mix(PLATE_GROUND, palette::CANDLE, 0.16),

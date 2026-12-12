@@ -2200,21 +2200,17 @@ fn count_badge(
     }
     return vec4<f32>(pre / alpha, alpha);
 }
-// Recessed corner tooling shared by the ranked battlefield and card back.
-fn rank_corner(p: vec2<f32>, richness: f32, t: f32) -> f32 {
-    let reach = 0.19 + richness * 0.19;
-    let inset = 0.037;
-    let line = min(abs(p.x - inset), abs(p.y - inset));
-    let aa = max(fwidth(line), 0.003);
-    let join = (1.0 - smoothstep(0.0, aa + 0.007, line))
-        * (1.0 - smoothstep(reach * 0.72, reach, max(p.x, p.y)))
-        * smoothstep(0.012, 0.055, min(p.x, p.y));
-    let inlay = 1.0 - smoothstep(0.014, 0.024, abs(p.x + p.y - (0.13 + richness * 0.105)));
-    let tip = 1.0 - smoothstep(0.028, 0.053, length(p - vec2<f32>(0.093)));
-    let podium = smoothstep(1.0, 1.54, richness);
-    let ridge = 1.0 - smoothstep(0.007, aa + 0.014, abs(p.x + p.y - 0.31));
-    let bead = 1.0 - smoothstep(0.009, 0.023, length(p - vec2<f32>(0.168)));
-    let shine = 0.68 + 0.18 * cos(6.2831853 * (t / 9.0 - max(p.x, p.y)));
-    let relief = join + (inlay * 0.36 + tip * 0.54) * richness + (ridge * 0.45 + bead * 0.65) * podium;
-    return clamp(relief * shine * richness, 0.0, 0.9);
+// The quadrant is mirrored before sampling, so all four inlays have
+// identical silhouettes. Avoid a fetch across the rest of the table.
+fn rank_corner(atlas: texture_2d<f32>, linear_sampler: sampler, p: vec2<f32>, design: vec4<f32>, t: f32) -> vec4<f32> {
+    if design.x < 1.0 || max(p.x, p.y) >= 1.0 || min(p.x, p.y) < 0.0 {
+        return vec4<f32>(0.0);
+    }
+    let origin = vec2<f32>(design.x % 8.0, floor(design.x / 8.0)) * vec2<f32>(256.0, 128.0);
+    let uv = (origin + 0.5 + 127.0 * p) / vec2<f32>(2048.0, 640.0);
+    let art = textureSampleLevel(atlas, linear_sampler, uv, 0.0);
+    let phase = t / max(design.y, 1.0) - 0.46 * (p.x + p.y);
+    let glint = pow(max(0.0, cos(6.2831853 * phase)), 12.0);
+    let shine = select(0.0, glint * (0.32 + design.w * 0.46), design.y > 0.0);
+    return vec4<f32>(art.rgb * (0.94 + shine), art.a);
 }

@@ -12,13 +12,15 @@
 //! show — its turn, the table waiting on it — while they hold, read when the
 //! bubble opens, so the lines' meaning is never colour alone.
 //!
-//! One bubble serves every hint. It is placed once, when the hovered control
+//! A seat routes to one detailed card, including the account when available.
+//! Other hints share a bubble. It is placed once, when the hovered control
 //! changes, beside where the pointer entered it, and then left alone: a
 //! tooltip that chased the pointer would relayout the interface on every
 //! frame the pointer moved. Under a finger nothing hovers, so nothing shows.
 
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
+pub mod seat;
 
 /// The words a control is named by.
 #[derive(Component, Clone, PartialEq, Eq, Debug)]
@@ -69,6 +71,7 @@ pub fn show_hint(
         &Children,
     )>,
     mut texts: Query<&mut Text>,
+    mut requested: ResMut<seat::Request>,
 ) {
     let pointer_hit = hints
         .iter()
@@ -80,13 +83,16 @@ pub fn show_hint(
             .and_then(|f| f.get())
             .and_then(|e| hints.get(e).ok())
     });
+    let subject = active.and_then(|(entity, _, _, seat)| seat.map(|s| (entity, s.0)));
+    requested.set_if_neq(seat::Request(subject));
+    let active = active.filter(|(_, _, _, seat)| seat.is_none());
     let Ok((_, mut state, mut node, mut seen, children)) = bubble.single_mut() else {
         if active.is_some() {
             spawn_bubble(&mut commands, &fonts);
         }
         return;
     };
-    let Some((control, hint, _, seat)) = active else {
+    let Some((control, hint, _, _)) = active else {
         if state.shown.is_some() {
             state.shown = None;
             *seen = Visibility::Hidden;
@@ -113,17 +119,7 @@ pub fn show_hint(
     {
         return;
     }
-    let mut words = hint.0.clone();
-    let view = duel.as_ref().and_then(|d| d.view.as_ref());
-    if let (Some(&HintSeat(player)), Some(view)) = (seat, view) {
-        let lang = settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang));
-        for kind in [TagKind::Turn, TagKind::Priority] {
-            if kind.shows(view, player) {
-                words.push_str(" · ");
-                words.push_str(kind.words().text(lang));
-            }
-        }
-    }
+    let words = hint.0.clone();
     if let Some(mut text) = children.first().and_then(|c| texts.get_mut(*c).ok())
         && text.0 != words
     {

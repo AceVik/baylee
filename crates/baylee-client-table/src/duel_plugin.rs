@@ -315,7 +315,9 @@ pub(super) fn add_present_systems(app: &mut App) {
                     hud::show_priority_switch,
                     // A chip's or a plate's name in words, under a pointer
                     // resting on it.
-                    hud::show_hint.after(hud::sync_players),
+                    (hud::show_hint, hud::hint::seat::sync)
+                        .chain()
+                        .after(hud::sync_players),
                 ),
                 // The zone dialog, on a revision of its own for the same
                 // reason as the shelf and with a louder symptom: the dialog
@@ -484,6 +486,12 @@ impl Plugin for DuelPlugin {
         }
         crate::event_cosmetics::install(app);
         crate::rank_art::table::install(app);
+        app.init_resource::<hud::hint::seat::Request>().add_systems(
+            PostUpdate,
+            hud::hint::seat::place
+                .after(bevy::ui::UiSystems::Layout)
+                .before(bevy::ui::UiSystems::PostLayout),
+        );
         app.add_systems(
             PostUpdate,
             depart::draw::begin.after(bevy::ui::UiSystems::PostLayout),

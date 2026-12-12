@@ -5281,10 +5281,10 @@ PlateInitiative = Initiative
 PlateLost = Out of the game
 
 # The seat whose turn it is (the ☀ tag's words).
-PlateTurn = Their turn
+PlateTurn = Active player
 
 # The seat the table waits for (the ⌛ tag's words).
-PlateWaiting = The table waits for them
+PlateWaiting = Decision pending
 
 # Badge on the player whose turn is in progress (not merely priority).
 ActiveTurn = Turn

@@ -8210,19 +8210,24 @@ the left side."*
   sentence and the doors must always be there.
 - **The players' strip** (`ledge::players`) hangs off the left end: one chip
   per seat, the reader's first, then the table's order with each team
-  together (4 px inside a team, 10 px between sides). A chip is two lines
-  since 08.10.2026 (§"Two lines, and a plate at the mat's end"): its seat's
-  spine in the colour the rim and the log
-  name it by (`seat_colour`), then a mark for a house chair, an away one or a
-  lost one, the crown on the monarch, the name as the rim writes it
-  (`seatbar::called`) and the life; under them the hand (∞ beside it where no
+  together. Between the portrait and life discs, the first line carries the
+  mark for a house chair, an away one or a lost one, the crown on the monarch
+  and the player's name. The second shows the hand (∞ beside it where no
   maximum hand size applies), library, graveyard and exile, and poison,
   energy and the largest single commander's damage when they are not zero.
   The design is Fable's, keyed to the lobby's blue hour.
-- **Ranked palettes.** The portrait fills both identity lines and carries
-  the ranked frame. The player's name and tag have their own sizes, with the
-  life total prominent at the end of the line. The player's ranking controls
-  the palette material and battlefield corner work. The deck's rank controls
+- **Ranked palettes.** Equal circular frames hold the portrait and life
+  total on opposite ends. The facing player's plate reverses their order,
+  keeping the text upright and the life target on the correct end. The
+  roster shows the reader's portrait on the left and other portraits on
+  the right. Plates, chips and peeks omit the account tag. One shared
+  hover card (`hud::hint::seat`) shows the full name and tag, seat state,
+  counters and mana, with social information when available. It lets the
+  pointer pass through to the seat.
+  The player's ranking controls the palette material and battlefield corner
+  work. The rank exporter packs the mirrored mounts and corners for every
+  division and Champion placement into `art/baylee/ranks/table.png`.
+  The deck's rank controls
   the library corners over its sleeve. The local seat uses the frozen deck's
   rating when it is available. The opponent's decoration uses the published
   deck track in the same format. A warm travelling light marks the turn and
@@ -8241,7 +8246,7 @@ the left side."*
   stands at its end. A changed life is lit green or red for 300 ms.
 - **No ☀ or ⌛** (the owner, 08.10.2026): the two states a colour must not
   carry alone are two lines along the **top** edge of chip, plate and peek.
-  The turn is ivory the whole width, 3 px (`players::TURN_H`); the table
+  The turn is ivory across the middle 64 %, 3 px (`players::TURN_H`). The table
   waiting on the seat (priority, or any question it is deciding) is teal,
   2 px (`PRIORITY_H`), set in by 22 % from both ends, just under it. The
   colours are the dial's two hands' (`felt.wesl`'s `IVORY` and `TEAL` =
@@ -8263,7 +8268,7 @@ the left side."*
   on a laptop whether or not a payment is open, so it does not change tier
   when one opens; below 1000 px it keeps none and the strip stands over the
   last chips while a payment is open. The text step scales the chips and is
-  part of the fit. Tags give way on the smaller tiers. A wheel or trackpad
+  part of the fit. A wheel or trackpad
   scrolls the strip sideways if the narrowest tier still exceeds its space.
 - **The drawer stands over it.** The strip is at the shelf's rung and spawned
   before the drawer, which grows out of the same edge, centred; at eight seats
@@ -8279,9 +8284,8 @@ The owner's six requests for the table, and what each became:
   strip is `PLAYERS_STRIP_H` tall (a chip and the strip's padding) and grows
   upwards out of the shelf by the second line; what it gives back is width —
   eight seats fit whole on a laptop and as initials, life and hand at 844.
-- **The plate** (`seatbar::attached`, `Panel::Identity`) is what the rim's
-  identity panel was, cleaner and in the chips' blue hour: a seat-coloured
-  spine, then the same lines (`client_core::seatplate::SeatPlate`, the one
+- **The plate** (`seatbar::attached`, `Panel::Identity`) uses a short
+  seat-coloured underline and the same lines (`client_core::seatplate::SeatPlate`, the one
   reading both surfaces share) — crown, mark, name and life, under the
   turn's and the wait's lines along its top edge;
   the details; and a third line with the pool's pips (Mana font, a count

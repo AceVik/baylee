@@ -262,6 +262,8 @@ fn spawn_peek(commands: &mut Commands, fonts: &UiFonts, facts: &PeekFacts) -> En
             crate::hud::PlayerTab {
                 player: facts.player,
             },
+            crate::hud::Hint(facts.name.clone()),
+            crate::hud::HintSeat(facts.player),
             Node {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
@@ -286,7 +288,11 @@ fn spawn_peek(commands: &mut Commands, fonts: &UiFonts, facts: &PeekFacts) -> En
             .id();
         commands.entity(peek).add_child(id);
     };
-    line(facts.name.clone(), tf_bold(fonts, 12.0), facts.colour);
+    line(
+        crate::rank_art::table::name_parts(&facts.name).0,
+        tf_bold(fonts, 12.0),
+        facts.colour,
+    );
     line(facts.life.to_string(), tf_bold(fonts, 18.0), ink);
     let hand = commands
         .spawn((

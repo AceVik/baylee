@@ -31,19 +31,39 @@ impl Standings {
     }
 }
 
-/// Linear metal and ornament density for a battlefield or deck corner.
+/// One shared embedded engraving for the palette, mat and library materials.
+#[derive(Resource)]
+pub(crate) struct Engravings(pub Handle<Image>);
+
+/// One-based tile, reflection period, division step and relief. Tile zero
+/// is transparent. The exporter writes base leagues before earned divisions.
 pub fn trim(art: Option<RankArt>) -> Vec4 {
     let Some(art) = art.filter(|art| art.tier < super::catalog::UNRANKED) else {
         return Vec4::ZERO;
     };
-    let metal = super::linear(art.colours().0);
+    let style = super::catalog::STYLES[usize::from(art.tier)];
+    let first = 1 + super::catalog::STYLES[..usize::from(art.tier)]
+        .iter()
+        .map(|s| 1 + s.divisions)
+        .sum::<u8>();
+    let tile = first
+        + if art.podium == 0 {
+            art.step()
+        } else {
+            4 - art.podium
+        };
     let podium = if art.podium == 0 {
         0.0
     } else {
         f32::from(4 - art.podium) * 0.18
     };
     let richness = 0.18 + 0.082 * f32::from(art.tier) + 0.035 * f32::from(art.step()) + podium;
-    metal.truncate().extend(richness)
+    Vec4::new(
+        f32::from(tile),
+        f32::from(style.period),
+        f32::from(art.step()),
+        richness,
+    )
 }
 
 #[derive(Component)]
@@ -59,11 +79,15 @@ struct PortraitFrame {
 struct PaletteMaterial {
     #[uniform(0)]
     params: PaletteParams,
+    #[texture(1)]
+    #[sampler(2)]
+    engraving: Handle<Image>,
 }
 
 #[derive(Clone, Copy, PartialEq, ShaderType)]
 struct PaletteParams {
     trim: Vec4,
+    metal: Vec4,
     /// Turn, priority and motion.
     signals: Vec3,
 }
@@ -74,7 +98,13 @@ impl UiMaterial for PaletteMaterial {
     }
 }
 
-pub(crate) fn surface(commands: &mut Commands, parent: Entity, player: PlayerId) {
+pub(crate) fn surface(
+    commands: &mut Commands,
+    parent: Entity,
+    player: PlayerId,
+    height: f32,
+    inset: f32,
+) {
     let surface = commands
         .spawn((
             PaletteSurface(player),
@@ -82,15 +112,51 @@ pub(crate) fn surface(commands: &mut Commands, parent: Entity, player: PlayerId)
                 position_type: PositionType::Absolute,
                 left: px(0),
                 right: px(0),
-                top: px(0),
-                bottom: px(0),
-                border_radius: BorderRadius::all(px(5)),
+                top: px(inset),
+                height: px(height),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
     commands.entity(parent).insert_children(0, &[surface]);
+}
+
+/// The socket stays the same size for a signed-in player, guest or bot.
+pub(crate) fn portrait_socket(
+    commands: &mut Commands,
+    fonts: &crate::hud::UiFonts,
+    player: PlayerId,
+    handle: Option<&str>,
+    size: f32,
+    quiet: bool,
+    fallback: char,
+) -> Entity {
+    let disc = if let Some(handle) = handle {
+        crate::shellkit::avatar::disc_as(commands, fonts, handle, size, quiet)
+    } else {
+        commands
+            .spawn((
+                Node {
+                    width: px(size),
+                    height: px(size),
+                    flex_shrink: 0.,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                Pickable::IGNORE,
+                children![(
+                    Text::new(fallback.to_string()),
+                    crate::hud::icon_tf(fonts, size * 0.35),
+                    TextColor(Color::srgb(0.73, 0.81, 0.91)),
+                    Pickable::IGNORE
+                )],
+            ))
+            .id()
+    };
+    portrait_frame(commands, disc, player, size);
+    disc
 }
 
 pub(crate) fn portrait_frame(commands: &mut Commands, disc: Entity, player: PlayerId, size: f32) {
@@ -159,6 +225,7 @@ fn dress_portraits(
 
 fn light_palettes(
     mut commands: Commands,
+    atlas: Res<Engravings>,
     mut assets: ResMut<Assets<PaletteMaterial>>,
     surfaces: Query<(
         Entity,
@@ -189,7 +256,11 @@ fn light_palettes(
             if priority { 1.0 } else { 0.0 },
             if still { 0.0 } else { 1.0 },
         );
-        let metal = trim(standings.of(seat.0).player);
+        let art = standings.of(seat.0).player;
+        let design = trim(art);
+        let metal = art.map_or(Vec4::new(0.16, 0.22, 0.32, 1.), |a| {
+            super::linear(a.colours().0)
+        });
         if let Some(handle) = material {
             let Some(current) = assets.get(handle) else {
                 continue;
@@ -202,7 +273,8 @@ fn light_palettes(
             }
             signals.z = target.z;
             let next = PaletteParams {
-                trim: metal,
+                trim: design,
+                metal,
                 signals,
             };
             if current.params != next
@@ -212,8 +284,10 @@ fn light_palettes(
             }
         } else {
             let handle = assets.add(PaletteMaterial {
+                engraving: atlas.0.clone(),
                 params: PaletteParams {
-                    trim: metal,
+                    trim: design,
+                    metal,
                     signals: target,
                 },
             });
@@ -228,6 +302,19 @@ pub(crate) fn install(app: &mut App) {
         return;
     }
     embedded_asset!(app, "table_palette.wesl");
+    const FILE: &str = "../../../../art/baylee/ranks/table.png";
+    app.world()
+        .resource::<bevy::asset::io::embedded::EmbeddedAssetRegistry>()
+        .insert_asset(
+            bevy::asset::io::embedded::watched_path(file!(), FILE),
+            std::path::Path::new("baylee_client_table/ranks/table.png"),
+            include_bytes!("../../../../art/baylee/ranks/table.png"),
+        );
+    let image = app
+        .world()
+        .resource::<AssetServer>()
+        .load("embedded://baylee_client_table/ranks/table.png");
+    app.insert_resource(Engravings(image));
     app.add_plugins(UiMaterialPlugin::<PaletteMaterial>::default())
         .add_systems(
             PostUpdate,
@@ -244,6 +331,40 @@ pub(crate) fn install(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn atlas_order_matches_the_exporter_including_all_placements() {
+        let mut tiles = Vec::new();
+        for style in &super::super::catalog::STYLES[..11] {
+            for step in 0..=style.divisions {
+                let division = (step > 0).then_some(style.divisions + 1 - step);
+                let frame = RankArt::frame(style.english, division, None);
+                let deck = RankArt::deck_frame(style.english, division, None);
+                assert_eq!(trim(frame), trim(deck));
+                tiles.push(trim(frame).x);
+            }
+        }
+        for place in [3, 2, 1] {
+            tiles.push(trim(RankArt::frame("champion", None, Some(place))).x);
+        }
+        assert_eq!(tiles, (1..=38u8).map(f32::from).collect::<Vec<_>>());
+        assert_eq!(trim(RankArt::frame("unranked", None, None)), Vec4::ZERO);
+    }
+
+    #[test]
+    fn strip_only_the_final_account_discriminator() {
+        assert_eq!(
+            name_parts("Du (Ada#c0de)"),
+            ("Du (Ada)".into(), Some("#c0de".into()))
+        );
+        assert_eq!(
+            name_parts("A#B#0123abcd"),
+            ("A#B".into(), Some("#0123abcd".into()))
+        );
+        for plain in ["Name", "Name#red", "Name#test", "Name#123456789"] {
+            assert_eq!(name_parts(plain), (plain.into(), None));
+        }
+    }
 
     #[test]
     fn the_ranked_corners_grow_with_divisions_and_champion_places() {

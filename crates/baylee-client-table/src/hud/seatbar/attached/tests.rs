@@ -595,6 +595,12 @@ fn the_plates_anchor_is_where_the_plate_is_drawn() {
         let (at, tilt, scale) =
             pose(&duel, Some(&lens), player, Panel::Identity, 1.0).expect("the plate is drawn");
         let beside = plate_beside(&duel, &lens, player, 1.0).expect("and so is its anchor");
+        let target = life_anchor(&duel, player, &lens, 1.0).expect("life is shown");
+        let mid = at + plate_size(2) * 0.5;
+        // The life setting is always the end towards the phase track.
+        let toward_steps = beside.along * ((PLATE_W - HEADER_H) * 0.5 * scale);
+        assert!(target.distance(mid + toward_steps) < 0.01);
+        assert_eq!(target.x < mid.x, player == seats[1]);
         assert_eq!(beside.quad, drawn_quad(at, plate_size(2), tilt, scale));
         assert_eq!((beside.tilt, beside.scale), (tilt, scale));
         assert!((beside.along.length() - 1.0).abs() < 1e-4);
@@ -764,7 +770,15 @@ fn the_plate_holds_its_widest_lines() {
     world.get_mut::<Node>(plate).expect("a node").display = Display::Flex;
     app.update();
     app.update();
+    assert!(words(&mut app).iter().all(|text| !text.contains("#0002")));
     let world = app.world();
+    assert!(
+        world
+            .get::<crate::hud::Hint>(plate)
+            .unwrap()
+            .0
+            .contains("#0002")
+    );
     let width = |e: Entity| {
         let c = world.get::<ComputedNode>(e).expect("laid out");
         c.size().x * c.inverse_scale_factor()

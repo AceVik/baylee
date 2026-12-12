@@ -87,12 +87,16 @@ pub struct MatMaterial {
     #[texture(1)]
     #[sampler(2)]
     pub artwork: Option<Handle<Image>>,
-    /// X selects felt or a print. Y and Z hold the ranked metal and relief.
+    /// X selects felt or a print. Y, Z and W give the tile, period and relief.
     #[uniform(3)]
     pub decoration: UVec4,
     /// The 1v1 composition projected into this seat's battlefield (UV origin/span).
     #[uniform(4)]
     pub viewport: Vec4,
+    /// The table's shared rank engravings.
+    #[texture(5)]
+    #[sampler(6)]
+    pub engraving: Option<Handle<Image>>,
 }
 
 #[cfg(feature = "dev-control")]

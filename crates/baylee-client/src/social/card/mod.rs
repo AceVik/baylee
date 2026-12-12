@@ -195,6 +195,12 @@ pub(crate) struct PanelDisc {
 
 /// Installs the card.
 pub(crate) fn install(app: &mut App) {
+    app.add_systems(
+        Update,
+        seat_profile
+            .after(crate::DuelSet::Present)
+            .run_if(resource_exists::<UiFonts>),
+    );
     app.init_resource::<PersonHover>().add_systems(
         Update,
         (hovers, stand)
@@ -203,6 +209,74 @@ pub(crate) fn install(app: &mut App) {
             .run_if(resource_exists::<Messages<PointerOut>>)
             .run_if(resource_exists::<UiFonts>),
     );
+}
+
+/// Reuse the account card's visibility decisions. At the table its rows go
+/// inside the existing hint, so there is no second hover owner or clock.
+fn seat_profile(
+    mut commands: Commands,
+    slots: Query<(Entity, Ref<crate::hud::hint::seat::Profile>)>,
+    host: Res<SocialHost>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    settings: Option<Res<crate::settings::ClientSettings>>,
+    fonts: Res<UiFonts>,
+    mut previous: Local<Option<(u64, u64)>>,
+) {
+    if slots.is_empty() {
+        return;
+    }
+    let lang = settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang));
+    let now = super::now_ms();
+    let revision = host.machine().map(|m| seen(m, now));
+    for (entity, slot) in &slots {
+        if !slot.is_added()
+            && *previous == revision
+            && !settings.as_ref().is_some_and(Res::is_changed)
+        {
+            continue;
+        }
+        commands.entity(entity).despawn_children();
+        if let Some(machine) = host.machine() {
+            let subject = Subject {
+                handle: slot.0.clone(),
+                guest: false,
+                row: false,
+                account: false,
+            };
+            let info = said(machine, &subject, prefs.as_deref(), lang, now);
+            for text in info
+                .card
+                .nickname
+                .into_iter()
+                .chain(info.presence.map(|(_, place)| place))
+                .chain(info.facts)
+            {
+                commands.spawn((
+                    Text::new(text),
+                    tf(&fonts, 11.5),
+                    TextColor(tokens::MUTED),
+                    TextLayout::justify(Justify::Center),
+                    Pickable::IGNORE,
+                    ChildOf(entity),
+                ));
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        commands.spawn((
+            crate::lobby::ranked_profile::CompactRanks(slot.0.clone()),
+            Text::default(),
+            tf(&fonts, 11.5),
+            TextColor(tokens::GOLD),
+            TextLayout::justify(Justify::Center),
+            Node {
+                display: Display::None,
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(entity),
+        ));
+    }
+    *previous = revision;
 }
 
 /// The person an entity names, at or up to six parents above it.

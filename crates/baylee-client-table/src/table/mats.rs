@@ -659,6 +659,7 @@ pub fn sync_zones(
         let mat_material = mats.add(crate::matmat::MatMaterial {
             params,
             artwork: None,
+            engraving: None,
             decoration: UVec4::ZERO,
             viewport: Vec4::ZERO,
         });

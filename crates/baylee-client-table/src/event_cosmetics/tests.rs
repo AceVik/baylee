@@ -64,6 +64,7 @@ fn identical_sleeves_per_owner_and_mats_follow_their_own_seat_then_restore() {
             ledge_outer: 0.0,
         },
         artwork: None,
+        engraving: None,
         decoration: UVec4::ZERO,
         viewport: Vec4::ZERO,
     };

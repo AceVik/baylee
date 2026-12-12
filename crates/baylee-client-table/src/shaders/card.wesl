@@ -56,6 +56,8 @@ struct CardParams {
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var art: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var art_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var<uniform> params: CardParams;
+@group(constants::MATERIAL_BIND_GROUP) @binding(3) var engravings: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(4) var engraving_sampler: sampler;
 
 
 /// The lamp over the table.
@@ -129,8 +131,8 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     color = print_finish(color, uv, facing, t, params.finish, params.strength);
     if params.ranked_corner.w > 0.0 {
         let p = min(uv, 1.0 - uv) * vec2<f32>(2.0, 2.8);
-        let trim = rank_corner(p, params.ranked_corner.w, t);
-        color = vec4<f32>(mix(color.rgb, params.ranked_corner.xyz, trim), color.a);
+        let trim = rank_corner(engravings, engraving_sampler, p / 0.63, params.ranked_corner, t);
+        color = vec4<f32>(mix(color.rgb, trim.rgb, trim.a), color.a);
     }
 
     // ---- light passing over the whole card

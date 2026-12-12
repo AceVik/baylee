@@ -842,7 +842,7 @@ fn nothing_but_the_finish_is_drawn_on_the_print() {
                         "veiled(",
                         "corner_sdf(uv)",
                         "EDGE_INK",
-                        "params.ranked_corner.xyz, trim)",
+                        "mix(color.rgb, trim.rgb, trim.a)",
                     ]
                     .iter()
                     .any(|allowed| line.contains(allowed)),

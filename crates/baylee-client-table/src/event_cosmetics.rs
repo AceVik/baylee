@@ -178,6 +178,7 @@ fn release_trim(mut trimmed: ResMut<TrimmedLibraries>) {
 
 fn apply_surfaces(
     worn: Res<Worn>,
+    atlas: Option<Res<crate::rank_art::table::Engravings>>,
     ranks: Option<Res<crate::rank_art::table::Standings>>,
     mats: Query<(
         &crate::table::SeatMat,
@@ -200,26 +201,25 @@ fn apply_surfaces(
         let trim = ranks.as_ref().map_or(Vec4::ZERO, |ranks| {
             crate::rank_art::table::trim(ranks.of(seat.0).player)
         });
-        let mut packed = [0; 4];
-        for (out, channel) in packed.iter_mut().zip(trim.to_array()) {
-            *out = (channel.clamp(0.0, 1.0) * 255.0).round() as u8;
-        }
+        let engraving = atlas.as_ref().filter(|_| trim.w > 0.0).map(|a| &a.0);
         let decoration = UVec4::new(
             mat.map_or(0, |m| u32::from(m.paint.tier) + 1),
-            u32::from_le_bytes(packed),
+            trim.x.to_bits(),
+            trim.y.to_bits(),
             trim.w.to_bits(),
-            0,
         );
         let viewport = mat.map_or(Vec4::ZERO, |m| {
             m.framing
                 .viewport(current.params.size, m.pixels, current.params.corner)
         });
         if (current.artwork.as_ref() != image
+            || current.engraving.as_ref() != engraving
             || current.decoration != decoration
             || current.viewport != viewport)
             && let Some(mut m) = assets.get_mut(handle)
         {
             m.artwork = image.cloned();
+            m.engraving = engraving.cloned();
             m.decoration = decoration;
             m.viewport = viewport;
         }
@@ -230,10 +230,11 @@ fn apply_surfaces(
             crate::rank_art::table::trim(ranks.of(sleeve.0).deck)
         });
         let wanted = if trim.w > 0.0
+            && let Some(atlas) = atlas.as_ref()
             && let (Some(cards), Some(trimmed)) = (cards.as_deref_mut(), trimmed.as_deref_mut())
             && let Some(cache) = trimmed.0.get_mut(usize::from(sleeve.0.get()))
         {
-            library_trim(cards, cache, base, trim)
+            library_trim(cards, cache, base, trim, &atlas.0)
         } else {
             base
         };
@@ -248,6 +249,7 @@ fn library_trim<'a>(
     cache: &'a mut Option<Handle<crate::cardmat::CardMaterial>>,
     base: &'a Handle<crate::cardmat::CardMaterial>,
     trim: Vec4,
+    engraving: &Handle<Image>,
 ) -> &'a Handle<crate::cardmat::CardMaterial> {
     let Some(source) = cards.get(base) else {
         return base;
@@ -263,6 +265,7 @@ fn library_trim<'a>(
     }
     let paint = crate::cardmat::CardMaterial {
         art: source.art.clone(),
+        engraving: Some(engraving.clone()),
         params,
     };
     if let Some(handle) = cache.as_ref()

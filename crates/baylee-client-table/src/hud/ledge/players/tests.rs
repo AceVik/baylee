@@ -211,8 +211,7 @@ fn the_row_of_chips_fits_the_window_at_every_seat_count() {
                 if window < 1000.0 && step > 1.0 && seats > 4 {
                     continue;
                 }
-                let mut view =
-                    baylee_client_core::test_support::ViewBuilder::new(seats).build();
+                let mut view = baylee_client_core::test_support::ViewBuilder::new(seats).build();
                 view.monarch = Some(PlayerId::new(1));
                 let facts: Vec<SeatFacts> = (0..seats)
                     .map(|at| {
@@ -241,7 +240,7 @@ fn the_row_of_chips_fits_the_window_at_every_seat_count() {
                 let mut chips = Vec::new();
                 for (at, seat) in facts.iter().enumerate() {
                     let gap = if at == 0 { 0.0 } else { GAP_TEAMS };
-                    let chip = spawn_button(&mut commands, &fonts, seat, gap, step, Lang::De);
+                    let chip = spawn_button(&mut commands, &fonts, seat, gap, step, Lang::De, tier);
                     let words = write(&mut commands, &fonts, seat, tier, step, Lang::De, None);
                     commands.entity(chip).add_child(words);
                     commands.entity(root).add_child(chip);
@@ -281,7 +280,7 @@ fn the_row_of_chips_fits_the_window_at_every_seat_count() {
                         .map(|t| t.0.clone())
                         .collect();
                     assert!(said.iter().any(|t| t == "Du (dev)"), "{said:?}");
-                    assert!(said.iter().any(|t| t == "#0001"), "{said:?}");
+                    assert!(!said.iter().any(|t| t.contains("#0001")), "{said:?}");
                 }
                 app.world_mut().entity_mut(root).despawn();
             }

@@ -67,6 +67,8 @@ struct MatParams {
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var art_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var<uniform> decoration: vec4<u32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(4) var<uniform> viewport: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(5) var engravings: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(6) var engraving_sampler: sampler;
 
 const TAU: f32 = 6.2831855;
 
@@ -327,9 +329,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         * params.accent.w;
     let base_colour = mix(vec3<f32>(1.0), params.accent.rgb, hue);
     let signal_colour = mix(params.accent.rgb, vec3<f32>(0.25, 0.72, 0.82), params.awaited * 0.20);
-    let ranked = rank_corner(field_half - abs(field_p), bitcast<f32>(decoration.z), globals.time * params.motion);
-    let metal = unpack4x8unorm(decoration.y).rgb;
-    let colour = mix(mix(mix(base_colour, signal_colour, clamp(running * 12.0, 0.0, 1.0)), FRAME_INK, tooling * 0.5), metal, ranked);
+    let design = vec4<f32>(bitcast<f32>(decoration.y), bitcast<f32>(decoration.z), 0.0, bitcast<f32>(decoration.w));
+    let ranked = rank_corner(engravings, engraving_sampler, (field_half - abs(field_p)) / min(1.65, field_half.y * 0.62), design, globals.time * params.motion);
+    let colour = mix(mix(mix(base_colour, signal_colour, clamp(running * 12.0, 0.0, 1.0)), FRAME_INK, tooling * 0.5), ranked.rgb, ranked.a);
     // The tray's shade lies under the mat's light: the cloth is darkened
     // first and the veil, the seams and the rim are laid over what is left,
     // which is one straight-alpha colour again once the two are folded.
@@ -340,7 +342,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         0.0,
         0.9
     );
-    let light = clamp(value + ranked * params.accent.w, 0.0, 1.0);
+    let light = clamp(value + ranked.a * params.accent.w, 0.0, 1.0);
     let alpha = 1.0 - (1.0 - shade) * (1.0 - light);
     if decoration.x > 0u {
         let surface_uv = field_p / (field_half * 2.0) + vec2<f32>(0.5);

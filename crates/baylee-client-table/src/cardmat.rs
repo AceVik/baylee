@@ -381,7 +381,7 @@ pub struct CardParams {
     pub veil_at: f32,
     /// One over how long they take, or `0.0` once they have arrived.
     pub veil_rate: f32,
-    /// Metal colour and ornament density for a library's ranked corners.
+    /// Atlas tile, glint period, division step and relief for library corners.
     pub ranked_corner: Vec4,
 }
 
@@ -609,6 +609,10 @@ pub struct CardMaterial {
     #[texture(0)]
     #[sampler(1)]
     pub art: Option<Handle<Image>>,
+    /// Only library reverses bind the ranked engraving atlas.
+    #[texture(3)]
+    #[sampler(4)]
+    pub engraving: Option<Handle<Image>>,
     /// Everything else.
     #[uniform(2)]
     pub params: CardParams,
@@ -1070,6 +1074,7 @@ pub fn material(
     let has_art = if art.is_some() { 1.0 } else { 0.0 };
     let mut made = CardMaterial {
         art,
+        engraving: None,
         params: CardParams {
             finish: finish_code(look.finish),
             has_art,

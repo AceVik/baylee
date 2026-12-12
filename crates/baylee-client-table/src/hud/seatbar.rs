@@ -1170,7 +1170,7 @@ fn name(
             PlayerTab { player },
             node,
             children![(
-                Text::new(display),
+                Text::new(crate::rank_art::table::name_parts(&display).0),
                 tf_bold(fonts, fits(15.0, height)),
                 bevy::text::LineHeight::Px(height),
                 TextColor(ink_of(seat)),
@@ -1317,7 +1317,12 @@ fn life(
 
 /// Keep the complete signed total beside its heart, even after a life combo.
 /// The bundled bold face's digits and minus fit within 0.6 em (font-tested).
-fn life_number_size(life: i32, preferred: f32, width: f32, icon_size: f32) -> f32 {
+pub(in crate::hud) fn life_number_size(
+    life: i32,
+    preferred: f32,
+    width: f32,
+    icon_size: f32,
+) -> f32 {
     let glyphs = life.to_string().len() as f32;
     let available = (width - icon_size - 3.0).max(1.0);
     preferred.min(available / (glyphs * 0.6 * UI_SCALE))

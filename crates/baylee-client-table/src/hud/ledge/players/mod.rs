@@ -16,7 +16,7 @@
 //! narrow and two lines tall, and what it says is what the seat's plate on
 //! the table says, read from the same place
 //! (`client_core::seatplate::SeatPlate`): a crown before the monarch's name,
-//! the life at the first line's end; the hand (and ∞ where no maximum hand
+//! life opposite the portrait, the hand (and ∞ where no maximum hand
 //! size applies), library, graveyard and exile on the second, then poison,
 //! energy and the worst commander's damage when they are not zero. The
 //! chip's [`Hint`] says all of it in words.
@@ -44,8 +44,8 @@
 //! # Two lines on the top edge, for the two states a colour must not carry
 //!
 //! No icons (the owner, 08.10.2026: *"remove ☀ and ⌛ entirely … thin
-//! coloured lines along the top border"*). The turn is the ivory line the
-//! whole width of the top edge, three pixels; the table waiting on the seat
+//! coloured lines along the top border"*). The turn is the ivory line across
+//! the central 64% of the top edge, three pixels. The table waiting on the seat
 //! is a teal line two pixels thin, set in from both ends, just under it —
 //! the dial's two hands' own colours (`felt.wesl`'s `IVORY` and `TEAL`).
 //! So the two differ by place, length and weight as well as hue, and read
@@ -126,26 +126,17 @@ fn owed_reserve(window_w: f32) -> f32 {
     if window_w < 1000.0 { 0.0 } else { OWED_RESERVE }
 }
 
-/// The spine's width.
-const SPINE_W: f32 = 3.0;
-
-/// From the spine to what follows it.
-const SPINE_GAP: f32 = 6.0;
-
-/// The chip's padding on its right.
-const PAD_RIGHT: f32 = 7.0;
-
 /// Between an icon and its number, which are one thing.
-const ICON_GAP: f32 = 3.0;
+const ICON_GAP: f32 = 2.0;
 
 /// Between two groups of an icon and a number.
-const GROUP_GAP: f32 = 7.0;
+const GROUP_GAP: f32 = 4.0;
 
 /// The name, in Bold.
 const NAME_PT: f32 = 12.5;
 
 /// The life, in Bold.
-const LIFE_PT: f32 = 14.0;
+const LIFE_PT: f32 = 12.5;
 
 /// A count on the second line, in Regular.
 const NUMBER_PT: f32 = 11.0;
@@ -164,7 +155,7 @@ const GROUND_HOT: Color = Color::srgb(0.14, 0.24, 0.33);
 /// wears it too.
 pub(in crate::hud) const RIM: Color = Color::srgba(0.40, 0.54, 0.62, 0.45);
 
-/// The line along the top of the seat whose turn it is: the full width.
+/// Turn line across the top between the two sockets.
 pub(in crate::hud) const TURN_H: f32 = 3.0;
 
 /// The line under it for the seat the table waits on: thinner, and set in
@@ -235,11 +226,11 @@ impl Tier {
     /// tier but the narrowest, which keeps the hand alone.
     const fn shows(self, detail: Detail) -> bool {
         match (self, detail) {
-            (Self::Mid, Detail::Exile(_)) | (Self::Pip, _) => false,
+            (Self::Mid, Detail::Exile(_)) => false,
             (_, Detail::Hand { .. })
             | (Self::Full | Self::Mid, _)
             | (Self::Compact, Detail::Poison(_) | Detail::Commander(_)) => true,
-            (Self::Compact, _) => false,
+            (Self::Compact | Self::Pip, _) => false,
         }
     }
 
@@ -277,11 +268,11 @@ impl Tier {
 }
 
 /// About how wide a chip saying `facts` at `tier` is drawn, at `step`: the
-/// tags, the spine, the padding, and the wider of its two lines, measured
+/// two sockets, the padding, and the wider of its two lines, measured
 /// with the interface's own text estimate (`hud::text_width`). An estimate,
 /// as the shelf's widths are; it errs wide, so a row it lets through fits.
 fn chip_width(facts: &SeatFacts, tier: Tier, step: f32) -> f32 {
-    let icon = ICON_PT * step * 1.25;
+    let icon = ICON_PT * step;
     let words =
         |text: &str, pt: f32, bold: bool| crate::hud::text_width(text, pt * UI_SCALE * step, bold);
     let pip = tier == Tier::Pip;
@@ -289,14 +280,8 @@ fn chip_width(facts: &SeatFacts, tier: Tier, step: f32) -> f32 {
         + usize::from(facts.plate.initiative)
         + usize::from((facts.role != SeatRole::Present && !pip) || facts.lost());
     #[allow(clippy::cast_precision_loss)] // at most two marks
-    let first = marks as f32 * (icon + ICON_GAP + 1.0)
-        + words(&facts.short_name(tier), NAME_PT, true)
-        + facts
-            .tag(tier)
-            .map_or(0.0, |tag| words(&tag, 9.0, false) + ICON_GAP)
-        + GROUP_GAP
-        + if pip { 0.0 } else { icon + ICON_GAP }
-        + words(&facts.plate.life.to_string(), LIFE_PT, true);
+    let first =
+        marks as f32 * (icon + ICON_GAP + 1.0) + words(&facts.short_name(tier), NAME_PT, true);
     let team = facts.team.map_or(0.0, |team| {
         let label = if pip {
             format!("T{team}")
@@ -328,19 +313,23 @@ fn chip_width(facts: &SeatFacts, tier: Tier, step: f32) -> f32 {
             })
             .sum::<f32>()
         - GROUP_GAP;
-    let portrait = facts
-        .portrait
-        .as_ref()
-        .map_or(0.0, |_| portrait_size(tier, step) + 10.0);
-    SPINE_W + SPINE_GAP + PAD_RIGHT + 2.0 + first.max(second) + portrait
+    2.0 + first.max(second) + 2.0 * (socket_size(tier, step) + gutter(tier))
 }
 
-fn portrait_size(tier: Tier, step: f32) -> f32 {
-    (if tier == Tier::Pip {
-        25.0
+fn gutter(tier: Tier) -> f32 {
+    if matches!(tier, Tier::Full | Tier::Mid) {
+        1.
     } else {
-        LINE_1 + LINE_2
-    }) * step
+        0.
+    }
+}
+
+fn socket_size(tier: Tier, step: f32) -> f32 {
+    if tier == Tier::Pip {
+        27.0 * step
+    } else {
+        CHIP_H * step - 2.0
+    }
 }
 
 /// What one chip says. Compared whole, as every revision here is.
@@ -351,7 +340,7 @@ pub(in crate::hud) struct SeatFacts {
     /// What the seat is called, as its rim calls it.
     name: String,
     portrait: Option<String>,
-    /// The spine's colour.
+    /// Seat colour for the highlighted rim.
     colour: Color,
     /// The side it is on, for the gap before it.
     team: Option<u8>,
@@ -371,17 +360,11 @@ pub(in crate::hud) struct SeatFacts {
 
 impl SeatFacts {
     fn short_name(&self, tier: Tier) -> String {
-        let name = glyph::mcp_roster_profile(&self.name).map_or_else(
-            || crate::rank_art::table::name_parts(&self.name).0,
-            |(_, name)| name,
+        let profile = glyph::mcp_roster_profile(&self.name);
+        let (name, _) = crate::rank_art::table::name_parts(
+            profile.as_ref().map_or(&self.name, |(_, name)| name),
         );
         shorten(&name, tier)
-    }
-
-    fn tag(&self, tier: Tier) -> Option<String> {
-        (tier == Tier::Full)
-            .then(|| crate::rank_art::table::name_parts(&self.name).1)
-            .flatten()
     }
 
     fn lost(&self) -> bool {
@@ -449,8 +432,8 @@ pub struct ChipInitiative {
     pub player: PlayerId,
 }
 
-/// One of a seat's two top-edge lines: whose turn it is (ivory, the full
-/// width) or who the table waits for (teal, inset under it), on its chip or
+/// One of a seat's two top-edge lines: whose turn it is (ivory, longer)
+/// or who the table waits for (teal, inset under it), on its chip or
 /// on its plate. `/state.chips` and `/state.plates` read them.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ChipTag {
@@ -465,7 +448,7 @@ pub struct ChipTag {
 /// The two lines.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TagKind {
-    /// Ivory, the full width: this seat's turn.
+    /// The longer ivory line marks this seat's turn.
     Turn,
     /// Teal, inset: the table waits for this seat — priority, or any
     /// question it alone or with others is deciding.
@@ -667,7 +650,10 @@ fn facts(
     })
 }
 
-fn portrait_of(statics: Option<&GameStatic>, player: PlayerId) -> Option<String> {
+pub(in crate::hud) fn portrait_of(
+    statics: Option<&GameStatic>,
+    player: PlayerId,
+) -> Option<String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let identity = statics?
@@ -776,7 +762,7 @@ pub fn sync_players(
     let tier = next.tier.unwrap_or(Tier::Full);
     let still = prefs.all().reduce_motion;
     let same_step = revision.step == next.step;
-    if drawn == wanted && same_step {
+    if drawn == wanted && same_step && revision.tier == next.tier {
         // The same seats: keep each chip, write it again.
         for kid in kids.into_iter().flatten() {
             let Ok((button, mut glow, mut hint, children)) = buttons.get_mut(*kid) else {
@@ -823,7 +809,7 @@ pub fn sync_players(
                     GAP_IN_TEAM
                 };
                 last_side = facts.team;
-                let button = spawn_button(&mut commands, &fonts, facts, gap, step, lang);
+                let button = spawn_button(&mut commands, &fonts, facts, gap, step, lang, tier);
                 let words = write(&mut commands, &fonts, facts, tier, step, lang, None);
                 commands.entity(button).add_child(words);
                 button
@@ -1092,6 +1078,7 @@ fn spawn_button(
     gap: f32,
     step: f32,
     lang: Lang,
+    tier: Tier,
 ) -> Entity {
     let ground = ground_of(facts);
     let badge = commands
@@ -1121,12 +1108,11 @@ fn spawn_button(
                 height: px(CHIP_H * step),
                 min_width: px(0),
                 margin: UiRect::left(px(gap)),
-                padding: UiRect::right(px(PAD_RIGHT)),
                 flex_direction: FlexDirection::Row,
                 flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 border: UiRect::all(px(1)),
-                border_radius: btn_radius(),
+                border_radius: BorderRadius::MAX,
                 // Sideways only: a name that gives way is cut at the chip's
                 // edge, and the control badge stands over the chip.
                 overflow: Overflow::clip_x(),
@@ -1149,7 +1135,7 @@ fn spawn_button(
                     Node {
                         position_type: PositionType::Absolute,
                         top: px(0),
-                        left: px(0),
+                        left: percent(18),
                         width: percent(0),
                         height: px(TURN_H),
                         ..default()
@@ -1175,7 +1161,9 @@ fn spawn_button(
         ))
         .id();
     commands.entity(chip).add_children(&[badge, guest]);
-    crate::rank_art::table::surface(commands, chip, facts.player);
+    let size = socket_size(tier, step);
+    let inset = (CHIP_H * step - 2.0 - size) * 0.5;
+    crate::rank_art::table::surface(commands, chip, facts.player, size, inset);
     chip
 }
 
@@ -1198,7 +1186,7 @@ pub(in crate::hud) fn line(player: PlayerId, kind: TagKind, plate: bool) -> impl
 /// chip, a plate, a peek): absolute, so it takes no room from the words.
 pub(in crate::hud) fn line_node(kind: TagKind) -> (Node, BackgroundColor, Pickable) {
     let (top, inset, height, ink) = match kind {
-        TagKind::Turn => (0.0, 0.0, TURN_H, TURN_IVORY),
+        TagKind::Turn => (0.0, 18.0, TURN_H, TURN_IVORY),
         TagKind::Priority => (TURN_H + 1.0, PRIORITY_INSET, PRIORITY_H, palette::ACCENT),
     };
     (
@@ -1220,8 +1208,7 @@ pub(in crate::hud) fn line_node(kind: TagKind) -> (Node, BackgroundColor, Pickab
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct HintSeat(pub PlayerId);
 
-/// What is written on a chip: the spine, then two lines — the mark, the
-/// crown, the name and the life; the details the tier keeps.
+/// Portrait and life flank the two lines of identity and visible details.
 ///
 /// `flash` lights the life for a moment: `Some(true)` for a gain, `Some(false)`
 /// for a loss.
@@ -1258,29 +1245,21 @@ fn write(
     } else {
         ink
     };
-    let spine = if lost { palette::DEAD } else { facts.colour };
+    let size = socket_size(tier, step);
     let words = commands
         .spawn((
             Writing,
             Node {
                 height: percent(100),
                 min_width: px(0),
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Stretch,
+                flex_direction: if facts.own {
+                    FlexDirection::Row
+                } else {
+                    FlexDirection::RowReverse
+                },
+                align_items: AlignItems::Center,
                 ..default()
             },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let spine = commands
-        .spawn((
-            Node {
-                width: px(SPINE_W),
-                margin: UiRect::right(px(SPINE_GAP)),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            BackgroundColor(spine),
             Pickable::IGNORE,
         ))
         .id();
@@ -1290,7 +1269,7 @@ fn write(
                 min_width: px(0),
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
-                padding: UiRect::vertical(px(CHIP_PAD_Y)),
+                padding: UiRect::axes(px(gutter(tier)), px(CHIP_PAD_Y)),
                 ..default()
             },
             Pickable::IGNORE,
@@ -1304,6 +1283,7 @@ fn write(
                     min_width: px(0),
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -1365,7 +1345,7 @@ fn write(
         &facts.short_name(tier),
         NAME_PT * step,
         name_ink,
-        GROUP_GAP,
+        0.0,
     );
     // The name is what gives way in a narrow chip.
     commands
@@ -1377,32 +1357,52 @@ fn write(
             node.overflow = Overflow::clip_x();
         });
     parts.push(name);
-    if let Some(tag) = facts.tag(tier) {
-        parts.push(text(
-            commands,
-            &fonts.text,
-            fonts,
-            &tag,
-            9.0 * step,
-            soft,
-            GROUP_GAP,
-        ));
-    }
-    if !lost {
+    let socket = commands
+        .spawn((
+            Node {
+                width: px(size),
+                height: px(size),
+                flex_direction: FlexDirection::Column,
+                flex_shrink: 0.,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    {
         let life_ink = if facts.plate.life <= LIFE_LOW {
             palette::DANGER
         } else {
             ink
         };
         if tier != Tier::Pip {
-            parts.push(icon(commands, fonts, glyph::HEART, soft, ICON_GAP, step));
+            let heart = icon(
+                commands,
+                fonts,
+                if lost { glyph::SKULL } else { glyph::HEART },
+                soft,
+                0.0,
+                step,
+            );
+            commands.entity(heart).insert((
+                icon_tf(fonts, 6.0 * step),
+                bevy::text::LineHeight::Px(7.0 * step),
+                ChildOf(socket),
+            ));
         }
         let life = text(
             commands,
             &fonts.bold,
             fonts,
             &facts.plate.life.to_string(),
-            LIFE_PT * step,
+            crate::hud::seatbar::life_number_size(
+                facts.plate.life,
+                LIFE_PT * step,
+                size * 0.66,
+                0.0,
+            ),
             life_ink,
             0.0,
         );
@@ -1417,7 +1417,10 @@ fn write(
                 TextColor(from),
             ));
         }
-        parts.push(life);
+        commands
+            .entity(life)
+            .insert(bevy::text::LineHeight::Px(14.0 * step));
+        commands.entity(socket).add_child(life);
     }
     commands.entity(first).add_children(&parts);
     commands.entity(column).add_child(first);
@@ -1495,21 +1498,22 @@ fn write(
         commands.entity(second).add_children(&parts);
         commands.entity(column).add_child(second);
     }
-    commands.entity(words).add_child(spine);
-    if let Some(handle) = &facts.portrait {
-        let size = portrait_size(tier, step);
-        let disc = crate::shellkit::avatar::disc_as(commands, fonts, handle, size, away || lost);
-        commands
-            .entity(disc)
-            .entry::<Node>()
-            .and_modify(|mut node| {
-                node.align_self = AlignSelf::Center;
-                node.margin = UiRect::horizontal(px(5));
-            });
-        crate::rank_art::table::portrait_frame(commands, disc, facts.player, size);
-        commands.entity(words).add_child(disc);
-    }
-    commands.entity(words).add_child(column);
+    let disc = crate::rank_art::table::portrait_socket(
+        commands,
+        fonts,
+        facts.player,
+        facts.portrait.as_deref(),
+        size,
+        away || lost,
+        if facts.role == SeatRole::House || facts.ai.is_some() {
+            glyph::HOUSE
+        } else {
+            glyph::PERSON
+        },
+    );
+    commands.entity(words).add_children(&[disc, column, socket]);
+    crate::rank_art::table::portrait_frame(commands, socket, facts.player, size);
+
     words
 }
 
@@ -1754,7 +1758,7 @@ pub fn glow_the_players(
                 } else {
                     (1.0, glow.turn)
                 };
-                let want = percent(100.0 * width);
+                let want = percent(64.0 * width);
                 if node.width != want {
                     node.width = want;
                 }
@@ -1770,7 +1774,7 @@ pub fn glow_the_players(
                 } else {
                     (1.0, CAMERA_INK.alpha() * glow.camera)
                 };
-                let want = (percent(100.0 * width), percent(50.0 * (1.0 - width)));
+                let want = (percent(60.0 * width), percent(50.0 - 30.0 * width));
                 if (node.width, node.left) != want {
                     (node.width, node.left) = want;
                 }
