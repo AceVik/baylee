@@ -23,7 +23,10 @@ use crate::host::DuelHost;
 use crate::{
     DuelCommand, DuelConfig, DuelPlugin, InstalledHost, LobbyPlugin, NetworkHost, SeatTicket,
 };
+use bevy::ecs::error::{BevyError, ContextExt};
 use bevy::prelude::*;
+
+mod errors;
 
 /// Builds the app and runs it. Returns when the window closes.
 #[allow(clippy::too_many_lines)] // the app's assembly, in start-up order
@@ -66,7 +69,7 @@ pub fn run() {
     };
     // A ticket means somebody is already waiting at a table; anything else
     // starts at the lobby.
-    let seated = match seated_host() {
+    let seated = match seated_host().context("Could not start the requested game") {
         Ok(host) => host,
         Err(reason) => {
             baylee_client_core::say_err!("{reason}");
@@ -161,12 +164,7 @@ pub fn run() {
     };
 
     let mut app = App::new();
-    // A queued command whose entity a rebuild despawned in the same frame
-    // panics under bevy's default handler. A test or debug build keeps that,
-    // so the race is found; a player's release build logs a warning and
-    // plays on (09.10.2026: a kept guest's sign-in crashed a release build).
-    #[cfg(not(debug_assertions))]
-    app.set_error_handler(bevy::ecs::error::warn);
+    errors::install(&mut app);
     app.insert_resource(ClearColor(Color::srgb(0.009, 0.013, 0.029)));
     app.add_plugins(plugins).add_plugins(DuelPlugin {
         config: DuelConfig::default(),
@@ -325,9 +323,11 @@ fn primary_window() -> Window {
 /// fall back to the lobby: somebody is waiting at that table, and offering to
 /// sign in somewhere else would be the worst possible answer to "the network
 /// is down".
-fn seated_host() -> Result<Option<Box<dyn DuelHost>>, String> {
+fn seated_host() -> Result<Option<Box<dyn DuelHost>>, BevyError> {
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
-    if let Some(host) = crate::host::snapshot::from_env()? {
+    if let Some(host) =
+        crate::host::snapshot::from_env().context("Loading a local test snapshot")?
+    {
         return Ok(Some(host));
     }
     // A record or tape file a developer opens by hand (`BAYLEE_REPLAY`,
@@ -336,7 +336,7 @@ fn seated_host() -> Result<Option<Box<dyn DuelHost>>, String> {
     if let Some(path) = std::env::var_os("BAYLEE_REPLAY").filter(|p| !p.is_empty()) {
         let path = std::path::PathBuf::from(path);
         let (source, offers) = crate::replay::local::open_file(&path)
-            .map_err(|why| format!("BAYLEE_REPLAY {}: {why}", path.display()))?;
+            .context("Opening the local replay selected by BAYLEE_REPLAY")?;
         let host = crate::replay::ReplayHost::new(
             source,
             baylee_client_core::replay::Perspective::Seat(baylee_core::ids::PlayerId::new(0)),
@@ -357,11 +357,10 @@ fn seated_host() -> Result<Option<Box<dyn DuelHost>>, String> {
         return Ok(None);
     };
     // Never the URL: it carries the seat token.
-    let table = ticket.gateway.clone();
-    match NetworkHost::connect(ticket) {
-        Ok(host) => Ok(Some(Box::new(host))),
-        Err(reason) => Err(format!("could not reach the table at {table}: {reason}")),
-    }
+    let host = NetworkHost::connect(ticket)
+        .map_err(|_| BevyError::error("Table connection unavailable"))
+        .context("Connecting the assigned seat")?;
+    Ok(Some(Box::new(host)))
 }
 
 fn open_duel(mut commands: MessageWriter<DuelCommand>) {

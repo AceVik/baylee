@@ -1014,6 +1014,29 @@ fn answers(answers: Res<Answers>, mut desk: ResMut<ReportDesk>) {
 
 // ------------------------------------------------------------------ crashes
 
+/// Keep the same consent and destination checks as a panic. Driver messages
+/// can contain paths and shader source. Only a fixed classification belongs
+/// in this record, and a pending report from an earlier failure wins.
+#[cfg(not(test))]
+pub(crate) fn record_render_failure(reason: &'static str) {
+    if crate::settings::store::read_named(CRASH_FILE).is_some() {
+        return;
+    }
+    let file = CrashFile {
+        gateway: SIGNED_IN_AT.try_lock().ok().and_then(|g| g.clone()),
+        build: build(),
+        record: bugreport::CrashRecord {
+            message: reason.to_owned(),
+            at_unix: web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs()),
+            platform: format!("{}/{}", std::env::consts::OS, std::env::consts::ARCH),
+            ..default()
+        },
+    };
+    crate::settings::store::write_named(CRASH_FILE, &file.to_text());
+}
+
 /// Writes a crash down where the next start will find it (#310).
 ///
 /// Installed first thing by [`crate::standalone::run`], and chained to the

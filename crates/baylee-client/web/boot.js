@@ -57,8 +57,11 @@ const WORDS = {
       "WebGPU is offered only to pages served over https (or from localhost).",
     adapter:
       "This browser offers WebGPU but found no graphics adapter it may use; it may be switched off, or the graphics driver not supported.",
-    which:
-      "It runs in Chrome or Edge 113 and later, Safari 26 and later (macOS, iOS, iPadOS), and Firefox 141 and later on Windows or 145 and later on macOS. Firefox on Linux and Android does not offer WebGPU yet.",
+    which: "Try a current browser with hardware acceleration enabled.",
+    startup: "Baylee could not start",
+    load: "The game could not load. Check your connection and try again.",
+    render: "Rendering stopped. Reload the page to restart the game client.",
+    retry: "Reload",
   },
   de: {
     title: "Baylee braucht WebGPU",
@@ -68,28 +71,39 @@ const WORDS = {
       "WebGPU gibt es nur für Seiten, die über https (oder von localhost) kommen.",
     adapter:
       "Dieser Browser bietet WebGPU an, fand aber keinen Grafikadapter, den er nutzen darf; es kann abgeschaltet sein, oder der Grafiktreiber wird nicht unterstützt.",
-    which:
-      "Es läuft in Chrome oder Edge ab 113, Safari ab 26 (macOS, iOS, iPadOS) und Firefox ab 141 unter Windows bzw. ab 145 unter macOS. Firefox unter Linux und Android bietet WebGPU noch nicht an.",
+    which: "Verwende einen aktuellen Browser mit aktivierter Hardwarebeschleunigung.",
+    startup: "Baylee konnte nicht starten",
+    load: "Das Spiel konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
+    render: "Die Grafikausgabe wurde gestoppt. Lade die Seite neu, um den Client zu starten.",
+    retry: "Neu laden",
   },
 };
 
 // The page's answer when the table cannot be drawn: text, never a blank
 // canvas. Built from elements and `textContent`, styled by `page.css`.
 function explain(reason) {
+  if (document.getElementById("baylee-unsupported")) return;
   const words = (navigator.language || "en").toLowerCase().startsWith("de")
     ? WORDS.de
     : WORDS.en;
   const box = document.createElement("main");
   box.id = "baylee-unsupported";
   const title = document.createElement("h1");
-  title.textContent = words.title;
+  const supported = reason === "load" || reason === "render";
+  title.textContent = reason === "render" ? "Baylee" : supported ? words.startup : words.title;
   box.append(title);
-  for (const line of [words[reason], words.which]) {
+  for (const line of supported ? [words[reason]] : [words[reason], words.which]) {
     const p = document.createElement("p");
     p.textContent = line;
     box.append(p);
   }
+  const retry = document.createElement("button");
+  retry.textContent = words.retry;
+  retry.addEventListener("click", () => location.reload());
+  box.append(retry);
+  box.setAttribute("role", "alert");
   document.body.append(box);
+  retry.focus();
 }
 
 const tag = document.querySelector("script[data-wasm]");
@@ -97,8 +111,17 @@ const reason = await missingWebGpu();
 if (reason) {
   explain(reason);
 } else {
-  const bindings = await import(tag.dataset.js);
-  const wasm = await bindings.default({ module_or_path: tag.dataset.wasm });
-  window.wasmBindings = bindings;
-  dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm } }));
+  window.addEventListener("baylee-render-failed", () => explain("render"), { once: true });
+  try {
+    const bindings = await import(tag.dataset.js);
+    const wasm = await bindings.default({ module_or_path: tag.dataset.wasm });
+    window.wasmBindings = bindings;
+    dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm } }));
+  } catch (error) {
+    // winit can transfer ownership to the browser event loop by throwing.
+    // Never echo arbitrary exception text or the seat URL into the page.
+    if (!String(error).includes("Using exceptions for control flow, don't mind me.")) {
+      explain("load");
+    }
+  }
 }
