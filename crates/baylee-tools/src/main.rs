@@ -5,6 +5,7 @@ mod highlander;
 mod hooks;
 mod installers;
 mod k2_collect;
+mod k2_pack;
 mod package;
 mod perf;
 mod pgo;
@@ -106,6 +107,12 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Kritiker 2 packs: round records to critic5 packs, upload, gate-seed check.
+    #[command(name = "k2-pack", disable_help_flag = true)]
+    K2Pack {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
 }
 
 fn checkout(start: &Path) -> Option<PathBuf> {
@@ -150,6 +157,7 @@ fn main() -> anyhow::Result<()> {
         Command::Perf { args } => perf::run(root, &args),
         Command::Pgo { args } => pgo::run(root, &args),
         Command::K2Collect { args } => k2_collect::run(root, &args),
+        Command::K2Pack { args } => k2_pack::run(root, &args),
     };
     if let Err(error) = &result
         && let Some(cli_error) = error.downcast_ref::<clap::Error>()
