@@ -1,0 +1,345 @@
+use super::*;
+
+#[test]
+fn hand_limit_changes_invalidate_the_strip_without_a_count_change() {
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
+    let before = facts(
+        Some(view.seat),
+        &view,
+        None,
+        &view.seats[1],
+        SeatRole::House,
+        None,
+        Lang::De,
+    );
+    view.seats[1].no_max_hand_size = true;
+    let after = facts(
+        Some(view.seat),
+        &view,
+        None,
+        &view.seats[1],
+        SeatRole::House,
+        None,
+        Lang::De,
+    );
+    assert_ne!(before, after);
+}
+
+/// The tier each window gets: a laptop takes eight seats whole since the
+/// chips went to two lines, a phone held sideways two whole, four at the
+/// middle tier and eight as initials.
+#[test]
+fn the_row_gives_way_by_tier_and_not_by_height() {
+    let fit = |window: f32, seats: u8, step: f32| {
+        let mut view = baylee_client_core::test_support::ViewBuilder::new(seats).build();
+        let facts: Vec<SeatFacts> = (0..seats)
+            .map(|at| seat_facts(&mut view, at, &format!("Haus-KI {}", at + 1), false))
+            .collect();
+        Tier::fitting(window, &facts, facts.len(), step)
+    };
+    assert_eq!(fit(1728.0, 2, 1.0), Tier::Full);
+    assert_eq!(fit(1728.0, 4, 1.0), Tier::Full);
+    assert_eq!(fit(1728.0, 8, 1.0), Tier::Full);
+    assert_eq!(fit(844.0, 2, 1.0), Tier::Full);
+    assert_ne!(
+        fit(844.0, 4, 1.0),
+        Tier::Pip,
+        "four seats keep a name at 844"
+    );
+    assert_eq!(fit(844.0, 8, 1.0), Tier::Pip);
+    // A larger text step gives way sooner, never later.
+    for seats in [2, 4, 6, 8] {
+        assert!(fit(1100.0, seats, 1.125) as u8 >= fit(1100.0, seats, 1.0) as u8);
+    }
+    // And nothing narrower than the narrowest: a window too small for
+    // even initials still gets a row, not an empty strip.
+    assert_eq!(fit(200.0, 8, 1.0), Tier::Pip);
+}
+
+/// A name is cut with an ellipsis at the tier's length, never past it,
+/// and the narrowest keeps two initials.
+#[test]
+fn a_name_is_cut_to_its_tier() {
+    assert_eq!(shorten("Solide 1", Tier::Full), "Solide 1");
+    assert_eq!(shorten("Rosalind Franklin", Tier::Full), "Rosalind Fran…");
+    assert_eq!(shorten("Rosalind Franklin", Tier::Full).chars().count(), 14);
+    assert_eq!(shorten("Rosalind Franklin", Tier::Mid), "Rosalind …");
+    assert_eq!(shorten("Rosalind Franklin", Tier::Pip), "RF");
+    assert_eq!(
+        shorten("Du (dev#0001)", Tier::Pip),
+        "Du",
+        "the reader, not D("
+    );
+    assert_eq!(shorten("Haus-KI 2", Tier::Pip), "H2");
+    assert_eq!(shorten("Du", Tier::Pip), "Du");
+    assert_eq!(shorten("Anna", Tier::Pip), "An");
+}
+
+/// The progress an edge runs on: there and back at its own two paces,
+/// and at the end at once for a player who asked for less motion.
+#[test]
+fn the_tags_follow_the_turn_and_the_wait() {
+    use baylee_client_core::test_support::ViewBuilder;
+    let mut view = ViewBuilder::new(4).build();
+    view.active = PlayerId::new(1);
+    view.awaiting = Some(PlayerId::new(2));
+    let shows = |view: &baylee_view::PlayerView, kind: TagKind| -> Vec<u8> {
+        (0..4u8)
+            .filter(|p| kind.shows(view, PlayerId::new(*p)))
+            .collect()
+    };
+    assert_eq!(shows(&view, TagKind::Turn), [1]);
+    assert_eq!(shows(&view, TagKind::Priority), [2]);
+    assert_ne!(TagKind::Turn.words(), TagKind::Priority.words());
+    view.awaiting = Some(PlayerId::new(1));
+    assert_eq!(shows(&view, TagKind::Priority), [1], "both on one seat");
+    assert_eq!(shows(&view, TagKind::Turn), [1]);
+}
+
+/// The bottom bar is on the seat the reader is shown: the camera's seat
+/// at a ring, and under the Spotlight the seat brought across, at home
+/// and after another is asked for, never the reader's own.
+#[test]
+fn the_bottom_bar_marks_the_seat_the_reader_is_shown() {
+    use baylee_client_core::layout::{Arrangement, Seat, TableLayout};
+    use baylee_client_core::test_support::ViewBuilder;
+    let players: Vec<PlayerId> = (0..4u8).map(PlayerId::new).collect();
+    let seats: Vec<Seat> = players.iter().map(|p| Seat::alone(*p)).collect();
+    let marked = |duel: &Duel| -> Vec<u8> {
+        (0..4u8)
+            .filter(|p| framed(duel, PlayerId::new(*p)))
+            .collect()
+    };
+    let table = |arrangement: Arrangement, visiting: Option<PlayerId>| Duel {
+        view: Some(ViewBuilder::new(4).build()),
+        layout: Some(TableLayout::arranged(&seats, 1.78, arrangement, visiting)),
+        arrangement,
+        visiting,
+        ..Duel::default()
+    };
+    // A ring: the camera's seat, which at home is mine.
+    assert_eq!(marked(&table(Arrangement::Ring, None)), [0]);
+    assert_eq!(marked(&table(Arrangement::Ring, Some(players[3]))), [3]);
+    // The Spotlight: one seat is across, and it is the marked one.
+    let home = table(Arrangement::Spotlight, None);
+    let across = marked(&home);
+    assert_eq!(across.len(), 1, "one seat is across at home: {across:?}");
+    assert_ne!(across, [0], "my own chip says nothing I could change");
+    let on_felt: Vec<PlayerId> = home
+        .layout
+        .as_ref()
+        .map_or_default(|layout| layout.on_felt().map(|slot| slot.player).collect());
+    assert!(
+        on_felt.contains(&PlayerId::new(across[0])),
+        "the marked seat is on the felt"
+    );
+    for asked in [1u8, 2, 3] {
+        assert_eq!(
+            marked(&table(Arrangement::Spotlight, Some(PlayerId::new(asked)))),
+            [asked],
+            "the seat asked for is the seat across"
+        );
+    }
+    // A Turntable's side mats are on the felt and are not across.
+    assert_eq!(
+        marked(&table(Arrangement::Turntable, Some(players[2]))),
+        [2]
+    );
+    assert_eq!(marked(&table(Arrangement::Turntable, None)).len(), 1);
+}
+
+#[test]
+fn an_edge_arrives_slower_than_it_leaves() {
+    let arriving = approach(0.0, true, TURN_IN, TURN_OUT, 0.06, false);
+    let leaving = 1.0 - approach(1.0, false, TURN_IN, TURN_OUT, 0.06, false);
+    assert!(
+        arriving > 0.0 && arriving < 1.0,
+        "the line wipes in, not {arriving}"
+    );
+    assert!(leaving > arriving, "and fades out faster than it came");
+    assert!((approach(0.0, true, TURN_IN, TURN_OUT, 0.001, true) - 1.0).abs() < f32::EPSILON);
+    assert!(approach(1.0, false, TURN_IN, TURN_OUT, 0.001, true).abs() < f32::EPSILON);
+}
+
+/// One seat's facts as a table would hand them over: `name`, monarch or
+/// not, with every counter a seat can carry when `busy`.
+fn seat_facts(view: &mut PlayerView, at: u8, name: &str, busy: bool) -> SeatFacts {
+    let seat = &mut view.seats[usize::from(at)];
+    if busy {
+        seat.life = -12;
+        seat.hand_count = 12;
+        seat.no_max_hand_size = true;
+        seat.library_count = 100;
+        seat.graveyard_count = 44;
+        seat.poison = 9;
+        seat.commander_damage.push(baylee_view::CommanderDamage {
+            source: baylee_core::ids::ObjectId::new(9, 0),
+            amount: 20,
+        });
+    }
+    SeatFacts {
+        player: PlayerId::new(at),
+        name: name.to_string(),
+        portrait: None,
+        colour: palette::ACCENT,
+        team: None,
+        plate: SeatPlate::of(view, PlayerId::new(at)).expect("a seat"),
+        role: if at == 0 {
+            SeatRole::Present
+        } else {
+            SeatRole::House
+        },
+        ai: None,
+        own: at == 0,
+        turn: at == 0,
+    }
+}
+
+/// The row of chips fits its window beside the owed strip's room, at
+/// 844 × 390 (D20: the reader's own chip was cut there) and at 1708, for
+/// two to eight seats and at the largest text step — laid out by bevy
+/// with the shipped fonts. And no chip's name is cut below the tier's
+/// own letters: the name node is as wide as its text.
+#[test]
+fn the_row_of_chips_fits_the_window_at_every_seat_count() {
+    let (mut app, fonts) = crate::face::tests::layout_app();
+    for window in [844.0_f32, 1708.0] {
+        for seats in [2u8, 4, 6, 8] {
+            for step in [1.0, 1.125] {
+                // A phone at the largest step seats four busy chairs
+                // whole; more are cut at the strip's edge (below).
+                if window < 1000.0 && step > 1.0 && seats > 4 {
+                    continue;
+                }
+                let mut view =
+                    baylee_client_core::test_support::ViewBuilder::new(seats).build();
+                view.monarch = Some(PlayerId::new(1));
+                let facts: Vec<SeatFacts> = (0..seats)
+                    .map(|at| {
+                        let name = if at == 0 {
+                            "Du (dev#0001)".to_string()
+                        } else {
+                            format!("A very long player {}#{:04x}", at + 1, at + 1)
+                        };
+                        let mut facts = seat_facts(&mut view, at, &name, at % 2 == 1);
+                        facts.portrait = Some(format!("Player{}#{:04x}", at + 1, at + 1));
+                        facts
+                    })
+                    .collect();
+                let tier = Tier::fitting(window, &facts, facts.len(), step);
+                let root = app
+                    .world_mut()
+                    .spawn(Node {
+                        width: px(window),
+                        height: px(80),
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .id();
+                let mut commands = app.world_mut().commands();
+                let mut chips = Vec::new();
+                for (at, seat) in facts.iter().enumerate() {
+                    let gap = if at == 0 { 0.0 } else { GAP_TEAMS };
+                    let chip = spawn_button(&mut commands, &fonts, seat, gap, step, Lang::De);
+                    let words = write(&mut commands, &fonts, seat, tier, step, Lang::De, None);
+                    commands.entity(chip).add_child(words);
+                    commands.entity(root).add_child(chip);
+                    chips.push(chip);
+                }
+                app.world_mut().flush();
+                app.update();
+                app.update();
+                let world = app.world();
+                let size = |e: Entity| {
+                    let c = world.get::<ComputedNode>(e).expect("laid out");
+                    c.size() * c.inverse_scale_factor()
+                };
+                #[allow(clippy::cast_precision_loss)]
+                let row: f32 = chips.iter().map(|&c| size(c).x).sum::<f32>()
+                    + GAP_TEAMS * (chips.len() - 1) as f32;
+                let budget = window - 2.0 * EDGE - owed_reserve(window);
+                assert!(
+                    row <= budget,
+                    "{window} wide, {seats} seats, step {step}, {tier:?}: the row \
+                     needs {row:.0} px of {budget:.0}: {:?}",
+                    chips.iter().map(|&c| size(c).x.round()).collect::<Vec<_>>()
+                );
+                for &chip in &chips {
+                    assert!(
+                        (size(chip).y - CHIP_H * step).abs() < 0.6,
+                        "a chip is {} tall, not two lines",
+                        size(chip).y
+                    );
+                }
+                if tier == Tier::Full {
+                    // The reader's name whole, as the rim writes it.
+                    let said: Vec<String> = app
+                        .world_mut()
+                        .query::<&Text>()
+                        .iter(app.world())
+                        .map(|t| t.0.clone())
+                        .collect();
+                    assert!(said.iter().any(|t| t == "Du (dev)"), "{said:?}");
+                    assert!(said.iter().any(|t| t == "#0001"), "{said:?}");
+                }
+                app.world_mut().entity_mut(root).despawn();
+            }
+        }
+    }
+}
+
+/// The monarch's chip wears the crown, and only the monarch's.
+#[test]
+fn the_crown_is_on_the_monarchs_chip() {
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(3).build();
+    view.monarch = Some(PlayerId::new(2));
+    let facts: Vec<SeatFacts> = (0..3u8)
+        .map(|at| seat_facts(&mut view, at, "Anna", false))
+        .collect();
+    let mut app = App::new();
+    let fonts = UiFonts::default();
+    let mut queue = bevy::ecs::world::CommandQueue::default();
+    let mut commands = Commands::new(&mut queue, app.world());
+    for seat in &facts {
+        write(&mut commands, &fonts, seat, Tier::Full, 1.0, Lang::En, None);
+    }
+    queue.apply(app.world_mut());
+    let crowned: Vec<PlayerId> = app
+        .world_mut()
+        .query::<&ChipCrown>()
+        .iter(app.world())
+        .map(|c| c.player)
+        .collect();
+    assert_eq!(crowned, [PlayerId::new(2)]);
+}
+
+/// Colour groups the chips, but colour alone never has to carry the
+/// roster's team membership: every tier says the team's number in words,
+/// shortened only when the chip is at its narrowest.
+#[test]
+fn every_chip_names_its_team_at_every_tier() {
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
+    let mut facts = seat_facts(&mut view, 0, "Anna", false);
+    facts.team = Some(2);
+    for tier in Tier::ALL {
+        let mut app = App::new();
+        let fonts = UiFonts::default();
+        let mut queue = bevy::ecs::world::CommandQueue::default();
+        let mut commands = Commands::new(&mut queue, app.world());
+        write(&mut commands, &fonts, &facts, tier, 1.0, Lang::En, None);
+        queue.apply(app.world_mut());
+        let said: Vec<String> = app
+            .world_mut()
+            .query::<&Text>()
+            .iter(app.world())
+            .map(|text| text.0.clone())
+            .collect();
+        let wanted = if tier == Tier::Pip {
+            "T2".to_string()
+        } else {
+            Phrase::SeatSide.fill(Lang::En, &["2"])
+        };
+        assert!(said.contains(&wanted), "{tier:?}: {said:?}");
+    }
+}
