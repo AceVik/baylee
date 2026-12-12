@@ -4,15 +4,15 @@
 //! again and replaying the node's answers: about a third of a millisecond a
 //! fork, which bounds a walk by its node count ([`Limits`]).
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::fmt::Write as _;
+
 
 pub use baylee_ai::mana::{Class, TapKind, classes};
 use baylee_core::ids::{ObjectId, PlayerId};
-use baylee_core::types::TypeSet;
+
 use baylee_engine::choice::{LegalActions, Pending, PlayerAction};
 use baylee_engine::engine::DeckKnowledge;
 use baylee_gamehost::Session;
-use baylee_view::PlayerView;
+
 
 /// One tap of a walk: a permanent of `class`, tapped `tap`'s way, with the
 /// colours answered. Ordered, so that a multiset of taps is walked once.
@@ -391,7 +391,7 @@ mod walk_tests {
         legacy_order: false,
     };
 
-    fn walked(hand: &[&str], board: &[&str], library: Option<usize>) -> (Exploration, PlayerView) {
+    fn walked(hand: &[&str], board: &[&str], library: Option<usize>) -> (Exploration, baylee_view::PlayerView) {
         let mut session = table((hand, board), (&[], &[]), library);
         let (_, view) = first_main(&mut session);
         let walk = explore(&session, ME, 1, LIMITS, &|_| false).expect("a walk");

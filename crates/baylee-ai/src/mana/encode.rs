@@ -206,3 +206,14 @@ pub fn candidate_input(used: &[u16], priced: u16, planner: bool, statik: &Fields
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cost_counts_its_symbols() {
+        let cost: ManaCost = "{2}{U}{U}".parse().unwrap();
+        assert_eq!(cost_features(&cost), [0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0]);
+    }
+}

@@ -3,7 +3,6 @@
 //! row is [`ROW_BYTES`] bytes: 32 class tokens of 24, 16 demand tokens of 20,
 //! a context of 24, 32 candidates of 42 (taps per class, then labels).
 //! [`layout`] names each column. The labeler writes `encode2` now.
-pub use baylee_ai::mana::cost_features;
 use serde_json::{Value, json};
 
 
@@ -44,13 +43,3 @@ pub fn layout() -> Value {
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_cost_counts_its_symbols() {
-        let cost: ManaCost = "{2}{U}{U}".parse().unwrap();
-        assert_eq!(cost_features(&cost), [0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0]);
-    }
-}

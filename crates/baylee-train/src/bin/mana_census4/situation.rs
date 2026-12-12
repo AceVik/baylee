@@ -23,7 +23,7 @@ use baylee_train::mana4::{
     TapKind, classes, explore,
 };
 use baylee_train::netplay4::{Script4, ScriptAnswer4};
-use baylee_view::{HandObject, PlayerView};
+use baylee_view::PlayerView;
 
 use baylee_ai::mana::{card_spec, price_of};
 
