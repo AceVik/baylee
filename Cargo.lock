@@ -2101,6 +2101,7 @@ dependencies = [
  "sysinfo",
  "time",
  "tungstenite 0.30.0",
+ "unicode-width",
  "ureq",
  "url",
  "uuid",

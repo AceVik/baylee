@@ -55,6 +55,7 @@ naga = { workspace = true, optional = true }
 swash.workspace = true
 # Script identifiers for Bevy Text's fallback font collection.
 parlance.workspace = true
+unicode-width.workspace = true
 # The felt's baked slow fields are half floats; see `feltmat::warp_image`.
 half.workspace = true
 prost.workspace = true
