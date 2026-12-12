@@ -2119,8 +2119,8 @@ fn sync_drawer(
             let members_text = match (lang, member_count) {
                 (Lang::De, 1) => "1 Mitglied".to_owned(),
                 (Lang::De, n) => format!("{n} Mitglieder"),
-                (Lang::En, 1) => "1 member".to_owned(),
-                (Lang::En, n) => format!("{n} members"),
+                (_, 1) => "1 member".to_owned(),
+                (_, n) => format!("{n} members"),
             };
             let text_col = commands
                 .spawn((

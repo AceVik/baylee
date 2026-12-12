@@ -149,7 +149,7 @@ fn refusals_follow_the_selected_client_language() {
         );
         let other = Phrase::DeedWithdrawn.text(match lang {
             Lang::De => Lang::En,
-            Lang::En => Lang::De,
+            _ => Lang::De,
         });
         assert!(
             !lines.iter().any(|l| l.contains(other)),

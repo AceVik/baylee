@@ -5,7 +5,7 @@ use crate::i18n::Lang;
 /// checked-in vocabulary; a line it cannot read stays as it is.
 #[must_use]
 pub fn translated(line: &str, lang: Lang) -> String {
-    if lang == Lang::En {
+    if lang != Lang::De {
         return line.into();
     }
     let names = crate::type_names::dictionary();

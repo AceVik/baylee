@@ -348,7 +348,7 @@ pub fn name_in(
         }
         return match lang {
             Lang::De => "Verdeckt".to_string(),
-            Lang::En => "Face-down".to_string(),
+            _ => "Face-down".to_string(),
         };
     }
     if text.is_none() {

@@ -22,7 +22,7 @@ fn german() -> &'static BTreeMap<&'static str, &'static str> {
 /// Translate one type or subtype, falling back to its canonical name.
 #[must_use]
 pub fn name(english: &str, lang: Lang) -> &str {
-    if lang == Lang::En {
+    if lang != Lang::De {
         english
     } else {
         german().get(english).copied().unwrap_or(english)
@@ -39,7 +39,7 @@ pub(crate) fn dictionary() -> &'static BTreeMap<&'static str, &'static str> {
 /// in the vocabulary are returned unchanged.
 #[must_use]
 pub fn type_line(line: &str, lang: Lang) -> String {
-    if lang == Lang::En {
+    if lang != Lang::De {
         return line.into();
     }
     let names = german();
@@ -137,7 +137,7 @@ fn token_de(english: &str) -> Option<&'static str> {
 /// `Smaug`) stay unchanged.
 #[must_use]
 pub fn token_name(english: &str, lang: Lang) -> String {
-    if lang == Lang::En {
+    if lang != Lang::De {
         return english.to_string();
     }
     let dict = german();

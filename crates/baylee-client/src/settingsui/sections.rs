@@ -493,9 +493,15 @@ fn music_selection(out: &mut Out, view: &View) {
 pub(crate) fn display(out: &mut Out, view: &View) {
     let lang = out.lang;
     let names: Vec<&str> = Lang::ALL.iter().map(|l| l.name()).collect();
-    let control = out.seg("language", &names, index(&Lang::ALL, &lang), |i| {
-        Press::Shared(SharedPress::PickLang(Lang::ALL[i]))
-    });
+    let control = if Lang::ALL.len() > 2 {
+        out.choices("language", &names, index(&Lang::ALL, &lang), |i| {
+            Press::Shared(SharedPress::PickLang(Lang::ALL[i]))
+        })
+    } else {
+        out.seg("language", &names, index(&Lang::ALL, &lang), |i| {
+            Press::Shared(SharedPress::PickLang(Lang::ALL[i]))
+        })
+    };
     out.row(Row::Language, control);
     let step = view
         .settings

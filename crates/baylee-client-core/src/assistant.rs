@@ -36,7 +36,7 @@ pub const COUNT_FROM: usize = 360;
 pub const fn language(lang: Lang) -> Language {
     match lang {
         Lang::De => Language::De,
-        Lang::En => Language::En,
+        _ => Language::En,
     }
 }
 

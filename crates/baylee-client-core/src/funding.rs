@@ -158,7 +158,7 @@ pub fn euros(cents: u64, lang: crate::i18n::Lang) -> String {
     }
     match lang {
         crate::i18n::Lang::De => format!("{digits}\u{a0}€"),
-        crate::i18n::Lang::En => format!("€{digits}"),
+        _ => format!("€{digits}"),
     }
 }
 

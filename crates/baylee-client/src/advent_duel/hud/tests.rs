@@ -19,10 +19,7 @@ fn hud_app(w: f32, h: f32, lang: Lang, phase: DuelPhase, advent: AdventDuel) -> 
 
     let (mut app, fonts) = crate::face::testing::layout_app();
     let settings = ClientSettings {
-        lang: match lang {
-            Lang::De => "de".into(),
-            Lang::En => "en".into(),
-        },
+        lang: lang.code().into(),
         ..Default::default()
     };
     app.add_plugins(bevy::state::app::StatesPlugin)

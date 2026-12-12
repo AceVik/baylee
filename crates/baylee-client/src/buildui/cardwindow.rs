@@ -831,7 +831,7 @@ fn printing(commands: &mut Commands, env: &Env, picker: &Picker) -> Entity {
             false,
         )];
         let mut order: Vec<(usize, &String)> = picker.langs().iter().enumerate().collect();
-        let mine = lang.code();
+        let mine = lang.catalog_code();
         order.sort_by_key(|(_, code)| {
             (
                 code.as_str() != "en",

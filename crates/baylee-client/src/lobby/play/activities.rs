@@ -178,7 +178,7 @@ fn challenges(
         };
         let description = task.map_or(unavailable, |task| match lang {
             Lang::De => task.description.title.de.as_str(),
-            Lang::En => task.description.title.en.as_str(),
+            _ => task.description.title.en.as_str(),
         });
         let (card, _) = tile(
             commands,

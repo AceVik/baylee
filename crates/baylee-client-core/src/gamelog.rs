@@ -559,7 +559,8 @@ const fn log_loss(cause: LossCause) -> Option<Phrase> {
 /// number in German, whose sentence writes the full stop after it.
 fn ordinal(lang: Lang, n: u32) -> String {
     match lang {
-        Lang::En => {
+        Lang::De => n.to_string(),
+        _ => {
             let suffix = match (n % 10, n % 100) {
                 (_, 11..=13) => "th",
                 (1, _) => "st",
@@ -569,7 +570,6 @@ fn ordinal(lang: Lang, n: u32) -> String {
             };
             format!("{n}{suffix}")
         }
-        Lang::De => n.to_string(),
     }
 }
 

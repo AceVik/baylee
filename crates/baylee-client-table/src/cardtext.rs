@@ -158,6 +158,7 @@ impl std::fmt::Debug for SignedIn {
 /// carrying it. None without a session, which the gateway would refuse.
 fn text_request(gateway: Option<&SignedIn>, lang: &str, ids: &[&str]) -> Option<ehttp::Request> {
     let gateway = gateway?;
+    let lang = baylee_client_core::Lang::of(lang).catalog_code();
     let mut request = ehttp::Request::get(format!(
         "{}/catalog/text?lang={lang}&oracle_ids={}",
         gateway.base.trim_end_matches('/'),
@@ -583,11 +584,12 @@ pub fn request(
     gateway: Res<TextGateway>,
     time: Res<Time<Real>>,
 ) {
-    if texts.lang != settings.lang || gateway.is_changed() {
-        let shelf = shelf_of(&settings.lang, gateway.0.as_ref());
-        if texts.lang != settings.lang || texts.shelf != shelf {
+    let lang = baylee_client_core::Lang::of(&settings.lang).code();
+    if texts.lang != lang || gateway.is_changed() {
+        let shelf = shelf_of(lang, gateway.0.as_ref());
+        if texts.lang != lang || texts.shelf != shelf {
             texts.shelf = shelf;
-            texts.relang(&settings.lang);
+            texts.relang(lang);
         }
     }
     let (Some(statics), Some(view)) = (duel.statics.as_ref(), duel.view.as_ref()) else {
@@ -730,12 +732,15 @@ fn ask_scryfall(texts: &mut ResMut<CardTexts>, view: &PlayerView, now: f64) {
     };
     texts.scryfall.tried.insert(card);
     texts.scryfall.next_at = now + PACE;
-    let Some(request) =
-        baylee_cards::by_index(card).and_then(|def| scryfall::search(def.oracle_id, &texts.lang))
-    else {
+    let Some(request) = baylee_cards::by_index(card).and_then(|def| {
+        scryfall::search(
+            def.oracle_id,
+            baylee_client_core::Lang::of(&texts.lang).catalog_code(),
+        )
+    }) else {
         return;
     };
-    let lang = texts.lang.clone();
+    let lang = baylee_client_core::Lang::of(&texts.lang).catalog_code();
     let slot: Slot = Arc::default();
     let target = Arc::clone(&slot);
     crate::transport::fetch(request, move |result| {
@@ -743,7 +748,7 @@ fn ask_scryfall(texts: &mut ResMut<CardTexts>, view: &PlayerView, now: f64) {
             Ok(response) if response.ok => Reply::Answered(
                 response
                     .text()
-                    .and_then(|body| scryfall::entry(&lang, body))
+                    .and_then(|body| scryfall::entry(lang, body))
                     .into_iter()
                     .collect(),
             ),

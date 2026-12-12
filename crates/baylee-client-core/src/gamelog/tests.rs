@@ -77,8 +77,8 @@ struct Catalog(Lang);
 impl CardTextLookup for Catalog {
     fn text(&self, card: CardIndex, face: u8) -> Option<CardText> {
         let name = match self.0 {
-            Lang::En => "Lightning Bolt",
             Lang::De => "Blitzschlag",
+            _ => "Lightning Bolt",
         };
         (card == BOLT && face == 0).then(|| card_text(name, "Lightning Bolt"))
     }
@@ -1357,8 +1357,8 @@ fn every_line_says_which_seat_it_is_about() {
 fn every_player_a_line_names_is_marked() {
     let roster = roster();
     let you: fn(Lang) -> &'static [&'static str] = |lang| match lang {
-        Lang::En => &["you", "You"],
         Lang::De => &["du", "Du", "dich", "dir"],
+        _ => &["you", "You"],
     };
     let mut marked_you = 0;
     for lang in Lang::ALL {

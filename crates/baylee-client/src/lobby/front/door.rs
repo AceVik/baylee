@@ -632,110 +632,7 @@ pub(super) fn header_controls(
     cluster
 }
 
-/// Mini painted flag icon (`18x12` px) for the language selector, matching
-/// the flag badges used on `baylee-central`.
-pub(in crate::lobby) fn flag_icon(commands: &mut Commands, lang: Lang) -> Entity {
-    let flag = commands
-        .spawn((
-            Node {
-                width: px_fixed(18.0),
-                height: px_fixed(12.0),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                overflow: Overflow::clip(),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(2.5)),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.22)),
-            BackgroundColor(match lang {
-                Lang::De => Color::srgb(0.08, 0.08, 0.08),
-                Lang::En => Color::srgb(0.01, 0.13, 0.41),
-            }),
-            Pickable::IGNORE,
-        ))
-        .id();
-    match lang {
-        Lang::De => {
-            for color in [
-                Color::srgb(0.10, 0.10, 0.10),
-                Color::srgb(0.86, 0.05, 0.05),
-                Color::srgb(1.0, 0.81, 0.0),
-            ] {
-                let stripe = commands
-                    .spawn((
-                        Node {
-                            width: Val::Percent(100.0),
-                            flex_grow: 1.0,
-                            ..default()
-                        },
-                        BackgroundColor(color),
-                        Pickable::IGNORE,
-                    ))
-                    .id();
-                commands.entity(flag).add_child(stripe);
-            }
-        }
-        Lang::En => {
-            let h_white = commands
-                .spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Percent(100.0),
-                        height: px_fixed(4.0),
-                        ..default()
-                    },
-                    BackgroundColor(Color::WHITE),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            let v_white = commands
-                .spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: px_fixed(4.0),
-                        height: Val::Percent(100.0),
-                        ..default()
-                    },
-                    BackgroundColor(Color::WHITE),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            let h_red = commands
-                .spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Percent(100.0),
-                        height: px_fixed(2.0),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgb(0.78, 0.06, 0.18)),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            let v_red = commands
-                .spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: px_fixed(2.0),
-                        height: Val::Percent(100.0),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgb(0.78, 0.06, 0.18)),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            commands
-                .entity(flag)
-                .add_children(&[h_white, v_white, h_red, v_red]);
-        }
-    }
-    flag
-}
-
-/// Language dropdown button + animated downward popover menu with flag icons.
+/// Language dropdown button and animated downward popover menu.
 pub(in crate::lobby) fn lang_dropdown(
     commands: &mut Commands,
     state: &LobbyState,
@@ -793,7 +690,6 @@ pub(in crate::lobby) fn lang_dropdown(
             super::super::hint::HoverHint(Phrase::Language.text(lang).to_string()),
         ))
         .id();
-    let flag = flag_icon(commands, lang);
     let code = commands
         .spawn((
             Text::new(lang.code().to_ascii_uppercase()),
@@ -811,7 +707,7 @@ pub(in crate::lobby) fn lang_dropdown(
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(face).add_children(&[flag, code, chevron]);
+    commands.entity(face).add_children(&[code, chevron]);
     let trigger = controls::hit(
         commands,
         kit,
@@ -841,7 +737,7 @@ fn lang_menu_popover(
             position_type: PositionType::Absolute,
             top: px_fixed(kit.m.hit + 4.0),
             right: px_fixed(0.0),
-            min_width: px_fixed(184.0),
+            min_width: px_fixed(if Lang::ALL.len() > 6 { 380.0 } else { 184.0 }),
             flex_direction: FlexDirection::Column,
             row_gap: px_fixed(3.0),
             padding: UiRect::all(px_fixed(6.0)),
@@ -902,9 +798,38 @@ fn lang_menu_popover(
         .add_children(&[header_icon, header_text]);
     commands.entity(menu).add_child(header);
 
-    for (i, offered) in Lang::ALL.into_iter().enumerate() {
-        let item = lang_menu_item(commands, kit, table, i, offered, offered == lang);
-        commands.entity(menu).add_child(item);
+    let columns = if Lang::ALL.len() > 6 { 2 } else { 1 };
+    for (row_index, row) in Lang::ALL.chunks(columns).enumerate() {
+        let line = commands
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    column_gap: px_fixed(4.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        for (column, &offered) in row.iter().enumerate() {
+            let item = lang_menu_item(
+                commands,
+                kit,
+                table,
+                row_index * columns + column,
+                offered,
+                offered == lang,
+            );
+            commands
+                .entity(item)
+                .entry::<Node>()
+                .and_modify(|mut node| {
+                    node.width = Val::Auto;
+                    node.flex_grow = 1.0;
+                    node.flex_basis = Val::Percent(0.0);
+                });
+            commands.entity(line).add_child(item);
+        }
+        commands.entity(menu).add_child(line);
     }
     menu
 }
@@ -953,7 +878,6 @@ fn lang_menu_item(
             crate::ambience::ClickPulse::ghost(),
         ))
         .id();
-    let item_flag = flag_icon(commands, offered);
     let item_words = commands
         .spawn((
             Text::new(offered.name()),
@@ -982,7 +906,7 @@ fn lang_menu_item(
         .id();
     commands
         .entity(item_face)
-        .add_children(&[item_flag, item_words, code_pill]);
+        .add_children(&[item_words, code_pill]);
     if on {
         let check = commands
             .spawn((

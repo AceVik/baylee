@@ -264,7 +264,10 @@ fn build_with_deck(
             // Signed with the session, as every catalog route is (#270). The
             // lang decides whether names and rules text come back
             // translated, and it is the same one the duel reads card text in.
-            ehttp::Request::get(format!("{base}/pool?lang={lang}")),
+            ehttp::Request::get(format!(
+                "{base}/pool?lang={}",
+                Lang::of(lang).catalog_code()
+            )),
             Expect::Pool,
         ),
         LobbyRequest::LoadPrintings { card } => (

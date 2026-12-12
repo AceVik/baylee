@@ -1495,8 +1495,8 @@ pub fn usd(amount: f64, lang: Lang) -> String {
         .parse::<u64>()
         .map_or_else(|_| whole.to_string(), |n| grouped(n, lang));
     match lang {
-        Lang::En => format!("${whole}.{fraction}"),
         Lang::De => format!("{whole},{fraction} $"),
+        _ => format!("${whole}.{fraction}"),
     }
 }
 
@@ -1507,8 +1507,8 @@ pub fn rate(amount: f64, lang: Lang) -> String {
     if amount.fract() == 0.0 && amount.abs() < 1e15 {
         let whole = grouped(amount.max(0.0) as u64, lang);
         match lang {
-            Lang::En => format!("${whole}"),
             Lang::De => format!("{whole} $"),
+            _ => format!("${whole}"),
         }
     } else {
         usd(amount, lang)
@@ -1520,8 +1520,8 @@ pub fn rate(amount: f64, lang: Lang) -> String {
 #[must_use]
 pub fn grouped(n: u64, lang: Lang) -> String {
     let separator = match lang {
-        Lang::En => ',',
         Lang::De => '.',
+        _ => ',',
     };
     let digits = n.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);

@@ -265,7 +265,7 @@ pub(in crate::hud) fn stack_choice_chips(
             None,
             match lang {
                 Lang::De => "Verdeckt".to_string(),
-                Lang::En => "Face-down".to_string(),
+                _ => "Face-down".to_string(),
             },
         ));
     }
@@ -274,7 +274,7 @@ pub(in crate::hud) fn stack_choice_chips(
             None,
             match lang {
                 Lang::De => "Rückblende".to_string(),
-                Lang::En => "Flashback".to_string(),
+                _ => "Flashback".to_string(),
             },
         ));
     }
