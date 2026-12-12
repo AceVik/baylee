@@ -133,3 +133,11 @@ path = "src/bin/h2_plan.rs"
 [[bin]]
 name = "h2_pair"
 path = "src/bin/h2_pair.rs"
+
+[[bin]]
+name = "live_union"
+path = "src/bin/live_union.rs"
+
+[[bin]]
+name = "h2b_plan"
+path = "src/bin/h2b_plan.rs"

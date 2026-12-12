@@ -31,6 +31,12 @@ pub struct GameFacts {
     pub decks: Vec<String>,
     /// Sum of `loss_weight` per seat over the game's frames of its own split.
     pub seat_weight: Vec<f64>,
+    /// Number of frames with a positive `loss_weight` per seat (its weighted decisions).
+    pub seat_decisions: Vec<u64>,
+    /// The marker's `game_type` (`with_llm`, `with_human`, `pure_ai`); empty on older markers.
+    pub game_type: String,
+    /// The marker's `seat_outcome_classes` (`win`, `draw`, `loss`); empty on older markers.
+    pub outcomes: Vec<String>,
 }
 
 /// The rules of the plan.
@@ -305,6 +311,7 @@ pub fn read_source(root: &Path, threads: usize) -> Result<BTreeMap<u32, GameFact
 
 fn read_game(root: &Path, shard: &Path, train: bool) -> Result<(u32, GameFacts)> {
     let mut seat_weight: Vec<f64> = Vec::new();
+    let mut seat_decisions: Vec<u64> = Vec::new();
     let mut game = None;
     crate::trajectory::read_shard(shard, |frame| {
         let id = u32::try_from(frame["game_id"].as_u64().context("game_id")?)?;
@@ -312,8 +319,11 @@ fn read_game(root: &Path, shard: &Path, train: bool) -> Result<(u32, GameFacts)>
         let seat = usize::try_from(frame["seat"].as_u64().context("seat")?)?;
         if seat_weight.len() <= seat {
             seat_weight.resize(seat + 1, 0.0);
+            seat_decisions.resize(seat + 1, 0);
         }
-        seat_weight[seat] += frame["loss_weight"].as_f64().context("loss_weight")?;
+        let weight = frame["loss_weight"].as_f64().context("loss_weight")?;
+        seat_weight[seat] += weight;
+        seat_decisions[seat] += u64::from(weight > 0.0);
         Ok(())
     })?;
     let id = game.context("empty shard")?;
@@ -342,7 +352,13 @@ fn read_game(root: &Path, shard: &Path, train: bool) -> Result<(u32, GameFacts)>
         "marker of game {id} names another split"
     );
     seat_weight.resize(seat_weight.len().max(pilots.len()), 0.0);
-    Ok((id, GameFacts { format, train, pilots, decks, seat_weight }))
+    seat_decisions.resize(seat_weight.len(), 0);
+    let game_type = marker["game_type"].as_str().unwrap_or_default().to_owned();
+    let outcomes = marker["seat_outcome_classes"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+        .unwrap_or_default();
+    Ok((id, GameFacts { format, train, pilots, decks, seat_weight, seat_decisions, game_type, outcomes }))
 }
 
 #[cfg(test)]
@@ -356,6 +372,7 @@ mod tests {
             pilots: pilots.iter().map(|s| (*s).to_owned()).collect(),
             decks: decks.iter().map(|s| (*s).to_owned()).collect(),
             seat_weight: weights.to_vec(),
+            ..GameFacts::default()
         }
     }
 

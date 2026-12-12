@@ -394,6 +394,12 @@ pub(super) fn ready_marker(
         // Each seat's win share in [0, 1] as the engine's side utility gives it ([1,0] a 1v1
         // win of seat 0, [0.5,0.5] a draw, a team's win gives each ally its share).
         "seat_outcomes": result.seat_outcomes,
+        // Who sat at the table (`pilot_weight::GameType`) and how the game ended for each seat
+        // (`win`, `draw`, `loss`): by which the weights are reported.
+        "game_type": baylee_train::convert4::pilot_weight::GameType::of_pilots(pilots).name(),
+        "seat_outcome_classes": result.seat_outcomes.iter()
+            .map(|share| baylee_train::convert4::pilot_weight::Outcome::of_share(*share).name())
+            .collect::<Vec<_>>(),
     });
     // The deal (preset seed and format: standard, highlander, commander, custom) a critic
     // splits its folds by and reports per format.

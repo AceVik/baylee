@@ -128,6 +128,12 @@ class PilotPlan(unittest.TestCase):
         self.assertEqual(pilot.tolist(), [3, 1, 2])
         self.assertEqual(scale.tolist(), [0.5, 0.5, 2.0])
 
+    def test_a_terra12b_plan_scales_each_seat(self):
+        plan = self.plan()
+        plan["games"]["5"]["seat_scale"] = [0.5, 0.1]
+        scale, _ = h2_pilots.segment_tables(self.dataset(), plan, "train")
+        self.assertEqual(scale.tolist(), [0.5, 0.1, 2.0])
+
     def test_a_game_the_plan_lacks_or_puts_in_another_split_is_refused(self):
         plan = self.plan()
         del plan["games"]["9"]
