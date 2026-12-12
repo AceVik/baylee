@@ -1540,3 +1540,56 @@ fn settings_search_jump_scrolls_target_row_into_view() {
         "jump must not fight later scrolling, got {after}"
     );
 }
+
+/// I5 (`MANA-CLIENT-TESTPLAN.md`): a press on "Heuristik" sets the device's
+/// mana payment and the form it saves says so; a press on "Mana-AI" sets it
+/// back; resetting Gameplay puts the net back. (A test process writes no
+/// file: the store's door is shut under test, `settings::store::path`.)
+#[test]
+fn the_mana_payment_is_pressed_saved_and_reset() {
+    use baylee_client_core::settings_map::Section;
+    use baylee_client_core::tableview::ManaPayment;
+    let mut app = settings_at(Section::Gameplay);
+    let payment = |app: &App| {
+        app.world()
+            .resource::<crate::settings::ClientSettings>()
+            .mana_payment
+    };
+    let saved = |app: &App| {
+        serde_json::to_value(app.world().resource::<crate::settings::ClientSettings>())
+            .expect("the settings encode")
+            .get("mana_payment")
+            .cloned()
+    };
+    assert_eq!(payment(&app), ManaPayment::Net);
+    assert!(labels(&mut app).iter().any(|l| l == "Mana payment"));
+    press(
+        &mut app,
+        Press::Settings(SettingsPress::ManaPayment(ManaPayment::Heuristic)),
+    );
+    assert_eq!(payment(&app), ManaPayment::Heuristic);
+    assert_eq!(saved(&app), Some("heuristic".into()));
+    let back: crate::settings::ClientSettings =
+        serde_json::from_value(serde_json::to_value(
+            app.world().resource::<crate::settings::ClientSettings>(),
+        ).expect("the settings encode"))
+        .expect("the saved form reads back");
+    assert_eq!(back.mana_payment, ManaPayment::Heuristic);
+    press(
+        &mut app,
+        Press::Settings(SettingsPress::ManaPayment(ManaPayment::Net)),
+    );
+    assert_eq!(payment(&app), ManaPayment::Net);
+    assert_eq!(saved(&app), None, "the default is left out of the file");
+
+    press(
+        &mut app,
+        Press::Settings(SettingsPress::ManaPayment(ManaPayment::Heuristic)),
+    );
+    press(
+        &mut app,
+        Press::Settings(SettingsPress::ResetSection(Section::Gameplay)),
+    );
+    press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+    assert_eq!(payment(&app), ManaPayment::Net, "the reset puts the net back");
+}

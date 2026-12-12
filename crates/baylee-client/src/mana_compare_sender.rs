@@ -38,6 +38,10 @@ use bevy::prelude::*;
 use web_time::Instant;
 
 use crate::lobby::LobbyState;
+#[cfg(not(test))]
+use baylee_client_table::transport::fetch;
+#[cfg(test)]
+use tests::fetch;
 
 /// The least time between two batches, and the wait after a failed one.
 const GAP: Duration = Duration::from_secs(60);
@@ -244,7 +248,7 @@ pub(crate) fn send(
     sender.in_flight = true;
     sender.batches += 1;
     sender.last = Some(now);
-    baylee_client_table::transport::fetch(request, move |result| {
+    fetch(request, move |result| {
         let status = result.ok().map(|response| response.status);
         inbox
             .lock()
@@ -261,3 +265,6 @@ pub(crate) fn send(
 pub(crate) fn install(app: &mut App) {
     app.init_resource::<Sender>().add_systems(Update, send);
 }
+
+#[cfg(test)]
+mod tests;

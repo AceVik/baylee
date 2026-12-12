@@ -920,6 +920,7 @@ dependencies = [
  "baylee-client-core",
  "baylee-core",
  "baylee-engine",
+ "baylee-gamehost",
  "baylee-mana-net",
  "baylee-view",
  "criterion",
