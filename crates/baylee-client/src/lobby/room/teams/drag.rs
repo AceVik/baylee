@@ -61,6 +61,41 @@ pub(in crate::lobby::room) fn targets(sides: &[u8]) -> Vec<(u8, bool)> {
     list
 }
 
+fn label(game: &GameSummary, lang: Lang, team: u8, new: bool, dense: bool) -> (char, String) {
+    if new {
+        (
+            '\u{f067}',
+            if dense {
+                Phrase::RoomTeamNew
+            } else {
+                Phrase::RoomTeamCreate
+            }
+            .text(lang)
+            .to_owned(),
+        )
+    } else if team == 0 {
+        ('\u{f007}', Phrase::RoomTeamFree.text(lang).to_owned())
+    } else {
+        let members = game
+            .seats
+            .iter()
+            .filter(|s| s.team == Some(team))
+            .map(|s| format!("P{}", s.seat + 1))
+            .collect::<Vec<_>>()
+            .join(" · ");
+        (
+            '\u{f0c0}',
+            format!(
+                "{}   {members}",
+                if dense {
+                    team.to_string()
+                } else {
+                    Phrase::SeatSide.fill(lang, &[&team.to_string()])
+                }
+            ),
+        )
+    }
+}
 pub(in crate::lobby::room) fn bar(
     c: &mut Commands,
     parent: Entity,
@@ -91,27 +126,10 @@ pub(in crate::lobby::room) fn bar(
             n.border = UiRect::all(px_fixed(1.));
             n.column_gap = px(8);
         });
-    for (team, new) in targets(&current(game)) {
-        let (icon, label) = if new {
-            ('\u{f067}', Phrase::RoomTeamCreate.text(lang).to_owned())
-        } else if team == 0 {
-            ('\u{f007}', Phrase::RoomTeamFree.text(lang).to_owned())
-        } else {
-            let members = game
-                .seats
-                .iter()
-                .filter(|s| s.team == Some(team))
-                .map(|s| format!("P{}", s.seat + 1))
-                .collect::<Vec<_>>()
-                .join(" · ");
-            (
-                '\u{f0c0}',
-                format!(
-                    "{}   {members}",
-                    Phrase::SeatSide.fill(lang, &[&team.to_string()])
-                ),
-            )
-        };
+    let destinations = targets(&current(game));
+    let dense = destinations.len() > 5;
+    for (team, new) in destinations {
+        let (icon, label) = label(game, lang, team, new, dense);
         let accent = if new { tokens::MUTED } else { tint(team) };
         let base = accent.with_alpha(if new { 0.06 } else { 0.14 });
         let face = c
@@ -119,7 +137,7 @@ pub(in crate::lobby::room) fn bar(
                 Node {
                     border_radius: BorderRadius::all(kit.m.px(18.)),
                     border: UiRect::all(px_fixed(1.)),
-                    padding: UiRect::axes(kit.m.px(13.), kit.m.px(8.)),
+                    padding: UiRect::axes(kit.m.px(if dense { 8. } else { 13. }), kit.m.px(8.)),
                     align_items: AlignItems::Center,
                     ..default()
                 },
@@ -270,5 +288,9 @@ mod tests {
         assert_eq!(targets(&[0, 0]), [(1, true)]);
         assert_eq!(targets(&[2, 0, 2]), [(2, false), (0, false), (1, true)]);
         assert_eq!(targets(&[1, 2]), [(1, false), (2, false), (0, false)]);
+        let all = targets(&[1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(all.len(), 9);
+        assert!(all.contains(&(8, false)));
+        assert!(all.iter().all(|(_, new)| !*new));
     }
 }

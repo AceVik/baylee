@@ -80,7 +80,7 @@ pub(super) fn draw(
     let size = if phone {
         48.
     } else if compact {
-        58.
+        50.
     } else {
         90.
     };
@@ -89,7 +89,7 @@ pub(super) fn draw(
             Node {
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
-                row_gap: kit.m.px(5.),
+                row_gap: kit.m.px(3.),
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(16.0),
                 width: percent(100),

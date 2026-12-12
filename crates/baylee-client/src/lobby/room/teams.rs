@@ -66,7 +66,7 @@ pub(super) fn arrange(state: &mut LobbyState, mailbox: &Mailbox, teams: u8) {
     let Some(game) = host_game(state) else {
         return;
     };
-    if teams != 0 && !(2..=game.seats.len().min(4)).contains(&usize::from(teams)) {
+    if teams != 0 && !(2..=game.seats.len().min(8)).contains(&usize::from(teams)) {
         return;
     }
     state.team_batch = Some(Batch {
@@ -192,7 +192,7 @@ pub(super) fn selector(
         let selected = seat.team.unwrap_or(0) == team;
         let name = if new {
             Phrase::RoomTeamNew.text(kit.lang()).to_owned()
-        }else if team == 0 {
+        } else if team == 0 {
             Phrase::RoomSolo.text(kit.lang()).to_owned()
         } else {
             Phrase::SeatSide.fill(kit.lang(), &[&team.to_string()])
@@ -231,11 +231,15 @@ pub(super) fn panel(
     );
     commands.entity(row).add_child(label);
     let n = game.seats.len();
-    for teams in [2u8, 3, 4, 0] {
-        if teams > 0 && usize::from(teams) >= n {
+    for teams in (2u8..=8).chain([0]) {
+        if usize::from(teams) > n {
             continue;
         }
-        let text = split_label(n, teams, lang);
+        let text = if teams > 4 {
+            format!("{teams} × {}", Phrase::RoomTeam.text(lang))
+        } else {
+            split_label(n, teams, lang)
+        };
         let pick = controls::button(
             commands,
             kit,
@@ -275,7 +279,7 @@ mod tests {
         assert_eq!(balanced(4, 2), [1, 2, 1, 2]);
         assert_eq!(balanced(8, 0), [0; 8]);
         for n in 3..=8 {
-            for count in 2..=4 {
+            for count in 2..=u8::try_from(n).unwrap() {
                 let teams = balanced(n, count);
                 let mut sizes = vec![0; usize::from(count)];
                 for t in teams {

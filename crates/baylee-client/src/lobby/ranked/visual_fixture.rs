@@ -381,6 +381,17 @@ pub(crate) fn populate(state: &mut LobbyState) -> bool {
     true
 }
 
+fn seat(n: u32, who: Option<&str>, you: bool) -> GameSeat {
+    GameSeat {
+        seat: n,
+        host: you,
+        taken: who.is_some(),
+        player: who.map(str::to_string),
+        you,
+        ..default()
+    }
+}
+
 /// Seats the fixture's account as the host of a waiting room with one guest
 /// and two open chairs: the room page and its chair sheets, with no gateway
 /// behind them. Only after [`populate`].
@@ -388,14 +399,6 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
     if !enabled() || !fixture_session(state) {
         return false;
     }
-    let seat = |n: u32, who: Option<&str>, you: bool| GameSeat {
-        seat: n,
-        host: you,
-        taken: who.is_some(),
-        player: who.map(str::to_string),
-        you,
-        ..default()
-    };
     let id = Uuid::now_v7().to_string();
     let mut room = GameSummary {
         id: id.clone(),
@@ -451,7 +454,7 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
                 assign: false,
             });
     }
-    if scene == "eight" {
+    if matches!(scene, "eight" | "eight_teams") {
         room.seats = (0..8)
             .map(|i| {
                 let mut s = seat(
@@ -459,7 +462,11 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
                     Some(&format!("NachtwandererAmSilbersee{}#1234", i + 1)),
                     i == 0,
                 );
-                s.team = Some(if i % 2 == 0 { 1 } else { 2 });
+                s.team = if scene == "eight_teams" {
+                    u8::try_from(i + 1).ok()
+                } else {
+                    Some(if i % 2 == 0 { 1 } else { 2 })
+                };
                 s.ready = i != 0;
                 s.deck = "Ein ausgesprochen langer Name für ein Commander-Deck".into();
                 s.format = "commander".into();

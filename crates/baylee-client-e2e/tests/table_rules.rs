@@ -114,7 +114,32 @@ fn team_tiles(client: &mut Client) -> Result<()> {
     client.screenshot("room-teams")?;
     client.click(press("Room(Inspect(0))"))?;
     client.settled()?.expect_shows("TEAM AUSWÄHLEN")?;
-    client.click(press("Room(CloseDetail)"))?;
+    client.press(Key::named("Escape"))?;
+    client.devctl().post(
+        "shell",
+        &serde_json::json!({"hosted_room":"eight_teams","input":"touch"}),
+    )?;
+    client.resize(Viewport::DESKTOP_FLOOR)?;
+    let full = client.settled()?;
+    full.expect_layout_ok()?;
+    for i in 1..=8 {
+        let team = full.locate(&press(format!("Room(TeamTarget({i}))")))?;
+        anyhow::ensure!(
+            team.x >= 0. && team.x + team.w <= 1280. && team.y + team.h <= 720.,
+            "team {i} must fit"
+        );
+    }
+    let bottom = full.locate(&press("Room(Inspect(5))"))?;
+    anyhow::ensure!(bottom.y + bottom.h < 720., "second arc must be reachable");
+    client.screenshot("eight-teams")?;
+    client.click(press("Room(TeamTarget(8))"))?;
+    client.settled()?.expect_shows("Team 8")?;
+    client.press(Key::named("Escape"))?;
+    client.resize(Viewport::LAPTOP)?;
+    client.devctl().post(
+        "shell",
+        &serde_json::json!({"hosted_room":"eight","input":"pointer"}),
+    )?;
     Ok(())
 }
 
@@ -184,7 +209,7 @@ fn room_position_preview_is_scoped_and_reversible() {
             }
         }
         client.screenshot("room-seating")?;
-        client.click(press("Room(Places(Close))"))?;
+        client.press(Key::named("Escape"))?;
         client.click(press("Room(SetTeams)"))?;
         client.settled()?.expect_shows("4 vs 4")?;
         client.click(press("Room(Preset(Open(None)))"))?;

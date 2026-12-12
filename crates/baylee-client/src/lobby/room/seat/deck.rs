@@ -18,7 +18,7 @@ pub(super) fn summary(
     } = chair;
     let game = &state.lobby.games()[index];
     let lang = kit.lang();
-    let limit = if chair.compact { 14 } else { 19 };
+    let limit = if chair.compact { 12 } else { 19 };
     // The host also chooses the deck for local and hosted model chairs.
     let deck_line = commands
         .spawn((
@@ -104,7 +104,15 @@ pub(super) fn summary(
         && let Some(theirs) = table_format
         && theirs != client_core::lobby::play::DUEL
     {
-        let chip = if client_core::lobby::play::fits(theirs, &seat.format) {
+        let chip = if client_core::lobby::play::fits(theirs, &seat.format) && chair.compact {
+            let check =
+                parts::glyph_line(commands, kit, crate::hud::glyph::CHECK, "", tokens::ACCENT);
+            commands.entity(check).insert((
+                Pickable::default(),
+                crate::lobby::hint::HoverHint(Phrase::RoomFits.text(lang).to_string()),
+            ));
+            check
+        } else if client_core::lobby::play::fits(theirs, &seat.format) {
             crate::lobby::parts::badge(commands, kit, Phrase::RoomFits.text(lang), tokens::ACCENT)
         } else {
             crate::lobby::parts::badge_with(

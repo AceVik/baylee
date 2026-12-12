@@ -603,6 +603,12 @@ fn row(c: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit, game: &Ga
         None,
         press(Action::Destination(i)),
     );
+    // Both glyphs share the same target, including the first frame after selection.
+    c.entity(button).entry::<Node>().and_modify(|mut node| {
+        node.width = percent(100);
+        node.min_width = px(0);
+        node.max_width = percent(100);
+    });
     let hint = if layout.pinned(i) {
         Phrase::PlaceFixed.text(kit.lang())
     } else if fixed {

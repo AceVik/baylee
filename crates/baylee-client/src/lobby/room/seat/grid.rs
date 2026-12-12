@@ -69,7 +69,7 @@ pub(in crate::lobby::room) fn draw(
         for (col, &i) in players.iter().enumerate() {
             let outside = col == 0 || col + 1 == count;
             let rise = if count > 2 && outside {
-                kit.m.px(22.)
+                kit.m.px(14.)
             } else {
                 px(0)
             };

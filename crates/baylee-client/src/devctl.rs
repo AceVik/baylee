@@ -416,8 +416,9 @@ fn shell_knobs(
                 let shown = visual_fixture::deck_sample(lobby, sample);
                 said.push(format!("\"deck_sample\":{shown}"));
             }
-            if let Some(scene @ ("true" | "two" | "eight" | "swap" | "incoming" | "guest")) =
-                field(body, "hosted_room")
+            if let Some(
+                scene @ ("true" | "two" | "eight" | "eight_teams" | "swap" | "incoming" | "guest"),
+            ) = field(body, "hosted_room")
             {
                 let hosted = visual_fixture::host_room(lobby, scene);
                 said.push(format!("\"hosted_room\":{hosted}"));

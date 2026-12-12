@@ -500,6 +500,10 @@ pub(in crate::lobby) fn draw(
             kit.m.small,
             tokens::MUTED,
         );
+        commands
+            .entity(note)
+            .entry::<Node>()
+            .and_modify(|mut n| n.margin = UiRect::horizontal(px(6)));
         commands.entity(rail).add_child(note);
     }
 

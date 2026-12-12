@@ -165,16 +165,12 @@ pub(super) fn draw(
     show(c, root, body, kit, scroll, &title, icon, close, width);
 }
 
-fn detail(
+fn profile(
     c: &mut Commands,
-    body: Entity,
-    state: &LobbyState,
     kit: Kit,
-    index: usize,
+    game: &GameSummary,
     s: &client_core::lobby::GameSeat,
-) {
-    let lang = kit.lang();
-    let game = &state.lobby.games()[index];
+) -> Entity {
     let at = u8::try_from(s.seat).unwrap_or_default();
     let row = parts::row(c, kit, true);
     let name = s
@@ -219,6 +215,21 @@ fn detail(
         c.entity(bio).add_child(ribbon);
     }
     c.entity(row).add_child(bio);
+    row
+}
+
+fn detail(
+    c: &mut Commands,
+    body: Entity,
+    state: &LobbyState,
+    kit: Kit,
+    index: usize,
+    s: &client_core::lobby::GameSeat,
+) {
+    let lang = kit.lang();
+    let game = &state.lobby.games()[index];
+    let at = u8::try_from(s.seat).unwrap_or_default();
+    let row = profile(c, kit, game, s);
     let deck = parts::glyph_line(
         c,
         kit,

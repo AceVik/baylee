@@ -68,7 +68,7 @@ fn seat_card(
                 min_width: px(0),
                 flex_grow: 1.,
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(if compact { 4. } else { 10. }),
+                row_gap: kit.m.px(if compact { 2. } else { 10. }),
                 padding: UiRect::axes(
                     kit.m.px(if compact { 6. } else { 12. }),
                     kit.m.px(if compact { 7. } else { 14. }),
@@ -237,22 +237,14 @@ fn seat_card(
     let personal = setup.seats.get(seat.seat as usize);
     let life = personal.and_then(|s| s.life).unwrap_or(setup.starting_life);
     let tools = parts::row(commands, kit, false);
+    commands
+        .entity(tools)
+        .entry::<Node>()
+        .and_modify(|mut n| n.column_gap = px(2));
     commands.entity(header).add_child(tools);
     if game.yours || personal.is_some_and(|s| !s.permanents.is_empty()) {
-        let pos = controls::button_with_icon(
-            commands,
-            kit,
-            '\u{f004}',
-            &life.to_string(),
-            if state.room_setup_seat == Some(at) {
-                Weight::Primary
-            } else {
-                Weight::Ghost
-            },
-            Live::Yes,
-            None,
-            Press::Room(RoomPress::Position(at)),
-        );
+        let hp = parts::badge_with(commands, kit, '\u{f004}', &life.to_string(), tokens::GOLD);
+        let pos = controls::hit(commands, kit, hp, Press::Room(RoomPress::Position(at)));
         controls::attach_tooltip(commands, pos, kit, Phrase::RoomStartingPosition.text(lang));
         walk(commands, pos);
         commands.entity(tools).add_child(pos);
