@@ -7,7 +7,7 @@
 //! trainer's scores (little-endian `i32`, M then F for each of the 32 slots) and
 //! its pick per row (the slot, little-endian `i32`).
 use baylee_mana_net::net2::{Net, Score};
-use baylee_mana_net::shape2::{CANDIDATES, FLAG_PRESENT, OFFSETS, ROW_BYTES, CANDIDATE_BYTES, at};
+use baylee_mana_net::shape2::{CANDIDATE_BYTES, CANDIDATES, FLAG_PRESENT, OFFSETS, ROW_BYTES, at};
 
 fn i32s(bytes: &[u8]) -> Vec<i32> {
     bytes
@@ -32,7 +32,11 @@ fn scores_and_picks_are_the_trainers_on_a_thousand_rows() {
     let (mut compared, mut tied_rows, mut picks_checked) = (0, 0, 0);
     for (index, row) in rows.as_chunks::<ROW_BYTES>().0.iter().enumerate() {
         let (slot, ours) = net.row_pick(row).expect("a row with a candidate");
-        assert_eq!(i32::try_from(slot).unwrap(), picks[index], "row {index}: the pick");
+        assert_eq!(
+            i32::try_from(slot).unwrap(),
+            picks[index],
+            "row {index}: the pick"
+        );
         picks_checked += 1;
         let theirs = &scores[index * CANDIDATES * 2..][..CANDIDATES * 2];
         let top = ours.iter().flatten().map(|s| s.m).max().unwrap();
@@ -41,14 +45,21 @@ fn scores_and_picks_are_the_trainers_on_a_thousand_rows() {
             let candidate = &row[OFFSETS[3] + slot * CANDIDATE_BYTES..];
             assert_eq!(ours.is_some(), candidate[at::FLAGS] & FLAG_PRESENT != 0);
             if let Some(Score { m, f }) = ours {
-                assert_eq!((*m, *f), (theirs[2 * slot], theirs[2 * slot + 1]), "row {index} slot {slot}");
+                assert_eq!(
+                    (*m, *f),
+                    (theirs[2 * slot], theirs[2 * slot + 1]),
+                    "row {index} slot {slot}"
+                );
                 compared += 1;
             }
         }
     }
     assert_eq!(picks_checked, 1000);
     assert!(compared > 2000, "the fixture holds real candidates");
-    assert!(tied_rows >= 100, "the fixture exercises the tie-break: {tied_rows} rows tie at the top M");
+    assert!(
+        tied_rows >= 100,
+        "the fixture exercises the tie-break: {tied_rows} rows tie at the top M"
+    );
 }
 
 #[test]

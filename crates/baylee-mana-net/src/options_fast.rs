@@ -107,7 +107,11 @@ struct Form {
     life: u32,
 }
 
-const EMPTY_FORM: Form = Form { need: [0; SUBSETS], generic: 0, life: 0 };
+const EMPTY_FORM: Form = Form {
+    need: [0; SUBSETS],
+    generic: 0,
+    life: 0,
+};
 
 impl Form {
     #[inline]
@@ -150,7 +154,13 @@ struct ClassRec {
     ways_n: u8,
 }
 
-const NO_WAY: Way = Way { colors: 0, amount: 0, life: 0, permanents: 0, priced: false };
+const NO_WAY: Way = Way {
+    colors: 0,
+    amount: 0,
+    life: 0,
+    permanents: 0,
+    priced: false,
+};
 
 const EMPTY_CLASS: ClassRec = ClassRec {
     left: 0,
@@ -190,7 +200,12 @@ fn len8(n: usize) -> u8 {
 }
 
 fn record(class: &Class) -> Result<ClassRec, Overflow> {
-    if class.also.len() > MAX_ALSO || class.convert.as_ref().is_some_and(|c| c.also.len() > MAX_ALSO) {
+    if class.also.len() > MAX_ALSO
+        || class
+            .convert
+            .as_ref()
+            .is_some_and(|c| c.also.len() > MAX_ALSO)
+    {
         return Err(Overflow::Also);
     }
     if class.restricted.len() > MAX_RESTRICTED {
@@ -306,7 +321,13 @@ impl Supply {
         seed: 0,
         choosers: [(0, 0, 0); MAX_ITEMS],
         nch: 0,
-        convs: [Conv { taps: 0, src: 0, plain_on: false, colors: 0, amount: 0 }; MAX_CLASSES],
+        convs: [Conv {
+            taps: 0,
+            src: 0,
+            plain_on: false,
+            colors: 0,
+            amount: 0,
+        }; MAX_CLASSES],
         nconv: 0,
     };
 
@@ -320,7 +341,13 @@ impl Supply {
 
     #[inline]
     fn add(&mut self, classes: &[ClassRec], tap: Tap, indivisible: bool) {
-        let Tap { taps, colors, amount, src, conv } = tap;
+        let Tap {
+            taps,
+            colors,
+            amount,
+            src,
+            conv,
+        } = tap;
         let class = &classes[usize::from(src)];
         let plain_on = amount > 0 && colors != 0;
         if plain_on {
@@ -338,7 +365,13 @@ impl Supply {
             }
         }
         if conv && class.conv.is_some() {
-            self.convs[self.nconv] = Conv { taps, src, plain_on, colors, amount };
+            self.convs[self.nconv] = Conv {
+                taps,
+                src,
+                plain_on,
+                colors,
+                amount,
+            };
             self.nconv += 1;
         }
     }
@@ -722,7 +755,8 @@ impl Fast {
             let (life, permanents) = match m.payer {
                 None => first,
                 Some(payer) => {
-                    let mut walk = Walk::new(m, &mut sc.leaf, used, flex, flex_mask, payer, priced, false);
+                    let mut walk =
+                        Walk::new(m, &mut sc.leaf, used, flex, flex_mask, payer, priced, false);
                     walk.assign(0);
                     walk.best.unwrap_or(first)
                 }
@@ -755,7 +789,16 @@ impl Fast {
                 flex_mask |= 1 << at;
             }
         }
-        let mut walk = Walk::new(m, &mut self.scratch.leaf, used, &flex[..nflex], flex_mask, payer, priced, true);
+        let mut walk = Walk::new(
+            m,
+            &mut self.scratch.leaf,
+            used,
+            &flex[..nflex],
+            flex_mask,
+            payer,
+            priced,
+            true,
+        );
         walk.assign(0);
         walk.best.is_some()
     }
@@ -792,7 +835,10 @@ impl Model {
             if own >= self.nc {
                 return false;
             }
-            let taken = group[..=at].iter().filter(|&&e| self.own[e] == Some(own)).count();
+            let taken = group[..=at]
+                .iter()
+                .filter(|&&e| self.own[e] == Some(own))
+                .count();
             if taken > usize::from(self.classes[own].left.saturating_sub(used[own])) {
                 return false;
             }
@@ -801,7 +847,14 @@ impl Model {
     }
 
     /// Builds what the taps left make for the group (`a`, and `b` for a pair).
-    fn build_supply(&self, sup: &mut Supply, used: &[u16], a: usize, b: Option<usize>, shared: bool) {
+    fn build_supply(
+        &self,
+        sup: &mut Supply,
+        used: &[u16],
+        a: usize,
+        b: Option<usize>,
+        shared: bool,
+    ) {
         sup.clear();
         for (at, class) in self.classes[..self.nc].iter().enumerate() {
             let mut taps = u32::from(class.left.saturating_sub(used[at]));
@@ -828,7 +881,13 @@ impl Model {
             };
             sup.add(
                 &self.classes[..self.nc],
-                Tap { taps, colors, amount, src: len8(at), conv: true },
+                Tap {
+                    taps,
+                    colors,
+                    amount,
+                    src: len8(at),
+                    conv: true,
+                },
                 self.indivisible,
             );
         }
@@ -854,9 +913,9 @@ impl Model {
             self.build_supply(&mut sc.tmp, used, d, None, false);
             &sc.tmp
         };
-        forms
-            .iter()
-            .any(|f| life_ok(f.life, after) && solve(&self.classes[..self.nc], &f.need, f.generic, sup))
+        forms.iter().any(|f| {
+            life_ok(f.life, after) && solve(&self.classes[..self.nc], &f.need, f.generic, sup)
+        })
     }
 
     /// Whether demands `a < b` fit into what `used` leaves, together.
@@ -961,7 +1020,14 @@ impl<'a> Walk<'a> {
     }
 
     /// Recurses for every way of dealing `taps` taps out over the ways from `w` on.
-    fn deal_ways(&mut self, at: usize, taps: u16, w: usize, ways: usize, counts: &mut [u16; MAX_WAYS]) {
+    fn deal_ways(
+        &mut self,
+        at: usize,
+        taps: u16,
+        w: usize,
+        ways: usize,
+        counts: &mut [u16; MAX_WAYS],
+    ) {
         if w + 1 == ways {
             counts[w] = taps;
             self.picks[at] = *counts;
@@ -991,17 +1057,38 @@ impl<'a> Walk<'a> {
             let conv = class.conv.is_some();
             let src = len8(c);
             if class.floating {
-                let tap = Tap { taps: u32::from(class.left), colors, amount, src, conv };
-                f(Derived { tap, life: 0, permanents: 0, priced: 0 });
+                let tap = Tap {
+                    taps: u32::from(class.left),
+                    colors,
+                    amount,
+                    src,
+                    conv,
+                };
+                f(Derived {
+                    tap,
+                    life: 0,
+                    permanents: 0,
+                    priced: 0,
+                });
             } else if used_all[c] > 0 && flex_mask >> c & 1 == 0 {
                 let used = used_all[c];
                 let way = class.ways().first();
-                let tap = Tap { taps: u32::from(used), colors, amount, src, conv };
+                let tap = Tap {
+                    taps: u32::from(used),
+                    colors,
+                    amount,
+                    src,
+                    conv,
+                };
                 f(Derived {
                     tap,
                     life: i32::from(used) * way.map_or(class.life, |w| w.life),
                     permanents: i32::from(used) * way.map_or(class.permanents, |w| w.permanents),
-                    priced: if way.map_or(class.priced, |w| w.priced) { used } else { 0 },
+                    priced: if way.map_or(class.priced, |w| w.priced) {
+                        used
+                    } else {
+                        0
+                    },
                 });
             }
         }
@@ -1012,7 +1099,13 @@ impl<'a> Walk<'a> {
                     continue;
                 }
                 let (colors, amount) = output_of(way.colors, way.amount, class.restricted(), payer);
-                let tap = Tap { taps: u32::from(n), colors, amount, src: c, conv: false };
+                let tap = Tap {
+                    taps: u32::from(n),
+                    colors,
+                    amount,
+                    src: c,
+                    conv: false,
+                };
                 f(Derived {
                     tap,
                     life: i32::from(n) * way.life,
@@ -1078,7 +1171,12 @@ struct Choice {
     life: u32,
 }
 
-const EMPTY_CHOICE: Choice = Choice { pips: [(0, 0); MAX_PIPS], n: 0, generic: 0, life: 0 };
+const EMPTY_CHOICE: Choice = Choice {
+    pips: [(0, 0); MAX_PIPS],
+    n: 0,
+    generic: 0,
+    life: 0,
+};
 
 impl Choice {
     fn push(&mut self, mask: u8, count: u16) -> Result<(), Overflow> {
@@ -1174,7 +1272,11 @@ fn build_forms(
             if pips.iter().any(|&(mask, count)| mask == 0 && count > 0) {
                 continue;
             }
-            let form = Form { need: need_row(pips), generic: choice.generic, life: choice.life };
+            let form = Form {
+                need: need_row(pips),
+                generic: choice.generic,
+                life: choice.life,
+            };
             if kept[..kept_n].iter().any(|other| other.dominates(&form)) {
                 continue;
             }
@@ -1255,7 +1357,11 @@ mod tests {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             writeln!(f, "classes: {:#?}", self.classes)?;
             writeln!(f, "demands: {:#?}", self.demands)?;
-            write!(f, "life {} splittable {} payer {:?}", self.life, self.splittable, self.payer)
+            write!(
+                f,
+                "life {} splittable {} payer {:?}",
+                self.life, self.splittable, self.payer
+            )
         }
     }
 
@@ -1271,7 +1377,11 @@ mod tests {
     }
 
     fn random_pair(rng: &mut Rng) -> (u8, u8) {
-        let colors = if rng.chance(10) { rng.u8(256) } else { rng.mask() };
+        let colors = if rng.chance(10) {
+            rng.u8(256)
+        } else {
+            rng.mask()
+        };
         (colors, rng.u8(3))
     }
 
@@ -1366,8 +1476,20 @@ mod tests {
             let colour = 1_u8 << rng.below(5);
             let mut pain = Class::new(1 + rng.u16(2), colour | 32, 1);
             pain.ways = vec![
-                Way { colors: 32, amount: 1, life: 0, permanents: 0, priced: false },
-                Way { colors: colour, amount: 1, life: -1, permanents: 0, priced: true },
+                Way {
+                    colors: 32,
+                    amount: 1,
+                    life: 0,
+                    permanents: 0,
+                    priced: false,
+                },
+                Way {
+                    colors: colour,
+                    amount: 1,
+                    life: -1,
+                    permanents: 0,
+                    priced: true,
+                },
             ];
             classes.push(pain);
         }
@@ -1386,7 +1508,11 @@ mod tests {
             .map(|_| {
                 let mut d = Demand::generic(u32::try_from(rng.below(5)).unwrap());
                 for _ in 0..rng.below(3) {
-                    let mask = if rng.chance(20) { (1 << rng.below(5)) | (1 << rng.below(5)) } else { 1 << rng.below(5) };
+                    let mask = if rng.chance(20) {
+                        (1 << rng.below(5)) | (1 << rng.below(5))
+                    } else {
+                        1 << rng.below(5)
+                    };
                     d = d.pip(mask, 1 + rng.u16(2));
                 }
                 if rng.chance(10) {
@@ -1415,14 +1541,29 @@ mod tests {
         let mut stats = [0_usize; 5];
         for _ in 0..cases {
             let case = make(rng);
-            fast.prepare(&case.classes, &case.demands, case.life, case.splittable, case.payer)
-                .unwrap();
+            fast.prepare(
+                &case.classes,
+                &case.demands,
+                case.life,
+                case.splittable,
+                case.payer,
+            )
+            .unwrap();
             let prepared = reference(&case);
             assert_eq!(fast.demands(), prepared.demands());
             for _ in 0..6 {
-                let used: Vec<u16> = case.classes.iter().map(|c| rng.u16(u64::from(c.left) + 2)).collect();
+                let used: Vec<u16> = case
+                    .classes
+                    .iter()
+                    .map(|c| rng.u16(u64::from(c.left) + 2))
+                    .collect();
                 let priced = rng.chance(50).then(|| rng.u16(4));
-                let want = guarded(|| (prepared.outcome_priced(&used, priced), prepared.covers(&used, priced)));
+                let want = guarded(|| {
+                    (
+                        prepared.outcome_priced(&used, priced),
+                        prepared.covers(&used, priced),
+                    )
+                });
                 let Some((outcome, covers)) = want else {
                     skipped += 1;
                     continue;
@@ -1432,10 +1573,19 @@ mod tests {
                 stats[1] += usize::from(outcome.pay != 0);
                 stats[2] += usize::from(outcome.pair != 0);
                 stats[3] += usize::from(outcome.life != 0);
-                stats[4] += usize::from(case.classes.iter().any(|c| c.convert.is_some()) && outcome.pay != 0);
+                stats[4] += usize::from(
+                    case.classes.iter().any(|c| c.convert.is_some()) && outcome.pay != 0,
+                );
                 let got = fast.outcome(&used, priced);
-                assert_eq!(got, outcome, "outcome: used {used:?} priced {priced:?}\n{case:?}");
-                assert_eq!(fast.covers(&used, priced), covers, "covers: used {used:?} priced {priced:?}\n{case:?}");
+                assert_eq!(
+                    got, outcome,
+                    "outcome: used {used:?} priced {priced:?}\n{case:?}"
+                );
+                assert_eq!(
+                    fast.covers(&used, priced),
+                    covers,
+                    "covers: used {used:?} priced {priced:?}\n{case:?}"
+                );
             }
         }
         eprintln!("stats covers/pay/pair/life/conv: {stats:?}");
@@ -1466,8 +1616,14 @@ mod tests {
         let big: Vec<Case> = (0..4).map(|_| random_case(&mut rng)).collect();
         for round in 0..30 {
             let case = &big[round % big.len()];
-            fast.prepare(&case.classes, &case.demands, case.life, case.splittable, case.payer)
-                .unwrap();
+            fast.prepare(
+                &case.classes,
+                &case.demands,
+                case.life,
+                case.splittable,
+                case.payer,
+            )
+            .unwrap();
             let prepared = reference(case);
             let used = vec![0_u16; case.classes.len()];
             if let Some(want) = guarded(|| prepared.outcome_priced(&used, None)) {
@@ -1481,30 +1637,72 @@ mod tests {
         let mut fast = Fast::new();
         let ok = vec![Class::new(1, 1, 1)];
         let demand = vec![Demand::generic(1)];
-        assert_eq!(fast.prepare(&vec![Class::new(1, 1, 1); MAX_CLASSES + 1], &demand, 20, false, None), Err(Overflow::Classes));
-        assert_eq!(fast.prepare(&vec![Class::new(1, 1, 1); MAX_CLASSES], &demand, 20, false, None), Ok(()));
+        assert_eq!(
+            fast.prepare(
+                &vec![Class::new(1, 1, 1); MAX_CLASSES + 1],
+                &demand,
+                20,
+                false,
+                None
+            ),
+            Err(Overflow::Classes)
+        );
+        assert_eq!(
+            fast.prepare(
+                &vec![Class::new(1, 1, 1); MAX_CLASSES],
+                &demand,
+                20,
+                false,
+                None
+            ),
+            Ok(())
+        );
         let mut also = Class::new(1, 1, 1);
         also.also = vec![(1, 1); MAX_ALSO + 1];
-        assert_eq!(fast.prepare(&[also], &demand, 20, false, None), Err(Overflow::Also));
+        assert_eq!(
+            fast.prepare(&[also], &demand, 20, false, None),
+            Err(Overflow::Also)
+        );
         let mut conv = Class::new(1, 1, 1);
-        conv.convert = Some(Convert { also: vec![(1, 1); MAX_ALSO + 1], ..Convert::default() });
-        assert_eq!(fast.prepare(&[conv], &demand, 20, false, None), Err(Overflow::Also));
+        conv.convert = Some(Convert {
+            also: vec![(1, 1); MAX_ALSO + 1],
+            ..Convert::default()
+        });
+        assert_eq!(
+            fast.prepare(&[conv], &demand, 20, false, None),
+            Err(Overflow::Also)
+        );
         let mut restricted = Class::new(1, 1, 1);
         restricted.restricted = vec![(1, 1, 1); MAX_RESTRICTED + 1];
-        assert_eq!(fast.prepare(&[restricted], &demand, 20, false, None), Err(Overflow::Restricted));
+        assert_eq!(
+            fast.prepare(&[restricted], &demand, 20, false, None),
+            Err(Overflow::Restricted)
+        );
         let mut ways = Class::new(1, 1, 1);
         ways.ways = vec![Way::default(); MAX_WAYS + 1];
-        assert_eq!(fast.prepare(&[ways], &demand, 20, false, None), Err(Overflow::Ways));
+        assert_eq!(
+            fast.prepare(&[ways], &demand, 20, false, None),
+            Err(Overflow::Ways)
+        );
         let mut pips = Demand::generic(0);
         pips.pips = vec![(1, 1); MAX_PIPS + 1];
-        assert_eq!(fast.prepare(&ok, &[pips], 20, false, None), Err(Overflow::Forms));
-        assert_eq!(fast.prepare(&ok, &demand, 20, false, Some(1)), Err(Overflow::Demands));
+        assert_eq!(
+            fast.prepare(&ok, &[pips], 20, false, None),
+            Err(Overflow::Forms)
+        );
+        assert_eq!(
+            fast.prepare(&ok, &demand, 20, false, Some(1)),
+            Err(Overflow::Demands)
+        );
         // Too many demands are dropped, as the reference does.
         let many = vec![Demand::generic(1); DEMANDS + 5];
         assert_eq!(fast.prepare(&ok, &many, 20, false, None), Ok(()));
         assert_eq!(fast.demands(), DEMANDS);
         // And an engine that refused holds nothing, yet loads again.
-        assert_eq!(fast.prepare(&ok, &demand, 20, false, Some(1)), Err(Overflow::Demands));
+        assert_eq!(
+            fast.prepare(&ok, &demand, 20, false, Some(1)),
+            Err(Overflow::Demands)
+        );
         assert_eq!(fast.demands(), 0);
         assert_eq!(fast.prepare(&ok, &demand, 20, false, None), Ok(()));
         assert_eq!(fast.outcome(&[0], None).pay, 1);
@@ -1537,7 +1735,12 @@ mod tests {
         for _ in 0..300 {
             let case = realistic_case(&mut rng);
             let used: Vec<Vec<u16>> = (0..4)
-                .map(|_| case.classes.iter().map(|c| rng.u16(u64::from(c.left) + 1)).collect())
+                .map(|_| {
+                    case.classes
+                        .iter()
+                        .map(|c| rng.u16(u64::from(c.left) + 1))
+                        .collect()
+                })
                 .collect();
             cases.push(case);
             uses.push(used);
@@ -1556,22 +1759,39 @@ mod tests {
         let mut fast = Fast::new();
         let started = std::time::Instant::now();
         for (case, used) in cases.iter().zip(&uses) {
-            fast.prepare(&case.classes, &case.demands, case.life, case.splittable, case.payer)
-                .unwrap();
+            fast.prepare(
+                &case.classes,
+                &case.demands,
+                case.life,
+                case.splittable,
+                case.payer,
+            )
+            .unwrap();
             for u in used {
                 sink ^= fast.outcome(u, None).pay;
             }
         }
         let fast_ns = started.elapsed().as_nanos() / u128::from(calls);
-        println!("outcome: reference {reference_ns} ns, fast {fast_ns} ns (prepare included) [{sink}]");
+        println!(
+            "outcome: reference {reference_ns} ns, fast {fast_ns} ns (prepare included) [{sink}]"
+        );
         let started = std::time::Instant::now();
         for (case, used) in cases.iter().zip(&uses) {
-            fast.prepare(&case.classes, &case.demands, case.life, case.splittable, case.payer)
-                .unwrap();
+            fast.prepare(
+                &case.classes,
+                &case.demands,
+                case.life,
+                case.splittable,
+                case.payer,
+            )
+            .unwrap();
             for u in used {
                 sink ^= u64::from(fast.covers(u, None));
             }
         }
-        println!("covers (fast, prepare included): {} ns [{sink}]", started.elapsed().as_nanos() / u128::from(calls));
+        println!(
+            "covers (fast, prepare included): {} ns [{sink}]",
+            started.elapsed().as_nanos() / u128::from(calls)
+        );
     }
 }

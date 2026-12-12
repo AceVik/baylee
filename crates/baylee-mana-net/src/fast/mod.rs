@@ -426,16 +426,25 @@ impl PackedNet {
         let present = s.present;
         for (class_round, demand_round) in &self.rounds {
             pooled(
-                s.classes.chunks_exact(stride).take(classes).map(|t| &t[..d]),
+                s.classes
+                    .chunks_exact(stride)
+                    .take(classes)
+                    .map(|t| &t[..d]),
                 &mut s.pool,
                 &mut s.class_pool,
             );
-            pooled(demand_tokens(&s.demands, &present, stride, d).iter(), &mut s.pool, &mut s.demand_pool);
+            pooled(
+                demand_tokens(&s.demands, &present, stride, d).iter(),
+                &mut s.pool,
+                &mut s.demand_pool,
+            );
 
             s.shared[..d].copy_from_slice(&s.demand_pool);
             let rows = class_round.own.mat.rows();
             s.base[..rows].copy_from_slice(&class_round.own.biases);
-            class_round.shared.apply(kernel, &s.shared, &mut s.base[..rows]);
+            class_round
+                .shared
+                .apply(kernel, &s.shared, &mut s.base[..rows]);
             for token in s.classes.chunks_exact_mut(stride).take(classes) {
                 s.acc[..rows].copy_from_slice(&s.base[..rows]);
                 class_round.own.mat.apply(kernel, token, &mut s.acc[..rows]);
@@ -445,18 +454,27 @@ impl PackedNet {
             s.shared[..d].copy_from_slice(&s.class_pool);
             let rows = demand_round.own.mat.rows();
             s.base[..rows].copy_from_slice(&demand_round.own.biases);
-            demand_round.shared.apply(kernel, &s.shared, &mut s.base[..rows]);
+            demand_round
+                .shared
+                .apply(kernel, &s.shared, &mut s.base[..rows]);
             for slot in 0..DEMANDS {
                 if !present[slot] {
                     continue;
                 }
                 let token = &mut s.demands[slot * stride..][..stride];
                 s.acc[..rows].copy_from_slice(&s.base[..rows]);
-                demand_round.own.mat.apply(kernel, token, &mut s.acc[..rows]);
+                demand_round
+                    .own
+                    .mat
+                    .apply(kernel, token, &mut s.acc[..rows]);
                 activate(&s.acc[..d], demand_round.own.shift, &mut token[..d]);
             }
         }
-        pooled(demand_tokens(&s.demands, &present, stride, d).iter(), &mut s.pool, &mut s.demand_pool);
+        pooled(
+            demand_tokens(&s.demands, &present, stride, d).iter(),
+            &mut s.pool,
+            &mut s.demand_pool,
+        );
         // From here on every layer shares `[pooled demands | context]`.
         s.shared[..d].copy_from_slice(&s.demand_pool);
 
@@ -506,7 +524,15 @@ impl PackedNet {
             .apply(kernel, &s.shared, &mut s.base[..rows]);
         s.scores.clear();
         for candidate in at.candidates {
-            let score = self.score(kernel, candidate, classes, &weights, &pair_weights, &board, s);
+            let score = self.score(
+                kernel,
+                candidate,
+                classes,
+                &weights,
+                &pair_weights,
+                &board,
+                s,
+            );
             s.scores.push(score);
         }
         &s.scores
@@ -551,7 +577,9 @@ impl PackedNet {
 
         let rows = self.candidate.mat.rows();
         s.acc[..rows].copy_from_slice(&s.base[..rows]);
-        self.candidate.mat.apply(kernel, &s.halves, &mut s.acc[..rows]);
+        self.candidate
+            .mat
+            .apply(kernel, &s.halves, &mut s.acc[..rows]);
         let scalars = [
             input(candidate.taps, CANDIDATE_SCALE[0]),
             input(candidate.priced, CANDIDATE_SCALE[1]),
@@ -729,7 +757,9 @@ impl Row {
     /// The row slot of the `at`-th present candidate.
     #[must_use]
     pub fn slot(&self, at: usize) -> Option<usize> {
-        self.slots[..self.len].get(at).map(|&slot| usize::from(slot))
+        self.slots[..self.len]
+            .get(at)
+            .map(|&slot| usize::from(slot))
     }
 }
 
@@ -747,7 +777,12 @@ mod tests {
         let packed = PackedNet::new(&net);
         let mut scratch = Scratch::new(packed.width());
         let mut seen = 0;
-        for bytes in rows.as_chunks::<{ crate::shape2::ROW_BYTES }>().0.iter().take(200) {
+        for bytes in rows
+            .as_chunks::<{ crate::shape2::ROW_BYTES }>()
+            .0
+            .iter()
+            .take(200)
+        {
             let row = Row::read(bytes).unwrap();
             let want = net.scores(&row.situation());
             for kernel in Kernel::available() {

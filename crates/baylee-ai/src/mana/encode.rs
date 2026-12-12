@@ -160,10 +160,15 @@ pub fn context(
     // cannot. And the seat's own untapped creatures, its blockers.
     let creature = |object: &baylee_view::PublicObject| {
         object.types.contains(TypeSet::CREATURE)
-            && !object.status.contains(baylee_view::ObjectStatus::PHASED_OUT)
+            && !object
+                .status
+                .contains(baylee_view::ObjectStatus::PHASED_OUT)
     };
-    let power = |object: &baylee_view::PublicObject| u32::from(object.power.unwrap_or(0).max(0).unsigned_abs());
-    let (mut attackers, mut attack_power, mut blockers, mut block_power) = (0_u32, 0_u32, 0_u32, 0_u32);
+    let power = |object: &baylee_view::PublicObject| {
+        u32::from(object.power.unwrap_or(0).max(0).unsigned_abs())
+    };
+    let (mut attackers, mut attack_power, mut blockers, mut block_power) =
+        (0_u32, 0_u32, 0_u32, 0_u32);
     for object in view.battlefield.iter().filter(|object| creature(object)) {
         let tapped = object.status.contains(baylee_view::ObjectStatus::TAPPED);
         if object.controller == actor {
@@ -188,7 +193,12 @@ pub fn context(
 /// are the row's (`baylee_train::mana4::Candidate::bytes` writes the same
 /// bytes from the same values).
 #[must_use]
-pub fn candidate_input(used: &[u16], priced: u16, planner: bool, statik: &Fields) -> net2::Candidate {
+pub fn candidate_input(
+    used: &[u16],
+    priced: u16,
+    planner: bool,
+    statik: &Fields,
+) -> net2::Candidate {
     let mut out = net2::Candidate {
         used: [0; CLASSES],
         taps: byte(used.iter().map(|&used| u32::from(used)).sum::<u32>()),

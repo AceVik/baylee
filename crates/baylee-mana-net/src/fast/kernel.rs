@@ -122,7 +122,10 @@ impl Kind {
             Self::Simd128 => true,
             #[cfg(all(target_arch = "wasm32", target_feature = "relaxed-simd"))]
             Self::RelaxedSimd => true,
-            #[allow(unreachable_patterns, reason = "Which arms exist depends on the target")]
+            #[allow(
+                unreachable_patterns,
+                reason = "Which arms exist depends on the target"
+            )]
             _ => false,
         }
     }
@@ -219,7 +222,10 @@ impl Mat {
         // that divides its size, so it has no padding and a slice of blocks
         // is exactly `len * BLOCK` initialised `i8`s; the borrow is `self`'s.
         unsafe {
-            core::slice::from_raw_parts(self.blocks.as_ptr().cast::<i8>(), self.blocks.len() * BLOCK)
+            core::slice::from_raw_parts(
+                self.blocks.as_ptr().cast::<i8>(),
+                self.blocks.len() * BLOCK,
+            )
         }
     }
 
@@ -231,7 +237,10 @@ impl Mat {
     /// # Panics
     /// When `x` is shorter than [`Self::stride`] or `acc` than [`Self::rows`].
     #[inline(always)]
-    #[allow(clippy::inline_always, reason = "So that a forward pass compiled for a kernel's features holds the kernel")]
+    #[allow(
+        clippy::inline_always,
+        reason = "So that a forward pass compiled for a kernel's features holds the kernel"
+    )]
     pub fn apply(&self, kernel: Kernel, x: &[u8], acc: &mut [i32]) {
         let x = &x[..self.stride];
         let acc = &mut acc[..self.rows];
@@ -246,42 +255,78 @@ impl Mat {
                 // `stride` a multiple of 64 and `rows` of 4: the bounds the
                 // kernel reads and writes within.
                 unsafe {
-                    x86::avx2(weights.as_ptr(), self.stride, self.rows, x.as_ptr(), acc.as_mut_ptr());
+                    x86::avx2(
+                        weights.as_ptr(),
+                        self.stride,
+                        self.rows,
+                        x.as_ptr(),
+                        acc.as_mut_ptr(),
+                    );
                 }
             }
             #[cfg(target_arch = "x86_64")]
             Kind::Avx512Vnni => {
                 // SAFETY: as above, for AVX-512 VNNI and VL with AVX2.
                 unsafe {
-                    x86::vnni(weights.as_ptr(), self.stride, self.rows, x.as_ptr(), acc.as_mut_ptr());
+                    x86::vnni(
+                        weights.as_ptr(),
+                        self.stride,
+                        self.rows,
+                        x.as_ptr(),
+                        acc.as_mut_ptr(),
+                    );
                 }
             }
             #[cfg(target_arch = "aarch64")]
             Kind::Neon => {
                 // SAFETY: as above, for NEON.
                 unsafe {
-                    arm::neon(weights.as_ptr(), self.stride, self.rows, x.as_ptr(), acc.as_mut_ptr());
+                    arm::neon(
+                        weights.as_ptr(),
+                        self.stride,
+                        self.rows,
+                        x.as_ptr(),
+                        acc.as_mut_ptr(),
+                    );
                 }
             }
             #[cfg(target_arch = "aarch64")]
             Kind::NeonDot => {
                 // SAFETY: as above, for NEON with the dot product.
                 unsafe {
-                    arm::dot(weights.as_ptr(), self.stride, self.rows, x.as_ptr(), acc.as_mut_ptr());
+                    arm::dot(
+                        weights.as_ptr(),
+                        self.stride,
+                        self.rows,
+                        x.as_ptr(),
+                        acc.as_mut_ptr(),
+                    );
                 }
             }
             #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
             Kind::Simd128 => {
                 // SAFETY: the build enabled `simd128`; the bounds as above.
                 unsafe {
-                    wasm::simd128(weights.as_ptr(), self.stride, self.rows, x.as_ptr(), acc.as_mut_ptr());
+                    wasm::simd128(
+                        weights.as_ptr(),
+                        self.stride,
+                        self.rows,
+                        x.as_ptr(),
+                        acc.as_mut_ptr(),
+                    );
                 }
             }
             #[cfg(all(target_arch = "wasm32", target_feature = "relaxed-simd"))]
             Kind::RelaxedSimd => {
                 // SAFETY: the build enabled `relaxed-simd`; the bounds as above.
                 unsafe {
-                    wasm::relaxed(weights.as_ptr(), self.stride, self.rows, x.as_ptr(), acc.as_mut_ptr());
+                    wasm::relaxed(
+                        weights.as_ptr(),
+                        self.stride,
+                        self.rows,
+                        x.as_ptr(),
+                        acc.as_mut_ptr(),
+                    );
                 }
             }
             _ => scalar(weights, self.stride, x, acc),
@@ -299,12 +344,16 @@ pub fn scalar(weights: &[i8], stride: usize, x: &[u8], acc: &mut [i32]) {
 }
 
 #[cfg(target_arch = "x86_64")]
-#[allow(clippy::cast_ptr_alignment, reason = "Every load and store through these casts is an unaligned one")]
+#[allow(
+    clippy::cast_ptr_alignment,
+    reason = "Every load and store through these casts is an unaligned one"
+)]
 mod x86 {
     use core::arch::x86_64::{
-        __m128i, __m256i, _mm_add_epi32, _mm_loadu_si128, _mm_storeu_si128, _mm256_add_epi32, _mm256_castsi256_si128, _mm256_extracti128_si256,
-        _mm256_hadd_epi32, _mm256_loadu_si256, _mm256_madd_epi16, _mm256_maddubs_epi16,
-        _mm256_dpbusd_epi32, _mm256_set1_epi16, _mm256_setzero_si256,
+        __m128i, __m256i, _mm_add_epi32, _mm_loadu_si128, _mm_storeu_si128, _mm256_add_epi32,
+        _mm256_castsi256_si128, _mm256_dpbusd_epi32, _mm256_extracti128_si256, _mm256_hadd_epi32,
+        _mm256_loadu_si256, _mm256_madd_epi16, _mm256_maddubs_epi16, _mm256_set1_epi16,
+        _mm256_setzero_si256,
     };
 
     /// # Safety
@@ -332,7 +381,9 @@ mod x86 {
                     // SAFETY: `row + lane < rows` and `col + 32 <= stride`, so
                     // the 32 bytes are inside the `rows × stride` weights.
                     let weight = unsafe {
-                        _mm256_loadu_si256(weights.add((row + lane) * stride + col).cast::<__m256i>())
+                        _mm256_loadu_si256(
+                            weights.add((row + lane) * stride + col).cast::<__m256i>(),
+                        )
                     };
                     // u8 · i8 pairs into i16 (never saturating for inputs of
                     // at most 127), then pairs of those into i32.
@@ -385,7 +436,9 @@ mod x86 {
                     // SAFETY: `row + lane < rows` and `col + 32 <= stride`, so
                     // the 32 bytes are inside the `rows × stride` weights.
                     let weight = unsafe {
-                        _mm256_loadu_si256(weights.add((row + lane) * stride + col).cast::<__m256i>())
+                        _mm256_loadu_si256(
+                            weights.add((row + lane) * stride + col).cast::<__m256i>(),
+                        )
                     };
                     // `vpdpbusd`: u8 · i8, four products into each i32, wrapping.
                     *sum = _mm256_dpbusd_epi32(*sum, input, weight);
@@ -535,8 +588,10 @@ mod wasm {
                 // SAFETY: `col + 16 <= stride`, so the 16 bytes are inside
                 // `x`; `v128_load` reads unaligned.
                 let input = unsafe { v128_load(x.add(col).cast::<v128>()) };
-                let (input_low, input_high) =
-                    (u16x8_extend_low_u8x16(input), u16x8_extend_high_u8x16(input));
+                let (input_low, input_high) = (
+                    u16x8_extend_low_u8x16(input),
+                    u16x8_extend_high_u8x16(input),
+                );
                 for (lane, sum) in sums.iter_mut().enumerate() {
                     // SAFETY: `row + lane < rows` and `col + 16 <= stride`, so
                     // the 16 bytes are inside the `rows × stride` weights.
@@ -627,7 +682,13 @@ mod tests {
             _ => ((row * 31 + col * 17) % 256) as u8 as i8,
         });
         let x: Vec<u8> = (0..mat.stride())
-            .map(|col| if col % 3 == 0 { 127 } else { (col * 13 % 128) as u8 })
+            .map(|col| {
+                if col % 3 == 0 {
+                    127
+                } else {
+                    (col * 13 % 128) as u8
+                }
+            })
             .collect();
         let start: Vec<i32> = (0..mat.rows())
             .map(|row| i32::MAX - 1000 * row as i32)

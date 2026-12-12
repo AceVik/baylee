@@ -132,7 +132,9 @@ pub fn choose(
     }
     let payment = match settings.as_deref().map_or_default(|s| s.mana_payment) {
         baylee_client_core::tableview::ManaPayment::Net => baylee_ai::mana::Payment::Net,
-        baylee_client_core::tableview::ManaPayment::Heuristic => baylee_ai::mana::Payment::Heuristic,
+        baylee_client_core::tableview::ManaPayment::Heuristic => {
+            baylee_ai::mana::Payment::Heuristic
+        }
     };
     if duel.mana_payment != payment {
         duel.mana_payment = payment;

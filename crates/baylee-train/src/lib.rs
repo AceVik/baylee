@@ -59,14 +59,14 @@ pub mod housedeck;
 pub mod live4;
 #[cfg(feature = "llm")]
 pub mod llmchair;
+#[cfg(feature = "mana")]
+pub mod mana4;
 #[cfg(feature = "onnx")]
 pub mod netplay;
 #[cfg(feature = "onnx")]
 pub mod netplay3;
 #[cfg(feature = "onnx")]
 pub mod netplay4;
-#[cfg(feature = "mana")]
-pub mod mana4;
 #[cfg(feature = "onnx")]
 pub use netplay4::{BAYLEE_KI_NAME, BayleeKI};
 #[cfg(feature = "onnx")]

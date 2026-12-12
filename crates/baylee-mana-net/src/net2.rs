@@ -586,7 +586,10 @@ mod tests {
     fn the_pick_is_the_best_f_among_the_exact_best_m_and_the_first_of_equals() {
         let s = |m, f| Score { m, f };
         assert_eq!(Net::pick(&[]), None);
-        assert_eq!(Net::pick(&[s(1, 9), s(3, 0), s(3, 5), s(3, 5), s(2, 99)]), Some(2));
+        assert_eq!(
+            Net::pick(&[s(1, 9), s(3, 0), s(3, 5), s(3, 5), s(2, 99)]),
+            Some(2)
+        );
         assert_eq!(Net::pick(&[s(3, 5), s(3, 5)]), Some(0));
     }
 }

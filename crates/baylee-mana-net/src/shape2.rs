@@ -227,10 +227,13 @@ pub fn groups(vectors: &[[i32; VECTOR]]) -> Vec<u8> {
         .iter()
         .enumerate()
         .map(|(index, own)| {
-            let group = firsts.iter().position(|&at| vectors[at] == *own).unwrap_or_else(|| {
-                firsts.push(index);
-                firsts.len() - 1
-            });
+            let group = firsts
+                .iter()
+                .position(|&at| vectors[at] == *own)
+                .unwrap_or_else(|| {
+                    firsts.push(index);
+                    firsts.len() - 1
+                });
             u8::try_from(group).unwrap_or(u8::MAX)
         })
         .collect()
@@ -261,7 +264,11 @@ pub fn check_labels(row: &[u8]) -> Result<(), String> {
     let flags = dominated(&vectors);
     let group = groups(&vectors);
     for (at, bytes) in present.iter().enumerate() {
-        let want = if flags[at] { FLAG_DOMINATED } else { FLAG_FRONT };
+        let want = if flags[at] {
+            FLAG_DOMINATED
+        } else {
+            FLAG_FRONT
+        };
         if bytes[at::LABEL_FLAGS] != want {
             return Err(format!(
                 "candidate {at}: label flags {} where the walk fields give {want}",
@@ -321,7 +328,11 @@ mod tests {
     #[test]
     fn equal_vectors_do_not_dominate_each_other_and_share_a_group() {
         let a = candidate(0b10, 2);
-        let vectors = [walk_vector(&a), walk_vector(&a), walk_vector(&candidate(0b100, 2))];
+        let vectors = [
+            walk_vector(&a),
+            walk_vector(&a),
+            walk_vector(&candidate(0b100, 2)),
+        ];
         assert_eq!(dominated(&vectors), vec![false, false, false]);
         assert_eq!(groups(&vectors), vec![0, 0, 1]);
     }

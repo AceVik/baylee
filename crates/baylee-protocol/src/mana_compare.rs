@@ -177,8 +177,7 @@ impl Batch {
         if self.contract != CONTRACT {
             return Err(Unfit::Contract);
         }
-        if self.samples.len() > MAX_SAMPLES || (self.samples.is_empty() && self.counts.is_empty())
-        {
+        if self.samples.len() > MAX_SAMPLES || (self.samples.is_empty() && self.counts.is_empty()) {
             return Err(Unfit::Samples);
         }
         if self.seats == 0 || self.seats > 16 || self.seat >= self.seats {

@@ -274,7 +274,10 @@ pub struct ClientSettings {
 }
 
 /// Whether the payment is the default, which a saved file leaves out.
-#[allow(clippy::trivially_copy_pass_by_ref, reason = "The signature serde asks of `skip_serializing_if`")]
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "The signature serde asks of `skip_serializing_if`"
+)]
 fn is_default_payment(p: &baylee_client_core::tableview::ManaPayment) -> bool {
     *p == baylee_client_core::tableview::ManaPayment::default()
 }

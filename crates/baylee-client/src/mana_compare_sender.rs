@@ -197,7 +197,10 @@ pub(crate) fn send(
         }
         let counts = ledger.take_counts();
         let samples = ledger.take_samples(wire::MAX_SAMPLES, wire::MAX_SAMPLES_BYTES);
-        let model = engine.model().map(|id| id.to_string()).map_err(|e| e.to_string());
+        let model = engine
+            .model()
+            .map(|id| id.to_string())
+            .map_err(|e| e.to_string());
         Some((counts, samples, model))
     });
     let Some((counts, samples, model)) = taken else {
@@ -215,7 +218,11 @@ pub(crate) fn send(
             .as_ref()
             .map_or(0, |s| u8::try_from(s.seats.len()).unwrap_or(u8::MAX)),
         counts: wire_counts(&counts),
-        samples: samples.iter().map(Sample::bytes).map(wire::encode).collect(),
+        samples: samples
+            .iter()
+            .map(Sample::bytes)
+            .map(wire::encode)
+            .collect(),
     };
     let body = match batch.check() {
         Ok(()) => serde_json::to_vec(&batch).ok(),

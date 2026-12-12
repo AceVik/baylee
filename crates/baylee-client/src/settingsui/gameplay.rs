@@ -137,7 +137,10 @@ pub(crate) fn gameplay(out: &mut Out, view: &View) {
 fn mana_payment(out: &mut Out, view: &View) {
     let lang = out.lang;
     let now = view.settings.map_or_default(|s| s.mana_payment);
-    let names = labels(lang, &[Phrase::ManaPaymentNet, Phrase::ManaPaymentHeuristic]);
+    let names = labels(
+        lang,
+        &[Phrase::ManaPaymentNet, Phrase::ManaPaymentHeuristic],
+    );
     let control = out.seg(
         "mana-payment",
         &names,

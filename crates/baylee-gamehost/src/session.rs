@@ -28,8 +28,8 @@ mod clocks;
 mod construct;
 #[cfg(any(test, feature = "foresight"))]
 mod foresight;
-mod mana;
 mod frames;
+mod mana;
 pub mod project;
 mod pump;
 mod registry;

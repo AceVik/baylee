@@ -5,13 +5,11 @@
 //! [`layout`] names each column. The labeler writes `encode2` now.
 use serde_json::{Value, json};
 
-
 pub use baylee_mana_net::shape::{
     CANDIDATE_BYTES, CANDIDATE_SCALE, CANDIDATES, CLASS_FEATURES, CLASS_SCALE, CLASSES, CONTEXT,
     CONTEXT_SCALE, DEMAND_FEATURES, DEMAND_SCALE, DEMANDS, FLAG_DOMINATED, FLAG_FRONT,
     FLAG_PLANNER, FLAG_PRESENT, FORMAT, ROW_BYTES,
 };
-
 
 /// The layout a shard's header carries: every size and every column's name.
 #[must_use]
@@ -42,4 +40,3 @@ pub fn layout() -> Value {
             "front": FLAG_FRONT, "present": FLAG_PRESENT},
     })
 }
-

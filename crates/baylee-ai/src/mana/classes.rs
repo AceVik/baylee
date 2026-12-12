@@ -250,4 +250,3 @@ pub(crate) fn features(
     out[22] = u8::from(legal.unpaid_abilities.iter().any(|(of, ..)| *of == id));
     out
 }
-

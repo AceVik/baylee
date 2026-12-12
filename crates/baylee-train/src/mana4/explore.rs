@@ -5,14 +5,12 @@
 //! fork, which bounds a walk by its node count ([`Limits`]).
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-
 pub use baylee_ai::mana::{Class, TapKind, classes};
 use baylee_core::ids::{ObjectId, PlayerId};
 
 use baylee_engine::choice::{LegalActions, Pending, PlayerAction};
 use baylee_engine::engine::DeckKnowledge;
 use baylee_gamehost::Session;
-
 
 /// One tap of a walk: a permanent of `class`, tapped `tap`'s way, with the
 /// colours answered. Ordered, so that a multiset of taps is walked once.
@@ -232,21 +230,33 @@ pub fn explore(
                                 queue.push_back((nodes.len() - 1, legal));
                             }
                         }
-                        Some((Pending::ChooseCards { options, min, max, .. }, _))
-                            if tail.len() < 4 && !options.is_empty() =>
-                        {
+                        Some((
+                            Pending::ChooseCards {
+                                options, min, max, ..
+                            },
+                            _,
+                        )) if tail.len() < 4 && !options.is_empty() => {
                             // A cost that takes other permanents (tap a
                             // creature, sacrifice, discard): the first ones
                             // the engine offers.
-                            let count = usize::from(min.max(1)).min(usize::from(max)).min(options.len());
+                            let count = usize::from(min.max(1))
+                                .min(usize::from(max))
+                                .min(options.len());
                             let mut tail = tail.clone();
                             tail.push(PlayerAction::ChooseObjects {
                                 objects: options.iter().take(count).copied().collect(),
                             });
                             open.push((tail, colors));
                         }
-                        Some((Pending::ChooseTargets { options, player_options, .. }, _))
-                            if tail.len() < 4 && (!options.is_empty() || !player_options.is_empty()) =>
+                        Some((
+                            Pending::ChooseTargets {
+                                options,
+                                player_options,
+                                ..
+                            },
+                            _,
+                        )) if tail.len() < 4
+                            && (!options.is_empty() || !player_options.is_empty()) =>
                         {
                             let mut tail = tail.clone();
                             tail.push(PlayerAction::ChooseTargets {
@@ -267,16 +277,38 @@ pub fn explore(
                         Some((pending, _)) => {
                             let name = format!("{pending:?}");
                             let name = name.split([' ', '{', '(']).next().unwrap_or_default();
-                            *ignored.entry(format!("pending {name} after {}", classes[class_index].name)).or_default() += 1;
+                            *ignored
+                                .entry(format!(
+                                    "pending {name} after {}",
+                                    classes[class_index].name
+                                ))
+                                .or_default() += 1;
                         }
                         None => {
                             let other = fork
                                 .view_for_with_payment_context(player)
                                 .map(|(p, _)| format!("{p:?}"))
-                                .or_else(|| fork.view_for_with_announcement_context(player).map(|(p, _)| format!("{p:?}")));
+                                .or_else(|| {
+                                    fork.view_for_with_announcement_context(player)
+                                        .map(|(p, _)| format!("{p:?}"))
+                                });
                             let other = other.or_else(|| Some(format!("RAW {:?}", fork.pending())));
                             let other = other.map(|s| s.chars().take(300).collect::<String>());
-                            *ignored.entry(format!("no_view after {} {:?} other {:?} actions {:?} colors {:?}", classes[class_index].name, tap, other, tail.iter().map(|a| format!("{a:?}").chars().take(70).collect::<String>()).collect::<Vec<_>>(), colors)).or_default() += 1;
+                            *ignored
+                                .entry(format!(
+                                    "no_view after {} {:?} other {:?} actions {:?} colors {:?}",
+                                    classes[class_index].name,
+                                    tap,
+                                    other,
+                                    tail.iter()
+                                        .map(|a| format!("{a:?}")
+                                            .chars()
+                                            .take(70)
+                                            .collect::<String>())
+                                        .collect::<Vec<_>>(),
+                                    colors
+                                ))
+                                .or_default() += 1;
                         }
                     }
                 }
@@ -391,7 +423,11 @@ mod walk_tests {
         legacy_order: false,
     };
 
-    fn walked(hand: &[&str], board: &[&str], library: Option<usize>) -> (Exploration, baylee_view::PlayerView) {
+    fn walked(
+        hand: &[&str],
+        board: &[&str],
+        library: Option<usize>,
+    ) -> (Exploration, baylee_view::PlayerView) {
         let mut session = table((hand, board), (&[], &[]), library);
         let (_, view) = first_main(&mut session);
         let walk = explore(&session, ME, 1, LIMITS, &|_| false).expect("a walk");

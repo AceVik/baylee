@@ -75,7 +75,9 @@ impl Candidate {
     /// The walk's vector at full precision: what the byte clamps may change.
     #[must_use]
     pub fn walk_vector_exact(&self) -> [i32; VECTOR] {
-        let taps = i32::from(byte(self.used.iter().map(|&used| u32::from(used)).sum::<u32>()));
+        let taps = i32::from(byte(
+            self.used.iter().map(|&used| u32::from(used)).sum::<u32>(),
+        ));
         let mut out = [0; VECTOR];
         for slot in 1..DEMANDS {
             out[slot - 1] = i32::from(self.walk.pay >> slot & 1);
@@ -129,20 +131,32 @@ pub fn row(
         );
     }
     out.extend_from_slice(&context);
-    let mut kept: Vec<[u8; CANDIDATE_BYTES]> =
-        candidates.iter().take(CANDIDATES).map(Candidate::bytes).collect();
+    let mut kept: Vec<[u8; CANDIDATE_BYTES]> = candidates
+        .iter()
+        .take(CANDIDATES)
+        .map(Candidate::bytes)
+        .collect();
     // A planner's payment past the last slot replaces the last candidate.
     if candidates.len() > CANDIDATES
         && let Some(planner) = candidates.iter().skip(CANDIDATES).find(|c| c.planner)
-        && !kept.iter().any(|bytes| bytes[at::FLAGS] & FLAG_PLANNER != 0)
+        && !kept
+            .iter()
+            .any(|bytes| bytes[at::FLAGS] & FLAG_PLANNER != 0)
     {
         kept[CANDIDATES - 1] = planner.bytes();
     }
-    let vectors: Vec<[i32; VECTOR]> = kept.iter().map(|bytes| shape2::walk_vector(bytes)).collect();
+    let vectors: Vec<[i32; VECTOR]> = kept
+        .iter()
+        .map(|bytes| shape2::walk_vector(bytes))
+        .collect();
     let flags = shape2::dominated(&vectors);
     let groups = shape2::groups(&vectors);
     for ((bytes, dominated), group) in kept.iter_mut().zip(flags).zip(groups) {
-        bytes[at::LABEL_FLAGS] = if dominated { FLAG_DOMINATED } else { FLAG_FRONT };
+        bytes[at::LABEL_FLAGS] = if dominated {
+            FLAG_DOMINATED
+        } else {
+            FLAG_FRONT
+        };
         bytes[at::GROUP] = group;
     }
     for slot in 0..CANDIDATES {
@@ -161,8 +175,7 @@ pub fn input_twins_disagree(row: &[u8]) -> bool {
     let present: Vec<&[u8]> = shape2::candidates_of(row).collect();
     present.iter().enumerate().any(|(at, a)| {
         present[at + 1..].iter().any(|b| {
-            a[..at::LABEL_FLAGS] == b[..at::LABEL_FLAGS]
-                && a[at::LABEL_FLAGS] != b[at::LABEL_FLAGS]
+            a[..at::LABEL_FLAGS] == b[..at::LABEL_FLAGS] && a[at::LABEL_FLAGS] != b[at::LABEL_FLAGS]
         })
     })
 }
@@ -251,8 +264,9 @@ mod tests {
 
     #[test]
     fn candidates_past_the_last_slot_are_cut_and_the_planner_is_kept() {
-        let mut candidates: Vec<Candidate> =
-            (0..40).map(|i| candidate(vec![1], 1 << (1 + i % 3))).collect();
+        let mut candidates: Vec<Candidate> = (0..40)
+            .map(|i| candidate(vec![1], 1 << (1 + i % 3)))
+            .collect();
         candidates[37].planner = true;
         let row = row(&[], &[], [0; CONTEXT], &candidates).unwrap().unwrap();
         let last = OFFSETS[3] + (CANDIDATES - 1) * CANDIDATE_BYTES;

@@ -18,9 +18,9 @@ pub mod scenario;
 pub mod v1 {
     pub use super::encode::{FORMAT, ROW_BYTES, layout};
 }
+pub use baylee_ai::mana::{DemandSpec, Facts, Features, StaticInput, X_GIVEN, demand};
 pub use encode2::{
     CANDIDATES, CLASSES, Candidate, DEMANDS, Demand, FLAG_DOMINATED, FLAG_FRONT, FLAG_PLANNER,
     FORMAT, Fields, ROW_BYTES, context, input_twins_disagree, layout, row,
 };
 pub use explore::{Class, Edge, Exploration, Limits, Node, TapKind, classes, explore};
-pub use baylee_ai::mana::{DemandSpec, Facts, Features, StaticInput, X_GIVEN, demand};

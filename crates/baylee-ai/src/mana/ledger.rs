@@ -265,7 +265,10 @@ impl Sample {
             && d <= DEMANDS
             && k <= CANDIDATES
             && bytes.len()
-                == HEAD + c * (1 + CLASS_FEATURES) + d * (1 + DEMAND_FEATURES) + k * (INPUT_BYTES + 8);
+                == HEAD
+                    + c * (1 + CLASS_FEATURES)
+                    + d * (1 + DEMAND_FEATURES)
+                    + k * (INPUT_BYTES + 8);
         fits.then(|| Self(bytes.to_vec()))
     }
 

@@ -298,7 +298,8 @@ fn rows_of(shard: &Path) -> anyhow::Result<Vec<u8>> {
     let bytes = std::fs::read(shard)?;
     let header: Value = serde_json::from_slice(&std::fs::read(shard.with_extension("json"))?)?;
     ensure!(
-        header["layout"]["format"] == mana4::v1::FORMAT && header["layout"]["row_bytes"] == ROW_BYTES,
+        header["layout"]["format"] == mana4::v1::FORMAT
+            && header["layout"]["row_bytes"] == ROW_BYTES,
         "{}: not {} rows",
         shard.display(),
         mana4::v1::FORMAT
@@ -1308,9 +1309,17 @@ fn main() -> anyhow::Result<()> {
     match Args::parse().command {
         Do::Layout { v2 } => println!(
             "{}",
-            serde_json::to_string_pretty(&if v2 { mana4::layout() } else { mana4::v1::layout() })?
+            serde_json::to_string_pretty(&if v2 {
+                mana4::layout()
+            } else {
+                mana4::v1::layout()
+            })?
         ),
-        Do::Check2 { net, latency, shards } => {
+        Do::Check2 {
+            net,
+            latency,
+            shards,
+        } => {
             let net = net
                 .as_deref()
                 .map(|path| {

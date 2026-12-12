@@ -158,7 +158,9 @@ pub struct StaticInput {
 }
 
 fn colour_bits(colors: &[ManaColor]) -> u8 {
-    colors.iter().fold(0, |mask, color| mask | 1 << color.index())
+    colors
+        .iter()
+        .fold(0, |mask, color| mask | 1 << color.index())
 }
 
 /// `mask` widened by what `spending` lets other mana pay.
@@ -292,10 +294,11 @@ impl Parts {
             if rich_price {
                 if source.is_none() {
                     // A permanent no planner source reads: what its dearest tap costs.
-                    let worst = prices.get(at).into_iter().flat_map(BTreeMap::values).fold(
-                        (0, 0),
-                        |(l, p), &(life, perms)| (l.min(life), p.min(perms)),
-                    );
+                    let worst = prices
+                        .get(at)
+                        .into_iter()
+                        .flat_map(BTreeMap::values)
+                        .fold((0, 0), |(l, p), &(life, perms)| (l.min(life), p.min(perms)));
                     base.life = worst.0;
                     base.priced = !class.priced.is_empty();
                     base.permanents = worst.1;

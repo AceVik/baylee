@@ -21,7 +21,10 @@ fn dominates(a: &[i32], b: &[i32]) -> bool {
 /// candidate in the same layout; `part_of` says which part a component is.
 /// `describe` words a disagreement for a reader. The counters are named
 /// `{prefix}...`.
-#[allow(clippy::too_many_arguments, reason = "One situation's read-only pieces")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "One situation's read-only pieces"
+)]
 pub(super) fn tally(
     stats: &mut Stats,
     prefix: &str,
@@ -58,7 +61,11 @@ pub(super) fn tally(
                 {
                     let text = describe(at, index, w, s);
                     let head = text.split(';').next().unwrap_or_default().to_owned();
-                    if !stats.disagreements.iter().any(|seen| seen.starts_with(&head)) {
+                    if !stats
+                        .disagreements
+                        .iter()
+                        .any(|seen| seen.starts_with(&head))
+                    {
                         stats.disagreements.push(text);
                     }
                 }
@@ -173,7 +180,13 @@ fn timing(samples: &[u32]) -> Value {
 /// The counters of one reading of the static input, as a report.
 #[allow(clippy::cast_precision_loss, reason = "Counts far below 2^52")]
 fn summary(stats: &Stats, prefix: &str, names: &[&str]) -> Value {
-    let count = |name: &str| stats.counts.get(&format!("{prefix}{name}")).copied().unwrap_or(0);
+    let count = |name: &str| {
+        stats
+            .counts
+            .get(&format!("{prefix}{name}"))
+            .copied()
+            .unwrap_or(0)
+    };
     let share = |part: u64, whole: u64| {
         if whole == 0 {
             Value::Null

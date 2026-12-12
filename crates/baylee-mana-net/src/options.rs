@@ -535,7 +535,10 @@ impl Prepared {
                 *slot -= taps * u32::from(amount);
             }
         }
-        let colours: Vec<u8> = (0..6).filter(|c| colors >> c & 1 == 1).map(|c| 1 << c).collect();
+        let colours: Vec<u8> = (0..6)
+            .filter(|c| colors >> c & 1 == 1)
+            .map(|c| 1 << c)
+            .collect();
         Self::deal(need, generic, &base, rest, &colours, amount, taps, budget)
     }
 
@@ -599,7 +602,10 @@ impl Prepared {
             let Some(class) = self.classes.get(own) else {
                 return false;
             };
-            let taken = group[..=at].iter().filter(|&&e| self.own[e] == Some(own)).count();
+            let taken = group[..=at]
+                .iter()
+                .filter(|&&e| self.own[e] == Some(own))
+                .count();
             if taken > usize::from(class.left.saturating_sub(used[own])) {
                 return false;
             }
@@ -776,8 +782,8 @@ impl Prepared {
                     derived.push(taken);
                     let way = class.ways.first();
                     price.0 += i32::from(state.used[c]) * way.map_or(class.life, |w| w.life);
-                    price.1 += i32::from(state.used[c])
-                        * way.map_or(class.permanents, |w| w.permanents);
+                    price.1 +=
+                        i32::from(state.used[c]) * way.map_or(class.permanents, |w| w.permanents);
                     if way.map_or(class.priced, |w| w.priced) {
                         priced += state.used[c];
                     }
@@ -803,7 +809,12 @@ impl Prepared {
                 return;
             }
             let local = Self {
-                out: vec![derived.iter().map(|class| class.output(state.payer)).collect()],
+                out: vec![
+                    derived
+                        .iter()
+                        .map(|class| class.output(state.payer))
+                        .collect(),
+                ],
                 forms: vec![self.forms[state.payer].clone()],
                 own: vec![None],
                 classes: derived,
@@ -844,7 +855,6 @@ impl Prepared {
             self.deal_ways(taps - n, at + 1, counts, then);
         }
     }
-
 
     /// Whether the taps `used` alone, with the mana that floats, pay the
     /// payer's cost ([`Self::paying`]); with `priced`, by ways that make
@@ -974,16 +984,32 @@ mod tests {
         assert!(!pays(&island, Demand::generic(0).pip(W | U, 2), &[0]));
         // {W/U}{U} out of an Island and a Plains: the hybrid takes the Plains.
         let both = [Class::new(1, U, 1), Class::new(1, W, 1)];
-        assert!(pays(&both, Demand::generic(0).pip(W | U, 1).pip(U, 1), &[0, 0]));
+        assert!(pays(
+            &both,
+            Demand::generic(0).pip(W | U, 1).pip(U, 1),
+            &[0, 0]
+        ));
     }
 
     #[test]
     fn x_is_the_one_given() {
         let lands = [Class::new(2, R, 1), Class::new(2, C, 1)];
         // {X}{R} with X = 3 takes all four lands, X = 4 does not fit.
-        assert!(pays(&lands, Demand::generic(0).pip(R, 1).with_x(3), &[0, 0]));
-        assert!(!pays(&lands, Demand::generic(0).pip(R, 1).with_x(4), &[0, 0]));
-        assert!(!pays(&lands, Demand::generic(0).pip(R, 1).with_x(3), &[1, 0]));
+        assert!(pays(
+            &lands,
+            Demand::generic(0).pip(R, 1).with_x(3),
+            &[0, 0]
+        ));
+        assert!(!pays(
+            &lands,
+            Demand::generic(0).pip(R, 1).with_x(4),
+            &[0, 0]
+        ));
+        assert!(!pays(
+            &lands,
+            Demand::generic(0).pip(R, 1).with_x(3),
+            &[1, 0]
+        ));
     }
 
     #[test]
@@ -1003,7 +1029,11 @@ mod tests {
         assert!(pays(&lands, Demand::generic(1).pip(U, 1), &[0, 0]));
         // {U}{B}{R} with a dual {U/B} and a Mountain only: Hall over {U,B}.
         let dual = [Class::new(1, U | B, 1), Class::new(1, R, 1)];
-        assert!(!pays(&dual, Demand::generic(0).pip(U, 1).pip(B, 1).pip(R, 1), &[0, 0]));
+        assert!(!pays(
+            &dual,
+            Demand::generic(0).pip(U, 1).pip(B, 1).pip(R, 1),
+            &[0, 0]
+        ));
     }
 
     #[test]
@@ -1082,7 +1112,11 @@ mod tests {
         // {2/W}{2/W}: two Plains, or one Plains and two others, or four others.
         let spell = Demand::generic(0).two_generic(W, 2);
         assert!(pays(&[Class::new(2, W, 1)], spell.clone(), &[0]));
-        assert!(pays(&[Class::new(1, W, 1), Class::new(2, R, 1)], spell.clone(), &[0, 0]));
+        assert!(pays(
+            &[Class::new(1, W, 1), Class::new(2, R, 1)],
+            spell.clone(),
+            &[0, 0]
+        ));
         assert!(pays(&[Class::new(4, R, 1)], spell.clone(), &[0]));
         assert!(!pays(&[Class::new(3, R, 1)], spell, &[0]));
     }
@@ -1109,7 +1143,11 @@ mod tests {
             consumes_colors: ALL,
         });
         let classes = [Class::new(1, R, 1), signet.clone()];
-        assert!(pays(&classes, Demand::generic(0).pip(W, 1).pip(U, 1), &[0, 0]));
+        assert!(pays(
+            &classes,
+            Demand::generic(0).pip(W, 1).pip(U, 1),
+            &[0, 0]
+        ));
         // Alone, the Signet has no seed.
         assert!(!pays(&[signet], Demand::generic(0).pip(W, 1), &[0]));
     }
@@ -1119,8 +1157,20 @@ mod tests {
         // A painland: a free colourless tap and a coloured one for a life.
         let mut pain = Class::new(2, R | C, 1);
         pain.ways = vec![
-            Way { colors: C, amount: 1, life: 0, permanents: 0, priced: false },
-            Way { colors: R, amount: 1, life: -1, permanents: 0, priced: true },
+            Way {
+                colors: C,
+                amount: 1,
+                life: 0,
+                permanents: 0,
+                priced: false,
+            },
+            Way {
+                colors: R,
+                amount: 1,
+                life: -1,
+                permanents: 0,
+                priced: true,
+            },
         ];
         let spell = Demand::generic(1).pip(R, 1);
         let prepared = Prepared::new(&[pain.clone()], &[spell]).paying(0);

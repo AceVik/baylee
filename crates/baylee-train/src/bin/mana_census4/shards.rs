@@ -155,7 +155,8 @@ impl Split {
                 .or_default()
                 .insert(deck.clone());
             if !self.runs.contains_key(run) {
-                let make = |half: &str| Writer::new(&self.root.join(run).join(half), self.shard_rows);
+                let make =
+                    |half: &str| Writer::new(&self.root.join(run).join(half), self.shard_rows);
                 let writers = [make("train")?, make("val")?];
                 self.runs.insert(run.to_owned(), writers);
             }
@@ -177,8 +178,16 @@ impl Split {
             let (train_rows, val_rows) = (train.rows, val.rows);
             train.finish()?;
             val.finish()?;
-            let train_decks = self.decks.get(&(run.clone(), false)).cloned().unwrap_or_default();
-            let val_decks = self.decks.get(&(run.clone(), true)).cloned().unwrap_or_default();
+            let train_decks = self
+                .decks
+                .get(&(run.clone(), false))
+                .cloned()
+                .unwrap_or_default();
+            let val_decks = self
+                .decks
+                .get(&(run.clone(), true))
+                .cloned()
+                .unwrap_or_default();
             anyhow::ensure!(
                 train_decks.is_disjoint(&val_decks),
                 "{run}: a deck is in both halves"

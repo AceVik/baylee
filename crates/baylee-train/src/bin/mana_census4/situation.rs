@@ -14,13 +14,13 @@ use std::time::Instant;
 use baylee_client_core::manaplan::Plan;
 use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_core::mana::ManaCost;
-use baylee_mana_net::options::{self, Outcome};
 use baylee_core::types::TypeSet;
 use baylee_engine::choice::{CastModeKind, LegalActions, PlayerAction, Spend};
 use baylee_gamehost::Session;
+use baylee_mana_net::options::{self, Outcome};
 use baylee_train::mana4::{
-    self, Demand, DemandSpec, Exploration, Facts, Features, Limits, Node, StaticInput,
-    TapKind, classes, explore,
+    self, Demand, DemandSpec, Exploration, Facts, Features, Limits, Node, StaticInput, TapKind,
+    classes, explore,
 };
 use baylee_train::netplay4::{Script4, ScriptAnswer4};
 use baylee_view::PlayerView;
@@ -87,9 +87,9 @@ fn runtime_probe(
     };
     ENGINE.with_borrow_mut(|slot| {
         let engine = slot.get_or_insert_with(|| match model {
-            Some(bytes) => baylee_ai::mana::Engine::with(
-                baylee_mana_net::model::Model::unverified(bytes),
-            ),
+            Some(bytes) => {
+                baylee_ai::mana::Engine::with(baylee_mana_net::model::Model::unverified(bytes))
+            }
             None => baylee_ai::mana::Engine::embedded(),
         });
         let planned = Instant::now();
@@ -120,13 +120,19 @@ fn runtime_probe(
         }
         let mut own = vec![0_u8; baylee_mana_net::shape2::ROW_BYTES];
         for (slot, token) in &read.classes {
-            own[OFFSETS[0] + usize::from(*slot) * token.len()..][..token.len()].copy_from_slice(token);
+            own[OFFSETS[0] + usize::from(*slot) * token.len()..][..token.len()]
+                .copy_from_slice(token);
         }
         for (slot, token) in &read.demands {
-            own[OFFSETS[1] + usize::from(*slot) * token.len()..][..token.len()].copy_from_slice(token);
+            own[OFFSETS[1] + usize::from(*slot) * token.len()..][..token.len()]
+                .copy_from_slice(token);
         }
         own[OFFSETS[2]..OFFSETS[3]].copy_from_slice(&read.context);
-        let inputs: Vec<_> = read.candidates.iter().map(baylee_ai::mana::input_bytes).collect();
+        let inputs: Vec<_> = read
+            .candidates
+            .iter()
+            .map(baylee_ai::mana::input_bytes)
+            .collect();
         let theirs: Vec<&[u8]> = baylee_mana_net::shape2::candidates_of(row)
             .map(|candidate| &candidate[..baylee_ai::mana::INPUT_BYTES])
             .collect();
@@ -142,7 +148,9 @@ fn runtime_probe(
         let same_candidates = a == b;
         // The same payments by their taps alone, whatever each was said to cost.
         let taps = |list: &[&[u8]]| -> BTreeSet<Vec<u8>> {
-            list.iter().map(|bytes| bytes[..=at::PRICED].to_vec()).collect()
+            list.iter()
+                .map(|bytes| bytes[..=at::PRICED].to_vec())
+                .collect()
         };
         let same_payments = taps(&a) == taps(&b);
         for (name, same) in [
@@ -186,7 +194,8 @@ fn runtime_probe(
         // its time, and whether the planner turns the pick into taps.
         let started = Instant::now();
         let before = engine.ledger().counts().played_net;
-        let again = baylee_ai::plan_for_spell(price, &pool, view, legal, card, CastModeKind::Normal);
+        let again =
+            baylee_ai::plan_for_spell(price, &pool, view, legal, card, CastModeKind::Normal);
         let played = engine.decide(
             baylee_ai::mana::Payment::Net,
             &question,
@@ -347,7 +356,10 @@ fn variants() -> Vec<(String, Features)> {
     }
     out.push(("all".to_owned(), Features::ALL));
     for (at, name) in Features::NAMES.iter().enumerate() {
-        out.push((format!("all_but_{name}"), Features(Features::ALL.0 & !(1 << at))));
+        out.push((
+            format!("all_but_{name}"),
+            Features(Features::ALL.0 & !(1 << at)),
+        ));
     }
     out
 }
@@ -365,7 +377,8 @@ fn tap_prices(walk: &Exploration) -> Vec<BTreeMap<TapKind, (i32, i32)>> {
     for node in walk.nodes.iter().filter(|node| node.edges.len() == 1) {
         let price = (
             node.life - root.life,
-            i32::try_from(node.permanents).unwrap_or(0) - i32::try_from(root.permanents).unwrap_or(0),
+            i32::try_from(node.permanents).unwrap_or(0)
+                - i32::try_from(root.permanents).unwrap_or(0),
         );
         let slot = prices[node.edges[0].class]
             .entry(node.edges[0].tap)
@@ -382,7 +395,11 @@ fn demand_specs(
     asked: &Asked,
     walk: &Exploration,
 ) -> Vec<DemandSpec> {
-    let mut specs: Vec<DemandSpec> = asked.cards.iter().map(|&id| card_spec(view, legal, id)).collect();
+    let mut specs: Vec<DemandSpec> = asked
+        .cards
+        .iter()
+        .map(|&id| card_spec(view, legal, id))
+        .collect();
     for &(id, index) in &asked.abilities {
         let cost = legal
             .unpaid_abilities
@@ -503,7 +520,9 @@ fn diagnose(
                             .iter()
                             .zip(pick)
                             .map(|(class, &p)| {
-                                u16::try_from(class.members.len()).unwrap_or(0).saturating_sub(p)
+                                u16::try_from(class.members.len())
+                                    .unwrap_or(0)
+                                    .saturating_sub(p)
                             })
                             .collect();
                         if input.outcome(&used, node.priced).pay >> index & 1 == 1 {
@@ -530,9 +549,13 @@ fn diagnose(
                     .iter()
                     .zip(&witness)
                     .filter(|&(_, &n)| n > 0)
-                    .map(|(class, &n)| format!("{}:{}", class.name, class_flags(class)).replace(' ', "_") + &format!("x{n}"))
+                    .map(|(class, &n)| {
+                        format!("{}:{}", class.name, class_flags(class)).replace(' ', "_")
+                            + &format!("x{n}")
+                    })
                     .collect();
-                let tried_nodes: Vec<&Node> = walk.nodes.iter().filter(|n| n.used == witness).collect();
+                let tried_nodes: Vec<&Node> =
+                    walk.nodes.iter().filter(|n| n.used == witness).collect();
                 let verdict = if tried_nodes.is_empty() {
                     "walk_never_tapped_the_witness"
                 } else if tried_nodes.iter().any(|n| offered(n)) {
@@ -615,7 +638,10 @@ fn diagnose(
 /// Reads the same candidates through `baylee_mana_net::options` and tallies
 /// where its bits differ from the walk's (`agree`), for every reading of
 /// [`variants`]. Returns the vectors of the reading with every field.
-#[allow(clippy::too_many_arguments, reason = "One situation's read-only pieces")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "One situation's read-only pieces"
+)]
 fn compare_static(
     view: &PlayerView,
     legal: &LegalActions,
@@ -654,7 +680,10 @@ fn compare_static(
     };
     let read = |features: Features| -> (Vec<Vec<i32>>, usize) {
         let input = build(features);
-        let outcomes: Vec<Outcome> = nodes.iter().map(|node| input.outcome(&node.used, node.priced)).collect();
+        let outcomes: Vec<Outcome> = nodes
+            .iter()
+            .map(|node| input.outcome(&node.used, node.priced))
+            .collect();
         (
             nodes
                 .iter()
@@ -722,7 +751,14 @@ fn compare_static(
         let board: Vec<String> = walk
             .classes
             .iter()
-            .map(|class| format!("{}x {} {:?}", class.members.len(), class.name, &class.features[6..24]))
+            .map(|class| {
+                format!(
+                    "{}x {} {:?}",
+                    class.members.len(),
+                    class.name,
+                    &class.features[6..24]
+                )
+            })
             .collect();
         let spell_spec = card_spec(view, legal, card);
         let prices_text: Vec<String> = walk
@@ -739,7 +775,11 @@ fn compare_static(
             "{what}: walk {w}, static {s}; spell {:?} alts {:?}{}; pool {:?}; prices [{}]; after taps [{}]; board [{}]",
             spell_spec.cost,
             spell_spec.alternatives,
-            if spell_spec.only_alternatives { " (only)" } else { "" },
+            if spell_spec.only_alternatives {
+                " (only)"
+            } else {
+                ""
+            },
             pool.map(|p| [p.white, p.blue, p.black, p.red, p.green, p.colorless]),
             prices_text.join("; "),
             used.join(", "),
@@ -793,7 +833,15 @@ fn compare_static(
         &singles,
         &all,
     );
-    diagnose(stats, asked, walk, &nodes, &walk_vectors, &all, &build(Features::ALL));
+    diagnose(
+        stats,
+        asked,
+        walk,
+        &nodes,
+        &walk_vectors,
+        &all,
+        &build(Features::ALL),
+    );
     all
 }
 
@@ -1126,7 +1174,16 @@ pub(super) fn analyse(
     stats.sum("label_seconds", started.elapsed().as_secs_f64());
     // One static vector per payment, then the planner's.
     let static_vectors = compare_static(
-        view, legal, card, &asked, &walk, &payments, &planner, &vectors, &planner_vector, stats,
+        view,
+        legal,
+        card,
+        &asked,
+        &walk,
+        &payments,
+        &planner,
+        &vectors,
+        &planner_vector,
+        stats,
     );
 
     let bucket = match payments.len() {
@@ -1175,7 +1232,9 @@ pub(super) fn analyse(
                 .iter()
                 .find(|(of, at, _)| (*of, *at) == (id, index))
                 .map(|(.., cost)| *cost);
-            let types = view.object(id).map_or(TypeSet::EMPTY, |object| object.types);
+            let types = view
+                .object(id)
+                .map_or(TypeSet::EMPTY, |object| object.types);
             demands.push(Demand {
                 kind: 3,
                 tap_only: cost.is_some_and(|cost| cost.symbols().next().is_none()),
@@ -1217,11 +1276,13 @@ pub(super) fn analyse(
             .zip(&vectors)
             .zip(&static_vectors)
             .map(|((node, vector), stat)| (node, vector, stat))
-            .chain(
-                planner_at
-                    .is_none()
-                    .then(|| (&planner, &planner_vector, &static_vectors[static_vectors.len() - 1])),
-            );
+            .chain(planner_at.is_none().then(|| {
+                (
+                    &planner,
+                    &planner_vector,
+                    &static_vectors[static_vectors.len() - 1],
+                )
+            }));
         for (at, (node, vector, stat)) in nodes.enumerate() {
             let (life, permanents) = walk_delta(node);
             candidates.push(mana4::Candidate {
@@ -1238,7 +1299,12 @@ pub(super) fn analyse(
         for candidate in candidates {
             match unique.iter_mut().find(|other| {
                 (&other.used, other.priced, other.statik, other.walk)
-                    == (&candidate.used, candidate.priced, candidate.statik, candidate.walk)
+                    == (
+                        &candidate.used,
+                        candidate.priced,
+                        candidate.statik,
+                        candidate.walk,
+                    )
             }) {
                 Some(same) => {
                     same.planner |= candidate.planner;
@@ -1272,24 +1338,33 @@ pub(super) fn analyse(
                     let pick = net.row_pick(&row);
                     let pick_ns = picked.elapsed();
                     std::hint::black_box(&pick);
-                    let ns = |time: std::time::Duration| u32::try_from(time.as_nanos()).unwrap_or(u32::MAX);
-                    let total = stats.static_ns.last().copied().unwrap_or(0).saturating_add(ns(row_ns)).saturating_add(ns(pick_ns));
+                    let ns = |time: std::time::Duration| {
+                        u32::try_from(time.as_nanos()).unwrap_or(u32::MAX)
+                    };
+                    let total = stats
+                        .static_ns
+                        .last()
+                        .copied()
+                        .unwrap_or(0)
+                        .saturating_add(ns(row_ns))
+                        .saturating_add(ns(pick_ns));
                     stats.total_ns.push(total);
                 }
                 // What the byte clamps and the cut changed against the full
                 // vectors, and the rows whose answer no input can tell apart.
-                let exact: Vec<_> = candidates.iter().map(mana4::Candidate::walk_vector_exact).collect();
+                let exact: Vec<_> = candidates
+                    .iter()
+                    .map(mana4::Candidate::walk_vector_exact)
+                    .collect();
                 let flags = baylee_mana_net::shape2::dominated(&exact);
                 let kept = baylee_mana_net::shape2::candidates_of(&row);
                 let cut = candidates.len() > mana4::CANDIDATES;
                 if !cut
-                    && kept
-                        .zip(&flags)
-                        .any(|(bytes, &dominated)| {
-                            (bytes[baylee_mana_net::shape2::at::LABEL_FLAGS]
-                                == baylee_mana_net::shape2::FLAG_DOMINATED)
-                                != dominated
-                        })
+                    && kept.zip(&flags).any(|(bytes, &dominated)| {
+                        (bytes[baylee_mana_net::shape2::at::LABEL_FLAGS]
+                            == baylee_mana_net::shape2::FLAG_DOMINATED)
+                            != dominated
+                    })
                 {
                     stats.bump("v2_clamp_changed_flags");
                 }

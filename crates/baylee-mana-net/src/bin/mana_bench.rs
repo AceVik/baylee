@@ -114,7 +114,10 @@ fn net(
     if rows.is_empty() {
         return Err(format!("{path}: no rows of {ROW_BYTES} bytes"));
     }
-    let candidates: usize = rows.iter().map(|row| row.situation().candidates.len()).sum();
+    let candidates: usize = rows
+        .iter()
+        .map(|row| row.situation().candidates.len())
+        .sum();
     println!(
         "model {} | {} rows, {:.1} candidates a row | {} passes",
         model.id(),
@@ -137,16 +140,24 @@ fn net(
         }
     }
     let (p50, p99, mean) = spread(&mut ns);
-    println!("{:<18} p50 {p50:>7} ns  p99 {p99:>7} ns  mean {mean:>7} ns", "definition");
+    println!(
+        "{:<18} p50 {p50:>7} ns  p99 {p99:>7} ns  mean {mean:>7} ns",
+        "definition"
+    );
     for kernel in Kernel::available() {
-        if only.as_deref().is_some_and(|name| name != kernel.kind().name()) {
+        if only
+            .as_deref()
+            .is_some_and(|name| name != kernel.kind().name())
+        {
             continue;
         }
         let mut ns = Vec::with_capacity(rows.len() * passes);
         for pass in 0..=passes {
             for row in &rows {
                 let started = Instant::now();
-                let scores = model.packed().scores(kernel, &row.situation(), &mut scratch);
+                let scores = model
+                    .packed()
+                    .scores(kernel, &row.situation(), &mut scratch);
                 picks += Net::pick(scores).unwrap_or(0);
                 if pass > 0 {
                     ns.push(started.elapsed().as_nanos() as u64);
@@ -161,7 +172,9 @@ fn net(
         if check {
             for (at, row) in rows.iter().enumerate() {
                 let want = model.reference().scores(&row.situation());
-                let got = model.packed().scores(kernel, &row.situation(), &mut scratch);
+                let got = model
+                    .packed()
+                    .scores(kernel, &row.situation(), &mut scratch);
                 if got != &want[..] {
                     return Err(format!(
                         "row {at}: kernel {} differs from the definition",
@@ -200,14 +213,28 @@ fn board(rng: &mut Rng) -> (Vec<Class>, Vec<Demand>) {
     let mut classes = Vec::new();
     for _ in 0..3 + rng.below(5) {
         let first = 1_u8 << rng.below(5);
-        let colors = if rng.below(3) == 0 { first | 1 << rng.below(5) } else { first };
+        let colors = if rng.below(3) == 0 {
+            first | 1 << rng.below(5)
+        } else {
+            first
+        };
         classes.push(Class::new(1 + rng.below(3) as u16, colors, 1));
     }
     if rng.below(2) == 0 {
         let mut pain = Class::new(1, 0b10_0011, 1);
         pain.ways = vec![
-            Way { colors: 0b10_0000, amount: 1, ..Way::default() },
-            Way { colors: 0b00_0011, amount: 1, life: -1, priced: true, ..Way::default() },
+            Way {
+                colors: 0b10_0000,
+                amount: 1,
+                ..Way::default()
+            },
+            Way {
+                colors: 0b00_0011,
+                amount: 1,
+                life: -1,
+                priced: true,
+                ..Way::default()
+            },
         ];
         classes.push(pain);
     }
@@ -260,7 +287,9 @@ fn options(passes: usize) {
             let prepared = payer(demands).map_or(prepared.clone(), |d| prepared.paying(d));
             let made = started.elapsed().as_nanos() as u64;
             let started = Instant::now();
-            let fits = fast.prepare(classes, demands, 20, false, payer(demands)).is_ok();
+            let fits = fast
+                .prepare(classes, demands, 20, false, payer(demands))
+                .is_ok();
             if pass > 0 {
                 prepare_ns.push((made, started.elapsed().as_nanos() as u64));
             }

@@ -59,7 +59,14 @@ pub fn card_spec(view: &PlayerView, legal: &LegalActions, id: ObjectId) -> Deman
     let alternatives = hand.map_or_else(Vec::new, |hand| {
         ways.iter()
             .map(|(_, way)| {
-                crate::spell_price(view, hand.id, Some(hand.card), legal, way.kind, way.cost.with_x(0))
+                crate::spell_price(
+                    view,
+                    hand.id,
+                    Some(hand.card),
+                    legal,
+                    way.kind,
+                    way.cost.with_x(0),
+                )
             })
             .collect()
     });
@@ -70,7 +77,8 @@ pub fn card_spec(view: &PlayerView, legal: &LegalActions, id: ObjectId) -> Deman
         spend: Some(Spend::cast(id, CastModeKind::Normal)),
         alternatives,
         // A spree card needs a mode: its printed price alone is no cast.
-        only_alternatives: ways.iter().any(|(_, way)| matches!(way.kind, CastModeKind::Modes(_))),
+        only_alternatives: ways
+            .iter()
+            .any(|(_, way)| matches!(way.kind, CastModeKind::Modes(_))),
     }
 }
-

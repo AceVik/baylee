@@ -3038,7 +3038,8 @@ pub(crate) fn mana_ability_price(
         .filter(|part| {
             matches!(
                 part,
-                baylee_cards_dsl::CostPart::SacrificeSelf | baylee_cards_dsl::CostPart::Sacrifice(_)
+                baylee_cards_dsl::CostPart::SacrificeSelf
+                    | baylee_cards_dsl::CostPart::Sacrifice(_)
             )
         })
         .count();

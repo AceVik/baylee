@@ -48,8 +48,8 @@ use baylee_core::ids::ObjectId;
 use baylee_core::mana::ManaCost;
 use baylee_core::types::TypeSet;
 use baylee_engine::choice::{CastModeKind, LegalActions, Spend};
-use baylee_mana_net::fast::kernel::Kernel;
 use baylee_mana_net::fast::Scratch;
+use baylee_mana_net::fast::kernel::Kernel;
 use baylee_mana_net::model::{LoadError, Model, ModelId};
 use baylee_mana_net::net2::{self, Net, Score, Situation};
 use baylee_mana_net::options::{self, Outcome, Prepared};
@@ -314,7 +314,9 @@ impl Engine {
         };
         let mut played_net = false;
         let mut answer = None;
-        if let Err(why) = assessed { self.ledger.outside(why) } else {
+        if let Err(why) = assessed {
+            self.ledger.outside(why)
+        } else {
             self.ledger.counts_mut().compared += 1;
             if mode == Payment::Net && self.work.disagrees() {
                 answer = self.realise(replan);
@@ -349,10 +351,7 @@ impl Engine {
 
     /// The net's pick as taps: the planner's plan over exactly the pick's
     /// permanents, when it taps every one of them and no other.
-    fn realise(
-        &self,
-        replan: &mut Replan<'_>,
-    ) -> Option<Plan> {
+    fn realise(&self, replan: &mut Replan<'_>) -> Option<Plan> {
         let picked = self.work.picked();
         let plan = replan(&|id| picked.contains(&id))?;
         let tapped: BTreeSet<ObjectId> = plan.steps.iter().map(|step: &Step| step.source).collect();
@@ -472,7 +471,12 @@ impl Engine {
             .abilities
             .iter()
             .copied()
-            .chain(legal.unpaid_abilities.iter().map(|&(id, index, _)| (id, index)))
+            .chain(
+                legal
+                    .unpaid_abilities
+                    .iter()
+                    .map(|&(id, index, _)| (id, index)),
+            )
             .filter(|&(id, index)| !is_tap(id, index) && !crate::is_mana_ability(view, id, index))
             .collect::<BTreeSet<_>>()
             .into_iter()
@@ -485,7 +489,8 @@ impl Engine {
                 .find(|(of, at, _)| (*of, *at) == (id, index))
                 .map(|(.., cost)| *cost)
         };
-        let mut specs: Vec<DemandSpec> = cards.iter().map(|&id| card_spec(view, legal, id)).collect();
+        let mut specs: Vec<DemandSpec> =
+            cards.iter().map(|&id| card_spec(view, legal, id)).collect();
         for &(id, index) in &abilities {
             let cost = unpaid(id, index).unwrap_or(ManaCost::ZERO);
             specs.push(DemandSpec {
@@ -529,7 +534,13 @@ impl Engine {
         );
         let fits = self
             .fast
-            .prepare(&parts.classes, &parts.demands, parts.life, parts.splittable, parts.payer)
+            .prepare(
+                &parts.classes,
+                &parts.demands,
+                parts.life,
+                parts.splittable,
+                parts.payer,
+            )
             .is_ok();
         let mut options = if fits {
             Options::Fast(&mut self.fast)
@@ -578,7 +589,8 @@ impl Engine {
                     }
                     let mut child = set;
                     child[class] += 1;
-                    let above = |found: &[u8; CLASSES]| found.iter().zip(&child).all(|(a, b)| a <= b);
+                    let above =
+                        |found: &[u8; CLASSES]| found.iter().zip(&child).all(|(a, b)| a <= b);
                     if self.found.iter().any(above) {
                         continue;
                     }
@@ -706,7 +718,9 @@ impl Engine {
         for &at in &asked {
             let (id, index) = abilities[at];
             let cost = unpaid(id, index);
-            let types = view.object(id).map_or(TypeSet::EMPTY, |object| object.types);
+            let types = view
+                .object(id)
+                .map_or(TypeSet::EMPTY, |object| object.types);
             demands.push(Demand {
                 kind: 3,
                 tap_only: cost.is_some_and(|cost| cost.symbols().next().is_none()),
@@ -754,8 +768,12 @@ impl Engine {
                 }
             }
             let used: [u16; CLASSES] = taps.used.map(u16::from);
-            work.candidates
-                .push(candidate_input(&used[..n], taps.priced, at == planner_at, &fields));
+            work.candidates.push(candidate_input(
+                &used[..n],
+                taps.priced,
+                at == planner_at,
+                &fields,
+            ));
         }
 
         // The net.

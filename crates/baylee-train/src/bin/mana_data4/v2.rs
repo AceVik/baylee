@@ -51,7 +51,8 @@ impl Tally {
     fn row(&mut self, row: &[u8], net: Option<&Net>) -> anyhow::Result<()> {
         check_labels(row).map_err(|why| anyhow::anyhow!("row {}: {why}", self.rows))?;
         self.rows += 1;
-        let candidate = |slot: usize| &row[OFFSETS[3] + slot * CANDIDATE_BYTES..][..CANDIDATE_BYTES];
+        let candidate =
+            |slot: usize| &row[OFFSETS[3] + slot * CANDIDATE_BYTES..][..CANDIDATE_BYTES];
         let present: Vec<usize> = (0..CANDIDATES)
             .filter(|&slot| candidate(slot)[at::FLAGS] & FLAG_PRESENT != 0)
             .collect();
@@ -64,7 +65,8 @@ impl Tally {
             self.twins += 1;
         }
         self.planner_dominated += u64::from(present.iter().any(|&slot| {
-            candidate(slot)[at::FLAGS] & baylee_mana_net::shape2::FLAG_PLANNER != 0 && dominated(slot)
+            candidate(slot)[at::FLAGS] & baylee_mana_net::shape2::FLAG_PLANNER != 0
+                && dominated(slot)
         }));
         if let Some(net) = net
             && let Some((first, scores)) = net.row_pick(row)
@@ -159,7 +161,12 @@ pub(super) fn check(directory: &Path, net: Option<&Net>, latency: usize) -> anyh
         if let Some(net) = net
             && timed.len() < latency
         {
-            for row in bytes.as_chunks::<ROW_BYTES>().0.iter().take(latency - timed.len()) {
+            for row in bytes
+                .as_chunks::<ROW_BYTES>()
+                .0
+                .iter()
+                .take(latency - timed.len())
+            {
                 let started = Instant::now();
                 let picked = net.row_pick(row);
                 let nanos = started.elapsed().as_nanos();
