@@ -10,6 +10,7 @@
 
 mod encode;
 mod explore;
+pub mod scenario;
 
 pub use encode::{
     CANDIDATES, CLASSES, Candidate, DEMANDS, Demand, FLAG_DOMINATED, FLAG_FRONT, FLAG_PLANNER,

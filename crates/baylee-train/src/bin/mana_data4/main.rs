@@ -21,6 +21,8 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod leakage;
+
 use anyhow::{Context as _, bail, ensure};
 use baylee_mana_net::Net;
 use baylee_mana_net::shape::{
@@ -216,6 +218,28 @@ enum Do {
         /// `held_out` in them were never played and are left out.
         #[arg(long, required = true, num_args = 1..)]
         train: Vec<PathBuf>,
+    },
+    /// Which decks of `--train` runs sit in the `--gate` or `--val` runs
+    /// (identical, or `NEAR` of the distinct cards), with an exclusion list.
+    /// Read-only on shards. Runs with a `games.jsonl` are judged by what
+    /// they seated; others by every deck a training run may seat.
+    Leakage {
+        /// Runs whose decks are the reference (gate: `run.json` each).
+        #[arg(long, required = true, num_args = 1..)]
+        gate: Vec<PathBuf>,
+        /// A second reference group (held-out sets).
+        #[arg(long, required = true, num_args = 1..)]
+        val: Vec<PathBuf>,
+        /// Runs judged.
+        #[arg(long, required = true, num_args = 1..)]
+        train: Vec<PathBuf>,
+        /// `<set>/catalogue.jsonl` is read from here, where it exists.
+        #[arg(long)]
+        shards: Option<PathBuf>,
+        #[arg(long)]
+        out_json: PathBuf,
+        #[arg(long)]
+        out_exclude: PathBuf,
     },
     /// Tally the decks of harvested sets from their `<set>.decks.json`.
     Decks {
@@ -1358,6 +1382,21 @@ fn main() -> anyhow::Result<()> {
             },
         )?,
         Do::Leak { val, train } => leak(&val, &train)?,
+        Do::Leakage {
+            gate,
+            val,
+            train,
+            shards,
+            out_json,
+            out_exclude,
+        } => leakage::leakage(
+            &gate,
+            &val,
+            &train,
+            shards.as_deref(),
+            &out_json,
+            &out_exclude,
+        )?,
         Do::SameRows { a, b } => {
             let rows = |dir: &Path| -> anyhow::Result<Vec<Vec<u8>>> {
                 let mut rows = Vec::new();
