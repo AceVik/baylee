@@ -28,6 +28,7 @@ mod granted;
 mod growth;
 mod held;
 pub mod intelligence;
+pub mod mana;
 mod land;
 pub mod noted;
 mod optional;

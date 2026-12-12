@@ -11,7 +11,7 @@
 mod encode;
 mod encode2;
 mod explore;
-mod payable;
+
 pub mod scenario;
 
 /// The shard format of harvest round 2 (`mana4-shard-v1`), which `mana_data4` still reads.
@@ -23,4 +23,4 @@ pub use encode2::{
     FORMAT, Fields, ROW_BYTES, context, input_twins_disagree, layout, row,
 };
 pub use explore::{Class, Edge, Exploration, Limits, Node, TapKind, classes, explore};
-pub use payable::{DemandSpec, Facts, Features, StaticInput, X_GIVEN, demand};
+pub use baylee_ai::mana::{DemandSpec, Facts, Features, StaticInput, X_GIVEN, demand};

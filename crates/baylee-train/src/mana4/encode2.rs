@@ -17,12 +17,12 @@
 //! vectors). The labels are never an input. Every feature is clamped into a
 //! byte; the dominated flag is set from the *clamped* bytes, by the same
 //! function that checks it ([`baylee_mana_net::shape2::check_labels`]).
-use baylee_core::types::TypeSet;
+pub use baylee_ai::mana::{Demand, Fields, context};
+use baylee_ai::mana::{byte, offset};
 use baylee_mana_net::shape2::{
     self, BIT_SCALE, CANDIDATE_SCALE, CLASS_SCALE, CONTEXT_SCALE, DEMAND_SCALE, FLAG_PRESENT,
     OFFSETS, PAIRS, VECTOR, at,
 };
-use baylee_view::{Phase, PlayerView};
 use serde_json::{Value, json};
 
 use super::explore::Class;
@@ -31,72 +31,6 @@ pub use baylee_mana_net::shape2::{
     CANDIDATE_BYTES, CANDIDATES, CLASS_FEATURES, CLASSES, CONTEXT, DEMAND_FEATURES, DEMANDS,
     FLAG_DOMINATED, FLAG_FRONT, FLAG_PLANNER, FORMAT, ROW_BYTES,
 };
-
-fn byte(value: impl TryInto<u8>) -> u8 {
-    value.try_into().unwrap_or(u8::MAX)
-}
-
-fn offset(value: i32) -> u8 {
-    byte((value + 128).clamp(0, 255))
-}
-
-/// One thing a payment may leave payable.
-#[derive(Clone, Debug)]
-pub struct Demand {
-    /// 1 the spell being paid, 2 another card, 3 an ability.
-    pub kind: u8,
-    /// Its mana cost, where one is known.
-    pub cost: Option<baylee_core::mana::ManaCost>,
-    /// A card's mana value.
-    pub mana_value: u32,
-    /// A card's types.
-    pub types: TypeSet,
-    /// An ability's own class, where its permanent is one.
-    pub class: Option<usize>,
-    /// An ability's source: 1 a land, 2 a creature, 3 anything else; 0 for a card.
-    pub source_kind: u8,
-    /// An ability that costs no mana: its cost is the tap or other costs alone.
-    pub tap_only: bool,
-    /// Legal targets, clipped at 3. The census does not read them yet: 0.
-    pub targets: u8,
-}
-
-impl Demand {
-    fn features(&self) -> [u8; DEMAND_FEATURES] {
-        let mut out = [0; DEMAND_FEATURES];
-        out[0] = self.kind;
-        if let Some(cost) = &self.cost {
-            out[1..12].copy_from_slice(&super::encode::cost_features(cost));
-            out[12] = 1;
-        }
-        out[13] = byte(self.mana_value);
-        out[14] = u8::from(self.types.contains(TypeSet::INSTANT));
-        out[15] = u8::from(self.types.contains(TypeSet::CREATURE));
-        out[16] = u8::from(self.types.contains(TypeSet::SORCERY));
-        out[17] = self.class.map_or(0, |class| byte(class + 1));
-        out[18] = self.source_kind;
-        out[19] = u8::from(self.tap_only);
-        out[20] = self.targets.min(3);
-        out
-    }
-}
-
-/// What a payment leaves, as one answer: the static function's or the walk's.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Fields {
-    /// Bit `s`: demand slot `s` stays payable.
-    pub pay: u16,
-    /// Bit of the pair `a < b` of the first eight cards.
-    pub pair: u32,
-    /// Creatures kept.
-    pub creatures: i32,
-    /// Their power.
-    pub power: i32,
-    /// The seat's life after the taps, less before them.
-    pub life: i32,
-    /// Its permanents after the taps, less before them.
-    pub permanents: i32,
-}
 
 /// One payment, with what the static function and the walk say it leaves.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -160,86 +94,6 @@ impl Candidate {
         out[base + 5] = -i32::from(self.priced);
         out
     }
-}
-
-/// The context of a situation, read off the seat's own view. `format` is the
-/// game's format as the record names it (`FormatId` as a number); the view
-/// does not carry it.
-#[must_use]
-pub fn context(
-    view: &PlayerView,
-    format: u8,
-    classes: usize,
-    demands: usize,
-    candidates: usize,
-) -> [u8; CONTEXT] {
-    let actor = view.decision_player.unwrap_or(view.seat);
-    let own = view.seat(actor);
-    let pool = own.map_or_default(|seat| seat.mana_pool);
-    let mut out = [0; CONTEXT];
-    out[0] = match view.phase {
-        Phase::Beginning => 0,
-        Phase::FirstMain => 1,
-        Phase::Combat => 2,
-        Phase::SecondMain => 3,
-        Phase::Ending => 4,
-    };
-    out[1] = u8::from(view.active == actor);
-    out[2] = byte(view.seats.len());
-    out[3] = byte(view.turn);
-    out[4] = byte(own.map_or(0, |seat| seat.life.max(0)));
-    out[5] = byte(
-        view.seats
-            .iter()
-            .filter(|seat| seat.player != actor)
-            .map(|seat| seat.life.max(0))
-            .min()
-            .unwrap_or(0),
-    );
-    out[6] = byte(view.hand.len());
-    out[7] = byte(view.stack.len());
-    for (slot, floating) in out[8..14].iter_mut().zip([
-        pool.white,
-        pool.blue,
-        pool.black,
-        pool.red,
-        pool.green,
-        pool.colorless,
-    ]) {
-        *slot = byte(floating);
-    }
-    out[14] = byte(classes);
-    out[15] = byte(demands);
-    out[16] = byte(candidates);
-    out[17] = format;
-    out[18] = byte(view.step as u8);
-    out[19] = byte(own.map_or(0, |seat| seat.library_count));
-    // Creatures that can attack the seat: every opposing creature, except
-    // that on the opponent's own turn one that is tapped or summoning sick
-    // cannot. And the seat's own untapped creatures, its blockers.
-    let creature = |object: &baylee_view::PublicObject| {
-        object.types.contains(TypeSet::CREATURE)
-            && !object.status.contains(baylee_view::ObjectStatus::PHASED_OUT)
-    };
-    let power = |object: &baylee_view::PublicObject| u32::from(object.power.unwrap_or(0).max(0).unsigned_abs());
-    let (mut attackers, mut attack_power, mut blockers, mut block_power) = (0_u32, 0_u32, 0_u32, 0_u32);
-    for object in view.battlefield.iter().filter(|object| creature(object)) {
-        let tapped = object.status.contains(baylee_view::ObjectStatus::TAPPED);
-        if object.controller == actor {
-            if !tapped {
-                blockers += 1;
-                block_power += power(object);
-            }
-        } else if view.active == actor || !(tapped || object.summoning_sick) {
-            attackers += 1;
-            attack_power += power(object);
-        }
-    }
-    out[20] = byte(attackers);
-    out[21] = byte(attack_power);
-    out[22] = byte(blockers);
-    out[23] = byte(block_power);
-    out
 }
 
 /// One row; `None` when the situation has more classes than a row holds.

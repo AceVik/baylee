@@ -36,7 +36,7 @@ use baylee_engine::choice::{LegalActions, Spend};
 use baylee_mana_net::options::{Class, Convert, Demand, Outcome, Prepared, Way};
 use baylee_view::PlayerView;
 
-use super::explore::{Class as WalkClass, TapKind};
+use super::classes::{Class as WalkClass, TapKind};
 
 /// The X a variable cost is asked about by default.
 pub const X_GIVEN: u32 = 1;
@@ -126,6 +126,27 @@ pub struct Facts<'a> {
     pub life: i32,
 }
 
+/// The plain integers of one situation, before any engine reads them: what
+/// [`StaticInput`] hands the reference function and what the runtime hands
+/// the fast one (`baylee_mana_net::options_fast`).
+pub struct Parts {
+    /// The classes: one per walk class, in order, then the mana that floats.
+    pub classes: Vec<Class>,
+    /// The demands: `specs` in order, then the spell being paid.
+    pub demands: Vec<Demand>,
+    /// The walk class each static class was made from; `usize::MAX` for mana
+    /// floating in the pool.
+    pub origin: Vec<usize>,
+    /// Walk classes no source said anything about: they supply nothing.
+    pub unread: usize,
+    /// The demand the payment itself pays, where the price of a tap is read.
+    pub payer: Option<usize>,
+    /// Whether a tap's mana is read as splittable between colours.
+    pub splittable: bool,
+    /// The seat's life before any tap.
+    pub life: i32,
+}
+
 /// The static input of one situation.
 pub struct StaticInput {
     prepared: Prepared,
@@ -190,6 +211,38 @@ pub fn demand(cost: &ManaCost, x: u32) -> Demand {
 }
 
 impl StaticInput {
+    /// Reads the classes of a walk through the sources the planner reads.
+    #[must_use]
+    #[allow(clippy::too_many_lines, reason = "One mapping, source by source")]
+    pub fn new(facts: &Facts<'_>, specs: &[DemandSpec], features: Features) -> Self {
+        let parts = Parts::new(facts, specs, features);
+        let mut prepared = Prepared::with_life(&parts.classes, &parts.demands, parts.life);
+        if let Some(payer) = parts.payer {
+            prepared = prepared.paying(payer);
+        }
+        if parts.splittable {
+            prepared = prepared.splittable();
+        }
+        Self {
+            prepared,
+            origin: parts.origin,
+            unread: parts.unread,
+        }
+    }
+
+    /// What the payment tapping `used` (per walk class), `priced` of its taps priced, leaves.
+    #[must_use]
+    pub fn outcome(&self, used: &[u16], priced: u16) -> Outcome {
+        let used: Vec<u16> = self
+            .origin
+            .iter()
+            .map(|&at| used.get(at).copied().unwrap_or(0))
+            .collect();
+        self.prepared.outcome_priced(&used, Some(priced))
+    }
+}
+
+impl Parts {
     /// Reads the classes of a walk through the sources the planner reads.
     #[must_use]
     #[allow(clippy::too_many_lines, reason = "One mapping, source by source")]
@@ -436,28 +489,14 @@ impl StaticInput {
                 demand
             })
             .collect();
-        let mut prepared = Prepared::with_life(&classes, &demands, life);
-        if rich_price && spell.is_some() {
-            prepared = prepared.paying(specs.len());
-        }
-        if !features.has(Features::INDIVISIBLE) {
-            prepared = prepared.splittable();
-        }
         Self {
-            prepared,
+            classes,
+            demands,
             origin,
             unread,
+            payer: (rich_price && spell.is_some()).then_some(specs.len()),
+            splittable: !features.has(Features::INDIVISIBLE),
+            life,
         }
-    }
-
-    /// What the payment tapping `used` (per walk class), `priced` of its taps priced, leaves.
-    #[must_use]
-    pub fn outcome(&self, used: &[u16], priced: u16) -> Outcome {
-        let used: Vec<u16> = self
-            .origin
-            .iter()
-            .map(|&at| used.get(at).copied().unwrap_or(0))
-            .collect();
-        self.prepared.outcome_priced(&used, Some(priced))
     }
 }

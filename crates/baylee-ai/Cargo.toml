@@ -34,6 +34,10 @@ log.workspace = true
 # Renderer-free coloured payment matching, shared with the human seat.
 baylee-client-core.workspace = true
 
+# The Mana-AI: the net that picks a payment, its static payability inputs and
+# the kernels it runs on (`mana`). No dependencies of its own; builds for wasm.
+baylee-mana-net = { path = "../baylee-mana-net" }
+
 [dev-dependencies]
 # Its tests look cards up, so they hold the pool (`baylee-cards-pool`).
 baylee-cards-pool.workspace = true

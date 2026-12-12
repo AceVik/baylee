@@ -3,7 +3,7 @@
 //! row is [`ROW_BYTES`] bytes: 32 class tokens of 24, 16 demand tokens of 20,
 //! a context of 24, 32 candidates of 42 (taps per class, then labels).
 //! [`layout`] names each column. The labeler writes `encode2` now.
-use baylee_core::mana::{ManaCost, ManaSymbol};
+pub use baylee_ai::mana::cost_features;
 use serde_json::{Value, json};
 
 
@@ -13,33 +13,6 @@ pub use baylee_mana_net::shape::{
     FLAG_PLANNER, FLAG_PRESENT, FORMAT, ROW_BYTES,
 };
 
-fn byte(value: impl TryInto<u8>) -> u8 {
-    value.try_into().unwrap_or(u8::MAX)
-}
-
-/// A cost as eleven counts: pips W U B R G C, generic, hybrid (two-or-colour
-/// included), Phyrexian, X, snow.
-#[must_use]
-pub fn cost_features(cost: &ManaCost) -> [u8; 11] {
-    let mut out = [0_u32; 11];
-    for symbol in cost.symbols() {
-        match symbol {
-            ManaSymbol::White => out[0] += 1,
-            ManaSymbol::Blue => out[1] += 1,
-            ManaSymbol::Black => out[2] += 1,
-            ManaSymbol::Red => out[3] += 1,
-            ManaSymbol::Green => out[4] += 1,
-            ManaSymbol::Colorless => out[5] += 1,
-            ManaSymbol::Generic(n) => out[6] += n,
-            ManaSymbol::Hybrid(_) | ManaSymbol::TwoOrColor(_) => out[7] += 1,
-            ManaSymbol::Phyrexian(_) | ManaSymbol::HybridPhyrexian(_) => out[8] += 1,
-            ManaSymbol::Variable(_) => out[9] += 1,
-            ManaSymbol::Snow => out[10] += 1,
-            ManaSymbol::HalfGeneric | ManaSymbol::Infinite => {}
-        }
-    }
-    out.map(byte)
-}
 
 /// The layout a shard's header carries: every size and every column's name.
 #[must_use]

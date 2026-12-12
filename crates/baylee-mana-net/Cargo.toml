@@ -11,3 +11,8 @@ workspace = true
 # No dependencies, no threads, no file access: it builds for wasm32 as it is
 # and answers the same bits everywhere.
 [dependencies]
+
+[features]
+default = ["embedded-model"]
+# The weights of `models/mana-v2.bmn` built into the binary (81 kB).
+embedded-model = []

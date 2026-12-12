@@ -3004,6 +3004,50 @@ pub(crate) fn mana_ability_harm(
         .saturating_add(effects_self_harm(effects, true).max(0))
 }
 
+/// What one activation of mana ability `ability_index` of `id` costs beyond
+/// the tap, as the ability itself says it: the life it pays or loses to its
+/// own effects, and the permanents it sacrifices. A trigger the tap sets off
+/// ([`tap_trigger_harm`]) is no part of it: that resolves later.
+///
+/// The Mana-AI's static input reads this (`crate::mana`, #595): [`priced`]
+/// says only *that* a tap costs something.
+pub(crate) fn mana_ability_price(
+    view: &PlayerView,
+    id: ObjectId,
+    ability_index: Option<u32>,
+) -> (i32, i32) {
+    let Some(index) = ability_index else {
+        return (0, 0);
+    };
+    if view.object(id).is_some_and(|object| {
+        baylee_engine::choice::granted_slot(index)
+            .is_some_and(|slot| object.granted_mana_for(slot).is_some())
+    }) {
+        return (0, 0);
+    }
+    let Some(
+        AbilityDef::Activated { cost, effects, .. }
+        | AbilityDef::ActivatedConditional { cost, effects, .. },
+    ) = crate::activate::printed(view, id, index)
+    else {
+        return (0, 0);
+    };
+    let sacrificed = cost
+        .parts
+        .iter()
+        .filter(|part| {
+            matches!(
+                part,
+                baylee_cards_dsl::CostPart::SacrificeSelf | baylee_cards_dsl::CostPart::Sacrifice(_)
+            )
+        })
+        .count();
+    (
+        cost_self_harm(view, cost.parts).saturating_add(effects_self_harm(effects, true).max(0)),
+        i32::try_from(sacrificed).unwrap_or(i32::MAX),
+    )
+}
+
 fn cost_self_harm(view: &PlayerView, parts: &[baylee_cards_dsl::CostPart]) -> i32 {
     parts
         .iter()
