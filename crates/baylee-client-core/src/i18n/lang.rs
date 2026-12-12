@@ -32,7 +32,8 @@ mod tests {
 
     #[test]
     fn supported_codes_round_trip_and_map_catalogue_languages() {
-        for lang in Lang::SUPPORTED {
+        for (index, lang) in Lang::SUPPORTED.into_iter().enumerate() {
+            assert_eq!(lang as usize, index);
             assert_eq!(Lang::supported(lang.code()), lang);
             assert!(!lang.name().is_empty());
             assert_eq!(

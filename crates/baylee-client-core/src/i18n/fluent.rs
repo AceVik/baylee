@@ -23,7 +23,7 @@ pub(crate) struct Table {
     ids: &'static [&'static str],
     /// Each message's argument names, in the order they are passed.
     args: &'static [&'static [&'static str]],
-    loaded: [OnceLock<Loaded>; Lang::ALL.len()],
+    loaded: [OnceLock<Loaded>; Lang::SUPPORTED.len()],
 }
 
 struct Loaded {
@@ -43,7 +43,7 @@ impl Table {
             sources,
             ids,
             args,
-            loaded: [const { OnceLock::new() }; Lang::ALL.len()],
+            loaded: [const { OnceLock::new() }; Lang::SUPPORTED.len()],
         }
     }
 
@@ -144,8 +144,10 @@ fn value(arg: &str) -> FluentValue<'static> {
     }
 }
 
-fn lang_index(lang: Lang) -> usize {
-    Lang::ALL.iter().position(|l| *l == lang).unwrap_or(0)
+const fn lang_index(lang: Lang) -> usize {
+    // A supported language may not yet be selectable. Never initialise
+    // English's OnceLock with a missing bundle for that other language.
+    lang as usize
 }
 
 #[test]
@@ -162,6 +164,7 @@ fn templates_are_lazy_and_fallback_cannot_overwrite_the_selected_language() {
     assert_eq!(table.text(0, Lang::De), "Hallo {0}");
     assert!(table.loaded[lang_index(Lang::En)].get().is_none());
     assert!(table.loaded(Lang::De).texts[1].get().is_none());
+    assert_eq!(table.text(1, Lang::Ja), "Ready");
     assert_eq!(table.text(1, Lang::De), "Ready");
     assert_eq!(table.fill(0, Lang::De, &["X"]), "Hallo X");
     assert_eq!(table.text(0, Lang::En), "Hello {0}");
