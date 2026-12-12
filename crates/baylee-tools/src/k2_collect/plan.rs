@@ -103,6 +103,9 @@ pub struct Plan {
     pub pools: std::collections::BTreeMap<String, Vec<PoolSpec>>,
     /// Weight of a live deck against an implemented one in the draw.
     pub live_weight: u64,
+    /// Draw share of all generated decks, percent of that of all implemented decks.
+    #[serde(default = "hundred")]
+    pub gen_ratio_pct: u64,
     /// Additions to the built-in blocklist.
     #[serde(default)]
     pub blocklist: BlocklistSpec,
@@ -111,6 +114,10 @@ pub struct Plan {
     pub notes: Vec<String>,
     /// The blocks in order.
     pub blocks: Vec<Block>,
+}
+
+fn hundred() -> u64 {
+    100
 }
 
 /// The `--shape` of a format name.
@@ -380,6 +387,8 @@ pub struct DefaultPlan {
     pub pools: std::collections::BTreeMap<String, Vec<PoolSpec>>,
     /// Live deck weight.
     pub live_weight: u64,
+    /// Generated:implemented draw share, percent.
+    pub gen_ratio_pct: u64,
     /// Blocklist additions.
     pub blocklist: BlocklistSpec,
     /// Generated decks per block.
@@ -441,6 +450,7 @@ pub fn default_plan(o: &DefaultPlan) -> Result<Plan> {
         round: o.round.clone(),
         pools: o.pools.clone(),
         live_weight: o.live_weight,
+        gen_ratio_pct: o.gen_ratio_pct,
         blocklist: o.blocklist.clone(),
         notes,
         blocks,
@@ -483,6 +493,7 @@ mod tests {
             seat_floor: 0.02,
             pools: pools(),
             live_weight: 3,
+            gen_ratio_pct: 100,
             blocklist: BlocklistSpec::default(),
             generated: 0,
         }

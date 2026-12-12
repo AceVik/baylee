@@ -259,10 +259,12 @@ pub struct Pool {
 ///
 /// # Errors
 /// Unreadable manifests or an output that cannot be written, or a pool of less than two decks.
+#[allow(clippy::cast_precision_loss, reason = "deck counts are tiny")]
 pub fn build_pool(
     format: &str,
     specs: &[PoolSpec],
     live_weight: u64,
+    gen_ratio_pct: u64,
     blocklist: &Blocklist,
     dir: &Path,
 ) -> Result<Pool> {
@@ -318,15 +320,31 @@ pub fn build_pool(
         .iter()
         .map(|e| json!({"id": e.id, "path": abs(&e.path), "split": "train", "format": e.format, "role": e.role}))
         .collect();
+    // Live decks keep their plan weight against an implemented deck (`live_weight` times its weight). Generated against implemented decks: the draw
+    // share of all generated decks is `gen_ratio_pct` percent of that of all implemented ones.
+    let count = |role: &str| kept.iter().filter(|e| e.role == role).count() as f64;
+    let (repo_n, gen_n) = (count("repo"), count("generated"));
+    let (w_repo, w_gen) = if repo_n == 0.0 || gen_n == 0.0 {
+        (1, 1)
+    } else {
+        let q = gen_ratio_pct as f64 / 100.0 * repo_n / gen_n;
+        if q >= 1.0 {
+            (1, q.round() as u64)
+        } else {
+            ((1.0 / q).round().max(1.0) as u64, 1)
+        }
+    };
+    let weight_of = |role: &str| match role {
+        "live" => live_weight * w_repo,
+        "generated" => w_gen,
+        _ => w_repo,
+    };
     let weights: BTreeMap<&str, u64> = kept
         .iter()
-        .map(|e| {
-            (
-                e.id.as_str(),
-                if e.role == "live" { live_weight } else { 1 },
-            )
-        })
+        .map(|e| (e.id.as_str(), weight_of(&e.role)))
         .collect();
+    let draw_total =
+        |role: &str| kept.iter().filter(|e| e.role == role).count() as u64 * weight_of(role);
     let manifest = dir.join(format!("{format}.manifest.json"));
     let text = serde_json::to_string_pretty(&json!({"k2_pool": format, "decks": decks}))?;
     std::fs::write(&manifest, &text)?;
@@ -337,6 +355,8 @@ pub fn build_pool(
         "dropped": {"not_train": not_train, "other_format": other_format, "held_out_cards": held_out,
                     "unreadable": unreadable, "identical_to_kept": duplicate, "blocklist_identical_or_near": near},
         "live_weight": live_weight,
+        "weights": {"live": live_weight, "repo": w_repo, "generated": w_gen},
+        "draw_weight_total": {"live": draw_total("live"), "repo": draw_total("repo"), "generated": draw_total("generated")},
     });
     Ok(Pool {
         manifest,
@@ -345,6 +365,73 @@ pub fn build_pool(
         decks: kept.len(),
         report,
     })
+}
+
+/// First deck seed of the generated decks of K2. The Mana harvests used deck
+/// seeds below 600,000 (b1 211, t 301-305, c 1211-24215, d 100211+, e 200211+,
+/// f 300211-400211+1000 per round); the games of the gates and of round 0 use
+/// seeds below 110,000,000. Seeds from here on belong to this generator alone.
+pub const GEN_DECK_SEED: u64 = 700_000_001;
+
+/// Writes `count` generated decks of `shape` (`constructed`, `highlander` or
+/// `commander`) as deck files below `dir/<shape>/` and the manifest
+/// `dir/<shape>.manifest.json` (split `train`, role `generated`). The pool is
+/// the trainer's own (`deckgen`, the working cards less the held-out ones); a
+/// deck's seed is `seed * 1_000_003 + attempt`, as `selfplay --deck-seed` does.
+///
+/// # Errors
+/// An unknown shape, an unreadable checkout or an unwritable directory.
+pub fn generate_decks(
+    root: &Path,
+    dir: &Path,
+    shape: &str,
+    count: usize,
+    seed: u64,
+) -> Result<PathBuf> {
+    use baylee_cards::formats::Shape;
+    use baylee_train::deckgen::{self, Archetype};
+    use baylee_train::working::Working;
+    let shape_enum = match shape {
+        "constructed" => Shape::Constructed,
+        "highlander" => Shape::Highlander,
+        "commander" => Shape::Commander,
+        other => bail!("shape {other:?}"),
+    };
+    let working = Working::scan(root).with_context(|| format!("scanning {}", root.display()))?;
+    let held = deckgen::held_out(&working, 20);
+    let pool = deckgen::pool_for_working(&working, &held);
+    let tag = &shape[..3];
+    let files = dir.join(shape);
+    std::fs::create_dir_all(&files)?;
+    let mut decks = Vec::new();
+    let mut attempt = 0_u64;
+    while decks.len() < count && attempt < count as u64 * 8 {
+        let n = decks.len();
+        let archetype = Archetype::ALL[n % Archetype::ALL.len()];
+        let s = seed.wrapping_mul(1_000_003).wrapping_add(attempt);
+        attempt += 1;
+        let Ok(g) = deckgen::generate(&pool, shape_enum, archetype, s) else {
+            continue;
+        };
+        let id = format!("k2gen-{tag}-{n:05}");
+        let path = files.join(format!("{id}.txt"));
+        std::fs::write(&path, g.text())?;
+        decks.push(json!({"id": id, "path": std::fs::canonicalize(&path)?, "split": "train", "format": shape,
+            "role": "generated", "archetype": archetype.name(), "deck_seed": s}));
+    }
+    ensure!(
+        decks.len() == count,
+        "generated {} of {count} {shape} decks",
+        decks.len()
+    );
+    let manifest = dir.join(format!("{shape}.manifest.json"));
+    std::fs::write(
+        &manifest,
+        serde_json::to_string_pretty(
+            &json!({"k2_generated": shape, "deck_seed_base": seed, "decks": decks}),
+        )?,
+    )?;
+    Ok(manifest)
 }
 
 /// Lower-case hex of `bytes`.
@@ -435,7 +522,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(bl.len(), 2);
-        let pool = build_pool("commander", &specs, 3, &bl, &d.join("pool")).unwrap();
+        let pool = build_pool("commander", &specs, 3, 100, &bl, &d.join("pool")).unwrap();
         let kept: Value = serde_json::from_slice(&std::fs::read(&pool.manifest).unwrap()).unwrap();
         let ids: Vec<&str> = kept["decks"]
             .as_array()
@@ -446,6 +533,60 @@ mod tests {
         assert_eq!(ids, ["train/breya", "train/maik"], "{}", pool.report);
         assert_eq!(pool.report["dropped"]["blocklist_identical_or_near"], 3);
         assert_eq!(pool.decks, 2);
+    }
+
+    /// Live decks keep their weight; generated and implemented decks are drawn in the asked ratio.
+    #[test]
+    fn generated_and_implemented_decks_are_drawn_in_the_asked_ratio() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let entry = |id: &str, file: &str, split: &str| {
+            let p = write(d, &format!("{id}.txt"), &deck_text(file, 0));
+            json!({"id": id, "path": p, "split": split, "format": "commander"})
+        };
+        let m =
+            |name: &str, decks: Vec<Value>| write(d, name, &json!({"decks": decks}).to_string());
+        let specs = [
+            PoolSpec {
+                manifest: m(
+                    "live.json",
+                    vec![
+                        entry("l1", "weltenbaum.txt", "train"),
+                        entry("t1", "victory.txt", "test"),
+                    ],
+                ),
+                root: d.to_owned(),
+                role: "live".into(),
+            },
+            PoolSpec {
+                manifest: m(
+                    "repo.json",
+                    vec![
+                        entry("r1", "allytifact.txt", "train"),
+                        entry("r2", "breya.txt", "train"),
+                        entry("r3", "maik.txt", "train"),
+                    ],
+                ),
+                root: d.to_owned(),
+                role: "repo".into(),
+            },
+            PoolSpec {
+                manifest: m("gen.json", vec![entry("g1", "tayam.txt", "train")]),
+                root: d.to_owned(),
+                role: "generated".into(),
+            },
+        ];
+        let bl = Blocklist::build(&specs, &BlocklistSpec::default()).unwrap();
+        let pool = build_pool("commander", &specs, 4, 100, &bl, &d.join("p")).unwrap();
+        let w: Value = serde_json::from_slice(&std::fs::read(&pool.weights).unwrap()).unwrap();
+        assert_eq!(
+            w,
+            json!({"l1": 4, "r1": 1, "r2": 1, "r3": 1, "g1": 3}),
+            "{}",
+            pool.report
+        );
+        let half = build_pool("commander", &specs, 4, 50, &bl, &d.join("p2")).unwrap();
+        assert_eq!(half.report["weights"]["generated"], 2);
     }
 
     #[test]

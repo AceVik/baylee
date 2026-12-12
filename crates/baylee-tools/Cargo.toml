@@ -22,6 +22,7 @@ baylee-pgo.workspace = true
 baylee-train = { workspace = true, features = ["play"] }
 # Deck files name cards, so the program holds the pool, as every trainer program does.
 baylee-cards-pool.workspace = true
+baylee-cards.workspace = true
 baylee-update.workspace = true
 anyhow.workspace = true
 clap.workspace = true

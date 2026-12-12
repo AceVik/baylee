@@ -70,6 +70,7 @@ fn blocks(n: usize) -> Plan {
         )]
         .into(),
         live_weight: 3,
+        gen_ratio_pct: 100,
         blocklist: BlocklistSpec::default(),
         notes: vec![],
         blocks: (0..n)
