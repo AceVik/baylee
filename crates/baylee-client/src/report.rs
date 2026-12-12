@@ -46,6 +46,7 @@ pub(crate) mod form;
 mod keys;
 mod refs;
 mod shot;
+mod transition;
 #[cfg(test)]
 pub(crate) use corner::ReportCorner;
 #[cfg(test)]
@@ -313,6 +314,7 @@ pub(crate) fn install(app: &mut App) {
                 form::sync_footer,
                 form::sync_touch_reason,
                 form::retick,
+                transition::animate,
                 keys::scroll,
                 field::blink,
             )

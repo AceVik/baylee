@@ -91,7 +91,7 @@ fn tile_inside(
         commands,
         kit,
         name,
-        kit.m.text,
+        kit.m.small * 1.08,
         if on { tokens::INK } else { tokens::MUTED },
     );
     commands.entity(face).add_children(&[disc, words]);
@@ -153,15 +153,11 @@ fn template_tile(
             } else {
                 tokens::CONTROL
             }),
-            controls::button_surface_gradient(
-                if on {
-                    Weight::Primary
-                } else {
-                    Weight::Secondary
-                },
-                false,
-            ),
-            BorderColor::all(if on { tokens::ACCENT } else { tokens::BORDER }),
+            BackgroundGradient::from(LinearGradient::to_bottom(vec![
+                ColorStop::new(colour.with_alpha(if on { 0.24 } else { 0.075 }), percent(0)),
+                ColorStop::new(tokens::PANEL.with_alpha(0.86), percent(100)),
+            ])),
+            BorderColor::all(if on { colour } else { tokens::BORDER }),
             surfaces::elevation_control(),
             crate::ambience::Feel {
                 lift: 0.0,
@@ -172,8 +168,8 @@ fn template_tile(
                 })
             },
             crate::ambience::FeelBorder {
-                rest: if on { tokens::ACCENT } else { tokens::BORDER },
-                hot: tokens::ACCENT.with_alpha(0.88),
+                rest: if on { colour } else { tokens::BORDER },
+                hot: colour.with_alpha(0.88),
                 press: tokens::PRIMARY_EDGE,
             },
             crate::ambience::FeelShadow,
@@ -361,6 +357,32 @@ fn adjust_box(commands: &mut Commands, state: &LobbyState, kit: Kit, draft: &Tab
     inset
 }
 
+/// Keep related controls together, including the expanded rule editor.
+fn section(commands: &mut Commands, kit: Kit, rows: &[Entity], accent: Color) -> Entity {
+    commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(8.),
+                padding: UiRect::all(kit.m.px(9.)),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::all(px_fixed(10.)),
+                flex_shrink: 0.,
+                ..default()
+            },
+            BackgroundColor(tokens::PANEL.with_alpha(0.82)),
+            BackgroundGradient::from(LinearGradient::to_right(vec![
+                ColorStop::new(accent.with_alpha(0.065), percent(0)),
+                ColorStop::new(Color::NONE, percent(80)),
+            ])),
+            BorderColor::all(accent.with_alpha(0.28)),
+            Pickable::IGNORE,
+        ))
+        .add_children(rows)
+        .id()
+}
+
 /// The Create-table sheet (§5), and the same sheet over an open room
 /// (`editing`): the room's rules, applied.
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)] // one sheet, top to bottom
@@ -392,9 +414,21 @@ pub(super) fn create_sheet(
     };
 
     // ---- The assistant: words into the form (`assistant::table`)
+    let mut beside = None;
     if create_assist::shown(editing) {
-        body.push(create_assist::block(commands, state, metrics, kit));
+        let assistant = create_assist::block(commands, state, metrics, kit);
+        if !stacked
+            && state
+                .assist
+                .off(baylee_client_core::assistant::Task::Table)
+                .is_some()
+        {
+            beside = Some(assistant);
+        } else {
+            body.push(assistant);
+        }
     }
+    let mut group = Vec::new();
 
     // ---- Name
     let name_field = text_field(
@@ -414,7 +448,7 @@ pub(super) fn create_sheet(
     );
     orders::field(commands, name_field, &orders::CREATE, "name");
     let caption = marked(commands, Phrase::SheetName.text(lang), Filled::Name);
-    body.push(form::row_with(commands, kit, &caption, &[name_field]));
+    group.push(form::row_with(commands, kit, &caption, &[name_field]));
 
     // ---- Players, and what a table of that many is
     let players = if phone {
@@ -451,7 +485,9 @@ pub(super) fn create_sheet(
         hold(commands, players);
         vec![form::beside(commands, kit, &[players, seat_hint])]
     };
-    body.push(form::row_with(commands, kit, &caption, &content));
+    group.push(form::row_with(commands, kit, &caption, &content));
+    body.push(section(commands, kit, &group, tokens::ACCENT));
+    group.clear();
 
     // ---- Template: four tiles; what the chosen one is stands in the next row
     let tiles = commands
@@ -475,7 +511,7 @@ pub(super) fn create_sheet(
         commands.entity(tiles).add_child(tile);
     }
     let caption = marked(commands, Phrase::SheetTemplate.text(lang), Filled::Template);
-    body.push(form::row_with(commands, kit, &caption, &[tiles]));
+    group.push(form::row_with(commands, kit, &caption, &[tiles]));
 
     // ---- Starting rules: the numbers the table starts with over what the
     // template is, two lines in a control's height, and Adjust at their end
@@ -516,12 +552,15 @@ pub(super) fn create_sheet(
     if draft.adjust {
         rules.push(adjust_box(commands, state, kit, draft));
     }
-    body.push(form::row(
+    group.push(form::row(
         commands,
         kit,
         Phrase::CreateRules.text(lang),
         &rules,
     ));
+    let accent = template_visuals(draft.template, lang).1;
+    body.push(section(commands, kit, &group, accent));
+    group.clear();
 
     // Spectators, room passwords and gateway clocks apply only to online tables.
     if state.can_play_online() {
@@ -593,7 +632,7 @@ pub(super) fn create_sheet(
                 });
             vec![form::beside(commands, kit, &[password, watch])]
         };
-        body.push(form::row(
+        group.push(form::row(
             commands,
             kit,
             Phrase::CreateAccess.text(lang),
@@ -631,8 +670,9 @@ pub(super) fn create_sheet(
                 hold(commands, clock_step);
                 vec![form::beside(commands, kit, &[clock_step, help])]
             };
-            body.push(form::row_with(commands, kit, &caption, &content));
+            group.push(form::row_with(commands, kit, &caption, &content));
         }
+        body.push(section(commands, kit, &group, tokens::MUTED));
     }
 
     let cancel = controls::button(
@@ -675,17 +715,29 @@ pub(super) fn create_sheet(
         Phrase::CreateTable
     }
     .text(lang);
+    let status = format!(
+        "{}  ·  {}",
+        draft.template.phrase().text(lang),
+        Phrase::SeatCount.fill(lang, &[&draft.players.to_string()])
+    );
+    let mut header = surfaces::SheetHeader::new(title)
+        .icon_colored(
+            if editing {
+                crate::hud::glyph::GEAR
+            } else {
+                crate::hud::glyph::CHAIR
+            },
+            accent,
+        )
+        .subtitle_colored(&status, accent);
+    if let Some(button) = beside {
+        header = header.beside(button);
+    }
     let surface = surfaces::sheet_box_headed(
         commands,
         kit,
         SheetWidth::Medium,
-        surfaces::SheetHeader::new(title)
-            .icon(if editing {
-                crate::hud::glyph::GEAR
-            } else {
-                crate::hud::glyph::CHAIR
-            })
-            .close(Press::Play(PlayPress::CloseSheet)),
+        header.close(Press::Play(PlayPress::CloseSheet)),
         &body,
         &[cancel, open],
         (
@@ -693,6 +745,9 @@ pub(super) fn create_sheet(
             ScrollPosition(Vec2::new(0.0, scrolled.get(List::TableRules))),
         ),
     );
+    commands
+        .entity(surface)
+        .insert(BackgroundColor(Color::srgb(0.028, 0.049, 0.075)));
     let scrim = surfaces::sheet(commands, surface);
     commands
         .entity(scrim)
