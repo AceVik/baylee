@@ -261,16 +261,14 @@ impl Duel {
         })
     }
 
-    /// Both per-seat clocks read the same Central pause.
+    /// Only Central can pause both clocks. Losing the local link may
+    /// leave the last confirmed decision clock running.
     pub fn clock_paused(&self) -> bool {
         self.ranked_clock_running == Some(false)
             || self.link_note.is_some_and(|note| {
                 matches!(
                     note.phrase,
-                    Phrase::RankedHostHold
-                        | Phrase::RankedReviewHold
-                        | Phrase::RankedSeatsHold
-                        | Phrase::RankedVerifierHold
+                    Phrase::RankedReviewHold | Phrase::RankedSeatsHold | Phrase::RankedVerifierHold
                 )
             })
     }

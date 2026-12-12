@@ -63,7 +63,7 @@ RankedFillAny = All AIs
 # Arguments: format
 RankedAssigned = { $format } opponent found. Connecting to the match…
 RankedOpponentWaiting = Your ranked opponent is ready. Return to the lobby to play.
-RankedHostHold = Connecting to the verified match host. Play and decision clocks are paused.
+RankedHostHold = Connecting to the verified match host… Your clock may still be running.
 RankedReviewHold = The match hosts disagree on the last move. Central has paused play for verification.
 RankedVerifierHold = Central is restoring verified hosting. The match is paused at the last confirmed move.
 RankedSeatsHold = Waiting for both players to reach the table. Decision clocks start together.
