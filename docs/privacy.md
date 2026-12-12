@@ -101,6 +101,13 @@ The following gateway rows continue to describe legacy accounts and game chat;
 old gateway data is preserved during the transition. See
 [Central chat synchronization](central-chat-sync.md) for cutover limits.
 
+On native devices a Central account can recover a damaged local chat cache
+from an authenticated backup. The client preserves the damaged files under
+`vault/<scope>/central-<device>.damaged-<uuid>` on that device. They may
+include encrypted messages that never reached Central. The client cannot
+apply message-level expiry to unreadable data. These folders are excluded
+from sync and normal history pruning and remain until removed locally.
+
 
 | What | Where | Kept | Removed by |
 | --- | --- | --- | --- |

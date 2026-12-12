@@ -96,7 +96,7 @@ Only the first import, before any Central history root exists, may initialize th
 complete protocol state from a strictly authenticated matching local identity. This
 retains its verified peer keys. Once a Central root exists, local files contribute
 history only; local state can never replace the authoritative remote trust state.
-Conflicting keys, retired-only archives, corrupt data and unavailable Central storage
+Conflicting keys, retired-only archives, corrupt Central data and unavailable Central storage
 fail closed. Gateway-only device removal and "forget this device" are disabled for
 Central identities; account sign-out disconnects the installation. Global identity
 rotation requires a distinct account-level operation. Archive keys are retained.
@@ -174,6 +174,21 @@ effects are emitted; importing an archive sends no receipts or network messages.
 Each import's disk effects are applied before the next archive, and startup state
 effects are applied before imports so an old startup snapshot cannot overwrite the
 restored conversation map. Current history-retention settings remain authoritative.
+
+On native clients a damaged local replica no longer blocks a verified Central
+restore. Startup authenticates every remote archive first. If a local import
+fails, it checks that replica separately. Only an unreadable index, orphaned
+logs or broken encrypted records with a matching authenticated Central snapshot
+qualify for repair. Intact archives with conflicting messages, inaccessible
+files and local-only first imports still stop startup.
+
+The client stages the replacement in the same private account directory.
+Only after Central acknowledges the merged snapshot does it move the original
+to `central-<device>.damaged-<uuid>` and install the new active cache.
+These backups stay encrypted and local, outside the active history and its
+pruning. They may contain unsynced messages and must be removed manually.
+Healthy starts create no backups. No script, keychain read or account reset
+is involved.
 
 ## Personal transport and migration boundary
 

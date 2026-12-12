@@ -212,6 +212,11 @@ fn damaged_or_conflicting_archive_never_changes_the_live_machine() {
                 .unwrap();
             }
         }
+        assert_eq!(
+            Social::validate_archive_files(&old, &bad).is_ok(),
+            corruption == 6,
+            "conflicting messages are authentic and must not trigger cache repair"
+        );
         let revision = social.revision();
         let conversations = social.conversations().to_vec();
         assert!(

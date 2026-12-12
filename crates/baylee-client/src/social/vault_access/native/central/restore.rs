@@ -14,6 +14,7 @@ use std::{
 };
 
 mod bootstrap;
+mod cache;
 mod identity;
 
 #[allow(clippy::too_many_arguments)] // one background startup's immutable inputs
@@ -57,31 +58,23 @@ pub(super) fn start(
             })
             .collect(),
     );
-    for record in &records {
-        ensure_running(cancelled)?;
-        let archived_keys = baylee_seal::DeviceSecrets::from_bytes(record.key.bytes());
-        if record.device != device.device && record.history.is_some() {
-            let archive = MemoryDisk {
-                files: handle.chat_history(record.clone()).map_err(account_err)?,
-            };
-            merge(&mut machine, &archived_keys, &archive, &mut disk)?;
-        }
-        // A prior session may have newer local history, but its seen/keys/protocol
-        // state must never roll back the state downloaded from Central.
-        merge_folder(
-            &mut machine,
-            &archived_keys,
-            &folder(&context, record),
-            &mut disk,
-        )?;
-    }
-    for record in secondary.into_iter().filter(|r| r.history.is_some()) {
+    for record in records
+        .iter()
+        .filter(|r| r.device != device.device)
+        .chain(&secondary)
+        .filter(|r| r.history.is_some())
+    {
         ensure_running(cancelled)?;
         let keys = baylee_seal::DeviceSecrets::from_bytes(record.key.bytes());
         let archive = MemoryDisk {
-            files: handle.chat_history(record).map_err(account_err)?,
+            files: handle.chat_history(record.clone()).map_err(account_err)?,
         };
         merge(&mut machine, &keys, &archive, &mut disk)?;
+    }
+    let mut repairs = cache::Repairs::default();
+    for record in &records {
+        ensure_running(cancelled)?;
+        repairs.merge_local(&mut machine, record, folder(&context, record), &mut disk)?;
     }
     // All input is authenticated before normal retention may rewrite it, including
     // the explicit zero-history setting, which must clear old complete snapshots too.
@@ -93,13 +86,16 @@ pub(super) fn start(
     validate_size(&disk)?;
     ensure_running(cancelled)?;
     let target = folder(&context, &device);
-    persist(&target, &disk)?;
-    handle
-        .remember_chat_installation(device.clone(), installation)
-        .map_err(account_err)?;
-    handle
-        .upload_chat_history(device.clone(), disk.files)
-        .map_err(account_err)?;
+    repairs.publish(&target, disk, |snapshot| {
+        handle
+            .remember_chat_installation(device.clone(), installation)
+            .map_err(account_err)?;
+        ensure_running(cancelled)?;
+        handle
+            .upload_chat_history(device.clone(), snapshot.files)
+            .map_err(account_err)?;
+        ensure_running(cancelled)
+    })?;
     #[cfg(all(not(test), any(windows, target_os = "macos", target_os = "linux")))]
     if !cancelled.load(Ordering::Acquire) {
         context.retire_imports(root, origin, &session.tag);
@@ -233,18 +229,6 @@ fn validate_size(disk: &MemoryDisk) -> Result<(), Error> {
         return Err(Error::Format);
     }
     Ok(())
-}
-
-fn merge_folder(
-    machine: &mut Social,
-    keys: &baylee_seal::DeviceSecrets,
-    path: &Path,
-    current: &mut MemoryDisk,
-) -> Result<(), Error> {
-    let archive = MemoryDisk {
-        files: sync::snapshot(path)?,
-    };
-    merge(machine, keys, &archive, current)
 }
 
 fn persist(path: &Path, source: &MemoryDisk) -> Result<(), Error> {
