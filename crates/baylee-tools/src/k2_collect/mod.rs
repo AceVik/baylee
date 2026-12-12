@@ -48,6 +48,7 @@ use pool::{Blocklist, BlocklistSpec, Pool, PoolSpec, build_pool};
 const LIVE_DECKS: &str = "/home/ace/baylee-training/live-decks-20261205";
 const CENSUS: &str = "/home/ace/baylee-training/h1/census.json";
 const GATE_EVALS: &str = "/home/ace/baylee-training/k2/gate-evals";
+const GEN_DECKS: &str = "/home/ace/baylee-training/k2/gen-decks";
 const REMOTE: &str = "gdrive:Baylee/AI/k2";
 
 #[derive(Debug)]
@@ -65,6 +66,11 @@ struct Options {
     gate_evals: Vec<PathBuf>,
     gate_evals_dir: PathBuf,
     live_weight: u64,
+    gen_dir: PathBuf,
+    gen_ratio_pct: u64,
+    make_decks: Option<PathBuf>,
+    gen_count: usize,
+    gen_seed: u64,
     generated: usize,
     out: PathBuf,
     eval4: Option<PathBuf>,
@@ -102,6 +108,11 @@ fn parse_options(args: &[String]) -> Result<Options> {
         gate_evals: Vec::new(),
         gate_evals_dir: GATE_EVALS.into(),
         live_weight: 3,
+        gen_dir: GEN_DECKS.into(),
+        gen_ratio_pct: 100,
+        make_decks: None,
+        gen_count: 1000,
+        gen_seed: pool::GEN_DECK_SEED,
         generated: 0,
         out: PathBuf::new(),
         eval4: None,
@@ -141,6 +152,11 @@ fn parse_options(args: &[String]) -> Result<Options> {
             "--gate-eval" => o.gate_evals.push(value()?.into()),
             "--gate-evals-dir" => o.gate_evals_dir = value()?.into(),
             "--live-weight" => o.live_weight = number(value()?)?,
+            "--gen-dir" => o.gen_dir = value()?.into(),
+            "--gen-ratio" => o.gen_ratio_pct = number(value()?)?,
+            "--make-decks" => o.make_decks = Some(value()?.into()),
+            "--gen-count" => o.gen_count = usize::try_from(number(value()?)?)?,
+            "--gen-seed" => o.gen_seed = number(value()?)?,
             "--generated" => o.generated = usize::try_from(number(value()?)?)?,
             "--out" => o.out = value()?.into(),
             "--eval4" => o.eval4 = Some(value()?.into()),
@@ -183,7 +199,7 @@ fn parse_options(args: &[String]) -> Result<Options> {
         o.plan.is_none() || o.smoke.is_none(),
         "--plan and --smoke exclude each other"
     );
-    if !o.dry_run && o.write_plan.is_none() {
+    if !o.dry_run && o.write_plan.is_none() && o.make_decks.is_none() {
         ensure!(
             o.eval4.is_some() && o.net.is_some(),
             "k2-collect: --eval4 and --net are required (or --dry-run)"
@@ -217,6 +233,10 @@ fn live_manifest(dir: &Path) -> Result<PathBuf> {
         .with_context(|| format!("no manifest.playable-*.json in {}", dir.display()))
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "smoke and round-0 plans side by side"
+)]
 fn default_plan_of(o: &Options, root: &Path) -> Result<Plan> {
     let repo = o.repo_root.clone().unwrap_or_else(|| root.to_owned());
     let mut pools = BTreeMap::new();
@@ -237,6 +257,18 @@ fn default_plan_of(o: &Options, root: &Path) -> Result<Plan> {
                 },
             ],
         );
+    }
+    for (format, shape) in FORMATS {
+        let manifest = o.gen_dir.join(format!("{shape}.manifest.json"));
+        if manifest.is_file()
+            && let Some(specs) = pools.get_mut(format)
+        {
+            specs.push(PoolSpec {
+                manifest,
+                root: o.gen_dir.clone(),
+                role: "generated".into(),
+            });
+        }
     }
     let mut gate_evals = o.gate_evals.clone();
     if gate_evals.is_empty()
@@ -263,6 +295,7 @@ fn default_plan_of(o: &Options, root: &Path) -> Result<Plan> {
             seat_floor: 0.0,
             pools,
             live_weight: o.live_weight,
+            gen_ratio_pct: o.gen_ratio_pct,
             blocklist: BlocklistSpec {
                 gate_evals,
                 ..BlocklistSpec::default()
@@ -299,6 +332,7 @@ fn default_plan_of(o: &Options, root: &Path) -> Result<Plan> {
             seat_floor: 0.02,
             pools,
             live_weight: o.live_weight,
+            gen_ratio_pct: o.gen_ratio_pct,
             blocklist: BlocklistSpec {
                 gate_evals,
                 ..BlocklistSpec::default()
@@ -719,6 +753,19 @@ fn print_dry_run(
 #[allow(clippy::too_many_lines, reason = "one linear setup")]
 pub fn run(root: &Path, args: &[String]) -> Result<()> {
     let o = parse_options(args)?;
+    if let Some(dir) = &o.make_decks {
+        let repo = o.repo_root.clone().unwrap_or_else(|| root.to_owned());
+        for (n, (_, shape)) in FORMATS.iter().enumerate() {
+            let seed = o.gen_seed + n as u64;
+            let manifest = pool::generate_decks(&repo, dir, shape, o.gen_count, seed)?;
+            eprintln!(
+                "k2-collect: {} {shape} decks (deck seed {seed}) in {}",
+                o.gen_count,
+                manifest.display()
+            );
+        }
+        return Ok(());
+    }
     let plan = load_plan(&o, root)?;
     if let Some(path) = &o.write_plan {
         fs::write(path, serde_json::to_string_pretty(&plan)?)?;
@@ -745,6 +792,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
                     shape_of(format)?,
                     specs,
                     plan.live_weight,
+                    plan.gen_ratio_pct,
                     &blocklist,
                     &pool_dir,
                 )?,
