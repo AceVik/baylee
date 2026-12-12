@@ -1,7 +1,7 @@
 //! An assessment reuses its buffers (`MANA-CLIENT-TESTPLAN.md` E3): asked
 //! the same question again and again, the engine allocates as much each
 //! time, never more than the first, and no more than it did when this was
-//! written. The view adapter (sources, classes, `Parts`) still allocates;
+//! written. The view adapter (sources, classes, `Parts`) still allocates, 126 times;
 //! the net and `options_fast` do not (E1, E2). One test in this file, so no
 //! other test thread allocates while it counts.
 
@@ -43,9 +43,14 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static COUNTING: Counting = Counting;
 
-/// Allocations of one assessment of S1's spell, measured when this test was
-/// written (12.12.2026); the bound is that and ten percent.
-const MEASURED: usize = 165;
+/// Allocations of one assessment of S1's spell: 165 when this test was written
+/// (12.12.2026), 126 after the card prices are read once and a board without
+/// a restricted mana ability skips reading every offer a second time
+/// (13.12.2026); the bound is that and ten percent. What is left is the
+/// readers `seat_mana_sources` (the planner's `Source`s, each with its own
+/// `Vec`s), `classes_of` (its string keys) and the price of a spell
+/// (`spell_price`), which the house shares.
+const MEASURED: usize = 126;
 
 /// E3: the same question a hundred times: as many allocations each time
 /// from the second on, no more than the first, and within the bound.

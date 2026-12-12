@@ -3637,6 +3637,22 @@ pub(crate) fn restricted_sources(view: &PlayerView, legal: &LegalActions) -> Vec
         .collect()
 }
 
+/// Whether any mana ability on offer is restricted in what its mana may pay
+/// for (Vodalian Arcanist's `{C}`): a cheap look at the printed abilities, so
+/// that a board without one skips reading every offer again.
+pub(crate) fn offers_restricted_mana(view: &PlayerView, legal: &LegalActions) -> bool {
+    use baylee_cards_dsl::AbilityDef;
+    legal.abilities.iter().any(|&(id, index)| {
+        matches!(
+            crate::activate::printed(view, id, index),
+            Some(
+                AbilityDef::Activated { effects, .. }
+                    | AbilityDef::ActivatedConditional { effects, .. }
+            ) if crate::restricted::only_for(effects).is_some()
+        ) && crate::is_mana_ability(view, id, index)
+    })
+}
+
 /// [`restricted_sources`] for a human or LLM seat menu (`allow_lethal = true`),
 /// with what a triggered mana ability adds to each ([`with_bonus`]).
 pub(crate) fn seat_restricted_sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {

@@ -232,6 +232,9 @@ pub fn inputs_for(legal: &LegalActions, spend: Spend, mana: Mana<'_>) -> WindowM
 /// caller with no reader of its own: the seat's payment window.
 #[must_use]
 pub fn restricted_sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
+    if !crate::policy::offers_restricted_mana(view, legal) {
+        return Vec::new();
+    }
     crate::policy::with_bonus(view, crate::policy::restricted_sources(view, legal))
 }
 

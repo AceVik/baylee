@@ -70,7 +70,7 @@ pub use ledger::{
     input_bytes,
 };
 pub use payable::{DemandSpec, Facts, Features, Parts, StaticInput, X_GIVEN, demand, demand_with};
-pub use specs::{card_spec, price_at, price_of};
+pub use specs::{card_spec, card_spec_priced, price_at, price_of};
 
 /// Multisets of taps one search may visit (the labeler's walk keeps 600 nodes
 /// and drops the situation past them).
@@ -522,8 +522,13 @@ impl Engine {
                 .find(|(of, at, _)| (*of, *at) == (id, index))
                 .map(|(.., cost)| *cost)
         };
-        let mut specs: Vec<DemandSpec> =
-            cards.iter().map(|&id| card_spec(view, legal, id)).collect();
+        let mut specs: Vec<DemandSpec> = Vec::with_capacity(cards.len() + abilities.len());
+        let mut card_prices: Vec<Option<ManaCost>> = Vec::with_capacity(cards.len());
+        for &id in &cards {
+            let (spec, price) = specs::card_spec_priced(view, legal, id);
+            specs.push(spec);
+            card_prices.push(price);
+        }
         for &(id, index) in &abilities {
             let cost = unpaid(id, index).unwrap_or(ManaCost::ZERO);
             specs.push(DemandSpec {
@@ -549,7 +554,7 @@ impl Engine {
             })
             .collect();
         let restricted = crate::spend::restricted_sources(view, legal);
-        let spell_spec = card_spec(view, legal, spell);
+        let spell_spec = specs::card_spec_priced(view, legal, spell).0;
         let actor = view.decision_player.unwrap_or(view.seat);
         let parts = Parts::new(
             &Facts {
@@ -726,13 +731,11 @@ impl Engine {
             tap_only: false,
             targets: 0,
         });
-        for id in &cards {
+        for (id, price) in cards.iter().zip(&card_prices) {
             let other = view.hand.iter().find(|other| other.id == *id);
             demands.push(Demand {
                 kind: 2,
-                cost: other
-                    .and_then(|other| price_of(view, legal, other))
-                    .map(|(cost, _)| cost),
+                cost: *price,
                 mana_value: other.map_or(0, |other| other.mana_value),
                 types: other.map_or(TypeSet::EMPTY, |other| other.types),
                 class: None,
