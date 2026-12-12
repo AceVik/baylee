@@ -15,6 +15,7 @@
 //! this client's own parser, which is the one that will run it.
 
 use crate::cardquery::{self, Key, Value};
+mod prints;
 use crate::i18n::{Lang, Phrase};
 use crate::lobby::play::{ClockPreset, TableDraft, Template, clock_label};
 pub use central_api::assistant::{
@@ -22,6 +23,7 @@ pub use central_api::assistant::{
     MAX_CHOICE_CHARS, MAX_CHOICES, MAX_PROMPT_CHARS, MAX_TEXT_CHARS, Offer, SearchAsk, SearchPlan,
     Section, Surface, TableAsk, TablePlan, TableTemplate, Task, Tier, TierOffer,
 };
+pub use prints::read_with_prints;
 
 /// From how many characters the prompt shows how many it holds.
 pub const COUNT_FROM: usize = 360;

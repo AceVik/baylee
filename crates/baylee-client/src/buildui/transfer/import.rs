@@ -74,6 +74,7 @@ pub(in crate::buildui) fn import_dialog(
     let mut body = Vec::new();
     let mut footer = Vec::new();
     let mut header = SheetHeader::new(Phrase::ImportTitle.text(lang)).icon(sign::IMPORT);
+    let summary;
     match (importing.stage(), review) {
         (Stage::Done(_), _) => {
             header = SheetHeader::new(Phrase::ImportDone.text(lang))
@@ -82,6 +83,10 @@ pub(in crate::buildui) fn import_dialog(
             done_foot(commands, kit, lang, &mut footer);
         }
         (Stage::Ready { .. }, Some(review)) => {
+            summary = print_summary(review, lang);
+            if let Some(line) = &summary {
+                header = header.meta(line);
+            }
             // What was read, under the title; what else there is to say
             // about it (lines that were no rows) under the list.
             if let Some(first) = lines.first() {
@@ -110,8 +115,8 @@ pub(in crate::buildui) fn import_dialog(
         crate::lobby::Scrollable(List::Transfer),
         ScrollPosition(Vec2::new(0.0, env.scrolled.get(List::Transfer))),
     );
-    let surface = if matches!(importing.stage(), Stage::Done(_)) {
-        // A report is as long as what it says.
+    let surface = if matches!(importing.stage(), Stage::Done(_) | Stage::Unfetched(_)) {
+        // A report or a single file link needs only its natural height.
         surfaces::sheet_box_headed_listed(
             commands,
             kit,
@@ -130,12 +135,13 @@ pub(in crate::buildui) fn import_dialog(
             &body,
             &footer,
             kept,
-            SHEET_MOST,
+            if importing.ready() { SHEET_MOST } else { 530. },
         )
     };
-    commands
-        .entity(surface)
-        .insert(Press::Build(BuildPress::TransferNothing));
+    commands.entity(surface).insert((
+        Press::Build(BuildPress::TransferNothing),
+        BackgroundColor(Color::srgb(0.029, 0.050, 0.075)),
+    ));
     let shade = surfaces::sheet(commands, surface);
     // A list somebody has worked on is not thrown away by a tap beside it:
     // Esc and the cross still close, and those are meant.
@@ -306,6 +312,67 @@ fn close_button(commands: &mut Commands, kit: Kit, lang: Lang, weight: Weight) -
     )
 }
 
+fn print_summary(review: &Review, lang: Lang) -> Option<String> {
+    use baylee_core::preset::Finish;
+    let (mut prints, mut foils, mut etched) = (0u64, 0u64, 0u64);
+    for row in review.rows() {
+        let c = &row.card;
+        let n = u64::from(c.count);
+        if c.set.is_some() || c.scryfall_id.is_some() {
+            prints += n;
+        }
+        match c.finish {
+            Some(Finish::Foil) => foils += n,
+            Some(Finish::Etched) => etched += n,
+            _ => {}
+        }
+    }
+    (prints + foils + etched > 0).then(|| {
+        Phrase::ImportPrintSummary.fill(
+            lang,
+            &[&prints.to_string(), &foils.to_string(), &etched.to_string()],
+        )
+    })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn file_action(commands: &mut Commands, kit: Kit, assist: &Assist, body: &mut Vec<Entity>) {
+    use crate::lobby::assistant::{Action, public_file::Status};
+    use baylee_client_core::assistant::Task;
+    let lang = kit.lang();
+    let state = assist.deck.file.status();
+    let loading = state == Status::Loading;
+    if state != Status::Idle {
+        let text = if loading {
+            Phrase::ImportFetching
+        } else {
+            Phrase::ImportFetchFailed
+        };
+        body.push(controls::label(
+            commands,
+            kit,
+            text.text(lang),
+            kit.m.small,
+            if loading { tokens::MUTED } else { tokens::GOLD },
+        ));
+    }
+    let (title, action) = if loading {
+        (Phrase::AssistCancel, Action::Cancel(Task::Deck))
+    } else {
+        (Phrase::ImportFetch, Action::LoadFile)
+    };
+    body.push(controls::button_with_icon(
+        commands,
+        kit,
+        crate::hud::glyph::LINK,
+        title.text(lang),
+        Weight::Primary,
+        Live::Yes,
+        None,
+        Press::Assist(action),
+    ));
+}
+
 /// Whether a file dropped on the window reaches the dialog: a desktop
 /// window's, never a browser's canvas or a phone.
 const fn takes_drops() -> bool {
@@ -342,7 +409,7 @@ fn paste_face(
         let reads = controls::label(
             commands,
             kit,
-            Phrase::ImportFormats.text(lang),
+            Phrase::ImportFileHint.text(lang),
             kit.m.small,
             tokens::MUTED,
         );
@@ -367,12 +434,21 @@ fn paste_face(
     } else {
         // Text that is no deck: shown as it came, with what is wrong with
         // it, and the assistant where it may read it instead.
-        let (frame, inside) = list_frame(commands, kit);
-        raw_text(commands, kit, inside, importing.pasted());
-        body.push(frame);
+        if importing.file_request().is_some() {
+            body.push(file_tile(commands, kit, importing.pasted().trim()));
+        } else {
+            let (frame, inside) = list_frame(commands, kit);
+            raw_text(commands, kit, inside, importing.pasted());
+            body.push(frame);
+        }
         said(commands, kit, body, lines);
         if let Some(assist) = assist {
-            body.push(assist_block(commands, kit, lang, assist));
+            if importing.file_request().is_some() {
+                #[cfg(not(target_arch = "wasm32"))]
+                file_action(commands, kit, assist, body);
+            } else {
+                body.push(assist_block(commands, kit, lang, assist));
+            }
         }
         footer.push(close_button(commands, kit, lang, Weight::Secondary));
         footer.push(controls::button_with_icon(
@@ -387,7 +463,48 @@ fn paste_face(
         ));
         footer.push(paste_button(commands, kit, lang, Weight::Primary));
     }
-    body.push(keys_line(commands, kit, Phrase::ImportKeys.text(lang)));
+    if importing.pasted().is_empty() {
+        body.push(keys_line(commands, kit, Phrase::ImportKeys.text(lang)));
+    }
+}
+
+fn file_tile(commands: &mut Commands, kit: Kit, url: &str) -> Entity {
+    let frame = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                padding: UiRect::all(kit.m.px(16.)),
+                row_gap: kit.m.px(6.),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                flex_shrink: 0.,
+                ..default()
+            },
+            BackgroundColor(tokens::ACCENT.with_alpha(0.08)),
+            BorderColor::all(tokens::ACCENT.with_alpha(0.38)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let name = url.rsplit('/').next().unwrap_or(url);
+    for (text, ink, size) in [
+        (name, tokens::INK, kit.m.text),
+        (url, tokens::MUTED, kit.m.small),
+    ] {
+        commands.spawn((
+            Text::new(text),
+            tf(kit.fonts, size),
+            TextColor(ink),
+            TextLayout::new(Justify::Left, bevy::text::LineBreak::WordOrCharacter),
+            Node {
+                max_width: percent(100),
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(frame),
+        ));
+    }
+    frame
 }
 
 /// A line with its mark before it, the words wrapping beside the mark. A
@@ -554,6 +671,25 @@ fn review_face(
                 Press::Build(BuildPress::ImportReset),
                 crate::lobby::HoverHint(Phrase::ImportResetTip.text(lang).to_string()),
             ),
+        )
+    } else if matches!(
+        importing.stage(),
+        Stage::Ready {
+            by: baylee_client_core::deckbuilder::transfer::Reader::Assistant,
+            ..
+        }
+    ) {
+        controls::button_with_icon(
+            commands,
+            kit,
+            sign::UNDO,
+            Phrase::ImportUndoAssistant.text(lang),
+            Weight::Ghost,
+            Live::Yes,
+            None,
+            Press::Assist(crate::lobby::assistant::Action::Undo(
+                baylee_client_core::assistant::Task::Deck,
+            )),
         )
     } else {
         controls::button_with_icon(

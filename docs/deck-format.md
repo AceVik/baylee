@@ -11,8 +11,8 @@ their one user (`baylee-client-core/src/deckbuilder/transfer.rs`, drawn by
 
 `baylee-deckio` is pure: it links `baylee-core`, `serde`, `serde_json`,
 `serde-saphyr` and `thiserror`, builds for `wasm32-unknown-unknown`, knows no
-renderer and opens no connection. Everything it reads was pasted by the
-player; everything it writes is handed back as a string for the client to copy
+renderer and opens no connection. The client supplies pasted, dropped or
+explicitly downloaded text. It receives a string for the player to copy
 or save. **The gateway never sees a document and never fetches a third party on
 a caller's behalf** (`docs/privacy.md`; #270 by analogy): the deck the player
 then saves is an ordinary `POST /decks` of rows.
@@ -191,19 +191,28 @@ SIDEBOARD:
 A Moxfield deck link (`https://moxfield.com/decks/<id>`, with or without the
 scheme or `www.`) is recognised and answered with an instruction, in the
 player's language (`Phrase::ImportMoxfieldLink`): open the deck on Moxfield →
-*More* → *Export* → *Copy for Moxfield*, and paste that. Any other `http(s)`
+*More* → *Export* → *Copy for Moxfield*, and paste that.
+
+The desktop client also accepts **public GitHub text files**. Paste
+`https://github.com/owner/repository/blob/main/decks/list.txt` or the
+equivalent raw.githubusercontent.com link. Choose **Load file** to read
+the public export. A single branch name or commit is supported, with
+ASCII path components and no credentials, query, port or fragment.
+The source builds a fresh GitHub Contents API URL. One bounded GET goes
+directly to that endpoint. Redirects and proxies are disabled. The client
+rejects HTML, embedded URLs, unsafe control characters, invalid UTF-8 and
+responses over 256 KiB. A valid file enters the normal paste flow. The
+player can review it locally, request an AI reading or dismiss the dialog.
+Changing or closing the import invalidates the response.
+
+Any other `http(s)`
 link is answered with "Baylee cannot read decks from <host>. Export the deck
 there as a text list and paste the list here", and never fetched.
 
 The recogniser is a registry (`baylee_deckio::source`): a `Source` looks at a
 link and answers either `Answer::Instruction(…)` (what the player must do) or
-`Answer::Fetch(FetchPlan { url, format })` (where a client could fetch the
-text itself, and which format it will be in). Only Moxfield's instruction is
-implemented. A future source is one `impl Source` added to `SOURCES`, an
-`Instruction` or a `FetchPlan`, and — for a fetch — a client-side fetch that
-honours the same size limit; until a source with a sanctioned, public
-endpoint exists, the client answers a `Fetch` as "not fetched" rather than
-fetch. The gateway takes no part in either.
+`Answer::Fetch(FetchPlan)` (an allowlisted endpoint). Only a source can
+construct a plan. The gateway takes no part in either.
 
 ## Detection
 
@@ -241,7 +250,13 @@ A text reaches the import dialog from the clipboard (the Paste button or
 dialog is open (`transfer::read_deck_file`: whatever the file is called, at
 most one byte past the document limit is read, so a file too large is refused
 by the same check as a paste too large; a file that holds a zero byte is no
-text and is said to be none, `Stage::NotText`). Nothing is fetched.
+text and is said to be none, `Stage::NotText`). Pasting never starts a fetch.
+
+The text readers also recognize trailing `[Foil]`, `(Foil)`, `[Etched]`
+and `(Etched)` markers before notes. A bare card name such as Foil stays
+a name. An AI reading may be discarded to return to the original text
+without another download. Editing rows prevents a pending AI result from
+replacing those changes.
 
 **A read deck is reviewed before it is taken** (owner, 4.12.2026;
 `client-core::deckbuilder::transfer::review`, drawn by

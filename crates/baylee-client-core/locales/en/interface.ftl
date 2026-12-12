@@ -300,7 +300,7 @@ ImportTooLarge = That text is too large for a deck: at most 256 KiB.
 ImportTooManyRows = A deck file holds at most 1000 rows; this one holds { $count }.
 
 # Nothing but blank lines and comments.
-ImportNothing = There is no deck in that text.
+ImportNothing = No recognized deck list format.
 
 # Not one line was a row. `$line` the first line's number, `$text` its text.
 # Arguments: line, text
@@ -11985,7 +11985,16 @@ AssistFailed = That didn't work. Please try again.
 # ---- The assistant in the import dialog: pasted text no format read whole
 
 # Offered under the report when no format read the text, or one skipped lines.
-AssistDeckOffer = The assistant can try to read this text.
+AssistDeckOffer = Ask AI to identify cards and printings. Review the list before taking it.
+# Arguments: site
+ImportPublicFile = Request this public file directly from { $site }. Only the file is downloaded. Sending its text to AI is a separate choice.
+ImportFetch = Load file
+ImportUndoAssistant = Discard AI reading
+ImportFetching = Loading public file…
+ImportFetchFailed = File unavailable. Use a public UTF-8 deck file up to 256 KiB or paste its text.
+ImportFileHint = Paste a list, a description or a public GitHub file link (e.g. .txt).
+# Arguments: prints, foils, etched
+ImportPrintSummary = Printing specified · { $prints }    Foil · { $foils }    Etched · { $etched }
 
 # The button that sends the pasted text.
 AssistReadDeck = Read with the assistant

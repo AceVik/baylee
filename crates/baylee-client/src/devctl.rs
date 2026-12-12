@@ -416,6 +416,13 @@ fn shell_knobs(
             said.push(format!("\"ranked_lobby\":{populated}"));
         }
         #[cfg(not(target_arch = "wasm32"))]
+        if let Some(sample) = field(body, "deck_sample")
+            && let Some(lobby) = lobby.as_mut()
+        {
+            let shown = crate::lobby::ranked::visual_fixture::deck_sample(lobby, sample);
+            said.push(format!("\"deck_sample\":{shown}"));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if field(body, "hosted_room") == Some("true")
             && let Some(lobby) = lobby.as_mut()
         {

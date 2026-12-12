@@ -48,6 +48,7 @@ use baylee_deckio::document::CardError;
 use baylee_deckio::source::{Answer, Instruction, SourceId};
 use baylee_deckio::{Document, Import, LossKind, Read, ReadError};
 pub use baylee_deckio::{FormatId, Written};
+pub use baylee_deckio::{MAX_DOCUMENT_BYTES, source::FetchPlan};
 
 /// The import or export dialog, whichever is open.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,7 +65,7 @@ pub enum Reader {
     /// The format that recognised the text.
     Format(FormatId),
     /// The assistant, through Baylee Central (`docs/client.md` §"The
-    /// assistant"), where no format read the text whole.
+    /// assistant"), at the player's request.
     Assistant,
 }
 
@@ -91,6 +92,39 @@ impl Importing {
     #[must_use]
     pub fn stage(&self) -> &Stage {
         &self.stage
+    }
+
+    /// Only a recognized public file may be requested, and only by a separate click.
+    #[must_use]
+    pub fn file_request(&self) -> Option<FetchPlan> {
+        if !matches!(self.stage, Stage::Unfetched(_)) {
+            return None;
+        }
+        let Answer::Fetch(plan) = baylee_deckio::source::recognise(self.pasted())?.answer else {
+            return None;
+        };
+        Some(plan)
+    }
+
+    /// Explicit second opinion on a clean paste is allowed too. Never discard edits
+    /// to an active review, or send an address to the text model.
+    #[must_use]
+    pub fn can_ask(&self) -> bool {
+        let text = self.pasted.trim();
+        !text.is_empty()
+            && !text.contains("://")
+            && !self
+                .review
+                .as_ref()
+                .is_some_and(|r| r.edited() || r.asking().is_some())
+            && (self.for_the_assistant()
+                || matches!(
+                    self.stage,
+                    Stage::Ready {
+                        by: Reader::Format(_),
+                        ..
+                    }
+                ))
     }
 
     /// Whether the assistant may read the paste: text that no format read
@@ -137,8 +171,7 @@ pub enum Stage {
     /// A link to a deck on a site that cannot be read from here, and what to
     /// do instead.
     Instruction(SourceId, Instruction),
-    /// A link to a site that has an open API, which this build does not
-    /// fetch yet.
+    /// A public file awaiting a separate fetch action.
     Unfetched(SourceId),
     /// A link to a site no source knows.
     UnknownLink(String),
@@ -366,7 +399,11 @@ impl DeckBuilder {
         let Some(Transfer::Import(importing)) = &mut self.transfer else {
             return false;
         };
-        if importing.pasted != pasted || matches!(importing.stage, Stage::Done(_)) {
+        if importing.pasted != pasted
+            || !importing.can_ask()
+            || read.document.cards.is_empty()
+            || read.document.validate().is_err()
+        {
             return false;
         }
         importing.review = Some(Box::new(Review::of(&read.document)));
@@ -377,6 +414,27 @@ impl DeckBuilder {
         self.import_blur();
         self.review_resolve();
         true
+    }
+
+    /// Return from an AI interpretation to the untouched local read, without
+    /// refetching a file, using the clipboard or changing the open deck.
+    pub fn import_undo_assistant(&mut self) {
+        let Some(Transfer::Import(importing)) = &self.transfer else {
+            return;
+        };
+        if matches!(
+            importing.stage,
+            Stage::Ready {
+                by: Reader::Assistant,
+                ..
+            }
+        ) && importing
+            .review
+            .as_ref()
+            .is_some_and(|r| !r.edited() && r.asking().is_none())
+        {
+            self.import_paste(&importing.pasted.clone());
+        }
     }
 
     /// The import button: takes the reviewed deck into the builder, after
@@ -696,8 +754,8 @@ impl DeckBuilder {
                 ));
             }
             Stage::Unfetched(source) => lines.push(Line::new(
-                Tone::Warn,
-                Phrase::ImportNotFetched.fill(lang, &[source.name()]),
+                Tone::Info,
+                Phrase::ImportPublicFile.fill(lang, &[source.name()]),
             )),
             Stage::UnknownLink(host) => lines.push(Line::new(
                 Tone::Warn,
@@ -865,8 +923,7 @@ fn understand(text: &str) -> Stage {
         },
         Ok(Import::Source(found)) => match found.answer {
             Answer::Instruction(instruction) => Stage::Instruction(found.source, instruction),
-            // No source answers with a fetch today; when one does, the shell
-            // makes the request and hands the body to `import_paste`.
+            // The shell asks first. The body then goes through `import_paste`.
             Answer::Fetch(_) => Stage::Unfetched(found.source),
         },
         Ok(Import::UnknownLink(host)) => Stage::UnknownLink(host),

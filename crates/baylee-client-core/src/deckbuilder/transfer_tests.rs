@@ -448,12 +448,21 @@ fn importing(b: &DeckBuilder) -> &super::transfer::Importing {
 /// The assistant is offered only for a paste no format read whole: a clean
 /// list, a link, nothing and too much never cost a request.
 #[test]
-fn the_assistant_is_offered_only_where_no_format_read_the_paste_whole() {
+fn only_partial_or_unreadable_pastes_need_the_assistant() {
     let mut b = builder();
     b.open_import();
     assert!(!importing(&b).for_the_assistant(), "nothing pasted");
     b.import_paste("4 Forest\n1 Lightning Bolt\n");
     assert!(!importing(&b).for_the_assistant(), "a clean list");
+    assert!(importing(&b).can_ask(), "manual second opinion");
+    b.import_row_step(0, true);
+    assert!(!importing(&b).can_ask(), "never overwrite changes");
+    b.import_paste("https://github.com/example/decks/blob/main/cats.txt");
+    assert!(importing(&b).file_request().is_some());
+    assert!(!importing(&b).can_ask());
+    b.import_paste("https://localhost/a.txt");
+    assert!(!importing(&b).can_ask());
+    assert!(importing(&b).file_request().is_none());
     b.import_paste("https://www.moxfield.com/decks/abc");
     assert!(!importing(&b).for_the_assistant(), "a link");
     b.import_paste("Vier Wälder, dazu noch ein Blitzschlag.");
@@ -511,6 +520,10 @@ fn the_assistants_read_waits_for_the_player_and_lands_only_on_its_paste() {
     assert!(b.import_assisted(prose, deck_read(&plan)));
     assert!(importing(&b).ready());
     assert!(!importing(&b).for_the_assistant(), "asked once");
+    b.import_undo_assistant();
+    assert_eq!(importing(&b).pasted(), prose);
+    assert!(importing(&b).can_ask());
+    assert!(b.import_assisted(prose, deck_read(&plan)));
     let waiting = texts(&b.import_lines(Lang::En));
     assert!(waiting.contains("Read by the assistant"), "{waiting}");
     assert!(waiting.contains("check the list"), "{waiting}");

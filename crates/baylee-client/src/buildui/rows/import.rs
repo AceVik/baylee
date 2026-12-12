@@ -471,11 +471,17 @@ fn unknown(
     } else {
         Phrase::ImportUnknownCard
     };
+    let printing = print_mark(&row.card.row().print);
+    let info = if printing.is_empty() {
+        under.text(lang).to_owned()
+    } else {
+        format!("{printing}  ·  {}", under.text(lang))
+    };
     let title = titled(
         commands,
         kit,
         (&row.card.name, ink, false),
-        Some((under.text(lang), tokens::MUTED)),
+        Some((&info, tokens::MUTED)),
     );
     let mut kids = vec![plate, gap, title];
     if let Some(card) = row.guess.and_then(|slot| deck.card(slot)) {

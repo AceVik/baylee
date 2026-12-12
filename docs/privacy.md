@@ -329,9 +329,12 @@ configured. What goes out, by place:
 - **A new table**: the sentence and the clocks the form lists (and the house
   AI's levels, a list the form sends empty today); never the table's name,
   password or anything else already typed into the form.
-- **The import dialog**: the pasted text as it is, up to 60,000 characters,
-  and only when the player presses "Read with the assistant". No link is
-  ever fetched.
+- **The import dialog** sends the text, up to 60,000 characters, only
+  when the player presses "Read with the assistant". An optional preceding
+  **Load file** action contacts GitHub directly for a public export. GitHub
+  sees the requested repository, file, revision and the device's network
+  address. The request carries no account credentials. Neither Central
+  nor the AI receives the file URL.
 
 Each carries the client's language and the chosen tier, nothing else. The
 provider learns no one (Central's `docs/assistant.md` §6): no account id,

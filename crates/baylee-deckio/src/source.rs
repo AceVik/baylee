@@ -4,11 +4,11 @@
 //! recognises its own links and answers in one of two ways:
 //!
 //! - [`Answer::Fetch`]: the site has an open API. The answer is a plan — the
-//!   URL to `GET` and the [`FormatId`] that reads the body — and the *client*
+//!   URL to `GET` — and the *client*
 //!   carries it out through its own HTTP path, so the request goes from the
 //!   player's machine to the site and the gateway never fetches a third
-//!   party on anybody's behalf (`docs/privacy.md`). No source answers this
-//!   way yet; the variant is the door a future one comes in by.
+//!   party on anybody's behalf (`docs/privacy.md`). The normal import
+//!   detector reads a fetched file, which can use any supported format.
 //! - [`Answer::Instruction`]: the site has no open API, or does not want to
 //!   be fetched. The answer is what the player should do instead, which the
 //!   client says in the player's language.
@@ -24,13 +24,13 @@
 //! Adding a source is one type implementing [`Source`] and one line in
 //! [`SOURCES`]. Nothing here makes a request.
 
-use crate::format::FormatId;
-
 /// The sites this build recognises.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SourceId {
     /// moxfield.com.
     Moxfield,
+    /// A public text export, via the repository contents API.
+    GitHub,
 }
 
 impl SourceId {
@@ -39,6 +39,7 @@ impl SourceId {
     pub fn name(self) -> &'static str {
         match self {
             Self::Moxfield => "Moxfield",
+            Self::GitHub => "GitHub",
         }
     }
 }
@@ -55,10 +56,15 @@ pub enum Answer {
 /// A request the client may make for a source with an open API.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FetchPlan {
-    /// The URL to `GET`, `https` only.
-    pub url: String,
-    /// The format the response body is in.
-    pub format: FormatId,
+    url: String,
+}
+
+impl FetchPlan {
+    /// The allowlisted endpoint for a credential-free GET without redirects.
+    #[must_use]
+    pub fn url(&self) -> &str {
+        &self.url
+    }
 }
 
 /// What the player is asked to do instead of a fetch.
@@ -86,6 +92,8 @@ pub struct Recognised {
 /// A link, taken apart as far as a source needs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Link<'a> {
+    /// Original spelling. A fetch must validate this before normalization.
+    pub raw: &'a str,
     /// The host, lower-case, without `www.` or a port.
     pub host: &'a str,
     /// The path, from its first `/`, without query or fragment.
@@ -135,14 +143,18 @@ pub trait Source: Sync {
 }
 
 /// Every source, asked in order.
-pub static SOURCES: [&dyn Source; 1] = [&Moxfield];
+pub static SOURCES: [&dyn Source; 2] = [&Moxfield, &GitHub];
 
 /// The source a pasted text links to, or `None` for a text that is not a
 /// link to a deck any source knows.
 #[must_use]
 pub fn recognise(text: &str) -> Option<Recognised> {
     let (host, path) = split_link(text)?;
-    let link = Link { host: &host, path };
+    let link = Link {
+        raw: text.trim(),
+        host: &host,
+        path,
+    };
     SOURCES.iter().find_map(|source| {
         source.recognise(link).map(|(deck, answer)| Recognised {
             source: source.id(),
@@ -167,6 +179,60 @@ pub fn unknown_link(text: &str) -> Option<String> {
     has_scheme
         .then(|| split_link(trimmed).map(|(host, _)| host))
         .flatten()
+}
+
+/// Only public file links. Build a fresh request from restricted path segments,
+/// never follow the pasted URL or carry a query, userinfo, encoding or port.
+struct GitHub;
+
+impl Source for GitHub {
+    fn id(&self) -> SourceId {
+        SourceId::GitHub
+    }
+
+    fn recognise(&self, link: Link<'_>) -> Option<(String, Answer)> {
+        let url = link.raw;
+        if url.len() > 1024 {
+            return None;
+        }
+        let (path, blob) = if let Some(path) = url.strip_prefix("https://github.com/") {
+            (path, true)
+        } else {
+            (
+                url.strip_prefix("https://raw.githubusercontent.com/")?,
+                false,
+            )
+        };
+        if !path.split('/').all(|part| {
+            (1..=128).contains(&part.len())
+                && !part.starts_with('.')
+                && !part.ends_with('.')
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+        }) {
+            return None;
+        }
+        let (owner, rest) = path.split_once('/')?;
+        let (repo, rest) = rest.split_once('/')?;
+        let rest = if blob {
+            rest.strip_prefix("blob/")?
+        } else {
+            rest
+        };
+        let rest = rest.strip_prefix("refs/heads/").unwrap_or(rest);
+        let (branch, file) = rest.split_once('/')?;
+        let (_, ext) = file.rsplit_once('.')?;
+        if !matches!(
+            ext.to_ascii_lowercase().as_str(),
+            "txt" | "dec" | "dek" | "deck" | "mwdeck" | "json" | "yaml" | "yml" | "csv"
+        ) {
+            return None;
+        }
+        let url =
+            format!("https://api.github.com/repos/{owner}/{repo}/contents/{file}?ref={branch}");
+        Some((file.to_owned(), Answer::Fetch(FetchPlan { url })))
+    }
 }
 
 /// moxfield.com: no public API, bot protection, so an instruction.
@@ -285,10 +351,40 @@ mod tests {
     }
 
     #[test]
-    fn a_source_says_its_name_and_its_only_answer_is_an_instruction() {
+    fn sources_name_themselves() {
         assert_eq!(SourceId::Moxfield.name(), "Moxfield");
-        assert_eq!(SOURCES.len(), 1);
+        assert_eq!(SOURCES.len(), 2);
         assert_eq!(SOURCES[0].id(), SourceId::Moxfield);
+    }
+
+    #[test]
+    fn public_exports_only_plan_a_fixed_contents_api_get() {
+        for link in [
+            "https://github.com/owner/decks/blob/main/lists/cats.txt",
+            "https://raw.githubusercontent.com/owner/decks/refs/heads/main/lists/cats.txt",
+        ] {
+            let Answer::Fetch(plan) = recognise(link).unwrap().answer else {
+                panic!("no file")
+            };
+            assert_eq!(
+                plan.url(),
+                "https://api.github.com/repos/owner/decks/contents/lists/cats.txt?ref=main"
+            );
+        }
+        for link in [
+            "http://github.com/o/r/blob/main/a.txt",
+            "https://github.com:443/o/r/blob/main/a.txt",
+            "https://user@github.com/o/r/blob/main/a.txt",
+            "https://github.com.evil.example/o/r/blob/main/a.txt",
+            "https://127.0.0.1/o/r/blob/main/a.txt",
+            "https://github.com/o/r/blob/main/../a.txt",
+            "https://github.com/o/r/blob/main/%2e%2e/a.txt",
+            "https://github.com/o/r/blob/main/a.txt?q=a.txt",
+            "https://github.com/o/r/blob/main/a.txt#b.txt",
+            "https://github.com/o/r/blob/main/a.html",
+        ] {
+            assert!(recognise(link).is_none(), "{link}");
+        }
     }
 
     #[test]

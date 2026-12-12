@@ -25,6 +25,53 @@ pub(crate) fn fixture_session(state: &LobbyState) -> bool {
             .is_some_and(|h| h.public_id == Some([0; 16]))
 }
 
+/// Exercise a real import dialog without borrowing the user's clipboard.
+pub(crate) fn deck_sample(state: &mut LobbyState, sample: &str) -> bool {
+    if !enabled() || !fixture_session(state) {
+        return false;
+    }
+    if sample == "pool" {
+        let cards = ["Forest", "Island", "Sol Ring"]
+            .into_iter()
+            .zip(1..)
+            .map(|(name, index)| baylee_client_core::PoolCard {
+                index,
+                name: name.to_string(),
+                english_name: name.to_string(),
+                basic_land: index <= 2,
+                coverage: baylee_client_core::deckbuilder::Coverage::Implemented,
+                ..default()
+            })
+            .collect();
+        state.lobby.apply(LobbyEvent::Pool {
+            cards,
+            has_text: true,
+        });
+        return true;
+    }
+    let text = match sample {
+        "list" => {
+            "4 Forest (M11) 247 [Foil]\n2 Island (M11) 234 (etched)\n1 Sol Ring (C21) 263\n\nSideboard\n1 Forest"
+        }
+        "prose" => {
+            "Bitte vier Forest aus M11, Nummer 247, in Foil und einen Sol Ring ins Sideboard."
+        }
+        "file" => "https://github.com/example/decks/blob/main/cats.txt",
+        _ => return false,
+    };
+    let builder = state.lobby.builder_mut();
+    if !matches!(
+        builder.transfer(),
+        Some(baylee_client_core::deckbuilder::transfer::Transfer::Import(
+            _
+        ))
+    ) {
+        return false;
+    }
+    builder.import_paste(text);
+    true
+}
+
 pub(super) fn install(app: &mut App) {
     if enabled() {
         app.add_systems(

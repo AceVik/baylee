@@ -1907,6 +1907,15 @@ these sites offers its users, and Central's model reads it, prints included
 import for one site may follow only when its terms allow it or the owner
 frees a grey area here, with the rule quoted.
 
+### Public deck export files · 12 December 2026
+
+The desktop import can read a public text file through the
+[GitHub Contents API](https://docs.github.com/en/rest/repos/contents#get-repository-content).
+GitHub permits this endpoint to be used "without authentication or the
+aforementioned permissions if only public resources are requested".
+The player requests one file. No repository is crawled and the deck-site
+restrictions above remain in force. See `docs/deck-format.md` §"A pasted link".
+
 ### Vista loops from Higgsfield · 4 December 2026
 
 At the owner's request both vista loops were made anew a third time

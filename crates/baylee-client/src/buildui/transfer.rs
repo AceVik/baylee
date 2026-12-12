@@ -419,6 +419,8 @@ fn save(name: &str, media_type: &str, text: &str) -> Said {
 /// them moves.
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct AssistKey {
+    #[cfg(not(target_arch = "wasm32"))]
+    file: crate::lobby::assistant::public_file::Status,
     running: bool,
     progress: Option<(u16, u16)>,
     said: Option<Phrase>,
@@ -429,8 +431,7 @@ pub(super) struct AssistKey {
     privacy: Option<String>,
 }
 
-/// Whether the import dialog shows the assistant: the paste is one no
-/// format read whole, or the assistant is at it, or it left a sentence.
+/// A public file, a paste eligible for AI review, or an active job or notice.
 /// Where Central reads no decks its button is drawn off, its tooltip saying
 /// why.
 pub(super) fn assist_shown(state: &crate::lobby::LobbyState) -> bool {
@@ -445,6 +446,8 @@ pub(super) fn assist_key(state: &crate::lobby::LobbyState) -> Option<AssistKey> 
     let assist = &state.assist;
     let lang = state.lobby.lang();
     Some(AssistKey {
+        #[cfg(not(target_arch = "wasm32"))]
+        file: assist.deck.file.status(),
         running: assist.core.running(Task::Deck),
         progress: assist.progress(Task::Deck),
         said: assist.core.said(Task::Deck),

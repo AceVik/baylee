@@ -5797,12 +5797,14 @@ the whole form back. The form has no control for the house AI's chairs, so
 it sends no levels and Central's prompt tells the model to point to the
 room for them.
 
-**The import dialog.** A paste no format read whole (prose, a list with
-lines the formats skipped, a broken export) offers "Read with the
-assistant" under the list (`Importing::for_the_assistant`); a clean
-export, a link, an empty box or a paste over a limit never does, so they
-cost no request. The paste goes to Central as it is, up to 60,000
-characters; a deck is never fetched from a site, only pasted text is read
+**The import dialog.** The player may ask for an AI reading of prose, a
+partial list or a clean export under the list (`Importing::can_ask`).
+An edited review is protected. A GitHub file link first offers a direct
+public file download (`docs/deck-format.md` §"A pasted link"). A separate
+press sends the text to Central, up to 60,000 characters. The client
+recovers explicit finishes locally, matching card, copies, list and
+printing where given, and reports print, foil and etched copy counts.
+Deck sites still use pasted exports
 (`docs/legal.md`, 2 December 2026: Moxfield and Archidekt forbid automated
 access, MTGGoldfish is a grey area). The answer's rows land in the dialog
 as a read of its own, "Read by the assistant … It can misread: check the
