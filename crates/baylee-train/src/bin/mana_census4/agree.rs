@@ -238,6 +238,7 @@ pub(super) fn report(stats: &Stats, names: &[&str], variants: &[String]) -> Valu
         "situations_with_unread_class": stats.counts.get("agree_unread").copied().unwrap_or(0),
         "static_path_timing_full": timing(&stats.static_ns),
         "static_path_timing_core": timing(&stats.core_ns),
+        "situation_timing_with_net": timing(&stats.total_ns),
         "disagreements": stats.disagreements,
         "diagnosed_examples": stats.diag_examples,
     })

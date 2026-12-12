@@ -12,12 +12,18 @@
 //! normalisation for that reason: a token is a clamped sum of its inputs,
 //! and a set is the clamped sum of its tokens.
 //!
+//! Version 2 (`mana4-shard-v2`, `BMN2`) is [`shape2`] and [`net2`]: static
+//! payability inputs, a monotone head M and a free head F, and a lexicographic
+//! pick. Version 1 stays for the shards of harvest round 2.
+//!
 //! This crate also owns the shape ([`shape`]), which the labeler writes rows
 //! in (`baylee_train::mana4`).
 
 pub mod options;
 pub mod shape;
+pub mod shape2;
 
 mod net;
+pub mod net2;
 
 pub use net::{Candidate, Error, FLAG_READS_PLANNER, Net, Situation};

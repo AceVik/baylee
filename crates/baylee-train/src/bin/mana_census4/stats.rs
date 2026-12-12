@@ -39,8 +39,8 @@ pub(super) struct Stats {
     pub at: (u64, u8),
     /// The rows of this game (`mana4::ROW_BYTES` each).
     pub rows: Vec<u8>,
-    /// The same rows with the option fields from the static function.
-    pub static_rows: Vec<u8>,
+    /// The format of the game being read (`FormatId` as a number).
+    pub format: u8,
     /// The seat each row's situation is of.
     pub row_seats: Vec<u8>,
     /// The dominated situations of this game, for the catalogue.
@@ -49,6 +49,9 @@ pub(super) struct Stats {
     /// function, and the function alone.
     pub static_ns: Vec<u32>,
     pub core_ns: Vec<u32>,
+    /// Nanoseconds of each situation that was given a net: the static path, the
+    /// row, the net's pick.
+    pub total_ns: Vec<u32>,
     /// Static-versus-walk disagreements in words.
     pub disagreements: Vec<String>,
     /// Residual cases of the diagnosis, in words.
@@ -114,6 +117,7 @@ impl Stats {
     pub fn add(&mut self, other: &Self) {
         self.static_ns.extend_from_slice(&other.static_ns);
         self.core_ns.extend_from_slice(&other.core_ns);
+        self.total_ns.extend_from_slice(&other.total_ns);
         for text in &other.disagreements {
             if self.disagreements.len() < 40 {
                 self.disagreements.push(text.clone());

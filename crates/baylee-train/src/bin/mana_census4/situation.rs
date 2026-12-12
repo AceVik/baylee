@@ -19,7 +19,7 @@ use baylee_core::types::TypeSet;
 use baylee_engine::choice::{CastModeKind, LegalActions, PlayerAction, Spend};
 use baylee_gamehost::Session;
 use baylee_train::mana4::{
-    self, Candidate, Demand, DemandSpec, Exploration, Facts, Features, Limits, Node, StaticInput,
+    self, Demand, DemandSpec, Exploration, Facts, Features, Limits, Node, StaticInput,
     TapKind, classes, explore,
 };
 use baylee_train::netplay4::{Script4, ScriptAnswer4};
@@ -35,8 +35,16 @@ const NODE_CAP: usize = 600;
 const DEPTH_CAP: usize = 7;
 /// Other cards, and abilities, a vector asks about.
 const DEMAND_CAP: usize = 8;
-/// Cards whose pairs a vector asks about.
-const PAIR_CAP: usize = 5;
+/// Cards whose pairs a vector asks about (`baylee_mana_net::shape2::PAIR_CARDS`).
+const PAIR_CAP: usize = 8;
+
+/// The net each situation's row is also given to, timed (`--net`).
+static NET: std::sync::OnceLock<baylee_mana_net::net2::Net> = std::sync::OnceLock::new();
+
+/// Gives every situation's row to `net`, timing the static path, the row and the pick.
+pub(super) fn set_net(net: baylee_mana_net::net2::Net) {
+    let _ = NET.set(net);
+}
 
 /// Whether the walk tries the taps in class order alone (`MANA_LEGACY_ORDER=1`),
 /// as the walks of P2 and P2b did.
@@ -680,6 +688,36 @@ fn compare_static(
     all
 }
 
+/// A vector of [`Asked`] as the fields of a row candidate; `delta` is the life
+/// and permanents change where the vector holds them as totals (the walk's).
+fn fields(asked: &Asked, vector: &[i32], delta: Option<(i32, i32)>) -> mana4::Fields {
+    let singles = asked.cards.len() + asked.abilities.len();
+    let pairs = singles + asked.pairs.len();
+    let pay = (0..singles)
+        .filter(|&index| vector[index] > 0 && index + 1 < mana4::DEMANDS)
+        .fold(0_u16, |mask, index| mask | 1 << (index + 1));
+    let mut pair = 0_u32;
+    for (at, &(a, b)) in asked.pairs.iter().enumerate() {
+        let place = |id| asked.cards.iter().position(|&card| card == id);
+        if vector[singles + at] > 0
+            && let (Some(a), Some(b)) = (place(a), place(b))
+            && a != b
+            && a.max(b) < options::PAIR_DEMANDS
+        {
+            pair |= 1 << options::pair_index(a.min(b), a.max(b));
+        }
+    }
+    let (life, permanents) = delta.unwrap_or((vector[pairs + 2], vector[pairs + 3]));
+    mana4::Fields {
+        pay,
+        pair,
+        creatures: vector[pairs],
+        power: vector[pairs + 1],
+        life,
+        permanents,
+    }
+}
+
 /// The smallest nodes of `walk` that cast `card`: no other casting node taps
 /// a part of them.
 pub(super) fn payments_of(walk: &Exploration, card: ObjectId) -> Vec<&Node> {
@@ -952,7 +990,7 @@ pub(super) fn analyse(
             .copied()
             .chain([&planner])
             .collect::<Vec<_>>(),
-        DEMAND_CAP,
+        mana4::DEMANDS - 1 - cards.len(),
     );
     let pairs: Vec<(ObjectId, ObjectId)> = cards
         .iter()
@@ -993,8 +1031,9 @@ pub(super) fn analyse(
     };
     stats.bump(&format!("payments_{bucket}"));
     let distinct: BTreeSet<&Vec<i32>> = vectors.iter().collect();
-    // The row: demands in the vector's order, the planner's payment and
-    // the front first among the candidates.
+    // The row: the spell's demand, the cards, the abilities; the payments in
+    // the walk's order (no label chooses it), the planner's own flagged, or
+    // added where no payment is it.
     let emit = |stats: &mut Stats| {
         let mut demands = vec![Demand {
             kind: 1,
@@ -1002,6 +1041,9 @@ pub(super) fn analyse(
             mana_value: hand.mana_value,
             types: hand.types,
             class: None,
+            source_kind: 0,
+            tap_only: false,
+            targets: 0,
         }];
         for id in &asked.cards {
             let other = view.hand.iter().find(|other| other.id == *id);
@@ -1013,117 +1055,147 @@ pub(super) fn analyse(
                 mana_value: other.map_or(0, |other| other.mana_value),
                 types: other.map_or(TypeSet::EMPTY, |other| other.types),
                 class: None,
+                source_kind: 0,
+                tap_only: false,
+                targets: 0,
             });
         }
         for &(id, index) in &asked.abilities {
+            let cost = legal
+                .unpaid_abilities
+                .iter()
+                .find(|(of, at, _)| (*of, *at) == (id, index))
+                .map(|(.., cost)| *cost);
+            let types = view.object(id).map_or(TypeSet::EMPTY, |object| object.types);
             demands.push(Demand {
                 kind: 3,
-                cost: legal
-                    .unpaid_abilities
-                    .iter()
-                    .find(|(of, at, _)| (*of, *at) == (id, index))
-                    .map(|(.., cost)| *cost),
+                tap_only: cost.is_some_and(|cost| cost.symbols().next().is_none()),
+                cost,
                 mana_value: 0,
                 types: TypeSet::EMPTY,
                 class: walk.class_of(id),
+                source_kind: if types.contains(TypeSet::LAND) {
+                    1
+                } else if types.contains(TypeSet::CREATURE) {
+                    2
+                } else {
+                    3
+                },
+                targets: 0,
             });
         }
         let root = &walk.nodes[0];
-        let candidate = |node: &Node, vector: &[i32], delta: Option<(i32, i32)>| {
-            let singles = asked.cards.len() + asked.abilities.len();
-            let pairs = singles + asked.pairs.len();
-            let payable = vector[..singles]
-                .iter()
-                .enumerate()
-                .filter(|&(slot, &bit)| bit > 0 && slot + 1 < mana4::DEMANDS)
-                .fold(0_u16, |mask, (slot, _)| mask | 1 << (slot + 1));
-            let dominated = vectors.iter().any(|other| dominates(other, vector));
-            Candidate {
+        let walk_delta = |node: &Node| {
+            (
+                node.life - root.life,
+                i32::try_from(node.permanents).unwrap_or(0)
+                    - i32::try_from(root.permanents).unwrap_or(0),
+            )
+        };
+        let mut candidates: Vec<mana4::Candidate> = Vec::new();
+        let planner_at = payments
+            .iter()
+            .enumerate()
+            .find(|&(at, node)| {
+                node.used == planner.used
+                    && node.priced == planner.priced
+                    && vectors[at] == planner_vector
+            })
+            .map(|(at, _)| at);
+        let nodes = payments
+            .iter()
+            .copied()
+            .zip(&vectors)
+            .zip(&static_vectors)
+            .map(|((node, vector), stat)| (node, vector, stat))
+            .chain(
+                planner_at
+                    .is_none()
+                    .then(|| (&planner, &planner_vector, &static_vectors[static_vectors.len() - 1])),
+            );
+        for (at, (node, vector, stat)) in nodes.enumerate() {
+            let (life, permanents) = walk_delta(node);
+            candidates.push(mana4::Candidate {
                 used: node.used.clone(),
                 priced: node.priced,
-                flags: if dominated {
-                    mana4::FLAG_DOMINATED
-                } else {
-                    mana4::FLAG_FRONT
-                } | if node.used == planner.used && node.priced == planner.priced {
-                    mana4::FLAG_PLANNER
-                } else {
-                    0
-                },
-                payable,
-                pairs: vector[singles..pairs]
-                    .iter()
-                    .map(|&bit| bit.unsigned_abs())
-                    .sum(),
-                creatures: (vector[pairs], vector[pairs + 1]),
-                delta: delta.unwrap_or((
-                    node.life - root.life,
-                    i32::try_from(node.permanents).unwrap_or(0)
-                        - i32::try_from(root.permanents).unwrap_or(0),
-                )),
-            }
-        };
-        // Each candidate twice: as the walk reads it, and with the option fields
-        // out of the static function (`mana-v2-p2b`), the labels the walk's.
-        let singles = asked.cards.len() + asked.abilities.len();
-        let pairs = singles + asked.pairs.len();
-        let static_last = static_vectors.len() - 1;
-        let mut candidates: Vec<(Candidate, Candidate)> = Vec::new();
-        for (node, vector, stat) in std::iter::once((&planner, &planner_vector, &static_vectors[static_last]))
-            .chain(
-                payments
-                    .iter()
-                    .copied()
-                    .zip(&vectors)
-                    .zip(&static_vectors)
-                    .map(|((node, vector), stat)| (node, vector, stat)),
-            )
-        {
-            // A candidate is which permanents are tapped. Payments that tap
-            // the same ones for other colours are one candidate, and it is
-            // as good as the best of them: the colours are the payer's to
-            // choose once the permanents are.
-            let walked = candidate(node, vector, None);
-            let mut statik = candidate(node, stat, Some((stat[pairs + 2], stat[pairs + 3])));
-            statik.flags = walked.flags;
-            let next = (walked, statik);
-            match candidates
-                .iter_mut()
-                .find(|c| (&c.0.used, c.0.priced) == (&next.0.used, next.0.priced))
-            {
-                Some(twin) => {
-                    if twin.0.flags & mana4::FLAG_DOMINATED != 0
-                        && next.0.flags & mana4::FLAG_FRONT != 0
-                    {
-                        *twin = next;
-                    }
+                planner: planner_at == Some(at) || (planner_at.is_none() && at == payments.len()),
+                statik: fields(&asked, stat, None),
+                walk: fields(&asked, vector, Some((life, permanents))),
+            });
+        }
+        // Payments that tap the same permanents and leave the same, by both
+        // answers, are one candidate; those that differ in either stay apart.
+        let mut unique: Vec<mana4::Candidate> = Vec::new();
+        for candidate in candidates {
+            match unique.iter_mut().find(|other| {
+                (&other.used, other.priced, other.statik, other.walk)
+                    == (&candidate.used, candidate.priced, candidate.statik, candidate.walk)
+            }) {
+                Some(same) => {
+                    same.planner |= candidate.planner;
+                    stats.bump("v2_duplicates_merged");
                 }
-                None => candidates.push(next),
+                None => unique.push(candidate),
             }
         }
-        candidates[0].0.flags |= mana4::FLAG_PLANNER;
-        candidates[0].1.flags |= mana4::FLAG_PLANNER;
-        candidates[1..].sort_by_key(|c| c.0.flags & mana4::FLAG_DOMINATED);
-        let (candidates, static_candidates): (Vec<Candidate>, Vec<Candidate>) =
-            candidates.into_iter().unzip();
+        let candidates = unique;
         if candidates.len() > mana4::CANDIDATES {
             stats.bump("row_candidates_cut");
         }
         if demands.len() > mana4::DEMANDS {
             stats.bump("row_demands_cut");
         }
-        let context = mana4::context(view, walk.classes.len(), demands.len(), candidates.len());
-        match (
-            mana4::row(&walk.classes, &demands, context, &candidates),
-            mana4::row(&walk.classes, &demands, context, &static_candidates),
-        ) {
-            (Some(row), Some(static_row)) => {
+        let context = mana4::context(
+            view,
+            stats.format,
+            walk.classes.len(),
+            demands.len(),
+            candidates.len(),
+        );
+        let row_started = Instant::now();
+        let made = mana4::row(&walk.classes, &demands, context, &candidates);
+        let row_ns = row_started.elapsed();
+        match made {
+            Ok(Some(row)) => {
+                if let Some(net) = NET.get() {
+                    let picked = Instant::now();
+                    let pick = net.row_pick(&row);
+                    let pick_ns = picked.elapsed();
+                    std::hint::black_box(&pick);
+                    let ns = |time: std::time::Duration| u32::try_from(time.as_nanos()).unwrap_or(u32::MAX);
+                    let total = stats.static_ns.last().copied().unwrap_or(0).saturating_add(ns(row_ns)).saturating_add(ns(pick_ns));
+                    stats.total_ns.push(total);
+                }
+                // What the byte clamps and the cut changed against the full
+                // vectors, and the rows whose answer no input can tell apart.
+                let exact: Vec<_> = candidates.iter().map(mana4::Candidate::walk_vector_exact).collect();
+                let flags = baylee_mana_net::shape2::dominated(&exact);
+                let kept = baylee_mana_net::shape2::candidates_of(&row);
+                let cut = candidates.len() > mana4::CANDIDATES;
+                if !cut
+                    && kept
+                        .zip(&flags)
+                        .any(|(bytes, &dominated)| {
+                            (bytes[baylee_mana_net::shape2::at::LABEL_FLAGS]
+                                == baylee_mana_net::shape2::FLAG_DOMINATED)
+                                != dominated
+                        })
+                {
+                    stats.bump("v2_clamp_changed_flags");
+                }
+                if mana4::input_twins_disagree(&row) {
+                    stats.bump("v2_rows_input_twins_with_different_labels");
+                }
+                if flags.iter().any(|&dominated| dominated) {
+                    stats.bump("v2_rows_open");
+                }
                 stats.rows.extend_from_slice(&row);
-                stats.static_rows.extend_from_slice(&static_row);
                 stats.row_seats.push(actor.get());
                 stats.bump("rows");
             }
-            _ => stats.bump("row_classes_over_32"),
+            Ok(None) => stats.bump("row_classes_over_32"),
+            // The row's labels do not read back from its own walk fields: a bug, not data.
+            Err(why) => panic!("row self-check failed: {why}"),
         }
     };
     if distinct.len() < 2 {
@@ -1340,6 +1412,7 @@ mod tests {
                 Limits {
                     nodes: NODE_CAP,
                     depth: DEPTH_CAP,
+                    legacy_order: false,
                 },
                 &|_| false,
             )
@@ -1431,6 +1504,7 @@ mod tests {
             Limits {
                 nodes: NODE_CAP,
                 depth: DEPTH_CAP,
+                legacy_order: false,
             },
             &|_| false,
         )

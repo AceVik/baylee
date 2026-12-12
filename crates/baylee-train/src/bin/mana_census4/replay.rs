@@ -46,6 +46,7 @@ pub(super) fn game(lines: &[Line], options: Options, stats: &mut Stats) -> anyho
         session.take_over(PlayerId::new(u8::try_from(seat)?));
     }
     stats.bump(&format!("games_seats_{}", preset.seats.len()));
+    stats.format = preset.format as u8;
     let mut chain_until = [0_usize; 8];
     let mut rollouts_left = options.rollouts;
     for (index, line) in lines.iter().enumerate().skip(1) {

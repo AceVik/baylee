@@ -612,6 +612,7 @@ mod walk_tests {
     const LIMITS: Limits = Limits {
         nodes: 400,
         depth: 4,
+        legacy_order: false,
     };
 
     fn walked(hand: &[&str], board: &[&str], library: Option<usize>) -> (Exploration, PlayerView) {

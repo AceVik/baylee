@@ -57,20 +57,23 @@ struct Args {
     #[arg(long, default_value_t = 2)]
     worlds: usize,
     /// Where the situations are written as training shards and catalogue
-    /// cases (`mana4-shard-v1`); none without it. Must hold no run yet.
+    /// cases (`mana4-shard-v2`); none without it. Must hold no run yet.
     #[arg(long)]
     shards_out: Option<PathBuf>,
-    /// Where the situations are written twice, as `mana-v2-p2b` rows: per run
-    /// `train/` and `val/` with `S/` (static option fields) and `W/` (walk),
-    /// split by the seat's deck. Must hold no run yet.
+    /// Where the situations are written as `mana4-shard-v2` rows, split by the
+    /// seat's deck: per run `train/` and `val/`. Must hold no run yet.
     #[arg(long)]
-    paired_out: Option<PathBuf>,
+    split_out: Option<PathBuf>,
     /// Share of decks held out for `val/`, in percent.
     #[arg(long, default_value_t = 15)]
     val_percent: u64,
     /// Rows of one shard.
     #[arg(long, default_value_t = 50_000)]
     shard_rows: usize,
+    /// A `BMN2` net each situation's row is also given to; the report then holds the
+    /// time of a situation (static path, row, pick) as `situation_timing_with_net`.
+    #[arg(long)]
+    net: Option<PathBuf>,
     /// New report path; an existing report is never overwritten.
     #[arg(long)]
     out: PathBuf,
@@ -87,9 +90,9 @@ fn main() -> anyhow::Result<()> {
         .map(|directory| shards::Writer::new(directory, args.shard_rows))
         .transpose()?;
     let mut paired = args
-        .paired_out
+        .split_out
         .as_deref()
-        .map(|directory| shards::Paired::new(directory, args.shard_rows, args.val_percent))
+        .map(|directory| shards::Split::new(directory, args.shard_rows, args.val_percent))
         .transpose()?;
     let options = replay::Options {
         emit: writer.is_some() || paired.is_some(),
@@ -97,6 +100,11 @@ fn main() -> anyhow::Result<()> {
         alternatives: args.alternatives,
         worlds: args.worlds,
     };
+    if let Some(path) = &args.net {
+        let net = baylee_mana_net::net2::Net::from_bytes(&std::fs::read(path)?)
+            .map_err(|error| anyhow::anyhow!("{}: {error:?}", path.display()))?;
+        situation::set_net(net);
+    }
     let started = Instant::now();
     let mut runs = Vec::new();
     let mut total = stats::Stats::default();
@@ -134,7 +142,7 @@ fn main() -> anyhow::Result<()> {
                         let name = directory
                             .file_name()
                             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-                        paired.add(&name, &entry.decks, &game.rows, &game.static_rows, &game.row_seats)?;
+                        paired.add(&name, &entry.decks, &game.rows, &game.row_seats)?;
                     }
                     if let Some(writer) = &mut writer {
                         let of = serde_json::json!({"directory": directory, "shard": entry.shard,
@@ -148,7 +156,7 @@ fn main() -> anyhow::Result<()> {
         }
     }
     let rows = writer.map(shards::Writer::finish).transpose()?;
-    let paired_report = paired.map(shards::Paired::finish).transpose()?;
+    let paired_report = paired.map(shards::Split::finish).transpose()?;
     let report = serde_json::json!({
         "rows_written": rows,
         "paired": paired_report,

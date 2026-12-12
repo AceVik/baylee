@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 mod leakage;
+mod v2;
 
 use anyhow::{Context as _, bail, ensure};
 use baylee_mana_net::Net;
@@ -45,7 +46,24 @@ struct Args {
 #[derive(Subcommand)]
 enum Do {
     /// Print the row layout as JSON.
-    Layout,
+    Layout {
+        /// The layout of `mana4-shard-v2` (the labeler's now) instead of v1's.
+        #[arg(long)]
+        v2: bool,
+    },
+    /// Verify `mana4-shard-v2` shards (header, SHA-256, every row's labels against its
+    /// own walk fields) and, with a `BMN2` net, judge it (G1) and time it.
+    Check2 {
+        /// A `BMN2` weights file.
+        #[arg(long)]
+        net: Option<PathBuf>,
+        /// Rows the net is timed on, one pick at a time.
+        #[arg(long, default_value_t = 20_000)]
+        latency: usize,
+        /// Directories of shards.
+        #[arg(required = true)]
+        shards: Vec<PathBuf>,
+    },
     /// Verify shards against their headers and count what they hold.
     Check {
         /// Directories of shards, searched to any depth.
@@ -280,10 +298,10 @@ fn rows_of(shard: &Path) -> anyhow::Result<Vec<u8>> {
     let bytes = std::fs::read(shard)?;
     let header: Value = serde_json::from_slice(&std::fs::read(shard.with_extension("json"))?)?;
     ensure!(
-        header["layout"]["format"] == mana4::FORMAT && header["layout"]["row_bytes"] == ROW_BYTES,
+        header["layout"]["format"] == mana4::v1::FORMAT && header["layout"]["row_bytes"] == ROW_BYTES,
         "{}: not {} rows",
         shard.display(),
-        mana4::FORMAT
+        mana4::v1::FORMAT
     );
     ensure!(
         header["rows"].as_u64() == Some((bytes.len() / ROW_BYTES) as u64)
@@ -1288,7 +1306,22 @@ fn leak(val: &[PathBuf], train: &[PathBuf]) -> anyhow::Result<()> {
 
 fn main() -> anyhow::Result<()> {
     match Args::parse().command {
-        Do::Layout => println!("{}", serde_json::to_string_pretty(&mana4::layout())?),
+        Do::Layout { v2 } => println!(
+            "{}",
+            serde_json::to_string_pretty(&if v2 { mana4::layout() } else { mana4::v1::layout() })?
+        ),
+        Do::Check2 { net, latency, shards } => {
+            let net = net
+                .as_deref()
+                .map(|path| {
+                    baylee_mana_net::net2::Net::from_bytes(&std::fs::read(path)?)
+                        .map_err(|error| anyhow::anyhow!("{}: {error:?}", path.display()))
+                })
+                .transpose()?;
+            for directory in &shards {
+                println!("{}", v2::check(directory, net.as_ref(), latency)?);
+            }
+        }
         Do::Check { shards } => {
             for directory in &shards {
                 let found = tally(directory, None)?;

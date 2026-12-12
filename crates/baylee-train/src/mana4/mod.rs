@@ -9,13 +9,18 @@
 //! here reads a rule itself.
 
 mod encode;
+mod encode2;
 mod explore;
 mod payable;
 pub mod scenario;
 
-pub use encode::{
+/// The shard format of harvest round 2 (`mana4-shard-v1`), which `mana_data4` still reads.
+pub mod v1 {
+    pub use super::encode::{FORMAT, ROW_BYTES, layout};
+}
+pub use encode2::{
     CANDIDATES, CLASSES, Candidate, DEMANDS, Demand, FLAG_DOMINATED, FLAG_FRONT, FLAG_PLANNER,
-    FORMAT, ROW_BYTES, context, layout, row,
+    FORMAT, Fields, ROW_BYTES, context, input_twins_disagree, layout, row,
 };
 pub use explore::{Class, Edge, Exploration, Limits, Node, TapKind, classes, explore};
 pub use payable::{DemandSpec, Facts, Features, StaticInput, X_GIVEN, demand};

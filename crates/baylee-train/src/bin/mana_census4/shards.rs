@@ -52,6 +52,9 @@ impl Writer {
             self.catalogue.write_all(b"\n")?;
         }
         for row in rows.as_chunks::<{ mana4::ROW_BYTES }>().0 {
+            // The writer recomputes dominance from the row's own walk fields.
+            baylee_mana_net::shape2::check_labels(row)
+                .map_err(|why| anyhow::anyhow!("row {}: {why}", self.rows))?;
             self.open.extend_from_slice(row);
             self.rows += 1;
             if self.open.len() >= self.shard_rows * mana4::ROW_BYTES {
@@ -94,19 +97,19 @@ impl Writer {
     }
 }
 
-/// Rows written twice and routed by the seat's deck (`mana-v2-p2b`): per run,
-/// `train/` and `val/`, each holding `S/` (option fields from the static
-/// function) and `W/` (the walk's), the rows of one 1:1 across the pair.
-pub(super) struct Paired {
+/// Rows routed by the seat's deck: per run, `train/` and `val/`, each a shard
+/// directory. A deck is in one half only; the split is a fixed hash of the
+/// run's name and the deck's, the same as P2b and P2c used.
+pub(super) struct Split {
     root: PathBuf,
     shard_rows: usize,
     val_percent: u64,
-    runs: std::collections::BTreeMap<String, [[Writer; 2]; 2]>,
+    runs: std::collections::BTreeMap<String, [Writer; 2]>,
     /// The decks each run's rows went to, per half.
     decks: std::collections::BTreeMap<(String, bool), std::collections::BTreeSet<String>>,
 }
 
-impl Paired {
+impl Split {
     pub fn new(root: &Path, shard_rows: usize, val_percent: u64) -> anyhow::Result<Self> {
         std::fs::create_dir_all(root)?;
         Ok(Self {
@@ -129,19 +132,18 @@ impl Paired {
         number % 100 < self.val_percent
     }
 
-    /// One game's rows: `walk` and `stat` hold the same rows, `seats` the seat
-    /// of each, `decks` the deck of each seat.
+    /// One game's rows; `seats` holds the seat of each, `decks` the deck of
+    /// each seat.
     pub fn add(
         &mut self,
         run: &str,
         decks: &[String],
-        walk: &[u8],
-        stat: &[u8],
+        rows: &[u8],
         seats: &[u8],
     ) -> anyhow::Result<()> {
         anyhow::ensure!(
-            walk.len() == stat.len() && walk.len() == seats.len() * mana4::ROW_BYTES,
-            "the two row sets are not aligned"
+            rows.len() == seats.len() * mana4::ROW_BYTES,
+            "rows and seats are not aligned"
         );
         for (at, &seat) in seats.iter().enumerate() {
             let Some(deck) = decks.get(usize::from(seat)) else {
@@ -153,19 +155,16 @@ impl Paired {
                 .or_default()
                 .insert(deck.clone());
             if !self.runs.contains_key(run) {
-                let make = |half: &str, kind: &str| {
-                    Writer::new(&self.root.join(run).join(half).join(kind), self.shard_rows)
-                };
-                let writers = [
-                    [make("train", "W")?, make("train", "S")?],
-                    [make("val", "W")?, make("val", "S")?],
-                ];
+                let make = |half: &str| Writer::new(&self.root.join(run).join(half), self.shard_rows);
+                let writers = [make("train")?, make("val")?];
                 self.runs.insert(run.to_owned(), writers);
             }
-            let [w, s] = &mut self.runs.get_mut(run).expect("just made")[usize::from(held)];
-            let row = at * mana4::ROW_BYTES..(at + 1) * mana4::ROW_BYTES;
-            w.add(&walk[row.clone()], &[], &Value::Null)?;
-            s.add(&stat[row], &[], &Value::Null)?;
+            let writer = &mut self.runs.get_mut(run).expect("just made")[usize::from(held)];
+            writer.add(
+                &rows[at * mana4::ROW_BYTES..(at + 1) * mana4::ROW_BYTES],
+                &[],
+                &Value::Null,
+            )?;
         }
         Ok(())
     }
@@ -175,14 +174,9 @@ impl Paired {
     pub fn finish(self) -> anyhow::Result<Value> {
         let mut report = serde_json::Map::new();
         for (run, [train, val]) in self.runs {
-            let [(tw, ts), (vw, vs)] = [
-                (train[0].rows, train[1].rows),
-                (val[0].rows, val[1].rows),
-            ];
-            anyhow::ensure!(tw == ts && vw == vs, "{run}: S and W rows differ in number");
-            for writer in train.into_iter().chain(val) {
-                writer.finish()?;
-            }
+            let (train_rows, val_rows) = (train.rows, val.rows);
+            train.finish()?;
+            val.finish()?;
             let train_decks = self.decks.get(&(run.clone(), false)).cloned().unwrap_or_default();
             let val_decks = self.decks.get(&(run.clone(), true)).cloned().unwrap_or_default();
             anyhow::ensure!(
@@ -191,7 +185,7 @@ impl Paired {
             );
             report.insert(
                 run,
-                json!({"train_rows": tw, "val_rows": vw,
+                json!({"train_rows": train_rows, "val_rows": val_rows,
                     "train_decks": train_decks, "val_decks": val_decks}),
             );
         }
