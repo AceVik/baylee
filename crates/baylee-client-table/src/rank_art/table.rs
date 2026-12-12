@@ -67,7 +67,27 @@ pub fn trim(art: Option<RankArt>) -> Vec4 {
 }
 
 #[derive(Component)]
-struct PaletteSurface(PlayerId);
+struct PaletteSurface(PlayerId, bool);
+
+/// This avatar already carries the seat's format-specific frame.
+#[derive(Component)]
+pub struct TablePortrait;
+
+pub(crate) fn detail_frame(commands: &mut Commands, parent: Entity, player: PlayerId) {
+    commands.spawn((
+        PaletteSurface(player, true),
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(-1),
+            right: px(-1),
+            top: px(-1),
+            bottom: px(-1),
+            ..default()
+        },
+        Pickable::IGNORE,
+        ChildOf(parent),
+    ));
+}
 
 #[derive(Component)]
 struct PortraitFrame {
@@ -88,8 +108,8 @@ struct PaletteMaterial {
 struct PaletteParams {
     trim: Vec4,
     metal: Vec4,
-    /// Turn, priority and motion.
-    signals: Vec3,
+    /// Turn, priority, motion and detail-panel mode.
+    signals: Vec4,
 }
 
 impl UiMaterial for PaletteMaterial {
@@ -107,7 +127,7 @@ pub(crate) fn surface(
 ) {
     let surface = commands
         .spawn((
-            PaletteSurface(player),
+            PaletteSurface(player, false),
             Node {
                 position_type: PositionType::Absolute,
                 left: px(0),
@@ -155,6 +175,7 @@ pub(crate) fn portrait_socket(
             ))
             .id()
     };
+    commands.entity(disc).insert(TablePortrait);
     portrait_frame(commands, disc, player, size);
     disc
 }
@@ -251,10 +272,11 @@ fn light_palettes(
         let turn = view.is_some_and(|view| view.active == seat.0);
         let priority =
             view.is_some_and(|view| crate::hud::rail::shows_awaited(view, wait.as_deref(), seat.0));
-        let target = Vec3::new(
+        let target = Vec4::new(
             if turn { 1.0 } else { 0.0 },
             if priority { 1.0 } else { 0.0 },
             if still { 0.0 } else { 1.0 },
+            if seat.1 { 1.0 } else { 0.0 },
         );
         let art = standings.of(seat.0).player;
         let design = trim(art);
@@ -297,12 +319,12 @@ fn light_palettes(
 }
 
 pub(crate) fn install(app: &mut App) {
+    const FILE: &str = "../../../../art/baylee/ranks/table.png";
     app.init_resource::<Standings>();
     if app.get_sub_app(bevy::render::RenderApp).is_none() {
         return;
     }
     embedded_asset!(app, "table_palette.wesl");
-    const FILE: &str = "../../../../art/baylee/ranks/table.png";
     app.world()
         .resource::<bevy::asset::io::embedded::EmbeddedAssetRegistry>()
         .insert_asset(

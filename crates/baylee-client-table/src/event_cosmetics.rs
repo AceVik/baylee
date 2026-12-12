@@ -178,8 +178,10 @@ fn release_trim(mut trimmed: ResMut<TrimmedLibraries>) {
 
 fn apply_surfaces(
     worn: Res<Worn>,
-    atlas: Option<Res<crate::rank_art::table::Engravings>>,
-    ranks: Option<Res<crate::rank_art::table::Standings>>,
+    (atlas, ranks): (
+        Option<Res<crate::rank_art::table::Engravings>>,
+        Option<Res<crate::rank_art::table::Standings>>,
+    ),
     mats: Query<(
         &crate::table::SeatMat,
         &MeshMaterial3d<crate::matmat::MatMaterial>,

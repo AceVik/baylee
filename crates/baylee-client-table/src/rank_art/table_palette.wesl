@@ -4,7 +4,7 @@ import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 struct PaletteParams {
     trim: vec4<f32>,
     metal: vec4<f32>,
-    signals: vec3<f32>,
+    signals: vec4<f32>,
 }
 
 @group(0) @binding(1) var<uniform> globals: Globals;
@@ -31,6 +31,24 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let period = params.trim.y;
     let glint = pow(max(0.0, cos(6.2831853 * (clock / max(period, 1.0) - uv.x))), 14.0);
     let sheen = select(0.0, glint * (0.30 + params.trim.w * 0.38), period > 0.0);
+    if params.signals.w > 0.5 {
+        // Reflect a single engraving around all four corners. The edge
+        // lights use physical distances so a taller panel keeps its trim.
+        let unit = min(in.size.x, in.size.y);
+        let corner = px / max(1.0, unit * 0.158);
+        let sample_at = origin + 0.5 + clamp(corner, vec2<f32>(0.0), vec2<f32>(1.0)) * 127.0;
+        let ornament = textureSampleLevel(engraving, linear_sampler, sample_at / vec2<f32>(2048.0, 640.0), 0.0);
+        let coverage = select(0.0, ornament.a, max(corner.x, corner.y) < 1.0 && tile > 0.0);
+        let radius = in.size.x * 0.04;
+        let q = radius - px;
+        let distance = radius - length(max(q, vec2<f32>(0.0))) - min(max(q.x, q.y), 0.0);
+        let wire = 1.0 - smoothstep(0.5, 1.5, abs(distance - 1.6));
+        let inner = 1.0 - smoothstep(0.25, 1.15, abs(distance - unit * 0.016));
+        let tint = params.metal.rgb * (0.9 + sheen) + vec3<f32>(0.045, 0.055, 0.073);
+        let edge_alpha = 0.96 * wire + 0.44 * inner + 0.12 * exp(-abs(distance) * 32.0 / unit);
+        let inside = smoothstep(-0.75, 0.75, distance);
+        return vec4<f32>(mix(tint, ornament.rgb * (1.0 + sheen), coverage), max(coverage, inside * min(1.0, edge_alpha)));
+    }
     let frame = 1.0 - smoothstep(0.005, 0.04, abs(edge));
     let plane = mix(vec3<f32>(0.023, 0.043, 0.070), vec3<f32>(0.005, 0.010, 0.023), uv.y);
     let base = plane + params.metal.rgb * (0.011 * params.trim.w + 0.38 * frame);

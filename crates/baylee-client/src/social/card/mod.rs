@@ -261,20 +261,6 @@ fn seat_profile(
                 ));
             }
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        commands.spawn((
-            crate::lobby::ranked_profile::CompactRanks(slot.0.clone()),
-            Text::default(),
-            tf(&fonts, 11.5),
-            TextColor(tokens::GOLD),
-            TextLayout::justify(Justify::Center),
-            Node {
-                display: Display::None,
-                ..default()
-            },
-            Pickable::IGNORE,
-            ChildOf(entity),
-        ));
     }
     *previous = revision;
 }

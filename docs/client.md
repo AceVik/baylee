@@ -8221,9 +8221,19 @@ the left side."*
   keeping the text upright and the life target on the correct end. The
   roster shows the reader's portrait on the left and other portraits on
   the right. Plates, chips and peeks omit the account tag. One shared
-  hover card (`hud::hint::seat`) shows the full name and tag, seat state,
-  counters and mana, with social information when available. It lets the
+  hover card (`hud::hint::seat`) shows the full name with its contrasting
+  inline #tag, seat state, counters and mana, with social information when
+  available. Its four corners use the player's engraving. It opens and
+  closes on the HUD's zoom curves, respects reduced motion and lets the
   pointer pass through to the seat.
+  The rated match selects the format for player and deck Elo. Outside a
+  rated match, a known profile supplies its highest player league and the
+  best deck of that format. The local frozen deck takes precedence. An
+  inherited rating is marked as an estimate. A public best deck is labelled
+  separately, including for the opponent. Placement progress replaces Elo
+  during placement. The highest earned badge is selected across published
+  seasons, tracks and formats, including Champion places in ascending order.
+  Missing records leave no empty tiles.
   The player's ranking controls the palette material and battlefield corner
   work. The rank exporter packs the mirrored mounts and corners for every
   division and Champion placement into `art/baylee/ranks/table.png`.

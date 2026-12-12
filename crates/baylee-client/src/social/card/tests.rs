@@ -264,4 +264,34 @@ fn a_standing_card_is_drawn_anew_where_it_stands_when_its_words_change() {
     let third = panels(&mut app);
     assert_eq!(third.len(), 1);
     assert_eq!(third[0].0, second[0].0, "left alone while nothing changes");
+
+    check_table_profile(&mut app);
+}
+
+/// Reuse the same friend's visibility and presence in a seat hover without
+/// spawning a second person card.
+fn check_table_profile(app: &mut App) {
+    let mut table = App::new();
+    table
+        .init_resource::<UiFonts>()
+        .insert_resource(app.world_mut().remove_resource::<SocialHost>().unwrap())
+        .add_systems(Update, seat_profile);
+    let slot = table
+        .world_mut()
+        .spawn(crate::hud::hint::seat::Profile("Bob#0012".into()))
+        .id();
+    table.update();
+    let world = table.world_mut();
+    let rows = world.get::<Children>(slot).unwrap().to_vec();
+    let offline = super::super::drawer::place_words(Shown::Offline, None, Lang::En);
+    assert!(
+        rows.iter()
+            .any(|id| world.get::<Text>(*id).is_some_and(|t| t.0 == offline))
+    );
+    assert_eq!(world.query::<&PersonPanel>().iter(world).count(), 0);
+    table.update();
+    assert_eq!(
+        &**table.world().get::<Children>(slot).unwrap(),
+        rows.as_slice()
+    );
 }

@@ -12,6 +12,10 @@ pub struct Request(pub(super) Option<(Entity, PlayerId)>);
 #[derive(Component)]
 pub struct Profile(pub String);
 
+/// Mount for the authenticated client's published ranks and highest award.
+#[derive(Component)]
+pub struct Ranks(pub PlayerId);
+
 #[derive(Component)]
 pub(crate) struct Panel {
     source: Entity,
@@ -21,6 +25,7 @@ pub(crate) struct Panel {
     waiting: bool,
     lang: Lang,
     progress: f32,
+    closing: Option<(f32, f32)>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -32,18 +37,19 @@ pub(crate) fn sync(
     settings: Res<crate::settings::ClientSettings>,
     fonts: Res<UiFonts>,
     hints: Query<&Hint>,
-    panels: Query<(Entity, &Panel)>,
+    mut panels: Query<(Entity, &mut Panel, &UiTransform)>,
 ) {
-    let current = panels.single().ok();
-    let Some(((source, player), view)) = request.0.zip(duel.view.as_ref()) else {
-        if let Some((entity, _)) = current {
-            commands.entity(entity).try_despawn();
-        }
-        return;
-    };
-    let Ok(hint) = hints.get(source) else {
-        if let Some((entity, _)) = current {
-            commands.entity(entity).try_despawn();
+    let current = panels.single_mut().ok();
+    let subject = request
+        .0
+        .and_then(|(source, player)| Some((source, player, hints.get(source).ok()?)));
+    let Some(((source, player, hint), view)) = subject.zip(duel.view.as_ref()) else {
+        if let Some((entity, mut panel, transform)) = current {
+            if panel.progress == 0. {
+                commands.entity(entity).try_despawn();
+            } else if panel.closing.is_none() {
+                panel.closing = Some((0., transform.scale.x));
+            }
         }
         return;
     };
@@ -51,8 +57,12 @@ pub(crate) fn sync(
     let turn = view.active == player;
     let waiting = rail::shows_awaited(view, wait.as_deref(), player);
     let mut progress = 0.;
-    if let Some((entity, old)) = current {
+    if let Some((entity, mut old, _)) = current {
         if old.plate.player == player {
+            if old.closing.is_some() {
+                old.closing = None;
+                old.progress = 0.25;
+            }
             if old.source == source
                 && old.words == hint.0
                 && old.turn == turn
@@ -77,6 +87,7 @@ pub(crate) fn sync(
         waiting,
         lang,
         progress,
+        closing: None,
     };
     build(&mut commands, &fonts, &duel, panel);
 }
@@ -143,14 +154,14 @@ fn build(commands: &mut Commands, fonts: &UiFonts, duel: &Duel, panel: Panel) {
             crate::table::DuelStage,
             Node {
                 position_type: PositionType::Absolute,
-                width: px(368),
+                width: px(400),
                 max_width: percent(95),
-                padding: UiRect::all(px(13)),
+                padding: UiRect::axes(px(18), px(16)),
                 border: UiRect::all(px(1)),
                 border_radius: BorderRadius::all(px(16)),
                 align_items: AlignItems::Center,
                 flex_direction: FlexDirection::Column,
-                row_gap: px(7),
+                row_gap: px(5),
                 ..default()
             },
             GlobalZIndex(super::G_HINT),
@@ -161,7 +172,37 @@ fn build(commands: &mut Commands, fonts: &UiFonts, duel: &Duel, panel: Panel) {
             palette::elevation_plate(),
         ))
         .id();
+    crate::rank_art::table::detail_frame(commands, root, player);
     header(commands, root, fonts, duel, plate, lang);
+    commands.spawn((
+        Ranks(player),
+        Node {
+            width: percent(100),
+            display: Display::None,
+            column_gap: px(5),
+            ..default()
+        },
+        Pickable::IGNORE,
+        ChildOf(root),
+    ));
+    statuses(commands, root, fonts, &panel);
+    for pair in plate.details.chunks(2) {
+        let line = row(commands, root);
+        for detail in pair {
+            detail_cell(commands, line, fonts, lang, *detail);
+        }
+    }
+    show_pool(commands, root, fonts, plate, lang);
+    profile(commands, root, fonts, duel, player, lang);
+    commands
+        .entity(root)
+        .insert(panel)
+        .insert_recursive::<Children>(Pickable::IGNORE);
+}
+
+fn statuses(commands: &mut Commands, root: Entity, fonts: &UiFonts, panel: &Panel) {
+    let plate = &panel.plate;
+    let lang = panel.lang;
     let flags = [
         (panel.turn, glyph::PLAY, Phrase::PlateTurn, palette::CANDLE),
         (
@@ -190,44 +231,42 @@ fn build(commands: &mut Commands, fonts: &UiFonts, duel: &Duel, panel: Panel) {
             label(commands, group, fonts, mark, phrase.text(lang).into(), ink);
         }
     }
-    for pair in plate.details.chunks(2) {
-        let line = row(commands, root);
-        for detail in pair {
-            let cell = commands
-                .spawn((
-                    Node {
-                        width: percent(48.5),
-                        min_height: px(32),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        border_radius: BorderRadius::all(px(7)),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgba(0.36, 0.53, 0.68, 0.16)),
-                    Pickable::IGNORE,
-                    ChildOf(line),
-                ))
-                .id();
-            label(
-                commands,
-                cell,
-                fonts,
-                seatbar::attached::detail_glyph(*detail),
-                detail.words(lang),
-                if detail.dangerous() {
-                    palette::DANGER
-                } else {
-                    palette::DIALOG_INK
-                },
-            );
-        }
-    }
-    show_pool(commands, root, fonts, plate, lang);
-    profile(commands, root, fonts, duel, player, lang);
-    commands
-        .entity(root)
-        .insert(panel)
-        .insert_recursive::<Children>(Pickable::IGNORE);
+}
+
+fn detail_cell(
+    commands: &mut Commands,
+    line: Entity,
+    fonts: &UiFonts,
+    lang: Lang,
+    detail: baylee_client_core::seatplate::Detail,
+) {
+    let cell = commands
+        .spawn((
+            Node {
+                width: percent(48.5),
+                min_height: px(26),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border_radius: BorderRadius::all(px(7)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.36, 0.53, 0.68, 0.16)),
+            Pickable::IGNORE,
+            ChildOf(line),
+        ))
+        .id();
+    label(
+        commands,
+        cell,
+        fonts,
+        seatbar::attached::detail_glyph(detail),
+        detail.words(lang),
+        if detail.dangerous() {
+            palette::DANGER
+        } else {
+            palette::DIALOG_INK
+        },
+    );
 }
 
 fn show_pool(
@@ -308,13 +347,7 @@ fn header(
     let player = plate.player;
     let statics = duel.display_statics();
     let handle = ledge::players::portrait_of(statics, player);
-    let called = seatbar::called(
-        lang,
-        duel.reader(),
-        statics,
-        player,
-        seatbar::role_of(duel, player),
-    );
+    let called = seatbar::called(lang, None, statics, player, seatbar::role_of(duel, player));
     let (name, tag) = crate::rank_art::table::name_parts(&called);
     let disc = crate::rank_art::table::portrait_socket(
         commands,
@@ -344,32 +377,32 @@ fn header(
         .id();
     let title = commands
         .spawn((
+            Text::new(name),
+            tf_bold(fonts, 15.5),
+            TextLayout::new(Justify::Center, bevy::text::LineBreak::WordOrCharacter),
+            TextColor(palette::DIALOG_INK),
             Node {
                 flex_grow: 1.,
                 min_width: px(0),
-                align_items: AlignItems::Center,
-                flex_direction: FlexDirection::Column,
                 ..default()
             },
             Pickable::IGNORE,
-            children![(
-                Text::new(name),
-                tf_bold(fonts, 16.),
-                TextLayout::new(Justify::Center, bevy::text::LineBreak::WordOrCharacter),
-                TextColor(palette::DIALOG_INK),
-                Pickable::IGNORE
-            )],
         ))
         .id();
     if let Some(tag) = tag {
         commands.spawn((
-            Text::new(tag),
-            tf(fonts, 11.5),
-            TextColor(palette::LEDGE_SOFT),
+            TextSpan::new(tag),
+            tf(fonts, 13.),
+            TextColor(Color::srgb(0.52, 0.76, 0.89)),
             Pickable::IGNORE,
             ChildOf(title),
         ));
     }
+    let life = life_disc(commands, fonts, plate);
+    commands.entity(line).add_children(&[disc, title, life]);
+}
+
+fn life_disc(commands: &mut Commands, fonts: &UiFonts, plate: &SeatPlate) -> Entity {
     let ink = if plate.life <= 5 {
         palette::DANGER
     } else {
@@ -407,19 +440,21 @@ fn header(
             ],
         ))
         .id();
-    crate::rank_art::table::portrait_frame(commands, life, player, 58.);
-    commands.entity(line).add_children(&[disc, title, life]);
+    crate::rank_art::table::portrait_frame(commands, life, plate.player, 58.);
+    life
 }
 
 /// Wait for measured glyphs, then anchor once at the real transformed edge
 /// of the owner. Never feed an animated size back into the anchor.
 pub(crate) fn place(
+    mut commands: Commands,
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     sources: Query<(&ComputedNode, &UiGlobalTransform)>,
     mut panels: Query<(
+        Entity,
         &mut Panel,
         &ComputedNode,
         &mut Node,
@@ -427,10 +462,22 @@ pub(crate) fn place(
         &mut UiTransform,
     )>,
 ) {
-    let Ok((mut panel, measured, mut node, mut visibility, mut transform)) = panels.single_mut()
+    let Ok((entity, mut panel, measured, mut node, mut visibility, mut transform)) =
+        panels.single_mut()
     else {
         return;
     };
+    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    if let Some((t, from)) = panel.closing {
+        let next = motion::step(t, motion::ZOOM_OUT, time.delta_secs(), still);
+        transform.scale = Vec2::splat(from * motion::shutting(next));
+        if next >= 1. {
+            commands.entity(entity).try_despawn();
+        } else {
+            panel.closing = Some((next, from));
+        }
+        return;
+    }
     let (Ok(window), Ok((owner, position))) = (windows.single(), sources.get(panel.source)) else {
         return;
     };
@@ -444,7 +491,11 @@ pub(crate) fn place(
     let axes = position.matrix2;
     let extent = (axes.x_axis.abs() * owner.size().x + axes.y_axis.abs() * owner.size().y) * factor;
     let rect = Rect::from_center_size(position.translation * factor, extent);
-    let at = baylee_client_kit::tooltip::detail_anchor(rect, size, canvas);
+    let fit = ((canvas - Vec2::splat(24.)) / size)
+        .min_element()
+        .clamp(0.01, 1.);
+    let at = baylee_client_kit::tooltip::detail_anchor(rect, size * fit, canvas)
+        - size * ((1. - fit) * 0.5);
     if node.left != px(at.x) || node.top != px(at.y) {
         node.left = px(at.x);
         node.top = px(at.y);
@@ -452,13 +503,11 @@ pub(crate) fn place(
     }
     visibility.set_if_neq(Visibility::Inherited);
     if panel.progress < 1. {
-        panel.progress = motion::step(
-            panel.progress,
-            motion::ZOOM_IN,
-            time.delta_secs(),
-            prefs.is_some_and(|p| p.all().reduce_motion),
-        );
-        transform.scale = Vec2::splat(motion::opening(panel.progress));
+        panel.progress = motion::step(panel.progress, motion::ZOOM_IN, time.delta_secs(), still);
+    }
+    let scale = Vec2::splat(fit * motion::opening(panel.progress));
+    if transform.scale != scale {
+        transform.scale = scale;
     }
 }
 
@@ -472,6 +521,7 @@ fn hovering_a_seat_shows_one_live_card_and_releases_it_on_leave() {
     identities.seats[0].display_name = "Laurel#1234".into();
     let mut app = App::new();
     app.init_resource::<UiFonts>()
+        .init_resource::<Time>()
         .init_resource::<crate::settings::ClientSettings>()
         .init_resource::<Request>()
         .insert_resource(Duel {
@@ -479,7 +529,8 @@ fn hovering_a_seat_shows_one_live_card_and_releases_it_on_leave() {
             view: Some(ViewBuilder::new(2).build()),
             ..default()
         })
-        .add_systems(Update, (super::show_hint, sync).chain());
+        .add_systems(Update, (super::show_hint, sync).chain())
+        .add_systems(PostUpdate, place);
     let source = app
         .world_mut()
         .spawn((
@@ -499,7 +550,19 @@ fn hovering_a_seat_shows_one_live_card_and_releases_it_on_leave() {
             .next()
             .is_none()
     );
-    assert!(words.iter(app.world()).any(|t| t.0 == "#1234"));
+    let name = app
+        .world_mut()
+        .query::<(Entity, &Text)>()
+        .iter(app.world())
+        .find(|(_, t)| t.0 == "Laurel")
+        .unwrap()
+        .0;
+    let tag = app.world().get::<Children>(name).unwrap()[0];
+    assert_eq!(app.world().get::<TextSpan>(tag).unwrap().0, "#1234");
+    assert_ne!(
+        app.world().get::<TextColor>(name),
+        app.world().get::<TextColor>(tag)
+    );
     app.update();
     assert_eq!(cards.single(app.world()).unwrap(), first);
     app.world_mut()
@@ -512,7 +575,14 @@ fn hovering_a_seat_shows_one_live_card_and_releases_it_on_leave() {
     app.update();
     assert_eq!(cards.iter(app.world()).count(), 1);
     assert!(words.iter(app.world()).any(|t| t.0 == "123"));
+    let active = cards.single(app.world()).unwrap();
+    app.world_mut().get_mut::<Panel>(active).unwrap().progress = 1.;
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(core::time::Duration::from_millis(55));
     app.world_mut().despawn(source);
+    app.update();
+    assert!(app.world().get::<UiTransform>(active).unwrap().scale.x < 1.);
     app.update();
     assert_eq!(cards.iter(app.world()).count(), 0);
 }

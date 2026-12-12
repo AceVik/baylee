@@ -13,6 +13,7 @@ use std::sync::{Mutex, mpsc};
 mod awards;
 mod draw;
 mod model;
+pub(in crate::lobby) mod table;
 pub(crate) use model::Profile;
 #[cfg(test)]
 mod tests;
@@ -648,7 +649,11 @@ type FramedDiscs<'w, 's> = Query<
         Option<&'static PortraitKey>,
         Option<&'static Worn>,
     ),
-    (NeedsProfile, Without<crate::arrival::lineup::Portrait>),
+    (
+        NeedsProfile,
+        Without<crate::arrival::lineup::Portrait>,
+        Without<crate::rank_art::table::TablePortrait>,
+    ),
 >;
 
 fn wear_frames(

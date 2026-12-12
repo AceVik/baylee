@@ -783,6 +783,10 @@ fn the_plate_holds_its_widest_lines() {
         let c = world.get::<ComputedNode>(e).expect("laid out");
         c.size().x * c.inverse_scale_factor()
     };
+    check_plate_lines(world, plate, width);
+}
+
+fn check_plate_lines(world: &World, plate: Entity, width: impl Fn(Entity) -> f32) {
     let column = world
         .get::<Children>(plate)
         .expect("a plate with content")
