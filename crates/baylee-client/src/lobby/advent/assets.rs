@@ -91,7 +91,9 @@ impl Library {
                 .queue
                 .iter()
                 .any(|p| p.scope == scope && p.meta == meta)
-            || self.queue.len() >= 20
+            // A replacement consumes the previous entry's slot. Refusing
+            // it would load obsolete art and lose the replacement bytes.
+            || (self.queue.len() >= 20 && !self.queue.iter().any(|q| q.scope == scope))
         {
             return;
         }
@@ -263,7 +265,12 @@ pub(super) fn poll(
         }
     }
     changed |= book.media.ready.len() != ready_before;
-    let _ = book.media.start(account.as_ref());
+    // A worker that cannot start has already recorded a failure. No reply
+    // will arrive later to refresh the inventory or unlock the retry.
+    if book.media.start(account.as_ref()) {
+        book.touch();
+        changed = true;
+    }
     // The table borrows this catalogue through `lend_the_advent_art`.
     // Equipped pictures finish independently of any inventory UI update.
     if changed {

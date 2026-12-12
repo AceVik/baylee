@@ -85,6 +85,30 @@ fn replacing_or_revoking_a_scope_cancels_pending_pages_without_crossing_table_or
 }
 
 #[test]
+fn a_full_art_queue_replaces_an_existing_slot_without_growing() {
+    let (meta, _) = synthetic();
+    let mut media = Library::default();
+    let scope = |i| AssetScope::Owned { item: [i; 16] };
+    for i in 0..20 {
+        media.want(scope(i), meta);
+    }
+    let new = AssetMeta {
+        digest: [3; 32],
+        ..meta
+    };
+    media.want(scope(3), new);
+    media.want(scope(20), meta);
+    assert_eq!(media.queue.len(), 20);
+    assert!(
+        media
+            .queue
+            .iter()
+            .any(|q| q.scope == scope(3) && q.meta == new)
+    );
+    assert!(!media.queue.iter().any(|q| q.scope == scope(20)));
+}
+
+#[test]
 fn a_ready_equipped_playmat_notifies_the_table_catalogue() {
     #[derive(Resource, Default)]
     struct Borrowed(bool);
@@ -135,4 +159,33 @@ fn a_ready_equipped_playmat_notifies_the_table_catalogue() {
 
     app.update();
     assert!(app.world().resource::<Borrowed>().0);
+
+    // A cache hit needs neither a second worker nor another texture.
+    let image = app
+        .world()
+        .resource::<Book>()
+        .media
+        .image(&scope, &meta)
+        .unwrap()
+        .id();
+    app.world_mut()
+        .write_message(LoadScoped { scope, asset: meta });
+    app.update();
+    let media = &app.world().resource::<Book>().media;
+    assert_eq!(media.image(&scope, &meta).unwrap().id(), image);
+    assert!(media.pending.is_none());
+
+    // Entering another game revokes the first texture, even with the
+    // same seat, deck and picture. A late old request cannot revive it.
+    app.insert_resource(crate::event_cosmetics::MatchLooks::participant(
+        *uuid::Uuid::now_v7().as_bytes(),
+        [(1, Kind::Playmat, meta)],
+    ));
+    app.world_mut()
+        .write_message(LoadScoped { scope, asset: meta });
+    app.update();
+    assert!(!app.world().resource::<Borrowed>().0);
+    let media = &app.world().resource::<Book>().media;
+    assert!(media.image(&scope, &meta).is_none());
+    assert!(media.pending.is_none());
 }
