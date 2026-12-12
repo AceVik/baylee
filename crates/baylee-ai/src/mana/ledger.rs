@@ -378,6 +378,21 @@ impl Ledger {
         core::mem::take(&mut self.counts)
     }
 
+    /// Adds `counts` back: a sender whose batch was not taken returns them,
+    /// so the next batch carries them.
+    pub fn put_back(&mut self, counts: &Counts) {
+        let own = &mut self.counts;
+        own.decisions = own.decisions.saturating_add(counts.decisions);
+        own.compared = own.compared.saturating_add(counts.compared);
+        own.disagreements = own.disagreements.saturating_add(counts.disagreements);
+        own.played_net = own.played_net.saturating_add(counts.played_net);
+        own.fallbacks = own.fallbacks.saturating_add(counts.fallbacks);
+        own.samples_dropped = own.samples_dropped.saturating_add(counts.samples_dropped);
+        for (own, add) in own.outside.iter_mut().zip(counts.outside) {
+            *own = own.saturating_add(add);
+        }
+    }
+
     /// Hands out at most `most` samples, the oldest first, whose bytes add up
     /// to at most `bytes`.
     pub fn take_samples(&mut self, most: usize, bytes: usize) -> Vec<Sample> {
