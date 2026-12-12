@@ -206,7 +206,7 @@ pub(crate) fn draw(
             .unwrap_or_default()
             .margin(w, ui_scale)
     });
-    let size = size - 2. * margin * ui_scale;
+    let size = crate::hud::scale::SafeEdges::content_size(size, margin * ui_scale);
     let settings = kit_inputs.1.as_deref();
     let step = settings.map_or_else(Default::default, |s| s.text_size);
     let now = Drawn {
@@ -255,7 +255,7 @@ pub(crate) fn draw(
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
-                padding: UiRect::axes(px(margin.x), px(margin.y)),
+                padding: shell::safe_padding(margin),
                 ..default()
             },
             // The table stays in sight, dimmed: the panels carry their own

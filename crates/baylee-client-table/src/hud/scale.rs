@@ -12,24 +12,36 @@ use bevy::prelude::*;
 #[cfg(target_os = "android")]
 pub(crate) mod android;
 
-/// Symmetric space reserved for controls on each axis, in physical pixels.
+/// Maximum inset on each axis, in physical pixels.
 /// The scene, picking and the projection keep the entire window.
 #[derive(Resource, Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct SafeEdges(UVec2);
 
 impl SafeEdges {
-    #[cfg(any(test, target_os = "android"))]
-    fn from_cutout(left: u32, top: u32, right: u32, bottom: u32) -> Self {
+    #[cfg(any(test, target_os = "android", target_os = "ios"))]
+    pub(crate) fn from_cutout(left: u32, top: u32, right: u32, bottom: u32) -> Self {
         Self(UVec2::new(left.max(right), top.max(bottom)))
     }
 
-    /// One margin on each side in Bevy UI units. Clamp stale insets during
+    /// Margin in Bevy UI units. Clamp stale insets during
     /// surface recreation so that the layout always has positive dimensions.
     #[must_use]
     pub fn margin(self, window: &Window, scale: f32) -> Vec2 {
         self.0.min(window.physical_size() / 4).as_vec2()
             / (window.scale_factor() * scale.max(f32::EPSILON))
     }
+
+    /// Keep the camera cutout symmetric in landscape. The iPhone home
+    /// indicator only consumes space below the content.
+    #[must_use]
+    pub fn content_size(size: Vec2, margin: Vec2) -> Vec2 {
+        inset_size(size, margin, cfg!(target_os = "ios"))
+    }
+}
+
+fn inset_size(size: Vec2, margin: Vec2, bottom_only: bool) -> Vec2 {
+    let vertical = if bottom_only { margin.y } else { margin.y * 2. };
+    size - Vec2::new(2. * margin.x, vertical)
 }
 
 /// Applies the desktop canvas fit and, at a table, the big-screen step.
@@ -49,7 +61,8 @@ pub fn follow_the_window(
                 .copied()
                 .unwrap_or_default()
                 .margin(window, 1.);
-            let fit = fit_scale(size - 2. * margin, Platform::current());
+            let usable = SafeEdges::content_size(size, margin);
+            let fit = fit_scale(usable, Platform::current());
             fit * if open { table_scale(size / fit) } else { 1.0 }
         }
         _ => 1.0,
@@ -62,6 +75,15 @@ pub fn follow_the_window(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn landscape_home_indicator_leaves_the_top_edge_free() {
+        let size = Vec2::new(852., 393.);
+        let margin = Vec2::new(59., 21.);
+        assert_eq!(inset_size(size, margin, true), Vec2::new(734., 372.));
+        assert_eq!(inset_size(size, margin, false), Vec2::new(734., 351.));
+        assert_eq!(inset_size(size, Vec2::ZERO, true), size);
+    }
 
     #[test]
     fn cutouts_leave_the_lobby_centred_in_either_landscape_orientation() {

@@ -139,7 +139,7 @@ impl SharedPress {
             }
             SharedPress::Focus(field) => {
                 state.lobby.focus_on(field);
-                #[cfg(target_os = "android")]
+                #[cfg(any(target_os = "android", target_os = "ios"))]
                 {
                     state.ime_request = Some(Press::Shared(self));
                 }

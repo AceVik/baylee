@@ -468,6 +468,8 @@ impl Plugin for DuelPlugin {
         add_present_systems(app);
         #[cfg(target_os = "android")]
         hud::scale::android::install(app);
+        #[cfg(target_os = "ios")]
+        softkeys::ios::install(app);
         #[cfg(target_os = "android")]
         app.add_systems(Update, softkeys::forward_keypad);
         app.init_resource::<UiScale>()

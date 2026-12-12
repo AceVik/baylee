@@ -411,6 +411,15 @@ points at scale 3. The native canvas fit scales the entire landscape UI
 into those bounds. Verify this with `xcrun simctl io <UDID> screenshot
 <path.png>` to see the composited screen, including the home indicator.
 
+In landscape, keep the controls clear of the larger of the two lateral
+safe insets. Reserve the home indicator at the bottom only. The glass
+header and modal shade reach the screen edges. On explicit activation,
+a main-thread UIKit `UITextField` handles composition, secure input and
+selection. The keyboard layout guide drives the same form lift as on
+Android. To check dismissal, type on the simulator's software keyboard,
+tap Done and verify that the value remains visible and the keyboard stays
+closed. The winit view can otherwise reclaim focus and open it again.
+
 ### Android emulator on Apple Silicon
 
 Use one AVD at a time and prefer `-gpu host`. On this M1 Max, Android
@@ -421,6 +430,11 @@ device loss on the first frame with MoltenVK was not reproduced in this
 configuration. Use `-read-only -no-snapshot` for disposable test sessions
 and `adb -s emulator-<port>` for every operation, especially when a real
 phone is also paired.
+
+On the API 35 Pixel Fold, switch between the inner (2208 × 1840) and
+cover (2092 × 1080) displays with the create-table dialog open. The
+dialog should reflow in both directions without restarting the process.
+The same PID and dialog survived an unfold and refold on 37.3.10.
 
 Software rendering is much slower and does not provide useful timing
 measurements. The API 35 ranchu bridge crashed while naming a Vulkan

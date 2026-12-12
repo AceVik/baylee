@@ -17,6 +17,14 @@ pub(super) struct LobbyScreen;
 #[derive(Component)]
 pub(crate) struct LobbyRoot;
 
+pub(super) fn safe_padding(margin: Vec2) -> UiRect {
+    let mut inset = UiRect::axes(px(margin.x), px(margin.y));
+    if cfg!(target_os = "ios") {
+        inset.top = px(0.);
+    }
+    inset
+}
+
 /// Let the veil paint and intercept taps all the way to the glass.
 /// Equal padding on the inside keeps the sheet's layout in safe bounds.
 /// A change of safe area rebuilds the lobby and its modal stack.
@@ -42,6 +50,14 @@ pub(super) fn extend_scrims(
             continue;
         };
         expand_veil(&mut node, x, y);
+        // On iPhone the home indicator is internal padding. The scrim
+        // already spans that area, only its contents have to clear it.
+        #[cfg(target_os = "ios")]
+        if let (Val::Px(inset), Val::Px(pad)) = (root.padding.bottom, node.padding.bottom)
+            && inset > 0.
+        {
+            node.padding.bottom = px(pad + inset);
+        }
     }
 }
 
@@ -445,7 +461,7 @@ pub(super) fn ui(
                 .copied()
                 .unwrap_or_default()
                 .margin(w, ui.as_deref().map_or(1., |s| s.0.min(1.)));
-            let content = full - 2. * margin;
+            let content = crate::hud::scale::SafeEdges::content_size(full, margin);
             (content.x, content.y, margin)
         });
     let metrics = Metrics::of(width);
@@ -648,6 +664,7 @@ pub(super) fn ui(
     // soft keyboard takes the bottom half of the screen, and a centred form
     // ends up underneath it.
     let top = full_bleed || metrics.frame == Frame::Compact;
+    let inset = safe_padding(margin);
     let root = commands
         .spawn((
             LobbyScreen,
@@ -655,18 +672,18 @@ pub(super) fn ui(
             Node {
                 position_type: PositionType::Absolute,
                 left: px(margin.x),
-                top: px(margin.y),
+                top: inset.top,
                 right: px(margin.x),
-                bottom: px(margin.y),
+                bottom: inset.top,
                 width: if margin.x > 0. {
                     Val::Auto
                 } else {
                     percent(100)
                 },
-                height: if margin.y > 0. {
-                    Val::Auto
-                } else {
+                height: if inset.top == px(0.) {
                     percent(100)
+                } else {
+                    Val::Auto
                 },
                 flex_direction: FlexDirection::Column,
                 align_items: if full_bleed {
@@ -680,7 +697,9 @@ pub(super) fn ui(
                     JustifyContent::Center
                 },
                 overflow: Overflow::scroll_y(),
-                padding: if full_bleed {
+                padding: if cfg!(target_os = "ios") {
+                    UiRect::bottom(px(margin.y))
+                } else if full_bleed {
                     UiRect::ZERO
                 } else {
                     UiRect::all(px(metrics.pad))

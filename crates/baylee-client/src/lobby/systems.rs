@@ -636,7 +636,7 @@ pub(super) fn watch(
 
 /// Hands the sign-in form to the platform's own text input, where there is one.
 ///
-/// Android and the browser focus a real platform input,
+/// Android, iOS and the browser focus a real platform input,
 /// which is what raises a phone's keyboard and what makes autofill, paste and
 /// an IME work at all; the value comes back whole rather than as keystrokes.
 /// The keyboard is *not* raised on arrival — only when a field is tapped —
@@ -650,7 +650,9 @@ pub(super) fn softkeys(
     mailbox: Res<Mailbox>,
     mut epoch: Local<u64>,
     mut build_epoch: Local<u64>,
-    #[cfg(target_os = "android")] mut owner: Local<Option<Press>>,
+    #[cfg(any(target_os = "android", target_os = "ios"))] mut owner: Local<Option<Press>>,
+    #[cfg(any(target_os = "android", target_os = "ios"))] touches: Res<Touches>,
+    #[cfg(any(target_os = "android", target_os = "ios"))] mouse: Res<ButtonInput<MouseButton>>,
     entrance: Res<super::entrance::Entrance>,
     journey: Option<Res<crate::arrival::Journey>>,
 ) {
@@ -660,7 +662,7 @@ pub(super) fn softkeys(
     // Focus also moves on arrival, on rebuild and when the navigation
     // ring follows the caret. Never create an IME session for those moves,
     // or feed the previous editor's text into a different field.
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     let activated = {
         let request = state.bypass_change_detection().ime_request.take();
         let target = if matches!(state.lobby.screen(), Screen::Build)
@@ -673,6 +675,16 @@ pub(super) fn softkeys(
         let tapped = request == Some(target);
         if tapped {
             *owner = Some(target);
+        } else if owner.is_some()
+            && (touches.iter().next().is_some()
+                || touches.any_just_released()
+                || mouse.pressed(MouseButton::Left)
+                || mouse.just_released(MouseButton::Left))
+        {
+            // The ring moves on touch-down, but a field activates on
+            // release. Keep the connection alive without accepting edits
+            // into a different field during that interval.
+            return;
         } else if *owner != Some(target) {
             keys.close();
             *owner = None;
@@ -703,7 +715,7 @@ pub(super) fn softkeys(
             *build_epoch = builder.focus_epoch();
             return;
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let activated = *build_epoch != builder.focus_epoch();
         if activated {
             *build_epoch = builder.focus_epoch();
@@ -764,13 +776,13 @@ pub(super) fn softkeys(
     // A tap on a field is what opens it — including a tap on the field the
     // caret is already in, which is why this counts placements rather than
     // watching which field is focused.
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let activated = *epoch != state.lobby.focus_epoch();
     if activated {
         *epoch = state.lobby.focus_epoch();
         if state.lobby.typing_here() {
             let field = state.lobby.focus();
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             if matches!(
                 field,
                 Field::TableLife | Field::TableMulligans | Field::TableTime
@@ -785,7 +797,7 @@ pub(super) fn softkeys(
         return;
     }
     if !state.lobby.typing_here() {
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         keys.close();
         keys.drain();
         return;
