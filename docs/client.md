@@ -10542,16 +10542,19 @@ per field rather than per card. The *interface* was English and only English,
 every button and status line a literal at the point it was drawn.
 `baylee-client-core/src/i18n.rs` is the other half.
 
-The words live in Project Fluent files, one per table and language:
-`crates/baylee-client-core/locales/<lang>/interface.ftl` (`Phrase`),
-`replay.ftl` (`ReplayPhrase`), `chat.ftl` (`ChatPhrase`) and `server.ftl`
+The words live in Project Fluent fragments under
+`crates/baylee-client-core/locales/<lang>/interface/` (`Phrase`),
+`replay/` (`ReplayPhrase`), `chat/` (`ChatPhrase`) and `server/`
 (`ServerPhrase`: the gateway's and engine's refusals, matched by their
-English text), all embedded at build time. The English files decide what exists: `build.rs` makes each
+English text), all embedded at build time. Each language uses the same
+fragment names and puts each message in the same fragment. The `.order`
+files beside the language directories preserve each enum's existing order;
+append new message IDs to the relevant manifest. The English files decide what exists: `build.rs` makes each
 message a variant of its table's enum, named by its id, documented by its `#`
 comment, and its `# Arguments: a, b` line is the order a caller passes
 `fill`'s arguments in (`Phrase::Hello.fill(lang, &[name])` sets `$name`).
-Another language only translates; a new one is a new directory of three
-files beside `en` and `de`, and a line in `Lang`.
+Another language only translates; a new one copies the fragment tree beside
+`en` and `de`, and adds a line in `Lang`.
 
 A runtime table answers a missing key with a fallback, and a fallback is a
 screen that is half English, so the guarantee the old compiled tables gave
@@ -10668,7 +10671,7 @@ Who says what:
   taxonomy. The two claims are independent and both are written down, because
   either one alone leaves "it is a protocol change" available to be re-argued.
 - **A status line gets its capital where it is shown.** Most of the lobby's
-  lines, and nearly every line in `server.ftl`, start small, because the
+  lines, and nearly every line in the `server/` fragments, start small, because the
   servers write them that way and the table matches them by their English. So
   `i18n::sentence_case` runs at the toast and at the front door's banner, and
   nowhere else: `Lobby::status` keeps the words it was told, and whatever

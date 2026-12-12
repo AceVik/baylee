@@ -1,5 +1,55 @@
 use super::*;
 
+/// A translation belongs beside its English message, not merely somewhere
+/// in the same concatenated table. Each fragment must parse independently.
+#[test]
+fn fluent_fragments_match_their_english_counterparts() {
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    fn ids(path: &Path) -> BTreeSet<String> {
+        let text = std::fs::read_to_string(path).unwrap();
+        let resource = fluent_syntax::parser::parse(text.as_str())
+            .unwrap_or_else(|(_, errors)| panic!("{}: {errors:?}", path.display()));
+        let mut ids = BTreeSet::new();
+        for entry in resource.body {
+            if let fluent_syntax::ast::Entry::Message(message) = entry {
+                assert!(
+                    ids.insert(message.id.name.to_owned()),
+                    "{}: duplicate {}",
+                    path.display(),
+                    message.id.name
+                );
+            }
+        }
+        ids
+    }
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("locales");
+    for table in ["interface", "replay", "chat", "server"] {
+        let english = root.join("en").join(table);
+        let names = |dir: &Path| -> BTreeSet<_> {
+            std::fs::read_dir(dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect()
+        };
+        let expected = names(&english);
+        for lang in Lang::ALL {
+            let dir = root.join(lang.code()).join(table);
+            assert_eq!(names(&dir), expected, "{}", dir.display());
+            for name in &expected {
+                assert_eq!(
+                    ids(&dir.join(name)),
+                    ids(&english.join(name)),
+                    "{}",
+                    dir.join(name).display()
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn tower_reward_counts_render_without_fluent_placeholders() {
     for lang in Lang::ALL {

@@ -1,7 +1,7 @@
 # Translations
 
-The interface's words are Project Fluent files, one per table and language:
-`crates/baylee-client-core/locales/<lang>/{interface,replay,chat,server}.ftl` for the
+The interface's words are Project Fluent fragments in
+`crates/baylee-client-core/locales/<lang>/{interface,replay,chat,server}/` for the
 client (`docs/client.md` §"The interface's own words") and
 `web/feedback/locales/<lang>/feedback.ftl` for the feedback service's UI
 (`docs/feedback.md`). English decides what exists; another language only
@@ -14,7 +14,7 @@ the printing's own language (`docs/protocol.md` §"Card text").
 1. Add the code to `Lang` (`crates/baylee-client-core/src/i18n/lang.rs`) and
    to the web UI's language list.
 2. Copy `locales/en/` to `locales/<code>/` and translate the values. Keep
-   every message id, every `{ $name }` argument and every selector's
+   the same fragment paths, every message id, every `{ $name }` argument and every selector's
    `*[other]` default; add the plural categories the language has (CLDR:
    Polish and Russian have `one`, `few`, `many`; Japanese, Korean and Chinese
    only `other`).
