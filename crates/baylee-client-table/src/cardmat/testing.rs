@@ -1,6 +1,36 @@
 //! What the shader checks share with the screens crate's: validating a shader
 //! the way `wgpu` will, and reading a `const` out of a `.wesl` file.
 
+/// Compose an embedded WESL entry point through Bevy's import resolver,
+/// then validate the resulting WGSL even on machines without a GPU.
+///
+/// # Panics
+/// If a module cannot be resolved, parsed or validated.
+pub fn check_wesl(libraries: &[(&str, &'static str)], entry: &str, source: &'static str) {
+    use bevy::prelude::*;
+    use bevy::shader::{ShaderCache, ShaderCacheSource};
+
+    let mut assets = Assets::<Shader>::default();
+    let mut cache = ShaderCache::new((), |(), source, _| {
+        let ShaderCacheSource::Wgsl(wgsl) = source else {
+            panic!("expected composed WGSL")
+        };
+        check_wgsl(&wgsl, "");
+        Ok(())
+    });
+    let mut install = |path: &str, body: &'static str| {
+        let shader = Shader::from_wesl(body, format!("embedded://{path}"));
+        let id = assets.add(shader.clone()).id();
+        cache.set_shader(id, shader);
+        id
+    };
+    for (path, body) in libraries {
+        install(path, body);
+    }
+    let id = install(entry, source);
+    cache.get(0, id, &[]).expect("compose WESL");
+}
+
 /// Parses and validates a shader the way `wgpu` will.
 ///
 /// The shaders are WESL (bevy 0.20 composes them with the `wesl` crate),
