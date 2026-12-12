@@ -384,8 +384,9 @@ def lane_losses(outputs, batch, info, heads, device, settings, mixture=None, ind
 
 #: The endgame label: the game ends within this many turn cycles (one turn of each present seat).
 ENDGAME_CYCLES = 2
-#: `global_feat[..., 0]`'s unit: one game turn (`TURN_UNIT` of it is a turn in the feature's scale).
-TURN_UNIT = 1.
+#: `global_feat[..., 0]`'s unit: one game turn is `TURN_UNIT` of it (the encoder gives turn / 20; measured on
+#: pack a100e: frames of one game step by 0.05, the header's end turn is 22 where the feature stops at 1.1).
+TURN_UNIT = .05
 
 
 def endgame_labels(batch, info, device):
@@ -394,7 +395,7 @@ def endgame_labels(batch, info, device):
     game without a known end (`info['end_turn']` NaN: cut at a replay divergence, or unread) is not usable."""
     turn = batch['global_feat'][..., 0].to(device).float()
     present = (batch['seat_feat'].to(device).float()[..., M.SEAT_FEAT_PRESENT] > .5).sum(-1).clamp_min(1)
-    left = (info['end_turn'][:, None] - turn) / TURN_UNIT
+    left = info['end_turn'][:, None] - turn / TURN_UNIT
     return (left <= ENDGAME_CYCLES * present).float(), torch.isfinite(left)
 
 

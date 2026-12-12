@@ -93,6 +93,27 @@ def _waited(feed):
     return stream.waited if isinstance(stream, Ahead) else 0.
 
 
+def profiled_step(net, heads, optimizer, parameters, mixture, group, parts, prefixes, device, args, weights, settings):
+    """One more step under the torch profiler: the wall seconds, the seconds the device spent in kernels
+    and what share of them the five largest kernels took. The rest of the wall time is the host's (the
+    launches, the Python around them, the copies)."""
+    from torch.profiler import ProfilerActivity, profile
+    torch.cuda.synchronize()
+    with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA]) as trace:
+        began = time.monotonic()
+        group_step(net, heads, optimizer, parameters, mixture, group, prefixes, device, args.lanes, weights, settings,
+                   parts=parts)
+        torch.cuda.synchronize()
+        wall = time.monotonic() - began
+    events = [event for event in trace.key_averages() if event.self_device_time_total > 0]
+    kernel = sum(event.self_device_time_total for event in events) / 1e6
+    top = sorted(events, key=lambda event: -event.self_device_time_total)[:5]
+    return dict(wall_seconds=wall, kernel_seconds=kernel, gpu_busy_fraction=kernel / wall,
+                host_seconds=wall - kernel, kernels=len(events),
+                top=[dict(name=event.key[:80], seconds=event.self_device_time_total / 1e6, calls=event.count)
+                     for event in top])
+
+
 def throughput(net, heads, optimizer, parameters, mixture, training, order, prefixes, device, args, weights,
                settings, long):
     """`--bench-steps`: a report of `args.bench_steps` steps after `args.bench_warmup` unmeasured ones."""
@@ -131,6 +152,10 @@ def throughput(net, heads, optimizer, parameters, mixture, training, order, pref
     finally:
         if feed is not None:
             feed.close()
+    profile = None
+    if args.bench_profile and cuda:
+        profile = profiled_step(net, heads, optimizer, parameters, mixture, groups[-1], step_lanes[-1], prefixes, device,
+                                args, weights, settings)
     measured = [row for row in rows if row['measured']]
     seconds = sum(row['seconds'] for row in measured)
     report = dict(kind='critic5_throughput_v1', steps=len(measured), warmup_steps=args.bench_warmup,
@@ -150,5 +175,7 @@ def throughput(net, heads, optimizer, parameters, mixture, training, order, pref
         report['device'] = dict(name=torch.cuda.get_device_name(device), total_bytes=int(whole),
                                 peak_allocated_bytes=int(torch.cuda.max_memory_allocated()),
                                 peak_reserved_bytes=int(torch.cuda.max_memory_reserved()))
+    if profile is not None:
+        report['profile'] = profile
     report['steps_detail'] = rows
     return report
