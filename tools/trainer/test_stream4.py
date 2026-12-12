@@ -347,6 +347,33 @@ class FetcherTests(unittest.TestCase):
         self.assertFalse((self.tmp / "local/.train-001.tar.part").exists())
         self.assertTrue(any("sha256 mismatch" in line for line in self.logs))
 
+    def test_a_shard_not_yet_uploaded_is_waited_for_and_then_fetched(self):
+        import stream_fetch
+        late = self.src / "train-002.tar"
+        held = self.tmp / "held.tar"
+        late.rename(held)
+        polls = []
+
+        def sleep(seconds):
+            polls.append(seconds)
+            if len(polls) == 3:
+                held.rename(late)
+
+        f = self.fetcher(False)
+        f.poll_secs = 60
+        f.start()
+        with patch.object(stream_fetch.time, "sleep", sleep):
+            f.fetch("train-002.tar", self.manifest["train"][2]["size"], self.manifest["train"][2]["sha256"])
+        self.assertEqual(polls, [60, 60, 60])
+        self.assertTrue((self.tmp / "local/train-002.tar").exists())
+
+    def test_waiting_for_an_upload_gives_up_after_the_limit(self):
+        import stream_fetch
+        f = self.fetcher(False)
+        f.wait_secs, f.poll_secs = 0, 0
+        with patch.object(stream_fetch.time, "sleep", lambda _: None), self.assertRaises(OSError):
+            f.fetch("train-009.tar", 1, None)
+
     def test_files_already_there_are_not_fetched_again(self):
         f = self.fetcher(False)
         f.start()

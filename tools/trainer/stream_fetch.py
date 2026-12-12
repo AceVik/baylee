@@ -25,6 +25,10 @@ from pathlib import Path
 BLOCK = 1 << 24
 
 
+class NotUploadedYet(OSError):
+    """The source file is not there (yet): the upload to Drive is still running. Waited for, never a failure by itself."""
+
+
 def sha256_file(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -34,8 +38,9 @@ def sha256_file(path):
 
 
 class Fetcher:
-    def __init__(self, src, dst, transfers=16, streams=8, retries=3, use_rclone=None, log=print, bwlimit=None):
+    def __init__(self, src, dst, transfers=16, streams=8, retries=3, use_rclone=None, log=print, bwlimit=None, wait_secs=3 * 3600, poll_secs=60):
         self.bwlimit = bwlimit
+        self.wait_secs, self.poll_secs = wait_secs, poll_secs
         self.src, self.dst = src.rstrip("/"), Path(dst)
         self.transfers, self.streams, self.retries, self.log = transfers, streams, retries, log
         self.rclone = shutil.which("rclone") if use_rclone is None else (use_rclone and shutil.which("rclone"))
@@ -50,10 +55,15 @@ class Fetcher:
                    "--multi-thread-streams", str(self.streams), "--multi-thread-cutoff", "32M", "--buffer-size", "16M",
                    "--retries", "3", "--low-level-retries", "10"] + (["--bwlimit", self.bwlimit] if self.bwlimit else [])
             r = subprocess.run(cmd, capture_output=True, text=True)
+            if r.returncode and ("not found" in r.stderr.lower() or "no such file" in r.stderr.lower()):
+                raise NotUploadedYet(f"{name} is not on the source yet")
             if r.returncode:
                 raise OSError(f"rclone copyto {name}: {r.stderr.strip()[-300:]}")
         else:
-            shutil.copyfile(f"{self.src}/{name}", part)
+            try:
+                shutil.copyfile(f"{self.src}/{name}", part)
+            except FileNotFoundError as error:
+                raise NotUploadedYet(f"{name} is not on the source yet") from error
 
     def fetch(self, name, size=None, sha256=None):
         """`name` into dst, verified; skipped when it is there already. Returns seconds taken (0 if present)."""
@@ -61,7 +71,10 @@ class Fetcher:
         if final.exists():
             return 0.0
         part = self.dst / f".{name}.part"
-        for attempt in range(1, self.retries + 1):
+        waited_since = None
+        attempt = 0
+        while True:
+            attempt += 1
             began = time.monotonic()
             part.unlink(missing_ok=True)
             try:
@@ -71,12 +84,22 @@ class Fetcher:
                     raise OSError(f"{name}: {got} bytes, expected {size}")
                 if sha256 is not None and sha256_file(part) != sha256:
                     raise OSError(f"{name}: sha256 mismatch")
+            except NotUploadedYet as error:
+                part.unlink(missing_ok=True)
+                attempt -= 1  # waiting is not a failed attempt; only a size or sha mismatch (or another copy error) counts
+                waited_since = waited_since or time.monotonic()
+                if time.monotonic() - waited_since > self.wait_secs:
+                    raise OSError(f"{name}: not on the source after {self.wait_secs} s") from error
+                self.log(f"[fetch] {name} not uploaded yet, polling in {self.poll_secs} s")
+                time.sleep(self.poll_secs)
+                continue
             except OSError as error:
                 part.unlink(missing_ok=True)
                 self.log(f"[fetch] {name} attempt {attempt}/{self.retries} failed: {error}")
-                if attempt == self.retries:
+                if attempt >= self.retries:
                     raise
                 time.sleep(min(30, 2 ** attempt))
+                waited_since = None
                 continue
             os.replace(part, final)
             took = time.monotonic() - began
