@@ -2,14 +2,14 @@
 
 A package carries them in its meta's `package_sources`; a plain conversion keeps them as files. Per
 game: `seated_decks`, `seated_pilots` (a class per seat), `seat_outcomes` (each seat's win share),
-`deal` (`seed`, `format`) and `value_prefix` (the record was cut at a replay divergence: its frames
+`deal` (`seed`, `format`), `value_prefix` (the record was cut at a replay divergence: its frames
 are exact, its final-state targets are not).
 """
 import json
 
 import numpy as np
 
-FIELDS = ('seated_decks', 'seated_pilots', 'seat_outcomes', 'deal', 'value_prefix')
+FIELDS = ('seated_decks', 'seated_pilots', 'seat_outcomes', 'deal', 'value_prefix', 'pilot_levels', 'play_mode')
 
 
 def markers(dataset):

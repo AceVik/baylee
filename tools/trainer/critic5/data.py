@@ -12,13 +12,15 @@ import numpy as np
 import torch
 
 import dataset4 as D
-from . import crossfit, markers, pilots as P
+from . import condition as Cond, crossfit, markers, pilots as P
 
 # A frame's BST4 header source (`value_head6.positions`) and the store index's decision flag.
 NET, HOUSE = 0, 1
 DECISION = 1
 SEATS = ('net', 'all')
 TRAIN, GAME_HOLD_OUT, DECK_HOLD_OUT = 'train', 'game_hold_out', 'deck_hold_out'
+# Deals kept for the Platt layer (`--calibration-share`): neither trained on nor the gate.
+CALIBRATION = 'calibration'
 # A frame's candidate count in its BST4 header; a menu longer than `MENU_LIMIT` keeps its history out
 # of wide lane batches (`Mixture.long_menus`). Only frames longer on disk (compressed) than
 # `MENU_SUSPECT_BYTES` are opened to count. On the collections of December 2026 menus are either
@@ -112,6 +114,14 @@ def history_classes(pilots, game, seat, first):
     return {NET: P.BAYLEE, HOUSE: P.HOUSE}.get(first, P.UNKNOWN), P.UNKNOWN
 
 
+def history_conditions(dataset, games, seats, classes):
+    """Each history's `(opponent, mode)` labels of `condition`: its opponents' class (the house's level
+    where the marker's `pilot_levels` names one) and the marker's `play_mode`; `unknown` without them."""
+    levels, modes = markers.field(dataset, 'pilot_levels'), markers.field(dataset, 'play_mode')
+    return [(Cond.opponent_label(opponent, Cond.seat_level(levels.get(game), seat)), Cond.mode_label(modes.get(game)))
+            for game, seat, (_, opponent) in zip(games, seats, classes)]
+
+
 def game_formats(dataset, split='train'):
     """Game id to its format: the marker's `deal.format` where it has one, else the format its source
     run records (`shape/seats=N/teams=...`) by the native `diagnostic-provenance` op that the
@@ -188,6 +198,7 @@ class Part:
     deal_basis: dict = field(default_factory=dict)  # how many games' keys rest on what (`crossfit.deal_keys`)
     formats: dict = field(default_factory=dict)     # game -> format string (`game_formats`)
     cut: list = field(default_factory=list)         # each history's game was cut at a replay divergence
+    conditions: list = field(default_factory=list)  # each history's (opponent, mode) rows of `condition`
 
 
 def open_part(spec, dataset):
@@ -220,11 +231,20 @@ def open_part(spec, dataset):
     cuts = markers.cut_games(dataset)
     decks = seated_decks(dataset)
     keys, basis = crossfit.deal_keys(dataset, games, decks)
+    classes = [history_classes(pilots, game, seat, source) for game, seat, source in zip(games, seats, first)]
     return Part(spec, dataset, histories, games, decks, dropped, seats=seats,
-                classes=[history_classes(pilots, game, seat, source)
-                         for game, seat, source in zip(games, seats, first)], outcomes=outcomes,
+                classes=classes, outcomes=outcomes,
                 deals=[keys[game] for game in games], deal_basis=basis, formats=game_formats(dataset),
-                cut=[game in cuts for game in games])
+                cut=[game in cuts for game in games], conditions=history_conditions(dataset, games, seats, classes))
+
+
+def deal_leaks(old, new):
+    """How many deals sit in the fit split of one of the `old` and `new` parts and are held out (the
+    calibration, the game or deck hold-out) in the other: such a deal would train what it measures."""
+    held = lambda parts: {deal for part in parts for deal, split in zip(part.deals, part.splits)
+                          if split in (CALIBRATION, GAME_HOLD_OUT, DECK_HOLD_OUT)}
+    fit = lambda parts: {deal for part in parts for deal, split in zip(part.deals, part.splits) if split == TRAIN}
+    return len(fit(old) & held(new)) + len(fit(new) & held(old))
 
 
 def holdout_floor(parts, games=300, per_side=None):
@@ -270,7 +290,7 @@ def held_out_decks(parts, every, named=()):
     return sorted(chosen | set(named))
 
 
-def assign_splits(parts, held, allow_unknown=False, fold=None, hold_by='game'):
+def assign_splits(parts, held, allow_unknown=False, fold=None, hold_by='game', calibration_share=0):
     """Each history's split: a game that seated a held-out deck in either seat is the deck hold-out,
     else one whose game id is 0 modulo its set's HOLD the game hold-out, else trained on. With decks
     held out, a game without seated decks would let them into training, unless `allow_unknown`.
@@ -278,7 +298,9 @@ def assign_splits(parts, held, allow_unknown=False, fold=None, hold_by='game'):
     `OTHER_FOLD` first of all: it is rated, never trained on or measured. With `hold_by='deal'` the
     game hold-out takes one deal in HOLD (by a hash of its key) instead of one game id in HOLD, so
     the twins of a held-out game (the same deal, another seat order or a control run) are held out
-    with it."""
+    with it. With `calibration_share` (a percentage), that share of the other sets' deals (a hash of the
+    deal key) is the `CALIBRATION` split of a set that has a hold-out (HOLD above 0), after the
+    hold-outs: not trained on and not the gate."""
     held = set(held)
     unknown = {}
     for part in parts:
@@ -298,6 +320,8 @@ def assign_splits(parts, held, allow_unknown=False, fold=None, hold_by='game'):
             elif part.spec.hold and (crossfit.hold_of(part.deals[number], part.spec.hold) if hold_by == 'deal'
                                      else game % part.spec.hold == 0):
                 part.splits.append(GAME_HOLD_OUT)
+            elif calibration_share and part.spec.hold and crossfit.calibration_of(part.deals[number]) < calibration_share:
+                part.splits.append(CALIBRATION)
             else:
                 part.splits.append(TRAIN)
     if held and unknown and not allow_unknown:
