@@ -629,6 +629,19 @@ fn compare_static(
             board.join(", ")
         )
     };
+    if std::env::var_os("MANA_ALL_ONLY").is_some() {
+        // Large paired runs: the full input only, no ablation or diagnosis.
+        agree::tally(
+            stats,
+            "var_all_",
+            &PART_NAMES,
+            &|index| asked.part(index),
+            &walk_vectors,
+            &all,
+            None,
+        );
+        return all;
+    }
     let mut by_name: Vec<(String, Vec<Vec<i32>>)> = Vec::new();
     for (name, features) in variants() {
         let vectors = if features == Features::ALL {
