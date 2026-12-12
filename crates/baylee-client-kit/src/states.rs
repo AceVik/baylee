@@ -15,8 +15,8 @@ use bevy::prelude::*;
 pub fn hint(commands: &mut Commands, kit: Kit, glyph: char, sentence: &str) -> Entity {
     let words = prose(commands, kit, sentence, false);
     commands.entity(words).insert(Node {
-        min_width: px(0),
-        flex_basis: px(0),
+        min_width: px_fixed(0.0),
+        flex_basis: px_fixed(0.0),
         flex_grow: 1.0,
         ..default()
     });
@@ -26,11 +26,11 @@ pub fn hint(commands: &mut Commands, kit: Kit, glyph: char, sentence: &str) -> E
             Node {
                 width: percent(100),
                 max_width: kit.m.px(500.0),
-                min_width: px(0),
+                min_width: px_fixed(0.0),
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(12.0),
                 padding: UiRect::axes(kit.m.px(16.0), kit.m.px(12.0)),
-                border: UiRect::all(px(1)),
+                border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
                 ..default()
             },

@@ -746,8 +746,11 @@ fn playing_the_house_offline_is_still_one_press() {
         .expect("one hint");
     let panel = app.world().entity(parent.parent());
     assert!(panel.contains::<BackgroundGradient>());
-    assert!(!panel.contains::<ScrollPosition>());
-    assert_eq!(panel.get::<Node>().unwrap().height, Val::Auto);
+    // Every Node requires ScrollPosition in Bevy 0.20. Overflow decides
+    // whether the hint actually scrolls or clips its contents.
+    let node = panel.get::<Node>().unwrap();
+    assert_eq!(node.overflow, Overflow::visible());
+    assert_eq!(node.height, Val::Auto);
     let mut controls = app.world_mut().query::<&Press>();
     assert_eq!(
         controls
