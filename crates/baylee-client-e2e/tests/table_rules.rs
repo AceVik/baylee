@@ -1,5 +1,61 @@
-//! The player-facing loop setting, through real virtual input and rendered text.
+//! Table settings through virtual input, rendered geometry and text.
 use baylee_client_e2e::prelude::*;
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e table_value_editors"]
+fn table_value_editors_align_and_confirm_without_opening_a_room() {
+    let launch = Launch::new()
+        .viewport(Viewport::LAPTOP)
+        .lang("de")
+        .env("BAYLEE_E2E_RANKED_FIXTURE", "1");
+    e2e::run_with(launch, |client| {
+        client
+            .devctl()
+            .post("shell", &serde_json::json!({"ranked_lobby": true}))?;
+        client.wait_until("local lobby ready for input", |s| {
+            s.control("Play(CreateTable)").is_some()
+                && s.at_rest()
+                && !s.flag("/account/entrance_active")
+                && !s.flag("/account/journey_active")
+        })?;
+        client.click(press("Play(CreateTable)"))?;
+        client.wait_until("table settings", |s| {
+            s.control("Shared(Focus(TableLife))").is_some()
+        })?;
+        let screen = client.settled()?;
+        let life = press("Shared(Focus(TableLife))");
+        let clock = press("Shared(Focus(TableTime))");
+        let mulligans = press("Shared(Focus(TableMulligans))");
+        let a = screen.locate(&life)?;
+        let b = screen.locate(&clock)?;
+        let c = screen.locate(&mulligans)?;
+        for r in [b, c] {
+            anyhow::ensure!(
+                (r.x - a.x).abs() <= 1. && (r.w - a.w).abs() <= 1.,
+                "number fields should share a column: {a:?}, {r:?}"
+            );
+        }
+        anyhow::ensure!(
+            a.y < b.y && b.y < c.y && ((b.y - a.y) - (c.y - b.y)).abs() <= 2.,
+            "number rows should be evenly spaced: {a:?}, {b:?}, {c:?}"
+        );
+        for (field, entry) in [(life, "37"), (clock, "90"), (mulligans, "8")] {
+            client.click(field)?;
+            client.type_text(entry)?;
+            client.press(Key::named("Enter"))?;
+        }
+        let invalid = client.settled()?;
+        invalid.expect_shows("Gib 0 bis 7 freie Mulligans ein.")?;
+        client.click(press("Play(MulliganPreset(6))"))?;
+        let valid = client.settled()?;
+        valid.expect_not_shown("Gib 0 bis 7 freie Mulligans ein.")?;
+        valid.expect_shows("37")?;
+        valid.expect_shows("1:30")?;
+        valid.expect_layout_ok()?;
+        client.screenshot("table-values")?;
+        Ok(())
+    });
+}
 
 fn picker(language: &str, title: &str, off: &str, draw: &str, interrupted: &str) {
     e2e::run_with(
