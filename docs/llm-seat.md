@@ -366,9 +366,12 @@ its first call can be refused, and the seat then plays the house.
 
 ## An agent over MCP
 
-No Baylee program starts an agent CLI (`claude`, `codex`, `agy`, `opencode`,
-`junie`, an ACP tool) as the model any more (owner, 08.12.2026: every
-agent now connects over MCP).
+The bridge and the seats start no agent CLI (`claude`, `codex`, `agy`,
+`opencode`, `junie`, an ACP tool) as the model any more (owner, 08.12.2026:
+every agent now connects over MCP). The one exception is the operator's
+trusted Ranked MCP controller `baylee-mcp-codex`, which starts the official
+Codex client as an MCP client of one seat (owner, 10.12.2026), with no tool
+but that seat's MCP server ([below](#ranked-mcp-controller)).
 Until then a profile with `provider: cli` played through a CLI its owner had
 signed in to a subscription. An agent now connects to Baylee itself, over MCP,
 and plays the seat it is given; there is nothing for the seat bridge to launch,
@@ -1096,7 +1099,8 @@ baylee-seat ranked --account <id | Name#tag>
     [--central live|http://127.0.0.1:<port>]
     [--state <dir>] [--decks <dir>] [--transcripts <dir>]
     (--level expert | --profile <name> [--config <file>] [--ledger <file>]
-        | --mcp-profile <name> --mcp-worker <absolute-path> --mcp-controller <absolute-path>)
+        | --mcp-profile <name> --mcp-worker <absolute-path> --mcp-controller <absolute-path>
+          [--mcp-controller-arg <arg>]…)
     [--fallback-level expert]
     [--accept-host <origin>]… [--facts-from <origin>] [--facts-file <file>]
     [--games <n>] [--min-think-ms 1500] [--no-carousel]
@@ -1122,6 +1126,66 @@ It enrolls through the loopback HTTP endpoint and then uses `seat_next`,
 the frozen deck and relay ticket renewal. The usual configured fallback takes
 over when the controller fails. The runner records observed decisions and
 accepted and refused moves alongside the authoritative result.
+
+`--mcp-controller-arg <arg>` (repeatable, hyphen values allowed) gives the
+controller process its arguments, in order, and no one else: the worker and the
+cleared environment are unchanged. The runner kills the controller about five
+seconds after the game ends; a controller that exits before then hands the seat
+to the house.
+
+**Hold-back.** A dead login would otherwise hand every match to the house under
+the AI's name. After a game that ended in a hand-over, the pilot declines new
+matches (`ready()` says why, in one line) for 10 minutes, doubling for each
+further consecutive failure up to 4 hours; a game the controller played to its
+end resets the count.
+
+**`baylee-mcp-codex`** (`crates/baylee-seat/src/mcp_codex/`, Unix only) lets
+the official Codex client (`codex exec`, signed in with ChatGPT) play each game
+in its own named tmux session the owner can attach to:
+
+```text
+baylee-seat ranked … --mcp-profile gpt-terra --mcp-worker <abs> \
+    --mcp-controller /usr/local/bin/baylee-mcp-codex \
+    --mcp-controller-arg play --mcp-controller-arg --config \
+    --mcp-controller-arg /etc/baylee-ai/gpt-terra/mcp-codex.json
+```
+
+The configuration is one JSON file (`deny_unknown_fields`, every path
+absolute): `codex`, `codex_home` (Codex's `CODEX_HOME`, which holds the
+sign-in), `model`, `effort`, `state_dir`, `path` (the `PATH` Codex and tmux
+get), `tmux` (`null`: the pane runs as a direct child, for tests and machines
+without tmux), `keep_sessions`, `max_runs`, `max_minutes` and `instructions`
+(`null`: the built-in text). It reads the invitation (at most 4096 bytes, the
+loopback seat URL only), enrolls as the fixture does, and keeps the bearer in
+memory. Each game gets `<state_dir>/sessions/<UTC stamp>-<port>/` (0700) with
+an empty `work/`, `instructions.md` and `launch.json` (Codex's argument list,
+its non-secret environment and its prompts), and a tmux session
+`mcp-<stamp>-<port>` on the socket `<state_dir>/tmux.sock`; the pane
+(`baylee-mcp-codex pane <dir>`) stays after the game (`remain-on-exit`). Attach
+with:
+
+```bash
+tmux -S <state_dir>/tmux.sock attach -t mcp-<stamp>-<port>   # list: tmux -S … ls
+```
+
+The bearer reaches the pane over a Unix socket in the session directory and
+Codex only as the environment variable `BAYLEE_SEAT_BEARER` (named by
+`mcp_servers.baylee.bearer_token_env_var`): never a file, an argument or a log
+line. After every Codex run the pane reports its exit status; the controller
+waits 15 seconds (the runner ends it first if the game is over), then answers
+`again` while fewer than `max_runs` runs have happened and `max_minutes` have not
+passed, and otherwise `stop` and exits 1, which hands the seat to the house and
+starts the hold-back. It never exits 0 on its own. Old sessions beyond
+`keep_sessions` (tmux sessions and directories) are pruned before a game.
+
+Codex is locked down as the removed Codex dialect locked it down: our
+instructions replace its own, no user config, rules, `AGENTS.md`, hooks,
+notify, web search, history, analytics or update check, a read-only sandbox,
+no shell, exec, image, plugin, app, skill or sub-agent tool, and the multi-agent
+and collaboration texts taken out; `mcp_servers.baylee` is the only server and
+its tools are approved. The log `<state_dir>/controller.log` holds UTC
+timestamped lines for each game's start (port, session name), each run's exit
+status, the again/stop decisions and errors, and never a token or a prompt.
 
 ### Runner account and lifecycle
 

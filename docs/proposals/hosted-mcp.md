@@ -70,6 +70,15 @@ BAYLEE_E2E_AI_RUNNER="$PWD/target/gate/baylee-seat" \
   cargo dev central integration --ai-players-only
 ```
 
+The same run drives `baylee-mcp-codex` (the controller that starts the official
+Codex client): the fixture example answers to `argv[1] == "exec"` as Codex,
+taking the seat's URL from the `-c mcp_servers.baylee.url=` argument and the
+bearer from `BAYLEE_SEAT_BEARER`. Point the controller's configuration
+(`"codex"` the fixture example, `"tmux": null`) at it with
+`--mcp-controller target/gate/baylee-mcp-codex --mcp-controller-arg play
+--mcp-controller-arg --config --mcp-controller-arg <config.json>`
+([Ranked MCP controller](../llm-seat.md#ranked-mcp-controller)).
+
 ## Measurements and tests
 
 | Measure | Initial target or test |

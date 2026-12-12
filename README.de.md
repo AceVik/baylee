@@ -15,10 +15,10 @@
 </p>
 
 <p align="center">
-  <a href="https://baylee.app/?lang=de"><b>Website</b></a> ·
+  <a href="https://baylee.app/de/"><b>Website</b></a> ·
   <a href="https://github.com/AceVik/baylee/releases"><b>Download</b></a> ·
   <a href="https://discord.gg/4pP3uAwgY"><b>Discord</b></a> ·
-  <a href="https://github.com/AceVik/baylee-central"><b>Accounts (Baylee Central)</b></a>
+  <a href="https://github.com/AceVik/baylee-central"><b>Baylee Central (Accounts, Source-Available)</b></a>
 </p>
 
 <p align="center">
@@ -28,9 +28,10 @@
 </p>
 
 > [!NOTE]
-> **Baylee ist in der offenen Beta.** Diese Seite beschreibt Version
-> **0.1.0-beta.8b**, eine Vorabversion für **Windows-, macOS- und
-> Linux-Rechner**. Auf dem öffentlichen Server **Baylee Sanctuary** unter
+> **Baylee ist in der offenen Beta.** Aktuell ist Version **0.3.4-beta.o1**,
+> eine Vorabversion für **Windows-, macOS- und Linux-Rechner**; was neu ist,
+> steht auf [baylee.app](https://baylee.app/de/). Teile dieser Seite wurden
+> zuletzt für 0.1.0-beta.8b geschrieben und werden nachgezogen. Auf dem öffentlichen Server **Baylee Sanctuary** unter
 > `https://gateway.baylee.app` spielst du mit einem Baylee-Account, den jeder
 > auf [baylee.app](https://baylee.app/register) anlegen kann. Ohne Account
 > kannst du trotzdem offline gegen die Haus-KI spielen, Decks bauen oder für

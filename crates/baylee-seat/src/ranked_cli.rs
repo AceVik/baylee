@@ -41,6 +41,10 @@ pub struct RankedCommand {
     /// Trusted local executable that reads the MCP invitation from stdin.
     #[arg(long, requires = "mcp_profile")]
     mcp_controller: Option<PathBuf>,
+    /// An argument for the controller process only (repeatable; the worker
+    /// and the environment are unchanged).
+    #[arg(long, requires = "mcp_profile", allow_hyphen_values = true)]
+    mcp_controller_arg: Vec<String>,
 }
 
 /// Builds the pilot and runs the runner with it.
@@ -66,6 +70,7 @@ pub async fn run(command: &RankedCommand, keys: Arc<dyn KeyStore>) -> anyhow::Re
                 .mcp_controller
                 .clone()
                 .ok_or_else(|| anyhow::anyhow!("Missing --mcp-controller"))?,
+            command.mcp_controller_arg.clone(),
             profile.clone(),
         )?),
         (None, None) => Arc::new(HousePilot::new(&command.level)?),

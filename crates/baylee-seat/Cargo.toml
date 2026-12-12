@@ -108,6 +108,13 @@ astra-admission = ["serde_json/arbitrary_precision"]
 name = "baylee-seat"
 path = "src/main.rs"
 
+# The operator's trusted Ranked MCP controller: starts the official Codex
+# client as an MCP client of one seat (`docs/llm-seat.md` §"Ranked MCP
+# controller"). Unix only; elsewhere it says so and exits 2.
+[[bin]]
+name = "baylee-mcp-codex"
+path = "src/mcp_codex_main.rs"
+
 # Replays an Astra attempt exactly (`docs/trained-ai.md`); only with
 # `--features astra-admission`.
 [[example]]
