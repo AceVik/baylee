@@ -100,15 +100,47 @@ impl Lobby {
         if !read.skipped.is_empty() || read.document.cards.is_empty() {
             return None;
         }
+        self.resolve_start(read.document.cards.iter().map(baylee_deckio::Card::row))
+    }
+
+    /// Accept exact deck rows without an assistant call. Only a comma before
+    /// another quantity separates rows, preserving commas in legendary names.
+    #[must_use]
+    pub fn starting_list(&self, input: &str) -> Option<StartChange> {
+        let mut rows = Vec::new();
+        for line in input.split(['\n', ';']).filter(|s| !s.trim().is_empty()) {
+            let mut start = 0;
+            for (at, _) in line.match_indices(',') {
+                if line[at + 1..]
+                    .trim_start()
+                    .split_once(' ')
+                    .is_some_and(|(n, _)| n.parse::<u32>().is_ok())
+                {
+                    rows.push(baylee_core::deckrow::parse(&line[start..at]).ok()?);
+                    start = at + 1;
+                }
+            }
+            rows.push(baylee_core::deckrow::parse(&line[start..]).ok()?);
+        }
+        if rows.is_empty() || rows.len() > 32 {
+            return None;
+        }
+        self.resolve_start(rows)
+    }
+
+    fn resolve_start(
+        &self,
+        rows: impl IntoIterator<Item = baylee_core::deckrow::Row>,
+    ) -> Option<StartChange> {
         let mut cards = Vec::new();
-        for card in &read.document.cards {
-            let count = usize::try_from(card.count).ok()?;
+        for mut row in rows {
+            let count = usize::try_from(row.count).ok()?;
             if count == 0 || count > 32 - cards.len() {
                 return None;
             }
-            let slot = self.builder().slot_of(&card.name)?;
+            let slot = self.builder().slot_of(&row.name)?;
             let found = self.builder().card(slot).filter(|c| permanent(c))?;
-            let mut row = card.row();
+            row.note = None;
             row.name.clone_from(&found.english_name);
             row.count = 1;
             let name = row.to_string().strip_prefix("1 ")?.to_owned();

@@ -13574,6 +13574,8 @@ stops the batch, leaving acknowledged changes visible.
 
 The host can target one chair, several, a team or all in Starting position.
 Quick changes and copying (including printings and counters) work locally.
+Enter or Local preview reads a life total, exact counted deck rows or a
+local card filter in the respective tab. Only Ask AI submits the prompt.
 The optional Central assistant takes only the text entered for the chosen
 task. A table answer may set life, shared mulligans or five basics. Card
 lists must resolve completely to permanents in the local pool. Search

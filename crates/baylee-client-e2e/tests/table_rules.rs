@@ -24,6 +24,7 @@ fn room_position_preview_is_scoped_and_reversible() {
         )?;
         client.wait_until("hosted room", |s| s.control("Room(SetTeams)").is_some())?;
         let room = client.settled()?;
+        room.expect_shows("40 LeP")?;
         room.expect_layout_ok()?;
         client.click(press("Room(SetTeams)"))?;
         client.settled()?.expect_shows("4 vs 4")?;
@@ -39,6 +40,14 @@ fn room_position_preview_is_scoped_and_reversible() {
         client.settled()?.expect_shows("Änderungen speichern")?;
         client.click(press("Room(Preset(Undo))"))?;
         client.settled()?.expect_not_shown("Änderungen speichern")?;
+        client.click(press("Room(Preset(Mode(Cards)))"))?;
+        client.click(press("Shared(Focus(RoomAssist))"))?;
+        client.type_text("2 Forest, 1 Sol Ring")?;
+        client.press(Key::named("Enter"))?;
+        let local = client.settled()?;
+        local.expect_shows("Sol Ring")?;
+        local.expect_shows("In den Entwurf")?;
+        local.expect_not_shown("Änderungen speichern")?;
         Ok(())
     });
 }

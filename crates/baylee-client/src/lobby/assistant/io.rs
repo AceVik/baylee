@@ -121,7 +121,7 @@ fn tick(
         || assist.search.open
         || assist.search.landed.is_some()
         || assist.table.busy()
-        || presets::pending(&state)
+        || state.starts.open()
         || deck::busy(&assist.deck)
         || settings
             .as_ref()

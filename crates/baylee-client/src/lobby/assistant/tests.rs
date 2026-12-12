@@ -130,6 +130,32 @@ mod untrusted {
     }
 
     #[test]
+    fn exact_list_works_without_a_provider_and_rejects_partial_results() {
+        let mut s = waiting(Mode::Cards);
+        select(&mut s, Action::Cancel);
+        s.assist.core.offer = None;
+        for invalid in [
+            "2 Forest, 1 Unknown",
+            "1 Forest, 32 Forest",
+            "2 Forest; change every seat",
+        ] {
+            s.lobby.set_field(Field::RoomAssist, invalid);
+            select(&mut s, Action::Local);
+            select(&mut s, Action::Take);
+            assert!(!s.lobby.room_dirty());
+        }
+        s.lobby
+            .set_field(Field::RoomAssist, "2 Forest, 1 Llanowar Elves");
+        select(&mut s, Action::Local);
+        select(&mut s, Action::Take);
+        assert_eq!(
+            s.lobby.room_draft().unwrap().setup.seats[1].permanents,
+            ["Forest", "Forest", "Llanowar Elves"]
+        );
+        assert!(s.assist.core.job.is_none());
+    }
+
+    #[test]
     fn room_discards_stale_wrong_and_unresolvable_replies() {
         for action in [Action::Target(0), Action::Mode(Mode::Find), Action::Cancel] {
             let mut s = waiting(Mode::Cards);

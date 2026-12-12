@@ -8248,7 +8248,9 @@ StartFind = Find cards
 StartExample = e.g. 35 life and five basic lands
 StartCardsExample = e.g. 2 Forest, 1 Sol Ring, 1 Llanowar Elves
 StartFindExample = e.g. one-mana green creatures that make mana
-StartAsk = Suggest
+StartAsk = Ask AI
+StartLocal = Local preview
+StartLocalHint = Enter 1–999 life, a list such as 2 Forest, 1 Sol Ring or a card filter in the matching tab. Nothing is sent to Central.
 StartReview = Preview · Starting position after applying
 StartTake = Add to draft
 StartInvalid = Check the selection. Each seat can start with up to 32 permanents.
@@ -8260,8 +8262,10 @@ StartNoResult = No matching suggestion. Check your input and use only permanent 
 RoomEmptySeat = Open seat
 RoomOccupied = Seated
 RoomDecks = Decks
+# Arguments: games, wins
 RoomRecord = { $games } games · { $wins }% wins
 RoomMcpJson = Copy MCP JSON
+# Arguments: life
 RoomSeatLife = { $life } life
 RoomWaiting = Waiting
 
@@ -10149,7 +10153,7 @@ ListNewName = My list
 RoomRulesList = Ban list: { $list }
 
 # A room without a list.
-RoomRulesNoList = No ban list
+RoomRulesNoList = No ban list: every deck may sit down
 
 # A room's own list, to someone not at the table.
 RoomRulesOwnList = Ban list: the host's own

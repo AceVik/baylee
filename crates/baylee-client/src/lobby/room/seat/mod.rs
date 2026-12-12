@@ -3,17 +3,15 @@
 use super::*;
 use crate::lobby::parts;
 
-fn mcp_identity(
-    marker: String,
-    status: &str,
-    profile: Option<&str>,
-) -> (String, Option<(String, Color)>) {
-    let (name, subtitle) = if let Some(profile) = profile.filter(|value| !value.is_empty()) {
-        (profile.into(), format!("{marker} · {status}"))
-    } else {
-        (marker, status.into())
-    };
-    (name, Some((subtitle, tokens::MUTED)))
+mod deck;
+mod identity;
+#[derive(Clone, Copy)]
+struct Chair<'a> {
+    state: &'a LobbyState,
+    kit: Kit<'a>,
+    index: usize,
+    seat: &'a client_core::lobby::GameSeat,
+    at: u8,
 }
 
 /// One seat's card: number, who, deck, the fit or the warning, Ready on the
@@ -46,7 +44,6 @@ pub(super) fn seat_card(
     let lobby = &state.lobby;
     let game = &lobby.games()[index];
     let lang = lobby.lang();
-    let phone = kit.m.frame == ShellFrame::Phone;
     let at = u8::try_from(seat.seat).unwrap_or(0);
     let mut anchor = None;
     let accent = seat.team.map_or(
@@ -95,252 +92,20 @@ pub(super) fn seat_card(
         ))
         .id();
     commands.entity(card).add_child(line);
-    // The chair's number in a ring.
-    let number = commands
-        .spawn((
-            Node {
-                width: kit.m.px(38.0),
-                height: kit.m.px(38.0),
-                flex_shrink: 0.0,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                ..default()
-            },
-            BorderColor::all(accent),
-            BackgroundColor(accent.with_alpha(0.14)),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let digit = crate::lobby::parts::line(
-        commands,
-        kit,
-        &format!("P{}", seat.seat + 1),
-        kit.m.small,
-        tokens::INK,
-    );
-    commands.entity(number).add_child(digit);
-    commands.entity(line).add_child(number);
-    // Who sits here.
-    let online_delegate = seat.delegated_by.is_some()
-        && seat
-            .player
-            .as_deref()
-            .is_some_and(|name| name.starts_with(baylee_protocol::MCP_CHAIR_PREFIX));
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     let online_card = mcp::online::card(state, game, at);
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     let online_status = online_card.as_ref().map(|(phrase, _)| *phrase);
     #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
     let online_status: Option<Phrase> = None;
-    let planned = state.llm.planned(seat.seat);
-    let empty = seat.kind == SeatKind::Human
-        && !seat.taken
-        && online_status.is_none()
-        && planned.is_none()
-        && !seat
-            .hosted
-            .as_ref()
-            .is_some_and(client_core::lobby::hosted::HostedChair::standing);
-    let identity = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(10.0),
-                width: kit.m.px(if phone { 208.0 } else { 284.0 }),
-                max_width: percent(100),
-                flex_shrink: 0.,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let who = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                min_width: px(0),
-                overflow: Overflow::clip_x(),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    // A person in the chair: their name opens their card (`social::card`).
-    // The house and a language model have none.
-    let mut person = None;
-    let (name, under): (String, Option<(String, Color)>) =
-        if online_delegate || online_status.is_some() {
-            let status = online_status.unwrap_or(if seat.ready {
-                Phrase::Ready
-            } else {
-                Phrase::RoomMcpNotReady
-            });
-            let marker = Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()]);
-            let profile = seat
-                .player
-                .as_deref()
-                .filter(|_| online_delegate)
-                .and_then(|label| label.split_once(' '))
-                .map(|(_, profile)| profile);
-            mcp_identity(marker, status.text(lang), profile)
-        } else if seat.kind == SeatKind::Ai {
-            (
-                crate::lobby::ai_name(lang, seat.ai.as_deref().unwrap_or("steady")).to_string(),
-                Some((Phrase::RoomHouseAi.text(lang).to_string(), tokens::MUTED)),
-            )
-        } else if state.offline.is_some() && !seat.you && seat.kind == SeatKind::Human {
-            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-            let status = state
-                .offline
-                .as_ref()
-                .and_then(|offline| {
-                    if offline.mcp_opening() == Some(at) {
-                        return Some(Phrase::RoomMcpOpening);
-                    }
-                    offline.mcp()?.pairing(at).as_ref().map(mcp::status)
-                })
-                .unwrap_or(Phrase::RoomMcpNotReady);
-            #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
-            let status = Phrase::RoomMcpNotReady;
-            let marker = Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()]);
-            let profile = seat
-                .player
-                .as_deref()
-                .and_then(|label| label.strip_prefix(marker.as_str()))
-                .and_then(|suffix| suffix.strip_prefix(' '));
-            mcp_identity(marker, status.text(lang), profile)
-        } else if let Some(hosted) = seat.hosted.as_ref().filter(|h| h.standing()) {
-            (
-                hosted.label.clone(),
-                Some((
-                    format!("{} · {}", Phrase::HostedEntry.text(lang), hosted.vendor),
-                    tokens::MUTED,
-                )),
-            )
-        } else if let Some(model) = planned.filter(|_| !seat.taken || seat.delegated_by.is_some()) {
-            (
-                model.model.clone(),
-                Some((
-                    Phrase::RoomLanguageModel.text(lang).to_string(),
-                    tokens::MUTED,
-                )),
-            )
-        } else if empty {
-            (Phrase::RoomEmptySeat.text(lang).to_string(), None)
-        } else {
-            let player = seat.player.as_deref().unwrap_or_default();
-            let player = player
-                .rsplit_once('#')
-                .map_or(player, |(name, _)| name)
-                .to_owned();
-            person.clone_from(&seat.player);
-            let guest = (seat.guest && !seat.you).then(|| ChatPhrase::GuestTag.text(lang));
-            let under = if seat.host {
-                let host = Phrase::RoomHost.text(lang);
-                let said = guest.map_or_else(|| host.to_string(), |tag| format!("{host} · {tag}"));
-                Some((said, tokens::GOLD))
-            } else if let Some(tag) = guest {
-                Some((tag.to_string(), tokens::MUTED))
-            } else {
-                seat.delegated_by
-                    .as_ref()
-                    .map(|by| (Phrase::RoomFor.fill(lang, &[by]), tokens::MUTED))
-            };
-            (player, under)
-        };
-    let mcp =
-        online_delegate || (state.offline.is_some() && !seat.you && seat.kind == SeatKind::Human);
-    let mut name = name;
-    if mcp && let Some((glyph, profile_name)) = crate::hud::glyph::mcp_profile(&name) {
-        name = if profile_name.is_empty() {
-            Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()])
-        } else {
-            profile_name
-        };
-        let icon = commands
-            .spawn((
-                Text::new(glyph.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.text),
-                TextColor(tokens::GOLD),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(identity).add_child(icon);
-    }
-    let title = commands
-        .spawn((
-            Text::new(crate::lobby::decks::shortened(
-                &name,
-                if phone { 11 } else { 17 },
-            )),
-            crate::hud::tf_bold(kit.fonts, kit.m.text),
-            TextColor(if empty { tokens::MUTED } else { tokens::INK }),
-            Node {
-                max_width: percent(100),
-                overflow: Overflow::clip_x(),
-                ..default()
-            },
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(who).add_child(title);
-    if let Some(handle) = person {
-        #[cfg(not(target_arch = "wasm32"))]
-        if !seat.guest {
-            let portrait =
-                crate::shellkit::avatar::disc(commands, kit.fonts, &handle, kit.m.scaled(54.0));
-            for e in [title, portrait] {
-                commands.entity(e).insert((
-                    Pickable::default(),
-                    crate::ui_button::UiButton,
-                    crate::lobby::ranked_profile::OpenProfile(handle.clone()),
-                ));
-            }
-            commands.entity(identity).add_child(portrait);
-            let honours = crate::lobby::ranked_profile::ribbon(commands, kit, &handle);
-            commands.entity(who).add_child(honours);
-        }
-        commands.entity(title).insert((
-            Pickable::default(),
-            crate::shellkit::avatar::PersonLink::named(handle, seat.guest),
-        ));
-    }
-    if let Some((said, ink)) = under.filter(|_| !seat.host || seat.guest) {
-        let l = crate::lobby::parts::line(commands, kit, &said, kit.m.small, ink);
-        if seat.guest && !seat.you {
-            commands.entity(l).insert((
-                Pickable::default(),
-                crate::lobby::hint::HoverHint(ChatPhrase::GuestNoContact.text(lang).to_string()),
-            ));
-        }
-        commands.entity(who).add_child(l);
-    }
-    commands.entity(identity).add_child(who);
-    commands.entity(line).add_child(identity);
-    if seat.host && !seat.guest {
-        let host = parts::badge_with(
-            commands,
-            kit,
-            '\u{f521}',
-            Phrase::RoomHost.text(lang),
-            tokens::GOLD,
-        );
-        commands.entity(line).add_child(host);
-    } else if seat.taken && !seat.you && seat.kind == SeatKind::Human && !online_delegate {
-        let (icon, label, colour) = if seat.ready {
-            (crate::hud::glyph::CHECK, Phrase::Ready, tokens::ACCENT)
-        } else {
-            ('\u{f017}', Phrase::RoomWaiting, tokens::MUTED)
-        };
-        let status = parts::badge_with(commands, kit, icon, label.text(lang), colour);
-        commands.entity(line).add_child(status);
-    }
+    let chair = Chair {
+        state,
+        kit,
+        seat,
+        index,
+        at,
+    };
+    let empty = identity::draw(commands, line, chair, accent, online_status);
 
     if game.yours && state.teams_edit {
         teams::selector(
@@ -423,106 +188,7 @@ pub(super) fn seat_card(
         }
     }
 
-    // The host also chooses the deck for local and hosted model chairs.
-    let deck_line = commands
-        .spawn((
-            Node {
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(8.0),
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                flex_wrap: FlexWrap::Wrap,
-                row_gap: kit.m.px(6.),
-                min_width: kit.m.px(170.),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let mine = can_pick_deck(game, seat, state.offline.is_some());
-    if mine {
-        let label = if seat.deck.is_empty() {
-            Phrase::RoomPickDeck.text(lang).to_string()
-        } else {
-            crate::lobby::decks::shortened(&seat.deck, 24)
-        };
-        let pick = crate::lobby::parts::menu_button_open(
-            commands,
-            kit,
-            &label,
-            Weight::Secondary,
-            state.room_deck_seat == Some(seat.seat),
-            Press::Room(RoomPress::RoomDeckPicker(seat.seat)),
-        );
-        walk(commands, pick);
-        if label != seat.deck && !seat.deck.is_empty() {
-            controls::attach_tooltip(commands, pick, kit, &seat.deck);
-        }
-        commands.entity(deck_line).add_child(pick);
-    } else {
-        let text = crate::lobby::decks::shortened(&seat.deck, 24);
-        let deck = parts::glyph_line(
-            commands,
-            kit,
-            '\u{f5fd}',
-            if seat.deck.is_empty() {
-                Phrase::RoomNoDeck.text(lang)
-            } else {
-                &text
-            },
-            if seat.deck.is_empty() {
-                tokens::MUTED
-            } else {
-                tokens::INK
-            },
-        );
-        if text != seat.deck {
-            commands.entity(deck).insert((
-                Pickable::default(),
-                crate::lobby::hint::HoverHint(seat.deck.clone()),
-            ));
-        }
-        commands.entity(deck_line).add_child(deck);
-    }
-    // Fits or not: the seat's deck against the table's (S-4, heuristic 5):
-    // the host's format, or every deck at a mixed table.
-    let table_format = client_core::lobby::play::table_format(game);
-    if seat.off_list {
-        let chip = crate::lobby::parts::badge_with(
-            commands,
-            kit,
-            crate::lobby::parts::WARNING,
-            Phrase::RoomOffList.text(lang),
-            tokens::GOLD,
-        );
-        commands.entity(deck_line).add_child(chip);
-    } else if !seat.deck.is_empty()
-        && !seat.format.is_empty()
-        && let Some(theirs) = table_format
-        && theirs != client_core::lobby::play::DUEL
-    {
-        let chip = if client_core::lobby::play::fits(theirs, &seat.format) {
-            crate::lobby::parts::badge(commands, kit, Phrase::RoomFits.text(lang), tokens::ACCENT)
-        } else {
-            crate::lobby::parts::badge_with(
-                commands,
-                kit,
-                crate::lobby::parts::WARNING,
-                &Phrase::RoomOtherFormat.fill(
-                    lang,
-                    &[&client_core::lobby::shelf::format_label(lang, theirs)],
-                ),
-                tokens::GOLD,
-            )
-        };
-        commands.entity(deck_line).add_child(chip);
-    }
-    if let Some(t) = seat.team {
-        let side = Phrase::SeatSide.fill(lang, &[&t.to_string()]);
-        let chip = parts::badge_with(commands, kit, '\u{f0c0}', &side, teams::tint(t));
-        commands.entity(deck_line).add_child(chip);
-    }
-    commands.entity(line).add_child(deck_line);
+    deck::summary(commands, line, chair, &mut walk);
     // Ready: a large toggle on my own card (the host starts instead).
     if seat.you && !game.yours {
         let ready = game.i_am_ready();
@@ -565,6 +231,8 @@ pub(super) fn seat_card(
     };
     let personal = setup.seats.get(seat.seat as usize);
     let life = personal.and_then(|s| s.life).unwrap_or(setup.starting_life);
+    let tools = parts::row(commands, kit, false);
+    commands.entity(line).add_child(tools);
     if game.yours || personal.is_some_and(|s| !s.permanents.is_empty()) {
         let pos = controls::button_with_icon(
             commands,
@@ -582,10 +250,10 @@ pub(super) fn seat_card(
         );
         controls::attach_tooltip(commands, pos, kit, Phrase::RoomStartingPosition.text(lang));
         walk(commands, pos);
-        commands.entity(line).add_child(pos);
+        commands.entity(tools).add_child(pos);
     } else {
         let hp = parts::badge_with(commands, kit, '\u{f004}', &life.to_string(), tokens::GOLD);
-        commands.entity(line).add_child(hp);
+        commands.entity(tools).add_child(hp);
     }
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     let offer_online = mcp::online::can_offer(state, game, seat) && online_status.is_none();
@@ -631,7 +299,7 @@ pub(super) fn seat_card(
         if !empty || state.menu == Some(ShellMenu::Seat(at)) {
             anchor = Some((at, more, false));
         }
-        commands.entity(line).add_child(more);
+        commands.entity(tools).add_child(more);
     }
     // Rich reusable DeckPicker unfolded under the seat card.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -649,152 +317,7 @@ pub(super) fn seat_card(
     {
         mcp::controls(commands, card, kit, lang, at, &pair, &mut walk);
     }
-    if mine && state.room_deck_seat == Some(seat.seat) {
-        let picker_box = commands
-            .spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: kit.m.px(8.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        let bar = crate::lobby::deck_picker::toolbar(commands, kit, state, lang, None, true);
-        commands.entity(picker_box).add_child(bar);
-        let grid = commands
-            .spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    display: Display::Grid,
-                    grid_template_columns: vec![RepeatedGridTrack::minmax(
-                        GridTrackRepetition::AutoFill,
-                        MinTrackSizingFunction::Px(kit.m.scaled(240.0)),
-                        MaxTrackSizingFunction::Fraction(1.0),
-                    )],
-                    column_gap: kit.m.px(8.0),
-                    row_gap: kit.m.px(8.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        let mut shown = crate::lobby::deck_picker::filter_and_sort(
-            lobby.decks(),
-            lobby.staged_delete(),
-            None,
-            lobby.field(Field::DeckSearch),
-            &state.deck_picker,
-        );
-        let filter = table_format.filter(|&t| t != client_core::lobby::play::DUEL && t != "mixed");
-        if let Some(fmt) = filter
-            && state.matching_decks
-        {
-            shown.retain(|&i| client_core::lobby::play::fits(fmt, &lobby.decks()[i].format));
-        }
-        let summary = parts::row(commands, kit, true);
-        let count = parts::line(
-            commands,
-            kit,
-            &format!(
-                "P{}   ·   {}   ·   {} / {}",
-                at + 1,
-                Phrase::RoomPickDeck.text(lang),
-                shown.len(),
-                lobby.decks().len()
-            ),
-            kit.m.small,
-            tokens::INK,
-        );
-        commands.entity(summary).add_child(count);
-        if filter.is_some() {
-            let matching = controls::chip(
-                commands,
-                kit,
-                Phrase::RoomMatchFormat.text(lang),
-                state.matching_decks,
-                None,
-                false,
-                Press::Room(RoomPress::MatchingDecks),
-            );
-            walk(commands, matching);
-            commands.entity(summary).add_child(matching);
-        }
-        if state
-            .deck_picker
-            .has_filters(lobby.field(Field::DeckSearch))
-            || state.matching_decks
-        {
-            let reset = controls::chip(
-                commands,
-                kit,
-                Phrase::RoomClearFilters.text(lang),
-                false,
-                None,
-                false,
-                Press::Room(RoomPress::ResetDeckFilters),
-            );
-            walk(commands, reset);
-            commands.entity(summary).add_child(reset);
-        }
-        if shown.is_empty() {
-            let help = parts::line(
-                commands,
-                kit,
-                Phrase::RoomEmptyResults.text(lang),
-                kit.m.small,
-                tokens::GOLD,
-            );
-            commands.entity(summary).add_child(help);
-        }
-        commands.entity(picker_box).insert_children(0, &[summary]);
-        for at in shown {
-            let deck = &lobby.decks()[at];
-            // A deck holding a card blocked on this gateway is shown and
-            // not offered: the gateway would refuse it, and says why here.
-            let blocked = deck.blocked.first().map(|card| card.sentence(lang));
-            let fit_badge = table_format
-                .filter(|&theirs| theirs != client_core::lobby::play::DUEL)
-                .map(|theirs| {
-                    if client_core::lobby::play::fits(theirs, &deck.format) {
-                        crate::lobby::deck_picker::StatusBadge {
-                            icon: None,
-                            text: Phrase::RoomFits.text(lang).to_owned(),
-                            color: tokens::ACCENT,
-                        }
-                    } else {
-                        crate::lobby::deck_picker::StatusBadge {
-                            icon: Some(crate::lobby::parts::WARNING),
-                            text: Phrase::RoomOtherFormat.fill(
-                                lang,
-                                &[&client_core::lobby::shelf::format_label(lang, theirs)],
-                            ),
-                            color: tokens::GOLD,
-                        }
-                    }
-                });
-            let tile = crate::lobby::deck_picker::deck_tile(
-                commands,
-                kit,
-                lang,
-                deck,
-                crate::lobby::deck_picker::TileConfig {
-                    selected: !seat.deck.is_empty() && seat.deck == deck.name,
-                    enabled: blocked.is_none(),
-                    press: Press::Room(RoomPress::RoomDeck(index, seat.seat, at)),
-                    disabled_hint: blocked,
-                    rank_badge: None,
-                    extra_badge: fit_badge,
-                    compact: true,
-                },
-            );
-            walk(commands, tile);
-            commands.entity(grid).add_child(tile);
-        }
-        commands.entity(picker_box).add_child(grid);
-        commands.entity(card).add_child(picker_box);
-    }
+    deck::picker(commands, card, chair, &mut walk);
     // A language model of this client's in this chair: what it plays.
     if let Some(planned) = state.llm.planned(seat.seat).filter(|_| game.yours) {
         let current = state.llm.current(seat.seat);
@@ -896,17 +419,56 @@ pub(super) fn seat_card(
         }
         commands.entity(drawer).add_child(header);
         if game.yours {
-            stepper(
+            let adjust =
+                |delta| Press::Room(RoomPress::RoomAdjust(Adjustment::SeatLife(at, delta)));
+            let values = parts::row(commands, kit, true);
+            let label = parts::glyph_line(
                 commands,
-                drawer,
-                fonts,
-                m,
-                &format!("{} · {life}", Phrase::RoomLife.text(lang)),
-                Adjustment::SeatLife(at, -1),
-                Adjustment::SeatLife(at, 1),
-                life > 1,
-                life < 999,
+                kit,
+                '\u{f004}',
+                Phrase::RoomLife.text(lang),
+                tokens::INK,
             );
+            let step = controls::stepper_room(
+                commands,
+                kit,
+                &life.to_string(),
+                "999",
+                adjust(-1),
+                adjust(1),
+            );
+            commands.entity(values).add_children(&[label, step]);
+            for value in [20, 30, 40] {
+                let quick = controls::chip(
+                    commands,
+                    kit,
+                    &value.to_string(),
+                    life == value,
+                    None,
+                    false,
+                    adjust(value - life),
+                );
+                if value == life {
+                    commands.entity(quick).insert(controls::Disabled);
+                } else {
+                    walk(commands, quick);
+                }
+                commands.entity(values).add_child(quick);
+            }
+            if personal.is_some_and(|s| s.life.is_some()) {
+                let reset = controls::button(
+                    commands,
+                    kit,
+                    Phrase::RoomDefault.text(lang),
+                    Weight::Ghost,
+                    Live::Yes,
+                    None,
+                    adjust(0),
+                );
+                walk(commands, reset);
+                commands.entity(values).add_child(reset);
+            }
+            commands.entity(drawer).add_child(values);
         }
         cards::draw(commands, drawer, state, fonts, m, at, personal, game.yours);
         if game.yours && lobby.room_dirty() {
@@ -921,7 +483,7 @@ pub(super) fn seat_card(
             );
             commands.entity(drawer).add_child(apply);
         }
-    } else if personal.is_some_and(|p| !p.permanents.is_empty() || p.life.is_some()) {
+    } else if personal.is_some_and(|p| !p.permanents.is_empty()) {
         let count = personal.map_or(0, |s| s.permanents.len());
         let note = crate::lobby::parts::line(
             commands,

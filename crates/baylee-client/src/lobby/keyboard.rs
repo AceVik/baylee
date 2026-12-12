@@ -893,10 +893,9 @@ fn text_field_keys(
                     }
                 }
             }
-            // Enter in the assistant's prompt sends it, and opens no table
-            // (`assistant::table`).
+            // In an existing room only the explicit AI button shares text.
             Key::Enter if table && state.lobby.focus() == Field::RoomAssist => {
-                super::room::presets::send(state);
+                super::room::presets::local(state);
             }
             Key::Enter if table && state.lobby.focus() == Field::TableAssist => {
                 super::assistant::table::send(state);

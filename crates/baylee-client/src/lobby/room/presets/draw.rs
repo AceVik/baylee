@@ -193,11 +193,11 @@ fn prompt(commands: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, 
             tail: None,
         },
     );
-    let line = parts::row(commands, kit, false);
+    let line = parts::row(commands, kit, true);
     commands.entity(edit).entry::<Node>().and_modify(|mut n| {
         n.flex_grow = 1.;
         n.flex_basis = px(0);
-        n.min_width = px(0);
+        n.min_width = px(160);
     });
     orders::field(commands, edit, &orders::ROOM, "start-prompt");
     let off = assist.off(task);
@@ -226,7 +226,28 @@ fn prompt(commands: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, 
         press(action),
     );
     orders::item(commands, send, &orders::ROOM, "start-actions", 0);
-    commands.entity(line).add_children(&[edit, send]);
+    commands.entity(line).add_child(edit);
+    if !running {
+        let local = controls::button(
+            commands,
+            kit,
+            Phrase::StartLocal.text(lang),
+            Weight::Ghost,
+            if buffer.text().trim().is_empty() {
+                Live::No(Phrase::StartLocalHint.text(lang))
+            } else {
+                Live::Yes
+            },
+            None,
+            press(Action::Local),
+        );
+        if !buffer.text().trim().is_empty() {
+            controls::attach_tooltip(commands, local, kit, Phrase::StartLocalHint.text(lang));
+        }
+        orders::item(commands, local, &orders::ROOM, "start-actions", 4);
+        commands.entity(line).add_child(local);
+    }
+    commands.entity(line).add_child(send);
     commands.entity(panel).add_child(line);
     if off.is_none() {
         let meta = draw::meta_row(
@@ -301,6 +322,9 @@ fn review(commands: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit) 
             );
             commands.entity(changes).add_child(line);
         }
+    }
+    if ui.preview.is_none() && (ui.undo.is_none() || !state.lobby.room_dirty()) {
+        return;
     }
     let buttons = row(commands, panel, kit);
     let add = |c: &mut Commands, word: Phrase, a: Press, weight: Weight, i: usize| {

@@ -335,46 +335,6 @@ fn add_note(commands: &mut Commands, parent: Entity, fonts: &UiFonts, m: Metrics
     let e = note(commands, fonts, m, text);
     commands.entity(parent).add_child(e);
 }
-#[allow(clippy::too_many_arguments)] // paired buttons share one label
-fn stepper(
-    commands: &mut Commands,
-    parent: Entity,
-    fonts: &UiFonts,
-    m: Metrics,
-    label: &str,
-    less: Adjustment,
-    more: Adjustment,
-    can_less: bool,
-    can_more: bool,
-) {
-    let line = row(commands, m, false);
-    let caption = note(commands, fonts, m, label);
-    commands
-        .entity(caption)
-        .entry::<Node>()
-        .and_modify(|mut n| {
-            n.flex_grow = 1.0;
-            n.min_width = px(0);
-        });
-    commands.entity(line).add_child(caption);
-    for (text, press, enabled) in [("−", less, can_less), ("+", more, can_more)] {
-        let b = button(
-            commands,
-            fonts,
-            m,
-            text,
-            Press::Room(RoomPress::RoomAdjust(press)),
-            palette::PANEL_LIT,
-            enabled,
-        );
-        commands.entity(b).entry::<Node>().and_modify(move |mut n| {
-            n.width = px(m.tap);
-            n.flex_shrink = 0.0;
-        });
-        commands.entity(line).add_child(b);
-    }
-    commands.entity(parent).add_child(line);
-}
 #[allow(clippy::too_many_arguments)] // standard field with room ownership
 fn field(
     commands: &mut Commands,

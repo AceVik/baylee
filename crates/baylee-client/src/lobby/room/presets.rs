@@ -46,6 +46,7 @@ pub(crate) enum Action {
     Reset,
     Copy(u8),
     Find(usize),
+    Local,
     Send,
     Cancel,
     Take,
@@ -229,6 +230,58 @@ pub(in crate::lobby) fn send(state: &mut LobbyState) {
     }
 }
 
+fn search(state: &mut LobbyState, query: &str) -> bool {
+    state.starts.found = state
+        .lobby
+        .starting_matches(query)
+        .into_iter()
+        .filter_map(|i| {
+            state
+                .lobby
+                .builder()
+                .card(i)
+                .map(|c| (i, c.english_name.clone()))
+        })
+        .collect();
+    !state.starts.found.is_empty()
+}
+
+pub(in crate::lobby) fn local(state: &mut LobbyState) {
+    if !here(state) || pending(state) {
+        return;
+    }
+    interrupt(state);
+    let prompt = state.lobby.field(Field::RoomAssist).trim().to_owned();
+    state.starts.result_prompt = Some(prompt.clone());
+    let change = match state.starts.mode {
+        Mode::Rules => prompt
+            .parse::<i32>()
+            .ok()
+            .filter(|n| (1..=999).contains(n))
+            .map(|life| StartChange::Rules {
+                life: Some(life),
+                mulligans: None,
+                lands: false,
+            }),
+        Mode::Cards => state.lobby.starting_list(&prompt),
+        Mode::Find => {
+            if search(state, &prompt) {
+                return;
+            }
+            None
+        }
+    };
+    if let Some(change) = change {
+        preview(state, &change);
+    } else {
+        state.starts.problem = Some(if state.starts.mode == Mode::Find {
+            Phrase::StartNoResult
+        } else {
+            Phrase::StartLocalHint
+        });
+    }
+}
+
 pub(in crate::lobby) fn land(state: &mut LobbyState, answer: &Answer) {
     let Some(req) = state.starts.request.take() else {
         return;
@@ -264,22 +317,10 @@ pub(in crate::lobby) fn land(state: &mut LobbyState, answer: &Answer) {
             state.lobby.starting_cards(plan, &req.prompt)
         }
         Answer::Search(plan) if req.task == Task::Search => {
-            if let Some(query) = ai::filter(plan) {
-                state.starts.found = state
-                    .lobby
-                    .starting_matches(query)
-                    .into_iter()
-                    .filter_map(|i| {
-                        state
-                            .lobby
-                            .builder()
-                            .card(i)
-                            .map(|c| (i, c.english_name.clone()))
-                    })
-                    .collect();
-                if !state.starts.found.is_empty() {
-                    return;
-                }
+            if let Some(query) = ai::filter(plan)
+                && search(state, query)
+            {
+                return;
             }
             None
         }
@@ -298,6 +339,7 @@ pub(in crate::lobby) fn handle(
     mailbox: &Mailbox,
     scroll: &mut Scrolled,
 ) {
+    settle(state);
     let Some(game) = host_game(state) else {
         return;
     };
@@ -329,6 +371,7 @@ pub(in crate::lobby) fn handle(
     }
     match action {
         Action::Close => close(state),
+        Action::Local => local(state),
         Action::Send => send(state),
         Action::Take => stage(state, false),
         Action::Undo => stage(state, true),
