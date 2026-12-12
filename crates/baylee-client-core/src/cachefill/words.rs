@@ -8,16 +8,7 @@ use std::time::Duration;
 /// A count with its thousands marked in `lang`'s way: "10,754", "10.754".
 #[must_use]
 pub fn grouped(lang: Lang, count: u32) -> String {
-    let digits = count.to_string();
-    let sign = if lang == Lang::De { '.' } else { ',' };
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
-    for (at, digit) in digits.chars().enumerate() {
-        if at > 0 && (digits.len() - at).is_multiple_of(3) {
-            out.push(sign);
-        }
-        out.push(digit);
-    }
-    out
+    lang.grouped(count.into())
 }
 
 /// A span: "45 s", "12 min", "2 h 5 min". Rounded to what a reader needs, so

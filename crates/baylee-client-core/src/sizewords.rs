@@ -67,7 +67,7 @@ fn amount(lang: Lang, bytes: u64, scale: u64, unit: Unit, round: Round) -> Strin
         return whole(bytes).to_string();
     }
     let tenths = whole(bytes * 10);
-    let sign = if lang == Lang::De { ',' } else { '.' };
+    let sign = lang.decimal_mark();
     format!("{}{sign}{}", tenths / 10, tenths % 10)
 }
 
@@ -117,6 +117,7 @@ mod tests {
         assert_eq!(size(Lang::En, 999_900_000), "1000 MB");
         assert_eq!(size(Lang::En, 1_230_000_000), "1.2 GB");
         assert_eq!(size(Lang::De, 1_230_000_000), "1,2 GB");
+        assert_eq!(size(Lang::Fr, 1_230_000_000), "1,2 GB");
         assert_eq!(size(Lang::En, 12_400_000_000), "12 GB");
         assert_eq!(rate(Lang::En, 3_200_000), "3.2 MB/s");
     }
