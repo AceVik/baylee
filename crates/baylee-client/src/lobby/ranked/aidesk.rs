@@ -102,7 +102,6 @@ pub(super) fn opponents(commands: &mut Commands, parent: Entity, kit: Kit, chose
             } else {
                 tokens::INK.with_alpha(0.82)
             }),
-            TextLayout::no_wrap(),
             Node {
                 flex_grow: 1.0,
                 flex_shrink: 1.0,
@@ -257,6 +256,9 @@ pub(super) fn fill_in_slot(commands: &mut Commands, parent: Entity, kit: Kit) {
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(6.0),
                 min_height: Val::Px(kit.m.hit),
+                flex_shrink: 0.,
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: kit.m.px(3.),
                 ..default()
             },
             Visibility::Hidden,
@@ -280,7 +282,6 @@ pub(super) fn fill_in_slot(commands: &mut Commands, parent: Entity, kit: Kit) {
             counting_bold(kit),
             TextColor(tokens::ACCENT),
             FadeInk(tokens::ACCENT),
-            TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
@@ -291,17 +292,22 @@ pub(super) fn fill_in_slot(commands: &mut Commands, parent: Entity, kit: Kit) {
             crate::hud::tf(kit.fonts, kit.m.small),
             TextColor(tokens::MUTED),
             FadeInk(tokens::MUTED),
-            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let details = commands
+        .spawn((
             Node {
-                flex_shrink: 1.0,
-                min_width: Val::Px(0.0),
-                overflow: Overflow::clip(),
+                flex_direction: FlexDirection::Column,
+                flex_grow: 1.,
+                flex_basis: kit.m.px(126.),
+                min_width: px_fixed(0.),
                 ..default()
             },
             Pickable::IGNORE,
         ))
+        .add_children(&[words, kind])
         .id();
-    let grow = parts::grow(commands);
     let people = controls::button_compact(
         commands,
         kit,
@@ -311,9 +317,7 @@ pub(super) fn fill_in_slot(commands: &mut Commands, parent: Entity, kit: Kit) {
         Live::Yes,
         Press::Ranked(Action::PeopleOnly),
     );
-    commands
-        .entity(slot)
-        .add_children(&[mark, words, kind, grow, people]);
+    commands.entity(slot).add_children(&[mark, details, people]);
 }
 
 /// The opponent of a match found ("Opponent") or a result ("Against"): its
@@ -389,8 +393,8 @@ fn counting_bold(kit: Kit) -> TextFont {
 fn kind_words(state: &LobbyState) -> String {
     let lang = state.lobby.lang();
     match state.ranked_net.ticket_choice() {
-        Some(AiOpponents::Local) => format!("· {}", Opponents::Local.title().text(lang)),
-        Some(AiOpponents::Any) => format!("· {}", Opponents::Any.title().text(lang)),
+        Some(AiOpponents::Local) => Opponents::Local.title().text(lang).to_owned(),
+        Some(AiOpponents::Any) => Phrase::RankedFillAny.text(lang).to_owned(),
         Some(AiOpponents::None) | None => String::new(),
     }
 }

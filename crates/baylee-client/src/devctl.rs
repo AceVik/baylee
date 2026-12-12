@@ -213,6 +213,7 @@ fn stage_advent(
                 }
                 "victory" => stage_advent_victory(
                     ask.submission.as_deref(),
+                    book.as_deref(),
                     advent.as_deref_mut(),
                     next.as_deref_mut(),
                 ),
@@ -229,23 +230,33 @@ fn stage_advent(
 #[cfg(not(target_arch = "wasm32"))]
 fn stage_advent_victory(
     submission: Option<&str>,
+    book: Option<&crate::lobby::advent::Book>,
     advent: Option<&mut crate::advent_duel::AdventDuel>,
     next: Option<&mut NextState<crate::DuelPhase>>,
 ) -> String {
     use crate::advent_duel::SubmissionState;
+    let Some(adv) = advent else {
+        return "{\"error\":\"no active advent puzzle\"}".to_string();
+    };
+    let Some(active) = adv.active.as_mut() else {
+        return "{\"error\":\"no active advent puzzle\"}".to_string();
+    };
     let submission = match submission {
+        Some("unlocked") => {
+            let Some(reward) = book.and_then(|b| b.dev_prize(active.door)) else {
+                return r#"{"error":"seed a local prize for this door first"}"#.into();
+            };
+            SubmissionState::Unlocked {
+                door_state: Some(baylee_account::advent::DoorState::Claimed),
+                reward: Some(Box::new(reward)),
+            }
+        }
         None | Some("official_only") => SubmissionState::OfficialOnly,
         Some("unavailable") => SubmissionState::Unavailable,
         Some("closed") => SubmissionState::Closed,
         Some("rejected") => SubmissionState::Rejected,
         Some("pending") => SubmissionState::Pending,
         Some(_) => return "{\"error\":\"unknown submission\"}".to_string(),
-    };
-    let Some(adv) = advent else {
-        return "{\"error\":\"no active advent puzzle\"}".to_string();
-    };
-    let Some(active) = adv.active.as_mut() else {
-        return "{\"error\":\"no active advent puzzle\"}".to_string();
     };
     active.outcome = Some(crate::advent_duel::PuzzleOutcome::Victory);
     active.submission = submission;

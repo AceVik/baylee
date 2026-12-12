@@ -1232,8 +1232,13 @@ fn item_art_box(
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.08, 0.048, 0.028, 0.94)),
-            BorderColor::all(tokens::GOLD.with_alpha(0.42)),
+            BackgroundColor(Color::srgb(0.021, 0.060, 0.083)),
+            BackgroundGradient::from(LinearGradient::to_bottom(vec![
+                ColorStop::new(Color::srgb(0.066, 0.19, 0.16), percent(0)),
+                ColorStop::new(Color::srgb(0.021, 0.060, 0.083), percent(100)),
+            ])),
+            crate::hud::palette::elevation_sheet(),
+            BorderColor::all(tokens::GOLD.with_alpha(0.58)),
             Pickable::IGNORE,
         ))
         .id();

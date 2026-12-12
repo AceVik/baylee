@@ -19,6 +19,24 @@ const OPEN: i64 = 1_796_083_200;
 const CLOSE: i64 = OPEN + 37 * DAY;
 
 impl Book {
+    /// Render a seeded inventory item in the victory sheet. No collection
+    /// mutation and no completion request are involved.
+    pub(crate) fn dev_prize(&self, door: u8) -> Option<baylee_account::advent::Reward> {
+        if !self.dev_owner || self.owner.is_some() {
+            return None;
+        }
+        let item = self.inventory.iter().find(|i| i.id == [door; 16])?;
+        Some(baylee_account::advent::Reward {
+            id: item.id,
+            kind: item.kind,
+            title: item.title.clone(),
+            asset: item.asset,
+            year: 2026,
+            door,
+            earned_at: item.earned_at,
+        })
+    }
+
     /// Populates an offline 2026 Winter Sanctum calendar with a rich mix of
     /// `Open`, `Solved`, `Claimed`, and `Locked` doors using the embedded
     /// painterly Fantasy 3:2 backdrop (`winter_sanctum.jpg`) and opens the

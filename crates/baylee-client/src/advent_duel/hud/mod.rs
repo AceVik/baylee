@@ -14,6 +14,7 @@ use baylee_client_core::Lang;
 use bevy::prelude::*;
 
 mod draw;
+mod reward;
 #[cfg(test)]
 mod tests;
 
@@ -47,6 +48,7 @@ struct Drawn {
 pub(crate) fn install(app: &mut App) {
     shellkit::install(app);
     app.init_resource::<Drawn>()
+        .add_systems(Update, reward::reveal.after(sync_hud))
         .init_resource::<AdventDuel>()
         .add_message::<AdventCommand>()
         .add_systems(
@@ -118,7 +120,11 @@ fn sync_hud(
         reason = "viewport dimensions fit comfortably inside i32"
     )]
     let size = IVec2::new(win_w.round() as i32, win_h.round() as i32);
-    let book_revision = book.as_deref().map_or(0, Book::inventory_revision);
+    let book_revision = if current_phase == DuelPhase::Finished {
+        book.as_deref().map_or(0, Book::presentation_revision)
+    } else {
+        0
+    };
 
     let same = drawn.active == active.is_some()
         && drawn.phase == Some(current_phase)

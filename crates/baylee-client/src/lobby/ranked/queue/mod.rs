@@ -221,6 +221,7 @@ pub(super) fn draw(
             Node {
                 width: Val::Percent(100.0),
                 min_height: kit.m.px(28.0),
+                flex_shrink: 0.,
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
@@ -682,7 +683,11 @@ fn spawn_figure_cell(
             Text::new(caption),
             tf(kit.fonts, kit.m.small * 0.78),
             TextColor(tokens::MUTED),
-            TextLayout::no_wrap(),
+            TextLayout::justify(Justify::Center),
+            Node {
+                max_width: percent(100),
+                ..default()
+            },
             Pickable::IGNORE,
         ))
         .id();
@@ -785,7 +790,7 @@ fn show_status(
     match &look.queue {
         QueueState::Idle => {}
         QueueState::Waiting { format, .. } => {
-            waiting(commands, parent, kit, state, *format, league);
+            waiting(commands, parent, kit, state, *format, look);
             leave_button(commands, parent, kit, look.busy);
             super::aidesk::opponents(commands, parent, kit, look.opponents);
             if !look.recover {
@@ -1108,9 +1113,10 @@ fn waiting(
     kit: Kit,
     state: &LobbyState,
     format: Format,
-    league: League,
+    look: &Look,
 ) {
     let lang = kit.lang();
+    let league = look.current_league();
     let theme = LeagueTheme::for_league(league);
     let card = commands
         .spawn((
@@ -1119,6 +1125,7 @@ fn waiting(
                 flex_direction: FlexDirection::Column,
                 row_gap: kit.m.px(8.0),
                 padding: UiRect::all(kit.m.px(12.0)),
+                flex_shrink: 0.,
                 border: UiRect::all(Val::Px(1.5)),
                 border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
                 overflow: Overflow::clip(),
@@ -1164,9 +1171,10 @@ fn waiting(
         .entry::<Node>()
         .and_modify(|mut n| {
             n.flex_grow = 1.0;
-            n.row_gap = Val::Px(2.0);
+            n.min_width = px_fixed(0.);
+            n.flex_basis = px_fixed(0.);
         });
-    let title_words = Phrase::RankedSearching.fill(lang, &[format_name(format, lang)]);
+    let title_words = Phrase::RankedSearchTitle.fill(lang, &[format_name(format, lang)]);
     let title = commands
         .spawn((
             Text::new(title_words),
@@ -1184,7 +1192,8 @@ fn waiting(
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(title_col).add_children(&[title, stage]);
+    commands.entity(title_col).add_child(title);
+    commands.entity(card).add_child(stage);
 
     let clock_pill = commands
         .spawn((
@@ -1270,19 +1279,19 @@ fn waiting(
         commands.entity(card).add_child(strip);
     }
 
-    // The countdown's room stands from the first second, so its coming and going moves nothing.
-    super::aidesk::fill_in_slot(commands, card, kit);
+    // Reserve room from the first second only when this queue allows AI.
+    if look.opponents != Opponents::People {
+        super::aidesk::fill_in_slot(commands, card, kit);
+    }
 }
 
 fn search_stage_text(lang: Lang, seconds: u64) -> &'static str {
-    match (lang, seconds) {
-        (Lang::De, 0..=14) => "Suche Gegner in deiner Spielstärke…",
-        (Lang::De, 15..=44) => "Suchbereich wird erweitert…",
-        (Lang::De, _) => "Offene Gegnersuche aktiv…",
-        (Lang::En, 0..=14) => "Searching near your skill rating…",
-        (Lang::En, 15..=44) => "Widening matchmaking range…",
-        (Lang::En, _) => "Open matchmaking active…",
+    match seconds {
+        0..=14 => Phrase::RankedSearchNear,
+        15..=44 => Phrase::RankedSearchWidening,
+        _ => Phrase::RankedSearchOpen,
     }
+    .text(lang)
 }
 
 #[allow(clippy::too_many_lines)]
@@ -1904,6 +1913,17 @@ pub(super) fn animate(
 #[cfg(test)]
 mod result_tests {
     use super::*;
+
+    #[test]
+    fn search_heading_names_the_format_and_stage_changes_on_time() {
+        for lang in [Lang::De, Lang::En] {
+            let heading = Phrase::RankedSearchTitle.fill(lang, &["Commander"]);
+            assert!(heading.contains("Commander"));
+            assert_eq!(search_stage_text(lang, 0), search_stage_text(lang, 14));
+            assert_ne!(search_stage_text(lang, 14), search_stage_text(lang, 15));
+            assert_ne!(search_stage_text(lang, 44), search_stage_text(lang, 45));
+        }
+    }
 
     /// QA 06.12.2026, #12: a Commander game's victory and Elo stood on the
     /// Standard and Highlander desks. The result shows on its own format's

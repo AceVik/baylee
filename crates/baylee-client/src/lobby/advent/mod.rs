@@ -232,6 +232,9 @@ impl Book {
     pub(crate) fn inventory_revision(&self) -> u64 {
         self.inventory_revision
     }
+    pub(crate) fn presentation_revision(&self) -> u64 {
+        self.revision
+    }
     pub(crate) fn inventory_loaded(&self) -> bool {
         self.inventory_loaded
     }

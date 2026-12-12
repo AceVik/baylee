@@ -11619,6 +11619,12 @@ RankedElapsed = Waiting { $elapsed }
 # Arguments: format
 RankedSearching = Searching for a { $format } opponent
 # Arguments: format
+RankedSearchTitle = Searching · { $format }
+RankedSearchNear = Similar skill rating
+RankedSearchWidening = Wider skill range
+RankedSearchOpen = Open matchmaking
+RankedFillAny = All AIs
+# Arguments: format
 RankedAssigned = { $format } opponent found. Connecting to the match…
 RankedOpponentWaiting = Your ranked opponent is ready. Return to the lobby to play.
 RankedHostHold = Connecting to the verified match host. Play and decision clocks are paused.

@@ -95,7 +95,7 @@ pub(super) fn draw(commands: &mut Commands, parent: Entity, kit: Kit, look: &Loo
         let score = Phrase::RankedElo.fill(lang, &[&result.elo.to_string()]);
         let headline_text = if result.rank.league == League::Unranked {
             format!(
-                "{rank} · {score} · {}",
+                "{rank} · {score}\n{}",
                 Phrase::RankedPlacements.fill(lang, &[&result.placement_games.to_string()])
             )
         } else {
@@ -106,7 +106,10 @@ pub(super) fn draw(commands: &mut Commands, parent: Entity, kit: Kit, look: &Loo
                 Text::new(headline_text),
                 tf_bold(kit.fonts, kit.m.small * 0.94),
                 TextColor(tokens::ACCENT),
-                TextLayout::no_wrap(),
+                Node {
+                    max_width: percent(100),
+                    ..default()
+                },
                 Pickable::IGNORE,
             ))
             .id();
