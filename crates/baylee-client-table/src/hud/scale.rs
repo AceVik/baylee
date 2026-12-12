@@ -35,7 +35,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn desktop_canvas_shrinks_uniformly_and_keeps_other_platforms_unchanged() {
+    fn native_canvas_shrinks_uniformly_and_preserves_web_layout() {
         for (size, want) in [
             (Vec2::new(1280.0, 720.0), 1.0),
             (Vec2::new(960.0, 540.0), 0.75),
@@ -43,15 +43,15 @@ mod tests {
             (Vec2::new(800.0, 600.0), 0.625),
             (Vec2::new(1920.0, 540.0), 0.75),
             (Vec2::new(1920.0, 1080.0), 1.0),
+            (Vec2::new(844., 390.), 390. / 720.),
         ] {
             let scale = fit_scale(size, Platform::Desktop);
             assert!((scale - want).abs() < 1e-6);
             let canvas = size / scale;
             assert!(canvas.x >= DESKTOP_MIN.x && canvas.y >= DESKTOP_MIN.y);
             assert!(((canvas.x / canvas.y) - size.x / size.y).abs() < 1e-6);
-            for platform in [Platform::Web, Platform::Mobile] {
-                assert!((fit_scale(size, platform) - 1.0).abs() < 1e-6);
-            }
+            assert!((fit_scale(size, Platform::Mobile) - want).abs() < 1e-6);
+            assert!((fit_scale(size, Platform::Web) - 1.0).abs() < 1e-6);
         }
         for size in [Vec2::ZERO, Vec2::new(0.0, 720.0), Vec2::NAN] {
             assert!((fit_scale(size, Platform::Desktop) - 1.0).abs() < 1e-6);

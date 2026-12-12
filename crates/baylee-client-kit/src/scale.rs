@@ -1,8 +1,8 @@
 //! One UI coordinate space, with a minimum desktop canvas and a 4K table step.
 //!
-//! Below 1280 × 720 desktop layouts keep that minimum area and scale down
+//! Below 1280 × 720 native layouts keep that minimum area and scale down
 //! uniformly. OS DPI stays untouched; event coordinates are converted at
-//! UI boundaries. Web/mobile retain their existing responsive layouts.
+//! UI boundaries. Web retains its existing responsive layout.
 //!
 //! Past 1920 × 1080 the shell draws a step larger (`shellkit::metrics::
 //! screen_scale`); the table's HUD takes the same step, but not by
@@ -24,15 +24,15 @@ use crate::metrics::screen_scale;
 use crate::size::{Platform, TextSize, Viewport};
 use bevy::prelude::*;
 
-/// Minimum desktop layout canvas. Smaller windows scale the complete UI,
+/// Minimum native layout canvas. Smaller windows scale the complete UI,
 /// including its picking, instead of entering increasingly cramped layouts.
 pub const DESKTOP_MIN: Vec2 = Vec2::new(1280.0, 720.0);
 
-/// Uniform desktop shrink factor; mobile and web retain their own layouts.
+/// Scale the native canvas uniformly, including landscape touch devices.
 /// A minimized/zero-size window keeps a finite, nonzero scale.
 #[must_use]
 pub fn fit_scale(window: Vec2, platform: Platform) -> f32 {
-    if platform != Platform::Desktop || !window.is_finite() || window.min_element() <= 0.0 {
+    if platform == Platform::Web || !window.is_finite() || window.min_element() <= 0.0 {
         return 1.0;
     }
     (window / DESKTOP_MIN).min_element().min(1.0)

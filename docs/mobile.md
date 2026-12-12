@@ -64,7 +64,13 @@ gateway therefore means a rebuild, and `crates/baylee-client/build.rs` is what
 makes cargo notice: without its `rerun-if-env-changed` the phone would keep
 dialling the address from the previous build with nothing anywhere saying so.
 
-**Landscape belongs to the manifest, not to the client.** A table is played
+**Landscape and scaling.** Native mobile and desktop share a minimum layout
+area of 1280 × 720 logical pixels. Below either edge the smaller ratio scales
+the canvas and pointer coordinates together. At 844 × 390 this leaves the
+height at 720 layout units and keeps the extra width for the table. Mobile
+keeps touch input and the host OS keeps its original DPI.
+
+A table is played
 across and not down, and the activity is placed before a frame is ever drawn —
 so a client that asked for landscape once it was running would start portrait
 and turn. `[package.metadata.android.application.activity]` carries
