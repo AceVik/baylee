@@ -120,8 +120,9 @@ pub struct Question<'a> {
     pub way: CastModeKind,
     /// The price the caller plans for.
     pub cost: &'a ManaCost,
-    /// The game's format, `FormatId as u8`: the view does not carry it.
-    pub format: u8,
+    /// The game's format, `FormatId as u8`: the view does not carry it, so
+    /// whoever seats the engine says it. `None` plays the heuristic.
+    pub format: Option<u8>,
 }
 
 /// One candidate payment: taps per class, and how many of them are priced.
@@ -335,6 +336,16 @@ impl Engine {
         answer.or(heuristic)
     }
 
+    /// Counts a payment the net is not asked about at all (a cast from a
+    /// pile, another face, an activation): the heuristic's is played.
+    pub fn skip(&mut self, mode: Payment, why: Outside) {
+        self.ledger.counts_mut().decisions += 1;
+        self.ledger.outside(why);
+        if mode == Payment::Net {
+            self.ledger.counts_mut().fallbacks += 1;
+        }
+    }
+
     /// The net's pick as taps: the planner's plan over exactly the pick's
     /// permanents, when it taps every one of them and no other.
     fn realise(
@@ -360,7 +371,7 @@ impl Engine {
         let sample = Sample::of(&Parted {
             model,
             card,
-            format: question.format,
+            format: question.format.unwrap_or(u8::MAX),
             seats: byte(question.view.seats.len()),
             classes: &self.work.classes,
             demands: &self.work.demands,
@@ -401,6 +412,7 @@ impl Engine {
             format,
         } = *question;
         let model = self.model.as_ref().map_err(|_| Outside::NoModel)?;
+        let format = format.ok_or(Outside::FormatUnknown)?;
         if way != CastModeKind::Normal {
             return Err(Outside::NotNormalCast);
         }
@@ -768,4 +780,53 @@ pub fn tap_price(view: &PlayerView, id: ObjectId, tap: TapKind) -> (i32, i32) {
     };
     let (life, permanents) = crate::policy::mana_ability_price(view, id, index);
     (-life, -permanents)
+}
+
+/// The Mana-AI as a server seat holds it: the engine its copies share, whose
+/// payment is played, and the format of the game it sits in.
+#[derive(Clone)]
+pub struct ManaSeat {
+    engine: std::sync::Arc<std::sync::Mutex<Engine>>,
+    /// Whose payment is played.
+    pub payment: Payment,
+    /// The game's format, `FormatId as u8`.
+    pub format: Option<u8>,
+}
+
+impl core::fmt::Debug for ManaSeat {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ManaSeat")
+            .field("payment", &self.payment)
+            .field("format", &self.format)
+            .finish_non_exhaustive()
+    }
+}
+
+impl ManaSeat {
+    /// A seat on the model built in.
+    #[must_use]
+    pub fn new(payment: Payment, format: Option<u8>) -> Self {
+        Self::on(Engine::embedded(), payment, format)
+    }
+
+    /// A seat on `engine`.
+    #[must_use]
+    pub fn on(engine: Engine, payment: Payment, format: Option<u8>) -> Self {
+        Self {
+            engine: std::sync::Arc::new(std::sync::Mutex::new(engine)),
+            payment,
+            format,
+        }
+    }
+
+    /// Runs `with` on the engine. A lock another holder poisoned is taken
+    /// all the same: the engine keeps no state a panic could leave half made
+    /// that the next question does not write again.
+    pub fn engine<R>(&self, with: impl FnOnce(&mut Engine) -> R) -> R {
+        let mut engine = self
+            .engine
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        with(&mut engine)
+    }
 }

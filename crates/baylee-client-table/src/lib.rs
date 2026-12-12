@@ -90,6 +90,7 @@ pub mod keyboard_focus;
 pub mod keys;
 pub mod lifeflash;
 pub mod loading;
+pub mod mana_ai;
 mod mana_hooks;
 pub mod mana_stream;
 pub mod manasources;
@@ -609,6 +610,15 @@ pub struct Duel {
     /// the perspective where the player put it. Off by its negative so a
     /// `Duel::default()` follows, as the setting does by default.
     pub control_follow_off: bool,
+    /// Whose payment a click on a card arms: the Mana-AI's pick or the
+    /// heuristic planner's (*Mana-Bezahlung*, copied from the device's settings
+    /// by [`arrangement::choose`]). The other is computed beside it and the
+    /// two are compared ([`mana_ai`]).
+    pub mana_payment: baylee_ai::mana::Payment,
+    /// The format of the game at this table, `FormatId as u8`, where whoever
+    /// opened the table knows it. The Mana-AI reads it as an input; without
+    /// it the heuristic pays.
+    pub mana_format: Option<u8>,
     /// The game menu's arrangement row was pressed: the menu opens on the
     /// next frame ([`arrangement::choose`], which holds the settings).
     pub arrangement_menu_asked: bool,

@@ -66,6 +66,8 @@ pub enum Outside {
     CostDiffers,
     /// More classes of mana permanents than a row holds.
     Classes,
+    /// Nobody told the seat which format the game is played in.
+    FormatUnknown,
     /// The heuristic taps a permanent no class holds.
     TapOutsideClasses,
     /// More multisets of taps than the search may visit.
@@ -79,7 +81,7 @@ pub enum Outside {
 
 impl Outside {
     /// Every reason, in the order of [`Counts::outside`].
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::NoModel,
         Self::NoHeuristicPlan,
         Self::NotFromHand,
@@ -87,6 +89,7 @@ impl Outside {
         Self::VariableCost,
         Self::CostDiffers,
         Self::Classes,
+        Self::FormatUnknown,
         Self::TapOutsideClasses,
         Self::SearchCut,
         Self::NoPayment,
@@ -104,6 +107,7 @@ impl Outside {
             Self::VariableCost => "variable_cost",
             Self::CostDiffers => "cost_differs",
             Self::Classes => "classes",
+            Self::FormatUnknown => "format_unknown",
             Self::TapOutsideClasses => "tap_outside_classes",
             Self::SearchCut => "search_cut",
             Self::NoPayment => "no_payment",
