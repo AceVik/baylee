@@ -203,6 +203,8 @@ pub fn run() {
         crate::window_icon::install.run_if(not(resource_exists::<crate::window_icon::IconSet>)),
     );
     crate::arrival::start_login(&mut app);
+    #[cfg(target_arch = "wasm32")]
+    app.add_systems(PostStartup, || errors::notify_page("baylee-ready"));
     // After the plugins, because `LogPlugin` is what installs the logger.
     // The one line that tells a packaged build reading its own fonts from a
     // build reading the build machine's: both start, and look, the same.

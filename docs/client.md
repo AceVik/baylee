@@ -12573,9 +12573,13 @@ has no route under `/play` and a test keeps it so
   shows as unreachable, and its probe is a refused request in the console.
   Another gateway serves the same build under its own `/play/`, and a player
   who wants several uses the native client.
-- **WebGPU or a sentence.** The client renders through WebGPU only. Before
-  fetching the wasm, `boot.js` asks for an adapter; without one it writes,
-  in English or German by the browser's language, why (no WebGPU, not a
+- **WebGPU or a sentence.** The client renders through WebGPU only. Trunk
+  preloads the module with integrity metadata. Before compiling it,
+  `boot.js` asks for an adapter. A loading indicator stays until Bevy's
+  `PostStartup` event. On startup and render failures the page offers
+  a reload without including exception data. It uses the browser's first
+  supported interface language. If no adapter is available it explains why
+  (no WebGPU, not a
   secure context, no usable adapter) and which browsers run it, instead of
   leaving a black page. As of the gpuweb implementation-status page
   (13.08.2026): Chrome and Edge from 113 (Linux: Intel Gen12+ from 144,

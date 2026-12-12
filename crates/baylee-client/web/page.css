@@ -46,7 +46,37 @@ canvas {
   z-index: 2;
 }
 
-/* What `boot.js` shows a browser without WebGPU instead of a black page. */
+#baylee-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.25rem;
+  background: radial-gradient(ellipse at 50% 30%, #163236, #0a0d0f 70%);
+  color: #e4fffd;
+  font: 600 1.125rem/1.5 system-ui, sans-serif;
+  pointer-events: none;
+}
+
+#baylee-loading::after {
+  content: "";
+  width: min(14rem, 70vw);
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #274443 25%, #83e3d8, #274443 75%) 50% / 230%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #baylee-loading::after { animation: shimmer 1.6s ease-in-out infinite alternate; }
+  @keyframes shimmer {
+    from { background-position: 0; }
+    to { background-position: 100%; }
+  }
+}
+
+/* Shown if WebGPU, the download or the renderer is unavailable. */
 #baylee-unsupported {
   position: fixed;
   inset: 0;

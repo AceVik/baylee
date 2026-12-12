@@ -24,6 +24,31 @@ fn snippet() -> String {
     std::fs::read_to_string(repo().join("scripts/server/play.caddy")).expect("play.caddy")
 }
 
+#[test]
+fn the_bootstrap_can_explain_startup_and_recovery_before_fluent_loads() {
+    let js = std::fs::read_to_string(repo().join("crates/baylee-client/web/boot.js"))
+        .unwrap()
+        .to_ascii_lowercase();
+    for language in baylee_client_core::Lang::ALL {
+        let (_, word_list) = js
+            .split_once(&format!("\"{}\": {{", language.code()))
+            .unwrap_or_else(|| panic!("missing bootstrap text for {language:?}"));
+        let (words, _) = word_list.split_once('}').unwrap();
+        for key in [
+            "loading", "title", "browser", "insecure", "adapter", "which", "startup", "load",
+            "render", "retry",
+        ] {
+            assert!(
+                words.lines().any(|line| line
+                    .trim()
+                    .strip_prefix(&format!("{key}: \""))
+                    .is_some_and(|text| !text.starts_with('"'))),
+                "{key} in {language:?}"
+            );
+        }
+    }
+}
+
 /// The snippet without its comments: `#` to the end of a line.
 fn directives() -> String {
     snippet()
