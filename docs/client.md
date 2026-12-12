@@ -13584,6 +13584,20 @@ can enter the draft only while its source is current. A change of player
 or team at a selected seat discards an outstanding suggestion, even if
 the starting cards stayed in place. Readiness alone keeps the preview.
 Undo restores the previous draft and Save sends the room update.
+
+The table assistant belongs to the current host. Guests have no entry,
+keyboard target or editor. Handing over the table clears the request,
+prompt and preview. Its examples populate an editable field and preview
+the corresponding change locally, including team membership. Ask AI
+sends just that field and the number of seats to Central's optional
+`room` task. No roster, deck catalogue, credential or pairing token is
+attached. The answer can suggest one existing control or draft change.
+Seat numbers start at one. An untargeted starting position covers everyone.
+Deck, list and profile names must have a unique local match. Protected
+credentials stay in their ordinary forms. Before confirmation the client
+resolves the target again, including the table, draft, pending pairing and
+selection identity. Ordinary consent and host decisions still apply.
+
 The MCP companion's command
 or JSON can be copied after pairing begins. Both use the public address
 only and leave approval to the host.

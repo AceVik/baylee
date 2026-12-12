@@ -1,6 +1,54 @@
 //! Table settings through virtual input, rendered geometry and text.
 use baylee_client_e2e::prelude::*;
 
+fn assistant_handover(client: &mut Client) -> Result<()> {
+    client.devctl().post(
+        "shell",
+        &serde_json::json!({"hosted_room":"true","deck_sample":"pool"}),
+    )?;
+    client.click(press("Room(Preset(Host))"))?;
+    let assistant = client.settled()?;
+    assistant.expect_layout_ok()?;
+    assistant.expect_shows("Nur Gastgeber")?;
+    assistant.expect_shows("Tischassistent")?;
+    client.click(press("Room(Preset(Example(2)))"))?;
+    client
+        .settled()?
+        .expect_shows("Tausche nur die Startaufstellungen")?;
+    client.click(press("Room(Preset(Example(0)))"))?;
+    let teams = client.settled()?;
+    teams.expect_layout_ok()?;
+    teams.expect_shows("P1 + P3")?;
+    teams.expect_shows("P2 + P4")?;
+    teams.expect_shows("Jetzt ausführen")?;
+    client.screenshot("room-assistant")?;
+    client
+        .devctl()
+        .post("shell", &serde_json::json!({"hosted_room":"guest"}))?;
+    let guest = client.settled()?;
+    for word in [
+        "Nur Gastgeber",
+        "Tischassistent",
+        "KI fragen",
+        "Tausche nur die Startaufstellungen",
+        "KI-Assistent",
+        "Jetzt ausführen",
+    ] {
+        guest.expect_not_shown(word)?;
+    }
+    for key in [
+        "Room(Preset(Host))",
+        "Room(Preset(Open(None)))",
+        "Shared(Focus(RoomAssist))",
+        "Room(Preset(Send))",
+        "Room(Preset(Confirm))",
+    ] {
+        anyhow::ensure!(guest.control(key).is_none(), "guest retains {key}");
+    }
+    client.screenshot("room-guest")?;
+    Ok(())
+}
+
 #[test]
 #[ignore = "opens a client window: cargo dev e2e room_position"]
 fn room_position_preview_is_scoped_and_reversible() {
@@ -18,6 +66,7 @@ fn room_position_preview_is_scoped_and_reversible() {
                 && !s.flag("/account/entrance_active")
                 && !s.flag("/account/journey_active")
         })?;
+        assistant_handover(client)?;
         client
             .devctl()
             .post("shell", &serde_json::json!({"hosted_room":"incoming"}))?;

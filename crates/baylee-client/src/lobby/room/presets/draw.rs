@@ -30,6 +30,10 @@ pub(in crate::lobby::room) fn editor(
     let ui = &state.starts;
     let lang = kit.lang();
     let panel = super::super::panel(commands, parent, kit, tokens::GOLD);
+    if ui.host_mode() {
+        host_panel(commands, panel, state, kit, m, game);
+        return;
+    }
     let mut at = 0;
     let mut chip = |commands: &mut Commands, line: Entity, text: &str, on: bool, a: Action| {
         let e = match a {
@@ -168,10 +172,10 @@ pub(in crate::lobby::room) fn editor(
 fn prompt(commands: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, m: Metrics) {
     let lang = kit.lang();
     let mode = state.starts.mode;
-    let task = mode.task();
     let assist = &state.assist;
     let running = pending(state);
     let hint = match mode {
+        Mode::Host => Phrase::HostPrompt,
         Mode::Rules => Phrase::StartExample,
         Mode::Cards => Phrase::StartCardsExample,
         Mode::Find => Phrase::StartFindExample,
@@ -199,7 +203,7 @@ fn prompt(commands: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, 
         n.min_width = px(160);
     });
     orders::field(commands, edit, &orders::ROOM, "start-prompt");
-    let off = assist.off(task);
+    let off = assist.off(mode.task());
     let (word, action, live) = if running {
         (Phrase::AssistCancel, Action::Cancel, Live::Yes)
     } else {
@@ -226,7 +230,7 @@ fn prompt(commands: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, 
     );
     orders::item(commands, send, &orders::ROOM, "start-actions", 0);
     commands.entity(line).add_child(edit);
-    if !running {
+    if !running && mode != Mode::Host {
         let local = controls::button(
             commands,
             kit,
@@ -254,7 +258,7 @@ fn prompt(commands: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, 
             kit,
             assist,
             lang,
-            task,
+            mode.task(),
             Some((orders::ROOM.name, "start-tiers")),
         );
         commands.entity(panel).add_child(meta);
@@ -265,6 +269,161 @@ fn prompt(commands: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, 
     {
         let note = draw::wrapped(commands, kit, &info);
         commands.entity(panel).add_child(note);
+    }
+}
+
+fn host_suggestion(
+    c: &mut Commands,
+    panel: Entity,
+    state: &LobbyState,
+    kit: Kit,
+    s: &host::Suggestion,
+) {
+    let lang = kit.lang();
+    let card = super::super::panel(
+        c,
+        panel,
+        kit,
+        if s.resolved.risk {
+            tokens::GOLD
+        } else {
+            tokens::ACCENT
+        },
+    );
+    label(c, card, kit, Phrase::HostPreview);
+    let message = parts::line(c, kit, &s.resolved.title, kit.m.body, tokens::INK);
+    c.entity(card).add_child(message);
+    if let Some(game) = host_game(state) {
+        teams::preview(c, card, kit, game, &s.plan);
+    }
+    let actions = row(c, card, kit);
+    let word = if matches!(s.plan, ai::RoomPlan::Rules { .. }) {
+        Phrase::StartTake
+    } else {
+        Phrase::HostConfirm
+    };
+    let apply = controls::button_with_icon(
+        c,
+        kit,
+        crate::hud::glyph::CHECK,
+        word.text(lang),
+        if s.resolved.risk {
+            Weight::Danger
+        } else {
+            Weight::Primary
+        },
+        if state.lobby.busy() {
+            Live::No(Phrase::VeilTalking.text(lang))
+        } else {
+            Live::Yes
+        },
+        None,
+        press(Action::Confirm),
+    );
+    let cancel = controls::button(
+        c,
+        kit,
+        Phrase::AssistCancel.text(lang),
+        Weight::Ghost,
+        Live::Yes,
+        None,
+        press(Action::Cancel),
+    );
+    orders::item(c, apply, &orders::ROOM, "start-actions", 3);
+    orders::item(c, cancel, &orders::ROOM, "start-actions", 4);
+    c.entity(actions).add_children(&[apply, cancel]);
+}
+
+fn host_panel(
+    c: &mut Commands,
+    panel: Entity,
+    state: &LobbyState,
+    kit: Kit,
+    m: Metrics,
+    game: &GameSummary,
+) {
+    let lang = kit.lang();
+    let top = row(c, panel, kit);
+    let title = parts::glyph_line(
+        c,
+        kit,
+        crate::hud::glyph::ASSIST,
+        Phrase::HostAssistant.text(lang),
+        tokens::GOLD,
+    );
+    let badge = parts::badge_with(
+        c,
+        kit,
+        '\u{f521}',
+        Phrase::HostBadge.text(lang),
+        tokens::ACCENT,
+    );
+    let gap = parts::grow(c);
+    let name = parts::caption(
+        c,
+        kit,
+        &format!(
+            "{} · {}  /  {} {}",
+            Phrase::HostRoomName.text(lang),
+            crate::lobby::decks::shortened(&game.name, 24),
+            game.seats.len(),
+            Phrase::StartTargets.text(lang)
+        ),
+    );
+    let close = controls::button(
+        c,
+        kit,
+        "×",
+        Weight::Ghost,
+        Live::Yes,
+        None,
+        press(Action::Close),
+    );
+    orders::item(c, close, &orders::ROOM, "start-options", 0);
+    c.entity(top)
+        .add_children(&[title, badge, gap, name, close]);
+    let examples = row(c, panel, kit);
+    label(c, examples, kit, Phrase::HostExamples);
+    for (i, (word, example, _)) in host::examples(state, game).into_iter().enumerate() {
+        let button = controls::category_chip(
+            c,
+            kit,
+            word.text(lang),
+            state.lobby.field(Field::RoomAssist) == example,
+            tokens::ACCENT,
+            press(Action::Example(u8::try_from(i).unwrap_or_default())),
+        );
+        controls::attach_tooltip(c, button, kit, &example);
+        orders::item(c, button, &orders::ROOM, "start-options", 1 + i);
+        c.entity(examples).add_child(button);
+    }
+    prompt(c, panel, state, kit, m);
+    let ui = &state.starts;
+    if let Some(s) = &ui.suggestion {
+        host_suggestion(c, panel, state, kit, s);
+    } else if ui.preview.is_some() || ui.undo.is_some() {
+        review(c, panel, state, kit);
+    }
+    if let Some(word) = ui
+        .problem
+        .or_else(|| state.assist.core.said(Task::Room))
+        .or_else(|| {
+            (!pending(state) && ui.preview.is_none() && ui.suggestion.is_none())
+                .then_some(Phrase::HostHint)
+        })
+    {
+        let note = parts::line(
+            c,
+            kit,
+            word.text(lang),
+            kit.m.small,
+            if ui.problem.is_some() {
+                tokens::GOLD
+            } else {
+                tokens::MUTED
+            },
+        );
+        c.entity(panel).add_child(note);
     }
 }
 

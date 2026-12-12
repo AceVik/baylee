@@ -103,13 +103,43 @@ pub(super) fn roster(commands: &mut Commands, parent: Entity, kit: Kit, game: &G
     if !side.iter().any(|t| *t > 0) {
         return;
     }
+    badges(commands, parent, kit, &side);
+}
+
+pub(super) fn preview(
+    commands: &mut Commands,
+    parent: Entity,
+    kit: Kit,
+    game: &GameSummary,
+    plan: &baylee_client_core::assistant::RoomPlan,
+) {
+    use baylee_client_core::assistant::RoomPlan;
+    let sides = match plan {
+        RoomPlan::Balance { teams } => balanced(game.seats.len(), *teams),
+        RoomPlan::Team { seat, team } => {
+            let mut sides = current(game);
+            let Some(target) = seat
+                .checked_sub(1)
+                .and_then(|i| sides.get_mut(usize::from(i)))
+            else {
+                return;
+            };
+            *target = *team;
+            sides
+        }
+        _ => return,
+    };
+    badges(commands, parent, kit, &sides);
+}
+
+fn badges(commands: &mut Commands, parent: Entity, kit: Kit, sides: &[u8]) {
     let row = parts::row(commands, kit, true);
     for team in 0..=8 {
-        let seats = game
-            .seats
+        let seats = sides
             .iter()
-            .filter(|s| s.team.unwrap_or(0) == team)
-            .map(|s| format!("P{}", s.seat + 1))
+            .enumerate()
+            .filter(|(_, side)| **side == team)
+            .map(|(i, _)| format!("P{}", i + 1))
             .collect::<Vec<_>>();
         if seats.is_empty() {
             continue;

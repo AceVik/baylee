@@ -37,7 +37,12 @@ mod untrusted {
     fn waiting(mode: Mode) -> LobbyState {
         use baylee_client_core::lobby::{GameListing, GameSeat, GameSummary, SeatHandover};
         let mut s = ready();
-        s.assist.core.offer = Some(offer(vec![Task::Table, Task::Deck, Task::Search]));
+        s.assist.core.offer = Some(offer(vec![
+            Task::Table,
+            Task::Deck,
+            Task::Search,
+            Task::Room,
+        ]));
         s.lobby.apply(LobbyEvent::Pool {
             cards: crate::lobby::tests::pool_cards(),
             has_text: true,
@@ -202,6 +207,99 @@ mod untrusted {
         presets::settle(&mut s);
         select(&mut s, Action::Take);
         assert!(!s.lobby.room_dirty());
+    }
+
+    #[test]
+    fn host_suggestions_are_not_commands_and_cannot_survive_a_handover() {
+        use baylee_client_core::{assistant::RoomPlan, lobby::GameListing};
+        for give_up in [false, true] {
+            let mut s = waiting(Mode::Host);
+            s.lobby.apply(LobbyEvent::HostedProfiles(Vec::new()));
+            let before = s.lobby.room_draft().unwrap().setup.clone();
+            let plan = RoomPlan::Rules {
+                name: None,
+                players: Some(5),
+                life: Some(33),
+                mulligans: Some(2),
+            };
+            io::finish(&mut s, [1; 16], Answer::Room(plan), 29);
+            assert_eq!(s.lobby.room_draft().unwrap().setup, before);
+            if give_up {
+                let mut games = s.lobby.games().to_vec();
+                games[0].yours = false;
+                s.lobby.apply(LobbyEvent::Games(GameListing::of(games)));
+            }
+            assert!(presets::confirm(&mut s).is_none());
+            let d = s.lobby.room_draft().unwrap();
+            if give_up {
+                assert_eq!(d.setup, before);
+                assert!(!presets::here(&s));
+                select(&mut s, Action::Host);
+                assert!(!presets::here(&s));
+                assert!(s.lobby.field(Field::RoomAssist).is_empty());
+            } else {
+                assert_eq!(
+                    (d.chairs, d.setup.starting_life, d.setup.free_mulligans),
+                    (5, 33, 2)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn host_action_is_confirmed_once_and_bound_to_the_reviewed_table() {
+        use baylee_client_core::{assistant::RoomPlan, lobby::GameListing};
+        for stale in [false, true] {
+            let mut s = waiting(Mode::Host);
+            s.lobby.apply(LobbyEvent::HostedProfiles(Vec::new()));
+            io::finish(
+                &mut s,
+                [1; 16],
+                Answer::Room(RoomPlan::Balance { teams: 2 }),
+                29,
+            );
+            assert!(!s.teams_edit);
+            if stale {
+                let mut games = s.lobby.games().to_vec();
+                games[0].seats[3].team = Some(2);
+                s.lobby.apply(LobbyEvent::Games(GameListing::of(games)));
+            }
+            assert_eq!(
+                presets::confirm(&mut s),
+                (!stale).then_some(crate::lobby::room::RoomPress::Balance(2))
+            );
+            assert_eq!(s.teams_edit, !stale);
+            assert!(presets::confirm(&mut s).is_none());
+        }
+    }
+
+    #[test]
+    fn host_can_preview_and_stage_multiple_starting_positions_atomically() {
+        use baylee_client_core::assistant::RoomPlan;
+        for valid in [true, false] {
+            let mut s = waiting(Mode::Host);
+            let card = if valid { "Llanowar Elves" } else { "Unknown" };
+            let plan = RoomPlan::Position {
+                seats: vec![2, 4],
+                life: Some(28),
+                lands: true,
+                cards: vec![card.into()],
+                reset: false,
+            };
+            io::finish(&mut s, [1; 16], Answer::Room(plan), 29);
+            assert!(!s.lobby.room_dirty());
+            select(&mut s, Action::Take);
+            assert_eq!(s.lobby.room_dirty(), valid);
+            if valid {
+                let setup = &s.lobby.room_draft().unwrap().setup;
+                assert_eq!(
+                    setup.seats.iter().map(|p| p.life).collect::<Vec<_>>(),
+                    [None, Some(28), None, Some(28)]
+                );
+                assert_eq!(setup.seats[1].permanents.len(), 6);
+                assert_eq!(setup.seats[3].permanents.len(), 6);
+            }
+        }
     }
 
     fn asking() -> LobbyState {
@@ -375,7 +473,7 @@ fn offer(tasks: Vec<Task>) -> Offer {
 #[test]
 fn without_a_central_account_every_control_asks_for_a_sign_in() {
     let assist = Assist::default();
-    for task in [Task::Search, Task::Table, Task::Deck] {
+    for task in [Task::Search, Task::Table, Task::Deck, Task::Room] {
         assert_eq!(assist.off(task), Some(Phrase::AssistNeedsCentral));
     }
 }

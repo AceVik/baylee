@@ -111,6 +111,7 @@ pub(crate) const ROOM: TabOrder = TabOrder {
         "leave",
         "start",
         "edit-rules",
+        "host-assistant",
         "starts",
         "save-start",
         "set-teams",

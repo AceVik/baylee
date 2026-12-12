@@ -412,6 +412,12 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
         ],
         ..default()
     };
+    if scene == "guest" {
+        room.yours = false;
+        room.host.clone_from(&room.seats[1].player);
+        room.seats[0].host = false;
+        room.seats[1].host = true;
+    }
     if matches!(scene, "swap" | "incoming") {
         use baylee_core::preset::{RoomSeatSetup, StartingCounter};
         room.setup.seats = vec![

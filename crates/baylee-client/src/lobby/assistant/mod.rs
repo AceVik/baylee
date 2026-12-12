@@ -191,7 +191,7 @@ struct Seen {
     #[cfg(not(target_arch = "wasm32"))]
     file: public_file::Status,
     job: Option<(Task, bool)>,
-    progress: [Option<(u16, u16)>; 3],
+    progress: [Option<(u16, u16)>; 4],
     said: Option<(Task, Phrase)>,
     search: (bool, Option<f64>),
     table: (FilledSet, Option<f64>),
@@ -212,6 +212,7 @@ impl Seen {
                 assist.progress(Task::Search),
                 assist.progress(Task::Table),
                 assist.progress(Task::Deck),
+                assist.progress(Task::Room),
             ],
             said: assist.core.said,
             search: (

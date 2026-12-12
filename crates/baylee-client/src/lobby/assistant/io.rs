@@ -331,6 +331,16 @@ fn readable(answer: &Answer) -> bool {
         !s.chars().any(|c| matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
     };
     match answer {
+        Answer::Room(plan) => {
+            use baylee_client_core::assistant::RoomPlan;
+            match plan {
+                RoomPlan::Seat { choice, .. } => choice.as_deref().is_none_or(clean),
+                RoomPlan::Rules { name, .. } => name.as_deref().is_none_or(clean),
+                RoomPlan::List { name } => clean(name),
+                RoomPlan::Position { cards, .. } => cards.iter().all(|c| clean(c)),
+                _ => true,
+            }
+        }
         Answer::Search(p) => clean(&p.query) && p.note.as_deref().is_none_or(clean),
         Answer::Table(p) => {
             p.name.as_deref().is_none_or(clean) && p.note.as_deref().is_none_or(clean)
@@ -360,6 +370,7 @@ pub(super) fn finish(state: &mut LobbyState, id: [u8; 16], answer: Answer, left:
         return;
     }
     match answer {
+        Answer::Room(_) => {} // A cancelled or closed room has no receiver.
         Answer::Search(plan) => search::land(state, &plan),
         Answer::Table(plan) => table::land(state, &plan),
         Answer::Deck(plan) => deck::land(state, &plan),

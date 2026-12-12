@@ -121,7 +121,7 @@ fn name(game: &GameSummary, kit: Kit, i: u8) -> String {
     format!("P{} · {}", i + 1, seat::display_name(&label, 16))
 }
 
-fn bound(state: &LobbyState, s: &client_core::lobby::GameSeat) -> bool {
+pub(super) fn bound(state: &LobbyState, s: &client_core::lobby::GameSeat) -> bool {
     s.delegated_by.is_some()
         || s.hosted
             .as_ref()

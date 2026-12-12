@@ -461,6 +461,8 @@ pub(crate) enum RoomPress {
     SeatAiOpen(usize, u32, &'static str),
     /// The chair sheet: a language model for this chair (desktop builds).
     OpenChair(usize, u32),
+    /// Open an existing local adapter draft. Does not launch anything.
+    OpenAdapter(usize, u32, usize),
     /// Close the chair sheet.
     CloseChair,
     /// The chair sheet listing the gateway's hosted models for a chair.
@@ -495,13 +497,23 @@ impl RoomPress {
     /// What a click on this control does.
     #[allow(clippy::too_many_lines)] // one flat match, read top to bottom
     pub(super) fn handle(self, cx: Cx<'_, '_, '_, '_, '_>) {
+        // A separate click resolves the reviewed proposal against the
+        // current room before it can enter the normal control handler.
+        let action = if self == Self::Preset(presets::Action::Confirm) {
+            let Some(action) = presets::confirm(cx.state) else {
+                return;
+            };
+            action
+        } else {
+            self
+        };
         let Cx {
             state,
             mailbox,
             scrolled,
             ..
         } = cx;
-        match self {
+        match action {
             RoomPress::Places(action) => places::handle(action, state, mailbox, scrolled),
             RoomPress::Preset(action) => presets::handle(action, state, mailbox, scrolled),
             RoomPress::Balance(count) => teams::arrange(state, mailbox, count),
@@ -721,7 +733,7 @@ impl RoomPress {
                     dispatch(state, mailbox, request);
                 }
             }
-            RoomPress::OpenChair(_, seat) => {
+            RoomPress::OpenChair(_, seat) | RoomPress::OpenAdapter(_, seat, _) => {
                 state.chair_sheet = Some(seat);
                 state.hosted_sheet = false;
                 scrolled.set(List::ChairSheet, 0.0);
@@ -733,6 +745,11 @@ impl RoomPress {
                 // the file's first choice. Nothing is planned and no bridge
                 // starts until Seat.
                 state.llm.open_draft(seat);
+                if let Self::OpenAdapter(_, _, at) = action {
+                    state
+                        .llm
+                        .draft_press(crate::tableseats::ChairPress::Adapter(at));
+                }
             }
             RoomPress::OpenLists => {
                 state.lists_sheet = true;

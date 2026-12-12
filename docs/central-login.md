@@ -145,6 +145,12 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
+The waiting-room branch (12.12.2026) pins Central at
+`c2d200bacba790f6ae69695b55f77ba40d32f0a2` for the optional
+`room` assistant task. Against the 10.12 pin, the SDK diff comprises
+the assistant API and transport tests. The crypto tree is unchanged.
+Central instances without the task still support local starting positions.
+
 Since 10.12.2026 (0.3.4-beta.o2) Baylee pins Central at
 `8d67725ee0e51b64e4078c6f5de130c65224ca7d`. Against the pin below, the
 three SDK crates changed only their licence (`MIT OR Apache-2.0`, with

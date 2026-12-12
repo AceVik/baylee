@@ -128,6 +128,22 @@ impl Lobby {
         self.resolve_start(rows)
     }
 
+    /// Resolve model-suggested card names against this client's own pool.
+    /// Each name is a single copy, never a row with printing or count syntax.
+    pub fn starting_names(&self, names: &[String]) -> Option<StartChange> {
+        let cards = names
+            .iter()
+            .map(|name| {
+                let slot = self.builder().slot_of(name)?;
+                let card = self.builder().card(slot).filter(|c| permanent(c))?;
+                Some(card.english_name.clone())
+            })
+            .collect::<Option<Vec<_>>>()?;
+        (1..=32)
+            .contains(&cards.len())
+            .then_some(StartChange::Add(cards))
+    }
+
     fn resolve_start(
         &self,
         rows: impl IntoIterator<Item = baylee_core::deckrow::Row>,

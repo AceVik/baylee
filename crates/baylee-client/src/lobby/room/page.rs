@@ -371,6 +371,22 @@ pub(in crate::lobby) fn draw(
             };
         action(
             crate::hud::glyph::ASSIST,
+            Phrase::HostAssistant,
+            if opened && state.starts.host_mode() {
+                Weight::Primary
+            } else {
+                Weight::Secondary
+            },
+            RoomPress::Preset(if opened && state.starts.host_mode() {
+                presets::Action::Close
+            } else {
+                presets::Action::Host
+            }),
+            "host-assistant",
+        );
+        let opened = opened && !state.starts.host_mode();
+        action(
+            '\u{f5fd}',
             if opened {
                 Phrase::StartClose
             } else {
@@ -449,7 +465,7 @@ pub(in crate::lobby) fn draw(
     if game.yours && state.teams_edit {
         teams::panel(commands, seats, state, kit, game);
     }
-    if presets::here(state) {
+    if game.yours && presets::here(state) {
         presets::editor(commands, seats, state, kit, m, game);
     }
     let mut anchors = Vec::new();

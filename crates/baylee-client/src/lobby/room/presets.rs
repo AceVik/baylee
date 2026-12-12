@@ -9,9 +9,14 @@ use baylee_client_core::{
 };
 use baylee_core::preset::RoomSetup;
 mod draw;
+mod host;
 pub(super) use draw::editor;
+pub(in crate::lobby) use host::confirm;
 
 impl State {
+    pub(super) fn host_mode(&self) -> bool {
+        self.mode == Mode::Host
+    }
     pub(in crate::lobby) fn open(&self) -> bool {
         self.room.is_some()
     }
@@ -19,6 +24,7 @@ impl State {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Mode {
+    Host,
     #[default]
     Rules,
     Cards,
@@ -27,6 +33,7 @@ pub(crate) enum Mode {
 impl Mode {
     fn task(self) -> Task {
         match self {
+            Self::Host => Task::Room,
             Self::Rules => Task::Table,
             Self::Cards => Task::Deck,
             Self::Find => Task::Search,
@@ -35,6 +42,9 @@ impl Mode {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
+    Host,
+    Example(u8),
+    Confirm,
     Open(Option<u8>),
     Close,
     Target(u8),
@@ -59,6 +69,7 @@ pub(in crate::lobby) struct State {
     roster: Vec<GameSeat>,
     mask: u8,
     mode: Mode,
+    suggestion: Option<host::Suggestion>,
     request: Option<Request>,
     result_prompt: Option<String>,
     preview: Option<Proposal>,
@@ -68,6 +79,7 @@ pub(in crate::lobby) struct State {
 }
 
 struct Request {
+    revision: Option<u64>,
     prompt: String,
     before: RoomSetup,
     chairs: usize,
@@ -104,6 +116,7 @@ pub(in crate::lobby) fn interrupt(state: &mut LobbyState) {
         state.assist.call_off(req.task);
     }
     state.starts.preview = None;
+    state.starts.suggestion = None;
     state.starts.result_prompt = None;
     state.starts.found.clear();
     state.starts.problem = None;
@@ -138,7 +151,7 @@ pub(in crate::lobby) fn settle(state: &mut LobbyState) {
                 .enumerate()
                 .any(|(i, (a, b))| {
                     i < 8
-                        && state.starts.mask & (1 << i) != 0
+                        && (state.starts.host_mode() || state.starts.mask & (1 << i) != 0)
                         && (a.player != b.player
                             || a.kind != b.kind
                             || a.ai != b.ai
@@ -148,8 +161,10 @@ pub(in crate::lobby) fn settle(state: &mut LobbyState) {
                 });
         if changed {
             let roster = game.seats.clone();
-            let had_preview =
-                pending(state) || state.starts.preview.is_some() || !state.starts.found.is_empty();
+            let had_preview = pending(state)
+                || state.starts.preview.is_some()
+                || state.starts.suggestion.is_some()
+                || !state.starts.found.is_empty();
             interrupt(state);
             state.starts.mask &= everyone(roster.len());
             state.starts.roster = roster;
@@ -233,6 +248,10 @@ pub(in crate::lobby) fn send(state: &mut LobbyState) {
         return;
     };
     let ask = match state.starts.mode {
+        Mode::Host => Ask::Room(ai::RoomAsk {
+            prompt: prompt.clone(),
+            chairs: u8::try_from(d.chairs).unwrap_or_default(),
+        }),
         Mode::Rules => Ask::Table(TableAsk {
             prompt: prompt.clone(),
             clocks: Vec::new(),
@@ -247,12 +266,15 @@ pub(in crate::lobby) fn send(state: &mut LobbyState) {
         }
     };
     let task = state.starts.mode.task();
+    let revision = host::revision(state);
     if state.assist.send(task, ask) {
+        state.starts.suggestion = None;
         state.starts.result_prompt = None;
         state.starts.problem = None;
         state.starts.preview = None;
         state.starts.found.clear();
         state.starts.request = Some(Request {
+            revision,
             prompt,
             before: d.setup.clone(),
             chairs: d.chairs,
@@ -286,6 +308,10 @@ pub(in crate::lobby) fn local(state: &mut LobbyState) {
     let prompt = state.lobby.field(Field::RoomAssist).trim().to_owned();
     state.starts.result_prompt = Some(prompt.clone());
     let change = match state.starts.mode {
+        Mode::Host => {
+            state.starts.problem = Some(Phrase::HostHint);
+            return;
+        }
         Mode::Rules => prompt
             .parse::<i32>()
             .ok()
@@ -331,6 +357,14 @@ pub(in crate::lobby) fn land(state: &mut LobbyState, answer: &Answer) {
     }
     state.starts.result_prompt = Some(req.prompt.clone());
     let change = match answer {
+        Answer::Room(plan) if req.task == Task::Room => {
+            if host::revision(state) != req.revision {
+                state.starts.problem = Some(Phrase::StartChanged);
+            } else if host::propose(state, plan).is_none() {
+                state.starts.problem = Some(Phrase::HostUnavailable);
+            }
+            return;
+        }
         Answer::Table(plan) if req.task == Task::Table => {
             let lands = plan.template == Some(TableTemplate::FiveLand);
             if plan.mulligans.is_some() && req.mask != everyone(req.chairs) {
@@ -365,6 +399,45 @@ pub(in crate::lobby) fn land(state: &mut LobbyState, answer: &Answer) {
     }
 }
 
+fn open(state: &mut LobbyState, action: Action, mailbox: &Mailbox, scroll: &mut Scrolled) {
+    let Some(game) = host_game(state) else {
+        return;
+    };
+    let n = game.seats.len();
+    let all = everyone(n);
+    let at = if let Action::Open(at) = action {
+        at
+    } else {
+        None
+    };
+    let room = (game.id.clone(), state.lobby.session_serial());
+    let roster = game.seats.clone();
+    if at.is_some_and(|i| usize::from(i) >= n) {
+        return;
+    }
+    interrupt(state);
+    if state.starts.room.as_ref() != Some(&room) {
+        state.starts = State::default();
+    }
+    state.starts.room = Some(room);
+    state.starts.mode = if action == Action::Host {
+        Mode::Host
+    } else {
+        Mode::Rules
+    };
+    state.starts.roster = roster;
+    state.starts.mask = at.map_or(all, |i| 1 << i);
+    state.place_picker = None;
+    state.teams_edit = false;
+    state.room_deck_seat = None;
+    state.room_setup_seat = None;
+    state.room_card_edit = None;
+    state.lobby.park_caret();
+    scroll.set(List::Table, 0.);
+    let request = state.lobby.pool_for_the_table();
+    dispatch(state, mailbox, request);
+}
+
 pub(in crate::lobby) fn handle(
     action: Action,
     state: &mut LobbyState,
@@ -377,34 +450,28 @@ pub(in crate::lobby) fn handle(
     };
     let n = game.seats.len();
     let all = everyone(n);
-    if let Action::Open(at) = action {
-        let room = (game.id.clone(), state.lobby.session_serial());
-        let roster = game.seats.clone();
-        if at.is_some_and(|i| usize::from(i) >= n) {
-            return;
-        }
-        interrupt(state);
-        if state.starts.room.as_ref() != Some(&room) {
-            state.starts = State::default();
-        }
-        state.starts.room = Some(room);
-        state.starts.roster = roster;
-        state.starts.mask = at.map_or(all, |i| 1 << i);
-        state.place_picker = None;
-        state.teams_edit = false;
-        state.room_deck_seat = None;
-        state.room_setup_seat = None;
-        state.room_card_edit = None;
-        state.lobby.park_caret();
-        scroll.set(List::Table, 0.);
-        let request = state.lobby.pool_for_the_table();
-        dispatch(state, mailbox, request);
+    if let Action::Open(_) | Action::Host = action {
+        open(state, action, mailbox, scroll);
         return;
     }
     if !here(state) {
         return;
     }
     match action {
+        Action::Example(i) => {
+            if state.starts.host_mode()
+                && let Some((_, text, plan)) =
+                    host::examples(state, game).into_iter().nth(usize::from(i))
+            {
+                interrupt(state);
+                state.lobby.set_field(Field::RoomAssist, &text);
+                state.lobby.focus_on(Field::RoomAssist);
+                state.starts.result_prompt = Some(text);
+                if host::propose(state, &plan).is_none() {
+                    state.starts.problem = Some(Phrase::HostUnavailable);
+                }
+            }
+        }
         Action::Close => close(state),
         Action::Local => local(state),
         Action::Send => send(state),
