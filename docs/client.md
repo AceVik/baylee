@@ -12574,8 +12574,11 @@ has no route under `/play` and a test keeps it so
   Another gateway serves the same build under its own `/play/`, and a player
   who wants several uses the native client.
 - **WebGPU or a sentence.** The client renders through WebGPU only. Trunk
-  preloads the module with integrity metadata. Before compiling it,
-  `boot.js` asks for an adapter. A loading indicator stays until Bevy's
+  preloads the JavaScript module. The post-build hook moves the wasm
+  SHA-384 digest from the fetch preload to the bootstrap tag so Safari
+  does not download the game twice. After finding a compatible adapter,
+  `boot.js` makes one same-origin request with that integrity check.
+  A loading indicator stays until Bevy's
   `PostStartup` event. On startup and render failures the page offers
   a reload without including exception data. It uses the browser's first
   supported interface language. If no adapter is available it explains why

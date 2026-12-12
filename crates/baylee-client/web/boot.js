@@ -35,7 +35,7 @@
 // Why this browser cannot draw the table, or null when it can. The client
 // renders through WebGPU only (bevy's `webgpu` feature); without an adapter
 // wgpu finds nothing to draw with and the page stays black, so it is asked
-// here first, before compiling the game. Trunk can preload its bytes.
+// here first, before downloading the game.
 async function missingWebGpu() {
   if (!("gpu" in navigator)) {
     // `navigator.gpu` exists only in a secure context: https, or localhost.
@@ -245,7 +245,15 @@ if (reason) {
   window.addEventListener("baylee-render-failed", () => explain("render"), { once: true });
   try {
     const bindings = await import(tag.dataset.js);
-    const wasm = await bindings.default({ module_or_path: tag.dataset.wasm });
+    // The Trunk hook keeps the digest on this tag. An older page may
+    // still reference this boot.js while carrying it on a preload.
+    const url = new URL(tag.dataset.wasm, document.baseURI);
+    const integrity = tag.dataset.integrity ??
+      [...document.querySelectorAll('link[rel="preload"][as="fetch"]')]
+        .find(link => link.href === url.href)?.integrity;
+    if (!/^sha384-[A-Za-z0-9+/]{64}$/.test(integrity)) throw new Error("Missing wasm integrity");
+    const request = new Request(url, { integrity, mode: "same-origin" });
+    const wasm = await bindings.default({ module_or_path: request });
     window.wasmBindings = bindings;
     dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm } }));
   } catch (error) {

@@ -381,6 +381,11 @@ fn the_page_carries_no_inline_script_or_style() {
     }
     let boot = std::fs::read_to_string(client.join("web/boot.js")).unwrap();
     assert!(boot.contains("script[data-wasm]") && boot.contains("dataset.js"));
+    assert!(boot.contains("link.href === url.href"));
+    assert!(boot.contains("tag.dataset.integrity"));
+    assert!(boot.contains(r#"new Request(url, { integrity, mode: "same-origin" })"#));
+    assert!(boot.contains("module_or_path: request"));
+    assert!(trunk.contains(r#"command_arguments = ["dev", "web-staging"]"#));
 }
 
 /// A real `trunk build --release --locked --public-url /play/`, as
@@ -405,6 +410,9 @@ fn a_trunk_build_is_what_the_snippet_serves() {
     assert!(status.success(), "trunk build failed");
     let page = std::fs::read_to_string(dist.join("index.html")).unwrap();
     assert_eq!(inline_code(&markup(&page)), Vec::<String>::new(), "{page}");
+    assert_eq!(page.matches("data-integrity=\"sha384-").count(), 1);
+    assert!(!page.contains("as=\"fetch\" type=\"application/wasm\""));
+    assert!(page.contains("rel=\"modulepreload\""));
 
     let mut named = Vec::new();
     for attr in ["src=\"", "href=\"", "data-js=\"", "data-wasm=\""] {

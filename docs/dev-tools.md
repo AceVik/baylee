@@ -65,6 +65,10 @@ reviewed by another (`docs/cards.md`). Python remains only in `tools/trainer`.
 Historical reports retain original command names as evidence of how their
 measurements were made; they are not current instructions.
 
+Trunk calls the internal `cargo dev web-staging` hook on the staged index.
+It moves the WebAssembly integrity digest to the bootstrap script before
+publication. The hook fails if Trunk's generated markup no longer matches.
+
 Current landing runs the full and desktop/server feature gates. Android,
 iOS and browser/wasm support are coming soon: mobile commands and
 `cargo dev gate wasm` remain opt-in experiments outside CI and release

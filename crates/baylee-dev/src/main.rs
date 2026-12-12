@@ -20,6 +20,7 @@ mod secret;
 mod shipping;
 mod stack;
 mod tower;
+mod web_staging;
 
 use clap::{Parser, Subcommand};
 use std::{path::PathBuf, process::ExitCode};
@@ -121,6 +122,9 @@ enum Task {
         #[command(subcommand)]
         which: Option<Api>,
     },
+    /// Trunk post-build hook for the browser client's bootstrap.
+    #[command(hide = true)]
+    WebStaging,
     /// The client's end-to-end tests: real dev-control clients, one per test
     /// (`docs/dev/e2e.md`).
     E2e(e2e::E2e),
@@ -332,6 +336,7 @@ fn main() -> ExitCode {
                 devctl,
             } => ("ios-sim", mobile::ios_sim(&device, &gateway, devctl)),
             Task::ServeLan { print } => ("serve-lan", mobile::serve_lan(print)),
+            Task::WebStaging => ("web-staging", web_staging::run()),
             Task::KeyringLinux { inside, args } => ("keyring-linux", keyring::run(inside, &args)),
             Task::Central { check } => central_task(check),
         },
