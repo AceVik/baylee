@@ -445,6 +445,22 @@ impl Excluded {
         Ok(Self { lists })
     }
 
+    /// The decks given as card lists (sorted or not), for callers that read
+    /// decks from somewhere other than a `run.json`.
+    #[must_use]
+    pub fn from_lists(lists: impl IntoIterator<Item = Cards>) -> Self {
+        Self {
+            lists: lists
+                .into_iter()
+                .map(|mut cards| {
+                    cards.sort_unstable();
+                    let distinct = cards.iter().copied().collect();
+                    (cards, distinct)
+                })
+                .collect(),
+        }
+    }
+
     /// How many decks are held.
     #[must_use]
     pub fn len(&self) -> usize {
