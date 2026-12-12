@@ -74,7 +74,7 @@ ReportCatNothing = (nothing to send here)
 ReportCatNoShotOnWeb = (the browser version takes no picture)
 
 # Under the screenshot box in a browser.
-ReportCatScreenshotHintWeb = The browser version of the client cannot take a picture of its window, so a report from here never carries one. Ticked, the box applies when you report from the desktop client.
+ReportCatScreenshotHintWeb = The browser client cannot capture its window, so reports sent here never include a screenshot. This setting applies when you report from the desktop client.
 
 # The picture's size. `$width` × `$height` pixels, `$kilobytes` kilobytes.
 # Arguments: width, height, kilobytes
@@ -146,7 +146,7 @@ ReportRecordBox = Attach the whole record of this game
 
 # Under it. `$kilobytes` is its size in kilobytes.
 # Arguments: kilobytes
-ReportRecordHint = Every move of the game this device hosted, from the shuffle on ({ $kilobytes } KB). It shows every seat's cards, the hidden ones too: hands, libraries, face-down cards. It names nobody. Asked again for each report.
+ReportRecordHint = Every move of the game this device hosted, starting with the shuffle ({ $kilobytes } KB). It shows every seat's cards, including hidden hands, libraries and face-down cards. It names nobody. You will be asked again for each report.
 
 # The standing "never" for records.
 ReportRecordNever = Never offer to attach a game's record
@@ -175,7 +175,7 @@ ReportConfirmPart = and: { $label }
 ReportConfirmRecord = and the whole record of the game this device hosted ({ $kilobytes } KB): every seat's cards, the hidden ones too
 
 # The device id, on a direct report.
-ReportConfirmDevice = and a random id this device made for reports, so that reports from one device can be told apart; never your name, account or address
+ReportConfirmDevice = and a random id this device made for reports, so reports from the same device can be linked; never your name, account or address
 
 # Sends after the confirmation.
 ReportConfirmSend = Send now

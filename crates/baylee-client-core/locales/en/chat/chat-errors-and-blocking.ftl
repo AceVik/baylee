@@ -17,10 +17,10 @@ StatusAfk = AFK
 StatusOffline = Offline
 
 # The hint under the choice of offline.
-OfflineHint = Friends see you offline. A message you send still shows you are there.
+OfflineHint = Friends see you as offline. Sending a message still shows that you are there.
 
 # The hint under do not disturb.
-QuietHint = No chat sounds or pop-ups on this device. Friends see nothing of it.
+QuietHint = No chat sounds or pop-ups on this device. Your friends cannot see this setting.
 
 # Baylee Central refused a status because its terms of use are not accepted.
 ToastStatusTerms = Accept Baylee Central's terms of use to change your status
@@ -146,7 +146,7 @@ HelpLeave = /leave — leave the open group
 HelpClear = /clear — clear this conversation on this device
 
 # /mute.
-HelpMute = /mute, /unmute — this conversation's notifications
+HelpMute = /mute, /unmute — turn this conversation's notifications off or on
 
 # /help.
 HelpHelp = /help [command] — this list (also /?, /commands)
@@ -296,7 +296,7 @@ ContactsEmptyHint = Type a Name#tag above to send a request, or click a name in 
 ContactsEmptyHintInvite = Type a Name#tag above, click a name in the chat, or invite someone with a link below.
 
 # Under it, for a guest.
-ContactsEmptyGuest = Contacts, groups and invitations come with a Baylee account.
+ContactsEmptyGuest = Sign in to a Baylee account to use contacts, groups and invitations.
 
 # The contacts list when its search finds nobody.
 # Arguments: filter

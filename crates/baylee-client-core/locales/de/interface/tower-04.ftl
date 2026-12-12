@@ -49,7 +49,7 @@ EchoesThawConfirm = Regal auftauen? Beim nächsten Neuwürfeln oder Besuch werde
 EchoesRewardReady = Wähle deine Beute
 EchoesConfirmReward = Diese { $count } Karten nehmen? Bereits bekannte Karten bringen stattdessen das angezeigte Gold.
 EchoesRewardCount = { $selected } von { $required } gewählt
-EchoesRewardLead = Ein Stück des gegnerischen Builds, im Kampf verdient. Wähle Karten für diesen Run und baue sie im Shop in dein Deck ein. Bereits gesammelte Karten bringen stattdessen das angezeigte Gold.
+EchoesRewardLead = Ein Stück des gegnerischen Builds, im Kampf verdient. Wähle Karten für diese Expedition und baue sie im Shop in dein Deck ein. Bereits gesammelte Karten bringen stattdessen das angezeigte Gold.
 # Arguments: gold
 EchoesRewardDuplicate = Bereits vorhanden · +{ $gold } Gold
 EchoesRewardInspect = Karte ansehen
@@ -83,7 +83,7 @@ EchoesSpareCardsToggle = Übrige Karten ({ $count })
 EchoesSpareCardsTitle = Übrige Karten verkaufen
 EchoesSpareCardsLead = Nicht im aktiven Deck oder Sideboard verbaute Karten können hier direkt für Gold verkauft werden.
 EchoesSpareCardsNoneTip = Keine ungenutzten Nichtstandardkarten außerhalb deines Decks
-EchoesConfirmSellCard = { $card } für { $price } Gold verkaufen? Ein ungenutztes Exemplar wird aus deiner Run-Sammlung entfernt.
+EchoesConfirmSellCard = { $card } für { $price } Gold verkaufen? Ein ungenutztes Exemplar wird aus deiner Expeditionssammlung entfernt.
 EchoesRewardClaimProgress = Beute nehmen ({ $selected } / { $required })
 EchoesRewardNeedMore = { $count ->
     [one] Wähle noch 1 Karte aus, um fortzufahren

@@ -4,7 +4,7 @@ NounArmiesToAmass =
        *[other] Armeen für den Aufmarsch
     }
 EnterTappedForCounters = Getappt ins Spiel kommen und { $count } { $counter } erhalten?
-ChooseEntryOrder = Die Ersatzeffekte welches Permanents möchtest du zuerst anwenden?
+ChooseEntryOrder = Für welches Permanent möchtest du die Ersatzeffekte zuerst anwenden?
 ChooseEntryReplacement = Welchen Ersatzeffekt möchtest du als Nächstes anwenden?
 ChooseDredge = Eine Karte ausgraben, statt zu ziehen? Wähle eine aus deinem Friedhof oder bestätige ohne Auswahl, um normal zu ziehen.
 ChooseDrawReplacement = Welchen Ersatzeffekt möchtest du als Nächstes auf dieses Ziehen anwenden?
@@ -116,7 +116,7 @@ AttackSend = Angreifen: { $card } → { $defender }
 AttackWithdraw = Zurückziehen: { $card } → { $defender }
 AttackDraftHint = Angriffsziel wählen, dann Kreaturen. Zum Umverteilen hier zurückziehen. Zum Schluss bestätigen.
 AttackPage = Seite { $page } von { $total }
-BlockDraftHint = Angreifer wählen, dann die Kreaturen, die ihn blocken. Erneut wählen nimmt einen Blocker zurück. Zum Schluss bestätigen.
+BlockDraftHint = Wähle einen Angreifer und dann die Kreaturen, die ihn blocken. Wähle einen Blocker erneut, um ihn zurückzunehmen. Bestätige zum Schluss.
 BlockAim = Angreifer: { $attacker } · { $count } Blocker
 BlockSend = Blocken: { $blocker } → { $attacker }
 BlockWithdraw = Zurücknehmen: { $blocker } → { $attacker }

@@ -29,7 +29,7 @@ ImportBoxEmpty = Nothing pasted yet
 ImportedDeckName = Imported deck
 
 # The import dialog's instructions before anything is pasted.
-ImportHowTo = Copy a deck list, a Baylee, JSON or YAML export, or a Moxfield export (More → Export → Copy for Moxfield), then paste it here with Paste or Ctrl/Cmd+V. The format is recognised by itself.
+ImportHowTo = Copy a deck list, a Baylee, JSON or YAML export, or a Moxfield export (More → Export → Copy for Moxfield). Paste it here with Paste or Ctrl/Cmd+V. The format is detected automatically.
 
 # A paste read as a deck. `$format` the format, `$count` rows, `$copies` cards.
 # Arguments: format, count, copies

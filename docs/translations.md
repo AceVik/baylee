@@ -39,6 +39,17 @@ the printing's own language (`docs/protocol.md` §"Card text").
 - Keep the length near the English one: labels sit on buttons and tabs
   sized for it.
 
+When reviewing a translation, check the whole action and its consequences,
+not just each word: a report's device identifier links reports from the same
+device, a deck import may replace unsaved work, and a card entering tapped
+is not an instruction to tap it. Avoid literal English sentence structure,
+unexplained development terms and redundant wording. Keep consent, privacy,
+game rules and plural distinctions explicit even where a shorter label fits.
+Use the surrounding feature's established name consistently; for example, a
+Tower expedition is an *Expedition* in German, while its equipment is
+*Ausrüstung*. Some technical and game terms intentionally remain English,
+as listed above.
+
 ## German
 
 | English | German | Note |
@@ -96,3 +107,8 @@ the printing's own language (`docs/protocol.md` §"Card text").
 | scry, mill | Hellsicht, millen | |
 | life | Lebenspunkte | |
 | opponent | Gegner | |
+| replacement effect | Ersatzeffekt | |
+| draw (a card) | eine Karte ziehen | distinct from an *Unentschieden* |
+| copy (of a card) | Exemplar | distinguish it from copying an effect |
+| expedition | Expedition | Tower's run; its equipment is *Ausrüstung* |
+| deck list | Deckliste | one word in German |
