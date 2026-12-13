@@ -74,6 +74,7 @@ fn open(machine: &mut Social, game: bool, rng: &mut Seeded) {
 #[test]
 fn gateway_rotation_cannot_change_personal_safety_or_confirm_personal_keys() {
     let (mut machine, own, mut rng) = start();
+    assert!(!machine.safety_verified("0009"));
     let (personal, _) = registered("0009", 81);
     let (gateway, _) = registered("0009", 82);
     let (replacement, _) = registered("0009", 83);
@@ -91,6 +92,7 @@ fn gateway_rotation_cannot_change_personal_safety_or_confirm_personal_keys() {
     );
     open(&mut machine, false, &mut rng);
     let personal_safety = machine.safety("0009").unwrap();
+    assert_eq!(machine.safety_verified("0009"), personal_safety.verified);
     assert_eq!(
         personal_safety.groups.join(""),
         baylee_seal::safety_number(("0007", &[own.ik()]), ("0009", &[personal.ik()]))
@@ -121,6 +123,7 @@ fn gateway_rotation_cannot_change_personal_safety_or_confirm_personal_keys() {
         &mut rng,
     );
     assert!(!machine.safety("0009").unwrap().verified);
+    assert!(!machine.safety_verified("0009"));
     machine.act(
         Intent::Verify {
             tag: "0009".into(),
@@ -135,6 +138,7 @@ fn gateway_rotation_cannot_change_personal_safety_or_confirm_personal_keys() {
     );
     open(&mut machine, false, &mut rng);
     assert!(machine.safety("0009").unwrap().verified);
+    assert!(machine.safety_verified("0009"));
     assert_eq!(
         machine.safety("0009").unwrap().groups,
         personal_safety.groups

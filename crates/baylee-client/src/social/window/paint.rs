@@ -117,17 +117,10 @@ pub(super) fn fill(
         let verified = conv
             .as_ref()
             .and_then(|c| c.partner(&machine.me().tag))
-            .is_some_and(|t| machine.safety(t).is_some_and(|s| s.verified));
+            .is_some_and(|t| machine.safety_verified(t));
         let show_note = ui.tab != ChatTab::Log
             && (backup.is_some() || conv.as_ref().is_some_and(|c| !matches!(c, Conv::Global)));
-        let key = key_of(&(
-            conv.as_ref().map(ToString::to_string),
-            to,
-            verified,
-            backup,
-            show_note,
-            lang as u8,
-        ));
+        let key = key_of(&(&conv, to, verified, backup, show_note, lang as u8));
         if key != drawn.note_key {
             drawn.note_key = key;
             commands.entity(note).despawn_children();

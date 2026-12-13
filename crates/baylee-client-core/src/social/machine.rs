@@ -1463,11 +1463,27 @@ impl Social {
         self.resolve(target).ok()
     }
 
+    fn safety_pair(&self, tag: &str) -> Option<(&ContactKeys, &ContactKeys, bool)> {
+        let keys = self.display_keys();
+        let mine = keys.get(&self.me.tag)?;
+        let theirs = keys.get(tag)?;
+        let verified = theirs.verified() && self.confirmed_keyset(tag, theirs);
+        Some((mine, theirs, verified))
+    }
+
+    /// The lock indicator needs the same check as the safety sheet, but
+    /// should never compute the two numerical fingerprints on each frame.
+    /// Re-evaluate the current key set instead of caching a trust decision.
+    #[must_use]
+    pub fn safety_verified(&self, tag: &str) -> bool {
+        self.safety_pair(tag)
+            .is_some_and(|(_, _, verified)| verified)
+    }
+
     /// A contact's safety number, when both accounts' keys are known.
     #[must_use]
     pub fn safety(&self, tag: &str) -> Option<SafetyView> {
-        let theirs = self.display_keys().get(tag)?;
-        let mine = self.display_keys().get(&self.me.tag)?;
+        let (mine, theirs, verified) = self.safety_pair(tag)?;
         let digits = baylee_seal::safety_number((&self.me.tag, &mine.iks()), (tag, &theirs.iks()));
         Some(SafetyView {
             expected: theirs.public_keys(),
@@ -1476,7 +1492,7 @@ impl Social {
                 .chunks(5)
                 .map(|c| String::from_utf8_lossy(c).into_owned())
                 .collect(),
-            verified: theirs.verified() && self.confirmed_keyset(tag, theirs),
+            verified,
             devices: theirs
                 .devices
                 .iter()
