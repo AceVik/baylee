@@ -189,6 +189,29 @@ not one. Chrome on Android will treat it as one if the origin is listed under
 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`; Safari has no such
 switch, so on iOS this needs HTTPS or the native build.
 
+## Touch operation in landscape
+
+A short tap activates a control. On a labelled control, a stationary hold
+of 380 ms reveals its explanation. It stays for five seconds after release
+or until the next gesture. Tapping a disabled control with a reason shows
+the reason immediately. The shell and table share this gesture and a
+finger-sized reading panel. Moving more than nine logical window points,
+bringing a second finger down, or cancelling disqualifies a tap even if the
+finger returns to the original point. Scrolling and drag/drop still receive
+their end events. These distances use window coordinates before the virtual
+1280 × 720 canvas is applied.
+
+On the hand, battlefield, stack and choice cards, holding reads the card.
+Slide sideways while reading to turn it. A swipe started before the hold
+scrolls the hand. A player's plate opens details on tap outside targeting.
+Holding the plate or the bottom player chip reads the details even when a
+player is a legal target. The overlay has previous, next and close controls.
+The short tap on a chip keeps its camera or targeting action.
+
+For a reproducible offline check, run the `mobile_touch` end-to-end tests
+with a dev-control client. They inject native contacts into Bevy at
+844 × 390. The development hook is excluded from release builds.
+
 ## Android landscape layout and typing
 
 The Android activity draws behind the camera cutout. System bars hide on

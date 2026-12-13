@@ -16,13 +16,17 @@ fn press(target: Option<Target>) -> TouchHelp {
 fn a_hold_claims_release_once_and_allows_time_to_read() {
     let mut help = press(Some(BUTTON));
     help.motion(ID, Vec2::X * TOUCH_SLOP);
-    help.tick(TOUCH_HOLD - Duration::from_millis(1));
+    help.tick(TOUCH_HOLD.checked_sub(Duration::from_millis(1)).unwrap());
     assert!(help.shown().is_none());
     help.tick(TOUCH_HOLD);
     assert_eq!(help.shown(), Some((BUTTON.entity, Vec2::ZERO)));
     help.end(ID, TOUCH_HOLD, false);
     assert!(help.consumed(ID));
-    help.tick(TOUCH_HOLD + READ - Duration::from_millis(1));
+    help.tick(
+        (TOUCH_HOLD + READ)
+            .checked_sub(Duration::from_millis(1))
+            .unwrap(),
+    );
     assert!(help.shown().is_some());
     help.tick(TOUCH_HOLD + READ);
     assert!(help.shown().is_none());

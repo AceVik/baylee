@@ -134,6 +134,17 @@ pub(super) struct Believed<'w, 's> {
     /// The table's UI scale (`hud::scale`): a node's box is reported in
     /// logical window pixels, where `/click` presses, not in the UI's units.
     ui: Option<Res<'w, UiScale>>,
+    /// Bounds of touch-only panels for finger tests. Export only the fixed
+    /// control names below, never the contents of an inspected card.
+    touch_panels: Query<
+        'w,
+        's,
+        (
+            &'static Name,
+            &'static ComputedNode,
+            &'static UiGlobalTransform,
+        ),
+    >,
     /// The lobby's rebuild count (`shell_nodes_json`'s companion).
     rebuilds: Option<Res<'w, crate::lobby::UiRebuilds>>,
     /// The report form, for its own redraw count beside the lobby's.
@@ -1269,7 +1280,22 @@ fn presentation_json(believed: &Believed) -> serde_json::Value {
         .filter(|(text, _, _)| hints.contains(&text.0.as_str()))
         .map(|(text, node, place)| serde_json::json!({"text":text.0,"bounds":bounds(node,place)}))
         .collect();
-    serde_json::json!({"ui_scale":believed.ui(),"legal":legal,"music_controls":music,"preview_hints":preview_hints,
+    let touch: serde_json::Map<_, _> = believed
+        .touch_panels
+        .iter()
+        .filter(|(name, node, _)| {
+            matches!(
+                name.as_str(),
+                "TouchHelp"
+                    | "SeatDetails"
+                    | "SeatDetailsClose"
+                    | "SeatDetailsNext"
+                    | "SeatDetailsPrevious"
+            ) && node.size().min_element() > 0.
+        })
+        .map(|(name, node, place)| (name.to_string(), bounds(node, place)))
+        .collect();
+    serde_json::json!({"ui_scale":believed.ui(),"touch":touch,"legal":legal,"music_controls":music,"preview_hints":preview_hints,
         "volume":believed.settings.as_ref().map(|s|s.music.volume()),
         "muted":believed.settings.as_ref().map(|s|s.music.muted()),
         "score":believed.score.as_ref().map(|heard| score_json(heard.0))})
