@@ -28,6 +28,9 @@ use crate::card_face::{CardText, shown_name};
 use crate::i18n::{Lang, Phrase, seat_name};
 use crate::interaction::loss_phrases;
 
+mod impact;
+pub use impact::{Impact, Topic};
+
 /// Where the log finds the text of a card it names.
 ///
 /// The renderer holds the catalog's text, in the served language or else in
@@ -193,6 +196,7 @@ pub struct PlayerSpan {
 #[derive(Clone, Debug, Default)]
 pub struct LogBook {
     entries: Vec<LogEntry>,
+    totals: impact::Totals,
     /// How many entries a reader has taken with [`Self::take_unread`].
     read: usize,
     gaps: u32,
@@ -251,6 +255,10 @@ impl LogBook {
             .count();
         if agree < held.len().min(tail.entries.len()) {
             self.entries.truncate(from + agree);
+            self.totals = impact::Totals::default();
+            for entry in &self.entries {
+                self.totals.add(entry);
+            }
             self.read = self.read.min(self.entries.len());
             self.defenders.clear();
             self.rewrites = self.rewrites.saturating_add(1);
@@ -258,6 +266,7 @@ impl LogBook {
         let skip = self.entries.len() - from;
         let new = tail.entries.get(skip..).unwrap_or_default();
         for entry in new {
+            self.totals.add(entry);
             if let LogEvent::Attacked {
                 defending: Defender::Planeswalker(id) | Defender::Battle(id),
                 ..

@@ -27,6 +27,19 @@ fn seven() -> Timeline {
     ])
 }
 
+#[test]
+fn log_jumps_land_on_the_first_frame_that_contains_the_row() {
+    let timeline = timeline_of(with_lines(&[0, 3, 0, 2, 0]));
+    assert_eq!(
+        (0..6)
+            .map(|row| timeline.step_for_line(row))
+            .collect::<Vec<_>>(),
+        [Some(1), Some(1), Some(1), Some(3), Some(3), None]
+    );
+    assert_eq!(timeline.step_for_line(usize::MAX), None);
+    assert_eq!(Timeline::default().step_for_line(0), None);
+}
+
 /// Consecutive steps of one turn number are one cell of the scrubber.
 #[test]
 fn consecutive_steps_of_a_turn_form_one_cell() {

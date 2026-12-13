@@ -18,6 +18,9 @@ pub struct Mark {
     pub check: Check,
     /// The log lines this step adds.
     pub lines: usize,
+    /// Number of projected log entries through this step, including repeats
+    /// exactly as counted by the tape (a folded row is one entry).
+    pub log_end: usize,
     /// The record input after which it was made.
     pub n: Option<u64>,
 }
@@ -77,6 +80,7 @@ impl Timeline {
                 place,
                 check: frame.check,
                 lines: frame.log_len.saturating_sub(log_before),
+                log_end: frame.log_len,
                 n: frame.n,
             });
             log_before = frame.log_len;
@@ -135,6 +139,14 @@ impl Timeline {
     #[must_use]
     pub fn step(&self, i: usize) -> Option<&Mark> {
         self.steps.get(i)
+    }
+
+    /// First view containing this entry in the projected log. Steps without
+    /// new rows and several entries in a single frame are both common.
+    #[must_use]
+    pub fn step_for_line(&self, line: usize) -> Option<usize> {
+        let index = self.steps.partition_point(|step| step.log_end <= line);
+        (index < self.len()).then_some(index)
     }
 
     /// The turns, in order.

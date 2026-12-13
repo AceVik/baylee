@@ -42,6 +42,114 @@ fn book(entries: &[LogEntry]) -> LogBook {
     book
 }
 
+#[test]
+fn log_totals_are_idempotent_and_rewrites_remove_old_events() {
+    let mut damage = entry(
+        1,
+        LogEvent::Damage {
+            source: None,
+            target: LogTarget::Player(ME),
+            amount: 3,
+            combat: true,
+        },
+    );
+    damage.repeat = 2;
+    let ability = |activated| {
+        entry(
+            2,
+            LogEvent::Ability {
+                source: LogObject::Hidden,
+                controller: ME,
+                ability: None,
+                activated,
+            },
+        )
+    };
+    let original = [
+        damage,
+        entry(
+            1,
+            LogEvent::Life {
+                player: ME,
+                old: 20,
+                new: 17,
+            },
+        ),
+        ability(None),
+        ability(Some(true)),
+        ability(Some(false)),
+    ];
+    let mut log = book(&original);
+    assert_eq!(log.append(&tail(0, &original), &view()), 0);
+    assert_eq!(
+        log.impact(None),
+        Impact {
+            damage: 6,
+            combat: 6,
+            lost: 3,
+            triggered: 1,
+            ..Impact::default()
+        }
+    );
+    assert_eq!(log.impact(Some(2)).triggered, 1);
+    let gain = entry(
+        1,
+        LogEvent::Life {
+            player: ME,
+            old: i32::MIN,
+            new: i32::MAX,
+        },
+    );
+    assert_eq!(log.append(&tail(1, &[gain]), &view()), 1);
+    assert_eq!(
+        log.impact(None),
+        Impact {
+            damage: 6,
+            combat: 6,
+            gained: u64::from(u32::MAX),
+            ..Impact::default()
+        }
+    );
+    assert_eq!(log.impact(Some(2)), Impact::default());
+}
+
+#[test]
+fn earlier_hits_require_the_same_visible_recipient_and_step() {
+    let pair = |object: LogObject| {
+        let mut hit = entry(
+            1,
+            LogEvent::Damage {
+                source: None,
+                target: LogTarget::Object(object.clone()),
+                amount: 4,
+                combat: true,
+            },
+        );
+        let mut moved = entry(
+            1,
+            LogEvent::Moved {
+                object,
+                owner: ME,
+                from: LogZone::Battlefield,
+                to: LogZone::Graveyard,
+                place: None,
+            },
+        );
+        hit.step = Some(baylee_view::Step::CombatDamage);
+        moved.step = hit.step;
+        [hit, moved]
+    };
+    let invisible = book(&pair(LogObject::Hidden));
+    assert_eq!(invisible.impact(None).graveyard, 1);
+    assert_eq!(invisible.earlier_damage(1), None);
+    let mut rows = pair(LogObject::FaceDown {
+        id: ObjectId::new(4, 0),
+    });
+    assert_eq!(book(&rows).earlier_damage(1), Some(0));
+    rows[1].step = Some(baylee_view::Step::Main);
+    assert_eq!(book(&rows).earlier_damage(1), None);
+}
+
 /// Seat 0 is Ada, who reads; seat 1 is Bo; seat 2 is Cy.
 fn roster() -> GameStatic {
     let mut roster = statics(0);
