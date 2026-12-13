@@ -83,3 +83,10 @@ CardPlaysEmpty
 CardPlaysJump
 CardPlaysPrev
 CardPlaysNext
+HistoryDamage
+HistoryLife
+HistoryGraves
+HistoryTriggers
+HistoryJump
+HistoryEarlier
+HistoryEvents
