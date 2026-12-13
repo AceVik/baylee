@@ -48,6 +48,44 @@ fn projection(generation: u64, head: Head) -> Envelope {
 }
 
 #[test]
+fn suspending_a_protected_seat_keeps_the_same_outstanding_command() {
+    let table = Table::default();
+    let current = status(1);
+    table.observe(current.clone());
+    let mut binding = table.attach(&current).unwrap();
+    binding.has_view = true;
+    table.lock().shown = Some(current.head);
+    let mut host = NetworkHost::new(
+        SeatTicket {
+            gateway: current.origin.clone(),
+            game_id: "ranked-test".into(),
+            seat: PlayerId::new(1),
+            seat_token: String::new(),
+            watch: false,
+        },
+        None,
+    );
+    host.protected = Some(binding);
+    host.connection.open = true;
+    host.send_input(answer());
+    let Some(SeatRequest::Submit { command_id, .. }) = table.submission(Instant::now()) else {
+        panic!("missing pending command")
+    };
+    host.suspend();
+    assert!(table.needs_ticket());
+    assert!(matches!(host.link(), crate::host::LinkState::RankedHold(_)));
+    host.send_input(answer());
+    assert!(host.outbox.is_empty() && host.pending.is_none());
+    let Some(SeatRequest::Submit {
+        command_id: retry, ..
+    }) = table.submission(Instant::now())
+    else {
+        panic!("the account worker lost the pending command")
+    };
+    assert_eq!(retry, command_id);
+}
+
+#[test]
 fn an_ambiguous_command_keeps_its_uuid_bytes_and_expected_position_across_handover() {
     let table = Table::default();
     let first = status(1);
