@@ -185,6 +185,36 @@ pub(super) fn tile(
             Pickable::IGNORE,
         ))
         .id();
+    let line = marks(commands, fonts, target, mark, ordinal);
+    let name = caption(
+        commands,
+        fonts,
+        target.name.clone(),
+        11.5,
+        palette::DOCK_INK,
+    );
+    commands.entity(details).add_children(&[line, name]);
+    if !detail.is_empty() {
+        let caption = caption(
+            commands,
+            fonts,
+            detail.to_owned(),
+            11.,
+            palette::DOCK_INK.with_alpha(0.82),
+        );
+        commands.entity(details).add_child(caption);
+    }
+    commands.entity(tile).add_children(&[face, details]);
+    tile
+}
+
+fn marks(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    target: &SelectedTarget,
+    mark: char,
+    ordinal: Option<usize>,
+) -> Entity {
     let line = commands
         .spawn((
             Node {
@@ -233,26 +263,7 @@ pub(super) fn tile(
         let tap = crate::manaui::spawn_rich(commands, fonts, "{T}", 11., palette::DOCK_INK);
         commands.entity(line).add_child(tap);
     }
-    let name = caption(
-        commands,
-        fonts,
-        target.name.clone(),
-        11.5,
-        palette::DOCK_INK,
-    );
-    commands.entity(details).add_children(&[line, name]);
-    if !detail.is_empty() {
-        let caption = caption(
-            commands,
-            fonts,
-            detail.to_owned(),
-            11.,
-            palette::DOCK_INK.with_alpha(0.82),
-        );
-        commands.entity(details).add_child(caption);
-    }
-    commands.entity(tile).add_children(&[face, details]);
-    tile
+    line
 }
 
 /// The parent is the clipped text column beside the picture. Keep the

@@ -1163,7 +1163,12 @@ fn combat_lines(
     }
     // The local estimate already includes every defender. The raw power
     // tally would disagree for e.g. double strike, trample or infect.
-    if !waiting && duel.interaction.as_ref().is_some_and(|i| i.is_combat()) {
+    if !waiting
+        && duel
+            .interaction
+            .as_ref()
+            .is_some_and(baylee_client_core::Interaction::is_combat)
+    {
         return;
     }
     // Unlike the aim, this is not about a declaration this seat is making, so

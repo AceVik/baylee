@@ -176,20 +176,11 @@ pub fn keyboard(
     // An armed deed owns the keyboard first, and ahead of the ability menu:
     // arming is where the chooser *ends*, so a confirm key reaching the menu
     // instead would pick a second ability rather than send the first.
-    if armed_keys(fired, &mut duel) {
-        return;
-    }
-    // The ability menu owns the keyboard while it stands: a list of things to
-    // do is not a background for the cursor to walk over.
-    if ability_menu_keys(fired, &mut duel) {
-        return;
-    }
-    // And the cast chooser for the same reason, after it: the two never stand
-    // together, so the order between them is arbitrary and the rule is not.
-    if cast_menu_keys(fired, &mut duel) {
-        return;
-    }
-    if arrange_keys(fired, &mut duel) {
+    if armed_keys(fired, &mut duel)
+        || ability_menu_keys(fired, &mut duel)
+        || cast_menu_keys(fired, &mut duel)
+        || arrange_keys(fired, &mut duel)
+    {
         return;
     }
     // Text fields, log search, menus and the zone filter have all had the
@@ -198,10 +189,7 @@ pub fn keyboard(
         pick_choice(&mut duel, baylee_client_core::interaction::UNDO);
         return;
     }
-    if move_the_cursor(fired, &mut duel) {
-        return;
-    }
-    if aim_and_declare(fired, &mut duel) {
+    if move_the_cursor(fired, &mut duel) || aim_and_declare(fired, &mut duel) {
         return;
     }
     // Ahead of the primary key and of the straight answers, which is the
