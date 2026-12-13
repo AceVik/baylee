@@ -297,7 +297,7 @@ pub(in crate::hud) fn root_node() -> Node {
         position_type: PositionType::Absolute,
         // One pixel of overlap with the shelf's lip, so the panel's own
         // bottom edge and the lip are one line and not two.
-        bottom: px(hand::HAND_ZONE_H - 1.0),
+        bottom: drawer_bottom(false),
         left: px(0),
         right: px(0),
         display: Display::Grid,
@@ -306,6 +306,17 @@ pub(in crate::hud) fn root_node() -> Node {
         align_items: AlignItems::End,
         ..default()
     }
+}
+
+/// The replay's turn track stands above the ordinary shelf. Keep the
+/// incoming combat summary clear of it even when the hand is folded.
+fn drawer_bottom(replaying: bool) -> Val {
+    let extra = if replaying {
+        super::replay_bar::BAR_H - hand::LEDGE_H
+    } else {
+        0.0
+    };
+    px(hand::HAND_ZONE_H - 1.0 + extra)
 }
 
 /// Spawns the node the panel hangs from, once, beside the shelf.
@@ -331,7 +342,7 @@ pub fn sync_drawer(
     mut commands: Commands,
     duel: Res<Duel>,
     mut revision: ResMut<DrawerRevision>,
-    root: Query<(Entity, Option<&Children>), With<DrawerRoot>>,
+    mut root: Query<(Entity, Option<&Children>, &mut Node), With<DrawerRoot>>,
     mut zooms: Query<&mut DrawerZoom>,
     fonts: Res<UiFonts>,
     settings: Res<crate::settings::ClientSettings>,
@@ -347,9 +358,13 @@ pub fn sync_drawer(
     syntax: Option<Res<DrawerSyntax>>,
     mut retained: Local<(Option<u64>, ForecastCache)>,
 ) {
-    let Ok((root, standing)) = root.single() else {
+    let Ok((root, standing, mut node)) = root.single_mut() else {
         return;
     };
+    let bottom = drawer_bottom(duel.replay.is_some());
+    if node.bottom != bottom {
+        node.bottom = bottom;
+    }
     let lang = Lang::of(&settings.lang);
     let (last_art, cache) = &mut *retained;
     let mut next = reading(&duel, lang, &texts, cache);

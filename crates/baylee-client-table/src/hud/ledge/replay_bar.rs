@@ -131,7 +131,9 @@ pub struct Playhead;
 
 /// Where the step stands, in words.
 #[derive(Component)]
-pub struct WhereLabel;
+pub struct WhereLabel {
+    compact: bool,
+}
 
 /// What the bar's tree draws: compared whole, rebuilt on a difference.
 #[derive(Clone, PartialEq, Debug)]
@@ -155,6 +157,7 @@ pub struct BarLook {
     play_on: bool,
     lang: Lang,
     window_w: i32,
+    compact: bool,
     viewer: PlayerId,
     /// What the right column reserves: more by the chat's door with a
     /// social session, which the bar keeps clear of as the shelf does.
@@ -209,6 +212,7 @@ impl BarLook {
             play_on,
             lang,
             window_w,
+            compact: window_w < 1250,
             viewer: status.origin.viewer,
             right: RIGHT_RESERVED
                 + if chat_door {
@@ -320,6 +324,8 @@ pub fn sync_replay_bar(
             texts.as_deref(),
         );
         look.history = history::Look::new(duel.log_open, search.as_deref());
+        // A phone can have a wide logical canvas but larger native text.
+        look.compact |= windows.single().is_ok_and(|w| w.height() < 500.0);
         look
     });
     let standing = !bars.is_empty();
@@ -641,7 +647,10 @@ fn spawn_controls(commands: &mut Commands, fonts: &UiFonts, look: &BarLook) -> E
     history::speeds(commands, fonts, speeds, look);
     let place = commands
         .spawn((
-            WhereLabel,
+            WhereLabel {
+                compact: look.compact,
+            },
+            crate::hud::Hint(String::new()),
             Text::default(),
             tf(fonts, LABEL_PT),
             TextColor(palette::LEDGE_SOFT),
@@ -651,7 +660,7 @@ fn spawn_controls(commands: &mut Commands, fonts: &UiFonts, look: &BarLook) -> E
                 flex_shrink: 1.0,
                 ..default()
             },
-            Pickable::IGNORE,
+            Pickable::default(),
         ))
         .id();
     commands.entity(left).add_children(&[speeds, place]);
@@ -1114,7 +1123,7 @@ pub fn place_playhead(
     mut heads: Query<&mut Node, (With<Playhead>, Without<Scrubber>)>,
     mut tracks: Query<&mut Node, (With<Scrubber>, Without<Playhead>)>,
     strips: Query<&ComputedNode, With<crate::hud::PlayersStrip>>,
-    mut labels: Query<&mut Text, With<WhereLabel>>,
+    mut labels: Query<(&WhereLabel, &mut Text, &mut crate::hud::Hint)>,
 ) {
     let Some(status) = duel.replay.as_ref() else {
         return;
@@ -1140,9 +1149,20 @@ pub fn place_playhead(
             node.left = left;
         }
     }
-    let words = where_words(&duel, status, Lang::of(&settings.lang));
-    for mut text in &mut labels {
-        if text.0 != words {
+    let lang = Lang::of(&settings.lang);
+    let words = where_words(&duel, status, lang);
+    for (label, mut text, mut hint) in &mut labels {
+        if hint.0 == words {
+            continue;
+        }
+        hint.0.clone_from(&words);
+        if label.compact
+            && let Some(mark) = status.timeline.as_ref().and_then(|t| t.0.step(status.step))
+        {
+            let place = mark.place;
+            let step = RailRow::current(place.phase, place.step).name().text(lang);
+            text.0 = format!("{} · {step}", place.turn);
+        } else {
             text.0.clone_from(&words);
         }
     }

@@ -176,7 +176,7 @@ pub(super) fn speeds(commands: &mut Commands, fonts: &UiFonts, parent: Entity, l
         }
         commands.entity(parent).add_child(button);
     };
-    if look.window_w < 1100 {
+    if look.compact {
         add("−", active.slower(), false);
         add(active.label(), active, true);
         add("+", active.faster(), false);
