@@ -117,7 +117,8 @@ impl PermanentFan {
             self.shown.clear();
             self.shown.extend(pile.members.drain(self.start..end));
             pile.activatable = pile.members.iter().all(|id| activatable.contains(id));
-            lane.groups.splice(i + 1..i + 1, cards);
+            let after_pile = i + 1;
+            lane.groups.splice(after_pile..after_pile, cards);
             return true;
         }
         false
