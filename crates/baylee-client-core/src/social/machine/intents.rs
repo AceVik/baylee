@@ -75,7 +75,7 @@ impl Social {
             Intent::UnmuteConv(id) => self.mute(&id, false),
             Intent::MarkRead(id) => {
                 if let Some(conv) = self.convs.iter_mut().find(|c| c.id == id) {
-                    conv.unread = 0;
+                    conv.mark_read();
                 }
             }
             Intent::CloseConv(id) => {
@@ -84,7 +84,7 @@ impl Social {
                 });
                 if !seated && let Some(conv) = self.convs.iter_mut().find(|c| c.id == id) {
                     conv.open = false;
-                    conv.unread = 0;
+                    conv.mark_read();
                 }
                 if self.active.as_ref() == Some(&id) {
                     self.active = None;
@@ -99,8 +99,11 @@ impl Social {
             Intent::Panel(Some(id)) => {
                 self.panel_open = true;
                 self.switch_tab(&id);
-                if let Some(conv) = self.convs.iter_mut().find(|c| c.id == id) {
-                    conv.unread = 0;
+                if self.focused
+                    && !self.history_obscured
+                    && let Some(conv) = self.convs.iter_mut().find(|c| c.id == id)
+                {
+                    conv.mark_read();
                 }
             }
             Intent::Panel(None) => {
@@ -547,7 +550,7 @@ impl Social {
                     && let Some(conv) = self.convs.iter_mut().find(|c| c.id == id)
                 {
                     conv.lines.clear();
-                    conv.unread = 0;
+                    conv.mark_read();
                     self.notice(&id, ChatPhrase::Cleared, Vec::new(), now_ms);
                 }
                 Ran::Done
@@ -902,6 +905,9 @@ impl Social {
                 if line.from_tag() == Some(tag) {
                     line.hidden = hidden;
                 }
+            }
+            if hidden {
+                conv.remove_hidden_unread();
             }
         }
     }

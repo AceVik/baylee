@@ -1869,6 +1869,35 @@ fn a_line_in_a_conversation_not_open_counts_unread_and_opening_the_panel_clears_
 }
 
 #[test]
+fn searching_or_reading_history_keeps_new_messages_unread_despite_own_echoes() {
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.say(&mut gw, "/w Bob first");
+    bob.deliver(&mut gw);
+    let conv = only_key(&bob, DM_AB).conv;
+    bob.act(&mut gw, Intent::Panel(Some(conv.clone())));
+    bob.social.set_history_obscured(true);
+    alice.say(&mut gw, "/w Bob unread");
+    bob.deliver(&mut gw);
+    bob.say(&mut gw, "/w Alice my reply");
+    bob.act(&mut gw, Intent::Panel(Some(conv.clone())));
+    let pending = bob.conv(DM_AB).expect("dm");
+    assert_eq!(pending.unread, 1);
+    assert_eq!(
+        pending
+            .unread_lines()
+            .next()
+            .expect("unread")
+            .body()
+            .expect("message")
+            .text,
+        "unread"
+    );
+    bob.social.set_history_obscured(false);
+    bob.act(&mut gw, Intent::MarkRead(conv));
+    assert_eq!(bob.social.unread_total(), 0);
+}
+
+#[test]
 fn the_unread_total_leaves_muted_conversations_out() {
     let mut gw = world();
     gw.befriend(ALICE, BOB);

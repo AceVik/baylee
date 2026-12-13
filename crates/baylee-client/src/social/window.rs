@@ -473,10 +473,7 @@ fn first_unread(
         .conversations()
         .iter()
         .filter(|c| c.unread > 0 && filter.admits_conv(&c.id))
-        .filter_map(|c| {
-            let first = c.lines.len().checked_sub(c.unread as usize)?;
-            c.lines.get(first).map(|l| l.key.clone())
-        })
+        .filter_map(|c| c.unread_lines().next().map(|l| l.key.clone()))
         .min_by_key(|k| ui.arrivals.chat.get(k).copied().unwrap_or(u64::MAX))
         .map(|k| (tab, k))
 }
@@ -638,16 +635,35 @@ pub(super) fn window_focused(windows: &Query<&Window>) -> bool {
 
 /// Reading marks read (§3.3): while the panel shows a tab, the
 /// conversations its filter admits have nothing unread.
-fn mark_read(mut host: ResMut<SocialHost>, ui: Res<ChatUi>, windows: Query<&Window>) {
-    if !ui.open || ui.minimised || ui.tab == ChatTab::Log {
-        return;
+fn mark_read(
+    mut host: ResMut<SocialHost>,
+    mut ui: ResMut<ChatUi>,
+    windows: Query<&Window>,
+    lists: Query<&LogFollow, With<Part>>,
+) {
+    let visible = ui.open && !ui.minimised && ui.tab != ChatTab::Log;
+    if !visible && ui.history_find.is_some() {
+        ui.history_find = None;
+        if ui.field == Field::History {
+            ui.typing = false;
+            ui.field = Field::Composer;
+        }
     }
-    if !window_focused(&windows) {
-        return;
-    }
-    let Some(machine) = host.machine() else {
+    let Some(machine) = host.bypass_change_detection().machine.as_mut() else {
         return;
     };
+    let obscured = !visible
+        || !window_focused(&windows)
+        || ui.history_find.is_some()
+        || ui.sheet.is_some()
+        || ui.filters.is_some()
+        || ui.vault_open
+        || (!ui.follow && lists.iter().any(|f| !f.stuck))
+        || filter::hidden_channel(ui.tab, &machine.prefs().filter(ui.tab)).is_some();
+    machine.set_history_obscured(obscured);
+    if obscured {
+        return;
+    }
     let filter = tab_filter(machine, &ui, ui.tab);
     let unread: Vec<ConvId> = machine
         .conversations()
@@ -655,6 +671,9 @@ fn mark_read(mut host: ResMut<SocialHost>, ui: Res<ChatUi>, windows: Query<&Wind
         .filter(|c| c.unread > 0 && filter.admits_conv(&c.id))
         .map(|c| c.id.clone())
         .collect();
+    if !unread.is_empty() {
+        ui.marker = first_unread(machine, &ui, ui.tab);
+    }
     for conv in unread {
         host.act(Intent::MarkRead(conv));
     }

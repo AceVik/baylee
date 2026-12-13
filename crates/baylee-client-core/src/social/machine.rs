@@ -243,6 +243,7 @@ pub struct Social {
     card_candidates: Vec<CardRef>,
     active: Option<ConvId>,
     panel_open: bool,
+    history_obscured: bool,
     focused: bool,
     revision: u64,
     own_devices: Vec<DeviceRow>,
@@ -369,6 +370,7 @@ impl Social {
             card_candidates: Vec::new(),
             active: None,
             panel_open: false,
+            history_obscured: false,
             focused: true,
             revision: 1,
             own_devices: Vec::new(),
@@ -1384,6 +1386,12 @@ impl Social {
         lines.split_off(skip)
     }
 
+    /// Search, a filter, a modal or a scrolled-back viewport can hide new
+    /// arrivals even though the conversation is open.
+    pub fn set_history_obscured(&mut self, obscured: bool) {
+        self.history_obscured = obscured;
+    }
+
     /// Unread lines of the conversations `filter` admits that are not
     /// muted, and whether a whisper or a mention of this player is among
     /// them (the tab's pill turns rose, §3.2).
@@ -1396,10 +1404,8 @@ impl Social {
                 continue;
             }
             count += conv.unread;
-            let unread = usize::try_from(conv.unread).unwrap_or(usize::MAX);
-            let fresh = conv.lines.iter().rev().take(unread);
             urgent |=
-                matches!(conv.id, Conv::Dm { .. }) || fresh.into_iter().any(|l| l.mentions_me);
+                matches!(conv.id, Conv::Dm { .. }) || conv.unread_lines().any(|l| l.mentions_me);
         }
         (count, urgent)
     }
