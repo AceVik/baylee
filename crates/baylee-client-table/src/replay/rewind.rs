@@ -69,6 +69,7 @@ impl Duel {
             subtype_group: 0,
             decision_fold: Default::default(),
             stack_selected: None,
+            plate_shift: None,
             stack_stop_requested: false,
             autopilot: None,
             // ---- forgotten: what was read off the difference between two
@@ -165,6 +166,7 @@ impl Duel {
             leave_asked: old.leave_asked,
             // ---- kept: facts of this table, not of a moment in it.
             ability_orders_applied: old.ability_orders_applied,
+            game_orders: old.game_orders,
             known_cards: old.known_cards,
             curtain_up: old.curtain_up,
             ready_sent: old.ready_sent,

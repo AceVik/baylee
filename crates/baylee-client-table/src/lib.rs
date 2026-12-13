@@ -672,6 +672,9 @@ pub struct Duel {
     pub hand_drawer: baylee_client_core::handdrawer::HandDrawer,
     /// How far open the drawer is drawn, 0 to 1 (`hud::hand_drawer`).
     pub hand_shown: f32,
+    /// Blend from resting seat positions to the positions clear of the stack.
+    /// The plates, clocks, emblems and combat arrows all read the same frame.
+    pub plate_shift: Option<f32>,
     /// Whether the question's sheet is folded to its pill (the owner,
     /// 08.10.2026): the fold belongs to the question it was made on.
     pub decision_fold: baylee_client_core::decisionfold::DecisionFold,
@@ -739,6 +742,8 @@ pub struct Duel {
     /// time a new card came into view, and every one made the engine
     /// re-offer its question (#285).
     pub ability_orders_applied: Vec<automation::AbilityOrder>,
+    /// Ability policies kept only for this table, outside account preferences.
+    pub game_orders: automation::stack::GameOrders,
     /// Every card this game has shown this seat, from each view's own walk
     /// ([`PlayerView::cards`]); it only grows.
     ///
@@ -1301,7 +1306,8 @@ fn poll_host(
                 // on a live socket, never in a telling from the first line.
                 if let Some(tail) = &log {
                     let duel = &mut *duel;
-                    duel.reveals.take(&mut duel.log, tail, &view);
+                    let added = duel.reveals.take(&mut duel.log, tail, &view);
+                    duel.cues.note_plays(tail, added, view.seq);
                 }
                 if let Some(journey) = journey.as_mut() {
                     journey.changed_scene();
@@ -1450,15 +1456,14 @@ fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>) {
     // own orders, and a change in the settings sends the change.
     let known = |order: &&automation::AbilityOrder| duel.known_cards.contains(&order.ability.card);
     let stale = duel.view.is_some()
-        && !duel
-            .ability_orders_applied
-            .iter()
-            .eq(prefs.all().ability_orders.iter().filter(known));
+        && !duel.ability_orders_applied.iter().eq(duel
+            .game_orders
+            .active(&prefs.all().ability_orders)
+            .filter(known));
     if stale {
-        let wanted: Vec<_> = prefs
-            .all()
-            .ability_orders
-            .iter()
+        let wanted: Vec<_> = duel
+            .game_orders
+            .active(&prefs.all().ability_orders)
             .filter(known)
             .copied()
             .collect();
