@@ -321,7 +321,7 @@ impl Engine {
         let mut played_net = false;
         let mut answer = None;
         if let Err(why) = assessed {
-            self.ledger.outside(why)
+            self.ledger.outside(why);
         } else {
             self.ledger.counts_mut().compared += 1;
             if mode == Payment::Net && self.work.disagrees() {

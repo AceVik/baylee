@@ -71,14 +71,14 @@ fn the_net_stays_within_the_plans_latency() {
         ns.sort_unstable();
         let (p50, p99) = (ns[ns.len() / 2], ns[ns.len() * 99 / 100]);
         eprintln!("{name:<18} p50 {p50:>7} ns  p99 {p99:>7} ns");
-        if let Some((max50, max99)) = limits(kernel.kind()) {
-            if p50 > max50 * scale || p99 > max99 * scale {
-                failures.push(format!(
-                    "{name}: p50 {p50} ns (limit {}), p99 {p99} ns (limit {})",
-                    max50 * scale,
-                    max99 * scale
-                ));
-            }
+        if let Some((max50, max99)) = limits(kernel.kind())
+            && (p50 > max50 * scale || p99 > max99 * scale)
+        {
+            failures.push(format!(
+                "{name}: p50 {p50} ns (limit {}), p99 {p99} ns (limit {})",
+                max50 * scale,
+                max99 * scale
+            ));
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");

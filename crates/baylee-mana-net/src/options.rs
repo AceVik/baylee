@@ -310,16 +310,16 @@ fn need_row(pips: &[(u8, u16)]) -> [u32; SUBSETS] {
     row
 }
 
+/// Pips left to mana, generic mana and life paid for optional pips.
+type CostChoice = (Vec<(u8, u16)>, u32, u32);
+
 /// Every reading of `demand` and its alternatives. Empty when none can ever
 /// be paid (a pip no colour pays).
 fn forms_of(demand: &Demand) -> Vec<Form> {
     let mut forms: Vec<Form> = Vec::new();
     let main = (!demand.only_alternatives || demand.alternatives.is_empty()).then_some(demand);
     for cost in main.into_iter().chain(&demand.alternatives) {
-        // Pips left to mana and generic mana, per choice of how many of each
-        // optional pip the cost pays in its other way.
-        let mut choices: Vec<(Vec<(u8, u16)>, u32, u32)> =
-            vec![(cost.pips.clone(), cost.generic, 0)];
+        let mut choices: Vec<CostChoice> = vec![(cost.pips.clone(), cost.generic, 0)];
         for &(mask, count) in &cost.phyrexian {
             let mut next = Vec::new();
             for (pips, generic, life) in &choices {
@@ -574,17 +574,9 @@ impl Prepared {
         }
     }
 
-    /// Whether one reading of each demand of `group` fits.
-    fn fits_forms(&self, used: &[u16], group: &[usize], forms: &[&Form]) -> bool {
-        let mut need = [0_u32; SUBSETS];
-        let (mut generic, mut life) = (0_u32, 0_u32);
-        for form in forms {
-            for (slot, add) in need.iter_mut().zip(&form.need) {
-                *slot += add;
-            }
-            generic += form.generic;
-            life += form.life;
-        }
+    /// Check life and the permanents required by the abilities themselves
+    /// before enumerating ways to produce their mana.
+    fn prerequisites_fit(&self, used: &[u16], group: &[usize], life: u32) -> bool {
         if life > 0 {
             let after: i32 = self.life
                 + self
@@ -609,6 +601,23 @@ impl Prepared {
             if taken > usize::from(class.left.saturating_sub(used[own])) {
                 return false;
             }
+        }
+        true
+    }
+
+    /// Whether one reading of each demand of `group` fits.
+    fn fits_forms(&self, used: &[u16], group: &[usize], forms: &[&Form]) -> bool {
+        let mut need = [0_u32; SUBSETS];
+        let (mut generic, mut life) = (0_u32, 0_u32);
+        for form in forms {
+            for (slot, add) in need.iter_mut().zip(&form.need) {
+                *slot += add;
+            }
+            generic += form.generic;
+            life += form.life;
+        }
+        if !self.prerequisites_fit(used, group, life) {
+            return false;
         }
         let supply = self.supply(used, group);
         // No converter in play: one check, with the indivisible taps if the
