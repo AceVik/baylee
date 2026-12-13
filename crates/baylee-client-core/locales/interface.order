@@ -4122,3 +4122,9 @@ AdvisorRampPrompt
 AdvisorAnswersPrompt
 AdvisorDrawPrompt
 AdvisorChanged
+RewardSleeves
+RewardPlaymats
+RewardEarned
+RewardTierStandard
+RewardTierSpecial
+RewardTierFinale
