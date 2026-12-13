@@ -414,13 +414,15 @@ pub(super) fn glide(
 }
 
 pub(super) fn labels(
-    camera: Query<(&Camera, &Transform), With<WorldCamera>>,
+    camera: Query<(Entity, &Camera, &Transform), With<WorldCamera>>,
     actors: Query<(&Transform, &Avatar), With<Person>>,
+    overlays: Query<(&UiTargetCamera, &GlobalZIndex, &Children)>,
+    panels: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility)>,
     mut tags: Query<(&Label, &ComputedNode, &mut Node, &mut Visibility)>,
     mut occupied: Local<Vec<Rect>>,
     ui: Option<Res<UiScale>>,
 ) {
-    let Ok((camera, pose)) = camera.single() else {
+    let Ok((lens, camera, pose)) = camera.single() else {
         return;
     };
     let world = GlobalTransform::from(*pose);
@@ -429,20 +431,35 @@ pub(super) fn labels(
         return;
     };
     occupied.clear();
+    // Reserve the HUD's measured edge docks. Their actual bounds adapt to
+    // language, window size, and text scale. Keep labels out of the buttons.
+    for (target, z, children) in &overlays {
+        if target.0 != lens || z.0 <= 1 {
+            continue;
+        }
+        for child in children {
+            let Ok((node, at, visible)) = panels.get(*child) else {
+                continue;
+            };
+            if visible.get() && node.size().min_element() > 0.0 {
+                let factor = node.inverse_scale_factor();
+                occupied.push(Rect::from_center_size(
+                    at.translation * factor,
+                    node.size() * factor + Vec2::splat(4.0),
+                ));
+            }
+        }
+    }
     for (label, measured, mut node, mut show) in &mut tags {
         let Some(p) = actors
             .get(label.0)
             .ok()
             .and_then(|(a, avatar)| {
-                let point = camera
+                camera
                     .world_to_viewport(&world, a.translation + Vec3::Y * avatar.label_height())
-                    .ok()?;
-                if point.y < 0.0 && camera.world_to_viewport(&world, a.translation).ok()?.y < 0.0 {
-                    return None;
-                }
-                Some(point)
+                    .ok()
             })
-            .filter(|p| p.x >= 0.0 && p.cmple(size).all())
+            .filter(|p| p.cmpge(Vec2::ZERO).all() && p.cmple(size).all())
         else {
             show.set_if_neq(Visibility::Hidden);
             continue;

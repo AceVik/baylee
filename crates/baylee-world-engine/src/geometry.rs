@@ -114,7 +114,7 @@ fn side(a: Point, b: Point, p: Point) -> i64 {
 impl ZoneSpec {
     /// A click inside scenery aims at its near edge. Preserve an open goal on
     /// the far side so the worker can still route around the obstacle. Only
-    /// in-bounds clicks are projected, with at most 480 one-decimetre probes.
+    /// in-bounds clicks are projected, advancing by at most 480 decimetres.
     pub fn approach(&self, from: Point, to: Point) -> Option<Point> {
         if !from.in_bounds() || !to.in_bounds() {
             return None;

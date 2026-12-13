@@ -121,7 +121,7 @@ pub(super) fn place(
     for shift in [0.0, -1.0, 1.0] {
         let mut anchor = base;
         anchor.x = (anchor.x + shift * (extent.x + 4.0)).clamp(low.x, high.x);
-        while anchor.y >= low.y {
+        while anchor.y >= low.y.max(base.y - 2.0 * (extent.y + 3.0)) {
             let rect = Rect::from_center_size(anchor - Vec2::Y * extent.y * 0.5, extent);
             let Some(other) = occupied.iter().find(|r| !r.intersect(rect).is_empty()) else {
                 occupied.push(rect);
@@ -146,6 +146,18 @@ mod tests {
         world.me.active = Some(q.id);
         let receiver = world.npcs.iter().find(|n| n.id == q.to).unwrap();
         assert_eq!(Badge::for_npc(&world, receiver), Some(Badge::Complete));
+    }
+
+    #[test]
+    fn a_plate_beside_the_music_dock_stays_whole() {
+        let panel = Rect::new(1_646.0, 16.0, 1_900.0, 70.0);
+        let mut occupied = vec![panel];
+        let at = Vec2::new(1_670.0, 6.0);
+        let viewport = Vec2::new(1_920.0, 1_080.0);
+        let size = Vec2::new(64.0, 28.0);
+        let anchor = place(at, size, viewport, &mut occupied).unwrap();
+        assert!(anchor.x + size.x / 2.0 < panel.min.x);
+        assert!(anchor.y >= size.y);
     }
 
     #[test]

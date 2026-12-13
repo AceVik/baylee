@@ -147,6 +147,29 @@ fn patrols_are_repeatable_bounded_and_actually_return_home() {
 }
 
 #[test]
+fn patrols_leave_space_for_customers_at_both_market_stalls() {
+    let world = World::builtin().unwrap();
+    let customers = [3, 4].map(|id| {
+        let at = world.npc(id).unwrap().1.at;
+        Point {
+            x: at.x,
+            z: at.z + 26,
+        }
+    });
+    let mut sim = Simulation::new(&world, Zone::Town);
+    for _ in 0..500 {
+        for npc in sim.tick().npcs {
+            for at in customers {
+                assert!(
+                    at.distance_squared(npc.at) >= 100,
+                    "patrol {npc:?} crosses {at:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn a_click_inside_scenery_approaches_the_near_edge_but_a_far_click_keeps_its_detour() {
     let world = World::builtin().unwrap();
     let zone = world.zone(Zone::Town);
