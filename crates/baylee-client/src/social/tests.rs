@@ -2015,6 +2015,37 @@ mod pane {
         assert_eq!(arriving, 0, "a tab opened shows its lines standing still");
     }
 
+    #[test]
+    fn incoming_chat_and_typing_preserve_a_reader_scrolled_up_until_submit() {
+        use crate::hud::logpanel::LogFollow;
+
+        let mut rig = Rig::new(true);
+        rig.bob_says("first");
+        rig.open(ChatTab::Private);
+        rig.frames(4);
+        let list = rig.part(Part::List);
+        let first = rig.rows()[0].0;
+        assert!(!rig.ui().follow);
+        rig.app
+            .world_mut()
+            .get_mut::<LogFollow>(list)
+            .unwrap()
+            .stuck = false;
+        rig.composer_says("one moment");
+        rig.frames(2);
+        rig.bob_says("second");
+        rig.frames(3);
+        let follow = rig.app.world().get::<LogFollow>(list).unwrap();
+        assert!(!follow.stuck && follow.unseen);
+        assert_eq!(rig.rows().len(), 2);
+        assert_eq!(rig.rows()[0].0, first);
+        rig.ui().follow = true;
+        rig.frames(2);
+        let follow = rig.app.world().get::<LogFollow>(list).unwrap();
+        assert!(follow.stuck && !follow.unseen);
+        assert!(!rig.ui().follow);
+    }
+
     /// Lines unread when a tab is opened get a "New" divider right above the
     /// first of them; a line that arrives while the tab is read does not move
     /// or add one; another tab has none.

@@ -219,6 +219,9 @@ pub(crate) struct Drawn {
     chat_lines: Vec<(String, String, u8, bool)>,
     chat_rows: Vec<Entity>,
     chat_base: u64,
+    /// What we checked for the last chat draw, including lines stamped a frame
+    /// after receipt. The box can change without querying the whole archive.
+    chat_scan: Option<(u64, u64, usize)>,
     /// The tab the list shows and the newest arrival stamp drawn on it: a
     /// row newer than that arrives with a movement.
     shown_tab: Option<ChatTab>,
@@ -576,10 +579,11 @@ fn stamp_arrivals(
     let Some(machine) = host.machine() else {
         return;
     };
-    if *seen == machine.revision() {
+    let revision = key_of(&(&machine.me().gateway, &machine.me().tag, machine.revision()));
+    if *seen == revision {
         return;
     }
-    *seen = machine.revision();
+    *seen = revision;
     let ui = ui.bypass_change_detection();
     // What is new to this stamp arrives in its own time order: a session's
     // history loaded from disk reads as it was written, not conversation
@@ -728,10 +732,12 @@ fn presses(
             }
             ChatPress::Send => {
                 if let Some(machine) = host.machine.as_mut() {
-                    let (_, effects) =
+                    let (outcome, effects) =
                         machine.key(ComposerKey::Enter, super::now_ms(), &mut super::OsEntropy);
                     host.carry_out(effects);
-                    ui.follow = true;
+                    if matches!(outcome, baylee_client_core::social::ComposerOutcome::Submit) {
+                        ui.follow = true;
+                    }
                 }
             }
             ChatPress::Suggestion(index) => {
@@ -878,7 +884,7 @@ pub(super) fn pill_left(
 fn sync_lobby_window(
     mut commands: Commands,
     host: Res<SocialHost>,
-    ui: Res<ChatUi>,
+    mut ui: ResMut<ChatUi>,
     fonts: Res<UiFonts>,
     (settings, phase, lobby, journey): (
         Option<Res<crate::settings::ClientSettings>>,
@@ -1200,6 +1206,15 @@ fn sync_lobby_window(
     }
     if !ui.open {
         return;
+    }
+    // A tab press or submit asks to see the end once. Leaving this set
+    // would pull someone reading older messages down on every arrival.
+    if ui.follow
+        && let Some(list) = drawn.list
+        && let Ok((mut follow, _)) = lists.get_mut(list)
+    {
+        follow.stuck = true;
+        ui.follow = false;
     }
     fill(
         &mut commands,

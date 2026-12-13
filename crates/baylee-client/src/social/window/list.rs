@@ -147,15 +147,6 @@ pub(super) fn fill_list(
     }
     // A chat tab, or All: a line more on the same list is appended, and
     // anything else draws it whole.
-    let mut chat = machine.lines_where(&filter, CHAT_ROWS);
-    // A line the machine took after this frame's stamps (the socket is read
-    // later in the frame) waits a frame for its own: drawn unstamped it
-    // would sort above everything, as if it were the oldest.
-    chat.retain(|(_, line)| ui.arrivals.chat.contains_key(&line.key));
-    let signature: Vec<(String, String, u8, bool)> = chat
-        .iter()
-        .map(|(c, l)| (c.to_string(), l.key.id.clone(), l.state as u8, l.hidden))
-        .collect();
     let with_log = tab == ChatTab::All && filter.log && duel.is_some();
     let marker = ui
         .marker
@@ -163,15 +154,31 @@ pub(super) fn fill_list(
         .filter(|(t, _)| *t == tab)
         .map(|(_, k)| k);
     let base = key_of(&(
+        &machine.me().gateway,
+        &machine.me().tag,
         tab,
-        format!("{filter:?}"),
-        if with_log { log_len } else { 0 },
-        log_identity,
+        &filter,
+        with_log.then_some((log_len, log_identity)),
         lang as u8,
-        shown_group(machine, ui),
-        machine.table().map(|t| (t.game.clone(), t.playing)),
+        (tab == ChatTab::Group).then(|| shown_group(machine, ui)),
+        machine.table().map(|t| (&t.game, t.playing)),
         marker,
     ));
+    // Revision also covers in-place changes such as pending -> accepted.
+    // A socket read after this frame's arrival stamps needs a second scan
+    // once the line has a stamp, otherwise it would disappear until the
+    // next message. The log can advance without invalidating chat tabs.
+    let scan = (base, machine.revision(), ui.arrivals.chat.len());
+    if drawn.shown_tab == Some(tab) && drawn.chat_scan == Some(scan) {
+        return;
+    }
+    drawn.chat_scan = Some(scan);
+    let mut chat = machine.lines_where(&filter, CHAT_ROWS);
+    chat.retain(|(_, line)| ui.arrivals.chat.contains_key(&line.key));
+    let signature: Vec<(String, String, u8, bool)> = chat
+        .iter()
+        .map(|(c, l)| (c.to_string(), l.key.id.clone(), l.state as u8, l.hidden))
+        .collect();
     let key = key_of(&(base, &signature));
     if key == drawn.list_key {
         return;
@@ -230,12 +237,11 @@ pub(super) fn fill_list(
         }
         drawn.list_key = key;
         drawn.chat_lines = signature;
-        if grew && let Ok((mut follow, _)) = lists.get_mut(list) {
-            if ui.follow || follow.stuck {
-                follow.stuck = true;
-            } else {
-                follow.unseen = true;
-            }
+        if grew
+            && let Ok((mut follow, _)) = lists.get_mut(list)
+            && !follow.stuck
+        {
+            follow.unseen = true;
         }
         return;
     }
@@ -321,7 +327,7 @@ pub(super) fn fill_list(
     }
     commands.entity(list).add_children(&kids);
     if let Ok((mut follow, _)) = lists.get_mut(list) {
-        if first_draw || ui.follow || follow.stuck {
+        if first_draw || !same_list || follow.stuck {
             follow.stuck = true;
         } else {
             follow.unseen = true;

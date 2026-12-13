@@ -143,7 +143,7 @@ impl ChatTab {
 }
 
 /// Which groups a tab shows.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GroupPick {
     /// Every group.
@@ -170,7 +170,7 @@ impl GroupPick {
 /// What one tab shows (§3.5): a set of kinds of line, and whether its
 /// lines carry their time.
 #[allow(clippy::struct_excessive_bools)] // one tick box each, as the dialog draws them
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TabFilter {
     /// Global lobby chat.
