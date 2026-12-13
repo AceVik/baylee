@@ -384,6 +384,8 @@ impl Plugin for VistaPlugin {
         let assets = app.world().resource::<AssetServer>();
         let art = VistaArt(vec![
             assets.load("scenes/baylees-world.png"),
+            // The browser's lobby requests this portrait when it is revealed.
+            #[cfg(not(target_arch = "wasm32"))]
             assets.load("scenes/baylee-cloud.png"),
             assets.load("brand/baylee-logo.png"),
             // In the browser the tavern is a separate 7.6 MB transfer.

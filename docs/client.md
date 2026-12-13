@@ -12579,6 +12579,9 @@ has no route under `/play` and a test keeps it so
   SHA-384 digest from the fetch preload to the bootstrap tag so Safari
   does not download the game twice. After finding a compatible adapter,
   `boot.js` makes one same-origin request with that integrity check.
+  The browser requests the cloud portrait when the front door begins to leave
+  or the memorial is opened, instead of holding the initial screen for a
+  picture it does not yet show. Native builds retain it at startup.
   A loading indicator stays until Bevy's
   `PostStartup` event. On startup and render failures the page offers
   a reload without including exception data. It uses the browser's first
