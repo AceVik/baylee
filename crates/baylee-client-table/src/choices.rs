@@ -1340,7 +1340,7 @@ fn walk_the_names(
 /// with, which a card prints nowhere. A trigger's mode costs nothing, so
 /// without the number those rows would be blank and identical.
 #[allow(clippy::too_many_lines)] // exhaustive flat match over every CastModeKind variant
-fn cast_label(
+pub(crate) fn cast_label(
     kind: baylee_engine::choice::CastModeKind,
     lang: Lang,
     object: ObjectId,

@@ -41,7 +41,7 @@ const DECK: &str = include_str!("../../../data/decks/victory.txt");
 
 /// A duel at `ME`'s first main phase holding `hand` with `board` in play,
 /// and the hand card `spell`.
-fn scene(hand: &[&str], board: &[&str], spell: &str) -> (Duel, ObjectId) {
+pub(crate) fn scene(hand: &[&str], board: &[&str], spell: &str) -> (Duel, ObjectId) {
     let deck = baylee_cards::decks::house_deck(DECK).expect("the victory deck");
     let mut preset = baylee_cards::decks::preset_for_all(915, &[&deck, &deck]);
     preset.format = FormatId::Freeform;

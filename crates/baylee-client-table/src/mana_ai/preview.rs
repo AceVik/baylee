@@ -100,8 +100,8 @@ impl Preview {
         })
     }
 
-    pub(crate) fn for_card(&self, id: Option<ObjectId>) -> bool {
-        Some(self.key.card) == id
+    pub(crate) fn current_for(&self, duel: &Duel) -> bool {
+        Some(self.key) == Key::for_duel(duel)
     }
     pub(crate) fn options(&self) -> impl Iterator<Item = ManaColor> + '_ {
         ManaColor::ALL
@@ -131,14 +131,12 @@ impl Duel {
     /// being edited or give a tap on a land any new meaning.
     pub(crate) fn lighting(&self) -> Proposing<'_> {
         match (self.proposing(), self.mana_preview.as_ref()) {
-            (Proposing::Nothing, Some(preview)) if Some(preview.key) == Key::for_duel(self) => {
-                Proposing::Paying {
-                    armed: None,
-                    plan: Some(&preview.plan),
-                    staged: &[],
-                    struck: &[],
-                }
-            }
+            (Proposing::Nothing, Some(preview)) if preview.current_for(self) => Proposing::Paying {
+                armed: None,
+                plan: Some(&preview.plan),
+                staged: &[],
+                struck: &[],
+            },
             (other, _) => other,
         }
     }
