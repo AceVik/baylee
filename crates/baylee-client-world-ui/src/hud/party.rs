@@ -124,6 +124,13 @@ impl Canvas<'_, '_, '_> {
             self.rule(body);
         }
         self.roster(body, view);
+        // Keep the original actor index for keyboard and pointer activation.
+        let mut nearby = (0u8..)
+            .zip(&view.actors)
+            .filter(|(_, actor)| {
+                actor.id != view.me.id && !view.party.iter().any(|m| m.id == actor.id)
+            })
+            .peekable();
         if !view.party.is_empty() {
             self.compact(
                 body,
@@ -131,16 +138,17 @@ impl Canvas<'_, '_, '_> {
                 self.tr(Phrase::WorldLeaveParty),
                 button("leave", Action::Send(Intent::LeaveParty)),
             );
+            if nearby.peek().is_none() {
+                return;
+            }
             self.rule(body);
         }
         self.bold(body, self.tr(Phrase::WorldNearby), tokens::ACCENT);
+        if nearby.peek().is_none() {
+            self.note(body, self.tr(Phrase::WorldAlone), tokens::MUTED);
+        }
         let invite = leader(view) && view.party.len() < PARTY_LIMIT;
-        let mut alone = true;
-        for (index, actor) in (0u8..).zip(&view.actors) {
-            if actor.id == view.me.id || view.party.iter().any(|m| m.id == actor.id) {
-                continue;
-            }
-            alone = false;
+        for (index, actor) in nearby {
             let row = self.row(body, 8.);
             self.icon(row, glyph::PERSON, self.kit.m.text, tokens::MUTED);
             let name = self.column(row, 0.);
@@ -160,9 +168,6 @@ impl Canvas<'_, '_, '_> {
                     ),
                 );
             }
-        }
-        if alone && view.party.is_empty() {
-            self.note(body, self.tr(Phrase::WorldAlone), tokens::MUTED);
         }
     }
 }

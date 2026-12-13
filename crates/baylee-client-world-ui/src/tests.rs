@@ -268,7 +268,15 @@ fn shop_and_quest_respect_authority_even_after_keyboard_activation() {
 
 #[test]
 fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
+    let nearby_heading = |game: &mut App| {
+        let world = game.world_mut();
+        world
+            .query::<&Text>()
+            .iter(world)
+            .any(|t| t.0 == "In der Nähe")
+    };
     let mut game = app();
+    game.world_mut().resource_mut::<ClientSettings>().lang = "de".into();
     let mut view = snapshot();
     let leader = Member {
         id: view.actors[0].id,
@@ -278,6 +286,7 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
     };
     show(&mut game, UpdateEvent::View(view.clone()));
     press(&mut game, "party", 0);
+    assert!(nearby_heading(&mut game));
     press(&mut game, "invite", 0);
     assert_eq!(sent(&mut game), Intent::Invite(leader.id));
     show(&mut game, UpdateEvent::Notice(Notice::Invited));
@@ -311,6 +320,7 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
     assert!(control(&mut game, "answer", 0).is_none());
     assert!(control(&mut game, "invite", 0).is_none());
     assert!(control(&mut game, "leave", 0).is_some());
+    assert!(!nearby_heading(&mut game));
     assert!(game.world().resource::<Draft>().message.is_none());
     press(&mut game, "close", 0);
     show(&mut game, UpdateEvent::Dialogue(18));
