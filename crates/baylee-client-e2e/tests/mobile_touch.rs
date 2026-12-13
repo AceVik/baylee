@@ -21,6 +21,66 @@ fn phone_launch() -> Launch {
 }
 
 #[test]
+#[ignore = "reads a card from an offline deck editor on a phone"]
+fn tap_a_card_picture_without_adding_it() {
+    e2e::run_with(phone_launch(), |client| {
+        phone(client)?;
+        client.tap(press("Front(PlayOffline)"))?;
+        client.wait_until("offline", |s| s.flag("/account/offline"))?;
+        client.tap(press("Header(Nav(1))"))?;
+        let decks =
+            client.wait_until("new deck tile", |s| s.control("Decks(NewDeck)").is_some())?;
+        let tile = decks
+            .controls()
+            .iter()
+            .find(|c| c.press == "Decks(NewDeck)" && c.rect.h > 80.)
+            .expect("deck tile");
+        let (x, y) = tile.rect.centre();
+        client.tap(at(x, y))?;
+        let pool = client.wait_until("pool pictures", |s| {
+            s.controls()
+                .iter()
+                .any(|c| c.press.starts_with("Build(Inspect("))
+        })?;
+        let picture = pool
+            .controls()
+            .iter()
+            .filter(|c| {
+                c.press.starts_with("Build(Inspect(")
+                    && c.rect.h > 0.
+                    && c.rect.x >= 0.
+                    && c.rect.right() < 844.
+                    && c.rect.y > 55.
+                    && c.rect.bottom() < 360.
+            })
+            .min_by(|a, b| a.rect.w.total_cmp(&b.rect.w))
+            .expect("one visible picture");
+        let (x, y) = picture.rect.centre();
+        client.tap(at(x, y))?;
+        client.wait_until("card window", |s| s.control("Build(PickerClose)").is_some())?;
+        let read = client.settled()?;
+        client.screenshot("inspector")?;
+        let close = read
+            .controls()
+            .iter()
+            .find(|c| c.press == "Build(PickerClose)" && c.rect.w < 125.)
+            .expect("visible close control");
+        let (x, y) = close.rect.centre();
+        client.tap(at(x, y))?;
+        let after = client.wait_until("back to the pool", |s| {
+            s.control("Build(PickerClose)").is_none()
+        })?;
+        ensure!(
+            after
+                .controls()
+                .iter()
+                .all(|c| !c.press.starts_with("Build(InspectRow("))
+        );
+        Ok(())
+    });
+}
+
+#[test]
 #[ignore = "opens a client window for native contact gestures"]
 fn help_is_readable_without_pressing_or_swiping_the_button() {
     e2e::run_with(phone_launch(), |client| {
