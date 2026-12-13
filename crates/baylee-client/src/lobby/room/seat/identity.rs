@@ -29,11 +29,11 @@ pub(in crate::lobby::room) fn display_name(name: &str, limit: usize) -> String {
 pub(super) fn draw(
     commands: &mut Commands,
     line: Entity,
-    card: Entity,
+    header: Entity,
     chair: Chair,
     accent: Color,
     online_status: Option<Phrase>,
-) -> bool {
+) -> (bool, String) {
     let Chair {
         state,
         kit,
@@ -77,30 +77,22 @@ pub(super) fn draw(
             .hosted
             .as_ref()
             .is_some_and(client_core::lobby::hosted::HostedChair::standing);
-    let size = if phone {
-        48.
-    } else if compact {
-        50.
-    } else {
-        90.
-    };
+    let size = if compact { 62. } else { 88. };
     let identity = commands
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
-                row_gap: kit.m.px(3.),
                 align_items: AlignItems::Center,
-                column_gap: kit.m.px(16.0),
                 width: percent(100),
-                min_height: kit.m.px(size),
-                flex_grow: 1.,
                 flex_shrink: 0.,
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
+    let portrait_slot = frame::portrait(commands, chair);
+    commands.entity(identity).add_child(portrait_slot);
     let who = commands
         .spawn((
             Node {
@@ -108,7 +100,7 @@ pub(super) fn draw(
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 max_width: percent(100),
-                min_height: kit.m.px(49.),
+                min_height: kit.m.px(52.),
                 flex_shrink: 1.0,
                 min_width: px(0),
                 overflow: Overflow::clip_x(),
@@ -247,7 +239,7 @@ pub(super) fn draw(
             ))
             .id();
         commands.entity(ring).add_child(symbol);
-        commands.entity(identity).add_child(ring);
+        commands.entity(portrait_slot).add_child(ring);
     }
     let title = commands
         .spawn((
@@ -280,7 +272,7 @@ pub(super) fn draw(
         let portrait =
             crate::shellkit::avatar::disc(commands, kit.fonts, handle, kit.m.scaled(size));
         commands.entity(portrait).insert(Pickable::IGNORE);
-        commands.entity(identity).add_child(portrait);
+        commands.entity(portrait_slot).add_child(portrait);
         let honours = crate::lobby::ranked_profile::ribbon(commands, kit, handle);
         commands.entity(honours).insert(Pickable::IGNORE);
         commands.entity(who).add_child(honours);
@@ -290,7 +282,7 @@ pub(super) fn draw(
         commands.entity(who).add_child(l);
     }
     commands.entity(identity).add_child(who);
-    commands.entity(card).add_child(identity);
+    commands.entity(header).add_child(identity);
     let game = &state.lobby.games()[chair.index];
     let side = seat.team.map_or_else(
         || Phrase::RoomTeamFree.text(lang).to_owned(),
@@ -333,10 +325,10 @@ pub(super) fn draw(
             .insert(crate::lobby::hint::HoverHint(hint));
     }
     if game.yours {
+        frame::grip(commands, portrait_slot, kit);
         commands
             .entity(identity)
             .insert(baylee_client_kit::scroll::DragHandle);
     }
-    teams::drag::source(commands, card, state, game, seat, &name);
-    empty
+    (empty, name)
 }

@@ -4,6 +4,7 @@ use super::*;
 use crate::lobby::parts;
 
 mod deck;
+mod frame;
 pub(super) mod grid;
 mod identity;
 pub(super) use identity::display_name;
@@ -59,52 +60,6 @@ fn seat_card(
         },
         teams::tint,
     );
-    let highlighted = state.room_setup_seat == Some(at) || state.room_deck_seat == Some(seat.seat);
-    let edge = if highlighted { tokens::GOLD } else { accent };
-    let card = commands
-        .spawn((
-            Role::Panel,
-            Node {
-                min_width: px(0),
-                flex_grow: 1.,
-                flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(if compact { 2. } else { 10. }),
-                padding: UiRect::axes(
-                    kit.m.px(if compact { 6. } else { 12. }),
-                    kit.m.px(if compact { 7. } else { 14. }),
-                ),
-                border: UiRect::all(px_fixed(1.)),
-                border_radius: BorderRadius::all(kit.m.px(16.)),
-                ..default()
-            },
-            BackgroundColor(tokens::PANEL.with_alpha(if seat.open() { 0.78 } else { 0.94 })),
-            BackgroundGradient::from(LinearGradient::to_bottom(vec![
-                ColorStop::new(
-                    accent.with_alpha(if seat.you {
-                        0.24
-                    } else if seat.team.is_some() {
-                        0.17
-                    } else {
-                        0.07
-                    }),
-                    percent(0),
-                ),
-                ColorStop::new(Color::NONE, percent(90)),
-            ])),
-            BorderColor::all(edge.with_alpha(if highlighted || seat.you { 0.94 } else { 0.42 })),
-            surfaces::elevation_card(),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(parent).add_child(card);
-    let header = parts::row(commands, kit, true);
-    let line = parts::row(commands, kit, true);
-    let gap = kit.m.px(2.);
-    commands
-        .entity(header)
-        .entry::<Node>()
-        .and_modify(move |mut n| n.column_gap = gap);
-    commands.entity(card).add_child(header);
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     let online_card = mcp::online::card(state, game, at);
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -119,14 +74,19 @@ fn seat_card(
         at,
         compact,
     };
-    let empty = identity::draw(commands, header, card, chair, accent, online_status);
-    let spacer = parts::grow(commands);
-    commands.entity(header).add_child(spacer);
-    commands.entity(card).add_child(line);
+    let card = frame::card(commands, parent, chair, accent);
+    let header = parts::row(commands, kit, false);
+    let left = frame::side(commands, chair, true);
+    let tools = frame::side(commands, chair, false);
+    let (empty, name) = identity::draw(commands, left, header, chair, accent, online_status);
+    teams::drag::source(commands, card, state, game, seat, &name);
+    commands.entity(header).add_children(&[left, tools]);
+    let line = frame::deck_row(commands, kit, accent);
+    commands.entity(card).add_children(&[header, line]);
     if game.places.is_some() {
         let map = places::map_button(commands, kit, game, at);
         walk(commands, map);
-        commands.entity(header).add_child(map);
+        commands.entity(left).add_child(map);
     }
     let agents = parts::row(commands, kit, true);
     commands
@@ -236,12 +196,6 @@ fn seat_card(
     };
     let personal = setup.seats.get(seat.seat as usize);
     let life = personal.and_then(|s| s.life).unwrap_or(setup.starting_life);
-    let tools = parts::row(commands, kit, false);
-    commands
-        .entity(tools)
-        .entry::<Node>()
-        .and_modify(|mut n| n.column_gap = px(2));
-    commands.entity(header).add_child(tools);
     if game.yours || personal.is_some_and(|s| !s.permanents.is_empty()) {
         let hp = parts::badge_with(commands, kit, '\u{f004}', &life.to_string(), tokens::GOLD);
         let pos = controls::hit(commands, kit, hp, Press::Room(RoomPress::Position(at)));

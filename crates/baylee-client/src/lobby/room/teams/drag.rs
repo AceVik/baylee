@@ -113,6 +113,8 @@ pub(in crate::lobby::room) fn bar(
         .entry::<Node>()
         .and_modify(move |mut n| {
             n.justify_content = JustifyContent::Center;
+            n.justify_self = JustifySelf::Center;
+            n.grid_column = GridPlacement::start_end(1, -1);
             n.align_self = AlignSelf::Center;
             n.max_width = percent(100);
             n.flex_shrink = 0.;
