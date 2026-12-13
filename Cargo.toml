@@ -308,8 +308,8 @@ bevy = { version = "0.20.1", default-features = false, features = [
     # Sound. `bevy_audio` is the device — rodio and cpal, which means
     # CoreAudio, ALSA, WASAPI and, in a browser, an `AudioContext` that does
     # not start until the player has clicked something. `wav` is the decoder
-    # of the cues: `client::sound` computes PCM at startup and writes a RIFF
-    # header in front of it. The recorded soundtrack's Opus files never reach
+    # for embedded cues loaded on first use by `client::sound`.
+    # The recorded soundtrack's Opus files never reach
     # rodio's decoders: `client-core::music::recorded` decodes them itself
     # (`opus-decoder`) into the one music stream. See `docs/legal.md` §5.
     "bevy_audio", "wav",
