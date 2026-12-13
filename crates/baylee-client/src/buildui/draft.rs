@@ -147,6 +147,8 @@ impl Drafts {
     }
 
     pub(crate) fn keep_visit(&mut self, visit: u64, draft: &Draft) {
+        #[cfg(target_arch = "wasm32")]
+        let _ = visit;
         #[cfg(not(target_arch = "wasm32"))]
         if self.epoch != 0 && draft.editing.is_none() {
             self.decks();

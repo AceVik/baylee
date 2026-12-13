@@ -1560,7 +1560,7 @@ fn collect_seats(
             .iter()
             .filter(|chair| chair.taken || chair.kind == SeatKind::Ai)
             .map(|chair| {
-                let mut s = seat(
+                let s = seat(
                     chair
                         .player
                         .as_deref()
@@ -1573,7 +1573,11 @@ fn collect_seats(
                     lang,
                 );
                 #[cfg(not(target_arch = "wasm32"))]
-                enrich.seat(&mut s, Some(chair), None, lang);
+                let s = {
+                    let mut s = s;
+                    enrich.seat(&mut s, Some(chair), None, lang);
+                    s
+                };
                 s
             })
             .collect()
@@ -1721,6 +1725,8 @@ fn deck_accent(seat: &Seat) -> Color {
 }
 
 fn seat_gem(seat: &Seat) -> Color {
+    #[cfg(target_arch = "wasm32")]
+    let _ = seat;
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(tier) = seat.tier_index {
         return RankArt::tier_gem(tier);
@@ -3096,7 +3102,7 @@ fn spawn_borderless_glow_emblem(
     // ~5% transparent canvas margin around the painted crown & division clasp so
     // visible top/bottom ink aligns flush with the left Avatar/Deck Art & text rows).
     let art_pad = -(size * 0.05);
-    let mut art_node = commands.spawn((
+    let art_node = commands.spawn((
         SeatSlot {
             seat: seat_idx,
             field: art_field,
@@ -3117,11 +3123,11 @@ fn spawn_borderless_glow_emblem(
         ZIndex(1),
         Pickable::IGNORE,
     ));
+    let art_entity = art_node.id();
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(art) = art {
-        art_node.insert(art);
+        commands.entity(art_entity).insert(art);
     }
-    let art_entity = art_node.id();
 
     commands
         .entity(holder)

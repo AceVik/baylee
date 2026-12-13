@@ -328,9 +328,10 @@ pub(in crate::lobby) fn tick_copied(time: Res<Time>, mut state: ResMut<LobbyStat
 /// minutes while it does, on a thread of its own; takes the answer in.
 ///
 /// A headless test asks nothing: it has no Central to reach.
-pub(in crate::lobby) fn read(time: Res<Time>, mut state: ResMut<LobbyState>) {
+pub(in crate::lobby) fn read(time: Res<Time>, state: ResMut<LobbyState>) {
     #[cfg(not(target_arch = "wasm32"))]
     {
+        let mut state = state;
         let arrived = state
             .giving
             .reading

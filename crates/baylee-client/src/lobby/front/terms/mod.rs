@@ -1028,13 +1028,15 @@ pub(crate) fn sheet(
         return;
     }
     let lang = state.lobby.lang();
-    let mut name = super::super::gateway::title_of(state, &state.gateway);
+    let name = super::super::gateway::title_of(state, &state.gateway);
     #[cfg(not(target_arch = "wasm32"))]
-    if state.terms_subject == Subject::Ranked {
+    let name = if state.terms_subject == Subject::Ranked {
         super::super::ranked::native::consent::origin(state)
             .unwrap_or_default()
-            .clone_into(&mut name);
-    }
+            .to_owned()
+    } else {
+        name
+    };
     let phone = kit.m.frame == crate::shellkit::Frame::Phone;
     let mut body: Vec<Entity> = Vec::new();
     let mut decline: Option<Entity> = None;
