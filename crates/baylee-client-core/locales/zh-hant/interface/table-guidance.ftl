@@ -1,6 +1,6 @@
 GuideReverse = 反轉順序
 GuidePriority = 優先權暫停
-GuideStopNote = 僅本盤有效。獲得優先權時暫停自動讓過，手動跳過仍然有效。
+GuideStopNote = 僅本盤有效。獲得優先權時暫停自動讓過。
 GuideTurns = 對手的回合中
 GuideTargeted = 你成為目標
 GuideReset = 清除暫停

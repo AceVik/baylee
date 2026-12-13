@@ -1,6 +1,6 @@
 GuideReverse = Inverser l’ordre
 GuidePriority = Arrêts de priorité
-GuideStopNote = Pour cette partie. Suspend la passe auto quand vous avez la priorité. Les sauts manuels restent actifs.
+GuideStopNote = Pour cette partie. Suspend la passe auto quand vous avez la priorité.
 GuideTurns = Pendant leur tour
 GuideTargeted = Vous êtes ciblé
 GuideReset = Effacer les arrêts

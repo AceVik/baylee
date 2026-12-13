@@ -3,7 +3,7 @@ GuideReverse = Reverse order
 # Local priority controls in the table menu.
 GuidePriority = Priority stops
 # These local preferences never override an explicit engine hold.
-GuideStopNote = This game only. Pauses auto-pass when you get priority. Explicit skips stay in effect.
+GuideStopNote = This game only. Pauses auto-pass when you get priority.
 # Pick an opponent to pause during their turn.
 GuideTurns = During their turn
 # Stop if a spell or ability targets the deciding player.

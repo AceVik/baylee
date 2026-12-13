@@ -1,6 +1,6 @@
 GuideReverse = Reihenfolge umkehren
 GuidePriority = Prioritätsstopps
-GuideStopNote = Nur diese Partie. Stoppt automatisches Passen bei deiner Priorität. Manuelles Überspringen bleibt aktiv.
+GuideStopNote = Nur diese Partie. Stoppt automatisches Passen, wenn du Priorität erhältst.
 GuideTurns = In ihrem Zug
 GuideTargeted = Du wirst zum Ziel
 GuideReset = Stopps löschen

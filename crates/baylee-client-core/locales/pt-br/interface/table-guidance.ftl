@@ -1,6 +1,6 @@
 GuideReverse = Inverter ordem
 GuidePriority = Paradas de prioridade
-GuideStopNote = Só nesta partida. Interrompe o passe automático ao receber prioridade. Os saltos manuais continuam ativos.
+GuideStopNote = Só nesta partida. Interrompe o passe automático ao receber prioridade.
 GuideTurns = No turno deles
 GuideTargeted = Você é alvo
 GuideReset = Limpar paradas

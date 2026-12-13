@@ -1,6 +1,6 @@
 GuideReverse = 순서 뒤집기
 GuidePriority = 우선권 정지
-GuideStopNote = 이번 게임에서만 우선권을 받으면 자동 패스를 멈춥니다. 직접 선택한 건너뛰기는 유지됩니다.
+GuideStopNote = 이번 게임에서만 우선권을 받으면 자동 패스를 멈춥니다.
 GuideTurns = 상대 턴 중
 GuideTargeted = 내가 목표가 됨
 GuideReset = 정지 해제

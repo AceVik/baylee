@@ -1,6 +1,6 @@
 GuideReverse = Inverti ordine
 GuidePriority = Stop di priorità
-GuideStopNote = Solo per questa partita. Ferma il passaggio automatico quando hai priorità. I salti manuali restano attivi.
+GuideStopNote = Solo per questa partita. Ferma il passaggio automatico quando hai priorità.
 GuideTurns = Nel loro turno
 GuideTargeted = Sei un bersaglio
 GuideReset = Cancella stop
