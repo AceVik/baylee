@@ -4,7 +4,7 @@
 //! sender's name writes to them.
 
 use super::zoom::{z, zpx};
-use crate::ui_button::{Clicks, UiButton};
+use crate::ui_button::{Clicks, TouchHelp, UiButton};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::{ChatPhrase, Intent, LineKey, LineKind, LineState, Reaction};
 use bevy::picking::events::PointerClick;
@@ -48,14 +48,56 @@ pub(crate) enum RowPress {
 #[derive(Resource, Default)]
 pub(crate) struct MenuAt(Vec2);
 
+/// Consume the tap outside a floating menu. It must not also tap a card or
+/// the game controls behind it. Mouse users keep their one-click switching.
+#[derive(Component, Clone)]
+struct DismissMenu;
+
+fn touch_backdrop(
+    mut commands: Commands,
+    touch: Res<TouchHelp>,
+    lines: Query<(), With<RowMenu>>,
+    contacts: Query<(), With<super::drawer::DrawerContextMenu>>,
+    shields: Query<Entity, With<DismissMenu>>,
+) {
+    if lines.is_empty() && contacts.is_empty() {
+        for shield in &shields {
+            commands.entity(shield).try_despawn();
+        }
+    } else if touch.active() && shields.is_empty() {
+        commands.spawn((
+            UiButton,
+            DismissMenu,
+            ChatSurface,
+            RelativeCursorPosition::default(),
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                ..default()
+            },
+            super::window::stacked(59),
+        ));
+    }
+}
+
+fn dismiss(mut clicks: Clicks<DismissMenu>, mut ui: ResMut<ChatUi>) {
+    if !clicks.read().is_empty() {
+        ui.row_menu = None;
+        ui.drawer_menu = None;
+    }
+}
+
 /// Installs the row menu and the history's selection.
 pub(crate) fn install(app: &mut App) {
     crate::ui_button::install(app);
     app.init_resource::<MenuAt>()
         .init_resource::<Selected>()
+        .add_systems(PostUpdate, touch_backdrop.before(super::window::restack))
         .add_systems(
             Update,
             (
+                dismiss,
                 clicks_on_lines,
                 presses,
                 sync,
@@ -138,7 +180,9 @@ fn select_lines(
     mut ui: ResMut<ChatUi>,
 ) {
     for press in presses.read() {
-        if press.button != PointerButton::Primary {
+        // A finger down on a message may become a scroll. Text selection
+        // is a mouse gesture. Touch users copy through the row's menu.
+        if press.button != PointerButton::Primary || press.pointer.id.is_touch() {
             continue;
         }
         if let Some((list, order)) = row_of(press.entity, &rows, &parents) {
@@ -284,6 +328,14 @@ fn lineage<T: Component + Clone>(
     None
 }
 
+/// Route a stationary hold through the same action as right-click. Wait
+/// for the accepted release so a swipe or second finger can still cancel.
+pub(super) fn held(click: &PointerClick) -> bool {
+    click.pointer.id.is_touch()
+        && click.button == PointerButton::Primary
+        && click.duration >= crate::ui_button::TOUCH_HOLD
+}
+
 /// A right-press on a line opens its menu; a press on a name writes to
 /// them; a left press anywhere but the menu shuts it.
 #[allow(clippy::too_many_arguments)] // a Bevy system: the pointer and what it lands on
@@ -305,7 +357,12 @@ fn clicks_on_lines(
         ui.row_menu = None;
     }
     for click in clicks.read() {
-        match click.button {
+        let button = if held(click) {
+            PointerButton::Secondary
+        } else {
+            click.button
+        };
+        match button {
             PointerButton::Secondary => {
                 if let Some(row) = lineage(click.entity, &rows, &parents) {
                     ui.row_menu = Some(row.key);

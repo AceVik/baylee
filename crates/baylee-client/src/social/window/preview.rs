@@ -194,6 +194,9 @@ pub(super) fn hover(
         hovered.0 = None;
     }
     for over in overs.read() {
+        if over.pointer.id.is_touch() {
+            continue;
+        }
         let Ok(link) = links.get(over.entity) else {
             continue;
         };
@@ -478,7 +481,11 @@ pub(super) fn scryfall_links(
         if click.button != bevy::picking::pointer::PointerButton::Primary {
             continue;
         }
-        if !modifier {
+        if super::super::menu::held(click) {
+            pin.0 = None;
+            continue;
+        }
+        if !modifier || click.pointer.id.is_touch() {
             pin.0 = (spans.contains(click.entity) && pin.0.is_none_or(|(e, _)| e != click.entity))
                 .then_some((click.entity, click.pointer.position));
             continue;

@@ -135,7 +135,7 @@ fn a_release_over_another_control_clicks_neither() {
 }
 
 #[test]
-fn two_controls_pressed_in_one_frame_each_click_on_their_own_release() {
+fn two_fingers_on_different_controls_cancel_both_actions() {
     let mut app = app();
     let toggle = control(&mut app, DrawerPress::Toggle);
     let more = control(&mut app, DrawerPress::More("alice".into()));
@@ -171,10 +171,7 @@ fn two_controls_pressed_in_one_frame_each_click_on_their_own_release() {
         None,
         &[PointerAction::Release(PointerButton::Primary)],
     );
-    assert_eq!(
-        app.world().resource::<ChatUi>().drawer_menu.as_deref(),
-        Some("alice")
-    );
+    assert!(app.world().resource::<ChatUi>().drawer_menu.is_none());
     assert!(!app.world().resource::<ChatUi>().drawer);
     assert!(app.world().get::<Pressed>(toggle).is_some());
     testing::frame(
@@ -183,17 +180,29 @@ fn two_controls_pressed_in_one_frame_each_click_on_their_own_release() {
         None,
         &[PointerAction::Release(PointerButton::Primary)],
     );
-    assert!(app.world().resource::<ChatUi>().drawer);
+    assert!(!app.world().resource::<ChatUi>().drawer);
+    assert!(app.world().resource::<ChatUi>().drawer_menu.is_none());
+    assert!(app.world().get::<Pressed>(toggle).is_none());
+    assert!(app.world().get::<Pressed>(more).is_none());
+    assert!(app.world().resource::<testing::Activations>().0.is_empty());
+}
+
+#[test]
+fn a_friends_options_open_at_the_touch_point_without_a_mouse() {
+    let mut app = app();
+    app.init_resource::<DrawerMenuAt>();
+    let more = control(&mut app, DrawerPress::More("alice".into()));
+    for action in [
+        PointerAction::Press(PointerButton::Primary),
+        PointerAction::Release(PointerButton::Primary),
+    ] {
+        testing::frame(&mut app, PointerId::Touch(1), Some(more), &[action]);
+    }
     assert_eq!(
         app.world().resource::<ChatUi>().drawer_menu.as_deref(),
         Some("alice")
     );
-    assert!(app.world().get::<Pressed>(toggle).is_none());
-    assert!(app.world().get::<Pressed>(more).is_none());
-    assert_eq!(
-        app.world().resource::<testing::Activations>().0,
-        [more, toggle]
-    );
+    assert_eq!(app.world().resource::<DrawerMenuAt>().0, Vec2::splat(10.));
 }
 
 #[test]

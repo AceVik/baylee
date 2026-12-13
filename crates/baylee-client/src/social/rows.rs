@@ -286,6 +286,7 @@ pub(crate) fn spawn_row(
             ChatRow {
                 key: line.key.clone(),
             },
+            crate::ui_button::OwnTouch,
             Pickable {
                 should_block_lower: false,
                 is_hoverable: true,

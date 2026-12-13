@@ -1,6 +1,49 @@
 use super::*;
 
 #[test]
+fn touching_a_link_waits_for_a_tap_and_tapping_elsewhere_dismisses_it() {
+    use crate::ui_button::testing;
+    use bevy::picking::pointer::{PointerAction, PointerButton, PointerId};
+
+    let mut app = testing::app();
+    app.init_resource::<Pinned>()
+        .add_systems(Update, scryfall_links);
+    let span = app
+        .world_mut()
+        .spawn((
+            rows::ChatCardLink {
+                card: 7,
+                face: 0,
+                print: None,
+            },
+            TextSpan::new("Lightning Bolt"),
+            TextColor::default(),
+            crate::ui_button::OwnTouch,
+        ))
+        .id();
+    let outside = app.world_mut().spawn_empty().id();
+    let press = PointerAction::Press(PointerButton::Primary);
+    let release = PointerAction::Release(PointerButton::Primary);
+    for action in [
+        press,
+        PointerAction::Move {
+            delta: Vec2::X * 24.,
+        },
+        release,
+        press,
+    ] {
+        testing::frame(&mut app, PointerId::Touch(1), Some(span), &[action]);
+        assert!(app.world().resource::<Pinned>().0.is_none());
+    }
+    testing::frame(&mut app, PointerId::Touch(1), Some(span), &[release]);
+    assert_eq!(app.world().resource::<Pinned>().0.map(|p| p.0), Some(span));
+    for action in [press, release] {
+        testing::frame(&mut app, PointerId::Touch(1), Some(outside), &[action]);
+    }
+    assert!(app.world().resource::<Pinned>().0.is_none());
+}
+
+#[test]
 fn a_removed_chat_link_dismisses_its_preview() {
     let mut app = App::new();
     app.init_resource::<Duel>()

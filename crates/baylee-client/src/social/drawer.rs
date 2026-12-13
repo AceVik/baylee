@@ -613,6 +613,7 @@ fn drawer_row_clicks(
 #[allow(clippy::too_many_lines)] // one arm per control
 fn presses(
     mut clicks: Clicks<DrawerPress>,
+    taps: Option<MessageReader<bevy::picking::events::PointerClick>>,
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
     mut more: Local<Option<String>>,
@@ -628,7 +629,15 @@ fn presses(
     if *more != ui.drawer_menu {
         more.clone_from(&ui.drawer_menu);
     }
-    let pointer_pos = windows.iter().next().and_then(Window::cursor_position);
+    // A phone has no mouse cursor. Place a tapped menu beside the finger,
+    // keeping the window cursor as the fallback for desktop presses.
+    let pointer_pos = taps
+        .and_then(|mut taps| {
+            taps.read()
+                .find(|tap| tap.pointer.id.is_touch())
+                .map(|tap| tap.pointer.position)
+        })
+        .or_else(|| windows.iter().next().and_then(Window::cursor_position));
     let zoom_factor = zoom.map_or(1.0, |z| z.0);
     let logical_w = windows.iter().next().map_or(1280.0, |w| {
         crate::hud::scale::desktop_space(w, scale.as_deref()).x
