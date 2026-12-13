@@ -146,7 +146,9 @@ fn earlier_hits_require_the_same_visible_recipient_and_step() {
     let mut rows = pair(LogObject::FaceDown {
         id: ObjectId::new(4, 0),
     });
-    assert_eq!(book(&rows).earlier_damage(1), Some(0));
+    assert_eq!(book(&rows).earlier_damage(1), Some((0, 4)));
+    rows[0].repeat = 3;
+    assert_eq!(book(&rows).earlier_damage(1), Some((0, 12)));
     rows[1].step = Some(baylee_view::Step::Main);
     assert_eq!(book(&rows).earlier_damage(1), None);
 }

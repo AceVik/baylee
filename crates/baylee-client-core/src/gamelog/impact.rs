@@ -56,12 +56,16 @@ pub struct Impact {
     pub triggered: u64,
 }
 
+fn folded_damage(entry: &LogEntry, amount: u32) -> u64 {
+    u64::from(amount) * u64::from(entry.repeat.max(1))
+}
+
 impl Impact {
     fn add(&mut self, entry: &LogEntry, topic: Topic) {
         let times = u64::from(entry.repeat.max(1));
         match (&entry.event, topic) {
             (LogEvent::Damage { amount, combat, .. }, _) => {
-                let amount = u64::from(*amount) * times;
+                let amount = folded_damage(entry, *amount);
                 self.damage = self.damage.saturating_add(amount);
                 if *combat {
                     self.combat = self.combat.saturating_add(amount);
@@ -109,11 +113,12 @@ impl LogBook {
         })
     }
 
-    /// A preceding hit on this exact recipient in the same step. This is
-    /// chronological context only. Never infer card identity from names,
-    /// later information, an unknown step or two hidden recipients.
+    /// The line and combined amount of a preceding hit on this exact
+    /// recipient in the same step. This is chronological context only.
+    /// Never infer card identity from names, later information, an unknown
+    /// step or two hidden recipients.
     #[must_use]
-    pub fn earlier_damage(&self, row: usize) -> Option<usize> {
+    pub fn earlier_damage(&self, row: usize) -> Option<(usize, u64)> {
         let current = self.entries.get(row)?;
         current.step?;
         let (player, object) = match &current.event {
@@ -139,14 +144,15 @@ impl LogBook {
                 {
                     break;
                 }
-                LogEvent::Damage {
-                    target: LogTarget::Player(p),
-                    ..
-                } if player == Some(*p) => return Some(i),
-                LogEvent::Damage {
-                    target: LogTarget::Object(card),
-                    ..
-                } if object.is_some() && handle(card) == object => return Some(i),
+                LogEvent::Damage { target, amount, .. } => {
+                    let same = match target {
+                        LogTarget::Player(p) => player == Some(*p),
+                        LogTarget::Object(card) => object.is_some() && handle(card) == object,
+                    };
+                    if same {
+                        return Some((i, folded_damage(entry, *amount)));
+                    }
+                }
                 _ => {}
             }
         }

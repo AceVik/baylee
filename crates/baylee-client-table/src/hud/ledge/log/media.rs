@@ -18,7 +18,6 @@ use baylee_client_core::{
     i18n::ReplayPhrase,
     replay::{Command, Perspective},
 };
-use baylee_view::LogEvent;
 use bevy::{ecs::system::EntityCommands, picking::events::PointerClick, prelude::*};
 
 const TILE: f32 = 44.0;
@@ -290,10 +289,7 @@ fn earlier(
     wording: &Wording,
     jump: Option<&Jump>,
 ) {
-    let Some(before) = duel.log.earlier_damage(index) else {
-        return;
-    };
-    let LogEvent::Damage { amount, .. } = duel.log.entries()[before].event else {
+    let Some((before, amount)) = duel.log.earlier_damage(index) else {
         return;
     };
     let lang = wording.lang;
