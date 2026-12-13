@@ -48,13 +48,15 @@ use baylee_client_core::card_face::TextBlock;
 use baylee_client_core::manapip;
 
 mod cards;
+mod controls;
 mod entry;
 mod motion;
 pub(in crate::hud) mod sentence;
 
 use cards::{spawn_stack_card, spawn_stack_sentence, spawn_stack_targets, stack_face};
+use controls::spawn_controls;
 pub(in crate::hud) use entry::stack_item_goods;
-use entry::{bar_colours, fill_bar, spawn_controls, spawn_stack_entry};
+use entry::{bar_colours, fill_bar, spawn_stack_entry};
 pub use motion::ease_the_stack_in;
 pub(super) use sentence::*;
 
