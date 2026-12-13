@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // the Play screen's own vocabulary
 use super::*;
+mod filters;
 mod row;
 #[cfg(test)]
 mod tests;
@@ -21,14 +22,7 @@ pub(super) fn tables(
     let lang = lobby.lang();
     let phone = kit.m.frame == ShellFrame::Phone;
     let wide = matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast);
-    if lobby.offline() && lobby.games().is_empty() && strips::strip(lobby).is_none() {
-        let hint = crate::shellkit::states::hint(
-            commands,
-            kit,
-            crate::hud::glyph::CHAIR,
-            Phrase::OfflineReadyToPlay.text(lang),
-        );
-        commands.entity(parent).add_child(hint);
+    if offline_home(state) {
         return None;
     }
     let panel = commands
@@ -70,7 +64,8 @@ pub(super) fn tables(
         .filter(|&i| model::matches_search(&lobby.games()[i], query))
         .collect();
 
-    // Head: "Tables · 3 waiting · updated just now" and the search.
+    // Keep room counts in the status line so a live update cannot reflow
+    // search and Create under the pointer.
     // Offline there are no other players waiting and no gateway feed to poll,
     // so only draw the heading when the player's own local room is listed.
     if !offline || (!phone && !order.is_empty()) {
@@ -88,29 +83,6 @@ pub(super) fn tables(
                 Phrase::Tables.text(lang),
             );
             commands.entity(head).add_child(title);
-            if !offline {
-                let waiting = lobby
-                    .games()
-                    .iter()
-                    .filter(|g| g.state == "waiting" && !model::hidden_in_lobby(g))
-                    .count();
-                let fresh = if lobby.unreachable() || state.feed_down {
-                    String::new()
-                } else {
-                    format!(" · {}", Phrase::ShellUpdatedJustNow.text(lang))
-                };
-                let note = parts::line(
-                    commands,
-                    kit,
-                    &format!(
-                        "{}{fresh}",
-                        Phrase::ShellTablesWaiting.fill(lang, &[&waiting.to_string()])
-                    ),
-                    kit.m.small,
-                    tokens::MUTED,
-                );
-                commands.entity(head).add_child(note);
-            }
             let gap = parts::grow(commands);
             commands.entity(head).add_child(gap);
         }
@@ -118,9 +90,10 @@ pub(super) fn tables(
             let hunt = commands
                 .spawn((
                     Node {
-                        width: if phone { percent(42) } else { kit.m.px(320.0) },
-                        flex_shrink: if phone { 0.0 } else { 1.0 },
-                        min_width: px(100),
+                        width: if phone { Val::Auto } else { kit.m.px(320.0) },
+                        flex_grow: if phone { 1. } else { 0. },
+                        flex_basis: if phone { px_fixed(0.) } else { Val::Auto },
+                        min_width: kit.m.px(94.),
                         ..default()
                     },
                     Pickable::IGNORE,
@@ -175,67 +148,7 @@ pub(super) fn tables(
             }
         }
         commands.entity(panel).add_child(head);
-        // Chips and Sort: one row; on a phone they share the search's row and
-        // scroll sideways there, Sort first (M4-6: search and chips in one 44
-        // row).
-        let mut sort_anchor = None;
-        if !offline {
-            let chips = commands
-                .spawn((
-                    Node {
-                        align_items: AlignItems::Center,
-                        column_gap: kit.m.px(8.0),
-                        row_gap: kit.m.px(6.0),
-                        flex_wrap: if phone {
-                            FlexWrap::NoWrap
-                        } else {
-                            FlexWrap::Wrap
-                        },
-                        overflow: if phone {
-                            Overflow::scroll_x()
-                        } else {
-                            Overflow::visible()
-                        },
-                        flex_shrink: if phone { 1.0 } else { 0.0 },
-                        flex_grow: if phone { 1.0 } else { 0.0 },
-                        min_width: px(0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .id();
-            for chip in Chip::ALL {
-                let c = controls::chip(
-                    commands,
-                    kit,
-                    chip.phrase().text(lang),
-                    state.play.filter.on(chip),
-                    None,
-                    false,
-                    Press::Play(PlayPress::Chip(chip)),
-                );
-                orders::item(commands, c, &orders::PLAY, "chips", chip as usize);
-                commands.entity(chips).add_child(c);
-            }
-            let sort = parts::menu_button_open(
-                commands,
-                kit,
-                &Phrase::PlaySortBy.fill(lang, &[state.play.sort.phrase().text(lang)]),
-                Weight::Ghost,
-                state.menu == Some(ShellMenu::TableSort),
-                Press::Shared(SharedPress::OpenMenu(ShellMenu::TableSort)),
-            );
-            orders::stop(commands, sort, &orders::PLAY, "sort");
-            sort_anchor = Some(sort);
-            if phone {
-                commands.entity(chips).insert_children(0, &[sort]);
-                commands.entity(head).add_child(chips);
-            } else {
-                let gap = parts::grow(commands);
-                commands.entity(chips).add_children(&[gap, sort]);
-                commands.entity(panel).add_child(chips);
-            }
-        }
+        let sort_anchor = (!offline).then(|| filters::draw(commands, panel, head, kit, state));
         let held = strips::strip(lobby);
         if let Some(Strip::Seated { table, .. } | Strip::Playing { table, .. }) = &held {
             let line = parts::line(
@@ -270,7 +183,7 @@ pub(super) fn tables(
             commands.entity(panel).add_child(line);
         }
         if !offline {
-            discovery::loading_notice(commands, panel, kit, order.len());
+            discovery::loading_notice(commands, panel, kit, state, &order);
         }
         return finish_tables(
             commands,
@@ -331,7 +244,7 @@ fn finish_tables(
         kit.m.px(if order.is_empty() {
             176.
         } else {
-            rows * discovery::row_stride(kit.m.frame) - 8.
+            rows * discovery::row_stride(kit.m.frame) - discovery::GAP
         })
     } else {
         Val::Auto
@@ -344,7 +257,7 @@ fn finish_tables(
                 flex_grow: 1.0,
                 min_height: px(0),
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(8.0),
+                row_gap: kit.m.px(discovery::GAP),
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
@@ -417,13 +330,12 @@ fn finish_tables(
             .entry::<Node>()
             .and_modify(|mut node| node.justify_content = JustifyContent::Center);
     }
-    // Deck selection belongs to the room; browsing has no selected-deck warning.
-    let mine_format = String::new();
     // Lazy windowed virtualization for large table listings (> 24 rows),
     // keeping DOM/ECS entity count bounded while preserving exact scroll height.
     let lazy_window = 24usize;
     let total_rows = order.len();
-    let row_stride = discovery::row_stride(kit.m.frame) * kit.m.scale;
+    let row_stride = kit.m.scaled(discovery::row_stride(kit.m.frame));
+    let gap = kit.m.scaled(discovery::GAP);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let (start, end) = if total_rows > lazy_window {
         let scroll_y = scrolled.get(List::Games).max(0.0);
@@ -441,7 +353,7 @@ fn finish_tables(
             .spawn((
                 Node {
                     width: percent(100),
-                    height: px_fixed((start as f32 * row_stride - 8.0 * kit.m.scale).max(0.0)),
+                    height: px_fixed((start as f32 * row_stride - gap).max(0.0)),
                     flex_shrink: 0.0,
                     ..default()
                 },
@@ -464,7 +376,6 @@ fn finish_tables(
             kit,
             index,
             game,
-            &mine_format,
             held_reason.as_deref(),
             &mut walked,
         );
@@ -476,9 +387,7 @@ fn finish_tables(
             .spawn((
                 Node {
                     width: percent(100),
-                    height: px_fixed(
-                        ((total_rows - end) as f32 * row_stride - 8.0 * kit.m.scale).max(0.0),
-                    ),
+                    height: px_fixed(((total_rows - end) as f32 * row_stride - gap).max(0.0)),
                     flex_shrink: 0.0,
                     ..default()
                 },

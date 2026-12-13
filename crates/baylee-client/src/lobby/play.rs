@@ -45,6 +45,8 @@ use tables::tables;
 pub(crate) struct PlayUi {
     /// The table list's chips.
     pub(crate) filter: TableFilter,
+    /// A phone opens wrapping filter chips below the search bar.
+    filters_open: bool,
     /// The table list's order.
     pub(crate) sort: TableSort,
     /// Play the house's difficulty, by its place in `AIProfile::NAMED`.
@@ -65,6 +67,7 @@ impl Default for PlayUi {
     fn default() -> Self {
         Self {
             filter: TableFilter::default(),
+            filters_open: false,
             sort: TableSort::default(),
             // `steady`: the one-tap game's own, as before the caret.
             difficulty: 2,
@@ -100,6 +103,7 @@ pub(crate) enum PlayPress {
     EditNext,
     /// A table filter chip.
     Chip(Chip),
+    ToggleFilters,
     /// The tables' order.
     Sort(TableSort),
     /// Join a listed table (its index in the listing).
@@ -150,6 +154,10 @@ pub(crate) enum PlayPress {
     PlayAgain(usize),
 }
 
+fn offline_home(state: &LobbyState) -> bool {
+    state.lobby.offline() && state.lobby.games().is_empty() && strips::strip(&state.lobby).is_none()
+}
+
 /// Draws the Play screen under the header.
 pub(super) fn draw(
     commands: &mut Commands,
@@ -162,6 +170,8 @@ pub(super) fn draw(
     let frame = kit.m.frame;
     let phone = frame == ShellFrame::Phone;
     let side = phone || matches!(frame, ShellFrame::Wide | ShellFrame::Vast);
+    let activities = state.draws_activities();
+    let solo = !activities && offline_home(state);
     let body = commands
         .spawn((
             Node {
@@ -173,7 +183,11 @@ pub(super) fn draw(
                 } else {
                     FlexDirection::Column
                 },
-                justify_content: JustifyContent::Center,
+                justify_content: if solo {
+                    JustifyContent::Start
+                } else {
+                    JustifyContent::Center
+                },
                 align_items: if side {
                     AlignItems::Start
                 } else {
@@ -188,13 +202,12 @@ pub(super) fn draw(
         ))
         .id();
     commands.entity(root).add_child(body);
-    let lane = activity_lane(commands, body, metrics, kit, scrolled);
-    let activities = state.draws_activities();
+    let lane = activity_lane(commands, body, metrics, kit, scrolled, solo);
     // A guest at a gateway has the ranked tile alone; an account has it in
     // the modes' rows (`activities::draw`).
     #[cfg(not(target_arch = "wasm32"))]
     if !state.lobby.offline() && !activities {
-        activities::ranked(commands, lane, kit);
+        activities::guest_mode(commands, lane, kit);
     }
     let hero_more = if activities {
         activities::draw(commands, lane, state, kit);
@@ -208,12 +221,17 @@ pub(super) fn draw(
         discovery::sidebar(commands, lane, state, kit);
         HeroAnchors::default()
     };
-    if side && !phone && !activities {
+    if side && !activities {
         recent(commands, lane, state, kit);
     }
-    let tables_more = tables(commands, body, state, metrics, kit, scrolled);
-    if (!side || phone) && !activities {
-        // Narrow and Phone: Recent games is a row under the list.
+    let tables_more = if solo {
+        None
+    } else {
+        tables(commands, body, state, metrics, kit, scrolled)
+    };
+    if !side && !activities {
+        // A landscape phone keeps recent games in its scrollable activity
+        // lane, so they never form a third column beside the table list.
         recent(commands, body, state, kit);
     }
     menu(commands, root, state, kit, hero_more, tables_more);
@@ -236,6 +254,7 @@ fn activity_lane(
     metrics: Metrics,
     kit: Kit,
     scrolled: &Scrolled,
+    solo: bool,
 ) -> Entity {
     let phone = kit.m.frame == ShellFrame::Phone;
     let wide = matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast);
@@ -272,7 +291,9 @@ fn activity_lane(
         .entity(band)
         .entry::<Node>()
         .and_modify(move |mut n| {
-            n.width = if phone {
+            n.width = if solo && side {
+                percent(if phone { 68 } else { 46 })
+            } else if phone {
                 px(if metrics.frame == Frame::Compact {
                     220
                 } else {
@@ -283,12 +304,22 @@ fn activity_lane(
             } else {
                 percent(100)
             };
-            n.max_width = if wide { kit.m.px(500.0) } else { Val::Auto };
+            n.max_width = if solo && side {
+                kit.m.px(560.)
+            } else if wide {
+                kit.m.px(500.0)
+            } else {
+                Val::Auto
+            };
             if side {
                 n.height = percent(100);
                 n.align_self = AlignSelf::Stretch;
             }
-            n.max_height = if side { percent(100) } else { Val::Vh(42.0) };
+            n.max_height = if side || solo {
+                percent(100)
+            } else {
+                Val::Vh(42.0)
+            };
             if fold_gap > 0.0 {
                 n.margin.right = px_fixed(-fold_gap);
             }
@@ -687,7 +718,11 @@ impl PlayPress {
                 state.play.filter.toggle(chip);
                 scrolled.set(List::Games, 0.0);
             }
-            PlayPress::Sort(sort) => state.play.sort = sort,
+            PlayPress::ToggleFilters => state.play.filters_open = !state.play.filters_open,
+            PlayPress::Sort(sort) => {
+                state.play.sort = sort;
+                scrolled.set(List::Games, 0.);
+            }
             PlayPress::Join(index) => {
                 let game = state
                     .lobby

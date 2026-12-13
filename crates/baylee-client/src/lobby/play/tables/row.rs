@@ -1,207 +1,277 @@
+//! One consistent pitch, even for long room names, a lock, AI seats and a clock.
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::hud::glyph;
 use baylee_client_core::social::ChatPhrase;
 
-/// One table: name, host · format · life; seats, lock, AI count; Join (the
-/// password inline when locked), Return at the player's own, nothing at
-/// somebody else's running table (C-3). On narrower frames the counts go
-/// to a second meta line.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // the row's inputs; one row, left to right
+struct Summary {
+    name: String,
+    subtitle: String,
+    occupancy: String,
+    hint: String,
+    icon: char,
+    accent: Color,
+}
+
+impl Summary {
+    fn new(game: &GameSummary, state: &LobbyState, compact: bool) -> Self {
+        let lobby = &state.lobby;
+        let lang = lobby.lang();
+        let name = strips::table_name(game);
+        let (icon, accent, status) = if game.state == "playing" {
+            (glyph::EYE, tokens::GOLD, Phrase::DiscoveryPlaying)
+        } else if game.locked {
+            (parts::LOCK, tokens::GOLD, Phrase::DiscoveryProtected)
+        } else if game.joinable() {
+            (glyph::CHAIR, tokens::ACCENT, Phrase::DiscoveryOpen)
+        } else {
+            ('\u{f0c0}', tokens::MUTED, Phrase::DiscoveryFull)
+        };
+        let host = game.host.as_ref().map(|name| {
+            if game.host_guest && !game.yours {
+                ChatPhrase::GuestNamed.fill(lang, &[name])
+            } else {
+                name.clone()
+            }
+        });
+        let occupied = game.seats.iter().filter(|s| !s.open()).count();
+        let ai = game.seats.iter().filter(|s| s.kind == SeatKind::Ai).count();
+        let seats = Phrase::PlaySeats.fill(
+            lang,
+            &[&occupied.to_string(), &game.seats.len().to_string()],
+        );
+        let occupancy = if game.state == "playing" {
+            game.running_secs.map_or_else(
+                || Phrase::PlayPlaying.text(lang).to_owned(),
+                |seconds| {
+                    format!(
+                        "{} · {}",
+                        Phrase::PlayPlaying.text(lang),
+                        model::running_label(lang, seconds)
+                    )
+                },
+            )
+        } else {
+            seats.clone()
+        };
+        let mut details = Vec::new();
+        if let Some(format) = model::table_format(game) {
+            details.push(shelf::format_label(lang, format));
+        }
+        details.push(Phrase::RulesLife.fill(lang, &[&game.setup.starting_life.to_string()]));
+        if let Some(clock) = game.clock {
+            details.push(model::table_clock_label(lang, &lobby.clocks(), clock));
+        }
+        if ai != 0 {
+            details.push(Phrase::PlayAiCount.fill(lang, &[&ai.to_string()]));
+        }
+        let rules = details.join(" · ");
+        let mut hint = format!("{name}\n{} · {seats}", status.text(lang));
+        if let Some(host) = host {
+            hint.push_str(" · ");
+            hint.push_str(&host);
+            if !compact && host != name {
+                details.push(host);
+            }
+        }
+        hint.push('\n');
+        hint.push_str(&rules);
+        hint.push_str(" · ");
+        hint.push_str(&Phrase::RulesMulligans.fill_count(
+            lang,
+            usize::from(game.setup.free_mulligans),
+            &[],
+        ));
+        if game.spectators > 0 {
+            details.push(Phrase::SpectatorCount.fill(lang, &[&game.spectators.to_string()]));
+        }
+        Self {
+            name,
+            subtitle: details.join(" · "),
+            occupancy,
+            hint,
+            icon,
+            accent,
+        }
+    }
+}
+
 pub(super) fn table_row(
     commands: &mut Commands,
     state: &LobbyState,
     kit: Kit,
     index: usize,
     game: &GameSummary,
-    mine_format: &str,
     held_reason: Option<&str>,
     walked: &mut usize,
 ) -> Entity {
-    let lobby = &state.lobby;
-    let lang = lobby.lang();
-    let wide = matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast);
-    // A phone's row is two lines, 60 high (M4-6): the name, then the counts
-    // with the format warning as a badge; host, life and clock wait for the
-    // room. Three rows stand over the fold at 844 x 390.
-    let phone = kit.m.frame == ShellFrame::Phone;
+    let compact = matches!(kit.m.frame, ShellFrame::Compact | ShellFrame::Phone);
+    let info = Summary::new(game, state, compact);
+    let base = tokens::CONTROL.with_alpha(0.48);
     let row = commands
         .spawn((
             Role::Row,
             discovery::TableCard,
             Node {
                 width: percent(100),
-                min_height: kit.m.px(discovery::row_stride(kit.m.frame) - 8.0),
-                flex_shrink: 0.0,
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
-                row_gap: kit.m.px(4.0),
-                padding: UiRect::axes(kit.m.px(14.0), kit.m.px(8.0)),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(12.0)),
+                height: kit
+                    .m
+                    .px(discovery::row_stride(kit.m.frame) - discovery::GAP),
+                flex_shrink: 0.,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(if compact { 6. } else { 12. }),
+                padding: UiRect::horizontal(kit.m.px(if compact { 8. } else { 14. })),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::all(kit.m.px(12.)),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.6)),
+            BackgroundColor(base),
+            BackgroundGradient::from(LinearGradient::to_right(vec![
+                ColorStop::percent(info.accent.with_alpha(0.10), 0.),
+                ColorStop::percent(Color::NONE, 48.),
+            ])),
             BorderColor::all(tokens::BORDER.with_alpha(0.45)),
-            surfaces::elevation_control(),
-            UiTransform::default(),
-            crate::ambience::Feel::tinting_to(
-                tokens::CONTROL.with_alpha(0.6),
-                tokens::SELECTED.with_alpha(0.85),
-            ),
-            crate::ambience::FeelShadow,
+            crate::ambience::Feel::tinting_to(base, tokens::SELECTED.with_alpha(0.76)),
             Pickable::default(),
         ))
         .id();
-    let top = parts::row(commands, kit, false);
     commands
-        .entity(top)
-        .entry::<Node>()
-        .and_modify(|mut n| n.width = percent(100));
+        .entity(row)
+        .insert(crate::lobby::hint::HoverHint(info.hint));
     let words = commands
         .spawn((
             Node {
+                flex_grow: 1.,
+                flex_basis: px_fixed(0.),
+                min_width: px_fixed(0.),
                 flex_direction: FlexDirection::Column,
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                min_width: px(0),
+                row_gap: kit.m.px(3.),
                 overflow: Overflow::clip_x(),
-                row_gap: kit.m.px(4.0),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
+    let heading = parts::row(commands, kit, false);
+    let icon = commands
+        .spawn((
+            Text::new(info.icon.to_string()),
+            crate::hud::icon_tf(kit.fonts, kit.m.small),
+            TextColor(info.accent),
+            Pickable::IGNORE,
+        ))
+        .id();
     let title = commands
         .spawn((
-            Text::new(strips::table_name(game)),
+            Text::new(info.name),
             crate::hud::tf_bold(kit.fonts, kit.m.text),
             TextColor(tokens::INK),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
-    let mut meta = Vec::new();
-    if let Some(host) = &game.host {
-        meta.push(if game.host_guest && !game.yours {
-            ChatPhrase::GuestNamed.fill(lang, &[host])
-        } else {
-            host.clone()
-        });
+    commands.entity(heading).add_children(&[icon, title]);
+    let detail = controls::label(commands, kit, &info.subtitle, kit.m.small, tokens::MUTED);
+    commands.entity(words).add_children(&[heading, detail]);
+    commands.entity(row).add_child(words);
+
+    let seats = controls::label(commands, kit, &info.occupancy, kit.m.small, info.accent);
+    occupancy(commands, row, words, seats, kit, game, compact);
+    let action = action(commands, state, kit, index, game, held_reason);
+    if let Some(control) = action {
+        orders::item(commands, control, &orders::PLAY, "tables", *walked);
+        *walked += 1;
     }
-    if let Some(format) = model::table_format(game) {
-        meta.push(shelf::format_label(lang, format));
-    }
-    meta.push(Phrase::RulesLife.fill(lang, &[&game.setup.starting_life.to_string()]));
-    if let Some(clock) = game.clock {
-        meta.push(model::table_clock_label(lang, &lobby.clocks(), clock));
-    }
-    commands.entity(words).add_child(title);
-    if !phone {
-        let meta = parts::line(commands, kit, &meta.join(" · "), kit.m.small, tokens::MUTED);
-        commands.entity(words).add_child(meta);
-    }
-    commands.entity(top).add_child(words);
-    // The counts: seats, the lock, the AI (wrapping on a phone, where they
-    // share the name's column with Join beside it).
-    let counts = parts::row(commands, kit, phone);
-    if wide {
-        commands
-            .entity(counts)
-            .entry::<Node>()
-            .and_modify(move |mut n| {
-                n.width = kit.m.px(160.0);
-                n.flex_shrink = 0.0;
-                n.flex_direction = FlexDirection::Column;
-                n.align_items = AlignItems::Start;
-                n.row_gap = kit.m.px(6.0);
-            });
-    }
-    let taken = game
-        .seats
-        .iter()
-        .filter(|s| s.taken || s.kind == SeatKind::Ai)
-        .count();
-    let state_word = if game.state == "playing" {
-        // How long it has run, on every frame (a phone has no meta line).
-        match game.running_secs {
-            Some(secs) => format!(
-                "{} \u{b7} {}",
-                Phrase::PlayPlaying.text(lang),
-                model::running_label(lang, secs)
-            ),
-            None => Phrase::PlayPlaying.text(lang).to_string(),
-        }
+    action_slot(commands, row, kit, action, compact);
+    row
+}
+
+fn occupancy(
+    commands: &mut Commands,
+    row: Entity,
+    words: Entity,
+    seats: Entity,
+    kit: Kit,
+    game: &GameSummary,
+    compact: bool,
+) {
+    if compact {
+        commands.entity(words).add_child(seats);
     } else {
-        Phrase::PlaySeats.fill(lang, &[&taken.to_string(), &game.seats.len().to_string()])
-    };
-    let seats = parts::badge(commands, kit, &state_word, tokens::INK);
-    commands.entity(counts).add_child(seats);
-    if game.locked {
-        let lock = commands
+        let counts = commands
             .spawn((
-                Text::new(parts::LOCK.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.small),
-                TextColor(tokens::GOLD),
+                Node {
+                    width: kit.m.px(146.),
+                    flex_shrink: 0.,
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: kit.m.px(7.),
+                    overflow: Overflow::clip_x(),
+                    ..default()
+                },
                 Pickable::IGNORE,
             ))
             .id();
-        commands.entity(counts).add_child(lock);
+        commands.entity(counts).add_child(seats);
+        discovery::seat_marks(commands, counts, kit, game);
+        commands.entity(row).add_child(counts);
     }
-    let ais = game.seats.iter().filter(|s| s.kind == SeatKind::Ai).count();
-    if ais > 0 {
-        let ai = parts::badge(
+}
+
+fn action_slot(
+    commands: &mut Commands,
+    row: Entity,
+    kit: Kit,
+    action: Option<Entity>,
+    compact: bool,
+) {
+    let end = action.unwrap_or_else(|| {
+        controls::label(
             commands,
             kit,
-            &Phrase::PlayAiCount.fill(lang, &[&ais.to_string()]),
+            Phrase::DiscoveryFull.text(kit.lang()),
+            kit.m.small,
             tokens::MUTED,
-        );
-        commands.entity(counts).add_child(ai);
+        )
+    });
+    if compact {
+        commands.entity(row).add_child(end);
+    } else {
+        let slot = commands
+            .spawn((
+                Node {
+                    width: kit.m.px(148.),
+                    flex_shrink: 0.,
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(slot).add_child(end);
+        commands.entity(row).add_child(slot);
     }
-    discovery::seat_marks(commands, counts, kit, game);
-    // The one action that applies. "Return to game" is the compact exception
-    // to the wide rows' ordinary 132-pixel action width.
-    let mine = game.seated() || game.yours;
-    let mut compact_action = None;
-    if phone
-        && !mine
-        && model::format_warning(lang, mine_format, game).is_some()
-        && let Some(theirs) = model::table_format(game)
-    {
-        let warn = parts::badge_with(
-            commands,
-            kit,
-            parts::WARNING,
-            &Phrase::RoomOtherFormat.fill(lang, &[&shelf::format_label(lang, theirs)]),
-            tokens::GOLD,
-        );
-        commands.entity(counts).add_child(warn);
-    }
-    if wide {
-        commands.entity(top).add_child(counts);
-    } else if phone {
-        commands.entity(words).add_child(counts);
-    }
-    if game.seated() && game.rematch && !game.i_am_ready() {
-        // A rematch room keeps this player's chair reserved: it is
-        // claimed by playing again, never by Ready.
-        let again = controls::button_with_icon(
-            commands,
-            kit,
-            crate::hud::glyph::PLAY,
-            Phrase::PlayAgain.text(lang),
+}
+
+/// One room action, with a compact return to the player's own table.
+fn action(
+    commands: &mut Commands,
+    state: &LobbyState,
+    kit: Kit,
+    index: usize,
+    game: &GameSummary,
+    held_reason: Option<&str>,
+) -> Option<Entity> {
+    let lang = kit.lang();
+    let (icon, label, weight, press) = if game.seated() && game.rematch && !game.i_am_ready() {
+        (
+            glyph::PLAY,
+            Phrase::PlayAgain,
             Weight::Primary,
-            if lobby.busy() {
-                Live::No(Phrase::VeilTalking.text(lang))
-            } else {
-                Live::Yes
-            },
-            None,
-            Press::Play(PlayPress::PlayAgain(index)),
-        );
-        orders::item(commands, again, &orders::PLAY, "tables", *walked);
-        *walked += 1;
-        commands.entity(top).add_child(again);
-    } else if mine {
+            PlayPress::PlayAgain(index),
+        )
+    } else if game.seated() || game.yours {
         let back = controls::button_compact(
             commands,
             kit,
@@ -216,99 +286,58 @@ pub(super) fn table_row(
             Live::Yes,
             Press::Play(PlayPress::Return),
         );
-        compact_action = Some(back);
-        orders::item(commands, back, &orders::PLAY, "tables", *walked);
-        *walked += 1;
-        commands.entity(top).add_child(back);
-    } else if game.watchable() {
-        let words = if game.spectators > 0 {
-            format!(
-                "{} \u{b7} {}",
-                Phrase::Watch.text(lang),
-                Phrase::SpectatorCount.fill(lang, &[&game.spectators.to_string()])
-            )
-        } else {
-            Phrase::Watch.text(lang).to_string()
-        };
-        let watch = controls::button_with_icon(
-            commands,
-            kit,
-            crate::hud::glyph::EYE,
-            &words,
-            Weight::Secondary,
-            if lobby.busy() {
-                Live::No(Phrase::VeilTalking.text(lang))
-            } else {
-                Live::Yes
-            },
-            None,
-            Press::Play(PlayPress::Watch(index)),
-        );
-        orders::item(commands, watch, &orders::PLAY, "tables", *walked);
-        *walked += 1;
-        commands.entity(top).add_child(watch);
-    } else if game.joinable() {
-        let join = controls::button_with_icon(
-            commands,
-            kit,
-            crate::hud::glyph::PLAY,
-            Phrase::Join.text(lang),
-            Weight::Primary,
-            if let Some(reason) = held_reason {
-                Live::No(reason)
-            } else if lobby.busy() {
-                Live::No(Phrase::VeilTalking.text(lang))
-            } else {
-                Live::Yes
-            },
-            None,
-            Press::Play(PlayPress::Join(index)),
-        );
-        orders::item(commands, join, &orders::PLAY, "tables", *walked);
-        *walked += 1;
-        commands.entity(top).add_child(join);
-    }
-    if wide {
-        let action_width = kit.m.px(148.0);
-        let compact_padding = kit.m.px(6.0);
+        let padding = kit.m.px(6.);
         commands.queue(move |world: &mut World| {
-            if let Some(back) = compact_action {
-                let face = world
-                    .get::<Children>(back)
-                    .and_then(|children| children.iter().next());
-                if let Some(face) = face
-                    && let Some(mut node) = world.get_mut::<Node>(face)
-                {
-                    node.padding = UiRect::axes(compact_padding, px_fixed(0.0));
-                }
-            }
-            let actions: Vec<_> = world.get::<Children>(top).map_or_default(|children| {
-                children
-                    .iter()
-                    .filter(|id| world.get::<Press>(*id).is_some())
-                    .collect()
-            });
-            for action in actions {
-                if Some(action) == compact_action {
-                    continue;
-                }
-                if let Some(mut node) = world.get_mut::<Node>(action) {
-                    node.width = action_width;
-                    node.flex_shrink = 0.0;
-                }
+            if let Some(face) = world
+                .get::<Children>(back)
+                .and_then(|kids| kids.first().copied())
+                && let Some(mut node) = world.get_mut::<Node>(face)
+            {
+                node.padding = UiRect::axes(padding, px_fixed(0.));
             }
         });
-    }
-    commands.entity(row).add_child(top);
-    if !wide && !phone {
-        // The second meta line (Narrow).
-        commands.entity(row).add_child(counts);
-    }
-    if let Some(warning) =
-        model::format_warning(lang, mine_format, game).filter(|_| !mine && !phone)
+        return Some(back);
+    } else if game.watchable() {
+        (
+            glyph::EYE,
+            Phrase::Watch,
+            Weight::Secondary,
+            PlayPress::Watch(index),
+        )
+    } else if game.joinable() {
+        (
+            glyph::PLAY,
+            Phrase::Join,
+            Weight::Primary,
+            PlayPress::Join(index),
+        )
+    } else {
+        return None;
+    };
+    let live = if matches!(press, PlayPress::Join(_))
+        && let Some(reason) = held_reason
     {
-        let line = parts::glyph_line(commands, kit, parts::WARNING, &warning, tokens::GOLD);
-        commands.entity(row).add_child(line);
+        Live::No(reason)
+    } else if state.lobby.busy() {
+        Live::No(Phrase::VeilTalking.text(lang))
+    } else {
+        Live::Yes
+    };
+    let button = controls::button_with_icon(
+        commands,
+        kit,
+        icon,
+        label.text(lang),
+        weight,
+        live,
+        None,
+        Press::Play(press),
+    );
+    if !matches!(kit.m.frame, ShellFrame::Compact | ShellFrame::Phone) {
+        commands
+            .entity(button)
+            .entry::<Node>()
+            .and_modify(|mut node| node.width = percent(100));
     }
-    row
+    Some(button)
 }

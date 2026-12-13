@@ -2,6 +2,108 @@ use super::*;
 use crate::shellkit::{ShellMetrics, TextSize, Viewport};
 
 #[test]
+fn protected_eight_seat_rows_keep_the_virtual_pitch_and_all_filters_are_reachable() {
+    use client_core::lobby::{GameListing, GameSeat};
+    for (width, height, size) in [(525., 390., TextSize::M), (1640., 930., TextSize::L)] {
+        let (mut app, fonts) = crate::face::testing::layout_app();
+        let mut state = LobbyState::default();
+        state.lobby.set_lang(Lang::De);
+        state.lobby.apply(LobbyEvent::LoggedIn {
+            token: "local".into(),
+            username: None,
+        });
+        state.play.filters_open = true;
+        let game = GameSummary {
+            state: "waiting".into(),
+            name: "Ein ausgesprochen langer Tischname für die große Commander-Runde".into(),
+            host: Some("Host name that should stay inside the table row".into()),
+            locked: true,
+            seats: (0..8)
+                .map(|seat| GameSeat {
+                    seat,
+                    taken: seat == 0,
+                    kind: if (1..7).contains(&seat) {
+                        SeatKind::Ai
+                    } else {
+                        SeatKind::Human
+                    },
+                    ..default()
+                })
+                .collect(),
+            ..default()
+        };
+        state.lobby.apply(LobbyEvent::Games(GameListing::of(
+            (0..48)
+                .map(|id| GameSummary {
+                    id: id.to_string(),
+                    ..game.clone()
+                })
+                .collect(),
+        )));
+        let m = ShellMetrics::of(Viewport::desktop(width, height), size);
+        let kit = Kit {
+            fonts: &fonts,
+            m,
+            language: Lang::De,
+        };
+        let mut scrolled = Scrolled::default();
+        scrolled.set(List::Games, 1200.);
+        let mut commands = app.world_mut().commands();
+        let root = commands
+            .spawn(Node {
+                width: px_fixed(width),
+                height: px_fixed(height),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            })
+            .id();
+        tables(
+            &mut commands,
+            root,
+            &state,
+            Metrics::of(width),
+            kit,
+            &scrolled,
+        );
+        app.world_mut().flush();
+        for _ in 0..4 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let pitch = m.scaled(discovery::row_stride(m.frame));
+        let mut rows = world.query_filtered::<(&ComputedNode, &bevy::ui::UiGlobalTransform), With<discovery::TableCard>>()
+            .iter(world)
+            .map(|(node, transform)| {
+                assert!((node.size().y - pitch + m.scaled(discovery::GAP)).abs() <= 1.1);
+                transform.translation.y
+            }).collect::<Vec<_>>();
+        assert_eq!(rows.len(), 24);
+        rows.sort_by(f32::total_cmp);
+        for pair in rows.windows(2) {
+            assert!(
+                (pair[1] - pair[0] - pitch).abs() <= 1.1,
+                "{pair:?} expected {pitch}"
+            );
+        }
+        let mut chips = 0;
+        for (press, node, transform) in world
+            .query::<(&Press, &ComputedNode, &bevy::ui::UiGlobalTransform)>()
+            .iter(world)
+        {
+            if matches!(press, Press::Play(PlayPress::Chip(_))) {
+                let right = transform.translation.x + node.size().x * 0.5;
+                assert!(
+                    node.size().x > 0. && right <= width + 1.,
+                    "chip outside {width}: {right}"
+                );
+                chips += 1;
+            }
+        }
+        assert_eq!(chips, Chip::ALL.len());
+    }
+}
+
+#[test]
 #[allow(clippy::too_many_lines)]
 fn tables_header_places_create_button_right_of_search_with_short_label_and_tooltip() {
     for (lang, expected_short, expected_hint) in [

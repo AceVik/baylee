@@ -19,10 +19,16 @@ pub(super) fn leaderboards(commands: &mut Commands, parent: Entity, kit: Kit) {
     commands.entity(parent).add_child(link);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn guest_mode(commands: &mut Commands, parent: Entity, kit: Kit) {
+    let panel = pair(commands, parent, kit);
+    ranked(commands, panel, kit);
+}
+
 /// The ranked mode's tile: it opens the Ranked page, where the queue and the
 /// ladder stand, and says in its line how the queue stands meanwhile.
 #[cfg(not(target_arch = "wasm32"))]
-pub(super) fn ranked(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
+fn ranked(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
     let (card, caption) = tile(
         commands,
         parent,
@@ -90,12 +96,16 @@ pub(super) fn draw(commands: &mut Commands, parent: Entity, state: &LobbyState, 
     }
 }
 
-/// A row of two tiles, each taking half of it; both as tall as the taller.
+/// A shared glass surface per pair, with a single rim and shadow.
 fn pair(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
     let row = commands
         .spawn((
+            Role::Panel,
             Node {
                 width: percent(100),
+                padding: UiRect::all(kit.m.px(10.)),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
                 flex_shrink: 0.0,
                 flex_direction: if kit.m.frame == crate::shellkit::Frame::Phone {
                     FlexDirection::Column
@@ -107,6 +117,7 @@ fn pair(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
                 row_gap: kit.m.px(12.0),
                 ..default()
             },
+            crate::shellkit::glass::pane(crate::shellkit::glass::Density::Clear),
             Pickable::IGNORE,
         ))
         .id();
@@ -250,39 +261,47 @@ struct Tile<'a> {
 }
 
 fn tile(commands: &mut Commands, parent: Entity, kit: Kit, tile: Tile<'_>) -> (Entity, Entity) {
-    let card = surfaces::panel(commands, kit, percent(100));
-    commands
-        .entity(card)
-        .entry::<Node>()
-        .and_modify(move |mut node| {
-            node.min_height = kit.m.px(132.0);
-            node.padding = UiRect::all(kit.m.px(10.0));
-            node.row_gap = kit.m.px(5.0);
-            node.flex_shrink = 0.0;
-        });
+    let card = commands
+        .spawn((
+            Role::Tile,
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: kit.m.px(4.),
+                flex_shrink: 0.,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
     let picture = commands
         .spawn((
             tile.scene,
             Node {
                 width: percent(100),
-                height: Val::Vh(7.5),
+                height: Val::Vh(8.),
                 min_height: kit.m.px(52.0),
-                max_height: kit.m.px(96.0),
+                max_height: kit.m.px(86.0),
                 min_width: px(0),
                 border_radius: BorderRadius::all(kit.m.px(9.0)),
+                border: UiRect::all(px_fixed(1.)),
                 overflow: Overflow::clip(),
                 flex_shrink: 0.0,
                 ..default()
             },
+            BorderColor::all(tile.accent.with_alpha(0.42)),
             Pickable::IGNORE,
         ))
         .id();
     let copy = surfaces::prose(commands, kit, tile.description, true);
     commands
         .entity(copy)
+        .insert(TextLayout::default().with_justify(Justify::Center))
         .entry::<Node>()
         .and_modify(|mut node| {
-            node.flex_grow = 0.0;
+            node.flex_grow = 1.;
+            node.width = percent(100);
             node.min_width = px(0);
         });
     let button = controls::button_compact_with(
@@ -300,10 +319,6 @@ fn tile(commands: &mut Commands, parent: Entity, kit: Kit, tile: Tile<'_>) -> (E
         tile.action,
     );
     orders::stop(commands, button, &orders::PLAY, tile.stop);
-    commands.entity(card).insert((
-        BorderColor::all(tile.accent.with_alpha(0.5)),
-        crate::shellkit::glass::ground(crate::shellkit::glass::Density::Clear),
-    ));
     commands.entity(card).add_children(&[picture, button, copy]);
     commands.entity(parent).add_child(card);
     (card, copy)
