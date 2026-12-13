@@ -14,7 +14,7 @@ use baylee_client_core::i18n::Phrase;
 #[derive(Default)]
 pub(crate) struct Surface {
     /// An untouched preset can be discarded on close, unlike user input.
-    prepared: Option<String>,
+    prepared: Option<(String, Goal)>,
     /// Whether the popover is up.
     pub(crate) open: bool,
     /// The box's filter when the job was asked: what Undo puts back.
@@ -37,6 +37,10 @@ pub(crate) struct Landed {
     pub(crate) before: String,
     /// What the answer put there: an edit after it ends the line.
     pub(crate) filter: String,
+    /// Two bounded, locally verified examples from the matched pool.
+    pub(crate) examples: Vec<usize>,
+    /// An example slot is only valid for this pool.
+    pub(crate) revision: u64,
 }
 
 /// The same gate at paint and press time. Closing the wand can leave a
@@ -75,7 +79,7 @@ pub(super) fn prepare(state: &mut LobbyState, goal: Goal) -> bool {
         .edit_buffer(BuildField::Assist, |buffer| {
             buffer.set(&draft, draft.len(), None);
         });
-    state.assist.search.prepared = Some(draft);
+    state.assist.search.prepared = Some((draft, goal));
     true
 }
 
@@ -98,7 +102,7 @@ pub(crate) fn toggle(state: &mut LobbyState) {
         deck.close_panel();
         deck.focus_on(BuildField::Assist);
     } else {
-        if let Some(preset) = state.assist.search.prepared.take()
+        if let Some((preset, _)) = state.assist.search.prepared.take()
             && deck.buffer(BuildField::Assist).text() == preset
         {
             deck.edit_buffer(
@@ -163,6 +167,18 @@ pub(super) fn land(state: &mut LobbyState, plan: &SearchPlan) {
         .note
         .clone()
         .unwrap_or_else(|| Phrase::AssistFilterSet.text(lang).to_string());
+    // A changed request is a normal search. Never decorate it as a
+    // recommendation for a goal the player has since edited away.
+    let goal = state
+        .assist
+        .search
+        .prepared
+        .take()
+        .and_then(|(draft, goal)| {
+            (draft == deck.buffer(BuildField::Assist).text()
+                && draft == deck.advisor_prompt(goal, lang))
+            .then_some(goal)
+        });
     let deck = state.lobby.builder_mut();
     deck.set_text(&filter);
     deck.focus_on(BuildField::Search);
@@ -171,11 +187,12 @@ pub(super) fn land(state: &mut LobbyState, plan: &SearchPlan) {
         baylee_client_core::textbuf::TextBuffer::clear,
     );
     state.assist.search.open = false;
-    state.assist.search.prepared = None;
     state.assist.search.landed = Some(Landed {
         note,
         before,
         filter,
+        examples: goal.map_or_else(Vec::new, |goal| deck.advisor_examples(goal)),
+        revision: deck.pool_revision(),
     });
     state.assist.search.landed_at = Some(state.assist.now);
 }

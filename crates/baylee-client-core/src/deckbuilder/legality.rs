@@ -86,7 +86,7 @@ impl DeckBuilder {
 
     /// The format the check asks: a list's where it keeps to one, as a table
     /// holding that list would ask, else the deck's own.
-    fn held_format(&self) -> &str {
+    pub(super) fn held_format(&self) -> &str {
         self.list
             .as_ref()
             .and_then(ChosenList::required_format)

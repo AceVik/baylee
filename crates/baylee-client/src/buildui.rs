@@ -104,6 +104,7 @@ pub(crate) const BUILDER_ORDER: TabOrder = TabOrder {
         "sort",
         "clear",
         "assist-undo",
+        "assist-examples",
         "pool",
         "commander",
         "tabs",

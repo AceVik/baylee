@@ -33,6 +33,22 @@ pub(super) struct BarKey {
     lit: bool,
     off: Option<Phrase>,
     note: Option<String>,
+    examples: Vec<usize>,
+}
+
+fn examples(env: &Env) -> Vec<usize> {
+    let Some(landed) = &env.state.assist.search.landed else {
+        return Vec::new();
+    };
+    if env.state.commander_pick.is_some()
+        || env.ui().fav_deck
+        || env.ui().fav_global
+        || env.deck().text() != landed.filter
+    {
+        return Vec::new();
+    }
+    env.deck()
+        .current_examples(landed.revision, &landed.examples)
 }
 
 pub(super) fn bar_key(env: &Env) -> BarKey {
@@ -40,6 +56,7 @@ pub(super) fn bar_key(env: &Env) -> BarKey {
     BarKey {
         lit: assist.search.open || assist.core.running(Task::Search),
         off: assist.off(Task::Search),
+        examples: examples(env),
         note: assist
             .search
             .landed
@@ -148,7 +165,68 @@ pub(super) fn note(commands: &mut Commands, env: &Env) -> Option<Entity> {
         .entity(undo)
         .entry::<Node>()
         .and_modify(|mut node| node.flex_shrink = 0.0);
-    Some(line(commands, kit, &[mark, said, undo]))
+    let message = line(commands, kit, &[mark, said, undo]);
+    let slots = examples(env);
+    if slots.is_empty() {
+        return Some(message);
+    }
+    let mut picks = vec![words(
+        commands,
+        kit,
+        Phrase::HostExamples.text(env.lang()),
+        m.small,
+        tokens::MUTED,
+    )];
+    for (position, slot) in (0_u8..).zip(slots) {
+        let Some(card) = env.deck().card(slot) else {
+            continue;
+        };
+        let face = cell(commands, kit, &card.name, m.small, tokens::ACCENT, true);
+        commands.entity(face).insert((
+            BackgroundColor(tokens::CONTROL.with_alpha(0.65)),
+            crate::ambience::Feel::rising_to(tokens::CONTROL.with_alpha(0.65), tokens::HOVER),
+        ));
+        commands
+            .entity(face)
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.width = Val::Percent(100.0);
+                node.min_height = m.px(28.0);
+                node.padding = UiRect::axes(m.px(6.0), m.px(3.0));
+                node.border_radius = BorderRadius::all(m.px(5.0));
+                node.align_items = AlignItems::Center;
+            });
+        let hit = controls::hit(
+            commands,
+            kit,
+            face,
+            (
+                Press::Build(BuildPress::Inspect(slot)),
+                Stop::item(BUILDER, "assist-examples", position),
+                crate::lobby::hover_of_card(card),
+            ),
+        );
+        commands.entity(hit).entry::<Node>().and_modify(|mut node| {
+            node.flex_grow = 1.0;
+            node.flex_basis = px_fixed(0.0);
+        });
+        picks.push(hit);
+    }
+    let examples = line(commands, kit, &picks);
+    Some(
+        commands
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Column,
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .add_children(&[message, examples])
+            .id(),
+    )
 }
 
 /// The popover under the toolbar, its right edge on the wand's.

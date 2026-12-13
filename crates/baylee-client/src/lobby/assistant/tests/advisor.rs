@@ -53,6 +53,31 @@ fn advisor_prepares_a_reviewable_draft_and_undo_restores_the_original_filter() {
 }
 
 #[test]
+fn only_an_unchanged_preset_offers_examples_from_the_checked_pool() {
+    use baylee_client_core::deckbuilder::PoolCard;
+    use baylee_core::generated::index::COUNTERSPELL;
+    let def = baylee_cards::by_index(COUNTERSPELL).unwrap();
+    let row = PoolCard::from_registry(&baylee_cards::pool::row_without_partners(def));
+    for manually_edited in [false, true] {
+        let mut state = ready();
+        state.lobby.builder_mut().set_pool(vec![row.clone()], true);
+        assert!(search::prepare(&mut state, Goal::Answers));
+        if manually_edited {
+            state
+                .lobby
+                .builder_mut()
+                .edit_buffer(BuildField::Assist, |b| b.insert("!"));
+        }
+        search::send(&mut state);
+        state.assist.core.done(29).unwrap();
+        search::land(&mut state, &answer());
+        let landed = state.assist.search.landed.as_ref().unwrap();
+        assert_eq!(landed.examples.is_empty(), manually_edited);
+        assert_eq!(state.lobby.builder().counts().main, 0);
+    }
+}
+
+#[test]
 fn advisor_never_overwrites_a_manual_draft_or_spends_quota_on_open() {
     let mut state = ready();
     assert!(search::prepare(&mut state, Goal::Ramp));

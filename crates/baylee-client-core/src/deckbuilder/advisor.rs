@@ -1,10 +1,12 @@
 //! Read-only role counts and short, reviewable searches for the deck builder.
 
 use super::statistics::LibraryStatistics;
-use super::{Coverage, DeckBuilder, Zone};
+use super::{Coverage, DeckBuilder, PoolCard, Zone};
 use crate::i18n::{Lang, Phrase};
 use baylee_cards::deckgen::profile::{CardProfile, ROLE_CARD_DRAW};
 use baylee_core::ids::CardIndex;
+
+mod examples;
 
 #[cfg(test)]
 mod tests;
@@ -130,6 +132,17 @@ impl Roles {
     }
 }
 
+fn definition(card: &PoolCard) -> Option<&'static baylee_cards_dsl::CardDef> {
+    let def = baylee_cards::by_index(CardIndex::new(card.index))?;
+    (card.oracle_id == def.oracle_id
+        && matches!(card.coverage, Coverage::Implemented | Coverage::Generated)
+        && matches!(
+            def.coverage,
+            baylee_cards_dsl::Coverage::Implemented | baylee_cards_dsl::Coverage::Generated
+        ))
+    .then_some(def)
+}
+
 impl DeckBuilder {
     /// Use the same semantic classifications as deck generation. Never guess a
     /// missing card's abilities from localized rules text or its name.
@@ -141,18 +154,9 @@ impl DeckBuilder {
                 continue;
             }
             roles.total += copies;
-            let Some(def) = baylee_cards::by_index(CardIndex::new(card.index)) else {
+            let Some(def) = definition(card) else {
                 continue;
             };
-            if card.oracle_id != def.oracle_id
-                || !matches!(card.coverage, Coverage::Implemented | Coverage::Generated)
-                || !matches!(
-                    def.coverage,
-                    baylee_cards_dsl::Coverage::Implemented | baylee_cards_dsl::Coverage::Generated
-                )
-            {
-                continue;
-            }
             let profile = CardProfile::from_def(def);
             if profile.land {
                 continue;
@@ -171,11 +175,7 @@ impl DeckBuilder {
         roles
     }
 
-    /// Only the translated preset, playable coverage, canonical colours and
-    /// supported format keys enter the draft. No deck or list names, notes,
-    /// rules text or identifiers come along.
-    #[must_use]
-    pub fn advisor_prompt(&self, goal: Goal, lang: Lang) -> String {
+    fn advisor_colours(&self) -> Option<[bool; 5]> {
         let mut colors = [false; 5];
         let commanders = !self.commanders().is_empty();
         let mut include = |slot| {
@@ -194,9 +194,17 @@ impl DeckBuilder {
                 include(row.slot);
             }
         }
+        (colors.contains(&true) || commanders).then_some(colors)
+    }
+
+    /// Only the translated preset, playable coverage, canonical colours and
+    /// supported format keys enter the draft. No deck or list names, notes,
+    /// rules text or identifiers come along.
+    #[must_use]
+    pub fn advisor_prompt(&self, goal: Goal, lang: Lang) -> String {
         let mut prompt = goal.prompt().text(lang).to_string();
         prompt.push_str(" is:playable");
-        if colors.contains(&true) || commanders {
+        if let Some(colors) = self.advisor_colours() {
             prompt.push_str(" id<=");
             for (color, present) in "WUBRG".chars().zip(colors) {
                 if present {

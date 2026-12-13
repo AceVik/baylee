@@ -79,6 +79,38 @@ fn prompt_uses_only_canonical_colors_and_fixed_words_in_every_language() {
 }
 
 #[test]
+fn local_examples_require_a_known_playable_match_outside_the_deck() {
+    let mut deck = DeckBuilder::new();
+    let mut partial = card(SOL_RING);
+    partial.coverage = Coverage::Partial;
+    deck.set_pool(
+        vec![card(DIVINATION), card(COUNTERSPELL), card(FOREST), partial],
+        true,
+    );
+    assert!(deck.add(0, Zone::Main));
+    deck.set_text("is:playable");
+    assert!(deck.advisor_examples(Goal::Draw).is_empty());
+    assert!(deck.advisor_examples(Goal::Land).is_empty(), "off colour");
+    assert!(deck.advisor_examples(Goal::Ramp).is_empty(), "partial");
+    let answers = deck.advisor_examples(Goal::Answers);
+    assert_eq!(answers, vec![1]);
+    let revision = deck.pool_revision();
+    assert_eq!(deck.current_examples(revision, &answers), answers);
+    assert!(deck.current_examples(revision + 1, &answers).is_empty());
+    deck.set_format("modern");
+    assert!(
+        deck.current_examples(revision, &answers).is_empty(),
+        "missing verdict"
+    );
+    deck.set_format("freeform");
+    deck.set_text("t:land");
+    assert!(deck.current_examples(revision, &answers).is_empty());
+    deck.set_text("");
+    assert!(deck.add(1, Zone::Side));
+    assert!(deck.current_examples(revision, &answers).is_empty());
+}
+
+#[test]
 fn filters_use_only_catalog_formats_understood_by_central() {
     use baylee_cardtext::{CardLine, PoolFactsBody};
 
