@@ -89,7 +89,7 @@ impl Launch {
         self
     }
 
-    /// A player preference in the isolated offline profile, such as reduce_motion.
+    /// A player preference in the isolated offline profile, such as `reduce_motion`.
     #[must_use]
     pub fn preference(mut self, key: &str, value: Value) -> Self {
         self.preferences.insert(key.to_owned(), value);

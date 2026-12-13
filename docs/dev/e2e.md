@@ -36,6 +36,38 @@ not submit a win. The independent replay check runs with
 `cargo test -p baylee-gamehost --lib door_eight` and also covers a refused
 second mana click, two pump timings, two priority settings and both land choices.
 
+## Multiplayer and visual checks
+
+`cargo dev e2e table_8_separate` seats eight players offline, drags the
+chairs onto eight sides and starts a real game. The other cases in
+`tests/multiplayer.rs` cover three to seven seats, including an unassigned
+chair, alternating partners, pairs, unequal teams and renaming. Each
+captures the room, mulligan, automatic camera and landscape overview. The
+test lets the house answer normally. It stops before playing a full match.
+
+`cargo dev e2e loading_lineups` holds the loading screen for ten different
+lineups at laptop and landscape-phone sizes. The digits in each image name
+are the teams in seat order, with zero for an independent player. These are
+synthetic previews. `cargo dev e2e offline_chat` uses a local conversation
+with fictional names and no credentials. `cargo dev e2e seek_and_open_history`
+uses the house-s7 bot recording to exercise replay seek, pause and the game
+log at both viewport sizes.
+
+`cargo dev e2e all_locales_fit` checks the front door in all eleven
+languages and saves a PNG per language. To repeat a visual comparison,
+set `BAYLEE_E2E_REFERENCE` to an independent directory of reviewed PNGs
+from the same monitor, scale and viewport. A missing image, different
+dimensions or more than 1/16 of pixels differing by over 24 values in any
+RGB channel fails the comparison. The threshold allows motion in the
+background. Text and hitboxes are also checked separately by the layout
+assertions. References are never updated by a test run.
+
+`cargo dev e2e lobby_settles_without_growing_its_tree` measures two-second
+intervals with `/perf`. Set `BAYLEE_E2E_SOAK_WINDOWS=300` for ten minutes
+of observations after warm-up. Inspect frame duration, allocation rates
+and live entity counts. A stable entity count alone cannot rule out a
+leak in a driver or native allocation.
+
 ## Writing a test
 
 ```rust
@@ -58,7 +90,8 @@ fn the_key_on_the_keep_button_keeps_the_hand() {
   starts it otherwise: `Launch::new().viewport(Viewport::PHONE)`,
   `.lang("de")`, `.text_step(TextStep::Xl)`,
   `.setting("key", json)` (written into `client-settings.json` before the
-  start), `.env(…)`, `.arg(…)` (an argument, as a launcher passes a
+  start), `.preference("reduce_motion", true.into())` (written to the
+  isolated profile's `preferences.json`), `.env(…)`, `.arg(…)` (as a launcher passes a
   `baylee:` link on a cold start).
 - **Acting**: `click`, `right_click`, `hover`, `drag`, `scroll` (lines
   down, negative up, as the harness's `/scroll` counts them), `press`
