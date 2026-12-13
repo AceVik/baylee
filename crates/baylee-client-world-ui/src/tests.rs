@@ -315,12 +315,22 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
     press(&mut game, "close", 0);
     show(&mut game, UpdateEvent::Dialogue(18));
     assert!(control(&mut game, "interact", 0).is_none(), "non-leader");
-    view.proposal = Some(18);
+    let check = Uuid::now_v7();
+    view.proposal = Some(baylee_world_protocol::ReadyCheck {
+        id: check,
+        enemy: 18,
+    });
     show(&mut game, UpdateEvent::View(view));
     assert_eq!(client(&game).dialogue, None);
     assert!(client(&game).outbox.is_empty());
     press(&mut game, "answer", 0);
-    assert_eq!(sent(&mut game), Intent::Ready(true));
+    assert_eq!(
+        sent(&mut game),
+        Intent::Ready {
+            check,
+            accept: true
+        }
+    );
     game.world_mut().resource_mut::<WorldClient>().phase = Phase::Duel;
     game.update();
     let world = game.world_mut();

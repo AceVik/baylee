@@ -1,7 +1,8 @@
 //! All surfaces are native descendants of one non-pickable root. Only the
 //! glass (and its controls) can intercept a terrain click.
-use baylee_client_core::{Lang, Phrase};
 mod widgets;
+
+use baylee_client_core::{Lang, Phrase};
 use baylee_client_kit::{
     InputClass, ShellMetrics, Viewport, controls::Kit, fonts::UiFonts, glyph, px_fixed, scale,
     tokens,

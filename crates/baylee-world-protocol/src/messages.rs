@@ -61,7 +61,12 @@ pub enum Command {
     /// Leader starts a challenge against a nearby enemy.
     Challenge(u16),
     /// Agree to or cancel a party challenge.
-    Ready(bool),
+    Ready {
+        /// A delayed answer cannot consent to a new challenge.
+        check: Uuid,
+        /// Whether to join the encounter.
+        accept: bool,
+    },
     /// Offer an owned item for a specific item from a party member.
     Barter {
         /// Public character ID of the intended recipient.
@@ -78,6 +83,15 @@ pub enum Command {
         /// Only the recipient can accept.
         accept: bool,
     },
+}
+
+/// Unique even if the party retries the same target immediately.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadyCheck {
+    /// Opaque one-use ID.
+    pub id: Uuid,
+    /// Specific opponent.
+    pub enemy: u16,
 }
 
 /// Private terms in the viewing character's perspective.
@@ -141,7 +155,7 @@ pub struct Snapshot {
     /// Pending group invitation.
     pub invitation: Option<Member>,
     /// Pending encounter NPC. Ready is required for a party.
-    pub proposal: Option<u16>,
+    pub proposal: Option<ReadyCheck>,
     /// Only the two parties see an outstanding exchange.
     #[serde(default)]
     pub trade: Option<Trade>,

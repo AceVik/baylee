@@ -139,11 +139,11 @@ async fn encounter(local: &Local, players: &mut [Player], concede: bool) -> Resu
         .reject(Command::Challenge(9), Notice::Party)
         .await?;
     players[0].command(Command::Challenge(9)).await?;
-    try_join_all(
-        players
-            .iter_mut()
-            .map(|p| p.until("ready check", |v| v.proposal == Some(9))),
-    )
+    try_join_all(players.iter_mut().map(|p| {
+        p.until("ready check", |v| {
+            v.proposal.is_some_and(|check| check.enemy == 9)
+        })
+    }))
     .await?;
     ensure!(
         players.iter().all(|p| p
@@ -154,11 +154,19 @@ async fn encounter(local: &Local, players: &mut [Player], concede: bool) -> Resu
             .eq((0..size).map(|i| i == 0))),
         "unexpected ready state"
     );
-    try_join_all(
-        players[1..]
-            .iter_mut()
-            .map(|p| p.command(Command::Ready(true))),
-    )
+    let check = players[0].view.proposal.context("missing ready check")?.id;
+    ensure!(
+        players
+            .iter()
+            .all(|p| p.view.proposal.is_some_and(|c| c.id == check)),
+        "ready check mismatch"
+    );
+    try_join_all(players[1..].iter_mut().map(|p| {
+        p.command(Command::Ready {
+            check,
+            accept: true,
+        })
+    }))
     .await?;
     let seats = try_join_all(players.iter_mut().map(Player::seat)).await?;
     table::check_grants(&seats)?;

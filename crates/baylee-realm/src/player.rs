@@ -262,8 +262,8 @@ impl Realm<'_> {
                 receive,
             } => self.offer(session, with, give, receive, now)?,
             Command::Respond { offer, accept } => self.respond(session, offer, accept, now).await?,
-            Command::Ready(yes) => {
-                let launch = self.groups.vote(session, yes, now)?;
+            Command::Ready { check, accept } => {
+                let launch = self.groups.vote(session, check, accept, now)?;
                 self.refresh_all();
                 if let Some((leader, enemy)) = launch {
                     self.launch(leader, enemy, now).await?;

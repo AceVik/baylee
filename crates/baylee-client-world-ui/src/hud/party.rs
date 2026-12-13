@@ -73,11 +73,11 @@ impl Canvas<'_, '_, '_> {
         );
     }
 
-    pub(super) fn ready(&mut self, view: &Snapshot, target: u16) {
+    pub(super) fn ready(&mut self, view: &Snapshot, target: baylee_world_protocol::ReadyCheck) {
         let pane = self.sheet(false);
         self.headline(pane, glyph::SHIELD, self.tr(Phrase::WorldProposed));
         let body = self.scroller(pane);
-        if let Some(enemy) = npc(view, target) {
+        if let Some(enemy) = npc(view, target.enemy) {
             self.title(body, words(&enemy.name, self.lang()));
         }
         self.roster(body, view);
@@ -85,14 +85,26 @@ impl Canvas<'_, '_, '_> {
             self.submit(
                 pane,
                 self.tr(Phrase::HostedReady),
-                button("answer", Action::Send(Intent::Ready(true))),
+                button(
+                    "answer",
+                    Action::Send(Intent::Ready {
+                        check: target.id,
+                        accept: true,
+                    }),
+                ),
             );
         }
         self.compact(
             pane,
             glyph::CLOSE,
             self.tr(Phrase::ActCancel),
-            button("decline", Action::Send(Intent::Ready(false))),
+            button(
+                "decline",
+                Action::Send(Intent::Ready {
+                    check: target.id,
+                    accept: false,
+                }),
+            ),
         );
     }
 

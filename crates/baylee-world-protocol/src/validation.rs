@@ -100,7 +100,9 @@ impl Snapshot {
             && distinct(self.party.iter().map(|m| m.id))
             && self.invitation.as_ref().is_none_or(Member::valid)
             && self.quest.as_ref().is_none_or(Quest::valid)
-            && self.proposal != Some(0)
+            && self
+                .proposal
+                .is_none_or(|check| check.id.get_version_num() == 7 && check.enemy != 0)
             && self.trade.is_none_or(|t| {
                 t.id.get_version_num() == 7
                     && t.other != self.me.id

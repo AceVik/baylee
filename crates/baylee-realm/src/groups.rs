@@ -1,6 +1,6 @@
 //! Ephemeral parties use connection IDs only. Consent cannot cross a logout,
 //! roster change, zone transfer or the end of the ready check.
-use baylee_world_protocol::{Notice, PARTY_LIMIT};
+use baylee_world_protocol::{Notice, PARTY_LIMIT, ReadyCheck};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 use tokio::time::Instant;
@@ -14,7 +14,7 @@ pub(super) struct Groups {
 }
 
 struct Proposal {
-    enemy: u16,
+    check: ReadyCheck,
     ready: BTreeSet<Uuid>,
     until: Instant,
 }
@@ -34,10 +34,10 @@ impl Groups {
     pub fn invitation(&self, session: Uuid) -> Option<Uuid> {
         self.invites.get(&session).map(|p| p.0)
     }
-    pub fn proposed(&self, session: Uuid) -> Option<u16> {
+    pub fn proposed(&self, session: Uuid) -> Option<ReadyCheck> {
         self.leader(session)
             .and_then(|id| self.proposals.get(&id))
-            .map(|p| p.enemy)
+            .map(|p| p.check)
     }
     pub fn ready(&self, session: Uuid) -> bool {
         self.leader(session)
@@ -125,7 +125,10 @@ impl Groups {
         self.proposals.insert(
             host,
             Proposal {
-                enemy,
+                check: ReadyCheck {
+                    id: Uuid::now_v7(),
+                    enemy,
+                },
                 ready: BTreeSet::from([host]),
                 until: now + Duration::from_secs(30),
             },
@@ -138,18 +141,22 @@ impl Groups {
     pub fn vote(
         &mut self,
         session: Uuid,
+        check: Uuid,
         yes: bool,
         now: Instant,
     ) -> Result<Option<(Uuid, u16)>, Notice> {
         let host = self.leader(session).ok_or(Notice::Party)?;
         let p = self.proposals.get_mut(&host).ok_or(Notice::Party)?;
+        if p.check.id != check {
+            return Err(Notice::Party);
+        }
         if !yes || now >= p.until {
             self.proposals.remove(&host);
             return Ok(None);
         }
         p.ready.insert(session);
         if p.ready.len() == self.rosters[&host].len() {
-            let enemy = p.enemy;
+            let enemy = p.check.enemy;
             self.proposals.remove(&host);
             Ok(Some((host, enemy)))
         } else {
@@ -170,27 +177,34 @@ mod tests {
     use super::*;
     #[test]
     fn every_member_must_consent_to_the_same_encounter() {
-        let mut g = Groups::default();
+        let mut groups = Groups::default();
         let now = Instant::now();
-        let [a, b, c, d, e] = std::array::from_fn(|_| Uuid::now_v7());
-        for other in [b, c, d] {
-            g.invite(a, other, now).unwrap();
-            g.answer(other, a, true, now).unwrap();
+        let [leader, first, second, third, extra] = std::array::from_fn(|_| Uuid::now_v7());
+        for other in [first, second, third] {
+            groups.invite(leader, other, now).unwrap();
+            groups.answer(other, leader, true, now).unwrap();
         }
-        assert!(g.invite(a, e, now).is_err());
-        assert!(g.propose(b, 7, now).is_err());
-        g.propose(a, 7, now).unwrap();
-        for other in [b, b, d] {
-            assert_eq!(g.vote(other, true, now), Ok(None));
+        assert!(groups.invite(leader, extra, now).is_err());
+        assert!(groups.propose(first, 7, now).is_err());
+        groups.propose(leader, 7, now).unwrap();
+        let check = groups.proposed(first).unwrap().id;
+        for other in [first, first, third] {
+            assert_eq!(groups.vote(other, check, true, now), Ok(None));
         }
-        assert_eq!(g.vote(c, true, now), Ok(Some((a, 7))));
-        assert!(g.vote(c, true, now).is_err());
-        g.propose(a, 8, now).unwrap();
-        g.leave(c);
-        assert!(g.vote(b, true, now).is_err());
-        assert_eq!(g.roster(b), &[a, b, d]);
-        g.leave(a);
-        assert!(g.roster(d).is_empty());
+        assert_eq!(groups.vote(second, check, true, now), Ok(Some((leader, 7))));
+        assert!(groups.vote(second, check, true, now).is_err());
+        groups.propose(leader, 8, now).unwrap();
+        let next = groups.proposed(first).unwrap().id;
+        assert_ne!(check, next);
+        assert!(groups.vote(first, check, true, now).is_err());
+        assert!(groups.vote(first, check, false, now).is_err());
+        assert!(!groups.ready(first));
+        assert_eq!(groups.proposed(first).unwrap().id, next);
+        groups.leave(second);
+        assert!(groups.vote(first, next, true, now).is_err());
+        assert_eq!(groups.roster(first), &[leader, first, third]);
+        groups.leave(leader);
+        assert!(groups.roster(third).is_empty());
     }
     #[test]
     fn expired_invitations_cannot_be_replayed() {

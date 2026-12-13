@@ -19,8 +19,9 @@ use bevy::{
     prelude::*,
 };
 
-use crate::{ToggleMusic, projection::npc, shell::Surface};
 use uuid::Uuid;
+
+use crate::{ToggleMusic, projection::npc, shell::Surface};
 
 pub(crate) const ORDER: TabOrder = TabOrder {
     name: "adventure",
@@ -288,10 +289,13 @@ pub(crate) fn handle(
         return;
     }
     if escape {
-        if client.view.as_ref().is_some_and(|v| v.proposal.is_some())
+        if let Some(check) = client.view.as_ref().and_then(|v| v.proposal)
             && client.phase == Phase::Exploring
         {
-            client.send(Intent::Ready(false));
+            client.send(Intent::Ready {
+                check: check.id,
+                accept: false,
+            });
         } else {
             draft.perform(
                 &mut client,
