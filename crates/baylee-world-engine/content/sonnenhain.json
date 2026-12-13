@@ -45,7 +45,7 @@
           "de": "Ein Tropfen vom Morgentau, in Silber gefasst. Oder lieber trockene Füße für den langen Weg?",
           "en": "A drop of morning dew set in silver. Or would you prefer dry feet on the long road ahead?"
         },
-        "offers": [{ "item": "Band", "price": 5 }, { "item": "Boots", "price": 12 }]
+        "voice": "fen.dew", "offers": [{ "item": "Band", "price": 5 }, { "item": "Boots", "price": 12 }]
       },
       {
         "id": 4, "role": "Merchant", "name": { "de": "Sol", "en": "Sol" },
@@ -55,7 +55,7 @@
           "de": "Der Glanz in diesen Amuletten stammt aus dem alten Wald. Ein Funke reicht für einen ganzen Winter.",
           "en": "The light in these charms comes from the old forest. One spark will last you all winter."
         },
-        "offers": [{ "item": "Charm", "price": 9 }]
+        "voice": "sol.charms", "offers": [{ "item": "Charm", "price": 9 }]
       },
       {
         "id": 5, "role": "Villager", "name": { "de": "Arel", "en": "Arel" },
@@ -65,7 +65,7 @@
           "de": "Dreimal läuten die Glocken zur Dämmerung. Beim dritten Schlag antwortete früher ein Licht zwischen den Bäumen.",
           "en": "The bells ring three times at dusk. On the third stroke a light used to answer from the trees."
         },
-        "offers": []
+        "voice": "arel.bells", "offers": []
       },
       {
         "id": 6, "role": "Villager", "name": { "de": "Lio", "en": "Lio" },
@@ -75,7 +75,7 @@
           "de": "Du suchst die Händler? An den zwei Ständen vor der Brücke wirst du fündig.",
           "en": "Looking for the merchants? Try the two stalls just before the bridge."
         },
-        "offers": []
+        "voice": "lio.stalls", "offers": []
       }
     ],
     "patrols": [
@@ -111,7 +111,7 @@
           "de": "Schon so weit von den Stadtlichtern entfernt? Dann zeig mir, was du kannst.",
           "en": "So far from the city lights already? Show me what you can do."
         },
-        "offers": []
+        "voice": "scout.challenge", "offers": []
       },
       {
         "id": 8, "role": "Enemy", "name": { "de": "Dornhüterin", "en": "Thorn keeper" },
@@ -121,7 +121,7 @@
           "de": "Wer die alten Pfade betritt, muss erst an mir vorbei.",
           "en": "You’ll have to get past me to walk the old paths."
         },
-        "offers": []
+        "voice": "thorn.paths", "offers": []
       },
       {
         "id": 9, "role": "Enemy", "name": { "de": "Fürst der Asche", "en": "Lord of ash" },
@@ -131,7 +131,7 @@
           "de": "Ich trage die letzte Glut des Waldes. Traust du dich, sie zurückzufordern?",
           "en": "I carry the last ember of the forest. Dare you take it back?"
         },
-        "offers": []
+        "voice": "ash.ember", "offers": []
       },
       {
         "id": 10, "role": "Warden", "name": { "de": "Neri", "en": "Neri" },
@@ -141,7 +141,7 @@
           "de": "Juna hat dich geschickt? Bleib zwischen den Bäumen auf dem Weg. Den Fürsten findest du in der nördlichen Lichtung.",
           "en": "Juna sent you? Stay on the path through the trees. The lord awaits in the northern clearing."
         },
-        "offers": []
+        "voice": "neri.clearing", "offers": []
       }
     ],
     "patrols": [

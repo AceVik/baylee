@@ -4,23 +4,55 @@ use bevy::audio::{Decodable, Source};
 
 #[test]
 fn only_installed_lines_decode_in_the_requested_language() {
-    for (cue, german, expected) in [
-        ("mira.welcome", true, Line::MiraDe),
-        ("mira.welcome", false, Line::MiraEn),
-        ("juna.bridge", true, Line::JunaDe),
-        ("juna.bridge", false, Line::JunaEn),
-    ] {
-        assert_eq!(Line::for_cue(cue, german), Some(expected));
-        let decoder = expected.source().decoder();
-        assert_eq!(decoder.channels().get(), 1);
-        assert_eq!(decoder.sample_rate().get(), 32_000);
-        let mut peak = 0.0_f32;
-        let count = decoder.inspect(|s| peak = peak.max(s.abs())).count();
-        assert!((4 * 32_000..11 * 32_000).contains(&count));
-        assert!((0.1..0.9).contains(&peak));
+    let mut keys = std::collections::BTreeSet::new();
+    for pair in RECORDINGS {
+        assert!(keys.insert(pair.cue), "duplicate cue {}", pair.cue);
+        assert!(
+            pair.de != pair.en,
+            "identical translations for {}",
+            pair.cue
+        );
+        for (german, bytes) in [(true, pair.de), (false, pair.en)] {
+            let line = Line::for_cue(pair.cue, german).expect("registered cue");
+            let source = line.source();
+            assert!(
+                source.bytes.as_ref() == bytes,
+                "wrong language for {line:?}"
+            );
+            let decoder = source.decoder();
+            assert_eq!(decoder.channels().get(), 1);
+            assert_eq!(decoder.sample_rate().get(), 32_000);
+            let mut peak = 0.0_f32;
+            let count = decoder.inspect(|s| peak = peak.max(s.abs())).count();
+            assert!(
+                (2 * 32_000..12 * 32_000).contains(&count),
+                "{line:?} {count}"
+            );
+            assert!((0.1..0.9).contains(&peak), "{line:?} {peak}");
+        }
     }
     assert_eq!(Line::for_cue("../mira-de.wav", true), None);
     assert_eq!(Line::for_cue("https://example.invalid", false), None);
+}
+
+#[test]
+fn default_world_voice_keys_are_installed() {
+    // The shipped content is a test fixture only. In game the world supplies
+    // the cue at run time, and custom realms can always omit it.
+    let content: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../baylee-world-engine/content/sonnenhain.json"
+    ))
+    .unwrap();
+    let mut used = std::collections::BTreeSet::new();
+    for zone in ["town", "forest"] {
+        for npc in content[zone]["npcs"].as_array().unwrap() {
+            if let Some(cue) = npc["voice"].as_str() {
+                assert!(Line::for_cue(cue, true).is_some(), "{zone} cue {cue}");
+                used.insert(cue);
+            }
+        }
+    }
+    assert_eq!(used.len(), RECORDINGS.len(), "unreferenced dialogue");
 }
 
 fn village() -> Box<Snapshot> {

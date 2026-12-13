@@ -29,32 +29,51 @@ fn music_switch(mut presses: MessageReader<ToggleMusic>, settings: Option<ResMut
     }
 }
 
+/// The client knows only cue keys, not which NPCs can use them.
+struct Recording {
+    cue: &'static str,
+    de: &'static [u8],
+    en: &'static [u8],
+}
+
+macro_rules! recording {
+    ($cue:literal, $file:literal) => {
+        Recording {
+            cue: $cue,
+            de: include_bytes!(concat!("../../assets/world/audio/", $file, "-de.wav")),
+            en: include_bytes!(concat!("../../assets/world/audio/", $file, "-en.wav")),
+        }
+    };
+}
+
+const RECORDINGS: &[Recording] = &[
+    recording!("mira.welcome", "mira"),
+    recording!("juna.bridge", "juna"),
+    recording!("fen.dew", "fen"),
+    recording!("sol.charms", "sol"),
+    recording!("arel.bells", "arel"),
+    recording!("lio.stalls", "lio"),
+    recording!("scout.challenge", "scout"),
+    recording!("thorn.paths", "thorn"),
+    recording!("ash.ember", "ash"),
+    recording!("neri.clearing", "neri"),
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Line {
-    MiraDe,
-    MiraEn,
-    JunaDe,
-    JunaEn,
+struct Line {
+    recording: usize,
+    german: bool,
 }
 
 impl Line {
     fn for_cue(cue: &str, german: bool) -> Option<Self> {
-        match (cue, german) {
-            ("mira.welcome", true) => Some(Self::MiraDe),
-            ("mira.welcome", false) => Some(Self::MiraEn),
-            ("juna.bridge", true) => Some(Self::JunaDe),
-            ("juna.bridge", false) => Some(Self::JunaEn),
-            _ => None,
-        }
+        let recording = RECORDINGS.iter().position(|pair| pair.cue == cue)?;
+        Some(Self { recording, german })
     }
 
     fn source(self) -> AudioSource {
-        let bytes: &[u8] = match self {
-            Self::MiraDe => include_bytes!("../../assets/world/audio/mira-de.wav"),
-            Self::MiraEn => include_bytes!("../../assets/world/audio/mira-en.wav"),
-            Self::JunaDe => include_bytes!("../../assets/world/audio/juna-de.wav"),
-            Self::JunaEn => include_bytes!("../../assets/world/audio/juna-en.wav"),
-        };
+        let pair = &RECORDINGS[self.recording];
+        let bytes = if self.german { pair.de } else { pair.en };
         AudioSource {
             bytes: bytes.into(),
         }
