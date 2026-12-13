@@ -155,6 +155,32 @@ fn discovered_gateway_handles_editor_then_logout_revokes_the_socket() {
 }
 
 #[test]
+fn a_late_ordinary_chair_returns_control_to_the_lobby_without_changing_account() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    for playing in [true, false] {
+        let mut app = desktop(&listener);
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let visit = Visit {
+            session: state.world_session(),
+            ..default()
+        };
+        assert!(visit.current(&state));
+        let game_id = uuid::Uuid::now_v7().to_string();
+        state.lobby.resume_seat(&game_id, playing);
+        state.lobby.apply(LobbyEvent::Seated(
+            baylee_client_core::lobby::SeatHandover {
+                game_id,
+                seat: 0,
+                seat_token: "fixture".into(),
+                local: false,
+            },
+        ));
+        assert_eq!(visit.session, state.world_session());
+        assert!(!visit.current(&state));
+    }
+}
+
+#[test]
 fn malformed_events_and_untrusted_route_ids_are_rejected_before_handoff() {
     assert!(link::decode(r#"{"Dialogue":0}"#).is_err());
     assert!(link::decode(&" ".repeat(MAX_FRAME + 1)).is_err());

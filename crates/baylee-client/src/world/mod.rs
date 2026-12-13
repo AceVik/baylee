@@ -115,7 +115,16 @@ fn return_from_table(mut client: ResMut<WorldClient>) {
 
 impl Visit {
     fn current(&self, lobby: &LobbyState) -> bool {
-        self.session.is_some() && self.session == lobby.world_session()
+        // A late reply to ordinary seat discovery can finish just after
+        // entry. Let the lobby take that seat, including its loading cover.
+        // An Adventure table never changes the underlying lobby screen.
+        self.session.is_some()
+            && self.session == lobby.world_session()
+            && matches!(
+                lobby.lobby.screen(),
+                baylee_client_core::lobby::Screen::Table
+            )
+            && lobby.lobby.awaiting().is_none()
     }
 
     fn interrupt(&mut self, client: &mut WorldClient, now: Duration, fault: Fault) {
