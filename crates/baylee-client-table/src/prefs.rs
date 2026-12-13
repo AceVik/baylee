@@ -43,7 +43,27 @@ const DEBOUNCE: f32 = 1.5;
 /// A slot rather than a channel for the same reason as the card text: a
 /// `Receiver` is not `Sync`, a Bevy resource must be, and there is only ever
 /// one answer in flight.
-type Slot = Arc<Mutex<Option<Preferences>>>;
+type Slot = Arc<Mutex<Loading>>;
+
+/// A restored seat can finish before the gateway's settings arrive. Keep
+/// those results in the same slot so a change of account discards both.
+#[derive(Default)]
+struct Loading {
+    answer: Option<Result<Preferences, ()>>,
+    games: Vec<(String, bool)>,
+}
+
+impl Loading {
+    fn take(&mut self) -> Option<Result<Preferences, ()>> {
+        let mut answer = self.answer.take()?;
+        if let Ok(prefs) = &mut answer {
+            for (id, won) in self.games.drain(..) {
+                prefs.record_deck_game(&id, won);
+            }
+        }
+        Some(answer)
+    }
+}
 #[cfg(not(target_arch = "wasm32"))]
 type CentralSave = Arc<Mutex<Option<Result<(), baylee_account::Error>>>>;
 
@@ -103,6 +123,8 @@ pub struct Prefs {
     account: Option<(String, String)>,
     /// A `GET /settings` in flight.
     loading: Option<Slot>,
+    /// A failed read must never let a partial shelf replace account data.
+    gateway_read_failed: bool,
     /// Whether an edit is waiting to be written back.
     dirty: bool,
     /// Seconds left before the pending edit is written back.
@@ -207,6 +229,17 @@ impl Prefs {
         Edit { prefs: self }
     }
 
+    /// Show the result immediately. If this account is still loading, also
+    /// apply it to the incoming totals before the first write-back.
+    pub fn record_deck_game(&mut self, id: &str, won: bool) {
+        if let Some(slot) = &self.loading
+            && let Ok(mut loading) = slot.lock()
+        {
+            loading.games.push((id.to_owned(), won));
+        }
+        self.edit().record_deck_game(id, won);
+    }
+
     /// The session the preferences are kept under, while signed in: a copy
     /// of the lobby's, which a report must not carry either.
     #[must_use]
@@ -233,6 +266,7 @@ impl Prefs {
             return;
         }
         self.enter_account();
+        self.gateway_read_failed = false;
         // Anything this machine had queued belongs to nobody now: the account
         // is about to say what the preferences are.
         self.dirty = false;
@@ -257,8 +291,8 @@ impl Prefs {
                     None
                 }
             };
-            if let (Some(prefs), Ok(mut slot)) = (prefs, target.lock()) {
-                *slot = Some(prefs);
+            if let Ok(mut slot) = target.lock() {
+                slot.answer = Some(prefs.ok_or(()));
             }
         });
         self.loading = Some(slot);
@@ -345,6 +379,9 @@ impl Prefs {
         let Some((gateway, token)) = self.account.as_ref() else {
             return;
         };
+        if self.gateway_read_failed {
+            return;
+        }
         let body = self.value.to_json().into_bytes();
         let mut request = ehttp::Request::post(format!("{gateway}/settings"), body);
         request.method = ehttp::Method::PUT;
@@ -440,14 +477,19 @@ pub fn sync(mut prefs: ResMut<Prefs>, time: Res<Time>) {
             }
         }
     }
-    if let Some(slot) = prefs.loading.clone()
-        && let Some(arrived) = slot.lock().ok().and_then(|mut s| s.take())
-    {
+    if let Some(slot) = prefs.loading.clone() {
+        // Never send the interim totals over the account's still-unread
+        // history. A failed read leaves the current session's values intact.
+        let Some(answer) = slot.lock().ok().and_then(|mut s| s.take()) else {
+            return;
+        };
         prefs.loading = None;
-        // The account's copy is now this machine's too, so an offline launch
-        // starts where the player left off rather than at the defaults.
-        prefs.deliver(arrived);
-        bevy::log::info!("preferences loaded from the gateway");
+        if let Ok(arrived) = answer {
+            prefs.deliver(arrived);
+            bevy::log::info!("preferences loaded from the gateway");
+        } else {
+            prefs.gateway_read_failed = true;
+        }
     }
     if !prefs.dirty {
         return;
@@ -544,6 +586,28 @@ mod tests {
         // …but toggling a button is.
         prefs.edit().orders.toggle(RailSide::Mine, RailRow::Upkeep);
         assert!(prefs.dirty);
+    }
+
+    #[test]
+    fn a_late_gateway_read_preserves_games_in_order() {
+        let slot: Slot = Arc::default();
+        let mut prefs = Prefs {
+            loading: Some(slot.clone()),
+            ..Prefs::default()
+        };
+        prefs.record_deck_game("played", true);
+        assert_eq!(prefs.all().stats_for_deck("played").wins, 1);
+        let mut prior = Preferences::default();
+        prior.record_deck_game("played", true);
+        slot.lock().unwrap().answer = Some(Ok(prior));
+        prefs.record_deck_game("played", false);
+        let arrived = slot.lock().unwrap().take().unwrap().unwrap();
+        let stats = arrived.stats_for_deck("played");
+        assert_eq!(stats.games_played, 3);
+        assert_eq!(stats.wins, 2);
+        assert_eq!(stats.best_streak, 2);
+        assert_eq!(stats.current_streak, 0);
+        assert!(slot.lock().unwrap().take().is_none());
     }
 
     /// Signing in must not upload this machine's defaults over the account's

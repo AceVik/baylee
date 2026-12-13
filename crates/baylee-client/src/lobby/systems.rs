@@ -1172,7 +1172,7 @@ pub(super) fn came_back(
                     .won()
                     .unwrap_or(false);
                 follow_session(&state, prefs);
-                prefs.edit().record_deck_game(&deck.id, won);
+                prefs.record_deck_game(&deck.id, won);
             }
             state
                 .lobby
