@@ -22,10 +22,20 @@ from .feed import Inputs, staged
 from .pilots import HOUSE
 
 EPS = 1e-6
-FP32, BF16 = 'fp32', 'bf16'
+FP32, BF16, TF32 = 'fp32', 'bf16', 'tf32'
 #: Lanes of a step's histories with a very long menu (`step_parts`).
 LONG_MENU_LANES = 2
-PRECISIONS = (FP32, BF16)
+PRECISIONS = (FP32, BF16, TF32)
+
+
+def critic_mode(precision):
+    """What a net's `critic_precision` is for a `--precision`: tf32 is the float32 forward (no autocast) with TF32 matrix products."""
+    return FP32 if precision == TF32 else precision
+
+
+def uses_tf32(precision):
+    """Whether float32 matrix products may use TF32 under `--precision` (bf16 allows it for what stays float32 beside the autocast)."""
+    return precision in (BF16, TF32)
 
 
 def frame_k(batch, t, device):
@@ -484,7 +494,7 @@ def precision_gap(net, mixture, histories, prefixes, device, lanes, batches, adv
         for indices, batch, inputs in chunks:
             reset = torch.tensor([index < 0 or not prefixes[index] for index in indices], device=device)
             read = {}
-            for precision in PRECISIONS:
+            for precision in (FP32, BF16):
                 net.critic_precision = precision
                 if allow_tf32 is not None:
                     allow_tf32(precision == BF16)

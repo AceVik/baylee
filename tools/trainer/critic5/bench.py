@@ -7,11 +7,12 @@ and the device memory. It is the measurement of what a setting (`--lanes`, `--pr
 `--board-chunk`, `--activation-checkpointing`, `--compile`) is worth; it trains the net it is given and
 writes nothing but the report.
 
-`--precision-gate N` is the gate bf16 must pass before a long fit uses it: over N steps, on the
-same weights and the same lane batches, the step's gradient is read in float32 and in bfloat16, and
-the gate holds where the norms differ by at most `PRECISION_TOLERANCE` (Kritiker 2 plan, section
-3.1: 10 %; the first critic's were 35 %). The step itself is taken with the float32 gradient, so the
-two readings follow one path. The cosine of the two gradients is reported beside it.
+`--precision-gate N` is the gate bf16 (or, with `--gate-candidate tf32`, TF32) must pass before a long fit
+uses it: over N steps, on the same weights and the same lane batches, the step's gradient is read in
+float32 (TF32 off) and in the candidate, and the gate holds where the norms differ by at most
+`PRECISION_TOLERANCE` (Kritiker 2 plan, section 3.1: 10 %; the first critic's were 35 %). The step itself
+is taken with the float32 gradient, so the two readings follow one path. The cosine of the two gradients
+and the relative difference of the step's loss are reported beside it.
 """
 import time
 
@@ -20,7 +21,7 @@ import torch
 
 from . import pack
 from .feed import Ahead, Steps
-from .fit import BF16, FP32, group_step, step_parts
+from .fit import BF16, FP32, critic_mode, group_step, step_parts, uses_tf32
 
 #: The largest relative difference of the gradient norms (bf16 against fp32) the gate allows.
 PRECISION_TOLERANCE = .10
@@ -46,20 +47,22 @@ def _flat(parameters):
 def precision_gate(net, heads, optimizer, parameters, mixture, training, order, prefixes, device, args, weights,
                    settings, long, allow_tf32):
     """The precision gate over `args.precision_gate` steps (see the module's doc): a dict with each
-    step's two norms, their relative difference and the gradients' cosine, and `passed`."""
+    step's two norms and losses, their relative differences and the gradients' cosine, and `passed`."""
     count = args.precision_gate
+    candidate = args.gate_candidate
     starts, groups = pack.epoch_steps(training, order, 0, 0, count, args.histories_per_step)
     was, tf32 = getattr(net, 'critic_precision', FP32), torch.backends.cuda.matmul.allow_tf32
     rows = []
     try:
         for number, group in enumerate(groups):
             parts = step_parts(group, args.lanes, long)
-            grads, norms = {}, {}
-            for precision in (FP32, BF16):
-                net.critic_precision = precision
-                allow_tf32(precision == BF16)
-                norms[precision] = group_step(net, heads, NoStep(optimizer), parameters, mixture, group, prefixes,
-                                              device, args.lanes, weights, settings, parts=parts)[3]
+            grads, norms, losses = {}, {}, {}
+            for precision in (FP32, candidate):
+                net.critic_precision = critic_mode(precision)
+                allow_tf32(uses_tf32(precision))
+                losses[precision], _, _, norms[precision] = group_step(
+                    net, heads, NoStep(optimizer), parameters, mixture, group, prefixes, device, args.lanes, weights,
+                    settings, parts=parts)
                 grads[precision] = _flat(parameters).clone()
             net.critic_precision = FP32
             allow_tf32(False)
@@ -71,19 +74,23 @@ def precision_gate(net, heads, optimizer, parameters, mixture, training, order, 
                     parameter.grad.copy_(grads[FP32][offset:offset + size].view_as(parameter.grad))
                     offset += size
             optimizer.step()
-            full, half = norms[FP32], norms[BF16]
-            cosine = float(torch.nn.functional.cosine_similarity(grads[FP32], grads[BF16], dim=0))
-            rows.append(dict(step=number + 1, norm_fp32=full, norm_bf16=half,
-                             relative_difference=abs(half - full) / max(full, 1e-12), cosine=cosine))
-            print(f'[critic5] precision gate step={number + 1} fp32={full:.4f} bf16={half:.4f} '
-                  f'difference={rows[-1]["relative_difference"]:.4f} cosine={cosine:.5f}', flush=True)
+            full, other = norms[FP32], norms[candidate]
+            cosine = float(torch.nn.functional.cosine_similarity(grads[FP32], grads[candidate], dim=0))
+            rows.append({'step': number + 1, 'norm_fp32': full, f'norm_{candidate}': other,
+                         'loss_fp32': losses[FP32], f'loss_{candidate}': losses[candidate],
+                         'loss_relative_difference': abs(losses[candidate] - losses[FP32]) / max(abs(losses[FP32]), 1e-12),
+                         'relative_difference': abs(other - full) / max(full, 1e-12), 'cosine': cosine})
+            print(f'[critic5] precision gate step={number + 1} fp32={full:.4f} {candidate}={other:.4f} '
+                  f'difference={rows[-1]["relative_difference"]:.4f} loss_difference={rows[-1]["loss_relative_difference"]:.5f} '
+                  f'cosine={cosine:.5f}', flush=True)
     finally:
         net.critic_precision = was
         allow_tf32(tf32)
     worst = max(row['relative_difference'] for row in rows)
-    return dict(kind='critic5_precision_gate_v1', steps=len(rows), tolerance=PRECISION_TOLERANCE,
+    return dict(kind='critic5_precision_gate_v1', candidate=candidate, steps=len(rows), tolerance=PRECISION_TOLERANCE,
                 worst_relative_difference=worst,
                 mean_relative_difference=float(np.mean([row['relative_difference'] for row in rows])),
+                worst_loss_relative_difference=max(row['loss_relative_difference'] for row in rows),
                 min_cosine=min(row['cosine'] for row in rows), passed=bool(worst <= PRECISION_TOLERANCE),
                 steps_detail=rows)
 
