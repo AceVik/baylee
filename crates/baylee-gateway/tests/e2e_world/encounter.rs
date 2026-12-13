@@ -1,0 +1,159 @@
+//! Follow the gateway's private handover all the way through an engine
+//! verdict and reconciliation after the coordinator reconnects.
+use super::{
+    Event, GatewayIn, RealmOut, Socket, Uuid, VERSION, WAIT_BUDGET, World, http, received, send,
+    timeout,
+};
+use crate::common;
+use baylee_engine::choice::{Pending, PlayerAction};
+use baylee_protocol::v1::{Envelope, PlayerActionMsg, envelope::Msg};
+use baylee_world_protocol::{Entrant, Outcome};
+use tokio::time::sleep;
+
+async fn play(socket: &mut Socket, action: &PlayerAction) {
+    common::send(
+        socket,
+        &Envelope {
+            msg: Some(Msg::PlayerAction(PlayerActionMsg {
+                game_id: String::new(),
+                seat_token: String::new(),
+                action: baylee_core::wire::encode(action),
+            })),
+        },
+    )
+    .await;
+}
+
+/// Turn zero is an unscored technical closure. Keep the opening hand
+/// after the curtain, then wait for a positive turn before conceding.
+async fn concede_after_opening(socket: &mut Socket) {
+    let mut views = baylee_view::ViewReader::default();
+    let mut curtain = false;
+    let mut question = false;
+    let mut kept = false;
+    loop {
+        match common::next_msg(socket)
+            .await
+            .expect("seat closed before turn one")
+        {
+            Msg::Curtain(_) => curtain = true,
+            Msg::ChoiceRequest(request) if !kept => {
+                let pending: Pending = baylee_core::wire::decode(&request.pending).unwrap();
+                assert!(matches!(pending, Pending::Mulligan { .. }));
+                question = true;
+            }
+            Msg::StateDelta(delta) => {
+                if views
+                    .read(&delta.view_frame)
+                    .unwrap()
+                    .is_some_and(|view| view.turn > 0)
+                {
+                    assert!(kept);
+                    play(socket, &PlayerAction::Concede).await;
+                    return;
+                }
+            }
+            _ => {}
+        }
+        if question && curtain && !kept {
+            play(socket, &PlayerAction::MulliganKeep).await;
+            kept = true;
+        }
+    }
+}
+
+async fn outcome(realm: &mut Socket, encounter: Uuid) -> Outcome {
+    let GatewayIn::Outcome {
+        encounter: id,
+        result,
+    } = received(realm).await
+    else {
+        panic!("expected an authenticated outcome")
+    };
+    assert_eq!(id, encounter);
+    result
+}
+
+async fn wait_for_status(world: &World, bearer: &str, online: bool) {
+    timeout(WAIT_BUDGET, async {
+        while world.status(bearer).online != online {
+            sleep(common::WAIT_STEP).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn one_launch_one_private_ticket_and_one_engine_verdict() {
+    let w = World::new();
+    let port = w.gateway.port;
+    let agent = common::attach_agent(&w.gateway).await;
+    let guest = w.guest();
+    let mut realm = w.upgrade("realm", VERSION, &w.realm).await.unwrap();
+    send(&mut realm, &RealmOut::Ready(true)).await;
+    wait_for_status(&w, &guest, true).await;
+    let mut player = w.upgrade("ws", VERSION, &guest).await.unwrap();
+    let GatewayIn::Join { session, .. } = received(&mut realm).await else {
+        panic!("missing join")
+    };
+    let encounter = Uuid::now_v7();
+    let launch = |encounter| RealmOut::Launch {
+        encounter,
+        players: vec![Entrant {
+            session,
+            starter: 0,
+            bonus_life: 0,
+            earned: false,
+        }],
+        tier: 0,
+    };
+    send(&mut realm, &launch(encounter)).await;
+    // The serial queue must not let a reconciliation race ahead of launch.
+    send(&mut realm, &RealmOut::Reconcile { encounter }).await;
+    for _ in 0..2 {
+        assert_eq!(outcome(&mut realm, encounter).await, Outcome::Active);
+    }
+    let seat: Event = received(&mut player).await;
+    assert!(seat.valid());
+    let Event::Seat {
+        game,
+        token,
+        seat: 0,
+    } = seat
+    else {
+        panic!("missing private seat")
+    };
+
+    // An in-flight duplicate must neither fork a game nor mint a new ticket.
+    send(&mut realm, &launch(encounter)).await;
+    assert_eq!(outcome(&mut realm, encounter).await, Outcome::Active);
+    let competing = Uuid::now_v7();
+    send(&mut realm, &launch(competing)).await;
+    assert_eq!(outcome(&mut realm, competing).await, Outcome::Aborted);
+    send(
+        &mut realm,
+        &RealmOut::Player {
+            session,
+            event: Event::Create,
+        },
+    )
+    .await;
+    assert!(matches!(received(&mut player).await, Event::Create));
+    let mut table = common::dial_seat(port, &game, &token).await;
+    timeout(WAIT_BUDGET, concede_after_opening(&mut table))
+        .await
+        .unwrap();
+    assert_eq!(outcome(&mut realm, encounter).await, Outcome::Defeat);
+    let rematch = format!("/lobby/games/{game}/rematch");
+    assert_eq!(http(port, "POST", &rematch, Some(&guest), "{}").0, 409);
+
+    drop(realm);
+    wait_for_status(&w, &guest, false).await;
+    let mut replacement = w.upgrade("realm", VERSION, &w.realm).await.unwrap();
+    send(&mut replacement, &RealmOut::Reconcile { encounter }).await;
+    assert_eq!(outcome(&mut replacement, encounter).await, Outcome::Defeat);
+    send(&mut replacement, &launch(encounter)).await;
+    assert_eq!(outcome(&mut replacement, encounter).await, Outcome::Defeat);
+    agent.abort();
+}

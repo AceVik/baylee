@@ -141,6 +141,9 @@ from sync and normal history pruning and remain until removed locally.
 | Uploaded sleeve or mat | disk, `BAYLEE_DECK_IMAGE_PATH`; its owners in Postgres `upload` | while an account claims it or a deck shows it | the deletion of the last account that claims it, or the sweep at the gateway's next start |
 | Lobby tables | gateway memory | ≤ 2 h waiting, 1 h after a game ends | the lobby sweep, a restart |
 | Who has a lobby socket open (account ids, for a count) | gateway memory | while the socket is open | the socket closing, a restart |
+| Adventure routing (opt-in development only) | gateway memory, bound to the session and a per-connection UUID | while the socket is open | departure, sign-out, session revocation, realm disconnect or restart |
+| Adventure character, inventory, equipment, quest and encounter progress | separate realm database, indexed by owner pseudonym | until manually erased | [realm operator procedure](#adventure-development-realm) |
+| Adventure encounter correlation | gateway `world_encounter` (encounter UUID, game UUID, party size), realm encounter UUID and roster until settlement, then a receipt digest in place of the roster | retained to prevent duplicate launches and rewards | settlement removes the roster, no automatic expiry for the identifiers and receipt |
 | Socket ticket (hash only) | gateway memory | ≤ 45 s (`BAYLEE_WS_TICKET_SECS`), or until used | use, the ticket sweep, a restart |
 | Chair ticket (hash only), with the room, chair and host account it is for | gateway memory | ≤ 120 s (`BAYLEE_CHAIR_TICKET_SECS`), or until used | use, its host leaving the room or being deleted, the ticket sweep, a restart |
 | Rate-limit keys (IP, typed login name) | gateway memory | a window (300 s), then until the next check | the limiter itself |
@@ -226,6 +229,39 @@ those seats have no account.
 requests, blocks, group memberships and every message still waiting for or
 from it. Its groups pass to the member who joined first. Signing a guest
 out deletes it, and the client deletes its local chat folder and keys.
+
+## Adventure development realm
+
+The opt-in [Adventure relay](protocol.md#adventure-relay) links a native
+player session to a separately operated realm. The coordinator receives
+the public display name, a connection UUID and an owner pseudonym. The
+gateway hashes the signed Central UUID or the gateway-local account UUID
+in [separate domains](../crates/baylee-world-protocol/src/owner.rs).
+This identifier persists across sessions. Anyone who knows the source UUID
+and domain can recompute it. Treat it as personal data.
+
+Other players can see a character ID, display name, appearance and position.
+Only the two participants see a pending trade and its terms. The coordinator
+holds the one-use offer in memory for up to 60 seconds. A completed exchange
+updates the characters' inventories together.
+Simulation workers receive region assignments, character IDs, positions and
+movement targets. They receive no account identifiers, display names or
+session keys. The realm saves a character's appearance, position, starter,
+possessions, progress and revision. Settling an encounter removes the roster
+from its reservation. An encounter can remain linked to the gateway's usual
+game records through its game ID. Existing game record policies still apply.
+
+**Erasure is separate.** A gateway account deletion, expired guest or guest
+sign-out currently leaves the character in the realm database. Use test
+accounts in a controlled development deployment. Before removing the account
+mapping, establish which Central UUID or local UUID owns the character.
+Revoke access and let any active encounter settle. Run the
+[realm erasure command](../crates/baylee-realm-store/README.md) with
+`--central` for the signed Central UUID or `--local` for a guest or local
+account UUID. Supply the identifier through protected standard input. A
+known owner digest can be supplied the same way without a flag. Retry a
+reservation conflict after settlement. No automatic cross-store deletion
+or expiry job is installed.
 
 ## Language-model seats
 

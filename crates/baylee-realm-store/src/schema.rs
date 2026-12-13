@@ -112,7 +112,8 @@ impl Store {
         }
         for (index, sql) in MIGRATIONS.iter().enumerate() {
             let version = i32::try_from(index + 1).map_err(|_| Error::Schema)?;
-            let digest = Sha256::digest(sql.as_bytes()).to_vec();
+            // A Windows checkout may use CRLF for the same migration.
+            let digest = Sha256::digest(sql.replace("\r\n", "\n").as_bytes()).to_vec();
             if let Some(row) = history.get(index) {
                 if column::<i32>(row, "version")? != version
                     || column::<Vec<u8>>(row, "digest")? != digest
@@ -171,6 +172,39 @@ pub(super) fn loopback(url: &Url) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::{endpoint, isolated};
+
+    #[tokio::test]
+    async fn maintenance_requires_an_existing_up_to_date_schema() {
+        isolated(|db| async move {
+            let check = Store::start(&endpoint(), &db.schema, Startup::Check)
+                .await
+                .unwrap();
+            check.db.close().await.map_err(|_| ()).unwrap();
+            // Simulate an empty schema with only the version table. An admin
+            // command must leave it untouched, even if migrations would succeed.
+            db.db
+                .execute_unprepared(&db.sql(
+                    "DROP TABLE @realm.characters, @realm.encounters;
+                     DELETE FROM @realm.schema_version",
+                ))
+                .await
+                .map_err(|_| ())
+                .unwrap();
+            assert!(matches!(
+                Store::start(&endpoint(), &db.schema, Startup::Check).await,
+                Err(Error::Schema)
+            ));
+            let versions = db
+                .db
+                .query_all_raw(db.statement("SELECT version FROM @realm.schema_version", vec![]))
+                .await
+                .map_err(|_| ())
+                .unwrap();
+            assert!(versions.is_empty());
+        })
+        .await;
+    }
 
     #[test]
     fn remote_access_requires_a_verified_endpoint_without_overrides() {

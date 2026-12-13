@@ -1,0 +1,318 @@
+use super::scenario::table;
+use super::settlement::outcome;
+use super::{Binding, Entrant, LobbyGame, Outcome, Uuid, ending};
+use crate::blocks::Blocks;
+use crate::lobby::SeatKind;
+use crate::world::{Hub, Relay, relay::Principal};
+use crate::{auth, sessions};
+use baylee_core::ids::PlayerId;
+use baylee_core::preset::SeatController;
+use baylee_engine::choice::Pending;
+use baylee_engine::engine::NoLoopDetection;
+use baylee_gamehost::Session;
+
+fn player(starter: u8) -> Entrant {
+    Entrant {
+        session: Uuid::now_v7(),
+        starter,
+        bonus_life: 0,
+        earned: false,
+    }
+}
+
+fn private_table(party: u8) -> (LobbyGame, tokio::sync::oneshot::Receiver<()>) {
+    let players: Vec<_> = (0..party).map(|i| player(i % 3)).collect();
+    let (preset, mut seats) = table(&players, 0, 1, 60, &Blocks::default()).unwrap();
+    for seat in seats.iter_mut().take(players.len()) {
+        seat.account_id = Some(Uuid::now_v7().to_string());
+        seat.seat_token_hash = Some(auth::token_hash(&auth::new_token()));
+    }
+    let mut game = LobbyGame::playing(Uuid::now_v7().to_string(), seats, preset, 0);
+    let (binding, rx) = Binding::new(party);
+    game.world = Some(binding);
+    (game, rx)
+}
+
+#[test]
+fn all_party_sizes_start_real_games_and_the_house_wins_when_every_player_concedes() {
+    for n in 1_u8..=4 {
+        let players: Vec<_> = (0..n)
+            .map(|i| Entrant {
+                bonus_life: i,
+                earned: i != 0,
+                ..player(i % 3)
+            })
+            .collect();
+        let (preset, seats) = table(&players, 0, 9, 60, &Blocks::default()).unwrap();
+        let mut session = Session::<NoLoopDetection>::with_detection(&preset)
+            .expect("the standard engine accepts an encounter");
+        assert_eq!(session.seat_count(), usize::from(n * 2));
+        assert_eq!(seats.len(), session.seat_count());
+        assert!(!preset.house_rules.takebacks);
+        assert!(!preset.house_rules.time_extension_votes);
+        for (i, seat) in seats.iter().enumerate() {
+            let spec = &preset.seats[i];
+            assert_eq!(seat.team, spec.team);
+            assert_eq!(
+                session.state().players[i].starting_life,
+                spec.starting_life.unwrap()
+            );
+            if let Some(player) = players.get(i) {
+                assert_eq!(seat.kind, SeatKind::Human);
+                assert_eq!(spec.team, Some(0));
+                assert_eq!(spec.controller, SeatController::Open);
+                assert_eq!(spec.starting_life, Some(12 + i32::from(player.bonus_life)));
+                assert_eq!(spec.deck.len(), 60 + usize::from(player.earned));
+            } else {
+                assert_eq!(seat.kind, SeatKind::Ai);
+                assert_eq!(spec.team, Some(1));
+                assert!(matches!(spec.controller, SeatController::Ai(_)));
+                assert_eq!(spec.starting_life, Some(8));
+                assert_eq!(spec.deck.len(), 60);
+            }
+        }
+        for i in 0..n {
+            session
+                .concede_for_absent(PlayerId::new(i))
+                .expect("a human seat");
+        }
+        let Pending::GameOver(result) = session.pending() else {
+            panic!("the entire human team left");
+        };
+        let winners: Vec<_> = session
+            .winning_seats(*result)
+            .iter()
+            .map(|p| p.get())
+            .collect();
+        assert_eq!(outcome(i16::from(n), &winners), Outcome::Defeat);
+    }
+}
+
+#[test]
+fn geared_starter_plays_a_whole_encounter_and_replays_its_record() {
+    let hero = Entrant {
+        earned: true,
+        bonus_life: 3,
+        ..player(1)
+    };
+    let (preset, _) = table(&[hero], 0, 7, 60, &Blocks::default()).unwrap();
+    let mut session = Session::<NoLoopDetection>::recorded_with_detection(&preset, "test").unwrap();
+    let traveller = PlayerId::new(0);
+    session.pump();
+    for _ in 0..2_000 {
+        if let Pending::GameOver(result) = session.pending() {
+            let winners: Vec<_> = session
+                .winning_seats(*result)
+                .iter()
+                .map(|p| p.get())
+                .collect();
+            assert_ne!(outcome(1, &winners), Outcome::Aborted);
+            assert!(session.state().turn.number > 0);
+            assert!(
+                baylee_gamehost::record::replay_exact_with_detection::<NoLoopDetection>(
+                    &session.take_record()
+                )
+                .unwrap()
+                .ended
+            );
+            return;
+        }
+        let action = session
+            .house_action(traveller)
+            .expect("a legal answer for the traveller");
+        session.act(traveller, action).unwrap();
+    }
+    panic!("the starter encounter never finished");
+}
+
+#[test]
+fn earned_copy_is_starter_specific_and_limited() {
+    for (starter, name, count) in [
+        (0, "Thrun, the Last Troll", 3),
+        (1, "Serra Angel", 4),
+        (2, "Vendilion Clique", 4),
+    ] {
+        let earned = Entrant {
+            earned: true,
+            ..player(starter)
+        };
+        let (preset, _) = table(&[earned], 0, 1, 60, &Blocks::default()).unwrap();
+        let card = baylee_cards::decks::by_name(name).unwrap();
+        assert_eq!(
+            preset.seats[0]
+                .deck
+                .iter()
+                .filter(|c| c.card == card)
+                .count(),
+            count
+        );
+    }
+}
+
+#[test]
+fn each_grant_matches_one_live_player_and_only_its_hash_enters_the_lobby() {
+    let (hub, _) = Hub::new(None);
+    let (relay, _upstream) = Relay::new();
+    *hub.active.lock() = Some(relay.clone());
+    relay
+        .ready
+        .store(true, std::sync::atomic::Ordering::Release);
+    let sessions = sessions::Book::default();
+    let limiter = auth::RateLimiter::new(std::time::Duration::from_secs(60), 10);
+    let peer = |byte: u8| {
+        let live = sessions
+            .open_local(vec![byte; 32], &Uuid::now_v7().to_string(), sessions::now())
+            .unwrap();
+        relay
+            .attach(Principal::Player {
+                live,
+                name: "same name".to_owned(),
+            })
+            .unwrap()
+    };
+    let peers = [peer(1), peer(2)];
+    let roster = peers.each_ref().map(|(peer, _, _)| Entrant {
+        session: peer.id,
+        ..player(0)
+    });
+    let (_, mut seats) = table(&roster, 0, 1, 60, &Blocks::default()).unwrap();
+    let game_id = Uuid::now_v7().to_string();
+    let tickets = super::bind(&hub, &sessions, &limiter, &game_id, &mut seats, &roster).unwrap();
+    assert_eq!(tickets.len(), 2);
+    for (i, (peer, _inbox, _cancelled)) in peers.iter().enumerate() {
+        let (recipient, event) = &tickets[i];
+        let super::Event::Seat { game, token, seat } = event else {
+            panic!("missing grant")
+        };
+        assert_eq!(recipient, &peer.id);
+        assert_eq!(game, &game_id);
+        assert_eq!(usize::from(*seat), i);
+        let live = peer.live.as_ref().unwrap();
+        assert_eq!(seats[i].account_id.as_deref(), Some(live.account()));
+        assert_eq!(seats[i].central_session.as_deref(), Some(live.key()));
+        let hash = auth::token_hash(token);
+        assert!(
+            seats[i]
+                .seat_token_hash
+                .as_ref()
+                .is_some_and(|got| got == &hash)
+        );
+        assert!(
+            seats[1 - i]
+                .seat_token_hash
+                .as_ref()
+                .is_some_and(|got| got != &hash)
+        );
+    }
+    let duplicate = [roster[0].clone(), roster[0].clone()];
+    assert!(super::bind(&hub, &sessions, &limiter, &game_id, &mut seats, &duplicate).is_err());
+    sessions.end(&[2; 32], sessions::Ended::SignedOut);
+    assert!(super::bind(&hub, &sessions, &limiter, &game_id, &mut seats, &roster).is_err());
+}
+
+#[test]
+fn each_starter_faces_a_different_house_deck_at_each_tier() {
+    for starter in 0..3 {
+        let mut opponents = std::collections::BTreeSet::new();
+        for (tier, life, profile) in [(0, 8, "novice"), (1, 10, "casual"), (2, 13, "steady")] {
+            let (preset, seats) =
+                table(&[player(starter)], tier, 1, 60, &Blocks::default()).unwrap();
+            assert_eq!(preset.seats[1].starting_life, Some(life));
+            assert_eq!(seats[1].ai.as_deref(), Some(profile));
+            assert!(opponents.insert(seats[1].deck_name.clone()));
+        }
+    }
+}
+
+#[test]
+fn operator_blocks_apply_to_both_teams() {
+    let blocks = Blocks::default();
+    blocks.set(vec![crate::blocks::Block {
+        index: baylee_cards::decks::by_name("Serra Angel").unwrap().get(),
+        name: "Serra Angel".into(),
+        reason: "testing".into(),
+        until: None,
+    }]);
+    assert!(table(&[player(0)], 0, 1, 60, &blocks).is_ok());
+    assert!(table(&[player(1)], 0, 1, 60, &blocks).is_err());
+    assert!(table(&[player(0)], 1, 1, 60, &blocks).is_err());
+}
+
+#[test]
+fn invalid_loadouts_and_sizes_never_reach_an_engine() {
+    let bad = |players: &[Entrant]| table(players, 0, 1, 60, &Blocks::default()).is_err();
+    assert!(table(&[player(0)], 3, 1, 60, &Blocks::default()).is_err());
+    assert!(bad(&[]));
+    assert!(bad(&vec![player(0); 5]));
+    assert!(bad(&[player(3)]));
+    assert!(bad(&[Entrant {
+        bonus_life: 4,
+        ..player(0)
+    }]));
+}
+
+#[test]
+fn only_exact_teams_win_and_oversized_seats_cannot_disappear_in_conversion() {
+    assert_eq!(outcome(1, &[0]), Outcome::Victory);
+    assert_eq!(outcome(4, &[0, 1, 2, 3]), Outcome::Victory);
+    assert_eq!(outcome(4, &[4, 5, 6, 7]), Outcome::Defeat);
+    assert_eq!(outcome::<u32>(2, &[]), Outcome::Draw);
+    for winners in [&[0][..], &[0, 0], &[0, 2], &[0, 1, 256], &[1, 0], &[-1, 0]] {
+        assert_eq!(outcome(2, winners), Outcome::Aborted);
+    }
+    assert_eq!(outcome(0, &[0]), Outcome::Aborted);
+    assert_eq!(outcome(5, &[0, 1, 2, 3, 4]), Outcome::Aborted);
+}
+
+#[test]
+fn settlement_waits_for_both_writer_and_table_in_either_order() {
+    for writer_first in [true, false] {
+        let (mut game, mut rx) = private_table(1);
+        assert!(!game.public_in_lobby());
+        assert_eq!(ending(&mut game, &[0], true), Some(true));
+        if writer_first {
+            game.record_finalizing = false;
+            game.notify_world_if_finished();
+        } else {
+            game.finish(1);
+        }
+        assert_eq!(
+            rx.try_recv(),
+            Err(tokio::sync::oneshot::error::TryRecvError::Empty)
+        );
+        if writer_first {
+            game.finish(1);
+        } else {
+            game.record_finalizing = false;
+            game.notify_world_if_finished();
+        }
+        assert_eq!(rx.try_recv(), Ok(()));
+    }
+}
+
+#[test]
+fn a_house_only_finish_cannot_earn_a_prize_but_a_surviving_teammate_can() {
+    for (absent, valid) in [(&[0_u32][..], true), (&[0, 1], false)] {
+        let (mut game, _rx) = private_table(2);
+        let account = game.seats[0].account_id.clone().unwrap();
+        assert_eq!(game.resumable_seat(&account), Some(0));
+        assert!(game.end_participation(absent));
+        assert_eq!(game.resumable_seat(&account), None);
+        assert_eq!(ending(&mut game, &[0, 1], true), Some(valid));
+    }
+}
+
+#[test]
+fn late_incomplete_and_malformed_engine_evidence_is_never_a_win() {
+    for (late, complete, winners) in [
+        (true, true, &[0_u32][..]),
+        (false, false, &[0]),
+        (false, true, &[0, 256]),
+    ] {
+        let (mut game, _rx) = private_table(1);
+        if late {
+            game.finish(1);
+        }
+        assert_eq!(ending(&mut game, winners, complete), Some(false));
+    }
+}

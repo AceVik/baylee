@@ -130,7 +130,7 @@ enum Task {
     E2e(e2e::E2e),
     /// Offline Tower design fixtures and adapter conformance; starts no game or service.
     Tower(tower::Options),
-    /// Local interactive Baylee stack (`up`/`down`/`status`/`client`) and native PostgreSQL gate wrapper.
+    /// Local interactive stack, Adventure failover checks and native PostgreSQL gate wrapper.
     Stack(stack::Options),
     /// Central's integration checks against an owned PostgreSQL container.
     Central {

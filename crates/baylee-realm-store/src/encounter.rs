@@ -104,10 +104,16 @@ impl Store {
         if admitted.rows_affected() != 1 {
             return Err(Error::Capacity);
         }
+        // Lock in the same order as exchanges, independent of seat order.
         let claimed = tx
             .execute_raw(self.statement(
-                "UPDATE @realm.characters SET reserved_by=$1
-                 WHERE owner=ANY($2) AND reserved_by IS NULL",
+                "WITH available AS (
+                     SELECT owner FROM @realm.characters
+                     WHERE owner=ANY($2) AND reserved_by IS NULL
+                     ORDER BY owner FOR UPDATE
+                 )
+                 UPDATE @realm.characters c SET reserved_by=$1
+                 FROM available a WHERE c.owner=a.owner",
                 vec![encounter.into(), members.to_vec().into()],
             ))
             .await?;

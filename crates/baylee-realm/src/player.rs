@@ -245,6 +245,7 @@ impl Realm<'_> {
                 } else {
                     self.groups.invite(session, other, now)?;
                     self.refresh(other);
+                    self.send(session, Event::Notice(Notice::Invited));
                 }
             }
             Command::LeaveParty => {
@@ -255,6 +256,12 @@ impl Realm<'_> {
                 self.refresh_all();
             }
             Command::Challenge(enemy) => self.challenge(session, enemy, now).await?,
+            Command::Barter {
+                with,
+                give,
+                receive,
+            } => self.offer(session, with, give, receive, now)?,
+            Command::Respond { offer, accept } => self.respond(session, offer, accept, now).await?,
             Command::Ready(yes) => {
                 let launch = self.groups.vote(session, yes, now)?;
                 self.refresh_all();

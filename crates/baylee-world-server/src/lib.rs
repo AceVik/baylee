@@ -203,7 +203,7 @@ pub async fn shutdown() -> std::io::Result<()> {
         use tokio::signal::unix::{SignalKind, signal};
         let mut term = signal(SignalKind::terminate())?;
         tokio::select! {
-            () = async { term.recv().await; } => Ok(()),
+            _ = term.recv() => Ok(()),
             result = tokio::signal::ctrl_c() => result,
         }
     }

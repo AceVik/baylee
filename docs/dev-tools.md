@@ -75,7 +75,20 @@ and talks to it over stdin and stdout (`docs/dev/commands.md` §"Running"): it
 fills Central's and the Tower's databases, and then signs the stack's one
 account in with the client's own code, up to the gateway's answer about its
 Tower hosting. It is loopback development only and no shipped binary links
-it. The cheap-model card
+it.
+
+`cargo dev stack up --world` stages the Adventure realm and world worker
+binaries beside the gateway. Startup waits for `GET /health` to report
+the realm online and both workers connected. Each worker can host both
+starter zones. The supervisor generates separate realm and worker credentials
+for this run and gives the gateway both in its environment. Each outbound
+service gets its own credential. The realm also receives the connection
+string for its database. The worker logs have distinct names. `stack fail-worker` sends
+a request to the running supervisor, which kills and reaps exactly one
+owned worker by child handle. It never signals a PID from a file. Unexpected
+exits still fail the run. See [running the local stack](dev/commands.md#running).
+
+The cheap-model card
 lanes (`scripts/llm/`, `tools/cardbatch/`, `baylee-tools llm` and `cardbatch`)
 were removed on 20.10.2026; cards are written by the batch's author model and
 reviewed by another (`docs/cards.md`). Python remains only in `tools/trainer`.

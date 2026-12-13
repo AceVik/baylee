@@ -86,5 +86,6 @@ mod e2e_spectate;
 mod e2e_terms;
 mod e2e_text;
 mod e2e_usernames;
+mod e2e_world;
 mod e2e_ws_tickets;
 mod load;

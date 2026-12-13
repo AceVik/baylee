@@ -62,6 +62,37 @@ pub enum Command {
     Challenge(u16),
     /// Agree to or cancel a party challenge.
     Ready(bool),
+    /// Offer an owned item for a specific item from a party member.
+    Barter {
+        /// Public character ID of the intended recipient.
+        with: Uuid,
+        /// Unequipped item currently held.
+        give: Item,
+        /// Requested item.
+        receive: Item,
+    },
+    /// Answer one exact offer. Either side may cancel.
+    Respond {
+        /// Unique one-use proposal identifier.
+        offer: Uuid,
+        /// Only the recipient can accept.
+        accept: bool,
+    },
+}
+
+/// Private terms in the viewing character's perspective.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Trade {
+    /// One-use offer ID.
+    pub id: Uuid,
+    /// The other party member's public character ID.
+    pub other: Uuid,
+    /// Item the viewer would give up.
+    pub give: Item,
+    /// Item the viewer would receive.
+    pub receive: Item,
+    /// Viewer proposed this exchange.
+    pub outgoing: bool,
 }
 
 /// Information visible to other travellers.
@@ -111,6 +142,9 @@ pub struct Snapshot {
     pub invitation: Option<Member>,
     /// Pending encounter NPC. Ready is required for a party.
     pub proposal: Option<u16>,
+    /// Only the two parties see an outstanding exchange.
+    #[serde(default)]
+    pub trade: Option<Trade>,
     /// Waiting for an assigned encounter to settle.
     pub battling: bool,
     /// Zone is recovering or unavailable.
@@ -146,6 +180,10 @@ pub enum Notice {
     Purchased,
     /// Quest turned in.
     Completed,
+    /// Party invitation sent to another player.
+    Invited,
+    /// Both inventories committed.
+    Exchanged,
 }
 
 /// Public movement delta for a single avatar.

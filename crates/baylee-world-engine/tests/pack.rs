@@ -24,6 +24,9 @@ fn adding_an_inhabitant_requires_only_authored_data() {
         npc["name"] = json!({"de": "Mole", "en": "Mole"});
         npc["at"] = json!({"x": -44,"z": 74});
         data["town"]["npcs"].as_array_mut().unwrap().push(npc);
+        data["town"]["patrols"].as_array_mut().unwrap().push(json!({
+            "id": 50, "route": [{ "x": -44, "z": 25 }, { "x": -24, "z": 25 }]
+        }));
     })
     .unwrap();
     assert_ne!(extra.digest(), same.digest());
@@ -31,6 +34,7 @@ fn adding_an_inhabitant_requires_only_authored_data() {
     assert_eq!(zone, Zone::Town);
     assert_eq!(npc.at, Point { x: -44, z: 74 });
     assert_eq!(npc.name.de, "Mole");
+    assert!(extra.zone(zone).patrols(npc.id));
     assert!(builtin.npc(50).is_none());
 }
 

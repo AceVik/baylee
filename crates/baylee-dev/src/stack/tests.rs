@@ -37,6 +37,8 @@ fn stack_state_json_contains_no_secret_material() {
         owned_ports: super::OWN_CENTRAL_PORTS.to_vec(),
         account_file: Some(PathBuf::from("target/local-stack/central-account.json")),
         central_revision: Some("../baylee-central at 0123abc (main)".to_owned()),
+        world: true,
+        profile: super::Profile::Gate,
         monitor: 2,
         logs_dir: PathBuf::from("target/local-stack/logs"),
         client_pid: Some(99),
@@ -103,6 +105,8 @@ fn an_older_state_file_reads_without_the_central_fields() {
     assert!(state.owned_ports.is_empty());
     assert_eq!(state.central_web_origin, None);
     assert_eq!(state.account_file, None);
+    assert!(!state.world);
+    assert_eq!(state.profile, super::Profile::Debug);
 }
 
 fn environment(auth: &super::Auth<'_>) -> std::collections::BTreeMap<&'static str, String> {

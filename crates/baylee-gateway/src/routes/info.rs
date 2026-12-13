@@ -452,6 +452,7 @@ pub(crate) async fn health(State(state): State<Shared>) -> (StatusCode, Json<Hea
             connected: seathosts,
             games: usize::try_from(hosted_games).unwrap_or(usize::MAX),
         },
+        world: state.world.health(),
         // Whether a new game may start (`admission.rs`): what a deploy that
         // drains every agent's games checks before it relies on the hold.
         admission: state.admission.admission(),
@@ -485,6 +486,9 @@ pub(crate) struct Health {
     agents: Counted,
     /// @description Seat agents connected, and the model seats they run.
     seathosts: Counted,
+    /// @description Adventure relay, present only on a configured gateway.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    world: Option<crate::world::WorldHealth>,
     /// @description Whether a new game may start (`BAYLEE_ADMISSION_HOLD`).
     admission: Admission,
     /// @description The lobby's games.

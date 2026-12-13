@@ -563,6 +563,11 @@ connected is not unhealthy** — it hosts no games (`POST /lobby/games` answers
 legitimate thing to be running and is what the e2e suite spawns three dozen
 of. So `agents.connected: 0` is reported rather than escalated.
 
+An Adventure-enabled gateway also reports `"world":{"online":true,"workers":2}`.
+The count measures attached simulation sockets. Only the realm can declare
+that it has accepted enough workers to open for play. A missing or recovering
+realm leaves the health status code unchanged.
+
 `catalog.state` is four values because they want four different things done
 about them, and collapsing them to a bit hides the third:
 
@@ -2623,6 +2628,83 @@ cannot say, how many creatures may block one attacker (menace), is
   controller pays (Myr Prototype) is offered and named in no demand: nobody
   has to pay to obey a requirement (CR 509.1c), so it neither must block nor
   obeys one in another's place, and `obeying` never uses it.
+
+## Adventure relay
+
+This opt-in development service has its own protocol version. It shares the
+native player's session and the existing table infrastructure. Each process
+dials **out** to the gateway. A worker can sit behind NAT. The gateway holds
+one authenticated coordinator connection and never chooses which worker owns
+a region. Give access only to trusted operators. Account deletion currently
+requires [a separate realm erasure](privacy.md).
+
+`GET /world/status` expects the regular session bearer, including a guest's
+where enabled. It answers `{"version":1,"online":false}` with `no-store`
+when the relay is disabled, absent or recovering. `Ready(true)` opens player
+admission and `Ready(false)` pauses it. New sessions and connections remain
+subject to bans, terms and the ordinary account authorization checks.
+
+All three upgrades require `Authorization: Bearer …` in the HTTP header.
+Keep credentials out of URLs and logs. Use WSS outside numeric loopback.
+Only the required `version` query field is accepted. A version mismatch
+returns 409. Each WebSocket message is a single UTF-8 JSON text value in
+the [shared wire types](../crates/baylee-world-protocol/src/lib.rs). Binary
+messages, invalid envelopes and excess input close the offending socket.
+
+| Upgrade (GET) | Credential | To gateway → from gateway | Input rate/s and burst |
+|---|---|---|---|
+| `/world/realm?version=1` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
+| `/world/worker?version=1` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
+| `/world/ws?version=1` | player session | `Command` → `Event` | 30, 60 |
+
+- Operator credentials are disjoint, with no default or fallback to an agent
+  token. A missing or wrong credential returns 401. A second coordinator gets
+  409. A worker needs an attached coordinator, a player needs a ready realm
+  (503 while unavailable). Player links count against the 32 sockets per
+  account (429). One relay admits up to 160 player and 16 worker links.
+- A fresh UUIDv7 labels each connection. `Join` carries a gateway-derived
+  pseudonym and public display name. The gateway attaches the source link
+  to every player command and worker update. Neither peer can send an
+  outcome or choose its source. Signing out, a ban or expiry closes player
+  sockets through the existing session book. A stale reply to a departed
+  worker or player is discarded.
+- Maximum message size is 4096 bytes for a client command and 262144 bytes
+  for other messages, including routing on the coordinator link. Pings go
+  out every 10 seconds. A link silent for 30 seconds or a write stalled for
+  5 seconds is dropped. Queues hold up to 32 messages and 512 KiB per peer,
+  1024 and 8 MiB towards the coordinator. Admission reserves a departure
+  slot and its bytes so that a full queue still delivers `Leave` or `Lost`
+  on a live coordinator link. Losing the coordinator closes all its links.
+  Replacement links start with new identities and an empty routing table.
+- Only the coordinator can request `Launch` for one to four live players.
+  The gateway gives each admitted player their own `Seat` through their
+  authenticated socket. A seat credential never travels over the relay
+  or a worker link. A coordinator attempting to send one is disconnected.
+  `Launch` and `Reconcile` share a serial queue across reconnects. A full
+  queue reports `Active` to trigger a later check. Only a confirmed result
+  can settle a pending encounter.
+
+**Party trades.** `Barter {with, give, receive}` names a fellow party
+member's public character ID and one item on each side. Both players must
+be in the same zone and free of a pending or active challenge. Each may
+take part in one offer at a time. Only these two sessions see
+`Snapshot.trade` with `{id, other, give, receive, outgoing}`. The viewer
+always gives `give` and gets `receive`. The two views reverse these items
+and only the sender sees `outgoing: true`. Making an offer reveals nothing
+about the recipient's inventory.
+
+`Respond {offer, accept}` must name that exact single-use offer UUID. Either
+party may cancel. Only the recipient may accept. An offer expires after 60
+seconds or when either player leaves, changes zones or enters combat, the
+party breaks up, a challenge is proposed, or the sender can no longer make
+the proposed exchange. On acceptance the coordinator rechecks both inventories.
+Each side must own the unequipped item they give and have room for the item
+they receive without duplicating it. Both changes commit in a single
+transaction. Both players receive `Notice::Exchanged` after success.
+
+Set `RUST_LOG=baylee_gateway::world=debug` on the gateway for link admission,
+readiness, frame refusal, timeouts and encounter diagnostics. Keep raw traffic,
+authorization headers and private seat messages out of logs.
 
 ## The gateway runs no rules
 

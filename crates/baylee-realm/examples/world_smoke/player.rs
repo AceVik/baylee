@@ -1,0 +1,335 @@
+//! An ordinary player projection. Keep full personal state private to this
+//! socket, and consume movement frames between business acknowledgements.
+use crate::{
+    local::{Guest, Socket},
+    table::Seat,
+};
+use anyhow::{Context, Result, anyhow, bail, ensure};
+use baylee_world_protocol::{
+    Appearance, Command, Event, Item, Notice, People, Point, Snapshot, Zone, near,
+};
+use futures_util::{SinkExt, StreamExt};
+use std::time::Duration;
+use tokio::time::timeout;
+use tokio_tungstenite::tungstenite::Message;
+use uuid::Uuid;
+
+const WAIT: Duration = Duration::from_secs(25);
+pub(super) struct Player {
+    socket: Socket,
+    pub view: Box<Snapshot>,
+}
+
+async fn send(socket: &mut Socket, command: &Command) -> Result<()> {
+    socket
+        .send(Message::Text(serde_json::to_string(command)?.into()))
+        .await
+        .map_err(|_| anyhow!("could not send a world command"))
+}
+
+async fn receive(socket: &mut Socket) -> Result<Event> {
+    while let Some(frame) = socket.next().await {
+        match frame.map_err(|_| anyhow!("world socket failed"))? {
+            Message::Text(payload) => {
+                return serde_json::from_str(&payload).map_err(|_| anyhow!("invalid world event"));
+            }
+            Message::Ping(_) | Message::Pong(_) => {}
+            Message::Close(_) => break,
+            _ => bail!("unexpected non-text world message"),
+        }
+    }
+    bail!("world closed the player socket")
+}
+
+impl Player {
+    pub async fn enter(guest: &Guest<'_>, starter: u8, people: People) -> Result<Self> {
+        let mut socket = guest.world().await?;
+        ensure!(
+            matches!(timeout(WAIT, receive(&mut socket)).await??, Event::Create),
+            "fresh guest should see the editor"
+        );
+        let appearance = Appearance {
+            people,
+            cloak: starter + 1,
+            eyes: 2,
+            hair: 4,
+            skin: 3,
+            style: 1,
+        };
+        send(
+            &mut socket,
+            &Command::Create {
+                appearance,
+                starter,
+            },
+        )
+        .await?;
+        let Event::View(view) = timeout(WAIT, receive(&mut socket)).await?? else {
+            bail!("create did not return a view")
+        };
+        ensure!(
+            view.me.valid()
+                && view.me.zone == Zone::Town
+                && view.me.appearance == appearance
+                && view.me.starter == starter
+                && !view.battling,
+            "new character mismatch"
+        );
+        Ok(Self { socket, view })
+    }
+
+    pub async fn close(&mut self) -> Result<()> {
+        self.socket
+            .close(None)
+            .await
+            .map_err(|_| anyhow!("could not close world socket"))
+    }
+
+    pub async fn reconnect(&mut self, guest: &Guest<'_>) -> Result<()> {
+        self.socket = guest.world().await?;
+        let Event::View(view) = timeout(WAIT, receive(&mut self.socket)).await?? else {
+            bail!("no character on reconnect")
+        };
+        let mut previous = self.view.me.clone();
+        ensure!(
+            view.me.revision >= previous.revision,
+            "character revision moved backwards"
+        );
+        // A position checkpoint can advance only the revision.
+        previous.revision = view.me.revision;
+        ensure!(
+            view.me == previous,
+            "durable character state changed on reconnect"
+        );
+        self.view = view;
+        Ok(())
+    }
+
+    pub async fn command(&mut self, command: Command) -> Result<()> {
+        send(&mut self.socket, &command).await
+    }
+
+    pub async fn event(&mut self) -> Result<Event> {
+        let event = receive(&mut self.socket).await?;
+        match &event {
+            Event::View(view) => {
+                ensure!(
+                    view.me.id == self.view.me.id && view.me.valid(),
+                    "personal snapshot mismatch"
+                );
+                self.view.clone_from(view);
+            }
+            Event::Motion { zone, actors, npcs } if *zone == self.view.me.zone => {
+                for pos in actors {
+                    if pos.id == self.view.me.id {
+                        self.view.me.at = pos.at;
+                    }
+                    if let Some(actor) = self.view.actors.iter_mut().find(|a| a.id == pos.id) {
+                        actor.at = pos.at;
+                    }
+                }
+                for pos in npcs {
+                    if let Some(npc) = self.view.npcs.iter_mut().find(|n| n.id == pos.id) {
+                        npc.at = pos.at;
+                    }
+                }
+            }
+            Event::Create => bail!("unexpected return to editor"),
+            _ => {}
+        }
+        Ok(event)
+    }
+
+    async fn wait<T>(
+        &mut self,
+        description: &str,
+        mut take: impl FnMut(&Snapshot, Event) -> Option<T>,
+    ) -> Result<T> {
+        timeout(WAIT, async {
+            loop {
+                let event = self.event().await?;
+                let rejection = match event {
+                    Event::Notice(Notice::Purchased | Notice::Completed | Notice::Invited) => None,
+                    Event::Notice(n) => Some(n),
+                    _ => None,
+                };
+                if let Some(value) = take(&self.view, event) {
+                    return Ok(value);
+                }
+                if let Some(n) = rejection {
+                    bail!("{description}: unexpected {n:?}");
+                }
+            }
+        })
+        .await
+        .with_context(|| format!("timeout waiting for {description}"))?
+    }
+
+    pub async fn until(&mut self, label: &str, test: impl Fn(&Snapshot) -> bool) -> Result<()> {
+        if test(&self.view) {
+            return Ok(());
+        }
+        self.wait(label, |s, _| test(s).then_some(())).await
+    }
+
+    pub async fn sees(&mut self, actor: Uuid, present: bool) -> Result<()> {
+        self.until("remote avatar presence", |v| {
+            v.actors.iter().any(|a| a.id == actor) == present
+        })
+        .await
+    }
+
+    pub async fn reject(&mut self, command: Command, expected: Notice) -> Result<()> {
+        self.command(command).await?;
+        self.wait("expected refusal", |_, event| {
+            matches!(event, Event::Notice(n) if n == expected).then_some(())
+        })
+        .await
+    }
+
+    pub async fn walk(&mut self, at: Point) -> Result<()> {
+        if self.view.me.at != at {
+            self.command(Command::Move(at)).await?;
+            self.until("arrival at requested position", |s| {
+                s.me.at == at && !s.paused
+            })
+            .await
+            .with_context(|| format!("walking from {:?} towards {at:?}", self.view.me.at))?;
+        }
+        Ok(())
+    }
+
+    pub async fn approach(&mut self, npc: u16) -> Result<()> {
+        let at = self
+            .view
+            .npcs
+            .iter()
+            .find(|n| n.id == npc)
+            .context("NPC missing from zone")?
+            .at;
+        self.walk(at).await
+    }
+
+    pub async fn talk(&mut self, npc: u16) -> Result<()> {
+        self.command(Command::Talk(npc)).await?;
+        self.wait("dialogue", |_, event| {
+            matches!(event, Event::Dialogue(id) if id == npc).then_some(())
+        })
+        .await
+    }
+
+    pub async fn accept(&mut self, id: u16) -> Result<()> {
+        self.command(Command::Accept(id)).await?;
+        self.until("accepted quest", |v| v.me.active == Some(id))
+            .await
+    }
+
+    pub async fn complete(&mut self, id: u16) -> Result<()> {
+        let quest = self
+            .view
+            .quest
+            .as_ref()
+            .filter(|q| q.id == id)
+            .context("unexpected current quest")?;
+        let gold = self.view.me.gold + u32::from(quest.gold);
+        self.command(Command::Complete(id)).await?;
+        self.until("quest turn-in", |v| v.me.completed.contains(&id))
+            .await?;
+        ensure!(
+            self.view.me.gold == gold && self.view.me.active.is_none(),
+            "quest reward mismatch"
+        );
+        Ok(())
+    }
+
+    pub async fn equip(&mut self) -> Result<()> {
+        let offer = Command::Buy {
+            npc: 3,
+            item: Item::Band,
+        };
+        self.reject(offer.clone(), Notice::TooFar).await?;
+        self.approach(3).await?;
+        self.talk(3).await?;
+        let price = self
+            .view
+            .npcs
+            .iter()
+            .find(|n| n.id == 3)
+            .and_then(|n| n.offers.iter().find(|o| o.item == Item::Band))
+            .context("missing ring offer")?
+            .price;
+        let expected = self
+            .view
+            .me
+            .gold
+            .checked_sub(u32::from(price))
+            .context("starter cannot afford ring")?;
+        self.command(offer.clone()).await?;
+        self.until("ring purchase", |s| s.me.inventory.contains(&Item::Band))
+            .await?;
+        self.reject(offer, Notice::Owned).await?;
+        self.command(Command::Equip {
+            item: Item::Band,
+            equipped: true,
+        })
+        .await?;
+        self.until("equipped ring", |s| s.me.equipped == [Item::Band])
+            .await?;
+        ensure!(
+            self.view.me.gold == expected && self.view.me.inventory == [Item::Band],
+            "refused purchase changed the inventory or balance"
+        );
+        Ok(())
+    }
+
+    pub async fn travel(&mut self, zone: Zone) -> Result<()> {
+        ensure!(self.view.me.zone != zone, "already at destination");
+        if !near(self.view.me.at, self.view.exit) {
+            self.walk(self.view.exit).await?;
+        }
+        self.command(Command::Travel).await?;
+        self.until("zone change", |s| s.me.zone == zone && !s.paused)
+            .await
+    }
+
+    pub async fn seat(&mut self) -> Result<Seat> {
+        self.wait("private seat", |_, event| match event {
+            Event::Seat {
+                game,
+                token,
+                seat: number,
+            } => Some(Seat {
+                game,
+                token,
+                number,
+            }),
+            _ => None,
+        })
+        .await
+    }
+
+    pub async fn settlement(&mut self) -> Result<Notice> {
+        let before = self.view.me.clone();
+        let notice = loop {
+            match self.event().await? {
+                Event::Notice(n @ (Notice::Victory | Notice::Defeat | Notice::Draw)) => break n,
+                Event::Notice(n) => bail!("encounter interrupted: {n:?}"),
+                Event::Seat { .. } => bail!("received a second private seat"),
+                _ => {}
+            }
+        };
+        self.until("settled projection", |s| {
+            !s.battling && s.me.revision > before.revision
+        })
+        .await?;
+        let mut expected = before;
+        expected.revision += 1;
+        if notice == Notice::Victory {
+            expected.victories += 1;
+            expected.gold += 6;
+            expected.won = true;
+        }
+        ensure!(self.view.me == expected, "incorrect settlement");
+        Ok(notice)
+    }
+}

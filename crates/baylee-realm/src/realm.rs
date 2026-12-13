@@ -40,6 +40,7 @@ pub(super) struct Realm<'a> {
     pub editors: BTreeMap<Uuid, Identity>,
     pub positions: BTreeMap<u16, Point>,
     pub groups: Groups,
+    pub trades: crate::trades::Trades,
     pub pending: BTreeMap<Uuid, Reservation>,
     pub out: Vec<RealmOut>,
     refresh: BTreeSet<Uuid>,
@@ -58,6 +59,7 @@ impl<'a> Realm<'a> {
             editors: BTreeMap::new(),
             positions: BTreeMap::new(),
             groups: Groups::default(),
+            trades: crate::trades::Trades::default(),
             pending: recovered
                 .into_iter()
                 .map(|(id, owners)| {
@@ -92,7 +94,7 @@ impl<'a> Realm<'a> {
             }
             GatewayIn::Outcome { encounter, result } => self.settle(encounter, result, now).await?,
         }
-        self.publish();
+        self.publish(now);
         Ok(())
     }
 
@@ -123,7 +125,7 @@ impl<'a> Realm<'a> {
         for (_, id) in due.into_iter().take(8) {
             self.checkpoint(id, now).await?;
         }
-        self.publish();
+        self.publish(now);
         Ok(())
     }
 
@@ -151,7 +153,8 @@ impl<'a> Realm<'a> {
         self.refresh.extend(self.players.keys());
     }
 
-    fn publish(&mut self) {
+    fn publish(&mut self, now: Instant) {
+        self.prune_trades(now);
         let ready = self.assignments.ready();
         if self.published != ready {
             self.published = ready;
@@ -224,6 +227,7 @@ impl<'a> Realm<'a> {
                 .invitation(session)
                 .and_then(|id| self.member(id)),
             proposal: self.groups.proposed(session),
+            trade: self.trade(session),
             battling: player.busy,
             paused: self.assignments.get(zone).is_none(),
         }

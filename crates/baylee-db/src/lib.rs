@@ -86,6 +86,7 @@ pub mod social;
 pub mod stats;
 pub mod terms;
 pub mod usernames;
+pub mod world_encounter;
 
 use anyhow::{Context, Result};
 use sea_orm::{ConnectOptions, Database, DatabaseConnection};

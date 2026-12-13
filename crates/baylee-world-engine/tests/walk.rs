@@ -96,6 +96,28 @@ fn detours_reach_both_banks_and_all_edges_of_the_map() {
 }
 
 #[test]
+fn narrow_paths_between_the_ruins_have_solid_edges_and_walkable_gaps() {
+    let world = World::builtin().unwrap();
+    let map = world.zone(Zone::Forest);
+    let id = Uuid::now_v7();
+    let mut sim = Simulation::new(&world, Zone::Forest);
+    assert!(sim.enter(id, map.spawn));
+    let mut at = map.spawn;
+    for sign in [-1, 1] {
+        for z in [-182, -157, -131, -106] {
+            let x = sign * 51;
+            let left = Point { x: x - 14, z };
+            let right = Point { x: x + 14, z };
+            assert!(!map.walkable(Point { x, z }));
+            assert!(!map.traversable(left, right));
+            walk(map, &mut sim, id, at, left);
+            walk(map, &mut sim, id, left, right);
+            at = right;
+        }
+    }
+}
+
+#[test]
 fn patrols_are_repeatable_bounded_and_actually_return_home() {
     let world = World::builtin().unwrap();
     for zone in [Zone::Town, Zone::Forest] {

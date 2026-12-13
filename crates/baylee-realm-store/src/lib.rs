@@ -10,6 +10,7 @@
 
 mod character;
 mod encounter;
+mod exchange;
 mod schema;
 
 #[cfg(test)]

@@ -1,5 +1,15 @@
 # Database and catalog
 
+## Adventure
+
+The [development realm](../adventure.md) owns a separate PostgreSQL 18
+database (`baylee_realm_dev` in the local stack). Its coordinator installs
+the versioned `baylee_realm` schema. The gateway's migration 39 stores
+only the encounter-to-game correlation and party size in `world_encounter`.
+No cross-database queries are needed. Give the workers neither database
+credential. Read the [realm store runbook](../../crates/baylee-realm-store/README.md)
+before recovery, maintenance or erasure.
+
 ## Tower Echoes authority (implementation in progress)
 
 `baylee-tower-store` is a separate PostgreSQL 18+ adapter in Baylee. Its production

@@ -6957,6 +6957,54 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /world/status:
+    get:
+      summary: Discover Adventure availability
+      description: |-
+        Requires the gateway session in the Authorization header.
+        An absent or recovering realm answers online=false. The world protocol
+        version is independent of the protocol used at a table.
+      operationId: world_status
+      tags:
+      - Gateway
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: World protocol and admission status
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - version
+                - online
+                properties:
+                  version:
+                    type: integer
+                    minimum: 1
+                  online:
+                    type: boolean
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            The account is banned (`ban`) or must accept the terms in force first
+            (`terms_required`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
 components:
   securitySchemes:
     bearer:
@@ -9574,6 +9622,9 @@ components:
         seathosts:
           $ref: "#/components/schemas/Counted"
           description: Seat agents connected, and the model seats they run.
+        world:
+          $ref: "#/components/schemas/WorldHealth"
+          description: Adventure relay, present only on a configured gateway.
         admission:
           $ref: "#/components/schemas/Admission"
           description: Whether a new game may start (`BAYLEE_ADMISSION_HOLD`).
@@ -13157,6 +13208,23 @@ components:
           maxLength: 200
       required:
       - code
+    WorldHealth:
+      type: object
+      properties:
+        online:
+          type: boolean
+          description: The connected realm advertises readiness for player admission.
+        workers:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Number of connected simulation links. The realm separately verifies their
+            content.
+      required:
+      - online
+      - workers
+      description: Counters only, with no identity, address, queue content or credential.
 tags:
 - name: Gateway
   description: What the gateway is and whether it is well

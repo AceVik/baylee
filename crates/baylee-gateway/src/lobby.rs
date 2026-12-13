@@ -343,6 +343,8 @@ pub struct LobbyGame {
     pub(crate) event_looks: crate::routes::event_looks::Looks,
     /// Present only on a two-account table admitted by Central.
     pub(crate) ranked: Option<crate::ranked::Binding>,
+    /// Private Adventure table. Only its realm can initiate another encounter.
+    pub(crate) world: Option<crate::world::duel::Binding>,
     /// Private Central attempt; never included in room listings or game views.
     pub(crate) challenge: Option<[u8; 16]>,
     /// Public task identity, carried only in its player's authenticated seat grant.
@@ -501,7 +503,7 @@ impl LobbyGame {
     /// Whether this game belongs in public lobby listings ([`Lobby::page`] and
     /// [`Lobby::tables`]).
     ///
-    /// Finished tables, ranked matches, private Central challenges, solo Tower
+    /// Finished tables, ranked matches, Adventure, private Central challenges, solo Tower
     /// runs, and frozen games restored after a restart (not yet attached to a
     /// live engine) stay hidden from public lobby listings while remaining
     /// resumable for their seated players through [`Lobby::resumable`].
@@ -509,6 +511,7 @@ impl LobbyGame {
     pub(crate) fn public_in_lobby(&self) -> bool {
         self.state != LobbyState::Over
             && self.ranked.is_none()
+            && self.world.is_none()
             && self.challenge.is_none()
             && !self.restored()
             && !self.is_tower()
@@ -719,6 +722,7 @@ impl LobbyGame {
         Self {
             id,
             ranked: None,
+            world: None,
             event_looks: crate::routes::event_looks::Looks::default(),
             challenge: None,
             challenge_task: None,
@@ -817,6 +821,18 @@ impl LobbyGame {
         // `send_replace` for the same reason as the attach path: a game that
         // ends while nobody is watching must still read "not ready".
         self.ready.send_replace(false);
+        self.notify_world_if_finished();
+    }
+
+    /// The table and its record writer can finish in either order. The realm
+    /// must never settle against an earlier, partial record.
+    pub(crate) fn notify_world_if_finished(&mut self) {
+        if self.state == LobbyState::Over
+            && !self.record_finalizing
+            && let Some(binding) = &mut self.world
+        {
+            binding.notify();
+        }
     }
 
     /// Seat `seat`'s channel from the engine, made the first time a socket

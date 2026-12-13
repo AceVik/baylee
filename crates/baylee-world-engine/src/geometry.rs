@@ -121,7 +121,10 @@ impl ZoneSpec {
     pub fn traversable(&self, a: Point, b: Point) -> bool {
         a.in_bounds()
             && b.in_bounds()
-            && self.obstacles.iter().all(|block| !block.blocks(a, b, BODY))
+            && self
+                .obstacles
+                .iter()
+                .all(|block| block.valid() && !block.blocks(a, b, BODY))
     }
 
     /// Exact straight-line visibility including intermediate rounding. Most

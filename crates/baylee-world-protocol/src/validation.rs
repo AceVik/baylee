@@ -7,6 +7,9 @@ use crate::{
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
+#[cfg(test)]
+mod tests;
+
 fn text(value: &str, max: usize) -> bool {
     value.len() <= max && !value.trim().is_empty() && !value.chars().any(char::is_control)
 }
@@ -98,6 +101,15 @@ impl Snapshot {
             && self.invitation.as_ref().is_none_or(Member::valid)
             && self.quest.as_ref().is_none_or(Quest::valid)
             && self.proposal != Some(0)
+            && self.trade.is_none_or(|t| {
+                t.id.get_version_num() == 7
+                    && t.other != self.me.id
+                    && t.give != t.receive
+                    && self
+                        .party
+                        .iter()
+                        .any(|m| m.id == t.other && m.zone == self.me.zone)
+            })
     }
 }
 

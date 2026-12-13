@@ -33,7 +33,9 @@ fn read_owner(input: impl Read, mode: Input) -> Result<String, Error> {
         .or_else(|| line.strip_suffix('\n'))
         .unwrap_or(&line);
     if matches!(mode, Input::Digest) {
-        return valid_owner(value).then(|| value.to_owned()).ok_or(Error::Invalid);
+        return valid_owner(value)
+            .then(|| value.to_owned())
+            .ok_or(Error::Invalid);
     }
     let id = Uuid::parse_str(value).map_err(|_| Error::Invalid)?;
     if id.get_version_num() != 7
@@ -107,7 +109,10 @@ mod tests {
             format!("{owner}\r\n0"),
             format!("{owner}\n{owner}"),
         ] {
-            assert_eq!(read_owner(bad.as_bytes(), Input::Digest), Err(Error::Invalid));
+            assert_eq!(
+                read_owner(bad.as_bytes(), Input::Digest),
+                Err(Error::Invalid)
+            );
         }
     }
 
@@ -115,8 +120,14 @@ mod tests {
     fn account_input_is_canonical_and_domain_specific() {
         let id = Uuid::now_v7();
         let line = format!("{id}\n");
-        assert_eq!(read_owner(line.as_bytes(), Input::Central), Ok(owner::central(id)));
-        assert_eq!(read_owner(line.as_bytes(), Input::Local), Ok(owner::local(id)));
+        assert_eq!(
+            read_owner(line.as_bytes(), Input::Central),
+            Ok(owner::central(id))
+        );
+        assert_eq!(
+            read_owner(line.as_bytes(), Input::Local),
+            Ok(owner::local(id))
+        );
         for bad in [
             id.simple().to_string(),
             Uuid::nil().to_string(),

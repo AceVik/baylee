@@ -182,6 +182,16 @@ intervals are service policy, not caller-selected leases or rules deadlines.
 - `BAYLEE_GUEST_CAP` (live guests, default 1000, `0` = no cap; guests sign in with a display name only, are purged when their last session lapses, 30-day sliding, and may not upload images).
 - `BAYLEE_TRUSTED_PROXIES` (comma-separated proxy addresses whose `X-Forwarded-For` the per-address limiters believe; a proxy not on the list makes every client its one address, so on the official gateway all direct reports then share one address's 10 an hour, and every client counts as this machine, which the bound on sockets that have said no hello leaves out).
 - `BAYLEE_AGENT_TOKEN` (none = no agent).
+- `BAYLEE_REALM_TOKEN` and `BAYLEE_WORLD_TOKEN` opt a development gateway into
+  Adventure. Leave both unset to disable it. The first is shared only with
+  the trusted coordinator, the second only with approved simulation workers.
+  Supply two independent random values of 32–512 printable ASCII bytes each,
+  excluding spaces. A partial pair, identical values, or reuse of the
+  gateway's other role credentials refuses startup. Pass them in the process
+  environment. Use authenticated TLS outside numeric loopback. Restart the
+  gateway and affected processes together to rotate. Read
+  [Adventure relay](../protocol.md#adventure-relay) and the separate erasure
+  requirements in [privacy](../privacy.md) before enabling the realm.
 - `BAYLEE_PUBLIC_URL` (what the gateway calls its own address in a bug report). The gateway sends no mail since the cutover; `BAYLEE_SMTP_URL` and `BAYLEE_MAIL_FROM` are not read.
 - `BAYLEE_ENGINE_URL` (set for a remote agent).
 - `BAYLEE_UNIX_SOCKET` (a path: also serve every route on a unix socket, `0660`, a stale file removed; an agent on it is local, and so are its games, `/health` `games.local_running`; `docs/protocol.md` §"On the same machine: the unix socket").
@@ -219,6 +229,21 @@ starts takes that seed, so a scene plays the same game again
 A `dev-table` gateway reads `BAYLEE_DEV_SEAT_BOARD` (`0:Card;1:Card`, `baylee_cards::decks::deal_named`) and `BAYLEE_DEV_SEAT_HAND` (the same list; it replaces the opening hand of the seats it names, as in the client); a bad spec refuses startup. Keep board and hand seeding behind the feature.
 
 CORS is `Access-Control-Allow-Origin: *` without `Allow-Credentials`: keep bearer-header auth, never set cookies.
+
+## Adventure coordinator and workers
+
+The [local stack](../adventure.md) supplies these automatically. For a
+separate development installation provision them per process.
+
+| Variable | Process | Meaning |
+| --- | --- | --- |
+| `BAYLEE_WORLD_GATEWAY` | both | Gateway origin without credentials, path or query. Use WSS or HTTPS. Plain WS or HTTP is allowed on numeric loopback. Required by the coordinator, defaults to `ws://127.0.0.1:28766` on workers. |
+| `BAYLEE_REALM_TOKEN` | coordinator | Match the gateway's coordinator credential. |
+| `BAYLEE_WORLD_TOKEN` | worker | Match the gateway's worker credential. |
+| `DATABASE_URL` | coordinator and erase utility | Dedicated realm database. See [database](database.md#adventure). |
+| `BAYLEE_WORLD_CONTENT` | both | Optional path to the same validated JSON pack on all hosts. Defaults to bundled Sonnenhain. |
+| `BAYLEE_WORLD_CAPACITY` | worker | Maximum number of simultaneous zones, 1 or 2 (default 2). |
+| `BAYLEE_WORLD_LOG`, `BAYLEE_REALM_LOG` | worker, coordinator respectively | A single tracing level for service diagnostics, default `info`. |
 
 ## Gateway: friends and chat
 

@@ -25,7 +25,7 @@ use baylee_protocol::v1;
 use parking_lot::Mutex;
 use tokio::sync::{mpsc, oneshot};
 
-/// Keep rated-game reconciliation from voiding a game while its final record
+/// Keep reconciliation from voiding a game while its final record
 /// and result are still being written. A failed writer drops the sender.
 pub(crate) fn finalizing(state: &crate::Shared, game_id: &str, stored: oneshot::Receiver<()>) {
     if let Some(game) = state.lobby.lock().games.get_mut(game_id) {
@@ -37,6 +37,7 @@ pub(crate) fn finalizing(state: &crate::Shared, game_id: &str, stored: oneshot::
         let _ = stored.await;
         if let Some(game) = state.lobby.lock().games.get_mut(&game_id) {
             game.record_finalizing = false;
+            game.notify_world_if_finished();
         }
     });
 }

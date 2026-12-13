@@ -1,0 +1,214 @@
+//! Run one regular gateway seat per guest. The policy sees its own socket
+//! only, exactly as a networked house seat would. No host or engine hooks.
+use crate::local::{Local, Socket};
+use anyhow::{Context, Result, anyhow, bail, ensure};
+use baylee_ai::{AIProfile, HeuristicAgent, noted::answer_as_seated, policy_seed};
+use baylee_cards_pool as _;
+use baylee_core::wire;
+use baylee_engine::{
+    choice::{Pending, PlayerAction},
+    win::Victor,
+};
+use baylee_protocol::v1::{self, Envelope, envelope::Msg};
+use baylee_view::{GameStatic, ViewReader};
+use baylee_world_protocol::Notice;
+use futures_util::{SinkExt, StreamExt};
+use prost::Message as _;
+use tokio_tungstenite::tungstenite::Message;
+
+pub(super) struct Seat {
+    pub game: String,
+    pub token: String,
+    pub number: u8,
+}
+
+async fn send(socket: &mut Socket, msg: Msg) -> Result<()> {
+    socket
+        .send(Message::Binary(
+            Envelope { msg: Some(msg) }.encode_to_vec().into(),
+        ))
+        .await
+        .map_err(|_| anyhow!("could not send a table message"))
+}
+
+fn result(winner: Option<Victor>) -> Result<Notice> {
+    match winner {
+        None => Ok(Notice::Draw),
+        Some(Victor::Team(0)) => Ok(Notice::Victory),
+        Some(Victor::Team(1)) => Ok(Notice::Defeat),
+        _ => bail!("expected a result between two teams"),
+    }
+}
+
+fn agent_for(seat: &Seat, statics: &[u8]) -> Result<HeuristicAgent> {
+    let roster: GameStatic = wire::decode(statics)?;
+    ensure!(
+        roster.view_version == baylee_view::VIEW_VERSION,
+        "incompatible projection"
+    );
+    ensure!(
+        roster.game_id == seat.game && roster.your_seat.get() == seat.number,
+        "wrong private seat"
+    );
+    ensure!(
+        roster.seats.len() == 4
+            && roster
+                .seats
+                .iter()
+                .enumerate()
+                .all(|(i, identity)| identity.team == Some(u8::from(i >= 2))
+                    && identity.is_ai == (i >= 2)),
+        "expected two humans allied against two house seats"
+    );
+    Ok(HeuristicAgent::new(AIProfile::SHARP)
+        .with_teams(roster.seats.iter().map(|s| s.team).collect())
+        .with_seed(policy_seed(&seat.game, seat.number)))
+}
+
+fn answer(
+    player: &HeuristicAgent,
+    views: &ViewReader,
+    q: &v1::ChoiceRequest,
+    pending: &Pending,
+    concede: bool,
+) -> Result<PlayerAction> {
+    let view = views.view().context("missing seat projection")?;
+    if concede && view.turn > 0 && !matches!(pending, Pending::Mulligan { .. }) {
+        return Ok(PlayerAction::Concede);
+    }
+    let note = (!q.context.is_empty())
+        .then(|| wire::decode(&q.context))
+        .transpose()?;
+    Ok(answer_as_seated(
+        player,
+        view.clone(),
+        pending,
+        note.as_ref(),
+        None,
+    ))
+}
+
+// The game record must not mislabel these automated seats as human decisions.
+fn declaration(concede: bool) -> Msg {
+    use v1::seat_mind::Kind;
+    Msg::SeatMind(if concede {
+        v1::SeatMind {
+            kind: Kind::Scripted.into(),
+            ..Default::default()
+        }
+    } else {
+        v1::SeatMind {
+            kind: Kind::House.into(),
+            level: "sharp".to_owned(),
+            ..Default::default()
+        }
+    })
+}
+
+/// Verify both halves of the grant and the public terminal outcome.
+pub(super) async fn play(local: &Local, seat: &Seat, concede: bool) -> Result<Notice> {
+    let mut socket = local.table(&seat.game, &seat.token).await?;
+    let mut reader = ViewReader::default();
+    let mut agent = None;
+    let mut actions = 0_u64;
+    let mut decision = None;
+    let mut receipt = None;
+    while let Some(frame) = socket.next().await {
+        let data = match frame.map_err(|_| anyhow!("table connection lost"))? {
+            Message::Binary(data) => data,
+            Message::Close(_) => break,
+            Message::Ping(_) | Message::Pong(_) => continue,
+            _ => bail!("non-binary table frame"),
+        };
+        match Envelope::decode(data)?.msg {
+            Some(Msg::HelloAck(_)) => bail!("incompatible table protocol"),
+            Some(Msg::GameStatic(msg)) if agent.is_none() => {
+                agent = Some(agent_for(seat, &msg.statics)?);
+                send(&mut socket, declaration(concede)).await?;
+                send(&mut socket, Msg::SeatReady(v1::SeatReady {})).await?;
+            }
+            Some(Msg::StateDelta(delta)) => {
+                let opening = reader.view().is_none();
+                if let Some(view) = reader.read(&delta.view_frame)?
+                    && opening
+                {
+                    ensure!(
+                        view.seat.get() == seat.number,
+                        "seat received a foreign view"
+                    );
+                    ensure!(
+                        view.seats.iter().map(|s| s.life).eq([13, 12, 8, 8]),
+                        "starting life does not reflect the equipped ring"
+                    );
+                    println!(
+                        "Seat {} joined the 2v2 table, opening life 13/12 vs 8/8",
+                        seat.number
+                    );
+                }
+            }
+            Some(Msg::ChoiceRequest(question)) => {
+                let pending: Pending = wire::decode(&question.pending)?;
+                if let Pending::GameOver(done) = pending {
+                    ensure!(
+                        actions > 0 && receipt.is_none(),
+                        "unconfirmed player action"
+                    );
+                    println!("Seat {} saw the end after {actions} actions", seat.number);
+                    return result(done.winner);
+                }
+                // During simultaneous decisions the other guest can change
+                // the view while this seat still owes the same answer.
+                if decision.is_some() && decision == question.decision_id {
+                    continue;
+                }
+                let player = agent.as_ref().context("missing roster")?;
+                let input = answer(player, &reader, &question, &pending, concede)?;
+                actions += 1;
+                ensure!(actions <= 4096, "action budget exhausted");
+                let action = wire::encode(&input);
+                decision = question.decision_id;
+                let msg = if let Some(decision_id) = decision {
+                    ensure!(receipt.is_none(), "next question preceded its receipt");
+                    receipt = Some(actions);
+                    Msg::GuardedAction(v1::GuardedAction {
+                        decision_id,
+                        request_id: actions,
+                        action,
+                    })
+                } else {
+                    Msg::PlayerAction(v1::PlayerActionMsg {
+                        action,
+                        ..Default::default()
+                    })
+                };
+                send(&mut socket, msg).await?;
+            }
+            Some(Msg::ActionReceipt(r)) => {
+                ensure!(
+                    receipt.take() == Some(r.request_id)
+                        && r.status() == v1::ActionStatus::Accepted,
+                    "engine refused action {} ({:?})",
+                    r.request_id,
+                    r.status()
+                );
+            }
+            Some(Msg::Error(e)) => bail!("table error code {}", e.code),
+            Some(Msg::GameClosed(_)) => bail!("technical closure"),
+            _ => {}
+        }
+    }
+    bail!("seat {} closed before the result", seat.number)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_a_team_or_a_draw_settles_this_encounter() {
+        assert_eq!(result(Some(Victor::Team(0))).unwrap(), Notice::Victory);
+        assert_eq!(result(Some(Victor::Team(1))).unwrap(), Notice::Defeat);
+        assert_eq!(result(None).unwrap(), Notice::Draw);
+        assert!(result(Some(Victor::Team(2))).is_err());
+        assert!(result(Some(Victor::Player(baylee_core::ids::PlayerId::new(0)))).is_err());
+    }
+}

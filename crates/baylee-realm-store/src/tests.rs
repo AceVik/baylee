@@ -1,9 +1,11 @@
 //! Every test owns a fresh schema on the local gate's PostgreSQL 18 instance.
+mod exchange;
+
 use super::{ConnectionTrait, Error, MAX_PENDING, Store, Uuid, schema::loopback};
 use baylee_world_protocol::{Appearance, Character, Item, Outcome, Point, Zone};
 use url::Url;
 
-fn endpoint() -> String {
+pub(super) fn endpoint() -> String {
     let url = std::env::var("DATABASE_URL").expect("the local PostgreSQL test fixture is required");
     let parsed = Url::parse(&url).unwrap();
     assert!(
@@ -13,7 +15,9 @@ fn endpoint() -> String {
     url
 }
 
-async fn isolated<F: Future<Output = ()> + Send + 'static>(test: impl FnOnce(Store) -> F) {
+pub(super) async fn isolated<F: Future<Output = ()> + Send + 'static>(
+    test: impl FnOnce(Store) -> F,
+) {
     let schema = format!("t_realm_{}", Uuid::now_v7().simple());
     let url = endpoint();
     // Two simultaneous first boots must install just one schema history.
@@ -322,6 +326,46 @@ async fn erasure_respects_a_live_party_and_removes_only_the_requested_owner() {
         assert_eq!(db.load(&a).await, Ok(None));
         assert_eq!(db.load(&b).await, Ok(Some(next(&second))));
         assert_eq!(db.save(&a, &next(&first)).await, Err(Error::Conflict));
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn four_seat_admission_and_a_competing_checkpoint_cannot_both_win() {
+    isolated(|db| async move {
+        let mut seats = ["d", "c", "a", "b"].map(|prefix| (prefix.repeat(64), character()));
+        for (owner, c) in &seats {
+            db.save(owner, c).await.unwrap();
+        }
+        let duel = Uuid::now_v7();
+        let mut overfull = seats.to_vec();
+        overfull.push(("e".repeat(64), character()));
+        assert_eq!(db.reserve_at(duel, &overfull).await, Err(Error::Invalid));
+        let checkpoint = next(&seats[2].1);
+        let race = tokio::join!(
+            db.reserve_at(duel, &seats),
+            db.save(&seats[2].0, &checkpoint),
+        );
+        match race {
+            (Ok(()), Err(Error::Conflict)) => {}
+            (Err(Error::Conflict), Ok(())) => {
+                assert!(db.pending().await.unwrap().is_empty());
+                seats[2].1 = checkpoint;
+                db.reserve_at(duel, &seats).await.unwrap();
+            }
+            other => panic!("expected exactly one committed write, got {other:?}"),
+        }
+        let updates = seats.map(|(owner, c)| (owner, next(&c)));
+        let mut duplicated = updates.clone();
+        duplicated[3] = updates[0].clone();
+        assert_eq!(
+            db.settle(duel, Outcome::Draw, &duplicated).await,
+            Err(Error::Conflict)
+        );
+        db.settle(duel, Outcome::Draw, &updates).await.unwrap();
+        for (owner, c) in updates {
+            assert_eq!(db.load(&owner).await, Ok(Some(c)));
+        }
     })
     .await;
 }

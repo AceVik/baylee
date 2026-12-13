@@ -2393,6 +2393,7 @@ dependencies = [
  "baylee-tower-store",
  "baylee-train",
  "baylee-view",
+ "baylee-world-protocol",
  "bytes",
  "central-api",
  "central-crypto",

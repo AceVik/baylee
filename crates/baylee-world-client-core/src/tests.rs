@@ -37,6 +37,7 @@ fn projection(zone: Zone) -> Box<Snapshot> {
         party: vec![],
         invitation: None,
         proposal: None,
+        trade: None,
         battling: false,
         paused: false,
     })

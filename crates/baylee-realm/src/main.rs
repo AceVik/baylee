@@ -8,6 +8,7 @@ mod groups;
 mod player;
 mod progression;
 mod realm;
+mod trades;
 mod zones;
 
 use std::path::Path;

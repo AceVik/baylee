@@ -92,7 +92,15 @@
       { "Rect": { "min": { "x": -200, "z": -50 }, "max": { "x": -80, "z": 50 } } },
       { "Rect": { "min": { "x": 80, "z": -50 }, "max": { "x": 200, "z": 50 } } },
       { "Rect": { "min": { "x": -200, "z": 80 }, "max": { "x": -80, "z": 180 } } },
-      { "Rect": { "min": { "x": 80, "z": 80 }, "max": { "x": 200, "z": 180 } } }
+      { "Rect": { "min": { "x": 80, "z": 80 }, "max": { "x": 200, "z": 180 } } },
+      { "Disc": { "center": { "x": -51, "z": -182 }, "radius": 7 } },
+      { "Disc": { "center": { "x": 51, "z": -182 }, "radius": 7 } },
+      { "Disc": { "center": { "x": -51, "z": -157 }, "radius": 7 } },
+      { "Disc": { "center": { "x": 51, "z": -157 }, "radius": 7 } },
+      { "Disc": { "center": { "x": -51, "z": -131 }, "radius": 7 } },
+      { "Disc": { "center": { "x": 51, "z": -131 }, "radius": 7 } },
+      { "Disc": { "center": { "x": -51, "z": -106 }, "radius": 7 } },
+      { "Disc": { "center": { "x": 51, "z": -106 }, "radius": 7 } }
     ],
     "npcs": [
       {
