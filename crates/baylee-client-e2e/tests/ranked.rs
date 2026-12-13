@@ -310,7 +310,7 @@ fn the_switch_counts_down_and_goes_to_people(client: &mut Client, ladder: Rect) 
     capture(client, "ranked-opponents-switch")?;
     client.click(press("Ranked(Join)"))?;
     let waiting = client.wait_until("the waiting queue beside the ladder", |s| {
-        s.shows("Gegner für Highlander wird gesucht") && s.shows("Reed-01")
+        s.shows("Suche · Highlander") && s.shows("Sternenmeer") && s.shows("Reed-01")
     })?;
     anyhow::ensure!(
         waiting.locate(&press("Ranked(Refresh)"))? == ladder,
@@ -319,7 +319,7 @@ fn the_switch_counts_down_and_goes_to_people(client: &mut Client, ladder: Rect) 
     let leave = waiting.locate(&press("Ranked(Cancel)"))?;
     capture(client, "ranked-page-waiting")?;
     let counting = client.wait_until("the fill-in countdown", |s| {
-        s.shows("KI-Gegner in") && s.shows("Gegen Menschen und alle KIs")
+        s.shows("KI-Gegner in") && s.shows("Alle KIs") && s.control("Ranked(PeopleOnly)").is_some()
     })?;
     anyhow::ensure!(
         counting.locate(&press("Ranked(Cancel)"))? == leave,
@@ -357,7 +357,7 @@ fn narrow_queue_remains_playable(client: &mut Client) -> Result<()> {
     })?;
     client.click(press("Ranked(Join)"))?;
     client.wait_until("compact queue confirmation", |s| {
-        s.shows("Gegner für Highlander wird gesucht")
+        s.shows("Suche · Highlander") && s.shows("Sternenmeer")
     })?;
     client.resize(Viewport::LAPTOP)?;
     client.click(press("Ranked(Cancel)"))?;
