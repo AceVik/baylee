@@ -94,6 +94,22 @@ fn teams_by_tap_and_by_drag() {
         client.wait_until("one seat remains", |s| {
             s.shows("Team 1   P1") && !s.shows("Team 1   P1 · P2")
         })?;
+        // Start on a seat control rather than a portrait. This swipe must
+        // scroll the room without opening the seat swap dialog.
+        let last = press("Room(Position(7))");
+        let (x, y) = client.settled()?.locate(&last)?.centre();
+        ensure!(y < 365., "seat dot starts offscreen at {y}");
+        client.touch_start(1, x, y)?;
+        client.touch_move(1, x, y - 25.)?;
+        client.touch_move(1, x, y - 160.)?;
+        client.touch_end(1, x, y - 160.)?;
+        let lower = client.settled()?;
+        // Wide touch tables can already fit both rows. On a taller list,
+        // the swipe must have brought the last deck control into view.
+        let deck = lower.locate(&press("Room(RoomDeckPicker(7))"))?;
+        ensure!(deck.bottom() <= 366., "last deck still clipped at {deck:?}");
+        ensure!(lower.control("Room(CloseDetail)").is_none());
+        client.screenshot("lower-row")?;
         Ok(())
     });
 }
