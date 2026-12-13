@@ -67,6 +67,7 @@ DiscoveryResults =
     }
 DiscoveryProtected = 密碼保護
 DiscoveryOpen = 開放加入
+DiscoveryFull = 已滿座
 ShellUpdatedJustNow = 剛才已更新
 ShellOpenSeats = 開放席位
 ShellNoPassword = 無密碼

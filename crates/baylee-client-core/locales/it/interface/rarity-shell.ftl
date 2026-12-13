@@ -68,6 +68,7 @@ DiscoveryResults =
     }
 DiscoveryProtected = Protetto da password
 DiscoveryOpen = Aperto
+DiscoveryFull = Tavolo pieno
 ShellUpdatedJustNow = aggiornato ora
 ShellOpenSeats = Posti aperti
 ShellNoPassword = Nessuna password

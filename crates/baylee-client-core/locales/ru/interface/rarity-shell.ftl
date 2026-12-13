@@ -70,6 +70,7 @@ DiscoveryResults =
     }
 DiscoveryProtected = Защищено паролем
 DiscoveryOpen = Можно присоединиться
+DiscoveryFull = Нет мест
 ShellUpdatedJustNow = обновлено только что
 ShellOpenSeats = Свободные места
 ShellNoPassword = Без пароля

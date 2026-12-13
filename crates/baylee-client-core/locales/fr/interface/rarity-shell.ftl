@@ -68,6 +68,7 @@ DiscoveryResults =
     }
 DiscoveryProtected = Protégée par mot de passe
 DiscoveryOpen = Ouverte aux joueurs
+DiscoveryFull = Table complète
 ShellUpdatedJustNow = actualisé à l’instant
 ShellOpenSeats = Places libres
 ShellNoPassword = Sans mot de passe

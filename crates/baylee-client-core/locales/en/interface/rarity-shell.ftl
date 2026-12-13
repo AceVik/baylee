@@ -227,6 +227,9 @@ DiscoveryProtected = Password protected
 # Localized table-discovery interface text.
 DiscoveryOpen = Open to join
 
+# Waiting room with no unoccupied human chair.
+DiscoveryFull = Table full
+
 # A list read a moment ago.
 ShellUpdatedJustNow = updated just now
 
