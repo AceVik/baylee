@@ -55,6 +55,14 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, rarity_counts: [u32; 4]) 
 
     let rarity_head = caption(commands, kit, Phrase::BuildRarityDistribution.text(lang));
     type_items.push(rarity_head);
+    type_items.push(rarities(commands, env, rarity_counts));
+    stat_card(commands, kit, &type_items)
+}
+
+fn rarities(commands: &mut Commands, env: &Env, rarity_counts: [u32; 4]) -> Entity {
+    let kit = env.kit;
+    let m = kit.m;
+    let lang = env.lang();
     let rarity_row = commands
         .spawn((
             Node {
@@ -104,6 +112,5 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, rarity_counts: [u32; 4]) 
         commands.entity(pill).add_children(&[dot, txt]);
         commands.entity(rarity_row).add_child(pill);
     }
-    type_items.push(rarity_row);
-    stat_card(commands, kit, &type_items)
+    rarity_row
 }

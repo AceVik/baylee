@@ -16,35 +16,7 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
         .then(|| library.lands_at_least(draws, u32::from(turn)))
         .flatten();
     let title = caption(commands, kit, Phrase::BuildAnalysisTitle.text(lang));
-    let turns = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: m.px(4.0),
-                row_gap: m.px(4.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    for selected in 1_u8..=10 {
-        let on = turn == selected;
-        let chip = controls::chip(
-            commands,
-            kit,
-            &selected.to_string(),
-            on,
-            None,
-            false,
-            (
-                Press::Build(BuildPress::StatsTurn(selected)),
-                Stop::item(scope(env), "stats-turn", selected - 1),
-                Current(on),
-            ),
-        );
-        commands.entity(turns).add_child(chip);
-    }
+    let turns = turn_picker(commands, env, turn);
     let shown = chance.map_or_else(
         || "—".to_owned(),
         |p| {
@@ -109,6 +81,41 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
         }
     }
     stat_card(commands, kit, &analysis_items)
+}
+
+fn turn_picker(commands: &mut Commands, env: &Env, turn: u8) -> Entity {
+    let kit = env.kit;
+    let gap = kit.m.px(4.0);
+    let turns = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: gap,
+                row_gap: gap,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for selected in 1_u8..=10 {
+        let on = turn == selected;
+        let chip = controls::chip(
+            commands,
+            kit,
+            &selected.to_string(),
+            on,
+            None,
+            false,
+            (
+                Press::Build(BuildPress::StatsTurn(selected)),
+                Stop::item(scope(env), "stats-turn", selected - 1),
+                Current(on),
+            ),
+        );
+        commands.entity(turns).add_child(chip);
+    }
+    turns
 }
 
 fn source_odds(
