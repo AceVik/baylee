@@ -36,6 +36,7 @@ pub(crate) fn trigger_card(
                 ..default()
             },
             BorderColor::all(rim),
+            Pickable::default(),
             parts::identity_gradient(identity),
             surfaces::elevation_control(),
             Feel::rising_to(Color::NONE, tokens::HOVER),

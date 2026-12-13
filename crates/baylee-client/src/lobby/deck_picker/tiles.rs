@@ -2,6 +2,62 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
+/// A selection grid can live inside a sheet that owns its own actions (e.g.
+/// applying a reward). Each row stretches evenly, including long names.
+pub(crate) fn choice_grid(commands: &mut Commands, kit: Kit, tiles: &[Entity]) -> Entity {
+    let columns = if kit.m.frame == crate::shellkit::Frame::Compact {
+        vec![RepeatedGridTrack::fr(1, 1.0)]
+    } else {
+        vec![RepeatedGridTrack::minmax(
+            GridTrackRepetition::AutoFit,
+            MinTrackSizingFunction::Px(kit.m.scaled(304.0)),
+            MaxTrackSizingFunction::Fraction(1.0),
+        )]
+    };
+    commands
+        .spawn((
+            Node {
+                display: Display::Grid,
+                width: percent(100),
+                min_width: px_fixed(0.0),
+                flex_shrink: 0.0,
+                grid_template_columns: columns,
+                column_gap: px_fixed(kit.m.gap),
+                row_gap: px_fixed(kit.m.gap),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(tiles)
+        .id()
+}
+
+/// A selectable deck for any owner of a sheet. The caller supplies both
+/// the action bundle and its own keyboard order, independent of lobby routing.
+pub(crate) fn choice_card(
+    commands: &mut Commands,
+    kit: Kit,
+    deck: &DeckSummary,
+    selected: bool,
+    action: impl Bundle,
+) -> Entity {
+    deck_tile(
+        commands,
+        kit,
+        kit.lang(),
+        deck,
+        TileConfig {
+            selected,
+            enabled: true,
+            press: action,
+            disabled_hint: None,
+            rank_badge: None,
+            extra_badge: None,
+            compact: kit.m.touch(),
+        },
+    )
+}
+
 /// Renders one rich animated deck tile: artwork / commander image, identity
 /// gradient + color pips, format pill, card/sideboard stats, legality/rank
 /// badges, and hover sheen/elevation feedback.
@@ -11,7 +67,7 @@ pub(crate) fn deck_tile(
     kit: Kit,
     lang: Lang,
     deck: &DeckSummary,
-    cfg: TileConfig<'_>,
+    cfg: TileConfig<'_, impl Bundle>,
 ) -> Entity {
     let extra = if cfg.selected { 1.0 } else { 0.0 };
     let rest_border = if cfg.selected {
@@ -26,6 +82,8 @@ pub(crate) fn deck_tile(
             Role::Tile,
             Node {
                 width: Val::Percent(100.0),
+                min_width: px_fixed(0.0),
+                min_height: px_fixed(kit.m.hit),
                 flex_direction: FlexDirection::Column,
                 row_gap: kit.m.px(4.0),
                 align_items: AlignItems::Stretch,
@@ -38,6 +96,7 @@ pub(crate) fn deck_tile(
                 ..default()
             },
             BorderColor::all(rest_border),
+            Pickable::default(),
             parts::identity_gradient(&deck.identity),
             surfaces::elevation_control(),
         ))
@@ -61,7 +120,9 @@ pub(crate) fn deck_tile(
             .entity(tile)
             .insert(crate::shellkit::controls::Disabled);
         if let Some(hint) = cfg.disabled_hint {
-            commands.entity(tile).insert(crate::lobby::hint::HoverHint(hint));
+            commands
+                .entity(tile)
+                .insert(crate::lobby::hint::HoverHint(hint));
         }
     }
 
@@ -78,7 +139,7 @@ pub(crate) fn deck_tile(
         ))
         .id();
 
-    let art_size = if cfg.compact { 54.0 } else { 68.0 };
+    let art_size = if cfg.compact { 70.0 } else { 88.0 };
     let thumb = deck_thumbnail(commands, kit, deck, art_size);
     commands.entity(top).add_child(thumb);
 
@@ -131,10 +192,6 @@ pub(crate) fn deck_tile(
         ))
         .id();
     commands.entity(head).add_child(name_node);
-    if !deck.identity.is_empty() {
-        let discs = parts::identity_discs(commands, kit, &deck.identity);
-        commands.entity(head).add_child(discs);
-    }
     if cfg.selected {
         let grow = parts::grow(commands);
         let check = commands
@@ -149,26 +206,18 @@ pub(crate) fn deck_tile(
     }
     commands.entity(words).add_child(head);
 
-    // Line 2: Commander subtitle (when present)
-    if !deck.commanders.is_empty() {
-        let cmd = deck.commanders.join(" · ");
-        let cmd_node = parts::marked_line(
-            commands,
-            kit,
-            glyph::CROWN,
-            &cmd,
-            kit.m.small * 0.92,
-            tokens::MUTED,
-        );
-        commands.entity(words).add_child(cmd_node);
-    }
-
-    // Line 3: Format badge, stats, legality/rank/extra badges
+    // Keep the entire name line available to the deck, even in five colours.
     let meta = parts::row(commands, kit, true);
     let format_label = shelf::format_label(lang, &deck.format);
     let format_pill = parts::badge(commands, kit, &format_label, tokens::ACCENT);
     commands.entity(meta).add_child(format_pill);
 
+    if !deck.identity.is_empty() {
+        let discs = parts::identity_discs(commands, kit, &deck.identity);
+        commands.entity(meta).add_child(discs);
+    }
+    commands.entity(words).add_child(meta);
+    let meta = parts::row(commands, kit, true);
     let counts = count_summary(deck, lang);
     if !counts.is_empty() {
         let count_node = parts::line(commands, kit, &counts, kit.m.small, tokens::MUTED);
@@ -197,6 +246,26 @@ pub(crate) fn deck_tile(
     commands.entity(top).add_child(words);
     commands.entity(tile).add_child(top);
 
+    if !deck.commanders.is_empty() {
+        let cmd = deck.commanders.join(" · ");
+        let line = commands
+            .spawn((
+                Text::new(&cmd),
+                tf_bold(kit.fonts, kit.m.small * 0.94),
+                TextColor(tokens::MUTED),
+                TextLayout::no_wrap(),
+                crate::buildui::ElideText::new(&cmd),
+                Node {
+                    min_width: px_fixed(0.0),
+                    max_width: percent(100),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(tile).add_child(line);
+    }
+
     if let Some(art) = deck.art() {
         let credit = parts::art_credit(commands, kit, lang, &art);
         commands.entity(tile).add_child(credit);
@@ -206,7 +275,12 @@ pub(crate) fn deck_tile(
 
 /// Deck artwork picture when an artist-credited art crop is available, or a
 /// stylized format/color crest box so every deck keeps a crisp visual silhouette.
-pub(super) fn deck_thumbnail(commands: &mut Commands, kit: Kit, deck: &DeckSummary, width: f32) -> Entity {
+pub(super) fn deck_thumbnail(
+    commands: &mut Commands,
+    kit: Kit,
+    deck: &DeckSummary,
+    width: f32,
+) -> Entity {
     if let Some(art) = deck.art() {
         return parts::art_picture(commands, kit, &art, width);
     }

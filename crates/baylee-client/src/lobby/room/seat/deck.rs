@@ -157,23 +157,6 @@ pub(super) fn picker(
     let picker_box = super::super::section(commands, kit, tokens::GOLD);
     let bar = crate::lobby::deck_picker::toolbar(commands, kit, state, lang, None, true);
     commands.entity(picker_box).add_child(bar);
-    let grid = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                display: Display::Grid,
-                grid_template_columns: vec![RepeatedGridTrack::minmax(
-                    GridTrackRepetition::AutoFill,
-                    MinTrackSizingFunction::Px(kit.m.scaled(240.0)),
-                    MaxTrackSizingFunction::Fraction(1.0),
-                )],
-                column_gap: kit.m.px(8.0),
-                row_gap: kit.m.px(8.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
     let mut shown = crate::lobby::deck_picker::filter_and_sort(
         lobby.decks(),
         lobby.staged_delete(),
@@ -252,6 +235,7 @@ pub(super) fn picker(
         commands.entity(summary).add_child(help);
     }
     commands.entity(picker_box).insert_children(0, &[summary]);
+    let mut tiles = Vec::with_capacity(shown.len());
     for at in shown {
         let deck = &lobby.decks()[at];
         // A deck holding a card blocked on this gateway is shown and
@@ -292,9 +276,14 @@ pub(super) fn picker(
                 compact: true,
             },
         );
-        walk(commands, tile);
-        commands.entity(grid).add_child(tile);
+        if deck.blocked.is_empty() {
+            walk(commands, tile);
+        }
+        tiles.push(tile);
     }
-    commands.entity(picker_box).add_child(grid);
+    if !tiles.is_empty() {
+        let grid = crate::lobby::deck_picker::choice_grid(commands, kit, &tiles);
+        commands.entity(picker_box).add_child(grid);
+    }
     commands.entity(card).add_child(picker_box);
 }

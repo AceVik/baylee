@@ -7,6 +7,9 @@ pub(in crate::lobby) fn close(state: &mut LobbyState) {
     state.room_detail = None;
     state.room_target = None;
     state.room_setup_seat = None;
+    if state.room_deck_seat.is_some() {
+        crate::lobby::deck_picker::finish(state);
+    }
     state.room_deck_seat = None;
     state.room_card_edit = None;
     state.place_picker = None;

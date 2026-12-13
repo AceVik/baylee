@@ -248,10 +248,10 @@ pub(crate) fn default_status_badge(deck: &DeckSummary, lang: Lang) -> Option<Sta
 }
 
 /// Configuration for one tile inside a `DeckPicker`.
-pub(crate) struct TileConfig<'a> {
+pub(crate) struct TileConfig<'a, A = Press> {
     pub(crate) selected: bool,
     pub(crate) enabled: bool,
-    pub(crate) press: Press,
+    pub(crate) press: A,
     pub(crate) disabled_hint: Option<String>,
     pub(crate) rank_badge: Option<&'a str>,
     pub(crate) extra_badge: Option<StatusBadge>,
@@ -265,8 +265,11 @@ mod toolbar;
 pub(crate) use toolbar::toolbar;
 
 mod tiles;
-pub(crate) use tiles::deck_tile;
 use tiles::deck_thumbnail;
+pub(crate) use tiles::{choice_card, choice_grid, deck_tile};
+
+mod dialog;
+pub(super) use dialog::{Dialog, dialog};
 
 #[cfg(test)]
 mod tests {
@@ -283,6 +286,39 @@ mod tests {
             updated_at: 10,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn picker_config_is_scoped_to_one_dialog_and_reset_preserves_the_library() {
+        let mut state = LobbyState::new();
+        let mut scrolled = crate::lobby::Scrolled::default();
+        state.lobby.set_field(Field::DeckSearch, "Shelf query");
+        scrolled.set(crate::lobby::List::DeckPicker, 180.0);
+        begin(
+            &mut state,
+            &mut scrolled,
+            State {
+                sort: shelf::Sort::Name,
+                color_mask: COLOR_G,
+                only_legal: true,
+                ..default()
+            },
+        );
+        assert!(state.deck_picker.only_legal);
+        assert_eq!(state.deck_picker.color_mask, COLOR_G);
+        assert_eq!(state.deck_picker.sort, shelf::Sort::Name);
+        assert_eq!(state.lobby.field(Field::DeckSearch), "");
+        assert!(scrolled.get(crate::lobby::List::DeckPicker).abs() < f32::EPSILON);
+        state.lobby.set_field(Field::DeckSearch, "Ramp");
+        begin(&mut state, &mut scrolled, State::default());
+        assert!(
+            !state
+                .deck_picker
+                .has_filters(state.lobby.field(Field::DeckSearch))
+        );
+        finish(&mut state);
+        assert_eq!(state.lobby.field(Field::DeckSearch), "Shelf query");
+        assert!(!state.lobby.typing_here());
     }
 
     #[test]

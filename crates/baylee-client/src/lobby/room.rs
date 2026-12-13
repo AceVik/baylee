@@ -550,8 +550,8 @@ impl RoomPress {
             RoomPress::MatchingDecks => state.matching_decks = !state.matching_decks,
             RoomPress::ResetDeckFilters => {
                 state.matching_decks = false;
-                state.deck_picker = super::deck_picker::State::default();
-                state.lobby.set_field(Field::DeckSearch, "");
+                super::deck_picker::begin(state, scrolled, super::deck_picker::State::default());
+                scrolled.set(List::ChairSheet, 0.0);
             }
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             RoomPress::Mcp(press) => mcp::handle(press, state, mailbox),
@@ -592,6 +592,15 @@ impl RoomPress {
                 state.room_setup_seat = None;
                 state.room_card_edit = None;
                 state.room_deck_seat = (state.room_deck_seat != Some(seat)).then_some(seat);
+                if state.room_deck_seat.is_some() {
+                    super::deck_picker::begin(
+                        state,
+                        scrolled,
+                        super::deck_picker::State::default(),
+                    );
+                } else {
+                    super::deck_picker::finish(state);
+                }
                 if state.room_deck_seat.is_some()
                     && state.lobby.decks().is_empty()
                     && !state.lobby.busy()
@@ -603,6 +612,9 @@ impl RoomPress {
             RoomPress::RoomSetup(seat) | RoomPress::Position(seat) => {
                 scrolled.set(List::ChairSheet, 0.);
                 presets::close(state);
+                if state.room_deck_seat.is_some() {
+                    super::deck_picker::finish(state);
+                }
                 state.room_deck_seat = None;
                 let request = state.lobby.pool_for_the_table();
                 dispatch(state, mailbox, request);
@@ -626,6 +638,7 @@ impl RoomPress {
                 dispatch(state, mailbox, request);
             }
             RoomPress::RoomDeck(index, seat, deck) => {
+                super::deck_picker::finish(state);
                 state.room_deck_seat = None;
                 let request = deck_request(state, index, seat, deck);
                 dispatch(state, mailbox, request);

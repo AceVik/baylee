@@ -184,7 +184,9 @@ pub(crate) const PREVIEW: TabOrder = TabOrder {
 /// The deck picker (§1.3 "Deck picker sheet (Change deck)").
 pub(crate) const PICKER: TabOrder = TabOrder {
     name: "picker",
-    stops: &["tiles", "cancel"],
+    stops: &[
+        "query", "sort", "colors", "legal", "clear", "tiles", "pages", "cancel",
+    ],
     modal: true,
 };
 

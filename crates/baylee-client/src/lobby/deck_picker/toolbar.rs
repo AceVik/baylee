@@ -1,6 +1,8 @@
 //! One control bar for picking a personal deck.
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::lobby::{field::FieldStops, orders};
+use crate::shellkit::focus::Stop;
 
 /// Reusable filter/sort toolbar: live search box, optional locked-format indicator,
 /// mana color identity filters, sort mode cycle button, and legal-only toggle.
@@ -43,7 +45,8 @@ pub(crate) fn toolbar(
         ))
         .id();
     let typed = !state.lobby.field(Field::DeckSearch).is_empty();
-    let focused = state.lobby.focus() == Field::DeckSearch;
+    let modal = state.room_deck_seat.is_none();
+    let focused = state.lobby.focus() == Field::DeckSearch && state.lobby.typing_here();
     let field = crate::lobby::field::text_field_hinted(
         commands,
         kit.fonts,
@@ -62,7 +65,11 @@ pub(crate) fn toolbar(
                 lit: false,
             }),
         },
-        None,
+        modal.then_some(FieldStops {
+            field: Stop::new(orders::PICKER.name, "query"),
+            typed: Some(Field::DeckSearch),
+            eye: None,
+        }),
         Some(Phrase::FilterClear.text(lang)),
     );
     commands.entity(search_wrap).add_child(field);
@@ -78,6 +85,9 @@ pub(crate) fn toolbar(
         Live::Yes,
         Press::DeckPicker(DeckPickerPress::CycleSort),
     );
+    if modal {
+        orders::stop(commands, sort_btn, &orders::PICKER, "sort");
+    }
     commands.entity(top).add_child(sort_btn);
     commands.entity(wrap).add_child(top);
 
@@ -88,7 +98,7 @@ pub(crate) fn toolbar(
         commands.entity(filters).add_child(pill);
     }
 
-    for (bit, ch, tint) in COLOR_CHIPS {
+    for (index, (bit, ch, tint)) in COLOR_CHIPS.into_iter().enumerate() {
         let on = (state.deck_picker.color_mask & bit) != 0;
         let bg = if on {
             tint.with_alpha(0.32)
@@ -116,7 +126,6 @@ pub(crate) fn toolbar(
                     hot: tint,
                     press: tint.with_alpha(0.7),
                 },
-                Press::DeckPicker(DeckPickerPress::ToggleColor(bit)),
             ))
             .with_child((
                 Text::new(ch.to_string()),
@@ -125,7 +134,16 @@ pub(crate) fn toolbar(
                 Pickable::IGNORE,
             ))
             .id();
-        commands.entity(filters).add_child(chip);
+        let hit = controls::hit(
+            commands,
+            kit,
+            chip,
+            Press::DeckPicker(DeckPickerPress::ToggleColor(bit)),
+        );
+        if modal {
+            orders::item(commands, hit, &orders::PICKER, "colors", index);
+        }
+        commands.entity(filters).add_child(hit);
     }
 
     if show_legal_toggle {
@@ -142,6 +160,9 @@ pub(crate) fn toolbar(
             Live::Yes,
             Press::DeckPicker(DeckPickerPress::ToggleLegalOnly),
         );
+        if modal {
+            orders::stop(commands, legal_btn, &orders::PICKER, "legal");
+        }
         commands.entity(filters).add_child(legal_btn);
     }
 
@@ -158,6 +179,9 @@ pub(crate) fn toolbar(
             Live::Yes,
             Press::DeckPicker(DeckPickerPress::ClearFilters),
         );
+        if modal {
+            orders::stop(commands, clear, &orders::PICKER, "clear");
+        }
         commands.entity(filters).add_child(clear);
     }
 
