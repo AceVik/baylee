@@ -1,7 +1,7 @@
 //! Exercise the built-in Sonnenhain campaign through the public guest,
 //! world and game sockets of an explicitly selected local development stack.
 //! Run with `cargo run -p baylee-realm --example world_smoke -- --port PORT`.
-//! Add `--players 4 --trade` to exercise a full party and the gear exchange.
+//! Add `--players 4 --trade --chat` to exercise a full party, gear and chat.
 //! Creates guest characters in the selected database. Use disposable data.
 //! No server process is started or stopped by this example.
 mod local;

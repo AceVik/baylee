@@ -5,7 +5,9 @@ use super::{Destination, Fault, LobbyShown, Visit, install_bridge, link};
 use crate::{DuelCommand, DuelPhase, InstalledHost, LobbyState, OpeningFormat};
 use baylee_client_core::lobby::LobbyEvent;
 use baylee_world_client_core::{Phase, WorldClient};
-use baylee_world_protocol::{Appearance, Command, Event, MAX_FRAME, VERSION};
+use baylee_world_protocol::{
+    Appearance, ChatChannel, ChatMessage, Command, Event, MAX_FRAME, VERSION,
+};
 use bevy::prelude::*;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
@@ -136,6 +138,7 @@ fn discovered_gateway_handles_editor_then_logout_revokes_the_socket() {
         serde_json::from_str::<Command>(sent.to_text().unwrap()).unwrap(),
         create
     );
+    live_chat(&mut app, &mut peer);
     app.world_mut()
         .resource_mut::<WorldClient>()
         .send(Command::Travel);
@@ -151,7 +154,47 @@ fn discovered_gateway_handles_editor_then_logout_revokes_the_socket() {
     let client = app.world().resource::<WorldClient>();
     assert_eq!(client.phase, Phase::Off);
     assert!(client.outbox.is_empty() && client.view.is_none());
+    assert!(client.chat.is_empty() && client.log.is_empty());
     assert!(matches!(peer.read(), Ok(Message::Close(_))));
+}
+
+fn live_chat(app: &mut App, peer: &mut tungstenite::WebSocket<TcpStream>) {
+    let view = settlement();
+    peer.send(Message::text(serde_json::to_string(&view).unwrap()))
+        .unwrap();
+    step_until(app, |world| {
+        world.resource::<WorldClient>().phase == Phase::Exploring
+    });
+    let channel = ChatChannel::Zone;
+    let text = "Wo ist das Tor?";
+    let mut client = app.world_mut().resource_mut::<WorldClient>();
+    let author = client.view.as_ref().unwrap().me.id;
+    client.send(Command::Chat {
+        channel,
+        text: text.into(),
+    });
+    app.update();
+    let sent = peer.read().unwrap();
+    assert!(
+        matches!(serde_json::from_str::<Command>(sent.to_text().unwrap()).unwrap(),
+        Command::Chat { channel: ChatChannel::Zone, text: line } if line == text)
+    );
+    assert!(app.world().resource::<WorldClient>().chat.is_empty());
+    let event = Event::Chat(ChatMessage {
+        channel,
+        author,
+        name: "Rin".into(),
+        tag: "0001".into(),
+        text: text.into(),
+    });
+    peer.send(Message::text(serde_json::to_string(&event).unwrap()))
+        .unwrap();
+    step_until(app, |world| {
+        world.resource::<WorldClient>().chat_received == 1
+    });
+    let client = app.world().resource::<WorldClient>();
+    assert_eq!(client.chat[0].text, text);
+    assert_eq!(client.log.len(), 1);
 }
 
 #[test]

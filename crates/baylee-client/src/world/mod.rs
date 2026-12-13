@@ -207,7 +207,10 @@ fn chat_available(lobby: &LobbyState, social: Option<&crate::social::SocialHost>
     lobby.lobby.guest()
         || !lobby.central_ready()
         || social.is_some_and(|host| {
-            host.central_contacts_loaded() && host.machine().is_some_and(|m| m.online())
+            host.central_contacts_loaded()
+                && host
+                    .machine()
+                    .is_some_and(baylee_client_core::social::Social::online)
         })
 }
 
