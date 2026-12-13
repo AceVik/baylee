@@ -123,8 +123,10 @@ queue card displays elapsed time, cancellation while waiting, deck recovery
 and the option to resume a previously opened game. Once Central settles that
 game, the receipt shows each rating change. A division, league or Champion
 podium promotion plays once per locally entered match. Simultaneous player
-and deck promotions play in sequence. Reduced motion keeps the presentation
-still. Placement counters always belong to the selected format and track.
+and deck promotions play in sequence. The medal turns from its old face to
+the new one. The new league determines the weight and timing of the turn.
+Reduced motion shows the new face immediately. Placement counters always
+belong to the selected format and track.
 
 The assigned host receives a game-scoped admission. When it requires new
 terms, the client shows the verified origin and the version published at
@@ -427,6 +429,23 @@ best published deck and season and career records. The profile's listed honours
 come from Central. An authenticated reader opening their own profile also sees
 earned medals from Daily and Weekly tasks, the weekly Tower and Tower Echoes.
 Those three collections use the owner's existing authenticated account worker.
+
+On the owner's profile, **Customize profile** sets a private banner, one
+favourite deck and up to three pins. Only badges still present in Central's
+confirmed list can appear. A deck uses the shelf's credited illustration.
+**Elo history** separates formats and seasons. A column selects the matching
+result with the player's and deck's Elo changes. The chart and personal
+records cover only confirmed games observed here, dated by arrival in UTC.
+The desktop Watch action appears only for an exact game and seat in the
+active gateway's accessible replay library.
+
+The season totals come directly from Central, including older seasons. For
+the selected format the client looks up the player's and best deck's league
+positions in the all-players board, across divisions. The lookup is limited
+to twelve pages per track. Only a verified match on account and published
+deck version yields a position. Owned Ranked items earned during the season
+open the shared reward dialog from the summary. Opening a reward grants
+nothing new.
 
 Avatar discs and social hover cards share a bounded memory cache keyed by full
 Central handle. The highest confirmed player standing across formats supplies

@@ -26,6 +26,17 @@ row already carries its own rank. Challenge, weekly Tower and Tower Echoes medal
 progress on the owner's profile is read separately over the authenticated
 account connection. Changing accounts clears these in-memory collections.
 
+The native client keeps the latest 512 Ranked results observed by this
+installation for each account in an encrypted `ranked-journal-*.sealed` file
+in its settings directory. The file records match and optional game IDs,
+seat, format, reception time, result, rank, Elo and changes for player and
+deck. It also stores a private banner choice, a favourite deck ID and up to
+three earned badges. The key is derived locally from the account vault.
+Changing account clears the in-memory copy. The file remains until the
+local copy is removed. The client never uploads these preferences or this
+history. Looking up season standings, leaderboard positions and replay
+availability uses existing account requests.
+
 Competitive Ranked games publish the participating account's public handle, league, division and seasonal results. Deck leaderboard rows use an opaque ID. Central stores the match and seat identities, confirmed result, rating changes, timestamps and card-identity digests with copy counts for version restoration and edit calculation. Those digests can be compared with the known card catalogue. The assigned host receives the selected playable deck. The private deck library uses Central's client-encrypted account objects. Personal chat keys and account vault keys stay on the client. A ranked account's private queue and rating rows are removed by account-deletion foreign-key cascades.
 
 **AI opponents** (`docs/proposals/ai-players.md`, protocol 3). A ranked search
