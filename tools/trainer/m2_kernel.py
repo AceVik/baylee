@@ -68,7 +68,8 @@ def deep_init():
     status("fit", "deepen"); shutil.rmtree(d, ignore_errors=True)
     run([PY, "deepen5.py", "--model", f"{MODELS}/terra11-main", "--out", d, "--layers", str(V["layers"])], f"{FIT_LOCAL}/deepen.log")
     shutil.copy(f"{MODELS}/terra11-main/meta.json", f"{d}/meta.json")
-    rc, rep = checks("identity", f"{FIT_LOCAL}/identity.json", "--init", f"{MODELS}/terra11-main", "--model", d, "--max-frames", "2000", "--every", "5")
+    rc, rep = checks("identity", f"{FIT_LOCAL}/identity.json", "--init", f"{MODELS}/terra11-main", "--model", d, "--max-frames", "2000", "--every", "5",
+                     "--device", "cpu", "--threads", str(os.cpu_count() or 8))   # CPU like the warm-start check: on CUDA the two nets differ by kernel choice (5e-5 > 1e-5, 13 Dec)
     rep["depth_transfer"] = json.load(open(f"{d}/depth-transfer.json"))
     copy_atomic(f"{d}/net.pt", f"{H2}/deep-init/net.pt"); write_json(f"{H2}/deep-init.json", rep)
     if not rep.get("passed"): os.remove(f"{H2}/deep-init.json"); stop(2, "the deepened net differs from terra11-main", report=rep)
