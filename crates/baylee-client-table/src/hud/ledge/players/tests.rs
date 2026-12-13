@@ -35,7 +35,7 @@ fn the_row_gives_way_by_tier_and_not_by_height() {
         let facts: Vec<SeatFacts> = (0..seats)
             .map(|at| seat_facts(&mut view, at, &format!("Haus-KI {}", at + 1), false))
             .collect();
-        Tier::fitting(window, &facts, facts.len(), step)
+        Tier::fitting(window, &facts, facts.len(), step, Lang::En)
     };
     assert_eq!(fit(1728.0, 2, 1.0), Tier::Full);
     assert_eq!(fit(1728.0, 4, 1.0), Tier::Full);
@@ -239,7 +239,7 @@ fn the_row_of_chips_fits_the_window_at_every_seat_count() {
                         facts
                     })
                     .collect();
-                let tier = Tier::fitting(window, &facts, facts.len(), step);
+                let tier = Tier::fitting(window, &facts, facts.len(), step, Lang::En);
                 let root = app
                     .world_mut()
                     .spawn(Node {
@@ -403,6 +403,18 @@ fn the_crown_is_on_the_monarchs_chip() {
         .map(|c| c.player)
         .collect();
     assert_eq!(crowned, [PlayerId::new(2)]);
+}
+
+#[test]
+fn a_longer_localised_team_label_gets_more_room_until_the_shortest_tier() {
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
+    let mut facts = seat_facts(&mut view, 0, "A", false);
+    facts.team = Some(8);
+    let width = |tier, lang| chip_width(&facts, tier, 1.0, lang);
+    assert!(width(Tier::Compact, Lang::It) > width(Tier::Compact, Lang::En));
+    for lang in Lang::ALL {
+        assert!((width(Tier::Pip, lang) - width(Tier::Pip, Lang::En)).abs() < f32::EPSILON);
+    }
 }
 
 /// Colour groups the chips, but colour alone never has to carry the

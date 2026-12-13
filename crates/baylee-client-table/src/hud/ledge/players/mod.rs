@@ -247,6 +247,7 @@ impl Tier {
         seats: &[SeatFacts],
         sides: usize,
         step: f32,
+        lang: Lang,
     ) -> Self {
         let budget = window_w - 2.0 * EDGE - owed_reserve(window_w) - 8.0;
         let breaks = sides.saturating_sub(1);
@@ -256,7 +257,7 @@ impl Tier {
         let row = |tier: Self| {
             seats
                 .iter()
-                .map(|facts| chip_width(facts, tier, step))
+                .map(|facts| chip_width(facts, tier, step, lang))
                 .sum::<f32>()
                 + gaps
         };
@@ -271,27 +272,19 @@ impl Tier {
 /// two sockets, the padding, and the wider of its two lines, measured
 /// with the interface's own text estimate (`hud::text_width`). An estimate,
 /// as the shelf's widths are; it errs wide, so a row it lets through fits.
-fn chip_width(facts: &SeatFacts, tier: Tier, step: f32) -> f32 {
+fn chip_width(facts: &SeatFacts, tier: Tier, step: f32, lang: Lang) -> f32 {
     let icon = ICON_PT * step;
     let words =
         |text: &str, pt: f32, bold: bool| crate::hud::text_width(text, pt * UI_SCALE * step, bold);
-    let pip = tier == Tier::Pip;
     let marks = usize::from(facts.plate.monarch)
         + usize::from(facts.plate.initiative)
         + usize::from(facts.name_mark(tier).is_some());
     #[allow(clippy::cast_precision_loss)] // at most two marks
     let first =
         marks as f32 * (icon + ICON_GAP + 1.0) + words(&facts.short_name(tier), NAME_PT, true);
-    let team = facts.team.map_or(0.0, |team| {
-        let label = if pip {
-            format!("T{team}")
-        } else {
-            // "Team" is the word in both shipped languages; only its width
-            // is needed here, not a translation.
-            format!("Team {team}")
-        };
-        words(&label, NUMBER_PT, false) + GROUP_GAP
-    });
+    let team = facts
+        .team_label(tier, lang)
+        .map_or(0.0, |label| words(&label, NUMBER_PT, false) + GROUP_GAP);
     let second = team
         + facts
             .plate
@@ -359,6 +352,17 @@ pub(in crate::hud) struct SeatFacts {
 }
 
 impl SeatFacts {
+    /// Measure precisely the same words we draw. On a full table the
+    /// difference between "team 3" and "squadra 3" adds up eight times.
+    fn team_label(&self, tier: Tier, lang: Lang) -> Option<String> {
+        let team = self.team?;
+        Some(if tier == Tier::Pip {
+            format!("T{team}")
+        } else {
+            Phrase::SeatSide.fill(lang, &[&team.to_string()])
+        })
+    }
+
     /// Floating mana is in the hover detail and on the battlefield. It
     /// should not remove a chip's portrait or restart a life flash.
     fn same_writing(&self, next: &Self) -> bool {
@@ -776,7 +780,7 @@ pub fn sync_players(
     }
     let window_w = window.map_or(1280.0, |w| w.x);
     let next = PlayersRevision {
-        tier: (!seats.is_empty()).then(|| Tier::fitting(window_w, &seats, sides.len(), step)),
+        tier: (!seats.is_empty()).then(|| Tier::fitting(window_w, &seats, sides.len(), step, lang)),
         seats,
         lang: Some(lang),
         step: Some(step_key(step)),
@@ -1475,13 +1479,7 @@ fn write(
     if !lost {
         let second = line(commands, LINE_2);
         let mut parts = Vec::new();
-        if let Some(team) = facts.team {
-            let number = team.to_string();
-            let label = if tier == Tier::Pip {
-                format!("T{team}")
-            } else {
-                Phrase::SeatSide.fill(lang, &[&number])
-            };
+        if let Some(label) = facts.team_label(tier, lang) {
             parts.push(text(
                 commands,
                 &fonts.medium,
