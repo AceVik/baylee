@@ -1611,6 +1611,18 @@ fn the_damage_band_is_the_figure_and_its_numerals_are_the_ground() {
     );
 }
 
+#[test]
+fn merged_counts_keep_high_contrast_even_at_the_light_end_of_the_enamel() {
+    let src = include_str!("../shaders/card_common.wesl");
+    let stock = luma(wgsl_rgb(src, "COUNT_STOCK"));
+    let ink = luma(wgsl_rgb(src, "INK"));
+    let rim = luma(wgsl_rgb(src, "COUNT_RIM"));
+    assert!((0.01..0.04).contains(&stock));
+    assert!((ink + 0.05) / (stock * 1.42 + 0.05) > 9.0);
+    assert!((rim + 0.05) / (stock * 1.42 + 0.05) > 4.5 && rim < ink);
+    assert!(src.contains("strip_over_shadow(mix(base, INK, hit), cover, fall)"));
+}
+
 /// A point of damage is drawn at the table, and how *many* points is
 /// answered where there is room to answer it.
 ///

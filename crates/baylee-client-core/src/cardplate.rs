@@ -816,8 +816,8 @@ pub fn count_width(count: u32) -> f32 {
 /// The count badge's height, in card widths (#261).
 ///
 /// The badge is an object of its own, not paint on the card: `×N` in the
-/// plate's ink with its own drop shadow and no plate behind it (the owner,
-/// #298), standing at the card's top-right corner ([`BadgePlace`]). Taller
+/// plate's ink on a raised dark counter at the card's top-right corner
+/// ([`BadgePlace`]). Taller
 /// than the plate ([`PLATE_H`]) by the air a thing standing proud of the
 /// card wants round its figures.
 pub const BADGE_H: f32 = 0.12;

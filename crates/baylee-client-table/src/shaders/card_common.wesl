@@ -2010,6 +2010,10 @@ const BADGE_W: f32 = 0.2006886;
 const PILE_PLATE: f32 = 0.92;
 const PILE_EDGE: f32 = 0.10;
 
+// The same counter reads on a light playmat, a dark table and a held card.
+const COUNT_STOCK: vec3<f32> = vec3<f32>(0.008, 0.027, 0.045);
+const COUNT_RIM: vec3<f32> = vec3<f32>(0.27, 0.72, 0.69);
+
 /// `cardplate::PILE_MARK` and `PILE_MARK_GAP`: the box a pile's mark stands
 /// in before its figures, and the air between the two, in card widths. And
 /// how strongly the mark is inked: a little under the figures, which are
@@ -2098,9 +2102,8 @@ fn pile_mark(q: vec2<f32>, kind: u32, e: f32) -> f32 {
 }
 
 /// How many permanents a merged card stands for, `×54`, at the card's
-/// top-right corner (#261, #298; the owner, 25.09): the figures over their
-/// own drop shadow, as one colour and one coverage for the blend, and no
-/// plate behind them — the owner's placement, outside the card, over its
+/// top-right corner (#261, #298): figures on a lifted enamel counter,
+/// as one colour and one coverage for the blend, outside the card, over its
 /// top edge or off its right one. `p` is the point in card widths from the
 /// card's top-left corner, `y` down the card. `right` and `top` are where
 /// the count's box's right end and top stand.
@@ -2155,11 +2158,6 @@ fn count_badge(
         top + 0.5 * BADGE_H,
     );
 
-    // The figures' own shadow: the same figures dropped down and a little
-    // right, away from the card's print, and softened as far as their
-    // distance field reaches, so they read on the felt and on a light print
-    // alike.
-    let unit = cap / TEXT_CAP;
     let drop = vec2<f32>(BADGE_DROP_X, BADGE_DROP_Y);
     // Turned, the figures turn round the middle of their box, which maps it
     // onto itself; their shadow still falls down the card and right of them.
@@ -2169,10 +2167,10 @@ fn count_badge(
         at = 2.0 * mid - at;
         under = 2.0 * mid - under;
     }
-    let shadow = badge_cover(under, mid, cap, line, attached, marks, marks_s, max(aa, 0.08 * unit));
-    let shade = SHADOW_DEPTH * 1.4 * shadow;
     let hit = badge_cover(at, mid, cap, line, attached, marks, marks_s, aa);
-    if !pile {
+    if attached {
+        let shadow = badge_cover(under, mid, cap, line, attached, marks, marks_s, max(aa, 0.08 * cap / TEXT_CAP));
+        let shade = SHADOW_DEPTH * 1.4 * shadow;
         return strip_over_shadow(INK, hit, min(shade, 0.9));
     }
     // A pile's count lies on the table and not beside a card's edge: a
@@ -2188,6 +2186,14 @@ fn count_badge(
     let edge = (1.0 - smoothstep(0.0, 1.5 * aa, -body)) * PILE_EDGE;
     let fall = (1.0 - smoothstep(-BADGE_BLUR, BADGE_BLUR, sd_round_box(p - centre - drop, half, BADGE_CORNER)))
         * SHADOW_DEPTH;
+    if !pile {
+        let rim = 1.0 - smoothstep(0.002, 0.007 + aa, abs(body));
+        let sheen = clamp(0.5 - (p.y - centre.y) / BADGE_H, 0.0, 1.0);
+        let enamel = COUNT_STOCK * (0.82 + 0.60 * sheen);
+        let base = mix(enamel, COUNT_RIM, rim * (0.48 + 0.42 * sheen));
+        let cover = 1.0 - smoothstep(-aa, aa, body);
+        return strip_over_shadow(mix(base, INK, hit), cover, fall);
+    }
     // The pile's mark, in its box at the plate's left end, a figure high.
     let cell = vec2<f32>(right - w + PLATE_PAD + 0.5 * PILE_MARK, centre.y);
     let kind = (count & BADGE_PILE_KIND) >> BADGE_PILE_SHIFT;

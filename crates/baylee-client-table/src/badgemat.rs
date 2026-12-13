@@ -6,15 +6,14 @@
 //! The owner's placement is an object: "ganz oben links an der Ecke, leicht
 //! überragend mit elevation shadow". So it is a quad and a material of its
 //! own, like the keyword strip ([`crate::marksmat`]), and the card's material
-//! has no dimension for it at all. Since #298 it is the figures over their
-//! own drop shadow with no plate behind them, and since the owner's word of
+//! has no dimension for it at all. A merged count has a dark enamel backing
+//! with a lit rim, and since the owner's word of
 //! 25.09 it stands at the card's right edge: over the top-right corner where
 //! the rows leave the room, beside the right edge where they do not
 //! ([`cardplate::BadgePlace`]). `baylee_client_core::cardplate` says where
 //! the quad lies ([`cardplate::badge_quad_rect`]) and where the count lies
 //! in it; `card_common.wesl`'s `count_badge` draws it, for both shaders
-//! here. A pile's count ([`BadgeMaterial::pile`]) is the one that does have
-//! a plate: it lies on the table beside its pile and not at a card's edge.
+//! here. A zone count ([`BadgeMaterial::pile`]) has its own symbol and plate.
 //!
 //! **The material key is the count, the place and which way up it reads.**
 //! Every badge is the same quad, and the shader sizes the body inside it from
