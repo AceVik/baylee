@@ -35,6 +35,7 @@ fn two_contacts_reach_gestures_and_picking_in_order_and_retire_independently() {
     let (mut app, tx) = harness();
     install(&mut app);
     app.init_resource::<Touches>()
+        .init_resource::<bevy::picking::pointer::PointerMap>()
         .add_message::<PointerInput>()
         .add_systems(First, touch_pick_events.in_set(PickingSystems::Input))
         .add_systems(PreUpdate, touch_screen_input_system)

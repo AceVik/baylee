@@ -3,7 +3,8 @@
 use super::Hinted;
 use bevy::prelude::*;
 
-pub(super) fn update(hint: &mut Hinted, current: Option<(Entity, Vec2, &str)>) {
+// Keep the change-detection wrapper until the comparison is complete.
+pub(super) fn update(hint: &mut ResMut<Hinted>, current: Option<(Entity, Vec2, &str)>) {
     let current = current.filter(|(_, _, text)| !text.is_empty());
     if hint.by_touch == current.is_some()
         && hint.source == current.map(|(e, ..)| e)
@@ -13,7 +14,7 @@ pub(super) fn update(hint: &mut Hinted, current: Option<(Entity, Vec2, &str)>) {
     {
         return;
     }
-    *hint = Hinted {
+    **hint = Hinted {
         source: current.map(|(e, ..)| e),
         text: current.map(|(_, _, text)| text.to_owned()),
         at: current.map_or(Vec2::ZERO, |(_, at, _)| at),
