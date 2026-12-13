@@ -982,6 +982,30 @@ fn reward_source_and_date_each_use_one_line_with_the_shipped_german_fonts() {
     }
 }
 
+fn check_reward_crest(world: &mut World, item: &Item, preview: Rect, sheet: Rect) {
+    let crest = world
+        .query_filtered::<Entity, With<crate::reward::crest::Crest>>()
+        .single(world)
+        .expect("one relief by the reward heading");
+    let bounds = rect_of(world, crest);
+    assert!(bounds.width() > 0. && (bounds.width() - bounds.height()).abs() <= 1.);
+    assert!(bounds.max.x <= sheet.max.x + 1.);
+    assert!(
+        bounds.min.x >= preview.max.x || bounds.min.y >= preview.max.y,
+        "crest covers the earned design: {bounds:?} vs {preview:?}"
+    );
+    let title = crate::lobby::advent::collection::title(item, Lang::De);
+    let (label, _) = world
+        .query::<(Entity, &Text)>()
+        .iter(world)
+        .find(|(_, text)| text.0 == title)
+        .expect("localized title alongside the relief");
+    assert!(
+        rect_of(world, label).max.x <= bounds.min.x + 1.,
+        "crest overlaps the title {title}"
+    );
+}
+
 #[test]
 fn item_view_preserves_playmat_ratio_and_avoids_stretched_apply_button() {
     let playmat = sample_item(
@@ -1056,6 +1080,7 @@ fn item_view_preserves_playmat_ratio_and_avoids_stretched_apply_button() {
             .single(world)
             .expect("cosmetic preview");
         let preview_rect = rect_of(world, preview_e);
+        check_reward_crest(world, item, preview_rect, sheet_rect);
         if item.kind == Kind::Playmat {
             let frame = rect_of(world, world.get::<ChildOf>(preview_e).unwrap().parent());
             let surround = frame.size() - preview_rect.size();
