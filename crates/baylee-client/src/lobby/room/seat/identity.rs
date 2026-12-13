@@ -332,6 +332,11 @@ pub(super) fn draw(
             .entity(identity)
             .insert(crate::lobby::hint::HoverHint(hint));
     }
-    teams::drag::source(commands, identity, state, game, seat, &name);
+    if game.yours {
+        commands
+            .entity(identity)
+            .insert(baylee_client_kit::scroll::DragHandle);
+    }
+    teams::drag::source(commands, card, state, game, seat, &name);
     empty
 }

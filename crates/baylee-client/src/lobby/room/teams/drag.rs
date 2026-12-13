@@ -1,12 +1,9 @@
 //! Fixed seat order, transient pointer feedback, authoritative team membership.
 #[allow(clippy::wildcard_imports)]
 use super::*;
-use bevy::picking::{
-    events::{PointerDrag, PointerDragDrop, PointerDragEnd},
-    pointer::{PointerButton, PointerId},
-};
+mod gesture;
 
-#[derive(Component)]
+#[derive(Clone, Component)]
 struct Source {
     session: u64,
     game: String,
@@ -17,12 +14,7 @@ struct Source {
 struct Target(u8);
 
 pub(in crate::lobby) fn install(app: &mut App) {
-    app.add_systems(
-        Update,
-        (drop_player, drag_visual)
-            .before(crate::lobby::shell::ui)
-            .run_if(in_state(DuelPhase::Closed)),
-    );
+    gesture::install(app);
 }
 
 pub(in crate::lobby::room) fn source(
@@ -35,7 +27,7 @@ pub(in crate::lobby::room) fn source(
 ) {
     if game.yours && state.team_batch.is_none() && !state.lobby.busy() {
         c.entity(e).insert((
-            baylee_client_kit::scroll::DragHandle,
+            Pickable::default(),
             Source {
                 session: state.lobby.session_serial(),
                 game: game.id.clone(),
@@ -43,6 +35,9 @@ pub(in crate::lobby::room) fn source(
                 label: format!("P{}    {}", s.seat + 1, seat::display_name(name, 16)),
             },
         ));
+        if let Some(team) = s.team.filter(|team| *team > 0) {
+            c.entity(e).insert(Target(team));
+        }
     }
 }
 
@@ -127,7 +122,7 @@ pub(in crate::lobby::room) fn bar(
             n.column_gap = px(8);
         });
     let destinations = targets(&current(game));
-    let dense = destinations.len() > 5;
+    let dense = destinations.len() > 5 || kit.m.touch();
     for (team, new) in destinations {
         let (icon, label) = label(game, lang, team, new, dense);
         let accent = if new { tokens::MUTED } else { tint(team) };
@@ -172,112 +167,6 @@ pub(in crate::lobby::room) fn bar(
         c.entity(row).add_child(hit);
     }
     c.entity(parent).add_child(row);
-}
-
-fn drop_player(
-    mut drops: MessageReader<PointerDragDrop>,
-    sources: Query<&Source>,
-    destinations: Query<&Target>,
-    mut state: ResMut<LobbyState>,
-    mailbox: Res<Mailbox>,
-) {
-    for event in drops.read() {
-        let (Ok(source), Ok(&Target(team))) =
-            (sources.get(event.dropped), destinations.get(event.entity))
-        else {
-            continue;
-        };
-        let Some(game) = host_game(&state) else {
-            continue;
-        };
-        let at = source.seat.seat;
-        if event.button != PointerButton::Primary
-            || state.room_away
-            || state.lobby.busy()
-            || state.team_batch.is_some()
-            || source.session != state.lobby.session_serial()
-            || source.game != game.id
-            || game.seats.get(at as usize) != Some(&source.seat)
-            || source.seat.team.unwrap_or(0) == team
-            || usize::from(team) > game.seats.len()
-        {
-            continue;
-        }
-        let request = state.lobby.seat_team(&source.game, at, team);
-        dispatch(&mut state, &mailbox, request);
-        break;
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn drag_visual(
-    mut c: Commands,
-    mut drags: MessageReader<PointerDrag>,
-    mut ends: MessageReader<PointerDragEnd>,
-    sources: Query<&Source>,
-    mut poses: Query<&mut UiTransform>,
-    scale: Option<Res<UiScale>>,
-    fonts: Option<Res<UiFonts>>,
-    mut ghost: Local<Option<(Entity, Entity, PointerId)>>,
-) {
-    let ended = ends.read().any(|e| {
-        e.button == PointerButton::Primary && ghost.is_none_or(|(_, _, id)| id == e.pointer.id)
-    });
-    if ended || ghost.is_some_and(|(_, s, _)| !sources.contains(s)) {
-        if let Some((entity, _, _)) = ghost.take() {
-            c.entity(entity).try_despawn();
-        }
-        drags.clear();
-        return;
-    }
-    let Some(fonts) = fonts else {
-        drags.clear();
-        return;
-    };
-    for d in drags.read() {
-        let Ok(src) = sources.get(d.entity) else {
-            continue;
-        };
-        if d.button != PointerButton::Primary || d.distance.length() < 7. {
-            continue;
-        }
-        let pos = d.pointer.position / scale.as_ref().map_or(1., |s| s.0);
-        let translation = Val2::new(px((pos.x - 68.).max(0.)), px((pos.y - 62.).max(0.)));
-        if let Some((e, _, id)) = *ghost {
-            if id == d.pointer.id
-                && let Ok(mut t) = poses.get_mut(e)
-            {
-                t.translation = translation;
-            }
-        } else {
-            let e = c
-                .spawn((
-                    Text::new(src.label.clone()),
-                    crate::hud::tf_bold(&fonts, 16.),
-                    TextColor(tokens::INK),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: px(0),
-                        top: px(0),
-                        padding: UiRect::axes(px(18), px(12)),
-                        border: UiRect::all(px(1)),
-                        border_radius: BorderRadius::all(px(18)),
-                        ..default()
-                    },
-                    UiTransform {
-                        translation,
-                        ..default()
-                    },
-                    BackgroundColor(tokens::PANEL),
-                    BorderColor::all(tokens::GOLD),
-                    surfaces::popover_shadow(),
-                    GlobalZIndex(tokens::z::TOOLTIP + 1),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            *ghost = Some((e, d.entity, d.pointer.id));
-        }
-    }
 }
 
 #[cfg(test)]

@@ -4,6 +4,8 @@
 use super::*;
 use baylee_client_core::lobby::play::ClockChoice;
 
+mod drag;
+
 #[test]
 fn create_shortcuts_use_the_gateways_order_and_keep_single_steps() {
     let mut app = headless();
