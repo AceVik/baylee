@@ -56,6 +56,18 @@ selected when the form opens (owner, 10.10.2026); the player can untick any
 of them before sending, and only what is still ticked is sent
 (`docs/privacy.md` §"Reports and crash reports").
 
+In a manual report, `client.system.runtime` summarizes the moment the sheet
+opened. It shares the System checkbox. `frames` uses up to 240 recent Bevy
+frame intervals, restarting after a pause over two seconds and requiring at
+least 20 frames. FPS is the reciprocal of the mean interval. The summary
+includes the 95th percentile in ms and count of frames at least 50 ms long.
+Frame caps and deliberate idle pacing count too. `card_textures` describes
+decoded texture accounting and the current budget in MiB, plus the resident
+handle count. It measures neither all GPU memory nor the disk cache.
+`safe_margins_xy` reports only whether each axis has a content inset.
+Unavailable readings are omitted. The settings attachment separately lists
+recognized bindings and selected display and automation preferences.
+
 `local_record` is a game the client ran in its own process (against the
 house), which no gateway keeps a record of: the client writes the same
 JSON Lines a hosted game's engine does (`baylee_gamehost::record`) and

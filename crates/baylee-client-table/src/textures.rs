@@ -395,6 +395,12 @@ impl CardTextures {
         self.budget.used()
     }
 
+    /// Current decoded texture budget, including any renderer override.
+    #[must_use]
+    pub const fn budget_bytes(&self) -> usize {
+        self.budget.budget()
+    }
+
     /// How many textures are resident.
     #[must_use]
     pub fn resident(&self) -> usize {

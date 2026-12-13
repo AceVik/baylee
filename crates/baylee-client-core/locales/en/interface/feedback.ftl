@@ -41,7 +41,7 @@ ReportAlwaysLocal = Always sent: your text and this client's version.
 ReportCatSystem = System and hardware
 
 # Under it.
-ReportCatSystemHint = Platform, processor count, graphics adapter, window size, language.
+ReportCatSystemHint = Platform, CPU count, GPU, window and margins, language, frame times, FPS and card cache usage.
 
 # A box: the table.
 ReportCatGame = The table as you see it

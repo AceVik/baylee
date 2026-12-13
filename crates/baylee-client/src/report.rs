@@ -41,6 +41,7 @@ use crate::lobby::LobbyState;
 use crate::settings::ClientSettings;
 
 mod corner;
+mod diagnostics;
 mod field;
 pub(crate) mod form;
 mod keys;
@@ -283,6 +284,7 @@ pub(crate) fn install(app: &mut App) {
     if app.world().contains_resource::<ReportDesk>() {
         return;
     }
+    diagnostics::install(app);
     // A headless test builds the lobby without a settings file, and the
     // consent lives there: no settings, no form.
     let settled = resource_exists::<ClientSettings>;
@@ -418,6 +420,7 @@ fn open_when_asked(
     prefs: Option<Res<crate::prefs::Prefs>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     adapter: Option<Res<bevy::render::renderer::RenderAdapterInfo>>,
+    readings: diagnostics::Readings,
     phase: Option<Res<State<crate::DuelPhase>>>,
     texts: Option<Res<crate::cardtext::CardTexts>>,
     lobby: Option<Res<LobbyState>>,
@@ -458,6 +461,9 @@ fn open_when_asked(
         windows.single().ok(),
         adapter.as_deref(),
     );
+    if let Some(system) = &mut desk.gathered.system {
+        system.runtime = readings.snapshot(windows.single().ok());
+    }
     desk.at_table = at_table;
     desk.me = duel.and_then(|d| d.view.as_ref()).map(|v| v.seat);
     desk.seat_names = duel.and_then(|d| d.statics.as_ref()).map_or_default(|s| {
@@ -720,6 +726,7 @@ fn system(
         }),
         scale: window.map_or(1.0, |w| w.resolution.scale_factor()),
         lang: Lang::of(lang).code().into(),
+        runtime: None,
     }
 }
 

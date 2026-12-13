@@ -1242,7 +1242,13 @@ report once it has it is theirs to describe.
   before Send, and "Show what is sent" shows every byte):
   - *System and hardware:* platform (OS/architecture), logical CPU count,
     graphics adapter and backend, window size and scale, interface
-    language.
+    language. Manual reports may include whether the UI reserves space at
+    each axis, recent aggregate frame rate, frame time and slow frame count,
+    plus the number and memory budget of cached card textures and their
+    accounted size. The client keeps up to 240 frame intervals in memory.
+    Only the summary enters the attachment. No frame series, timestamps,
+    card keys, image URLs or new device identifiers are included. Automatic
+    crash reports omit this runtime summary.
   - *The table as you see it:* the seat's `PlayerView` (which holds nothing
     hidden from that seat and names no player), the open question, the
     half-built answer, the turn and step.

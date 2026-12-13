@@ -75,6 +75,7 @@ mod form;
 mod localrecord;
 pub mod refs;
 mod route;
+pub mod runtime;
 mod seatlog;
 
 /// Base64 in the standard, padded spelling a report's screenshot and record
@@ -275,6 +276,9 @@ pub struct System {
     pub scale: f32,
     /// The language the interface was speaking.
     pub lang: String,
+    /// Optional aggregate diagnostics at the opening of a manual report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<runtime::Runtime>,
 }
 
 /// Where in a game the report was written.
@@ -770,6 +774,7 @@ mod tests {
             window: (1728, 1052),
             scale: 2.0,
             lang: "de".into(),
+            runtime: None,
         }
     }
 
@@ -857,6 +862,29 @@ mod tests {
             !body.to_string().contains("Apple M1 Max"),
             "the adapter is a system detail, and system was not ticked"
         );
+    }
+
+    #[test]
+    fn runtime_readings_obey_the_system_box_even_when_settings_are_attached() {
+        let mut gathered = gathered();
+        gathered.system.as_mut().unwrap().runtime = Some(runtime::Runtime {
+            card_textures: Some(runtime::CardTextures {
+                resident: 12,
+                used_mib: 8,
+                budget_mib: 96,
+            }),
+            ..runtime::Runtime::default()
+        });
+        let mut consent = Consent::everything();
+        let included = json_of(gathered.submission(Kind::Bug, told(), &consent));
+        assert_eq!(
+            included["client"]["system"]["runtime"]["card_textures"]["resident"],
+            12
+        );
+        consent.set(Category::System, false);
+        let excluded = json_of(gathered.submission(Kind::Bug, told(), &consent));
+        assert!(excluded["client"].get("settings").is_some());
+        assert!(!excluded.to_string().contains("card_textures"));
     }
 
     /// Each box lets through its own part and no other.
