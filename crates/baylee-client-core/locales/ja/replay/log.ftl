@@ -7,3 +7,5 @@ HistoryEarlier = このステップで直前に受けたダメージ · { $amoun
 HistoryEvents = 履歴を開いてプレイに移動
 HistoryPrev = 同じ種類の前のイベント
 HistoryNext = 同じ種類の次のイベント
+HistoryPhaseBack = 前のフェイズ
+HistoryPhaseNext = 次のフェイズ

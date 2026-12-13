@@ -19,3 +19,5 @@ HistoryEarlier = Earlier damage this step · { $amount }
 HistoryEvents = Show event history and jump to a play
 HistoryPrev = Previous event of this kind
 HistoryNext = Next event of this kind
+HistoryPhaseBack = Previous phase
+HistoryPhaseNext = Next phase

@@ -7,3 +7,5 @@ HistoryEarlier = Dano anterior nesta etapa · { $amount }
 HistoryEvents = Abrir o histórico e ir para uma jogada
 HistoryPrev = Evento anterior deste tipo
 HistoryNext = Próximo evento deste tipo
+HistoryPhaseBack = Fase anterior
+HistoryPhaseNext = Próxima fase

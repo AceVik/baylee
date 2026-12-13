@@ -27,6 +27,7 @@
 use super::*;
 use crate::ui_button::UiButton;
 mod cards;
+mod history;
 mod moments;
 mod picker;
 use picker::spawn_picker;
@@ -136,6 +137,7 @@ pub struct WhereLabel;
 #[derive(Clone, PartialEq, Debug)]
 #[allow(clippy::struct_excessive_bools)] // independent facts the tree is drawn from, compared whole
 pub struct BarLook {
+    history: history::Look,
     marks: moments::Marks,
     steps: usize,
     timeline: Option<usize>,
@@ -186,6 +188,7 @@ impl BarLook {
             .map(|p| (p, status.words(p, lang), status.hand_hidden(p)))
             .collect();
         Self {
+            history: history::Look::default(),
             marks: ui.marks.clone(),
             steps: status.steps,
             timeline: status
@@ -295,6 +298,7 @@ pub fn sync_replay_bar(
     phase: Option<Res<State<crate::DuelPhase>>>,
     chat_news: Option<Res<crate::outside::ChatNews>>,
     texts: Option<Res<crate::cardtext::CardTexts>>,
+    search: Option<Res<crate::hud::log_search::LogSearch>>,
 ) {
     let lang = Lang::of(&settings.lang);
     let chat_door = chat_news.as_ref().is_some_and(|news| news.door);
@@ -306,7 +310,7 @@ pub fn sync_replay_bar(
     let status = duel.replay.as_ref().filter(|_| !closed);
     let on_hud = hud_root.single().ok();
     let look = status.map(|status| {
-        BarLook::of(
+        let mut look = BarLook::of(
             status,
             &ui,
             lang,
@@ -314,7 +318,9 @@ pub fn sync_replay_bar(
             chat_door,
             on_hud,
             texts.as_deref(),
-        )
+        );
+        look.history = history::Look::new(duel.log_open, search.as_deref());
+        look
     });
     let standing = !bars.is_empty();
     if revision.0 == look && standing == look.is_some() {
@@ -431,7 +437,7 @@ fn spawn_timeline(
                     flex_grow: turn.len as f32,
                     flex_basis: px(0),
                     height: percent(100),
-                    min_width: px(2.0),
+                    min_width: px(0.0),
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
                     overflow: Overflow::clip(),
@@ -528,6 +534,7 @@ fn spawn_timeline(
             .id();
         commands.entity(track).add_child(mark);
     }
+    look.history.paint(commands, track, timeline);
     look.marks.paint(commands, track);
     // The needle: a brass knob over a brass line through the track.
     let head = commands
@@ -631,17 +638,7 @@ fn spawn_controls(commands: &mut Commands, fonts: &UiFonts, look: &BarLook) -> E
             crate::hud::Hint(ReplayPhrase::Speed.text(lang).to_string()),
         ))
         .id();
-    for speed in Speed::ALL {
-        let on = speed == look.speed;
-        let pill = pill(
-            commands,
-            fonts,
-            &format!("{}\u{d7}", speed.short()),
-            on,
-            BarAsk::Host(ReplayAsk::Transport(Command::SetSpeed(speed))),
-        );
-        commands.entity(speeds).add_child(pill);
-    }
+    history::speeds(commands, fonts, speeds, look);
     let place = commands
         .spawn((
             WhereLabel,
@@ -685,6 +682,10 @@ fn spawn_controls(commands: &mut Commands, fonts: &UiFonts, look: &BarLook) -> E
         ('\u{f04e}', ReplayPhrase::NextTurn, Command::Turn(1)),
         ('\u{f050}', ReplayPhrase::End, Command::End),
     ];
+    // Three history controls balance the three bookmark controls. The play
+    // button stays on the centre line when a topic is selected or cleared.
+    look.history
+        .buttons(commands, fonts, lang, middle, look.marks.tape.as_ref());
     for (glyph, words, command) in keys {
         let big = command == Command::Toggle;
         let button = round(
@@ -859,8 +860,8 @@ fn pill(commands: &mut Commands, fonts: &UiFonts, words: &str, on: bool, ask: Ba
         .spawn((
             UiButton,
             Node {
-                min_width: px(28.0),
-                height: px(22.0),
+                min_width: px(32.0),
+                height: px(28.0),
                 padding: UiRect::horizontal(px(6.0)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -1263,6 +1264,9 @@ pub fn drive(
             match ask {
                 BarAsk::Host(ask) => {
                     ui.card_page = None;
+                    if matches!(ask, ReplayAsk::Transport(Command::Pause | Command::Seek(_))) {
+                        drag.pending = None;
+                    }
                     if matches!(ask, ReplayAsk::Perspective(_) | ReplayAsk::NextPerspective)
                         && ui.picker
                     {

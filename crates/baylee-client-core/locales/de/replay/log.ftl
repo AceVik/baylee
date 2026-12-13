@@ -7,3 +7,5 @@ HistoryEarlier = Vorheriger Schaden in diesem Schritt · { $amount }
 HistoryEvents = Spielverlauf öffnen und zu einem Spielzug springen
 HistoryPrev = Vorheriges Ereignis dieser Art
 HistoryNext = Nächstes Ereignis dieser Art
+HistoryPhaseBack = Vorherige Phase
+HistoryPhaseNext = Nächste Phase

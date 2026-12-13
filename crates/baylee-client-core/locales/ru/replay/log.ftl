@@ -7,3 +7,5 @@ HistoryEarlier = Предыдущие повреждения на этом ша�
 HistoryEvents = Открыть журнал и перейти к действию
 HistoryPrev = Предыдущее событие этого типа
 HistoryNext = Следующее событие этого типа
+HistoryPhaseBack = Предыдущая фаза
+HistoryPhaseNext = Следующая фаза

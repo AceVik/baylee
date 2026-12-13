@@ -7,3 +7,5 @@ HistoryEarlier = 本步驟先前受到的傷害 · { $amount }點
 HistoryEvents = 開啟對局記錄，跳至指定操作
 HistoryPrev = 上一個同類事件
 HistoryNext = 下一個同類事件
+HistoryPhaseBack = 上一階段
+HistoryPhaseNext = 下一階段

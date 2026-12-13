@@ -7,3 +7,5 @@ HistoryEarlier = Danni precedenti in questa sottofase · { $amount }
 HistoryEvents = Apri la cronologia e vai a una giocata
 HistoryPrev = Evento precedente di questo tipo
 HistoryNext = Evento successivo di questo tipo
+HistoryPhaseBack = Fase precedente
+HistoryPhaseNext = Fase successiva

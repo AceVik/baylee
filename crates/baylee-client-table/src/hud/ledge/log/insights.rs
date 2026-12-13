@@ -11,7 +11,7 @@ use baylee_client_core::{
 };
 use bevy::{picking::events::PointerClick, prelude::*};
 
-pub(super) fn style(topic: Topic) -> (char, Color) {
+pub(crate) fn style(topic: Topic) -> (char, Color) {
     match topic {
         Topic::Damage => ('\u{f06d}', palette::DANGER),
         Topic::Life => (glyph::HEART, palette::HEAL),

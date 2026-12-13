@@ -41,7 +41,7 @@ impl LogFilter {
 pub struct LogSearch {
     field: TextBuffer,
     filter: LogFilter,
-    pub(super) topic: Option<Topic>,
+    pub(crate) topic: Option<Topic>,
     focused: bool,
     epoch: u64,
     game: Option<(
