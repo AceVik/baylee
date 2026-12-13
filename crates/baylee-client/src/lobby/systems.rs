@@ -76,6 +76,16 @@ fn lend_the_facts(
     }
 }
 
+/// A seat can be handed over without a mailbox frame first. Both the
+/// mailbox and the end-of-game writer must bind the same account before
+/// touching its shelf. Central keeps its binding across gateway changes.
+fn follow_session(state: &LobbyState, prefs: &mut crate::prefs::Prefs) {
+    match state.lobby.token() {
+        Some(token) => prefs.attach(&state.gateway, token),
+        None => prefs.detach(),
+    }
+}
+
 /// Drains the mailbox, advances the lobby, and takes the seat it is granted.
 #[allow(clippy::too_many_lines)] // request outcomes and seat handover share the mailbox
 pub(super) fn poll(
@@ -485,14 +495,7 @@ pub(super) fn poll(
     // fetches them and signing out is what stops writing them back. Both are
     // idempotent, which is why this can simply follow the token every frame
     // the mailbox delivers something.
-    match state.lobby.token() {
-        // Account attachment changes transport bookkeeping, not visible preferences.
-        // Their asynchronous arrival is marked changed by prefs::sync.
-        Some(token) => prefs
-            .bypass_change_detection()
-            .attach(&state.gateway, token),
-        None => prefs.bypass_change_detection().detach(),
-    }
+    follow_session(&state, prefs.bypass_change_detection());
     let Screen::Seated(handover) = state.lobby.screen().clone() else {
         return;
     };
@@ -1168,6 +1171,7 @@ pub(super) fn came_back(
                 let won = client_core::interaction::outcome(&result, seat, team)
                     .won()
                     .unwrap_or(false);
+                follow_session(&state, prefs);
                 prefs.edit().record_deck_game(&deck.id, won);
             }
             state
