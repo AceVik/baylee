@@ -4687,6 +4687,75 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  "/lobby/games/{id}/team-name":
+    post:
+      summary: Name an existing team in a waiting room
+      description: |-
+        Only the seated host may set or clear a name. The display
+        change preserves player readiness, seating requests and game rules.
+      operationId: rename_team
+      tags:
+      - Lobby
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The waiting room's game id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamNameCommand"
+        required: true
+      responses:
+        "200":
+          description: The caller's current listing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LobbyListing"
+        "400":
+          description: Invalid or duplicate name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - The caller is not the seated host
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No such room
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: The room or team has changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /settings:
     get:
       summary: The account's client preferences
@@ -10263,6 +10332,9 @@ components:
     LobbyTable:
       type: object
       properties:
+        team_names:
+          $ref: "#/components/schemas/TeamNames"
+          description: Team labels and revision for a participant in an ordinary room.
         places:
           $ref: "#/components/schemas/SeatLayout"
           description: Seating controls and decisions for a seated reader in a waiting room.
@@ -12840,6 +12912,46 @@ components:
       - note
       default: stop
       description: "What a replay that departs from the record does: `stop` there, or `note` it and go on unverified."
+    TeamNameCommand:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The team name revision seen by the host.
+        team:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Team number, 1 through 8.
+        name:
+          type: string
+          description: Up to 24 Unicode characters, or blank to reset.
+      required:
+      - revision
+      - team
+      - name
+      additionalProperties: false
+      description: Edit one existing team. A blank name restores the numbered label.
+    TeamNames:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Changes when a name or team membership changes.
+        labels:
+          type: array
+          items:
+            type: string
+          description: Name of team one first. Empty and missing entries use the numbered label.
+      required:
+      - revision
+      - labels
+      description: Team names for participants in this room.
     TermsAccepted:
       type: object
       properties:

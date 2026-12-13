@@ -48050,6 +48050,9 @@ components:
     LobbyTable:
       type: object
       properties:
+        team_names:
+          $ref: "#/components/schemas/TeamNames"
+          description: Team labels and revision for a participant in an ordinary room.
         places:
           $ref: "#/components/schemas/SeatLayout"
           description: Seating controls and decisions for a seated reader in a waiting room.
@@ -49000,6 +49003,23 @@ components:
       description: >-
         What a table holds a deck to. A table with a list turns a deck it rejects away;
         one without takes every deck.
+    TeamNames:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Changes when a name or team membership changes.
+        labels:
+          type: array
+          items:
+            type: string
+          description: Name of team one first. Empty and missing entries use the numbered label.
+      required:
+      - revision
+      - labels
+      description: Team names for participants in this room.
     Up:
       type: object
       oneOf:
