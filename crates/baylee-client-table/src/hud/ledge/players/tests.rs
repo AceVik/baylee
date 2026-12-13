@@ -56,6 +56,16 @@ fn the_row_gives_way_by_tier_and_not_by_height() {
     assert_eq!(fit(200.0, 8, 1.0), Tier::Pip);
 }
 
+#[test]
+fn house_chips_put_the_robot_in_the_portrait_and_keep_the_seat_number() {
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
+    let facts = seat_facts(&mut view, 1, "Solide 3", false);
+    assert_eq!(facts.portrait_mark(), glyph::HOUSE);
+    assert_eq!(facts.name_mark(Tier::Compact), None);
+    assert_eq!(facts.short_name(Tier::Compact), "Solide 3");
+    assert_eq!(facts.short_name(Tier::Pip), "S3");
+}
+
 /// A name is cut with an ellipsis at the tier's length, never past it,
 /// and the narrowest keeps two initials.
 #[test]

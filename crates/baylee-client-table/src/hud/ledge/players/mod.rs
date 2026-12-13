@@ -278,7 +278,7 @@ fn chip_width(facts: &SeatFacts, tier: Tier, step: f32) -> f32 {
     let pip = tier == Tier::Pip;
     let marks = usize::from(facts.plate.monarch)
         + usize::from(facts.plate.initiative)
-        + usize::from((facts.role != SeatRole::Present && !pip) || facts.lost());
+        + usize::from(facts.name_mark(tier).is_some());
     #[allow(clippy::cast_precision_loss)] // at most two marks
     let first =
         marks as f32 * (icon + ICON_GAP + 1.0) + words(&facts.short_name(tier), NAME_PT, true);
@@ -383,7 +383,39 @@ impl SeatFacts {
         let (name, _) = crate::rank_art::table::name_parts(
             profile.as_ref().map_or(&self.name, |(_, name)| name),
         );
-        shorten(&name, tier)
+        if self.role == SeatRole::House && tier == Tier::Compact {
+            // The AI type already occupies the portrait. Spend the freed
+            // space on a complete short label such as "Solide 3".
+            shorten(&name, Tier::Mid)
+        } else {
+            shorten(&name, tier)
+        }
+    }
+
+    fn portrait_mark(&self) -> char {
+        if let Some((icon, _)) = glyph::mcp_roster_profile(&self.name) {
+            icon
+        } else if let Some(ai) = &self.ai {
+            crate::aibadge::glyph(ai.kind)
+        } else if self.role == SeatRole::House {
+            glyph::HOUSE
+        } else {
+            glyph::PERSON
+        }
+    }
+
+    fn name_mark(&self, tier: Tier) -> Option<char> {
+        if self.lost() {
+            Some(glyph::SKULL)
+        } else if tier == Tier::Pip {
+            None
+        } else if self.role == SeatRole::Away {
+            Some(glyph::AWAY)
+        } else if self.portrait.is_some() && self.ai.is_some() {
+            Some(self.portrait_mark())
+        } else {
+            None
+        }
     }
 
     fn lost(&self) -> bool {
@@ -1323,22 +1355,7 @@ fn write(
     };
     let first = line(commands, LINE_1);
     let mut parts = Vec::new();
-    let profile = glyph::mcp_roster_profile(&facts.name);
-    // The one mark before the name, the loudest of the three that apply.
-    let mark = if lost {
-        Some(glyph::SKULL)
-    } else if away {
-        Some(glyph::AWAY)
-    } else if let Some((mark, _)) = &profile {
-        Some(*mark)
-    } else if let Some(badge) = &facts.ai {
-        Some(crate::aibadge::glyph(badge.kind))
-    } else if facts.role == SeatRole::House {
-        Some(glyph::HOUSE)
-    } else {
-        None
-    };
-    if let Some(mark) = mark.filter(|_| tier != Tier::Pip || lost) {
+    if let Some(mark) = facts.name_mark(tier) {
         parts.push(icon(commands, fonts, mark, soft, ICON_GAP + 1.0, step));
     }
     if facts.plate.monarch {
@@ -1536,11 +1553,7 @@ fn write(
         facts.portrait.as_deref(),
         size,
         away || lost,
-        if facts.role == SeatRole::House || facts.ai.is_some() {
-            glyph::HOUSE
-        } else {
-            glyph::PERSON
-        },
+        facts.portrait_mark(),
     );
     commands.entity(words).add_children(&[disc, column, socket]);
     crate::rank_art::table::portrait_frame(commands, socket, facts.player, size);
