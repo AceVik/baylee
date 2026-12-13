@@ -205,10 +205,10 @@ impl CameraRig {
             if seats <= 4 {
                 // The larger rows would otherwise push the far library's
                 // digits below their readable size. Keep the extra clearance
-                // for the report button on narrow windows, then use the same
-                // clear border as the duel. Larger rings need the strip below.
+                // for the report button on narrow windows. The hand count
+                // behind the far library needs more room than in a duel.
                 let room = ((canvas.window.x - 800.0) / 160.0).clamp(0.0, 1.0);
-                margin -= (margin - DUEL_AIR) * room;
+                margin -= (margin - SMALL_RING_AIR) * room;
             }
             (shot.lean.tangent(), margin)
         } else {
@@ -536,6 +536,11 @@ fn dial_reach(layout: &TableLayout) -> f32 {
 /// A wide ring's air on a desktop: the mat's printed border and a little
 /// felt, not the three and a half units of bare cloth rings used to keep.
 pub(super) const RING_AIR: f32 = 1.0;
+/// Three or four seats keep the far hand count inside the top edge and
+/// the library digits above 5.5 px on a laptop. A duel's air clips the
+/// count by half a pixel, while a full unit makes the digits too small.
+const SMALL_RING_AIR: f32 = 0.78;
+const _: () = assert!(SMALL_RING_AIR > ZONE_MARGIN);
 
 /// The lean a phone's ring takes: a steeper shot foreshortens a 266-px band
 /// too far (DESIGN-v7 §1.4).
@@ -850,7 +855,7 @@ const COMPACT_DUEL_AIR: f32 = 2.2;
 /// A wide duel keeps its mat borders plus a small gutter in frame; the
 /// decorative outer rail may extend beyond the viewport. Cards use the
 /// recovered space without changing their lane geometry or hit regions.
-const DUEL_AIR: f32 = 0.65;
+const DUEL_AIR: f32 = ZONE_MARGIN + 0.02;
 const _: () = assert!(DUEL_AIR > ZONE_MARGIN);
 const _: () = assert!(AIR > ZONE_MARGIN);
 
