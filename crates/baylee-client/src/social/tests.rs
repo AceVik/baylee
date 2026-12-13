@@ -2016,6 +2016,27 @@ mod pane {
     }
 
     #[test]
+    fn a_new_whisper_never_steals_a_draft_addressed_to_another_player() {
+        use baylee_client_core::social::Intent;
+        let mut rig = Rig::new(true);
+        rig.open(ChatTab::Private);
+        rig.frames(4);
+        assert_eq!(rig.machine().panel(), (true, None));
+        let carol = baylee_protocol::social::Conv::dm(ALICE, "0c11").unwrap();
+        rig.app
+            .world_mut()
+            .resource_mut::<SocialHost>()
+            .act(Intent::OpenConv(carol.clone()));
+        rig.frames(2);
+        rig.composer_says("for Carol");
+        rig.bob_says("from Bob");
+        rig.frames(3);
+        assert_eq!(rig.machine().last_whisper_partner(), Some(BOB));
+        assert_eq!(rig.machine().panel(), (true, Some(&carol)));
+        assert_eq!(rig.machine().composer().text(), "for Carol");
+    }
+
+    #[test]
     fn incoming_chat_and_typing_preserve_a_reader_scrolled_up_until_submit() {
         use crate::hud::logpanel::LogFollow;
 

@@ -35,11 +35,12 @@ pub(crate) fn target_label(machine: &Social, target: &Target, lang: Lang) -> (St
                 .map_or_else(|| format!("/{n}"), |g| g.name.clone());
             (name, rows::GROUP_INK, inks)
         }
-        Target::Group(GroupRef::Current) => (
+        Target::Group(GroupRef::Current) | Target::Unaddressed(ChatTab::Group) => (
             ChatPhrase::TabGroup.text(lang).to_string(),
             rows::GROUP_INK,
             inks,
         ),
+        Target::Unaddressed(tab) => (tab_name(*tab, lang).to_owned(), rows::WHISPER_INK, inks),
         Target::Sticky => ("…".to_string(), inks.soft, inks),
     }
 }
@@ -285,7 +286,8 @@ fn suggestions(
 fn placeholder(machine: &Social, target: &Target, lang: Lang) -> String {
     let write = match target {
         Target::Whisper(handle) => ChatPhrase::WriteWhisper.fill(lang, &[handle]),
-        Target::Sticky => ChatPhrase::TypeWhisper.text(lang).to_string(),
+        Target::Unaddressed(ChatTab::Group) => ChatPhrase::EmptyGroupNone.text(lang).to_string(),
+        Target::Sticky | Target::Unaddressed(_) => ChatPhrase::TypeWhisper.text(lang).to_string(),
         other => {
             let (name, _, _) = target_label(machine, other, lang);
             ChatPhrase::WriteTo.fill(lang, &[&name])

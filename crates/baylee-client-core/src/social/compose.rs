@@ -14,6 +14,7 @@ use baylee_view::SeenIn;
 use crate::bugreport::refs::{self, Candidates, CardRef, RefPrint, Sigil, Span, Trigger};
 use crate::textbuf::{Dir, Step, TextBuffer};
 
+use super::ChatTab;
 use super::commands::Target;
 use super::convs::{Body, BodyLink, BodyMention, BodyPrint, COMPOSE_LIMIT, ConvId};
 use super::text::MAX_LINE_BREAKS;
@@ -143,6 +144,14 @@ pub struct LinkedCard {
     pub english: String,
 }
 
+/// A tab without a conversation must never carry its draft to the next
+/// recipient, particularly the public lobby.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Draft {
+    Addressed(ConvId),
+    Unaddressed(ChatTab),
+}
+
 /// The chat box.
 #[derive(Clone, Debug, Default)]
 pub struct Composer {
@@ -154,7 +163,7 @@ pub struct Composer {
     recall: Option<(usize, String)>,
     target: Target,
     suggest: Option<Suggest>,
-    draft: BTreeMap<ConvId, String>,
+    draft: BTreeMap<Draft, String>,
     own_card_hinted: bool,
     /// Tab's last completion: the prefix typed and the index into the names.
     completing: Option<(String, usize)>,
@@ -256,19 +265,42 @@ impl Composer {
 
     /// Keeps what is typed as `conv`'s draft and empties the box.
     pub fn stash_draft(&mut self, conv: &ConvId) {
+        self.stash(Draft::Addressed(conv.clone()));
+    }
+
+    fn stash(&mut self, key: Draft) {
         let text = self.buffer.text().to_string();
         if text.is_empty() {
-            self.draft.remove(conv);
+            self.draft.remove(&key);
         } else {
-            self.draft.insert(conv.clone(), text);
+            self.draft.insert(key, text);
         }
         self.buffer.clear();
         self.suggest = None;
+        self.recall = None;
+        self.completing = None;
+    }
+
+    pub(super) fn leave_tab(&mut self, active: Option<&ConvId>) {
+        if let Some(conv) = active {
+            self.stash_draft(conv);
+        } else if let Target::Unaddressed(tab) = self.target {
+            self.stash(Draft::Unaddressed(tab));
+        }
+    }
+
+    pub(super) fn await_recipient(&mut self, tab: ChatTab) {
+        self.target = Target::Unaddressed(tab);
+        self.restore(&Draft::Unaddressed(tab));
     }
 
     /// Puts `conv`'s draft back, if it has one.
     pub fn restore_draft(&mut self, conv: &ConvId) {
-        if let Some(text) = self.draft.remove(conv) {
+        self.restore(&Draft::Addressed(conv.clone()));
+    }
+
+    fn restore(&mut self, key: &Draft) {
+        if let Some(text) = self.draft.remove(key) {
             self.buffer = TextBuffer::new(&text);
             self.refresh();
         }

@@ -725,6 +725,41 @@ fn a_muted_conversation_adds_nothing_to_a_tabs_unread_or_its_urgency() {
 }
 
 #[test]
+fn private_and_group_without_a_recipient_never_write_to_the_previous_channel() {
+    let (mut gw, mut alice, _) = evening();
+    for previous in [Conv::Global, table()] {
+        alice.act(&mut gw, Intent::Panel(Some(previous.clone())));
+        alice.social.composer_mut().typed("old draft");
+        alice.act(&mut gw, Intent::AwaitRecipient(ChatTab::Private));
+        assert_eq!(alice.social.panel(), (true, None));
+        assert_eq!(alice.social.composer().text(), "");
+        alice.say(&mut gw, "private draft");
+        assert_eq!(alice.social.composer().text(), "private draft");
+        alice.act(&mut gw, Intent::AwaitRecipient(ChatTab::Group));
+        assert_eq!(alice.social.composer().text(), "");
+        alice.say(&mut gw, "group draft");
+        assert_eq!(alice.social.composer().text(), "group draft");
+        alice.social.composer_mut().clear();
+        alice.act(&mut gw, Intent::Panel(Some(previous.clone())));
+        assert_eq!(alice.social.composer().text(), "old draft");
+        alice.social.composer_mut().clear();
+        assert!(alice.texts(&previous.to_string()).is_empty());
+        alice.act(&mut gw, Intent::AwaitRecipient(ChatTab::Private));
+        assert_eq!(alice.social.composer().text(), "private draft");
+        alice.social.composer_mut().clear();
+    }
+}
+
+#[test]
+fn a_first_whisper_can_still_be_addressed_with_the_command() {
+    let (mut gw, mut alice, mut bob) = evening();
+    alice.act(&mut gw, Intent::AwaitRecipient(ChatTab::Private));
+    alice.say(&mut gw, "/w Bob secret");
+    bob.deliver(&mut gw);
+    assert_eq!(bob.texts(&dm().to_string()), ["secret"]);
+}
+
+#[test]
 fn the_last_whisper_partner_is_the_last_one_who_whispered_me_and_a_tag_resolves_to_a_person() {
     let (mut gw, mut alice, mut bob) = evening();
     assert_eq!(bob.social.last_whisper_partner(), None);

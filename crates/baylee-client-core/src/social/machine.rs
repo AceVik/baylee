@@ -1831,6 +1831,10 @@ impl Social {
     /// A notice in the active conversation (a command's answer), or the
     /// table's, or the first one there is.
     fn answer(&mut self, phrase: ChatPhrase, args: Vec<String>, now_ms: u64) {
+        if matches!(self.composer.target(), Target::Unaddressed(_)) {
+            self.queued.push(toast(phrase, args));
+            return;
+        }
         let conv = self
             .active
             .clone()

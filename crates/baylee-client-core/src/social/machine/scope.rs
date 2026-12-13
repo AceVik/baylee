@@ -82,7 +82,7 @@ impl Social {
     pub fn act(&mut self, intent: Intent, now_ms: u64, rng: &mut dyn Entropy) -> Vec<Effect> {
         let is_game = match &intent {
             Intent::OpenConv(conv) | Intent::Panel(Some(conv)) => game(conv),
-            Intent::Whisper { .. } => false,
+            Intent::Whisper { .. } | Intent::AwaitRecipient(_) => false,
             _ => self.active.as_ref().is_some_and(game),
         };
         self.select_key_scope(is_game);

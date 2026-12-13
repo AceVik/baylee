@@ -106,6 +106,13 @@ impl Social {
             Intent::Panel(None) => {
                 self.panel_open = false;
             }
+            Intent::AwaitRecipient(tab) => {
+                self.panel_open = true;
+                if self.active.is_some() || self.composer.target() != &Target::Unaddressed(tab) {
+                    self.composer.leave_tab(self.active.take().as_ref());
+                    self.composer.await_recipient(tab);
+                }
+            }
             Intent::NewGroup { name } => {
                 if guest_refused(self) {
                     return;
@@ -696,6 +703,7 @@ impl Social {
                     .ok_or(CommandFault::NotHere(target.clone()))?;
                 Conv::dm(&self.me.tag, &tag).ok_or(CommandFault::NotHere(target.clone()))
             }
+            Target::Unaddressed(_) => Err(CommandFault::NotHere(target.clone())),
             Target::Sticky => match self.composer.target() {
                 Target::Sticky => self
                     .active
@@ -815,9 +823,7 @@ impl Social {
         if self.active.as_ref() == Some(id) {
             return;
         }
-        if let Some(old) = self.active.clone() {
-            self.composer.stash_draft(&old);
-        }
+        self.composer.leave_tab(self.active.as_ref());
         self.composer.restore_draft(id);
         self.active = Some(id.clone());
         let target = match id {

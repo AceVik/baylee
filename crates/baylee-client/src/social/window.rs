@@ -370,6 +370,19 @@ pub(crate) fn tab_conv(machine: &Social, ui: &ChatUi, tab: ChatTab) -> Option<Co
         ChatTab::Table => machine.table().and_then(TableContext::table_conv),
         ChatTab::Team => machine.table().and_then(TableContext::team_conv),
         ChatTab::Private => {
+            // A new sender may become /r's target but cannot take over a
+            // draft or steal the caret from the partner selected in the UI.
+            let composer = machine.composer();
+            if !composer.text().is_empty() || (ui.typing && ui.field == Field::Composer) {
+                if let (true, Some(active @ Conv::Dm { .. })) = machine.panel() {
+                    return Some(active.clone());
+                }
+                if !composer.text().is_empty()
+                    && matches!(composer.target(), Target::Unaddressed(ChatTab::Private))
+                {
+                    return None;
+                }
+            }
             let partner = machine
                 .last_whisper_partner()
                 .map(str::to_string)
@@ -385,6 +398,14 @@ pub(crate) fn tab_conv(machine: &Social, ui: &ChatUi, tab: ChatTab) -> Option<Co
         }
         ChatTab::Group => shown_group(machine, ui).map(|id| Conv::Group { id }),
         ChatTab::All | ChatTab::Log => None,
+    }
+}
+
+fn panel_intent(tab: ChatTab, conv: Option<ConvId>) -> Intent {
+    if conv.is_none() && matches!(tab, ChatTab::Private | ChatTab::Group) {
+        Intent::AwaitRecipient(tab)
+    } else {
+        Intent::Panel(conv)
     }
 }
 
@@ -425,7 +446,7 @@ pub(crate) fn select_tab(host: &mut SocialHost, ui: &mut ChatUi, tab: ChatTab) {
     // conversation (`Intent::Panel` clears its count).
     ui.marker = host.machine().and_then(|m| first_unread(m, ui, tab));
     let conv = host.machine().and_then(|m| tab_conv(m, ui, tab));
-    host.act(Intent::Panel(conv));
+    host.act(panel_intent(tab, conv));
 }
 
 /// The first line of `tab` that is not read yet, by arrival: where its
@@ -659,7 +680,7 @@ fn panel_follows_the_window(
             ui.marker = marker;
         }
     }
-    host.act(Intent::Panel(conv));
+    host.act(panel_intent(ui.tab, conv));
 }
 
 /// The window's presses.

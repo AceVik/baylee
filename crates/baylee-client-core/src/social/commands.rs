@@ -21,6 +21,8 @@ pub enum Target {
     Group(GroupRef),
     /// A whisper to a name, as typed.
     Whisper(String),
+    /// A visible tab without a partner or group. Never defaults to a public channel.
+    Unaddressed(super::ChatTab),
     /// Whatever the composer's chip shows.
     #[default]
     Sticky,
@@ -125,7 +127,10 @@ impl CommandFault {
             Self::NotHere(Target::Group(GroupRef::Number(n))) => {
                 (ChatPhrase::NoGroupNumber, vec![n.to_string()])
             }
-            Self::NotHere(Target::Group(GroupRef::Current)) => (ChatPhrase::NoGroup, Vec::new()),
+            Self::NotHere(
+                Target::Group(GroupRef::Current) | Target::Unaddressed(super::ChatTab::Group),
+            ) => (ChatPhrase::NoGroup, Vec::new()),
+            Self::NotHere(Target::Unaddressed(_)) => (ChatPhrase::TypeWhisper, Vec::new()),
             Self::NotHere(Target::Whisper(_)) => (ChatPhrase::NoReply, Vec::new()),
             Self::NotHere(Target::Global | Target::Table | Target::Sticky) => {
                 (ChatPhrase::NoTable, Vec::new())

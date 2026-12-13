@@ -575,6 +575,8 @@ pub enum Intent {
     NoticeSeen,
     /// Open or close the chat panel, and which tab it shows; `None` closes.
     Panel(Option<ConvId>),
+    /// The private or group tab is open but has no conversation yet.
+    AwaitRecipient(ChatTab),
 }
 
 /// A contact's safety number and devices (§4.4, §11.8).
