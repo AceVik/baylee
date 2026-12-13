@@ -14,6 +14,7 @@ use baylee_client_core::graphics::{
     VSync,
 };
 use baylee_client_core::i18n::{Lang, Phrase};
+use baylee_client_core::prefs::MotionSpeed;
 use baylee_client_core::settings_map::{self, Row, Section};
 use baylee_client_core::sky::SkyMode;
 use baylee_client_core::tableview::{Arrangement, RingLean, VisitCamera};
@@ -291,6 +292,18 @@ pub(crate) fn graphics(out: &mut Out, view: &View) {
         Press::Settings(SettingsPress::ToggleMotion),
     );
     out.row(Row::HoldStill, control);
+    let control = out.seg(
+        "motion-speed",
+        match lang {
+            Lang::De | Lang::Es | Lang::Fr | Lang::It | Lang::PtBr | Lang::Ru => {
+                &["0,5×", "1×", "1,5×", "2×"]
+            }
+            _ => &["0.5×", "1×", "1.5×", "2×"],
+        },
+        index(&MotionSpeed::ALL, &view.prefs.motion_speed),
+        |i| Press::Settings(SettingsPress::MotionSpeed(MotionSpeed::ALL[i])),
+    );
+    out.row(Row::MotionSpeed, control);
     let names = labels(lang, &[Phrase::SkyAuto, Phrase::SkyDay, Phrase::SkyNight]);
     let control = out.seg("sky", &names, index(&SkyMode::ALL, &view.prefs.sky), |i| {
         Press::Settings(SettingsPress::PickSky(SkyMode::ALL[i]))

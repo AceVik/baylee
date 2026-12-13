@@ -38,6 +38,8 @@ pub(crate) enum SettingsPress {
     ForgetAbility(baylee_core::ids::AbilityRef),
     /// Stop the table moving, or let it move again.
     ToggleMotion,
+    /// Set how fast cards travel without affecting the turn timer.
+    MotionSpeed(baylee_client_core::prefs::MotionSpeed),
     /// Put a sky behind the table, or let the clock choose one.
     PickSky(baylee_client_core::sky::SkyMode),
     /// Turn the table up, down, or off.
@@ -504,6 +506,9 @@ impl SettingsPress {
             }
             // A choice already made is no edit: `edit` schedules a write-back
             // to the gateway as well as marking the preferences changed.
+            SettingsPress::MotionSpeed(speed) if prefs.all().motion_speed != speed => {
+                prefs.edit().motion_speed = speed;
+            }
             SettingsPress::PickSky(mode) if prefs.all().sky != mode => prefs.edit().sky = mode,
             SettingsPress::PickSound(level) if prefs.all().sound != level => {
                 prefs.edit().sound = level;
@@ -561,6 +566,7 @@ impl SettingsPress {
             | SettingsPress::OpenSettings
             | SettingsPress::CloseSettings
             | SettingsPress::PickSky(_)
+            | SettingsPress::MotionSpeed(_)
             | SettingsPress::PickSound(_)
             | SettingsPress::PickAtmosphere(_) => {}
         }

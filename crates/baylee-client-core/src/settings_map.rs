@@ -246,6 +246,8 @@ pub enum Row {
     Atmosphere,
     /// The account's reduce-motion switch.
     HoldStill,
+    /// How quickly the cards and camera travel.
+    MotionSpeed,
     /// The account's sky.
     Sky,
     // Audio
@@ -484,6 +486,13 @@ pub const ROWS: &[RowDef] = &[
         A,
         P::RowHoldStill,
         P::HelpHoldStill,
+    ),
+    def(
+        Row::MotionSpeed,
+        S::Graphics,
+        A,
+        P::RowMotionSpeed,
+        P::HelpMotionSpeed,
     ),
     def(Row::Sky, S::Graphics, A, P::Sky, P::HelpSky),
     def(

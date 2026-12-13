@@ -42,6 +42,7 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "ambient",
         "atmosphere",
         "hold-still",
+        "motion-speed",
         "sky",
         // Audio
         "mute-audio",
@@ -435,6 +436,7 @@ mod tests {
             "ambient",
             "atmosphere",
             "hold-still",
+            "motion-speed",
             "sky",
             "master",
             "music",

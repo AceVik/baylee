@@ -2736,6 +2736,8 @@ AmbientFull
 HelpAtmosphere
 RowHoldStill
 HelpHoldStill
+RowMotionSpeed
+HelpMotionSpeed
 HelpSky
 HelpMaster
 RowMusic

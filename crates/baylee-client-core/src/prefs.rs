@@ -21,6 +21,9 @@ use crate::automation::{PhaseOrders, RAIL_ROWS, RailRow, RailSide};
 use crate::i18n::Phrase;
 use std::collections::BTreeMap;
 
+mod motion;
+pub use motion::MotionSpeed;
+
 /// Everything a player can ask the client to do with one keystroke.
 ///
 /// One flat list rather than per-screen sets: a player rebinding "confirm"
@@ -951,6 +954,8 @@ pub struct Preferences {
     /// the movement. It is stored the negative way round so the default stays
     /// `false` and an old settings blob keeps loading.
     pub reduce_motion: bool,
+    /// Pace of visual movement. Never changes the game clock or a player's deadlines.
+    pub motion_speed: MotionSpeed,
     /// What is drawn behind the table.
     ///
     /// Weather, not rules: see [`crate::sky`] for why a client may decide

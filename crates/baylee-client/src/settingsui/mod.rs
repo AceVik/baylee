@@ -742,6 +742,7 @@ pub(crate) fn reset_section(
             let mut edit = prefs.edit();
             edit.atmosphere = defaults.atmosphere;
             edit.reduce_motion = defaults.reduce_motion;
+            edit.motion_speed = defaults.motion_speed;
             edit.sky = defaults.sky;
         }
         Section::Audio => {
