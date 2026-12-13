@@ -634,8 +634,8 @@ fn the_cards_attached_to_a_host_are_drawn_wider_than_a_third_of_its_preview() {
 }
 
 /// The preview the duel overlay builds for `name` hovered on the table with
-/// its art arrived: the frame's reading, and whether it holds a back face.
-fn preview_of(name: &str) -> (crate::flip::Reading, bool) {
+/// its art arrived: reading, back face and any seat supplying a sleeve.
+fn preview_of(name: &str) -> (crate::flip::Reading, bool, Option<PlayerId>) {
     let (view, id) = hovering(name);
     let mut duel = duel_with(false);
     duel.view = Some(view);
@@ -660,30 +660,74 @@ fn preview_of(name: &str) -> (crate::flip::Reading, bool) {
         .collect();
     assert_eq!(found.len(), 1, "the hover drew one preview: {found:?}");
     let (frame, reading) = found[0];
-    let has_back = app.world().get::<Children>(frame).is_some_and(|children| {
-        children.iter().any(|child| {
-            app.world().get::<crate::flip::Side>(child) == Some(&crate::flip::Side::Back)
+    let back = app.world().get::<Children>(frame).and_then(|children| {
+        children.iter().find(|child| {
+            app.world().get::<crate::flip::Side>(*child) == Some(&crate::flip::Side::Back)
         })
     });
-    (reading, has_back)
+    let sleeve = back.and_then(|child| {
+        app.world()
+            .get::<crate::event_cosmetics::HiddenPreview>(child)
+    });
+    (reading, back.is_some(), sleeve.map(|owner| owner.0))
 }
 
 /// Fire // Ice is printed sideways: its preview lies across its box, shows
 /// both halves on the one scan, and has no back to turn to.
 #[test]
 fn a_split_card_previews_lying_across_with_no_back() {
-    let (reading, has_back) = preview_of("Fire // Ice");
+    let (reading, has_back, sleeve) = preview_of("Fire // Ice");
     assert!(reading.lies_across(), "{reading:?}");
     assert!(!reading.over, "shift has no back to turn a split card to");
     assert!(!has_back, "a split card shows no back");
+    assert!(sleeve.is_none());
 }
 
 /// An ordinary card previews upright and turns over to its printed back.
 #[test]
 fn an_ordinary_card_previews_upright_with_a_back() {
-    let (reading, has_back) = preview_of("Lightning Bolt");
+    let (reading, has_back, sleeve) = preview_of("Lightning Bolt");
     assert_eq!(reading, crate::flip::Reading::UPRIGHT);
     assert!(has_back, "an ordinary card turns over to the printed back");
+    assert_eq!(sleeve, Some(PlayerId::new(0)));
+}
+
+#[test]
+fn a_printed_reverse_never_carries_the_deck_decoration() {
+    let (_, has_back, sleeve) = preview_of("Khalni Ambush");
+    assert!(has_back);
+    assert!(sleeve.is_none());
+}
+
+#[test]
+fn a_keyword_sits_above_the_print_as_a_front_child_of_the_turning_frame() {
+    use crate::marksmat::{MarksUiMaterial, UiMarksMaterials};
+    let (mut view, id) = hovering("Grizzly Bears");
+    view.battlefield[0].keywords = baylee_client_core::board::KeywordBadge::Trample.bit();
+    let mut duel = duel_with(false);
+    duel.view = Some(view);
+    duel.statics = Some(baylee_client_core::test_support::statics(8));
+    crate::rebuild_board(&mut duel);
+    let mut app = bar_of(duel);
+    app.init_resource::<UiMarksMaterials>()
+        .init_asset::<MarksUiMaterial>();
+    app.world_mut().resource_mut::<Duel>().hovered = id;
+    app.update();
+    let mut rails = app.world_mut().query_filtered::<
+        (&Node, &ChildOf, &crate::flip::Side),
+        With<MaterialNode<MarksUiMaterial>>,
+    >();
+    let (node, parent, side) = rails.single(app.world()).expect("one keyword strip");
+    assert!(
+        app.world()
+            .get::<crate::flip::Flip>(parent.parent())
+            .is_some()
+    );
+    assert!(*side == crate::flip::Side::Front);
+    let (Val::Px(top), Val::Px(height)) = (node.top, node.height) else {
+        panic!("absolute strip");
+    };
+    assert!(top + height < 0.0);
 }
 
 /// The reading is the pool's, face by face: Fire // Ice lies across on both
