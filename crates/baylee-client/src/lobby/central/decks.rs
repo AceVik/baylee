@@ -21,7 +21,9 @@ use uuid::Uuid;
 pub(in crate::lobby) mod create;
 mod history;
 mod play;
+pub(in crate::lobby) mod portraits;
 pub(crate) use play::{play_commanders, play_rows};
+pub(in crate::lobby) use portraits::summaries;
 mod shared;
 
 #[derive(Default)]
@@ -242,9 +244,7 @@ pub(in crate::lobby) fn dispatch(
             versions
                 .edited
                 .retain(|id, _| versions.listed.contains_key(id));
-            Ok(Reply::Event(LobbyEvent::Decks(
-                decks.into_iter().map(summary).collect(),
-            )))
+            Ok(Reply::Event(LobbyEvent::Decks(summaries(account, decks))))
         }),
         LobbyRequest::LoadDeck { deck_id } => {
             submit(state, mailbox, Target::Event, move |account, versions| {
@@ -296,17 +296,20 @@ pub(in crate::lobby) fn dispatch(
         LobbyRequest::Library(LibraryRequest::Copy(key)) => {
             let source = copy_source(state, &key);
             submit(state, mailbox, Target::Library, move |account, versions| {
-                let saved = match source? {
+                let (saved, portrait) = match source? {
                     CopySource::Own { id, existing, lang } => {
                         let snapshot = account.load_deck(id)?;
                         let name = copy_name(&snapshot.draft.name, &existing, lang);
-                        account.copy_deck(snapshot, name)?
+                        let portrait = portraits::from_draft(&snapshot.draft);
+                        (account.copy_deck(snapshot, name)?, portrait)
                     }
                     CopySource::Published(published) => {
                         let draft = published.read()?;
-                        account.save_deck(None, None, draft)?
+                        let portrait = portraits::from_draft(&draft);
+                        (account.save_deck(None, None, draft)?, portrait)
                     }
                 };
+                portraits::remember(account, saved.id, saved.revision, portrait);
                 versions.listed.insert(saved.id, saved.revision);
                 Ok(Reply::Event(LobbyEvent::Library(library::Reply::Copied(
                     saved.id.to_string(),
@@ -341,7 +344,7 @@ pub(in crate::lobby) fn dispatch(
     None
 }
 
-fn summary(value: DeckSummary) -> baylee_client_core::lobby::DeckSummary {
+pub(in crate::lobby) fn summary(value: DeckSummary) -> baylee_client_core::lobby::DeckSummary {
     let mut colors = baylee_core::color::ColorSet::EMPTY;
     let leaders: Vec<baylee_core::deckdigest::Leader> = value
         .commanders
@@ -472,7 +475,9 @@ impl Versions {
             }
             .into();
         }
+        let portrait = portraits::from_draft(&draft);
         let saved = account.save_deck_visit(deck, expected, draft, archive)?;
+        portraits::remember(account, saved.id, saved.revision, portrait);
         self.edited.insert(saved.id, saved.revision);
         self.listed.insert(saved.id, saved.revision);
         Ok(saved)

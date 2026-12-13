@@ -16,6 +16,8 @@ use crate::i18n::{Lang, Phrase};
 use crate::images::{self, ArtSize, Face};
 use baylee_core::deckdigest::Leader;
 
+pub mod portrait;
+
 /// A picture a tile may show: Scryfall's `art_crop`, whole, and who painted
 /// it.
 #[derive(Clone, Debug, PartialEq, Eq)]

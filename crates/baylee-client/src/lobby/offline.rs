@@ -22,6 +22,7 @@
 
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+use client_core::lobby::shelf::portrait::Portrait;
 use client_core::lobby::{DeckSummary, GameListing, GameSeat, SeatHandover};
 
 use baylee_core::preset::{AIProfile, GamePreset, SeatController};
@@ -33,6 +34,7 @@ use baylee_core::preset::{AIProfile, GamePreset, SeatController};
 /// own settings already use, so offline decks survive a restart everywhere
 /// the client runs and nothing new had to be invented to hold them.
 const DECKS: &str = "offline-decks.json";
+const PORTRAITS: &str = "offline-portraits.json";
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod mcp;
@@ -79,9 +81,32 @@ struct StoredDeck {
     playmat: Option<String>,
     #[serde(default)]
     updated_at: u64,
+    /// Derived data can never make a deck unreadable or break its import.
+    #[serde(skip)]
+    portrait: std::sync::OnceLock<Portrait>,
 }
 
 impl StoredDeck {
+    fn portrait_key(&self) -> String {
+        Portrait::key(
+            &self.format(),
+            &self.cards,
+            &self.sideboard,
+            &self.commanders,
+        )
+    }
+
+    fn portrait(&self) -> &Portrait {
+        self.portrait.get_or_init(|| {
+            Portrait::of(
+                &self.format(),
+                &self.cards,
+                &self.sideboard,
+                &self.commanders,
+            )
+        })
+    }
+
     /// What it plays: what it says, else the gateway's reading of a deck
     /// that says nothing.
     fn format(&self) -> String {
@@ -146,8 +171,18 @@ fn read_decks() -> Vec<StoredDeck> {
     let Some(rows) = raw.get("decks").and_then(serde_json::Value::as_array) else {
         return Vec::new();
     };
+    let cached = crate::settings::store::read_named(PORTRAITS)
+        .and_then(|text| {
+            serde_json::from_str::<std::collections::BTreeMap<String, Portrait>>(&text).ok()
+        })
+        .unwrap_or_default();
     rows.iter()
         .filter_map(|row| serde_json::from_value::<StoredDeck>(row.clone()).ok())
+        .inspect(|deck| {
+            if let Some(hit) = cached.get(&deck.portrait_key()) {
+                let _ = deck.portrait.set(hit.clone());
+            }
+        })
         .collect()
 }
 
@@ -342,6 +377,14 @@ impl Offline {
         };
         if let Ok(text) = serde_json::to_string_pretty(&file) {
             crate::settings::store::write_named(DECKS, &text);
+            let portraits: std::collections::BTreeMap<_, _> = file
+                .decks
+                .iter()
+                .map(|deck| (deck.portrait_key(), deck.portrait()))
+                .collect();
+            if let Ok(text) = serde_json::to_string(&portraits) {
+                crate::settings::store::write_named(PORTRAITS, &text);
+            }
         }
     }
 
@@ -367,13 +410,12 @@ impl Offline {
                             })
                     })
                     .map(|d| {
-                        // The same reading the gateway lists, so a deck says
-                        // the same thing here as it would there.
-                        let mut digest =
-                            baylee_cards::digest::digest(&d.cards, &d.sideboard, &d.commanders);
+                        let portrait = d.portrait();
+                        let mut digest = portrait.digest.clone();
                         credit_cached_artists(&mut digest, &artists);
                         DeckSummary {
-                            legality: client_core::lobby::DeckLegality::default(),
+                            legality: portrait.legality.clone(),
+                            style: Some(portrait.style),
                             id: d.id.clone(),
                             name: d.name.clone(),
                             format: d.format(),
@@ -591,7 +633,9 @@ impl Offline {
             sleeve: None,
             playmat: None,
             updated_at: now_secs,
+            portrait: Default::default(),
         };
+        deck.portrait();
         match self.decks.iter_mut().find(|d| d.id == id) {
             Some(slot) => *slot = deck,
             None => self.decks.push(deck),
@@ -639,8 +683,7 @@ impl Offline {
                         .iter()
                         .filter(|d| d.id.starts_with(BUILTIN))
                         .map(|d| {
-                            let mut digest =
-                                baylee_cards::digest::digest(&d.cards, &d.sideboard, &d.commanders);
+                            let mut digest = d.portrait().digest.clone();
                             credit_cached_artists(&mut digest, &artists);
                             HouseDeck {
                                 id: d.id.clone(),
@@ -1039,6 +1082,7 @@ fn builtin_decks() -> Vec<StoredDeck> {
                 sleeve: None,
                 playmat: None,
                 updated_at: 0,
+                portrait: Default::default(),
             })
         })
         .collect()

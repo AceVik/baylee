@@ -388,11 +388,16 @@ pub(crate) fn cached_artists() -> BTreeMap<String, String> {
 pub(super) fn prefetch_art(
     mut state: ResMut<LobbyState>,
     mut cache: ResMut<ArtCache>,
+    #[cfg(not(target_arch = "wasm32"))] mut portraits: Local<
+        super::central::decks::portraits::Backfill,
+    >,
     mut asked: Local<Vec<String>>,
     mut artist_map: Local<Option<BTreeMap<String, String>>>,
     mut pending_artist: Local<Option<PendingArtist>>,
     #[cfg_attr(test, allow(unused_mut))] mut tried_ids: Local<std::collections::BTreeSet<String>>,
 ) {
+    #[cfg(not(target_arch = "wasm32"))]
+    portraits.poll(&mut state);
     let map = artist_map.get_or_insert_with(cached_artists);
 
     // 1. Poll any in-flight Scryfall artist lookup.

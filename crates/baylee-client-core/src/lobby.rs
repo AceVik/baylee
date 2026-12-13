@@ -375,11 +375,14 @@ pub struct DeckSummary {
     /// Main-deck copies this build cannot play (WG-3).
     #[serde(default)]
     pub unplayable: u32,
-    /// The picture of a deck without commanders: its most expensive
-    /// non-land, shaped as a [`Leader`] (WG-3). `None` for a commander deck,
+    /// The picture of a deck without commanders: its signature card,
+    /// shaped as a [`Leader`] (WG-3). `None` for a commander deck,
     /// whose [`Self::leaders`] are its picture.
     #[serde(default)]
     pub signature: Option<Leader>,
+    /// A client-side estimate from the private deck, absent on gateway rows.
+    #[serde(skip)]
+    pub style: Option<shelf::portrait::Style>,
     /// Its cards blocked on the gateway that listed it (`docs/protocol.md`
     /// §"Blocked cards"): the gateway refuses the deck for its tables while
     /// any is. Empty from an older gateway, and for a deck listed offline.
