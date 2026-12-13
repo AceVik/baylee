@@ -31,7 +31,7 @@ CREDS = {}
 MAX_HOURS = float(E.get("K2_MAX_HOURS", "20"))           # the plan's stop rule: a projection above 20 h stops the fit
 EPOCHS = int(E.get("K2_EPOCHS", "2"))
 MAX_STEPS = int(E.get("K2_MAX_STEPS", "0"))              # 0: the natural end (EPOCHS epochs); set it only on purpose
-LANES_TRY = TEST.get("lanes_try", [32, 64])
+LANES_TRY = TEST.get("lanes_try", [[32, "on"], [64, "on"], [32, "off"], [64, "off"]])   # (lanes = histories per step, activation checkpointing)
 GATE_STEPS = int(TEST.get("gate_steps", 8))
 CHECKPOINT_EVERY = int(TEST.get("checkpoint_every", 10))
 K1_FLOOR = int(TEST.get("k1_floor", 1000))          # games per format in the gate split; a fifth of it (200) wins and as many losses (the plan's minimum)
@@ -306,7 +306,7 @@ def phase_gate(base, init, packs):
         rec = json.loads(rc("cat", f"{REMOTE}/precision.json").stdout); say("precision verdict from Drive:", rec["chosen"]); return rec
     status("gate", note="TF32 against fp32, same batches")
     report = f"{W}/gate-tf32.json"
-    cmd = base + ["--init", init, "--follow", PROBE, "--lanes", "16", "--histories-per-step", "16", "--precision-gate", str(GATE_STEPS), "--gate-candidate", "tf32",
+    cmd = base + ["--init", init, "--follow", PROBE, "--lanes", str(TEST.get("gate_lanes", 16)), "--histories-per-step", str(TEST.get("gate_lanes", 16)), "--precision-gate", str(GATE_STEPS), "--gate-candidate", "tf32",
                   "--holdout-floor", "0", "--report", report]
     run_logged(cmd, f"{W}/gate.log")
     r = pick(report)
@@ -324,20 +324,20 @@ def phase_bench(base, init, precision, packs_total_frames):
         plan = json.loads(rc("cat", f"{REMOTE}/plan.json").stdout); say("plan from Drive:", plan["lanes"], plan["precision"]); return plan
     status("bench", note="lanes", precision=precision)
     rows = []
-    for lanes in LANES_TRY:
-        report = f"{W}/bench-{lanes}.json"
+    for lanes, checkpointing in LANES_TRY:
+        report = f"{W}/bench-{lanes}-{checkpointing}.json"
         cmd = base + ["--init", init, "--follow", PROBE, "--lanes", str(lanes), "--histories-per-step", str(lanes), "--precision", precision,
-                      "--bench-steps", "2", "--bench-warmup", "1", "--holdout-floor", "0", "--report", report]
+                      "--activation-checkpointing", checkpointing, "--bench-steps", "2", "--bench-warmup", "1", "--holdout-floor", "0", "--report", report]
         r = run_logged(cmd, f"{W}/bench.log", check=False)
-        if r or not os.path.exists(report): rows.append(dict(lanes=lanes, failed=True, tail=read_tail(f"{W}/bench.log", 400))); continue
-        b = pick(report); b["lanes"] = lanes; b.pop("steps_detail", None); rows.append(b)
-        rc("copyto", report, f"{REMOTE}/bench-{lanes}.json", check=False)
+        if r or not os.path.exists(report): rows.append(dict(lanes=lanes, checkpointing=checkpointing, failed=True, tail=read_tail(f"{W}/bench.log", 400))); continue
+        b = pick(report); b["lanes"] = lanes; b["checkpointing"] = checkpointing; b.pop("steps_detail", None); rows.append(b)
+        rc("copyto", report, f"{REMOTE}/{os.path.basename(report)}", check=False)
     total = float(sh("nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1") or 0) / 1024 or 1e9
     ok = [r for r in rows if not r.get("failed") and r.get("peak_reserved_bytes", 0) / 2**30 <= 0.9 * total]
     if not ok: stop(2, "no lane count ran in the benchmark", rows=rows)
     best = max(ok, key=lambda r: r["frames_per_s"])
     hours = packs_total_frames * EPOCHS / best["frames_per_s"] / 3600
-    plan = dict(precision=precision, lanes=best["lanes"], frames_per_s=best["frames_per_s"], seconds_per_step=best.get("seconds_per_step"), epochs=EPOCHS,
+    plan = dict(precision=precision, lanes=best["lanes"], checkpointing=best["checkpointing"], frames_per_s=best["frames_per_s"], seconds_per_step=best.get("seconds_per_step"), epochs=EPOCHS,
                 max_steps=MAX_STEPS, natural_hours=round(hours, 2), rows=rows, train_frames=packs_total_frames, utc=utc())
     if MAX_STEPS and best.get("seconds_per_step"): plan["eta_hours"] = round(MAX_STEPS * best["seconds_per_step"] / 3600, 2)
     else: plan["eta_hours"] = round(hours, 2)
@@ -372,7 +372,7 @@ def phase_fit(base, init, plan, histories_hint):
     with HB_LOCK: HB.update(hps=plan["lanes"], max_steps=plan["max_steps"], histories=histories_hint)
     status("training", precision=plan["precision"], lanes=plan["lanes"], resumed=how)
     cmd = base + ["--init", init, "--follow", FOLLOW, "--follow-every", str(TEST.get("follow_every", 10)), "--lanes", str(plan["lanes"]),
-                  "--histories-per-step", str(plan["lanes"]), "--precision", plan["precision"], "--epochs", str(EPOCHS), "--holdout-floor", "0",
+                  "--histories-per-step", str(plan["lanes"]), "--precision", plan["precision"], "--activation-checkpointing", plan["checkpointing"], "--epochs", str(EPOCHS), "--holdout-floor", "0",
                   "--checkpoint-every", str(CHECKPOINT_EVERY), "--checkpoint", f"{FIT}/critic.resume", "--out", f"{OUT}/critic.pt", "--report", f"{OUT}/report.json",
                   "--bake-condition", BAKE]
     if plan["max_steps"]: cmd += ["--max-steps", str(plan["max_steps"])]

@@ -451,10 +451,39 @@ class Follow(unittest.TestCase):
                                                '--follow-every', '1')
         self.assertEqual([entry['step'] for entry in report['joins']], [1])
         self.assertIn('joined', printed)
+        # A joined pack's long-menu rows come from its own cache, not from a scan of frames its pack does not hold.
+        self.assertIn(f'read from {self.arrived / "block-0001" / "cache"}', printed)
         self.assertEqual(len(report['sets']), 2)
         self.assertGreater(report['steps'], alone[0]['steps'])
         # Its hold-outs are measured with the others'.
         self.assertEqual(len(report['other_sets']), 1)
+
+    def test_a_measurement_over_followed_packs_spans_all_their_hold_outs(self):
+        self.run_main('trained', '--max-steps', '2')
+        critic = self.root / 'trained' / 'critic.pt'
+        def measure(*extra):
+            path = self.root / f'measure-{len(extra)}.json'
+            with redirect_stdout(io.StringIO()):
+                main(self.settings + ['--data', f'{self.first}=1:4:0:net', '--init', str(critic), '--measure-only', '--report', str(path), *extra])
+            return json.loads(path.read_text())['raw']['summaries']['game_hold_out']['frames']
+        # `--init` twice: the later one is the critic.
+        alone = measure()
+        pooled = measure('--follow', str(self.arrived))
+        self.assertGreater(pooled, alone)
+
+    def test_the_probes_open_the_followed_packs_and_the_tf32_gate_reads_like_the_float32_one(self):
+        path = self.root / 'tf32-gate.json'
+        with redirect_stdout(io.StringIO()):
+            report = main(self.settings + ['--data', f'{self.first}=1:4:0:net', '--follow', str(self.arrived), '--precision-gate', '2',
+                                           '--gate-candidate', 'tf32', '--report', str(path)])
+        self.assertEqual((report['candidate'], report['steps'], report['passed']), ('tf32', 2, True))   # on the CPU TF32 is float32
+        self.assertEqual(report['worst_loss_relative_difference'], 0.)
+        self.assertIn('norm_tf32', report['steps_detail'][0])
+        bench = self.root / 'bench-follow.json'
+        with redirect_stdout(io.StringIO()):
+            main(self.settings + ['--data', f'{self.first}=1:4:0:net', '--follow', str(self.arrived), '--bench-steps', '1', '--bench-warmup', '1',
+                                  '--report', str(bench)])
+        self.assertEqual(json.loads(bench.read_text())['steps'], 1)
 
     def test_a_resumed_fit_joins_the_packs_it_had_and_ends_where_the_whole_one_does(self):
         whole = self.run_main('whole', '--max-steps', '5', '--follow', str(self.arrived), '--follow-every', '1')
