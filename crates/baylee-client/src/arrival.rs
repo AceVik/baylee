@@ -233,7 +233,12 @@ fn begin_table(mut journey: ResMut<Journey>, mut prepared: ResMut<Prepared>) {
     prepared.reset();
 }
 
-fn close_table(mut journey: ResMut<Journey>, mut prepared: ResMut<Prepared>) {
+fn close_table(
+    mut commands: Commands,
+    mut journey: ResMut<Journey>,
+    mut prepared: ResMut<Prepared>,
+) {
+    commands.remove_resource::<crate::hud::hint::seat::TableTeams>();
     if journey.destination == Destination::Table {
         journey.destination = Destination::Hidden;
         prepared.reset();

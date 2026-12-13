@@ -16,6 +16,35 @@ pub struct Profile(pub String);
 #[derive(Component)]
 pub struct Ranks(pub PlayerId);
 
+/// Display-only team names carried across the loading cover. These are
+/// private to this room and never become part of the rules or replay.
+#[derive(Resource)]
+pub struct TableTeams {
+    /// Only a live roster with this id may use the labels.
+    pub game_id: String,
+    /// The published labels or the legacy host's local fallback.
+    pub names: Option<baylee_protocol::seating::TeamNames>,
+    /// Team 1 through 8 in the waiting room's colours.
+    pub colours: [Color; 8],
+}
+
+impl TableTeams {
+    fn label(&self, game: &str, team: u8, numbered: &str) -> Option<(String, Color)> {
+        if self.game_id != game {
+            return None;
+        }
+        let tint = self.colours.get(usize::from(team.checked_sub(1)?))?;
+        let name = self.names.as_ref().and_then(|names| names.get(team));
+        Some((
+            name.map_or_else(
+                || numbered.to_owned(),
+                |label| format!("{numbered} · {label}"),
+            ),
+            *tint,
+        ))
+    }
+}
+
 #[derive(Component)]
 pub(crate) struct Panel {
     source: Entity,
@@ -36,6 +65,7 @@ pub(crate) fn sync(
     wait: Option<Res<WaitPace>>,
     settings: Res<crate::settings::ClientSettings>,
     fonts: Res<UiFonts>,
+    teams: Option<Res<TableTeams>>,
     hints: Query<&Hint>,
     mut panels: Query<(Entity, &mut Panel, &UiTransform)>,
 ) {
@@ -68,6 +98,7 @@ pub(crate) fn sync(
                 && old.turn == turn
                 && old.waiting == waiting
                 && old.lang == lang
+                && !teams.as_ref().is_some_and(Res::is_changed)
                 && (!duel.is_changed() || SeatPlate::of(view, player).as_ref() == Some(&old.plate))
             {
                 return;
@@ -89,7 +120,7 @@ pub(crate) fn sync(
         progress,
         closing: None,
     };
-    build(&mut commands, &fonts, &duel, panel);
+    build(&mut commands, &fonts, &duel, teams.as_deref(), panel);
 }
 
 fn row(commands: &mut Commands, parent: Entity) -> Entity {
@@ -145,7 +176,13 @@ fn label(
     ));
 }
 
-fn build(commands: &mut Commands, fonts: &UiFonts, duel: &Duel, panel: Panel) {
+fn build(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    duel: &Duel,
+    teams: Option<&TableTeams>,
+    panel: Panel,
+) {
     let plate = &panel.plate;
     let player = plate.player;
     let lang = panel.lang;
@@ -174,6 +211,20 @@ fn build(commands: &mut Commands, fonts: &UiFonts, duel: &Duel, panel: Panel) {
         .id();
     crate::rank_art::table::detail_frame(commands, root, player);
     header(commands, root, fonts, duel, plate, lang);
+    if let Some(game) = duel.display_statics()
+        && let Some(number) = game
+            .seats
+            .iter()
+            .find(|s| s.player == player)
+            .and_then(|s| s.team)
+    {
+        let numbered = Phrase::SeatSide.fill(lang, &[&number.to_string()]);
+        let (text, tint) = teams
+            .filter(|_| duel.replay.is_none())
+            .and_then(|labels| labels.label(&game.game_id, number, &numbered))
+            .unwrap_or((numbered, palette::LEDGE_SOFT));
+        label(commands, root, fonts, glyph::SHIELD, text, tint);
+    }
     commands.spawn((
         Ranks(player),
         Node {
@@ -446,6 +497,34 @@ fn life_disc(commands: &mut Commands, fonts: &UiFonts, plate: &SeatPlate) -> Ent
 
 mod placement;
 pub(crate) use placement::place;
+
+#[test]
+fn custom_team_labels_stay_on_their_own_table() {
+    use baylee_protocol::seating::{TeamNameCommand, TeamNames};
+    let mut names = TeamNames::default();
+    names
+        .rename(
+            &TeamNameCommand {
+                revision: 0,
+                team: 8,
+                name: "Baylee".into(),
+            },
+            [8].into_iter(),
+        )
+        .unwrap();
+    let teams = TableTeams {
+        game_id: "one".into(),
+        names: Some(names),
+        colours: [palette::CANDLE; 8],
+    };
+    assert_eq!(
+        teams.label("one", 8, "Team 8").unwrap().0,
+        "Team 8 · Baylee"
+    );
+    assert_eq!(teams.label("one", 4, "Team 4").unwrap().0, "Team 4");
+    assert!(teams.label("one", 0, "—").is_none());
+    assert!(teams.label("two", 8, "Team 8").is_none());
+}
 
 #[cfg(test)]
 #[test]

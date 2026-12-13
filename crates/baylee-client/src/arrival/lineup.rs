@@ -247,6 +247,7 @@ pub(super) fn sync(
     mut roots: Query<(Entity, &mut Visibility), With<Lineup>>,
     mut slot_nodes: Query<SlotRow<'_>, SlotFilter>,
     mut painted: Local<Painted>,
+    teams: Option<Res<crate::hud::hint::seat::TableTeams>>,
     #[cfg(not(target_arch = "wasm32"))] (socket, book, mut deck): ranked::Sources,
 ) {
     let Ok((root, mut visible)) = roots.single_mut() else {
@@ -347,6 +348,17 @@ pub(super) fn sync(
             &enrich,
         );
         if let Some(game) = room {
+            if duel.replay.is_none()
+                && teams.as_deref().is_none_or(|current| {
+                    current.game_id != game.id || current.names.as_ref() != game.team_name_book()
+                })
+            {
+                commands.insert_resource(crate::hud::hint::seat::TableTeams {
+                    game_id: game.id.clone(),
+                    names: game.team_name_book().cloned(),
+                    colours: [1, 2, 3, 4, 5, 6, 7, 8].map(crate::lobby::team_tint),
+                });
+            }
             for seat in &mut seats {
                 seat.team_name = seat
                     .team
