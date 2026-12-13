@@ -249,7 +249,7 @@ fn tile_gallery(
         commands
             .entity(row)
             .entry::<Node>()
-            .and_modify(|node| node.margin.top = Val::Auto);
+            .and_modify(|mut node| node.margin.top = Val::Auto);
         commands.entity(row).add_children(actions);
         commands.entity(inside).add_child(row);
     }
@@ -354,7 +354,7 @@ fn tile_list(
     commands
         .entity(name)
         .entry::<Node>()
-        .and_modify(move |node| node.min_width = minimum);
+        .and_modify(move |mut node| node.min_width = minimum);
     commands.entity(title_row).add_child(name);
     if !look.identity.is_empty() {
         let discs = parts::identity_discs(commands, kit, look.identity);
