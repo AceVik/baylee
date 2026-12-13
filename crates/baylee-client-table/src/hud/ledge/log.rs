@@ -240,6 +240,7 @@ pub struct LogRevision {
     projected: Option<(
         baylee_client_core::replay::Perspective,
         Option<crate::replay::SharedTimeline>,
+        bool,
     )>,
     focused: bool,
     caret: (usize, Option<std::ops::Range<usize>>),
@@ -490,10 +491,13 @@ pub fn sync_log(
         query: search.query().to_owned(),
         filter: search.filter(),
         topic: search.topic,
-        projected: duel
-            .replay
-            .as_ref()
-            .map(|r| (r.perspective, r.timeline.clone())),
+        projected: duel.replay.as_ref().map(|r| {
+            (
+                r.perspective,
+                r.timeline.clone(),
+                r.loading.is_none() && r.problem.is_none(),
+            )
+        }),
         focused: search.focused(),
         caret: search.caret(),
         empty_results: revision.empty_results,
@@ -524,7 +528,12 @@ pub fn sync_log(
             let from = revision.drawn;
             let mut run = revision.run;
             let entries = if search.active() {
-                search.results(&duel, duel.log.lines_whole_since(from, &wording))
+                search.results(
+                    &duel,
+                    duel.log.lines_whole_since(from, &wording),
+                    texts.as_deref(),
+                    &settings,
+                )
             } else {
                 let lines = duel.log.lines_since(from, &wording);
                 virtual_list::append_entries(&lines, from, &mut run)
@@ -576,7 +585,12 @@ pub fn sync_log(
     let wording = wording(&duel, lang, &lookup);
     let (entries, run) = if search.active() {
         (
-            search.results(&duel, duel.log.lines_whole(&wording)),
+            search.results(
+                &duel,
+                duel.log.lines_whole(&wording),
+                texts.as_deref(),
+                &settings,
+            ),
             PhaseRun::default(),
         )
     } else {

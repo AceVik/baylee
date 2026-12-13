@@ -98,16 +98,28 @@ impl LogSearch {
         &self,
         duel: &Duel,
         lines: Vec<LogLine>,
+        texts: Option<&crate::cardtext::CardTexts>,
+        settings: &crate::settings::ClientSettings,
     ) -> Vec<super::virtual_list::Entry> {
         let needle = self.query().trim().to_lowercase();
         lines
             .into_iter()
-            .filter(|line| self.matches(line, duel.reader(), &needle))
             .filter(|line| {
                 self.topic.is_none_or(|topic| {
                     duel.log.entries().get(line.index).and_then(Topic::of) == Some(topic)
                 })
             })
+            .map(|mut line| {
+                if self.topic == Some(Topic::Trigger)
+                    && let Some(texts) = texts
+                    && let Some(detail) = trigger_detail(&line, texts, settings)
+                {
+                    line.text.push('\n');
+                    line.text.push_str(&detail);
+                }
+                line
+            })
+            .filter(|line| self.matches(line, duel.reader(), &needle))
             .map(|line| super::virtual_list::Entry::Line {
                 order: line.index,
                 line,
@@ -123,6 +135,38 @@ impl LogSearch {
             self.epoch = self.epoch.wrapping_add(1);
         }
     }
+}
+
+/// Use the same translation and Oracle fallback as the stack. The only
+/// source is the line as originally shown, never the present table view.
+fn trigger_detail(
+    line: &LogLine,
+    texts: &crate::cardtext::CardTexts,
+    settings: &crate::settings::ClientSettings,
+) -> Option<String> {
+    use crate::hud::stack::sentence::{ability_line, ability_sentence};
+    let ability = line.ability?;
+    if !line
+        .names
+        .iter()
+        .any(|name| name.card.is_some() || name.token.is_some())
+    {
+        return None;
+    }
+    let faces = crate::hud::FaceCtx {
+        texts,
+        settings,
+        mode: &crate::face::FaceMode::default(),
+        view: None,
+        widths: crate::face::Widths::of(None),
+    };
+    ability_line(&ability_sentence(
+        ability.text,
+        ability.rules,
+        ability.ability,
+        None,
+        &faces,
+    )?)
 }
 
 pub(crate) fn shortcut(keys: &ButtonInput<KeyCode>) -> bool {
@@ -420,6 +464,26 @@ pub(super) fn controls(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trigger_detail_requires_a_projected_source_and_uses_the_stack_language() {
+        use baylee_core::ids::AbilityRef;
+        let texts = crate::cardtext::CardTexts::default();
+        let settings = crate::settings::ClientSettings::default();
+        let card = super::super::tests::bolt_identity();
+        let mut line = super::super::tests::line("A card", &[(0, 6)], 1);
+        line.ability = Some(baylee_view::LogAbility {
+            ability: Some(AbilityRef::new(card.index, AbilityRef::MIRACLE)),
+            rules: None,
+            text: None,
+        });
+        assert!(trigger_detail(&line, &texts, &settings).is_none());
+        line.names[0].card = Some(card);
+        assert_eq!(
+            trigger_detail(&line, &texts, &settings).as_deref(),
+            Some(Phrase::MiracleStackAbility.text(Lang::of(&settings.lang)))
+        );
+    }
 
     #[test]
     fn searches_only_the_rendered_line_and_combines_filters() {

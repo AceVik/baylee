@@ -3,16 +3,22 @@
 use crate::Duel;
 use baylee_client_core::gamelog::LogLine;
 use baylee_core::ids::ObjectId;
+use baylee_view::{LogEvent, LogObject};
 use bevy::{ecs::system::EntityCommands, picking::hover::HoverMap, prelude::*};
 
 #[derive(Component)]
 pub(crate) struct References(Vec<ObjectId>);
 
-pub(super) fn attach(row: &mut EntityCommands, line: &LogLine) {
-    if line.names.is_empty() || line.header {
-        return;
-    }
+pub(super) fn attach(row: &mut EntityCommands, line: &LogLine, event: &LogEvent) {
     let mut ids = Vec::new();
+    // A continuation names only the targets in its short sentence.
+    if let LogEvent::Aimed {
+        source: LogObject::Known { id, .. } | LogObject::FaceDown { id },
+        ..
+    } = event
+    {
+        ids.push(*id);
+    }
     for name in &line.names {
         if !ids.contains(&name.id) {
             ids.push(name.id);
@@ -22,7 +28,9 @@ pub(super) fn attach(row: &mut EntityCommands, line: &LogLine) {
             break;
         }
     }
-    row.insert((References(ids), Pickable::default()));
+    if !ids.is_empty() {
+        row.insert((References(ids), Pickable::default()));
+    }
 }
 
 /// Public battlefield representatives under the history pointer.

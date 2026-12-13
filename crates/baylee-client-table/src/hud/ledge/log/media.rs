@@ -2,8 +2,8 @@
 //! Printing identity comes only from the projected sentence, never from a
 //! card with a similar name in a later view.
 use super::{
-    ArtSize, CardLens, Duel, ImageKey, Lang, LogLine, LogLink, UiButton, UiFonts, Wording, focus,
-    glyph, icon_tf, insights, items, palette, tf,
+    ArtSize, CardLens, Duel, ImageKey, LogLine, LogLink, UiButton, UiFonts, Wording, focus, glyph,
+    icon_tf, insights, items, palette, tf,
 };
 use crate::{
     hud::{
@@ -187,10 +187,10 @@ pub(super) fn draw(
         row.insert(insights::turn(line.turn, wording.lang));
         return;
     }
-    focus::attach(row, line);
     let Some(entry) = duel.log.entries().get(line.index) else {
         return;
     };
+    focus::attach(row, line, &entry.event);
     let parent = row.id();
     let mut commands = row.commands();
     let commands = &mut commands;
@@ -276,7 +276,7 @@ pub(super) fn draw(
         line.index,
         duel,
         fonts,
-        wording.lang,
+        wording,
         jump.as_ref(),
     );
 }
@@ -287,7 +287,7 @@ fn earlier(
     index: usize,
     duel: &Duel,
     fonts: &UiFonts,
-    lang: Lang,
+    wording: &Wording,
     jump: Option<&Jump>,
 ) {
     let Some(before) = duel.log.earlier_damage(index) else {
@@ -296,7 +296,12 @@ fn earlier(
     let LogEvent::Damage { amount, .. } = duel.log.entries()[before].event else {
         return;
     };
-    let hint = ReplayPhrase::HistoryEarlier.fill(lang, &[&amount.to_string()]);
+    let lang = wording.lang;
+    let mut hint = ReplayPhrase::HistoryEarlier.fill(lang, &[&amount.to_string()]);
+    if let Some(previous) = duel.log.line(before, wording) {
+        hint.push('\n');
+        hint.push_str(&previous.plain(lang));
+    }
     let mut link = commands.spawn((
         Node {
             width: px(TILE),
@@ -347,6 +352,12 @@ mod tests {
     fn an_unknown_or_face_down_name_has_no_picture() {
         let mut line = super::super::tests::line("A card", &[(0, 6)], 1);
         assert_eq!(pictured(&line).count(), 0);
+        let card = super::super::tests::bolt_identity();
+        line.names[0].card = Some(card);
+        assert_eq!(
+            pictured(&line).next().map(|(_, key)| key),
+            Some(ImageKey::of(card, ArtSize::Small))
+        );
         line.names.clear();
         assert_eq!(pictured(&line).count(), 0);
     }

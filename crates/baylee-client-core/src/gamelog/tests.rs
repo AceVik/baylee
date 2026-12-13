@@ -65,7 +65,7 @@ fn log_totals_are_idempotent_and_rewrites_remove_old_events() {
             },
         )
     };
-    let original = [
+    let mut original = [
         damage,
         entry(
             1,
@@ -79,6 +79,7 @@ fn log_totals_are_idempotent_and_rewrites_remove_old_events() {
         ability(Some(true)),
         ability(Some(false)),
     ];
+    original[1].repeat = 3; // Three losses of one folded into 20 → 17.
     let mut log = book(&original);
     assert_eq!(log.append(&tail(0, &original), &view()), 0);
     assert_eq!(

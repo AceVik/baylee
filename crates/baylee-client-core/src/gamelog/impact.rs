@@ -68,7 +68,9 @@ impl Impact {
                 }
             }
             (LogEvent::Life { old, new, .. }, _) => {
-                let delta = u64::from(new.abs_diff(*old)) * times;
+                // Host folding already carries the first old and final new
+                // value. Its repeat count must not multiply that difference.
+                let delta = u64::from(new.abs_diff(*old));
                 let flow = if new > old {
                     &mut self.gained
                 } else {
