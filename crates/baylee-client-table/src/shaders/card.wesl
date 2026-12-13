@@ -17,7 +17,7 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::{view, globals};
-import baylee_client_table::shaders::card_common::{print_finish, corner_sdf, sweep_amount, door_layer, DOOR_NONE, text_face, FACE_ON, veiled, veil_amounts, rank_corner};
+import baylee_client_table::shaders::card_common::{print_finish, corner_sdf, sweep_amount, door_layer, DOOR_NONE, text_face, FACE_ON, veiled, veil_amounts, deck_inlay};
 
 struct CardParams {
     /// 0 plain, 1 foil, 2 etched, 3 holographic, 4 glitter, 5 galaxy.
@@ -130,8 +130,7 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     var color = mix(flat, sampled, params.has_art);
     color = print_finish(color, uv, facing, t, params.finish, params.strength);
     if params.ranked_corner.w > 0.0 {
-        let p = min(uv, 1.0 - uv) * vec2<f32>(2.0, 2.8);
-        let trim = rank_corner(engravings, engraving_sampler, p / 0.63, params.ranked_corner, t);
+        let trim = deck_inlay(engravings, engraving_sampler, uv, params.ranked_corner, t);
         color = vec4<f32>(mix(color.rgb, trim.rgb, trim.a), color.a);
     }
 

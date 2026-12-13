@@ -281,6 +281,7 @@ pub fn sync_scene(
             fanned.insert(placement.object, (place, placement.slot.player, kind));
         }
         let input = CardInput {
+            reverse: owner.filter(|_| placement.art.is_none() && !show_face),
             sleeve: sleeve.map(Handle::id),
             decorations,
             placement: *placement,
@@ -477,6 +478,22 @@ pub fn sync_scene(
 
             entity
         };
+
+        // The fan and a concealed permanent use exactly their owner's
+        // library material. Drop the binding on reveal, including when a
+        // replay seek changes a printing under an existing entity.
+        if let Some(owner) = input.reverse {
+            commands
+                .entity(entity)
+                .insert(crate::event_cosmetics::LibrarySleeve(
+                    owner,
+                    blank.clone().unwrap_or_default(),
+                ));
+        } else if before.and_then(cache::CardStamp::reverse).is_some() {
+            commands
+                .entity(entity)
+                .remove::<crate::event_cosmetics::LibrarySleeve>();
+        }
 
         // What the strip and the plate say. The plate shows only where the
         // print cannot say it (`Corner::shows_plate`): a card showing its

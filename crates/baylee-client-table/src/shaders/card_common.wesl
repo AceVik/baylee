@@ -2214,3 +2214,9 @@ fn rank_corner(atlas: texture_2d<f32>, linear_sampler: sampler, p: vec2<f32>, de
     let shine = select(0.0, glint * (0.32 + design.w * 0.46), design.y > 0.0);
     return vec4<f32>(art.rgb * (0.94 + shine), art.a);
 }
+
+// One engraving and scale for a library, its fan and a turned preview.
+fn deck_inlay(atlas: texture_2d<f32>, linear_sampler: sampler, uv: vec2<f32>, design: vec4<f32>, t: f32) -> vec4<f32> {
+    let p = min(uv, 1.0 - uv) * vec2<f32>(2.0, 2.8);
+    return rank_corner(atlas, linear_sampler, p / 0.63, design, t);
+}

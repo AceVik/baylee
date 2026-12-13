@@ -8,6 +8,7 @@ mod admission;
 #[cfg(not(target_arch = "wasm32"))]
 pub use admission::{Art, MatchLooks};
 mod framing;
+mod inlay;
 mod preview;
 #[cfg(test)]
 mod tests;
@@ -61,7 +62,7 @@ impl Worn {
     }
 }
 
-/// Every slab in a library wears the same back, including its top.
+/// The library, its fan and every physical reverse share a seat's back.
 #[derive(Component)]
 pub struct LibrarySleeve(pub PlayerId, pub Handle<crate::cardmat::CardMaterial>);
 
@@ -283,12 +284,14 @@ fn library_trim<'a>(
 /// Adds the worn cosmetics and the systems that apply them to the table, and on native targets the admission of the match's looks.
 pub fn install(app: &mut App) {
     bevy::asset::embedded_asset!(app, "shaders/event_preview.wesl");
+    bevy::asset::embedded_asset!(app, "shaders/back_inlay.wesl");
     app.init_resource::<Worn>()
         .init_resource::<TrimmedLibraries>()
         .add_systems(OnEnter(crate::DuelPhase::Closed), release_trim)
         .add_systems(
             Update,
             apply_surfaces
+                .after(crate::table::sync_scene)
                 .after(crate::table::sync_zones)
                 .in_set(crate::DuelSet::Present),
         );
@@ -303,6 +306,7 @@ pub fn install(app: &mut App) {
                 .before(crate::DuelSet::Present),
         );
     preview::install(app);
+    inlay::install(app);
     app.add_systems(
         Update,
         apply_previews

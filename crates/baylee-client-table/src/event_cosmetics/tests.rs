@@ -137,4 +137,8 @@ fn the_reward_and_deck_preview_shader_validates() {
         include_str!("../shaders/event_preview.wesl"),
         &format!("{prelude}{common}"),
     );
+    crate::cardmat::tests::check_wgsl(
+        include_str!("../shaders/back_inlay.wesl"),
+        &format!("{prelude}{common}"),
+    );
 }
