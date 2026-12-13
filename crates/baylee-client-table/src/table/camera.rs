@@ -6,6 +6,10 @@ use baylee_client_core::tableview::{
     Arrangement, RingLean, VisitCamera, VisitFrame, WindowClass as Frame,
 };
 
+mod inspection;
+pub use inspection::Inspection;
+pub(crate) use inspection::inspect_table;
+
 /// The table camera.
 #[derive(Component)]
 pub struct TableCamera;
@@ -20,9 +24,7 @@ pub struct CameraRig {
     pub target: Vec2,
     /// Distance from the target.
     ///
-    /// Written by the framing and by nothing a hand does: there is no zoom
-    /// control any more, so this is an output of [`CameraRig::home`] that a
-    /// pan carries along rather than a setting.
+    /// A close-up is relative to the current fit, never a saved setting.
     pub distance: f32,
     /// Azimuth around the target (0 = behind the local seat).
     pub yaw: f32,
@@ -56,10 +58,7 @@ impl CameraRig {
     pub const MIN_DISTANCE: f32 = 12.0;
     /// As far as the framing may push it out.
     ///
-    /// It was a limit on the *player's* zoom and is now the only limit there
-    /// is: the zoom went at the owner's word (*„Das Zoom in/out sollte eh
-    /// weg!"*), so the pair bounds [`CameraRig::home`] and nothing else —
-    /// which is why it has headroom over the furthest table there is. Since
+    /// The automatic fit needs headroom over the furthest table. Since
     /// every seat at a ring is handed a duel's board (#264), that is eight
     /// seats: 186 units on a laptop, 223 on a phone held upright and 273 on
     /// one turned on its side, where the furthest table used to ask for 81.
@@ -1126,10 +1125,8 @@ pub fn track_proposals(mut duel: ResMut<Duel>, mut scratch: Local<ProposalScratc
 /// standing — a visit re-fits rather than letting go. A visited seat that is
 /// no longer at the table sends the camera home.
 ///
-/// What the player chose is the pose, never a rig: there is no orbit, pan or
-/// zoom control, so nothing a hand does can leave the camera somewhere this
-/// system would have to respect. That is what replaced `camera_held`, a flag
-/// set by gestures that no longer exist.
+/// A deliberate close-up is applied only after the fit. Switching seats,
+/// changing arrangements or resizing the window restores automatic framing.
 pub fn frame_table(
     mut duel: ResMut<Duel>,
     edges: Option<Res<crate::hud::scale::SafeEdges>>,
@@ -1182,6 +1179,10 @@ pub fn frame_table(
         let (rig, binds) = CameraRig::home_shot(layout, canvas, shot);
         (rig, None, binds)
     };
+    let inspection = duel.inspection;
+    if let Some(close) = inspection.pose(&duel, canvas.window, next) {
+        next = close;
+    }
     if let Some(tear) = duel.tear.as_ref()
         && !prefs.is_some_and(|p| p.all().reduce_motion)
     {
@@ -1195,6 +1196,9 @@ pub fn frame_table(
         || (visit.is_none() && duel.camera_visit().is_some())
     {
         duel.visiting = None;
+    }
+    if !inspection.applies(&duel, canvas.window) {
+        duel.inspection.reset();
     }
     if *rig != next {
         *rig = next;
@@ -1373,7 +1377,8 @@ pub fn apply_camera_rig(
     mut cams: Query<(&mut Transform, Ref<TableCamera>)>,
 ) {
     let target = *rig;
-    let still = prefs.all().reduce_motion;
+    let still = prefs.all().reduce_motion || duel.as_ref().is_some_and(|d| d.inspection.moving());
+    let elapsed = time.delta_secs() * prefs.all().motion_speed.factor();
     // Only a camera arrangement's visit is a pose: a layout arrangement's
     // interest moves cards, and an orbit started for it would run 0.55 s
     // from the rig to itself.
@@ -1395,7 +1400,7 @@ pub fn apply_camera_rig(
         (None, _) => target,
         (Some(_), _) if still => target,
         (Some(_), Some(mut journey)) => {
-            journey.elapsed += time.delta_secs();
+            journey.elapsed += elapsed;
             let t = journey.elapsed / ORBIT_SECS;
             orbit = (t < 1.0).then_some(journey);
             if t < 1.0 {
@@ -1405,7 +1410,7 @@ pub fn apply_camera_rig(
             }
         }
         (Some(current), None) => {
-            let t = 1.0 - (-CAMERA_SETTLE * time.delta_secs()).exp();
+            let t = 1.0 - (-CAMERA_SETTLE * elapsed).exp();
             let next = between(current, target, t);
             // The last thousandth of a unit is put on the mark, as a card's
             // is (`glide`'s SETTLED): an exponential left to run converges on

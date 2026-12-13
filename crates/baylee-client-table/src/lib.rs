@@ -583,6 +583,8 @@ pub struct Duel {
     /// the visited button again, my turn beginning and my own combat
     /// question ([`input::navigate_home`]); read by [`table::frame_table`].
     pub visiting: Option<PlayerId>,
+    /// An explicit look at part of the battlefield, relative to the current shot.
+    pub inspection: table::Inspection,
     /// How the seats are placed at this table — the arrangement in
     /// **effect**: this game's switch, else the device's choice for this
     /// seat count, else its default, refused to the ring where it is not

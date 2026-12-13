@@ -116,6 +116,7 @@ impl Duel {
             participant_names: Default::default(),
             layout: old.layout,
             visiting: old.visiting,
+            inspection: old.inspection,
             arrangement: old.arrangement,
             arrangement_game: old.arrangement_game,
             arrangement_menu: old.arrangement_menu,

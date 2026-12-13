@@ -46,7 +46,9 @@ pub fn pointer(
 ) {
     let whole = shift_held(keys.as_deref());
     for click in clicks.read() {
-        if click.button != bevy::picking::pointer::PointerButton::Primary {
+        if click.button != bevy::picking::pointer::PointerButton::Primary
+            || duel.inspection.consumed(click.pointer.id)
+        {
             continue;
         }
         let e = click.entity;
@@ -801,6 +803,7 @@ fn hover_zone(view: &baylee_view::PlayerView, object: ObjectId) -> Option<HoverZ
 /// on the next tick, from the layout and the window as they stand then, and
 /// [`crate::table::apply_camera_rig`] orbits there. My own seat is home.
 pub fn navigate_to_player(duel: &mut Duel, player: baylee_core::ids::PlayerId) {
+    duel.inspection.reset();
     if duel.seat() == Some(player)
         || duel
             .layout
@@ -817,10 +820,9 @@ pub fn navigate_to_player(duel: &mut Duel, player: baylee_core::ids::PlayerId) {
 
 /// Brings the camera home: the whole ring, behind the local seat.
 ///
-/// Clearing the visit is the whole of it — `frame_table` re-frames the home
-/// shot on the next tick and the camera orbits back. Nothing is rebuilt,
-/// because a visit never changed the layout.
+/// Return to the automatically framed shot, even after a manual close-up.
 pub fn navigate_home(duel: &mut Duel) {
+    duel.inspection.reset();
     if duel.visiting.is_some() {
         duel.visiting = None;
     }

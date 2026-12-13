@@ -423,12 +423,11 @@ pub(super) fn add_input_systems(app: &mut App) {
             input::close_the_menu_on_a_press_outside_it.before(input::pointer),
             input::pointer,
             input::pointer_hover,
-            // `input::camera_controls` used to stand here, and its
-            // absence is the point: the owner asked for the general
-            // camera movement to go on 14.09.2026, keyboard included,
-            // so nothing a hand does reaches the rig any more.
-            // `hud::scrolls` no longer shares the wheel with anything
-            // and there is no order left to get wrong.
+            // Claim a two-finger gesture before either release can play a card.
+            table::inspect_table
+                .after(crate::outside::TellTheTable)
+                .before(input::pointer)
+                .before(input::pointer_hover),
             // Before the wheel, so a wheel over a card the pointer has just
             // reached scrolls that card's preview from its top (#259).
             hud::follow_the_hover

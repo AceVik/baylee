@@ -227,7 +227,7 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
             // sent, so this is the cheapest thing on the table to take back —
             // and it stands above the cast's own rung, which would reverse
             // the spell when the player meant only to untap a land.
-        } else if duel.visiting.is_some()
+        } else if (duel.visiting.is_some() || duel.inspection.adjusted())
             && duel
                 .interaction
                 .as_ref()

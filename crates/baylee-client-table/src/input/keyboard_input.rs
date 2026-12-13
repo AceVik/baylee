@@ -259,7 +259,7 @@ fn between_questions(fired: Fired, duel: &mut Duel) {
         duel.log_open = false;
     } else if duel.browser.is_open() && duel.browser.may_be_put_away() {
         duel.browser.close();
-    } else if duel.visiting.is_some() {
+    } else if duel.visiting.is_some() || duel.inspection.adjusted() {
         // Between two questions there is nothing to take back: `Esc` is
         // "back" to the home shot (DESIGN-v7 §2.4).
         navigate_home(duel);
