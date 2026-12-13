@@ -4085,11 +4085,11 @@ ManaPossibleFollow
 ReplayBookmark
 ReplayNextBookmark
 ReplayNextMoment
-LogSearchHint
-LogFilterAll
-LogFilterMine
-LogFilterCards
-LogNoMatches
+PanelLogSearchHint
+PanelLogFilterAll
+PanelLogFilterMine
+PanelLogFilterCards
+PanelLogNoMatches
 SampleMulligan
 SampleKeep
 SampleDraw
@@ -4109,5 +4109,5 @@ BuildAnalysisVariant
 BuildAnalysisUnavailable
 ReplayCommanderMatchups
 ReplayMatchupRecord
-LogFilterHint
-LogSearchShortcut
+PanelLogFilterHint
+PanelLogSearchShortcut

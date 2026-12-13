@@ -29,6 +29,30 @@ impl KeyClaims<'_, '_> {
             .as_deref()
             .is_some_and(|outside| outside.hold_the_table())
     }
+
+    fn log_keys(
+        &mut self,
+        keys: &ButtonInput<KeyCode>,
+        typed: &mut MessageReader<KeyboardInput>,
+        duel: &mut ResMut<Duel>,
+        fired: Fired,
+    ) -> bool {
+        let Some(search) = self.log_search.as_mut() else {
+            return false;
+        };
+        let shortcut = duel.log_open && crate::hud::log_search::shortcut(keys);
+        if !shortcut && (!search.focused() || (fired.quiet() && typed.is_empty())) {
+            return false;
+        }
+        let visible = self
+            .log_panel
+            .iter()
+            .any(|visibility| *visibility != Visibility::Hidden);
+        if !visible && !search.focused() {
+            return false;
+        }
+        crate::hud::log_search::keyboard(search, duel, keys, fired, typed, visible)
+    }
 }
 
 /// Keyboard handling: every key comes from the account's keymap.
@@ -54,32 +78,7 @@ pub fn keyboard(
         return;
     }
     let fired = Fired::of_layout(&keys, logical.as_deref(), prefs.keymap()).for_table(&duel);
-    let log_visible = claims
-        .log_panel
-        .iter()
-        .any(|visibility| *visibility != Visibility::Hidden);
-    let search_key = duel.log_open
-        && log_visible
-        && keys.just_pressed(KeyCode::KeyF)
-        && (keys.pressed(KeyCode::ControlLeft)
-            || keys.pressed(KeyCode::ControlRight)
-            || keys.pressed(KeyCode::SuperLeft)
-            || keys.pressed(KeyCode::SuperRight));
-    if (search_key || !fired.quiet() || !typed.is_empty())
-        && claims
-            .log_search
-            .as_deref()
-            .is_some_and(|search| search.focused() || search_key)
-        && let Some(search) = claims.log_search.as_deref_mut()
-        && crate::hud::log_search::keyboard(
-            search,
-            &mut duel,
-            &keys,
-            fired,
-            &mut typed,
-            log_visible,
-        )
-    {
+    if claims.log_keys(&keys, &mut typed, &mut duel, fired) {
         return;
     }
     // A frame with no key at all is a frame for none of the handlers below,
@@ -117,16 +116,12 @@ pub fn keyboard(
     }
     // Same reason, and the same place in the order: a digit is bound to no
     // action, so `Fired` is empty for exactly the keys a number choice wants.
-    if number_keys(&mut typed, &mut duel) {
-        return;
-    }
-    if duel.granted_menu.open && sheet_digits(&mut typed, &mut duel) {
-        return;
-    }
-    if crate::hud::granted_keys(fired, &mut duel) {
-        return;
-    }
-    if damage_keys(fired, &mut duel) || pile_keys(fired, &mut duel) {
+    if number_keys(&mut typed, &mut duel)
+        || (duel.granted_menu.open && sheet_digits(&mut typed, &mut duel))
+        || crate::hud::granted_keys(fired, &mut duel)
+        || damage_keys(fired, &mut duel)
+        || pile_keys(fired, &mut duel)
+    {
         return;
     }
     // And once more for the ability sheet, whose rows are sent by the digit

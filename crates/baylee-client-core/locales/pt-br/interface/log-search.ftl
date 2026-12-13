@@ -1,5 +1,7 @@
-LogSearchHint = Buscar no registro
-LogFilterAll = Todos
-LogFilterMine = Meus eventos
-LogFilterCards = Cards
-LogNoMatches = Nenhum evento encontrado
+PanelLogSearchHint = Buscar no registro
+PanelLogFilterAll = Todos
+PanelLogFilterMine = Meus eventos
+PanelLogFilterCards = Cards
+PanelLogNoMatches = Nenhum evento encontrado
+PanelLogFilterHint = Trocar filtro · Tab durante a busca
+PanelLogSearchShortcut = Buscar no registro · Ctrl/⌘+F

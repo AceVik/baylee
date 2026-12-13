@@ -1,5 +1,7 @@
-LogSearchHint = 搜索日志
-LogFilterAll = 全部
-LogFilterMine = 我的事件
-LogFilterCards = 牌
-LogNoMatches = 没有匹配的事件
+PanelLogSearchHint = 搜索日志
+PanelLogFilterAll = 全部
+PanelLogFilterMine = 我的事件
+PanelLogFilterCards = 牌
+PanelLogNoMatches = 没有匹配的事件
+PanelLogFilterHint = 切换筛选 · 搜索时按 Tab
+PanelLogSearchShortcut = 搜索日志 · Ctrl/⌘+F

@@ -1,7 +1,11 @@
 //! Search the seat's already projected log, never the underlying game state.
-use super::*;
+use super::{
+    Duel, LOG_CLOSE_PT, LOG_LINE_PT, LOG_PAD, Lang, LogLine, LogPanel, Phrase, PlayerId, UiButton,
+    UiFonts, btn_radius, glyph, icon_tf, palette, tf,
+};
 use baylee_client_core::{cardsearch::Gesture, textbuf::TextBuffer};
 use bevy::input::keyboard::KeyboardInput;
+use bevy::prelude::*;
 
 /// The selected kind of visible log event.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -24,9 +28,9 @@ impl LogFilter {
     }
     fn label(self) -> Phrase {
         match self {
-            Self::All => Phrase::LogFilterAll,
-            Self::Mine => Phrase::LogFilterMine,
-            Self::Cards => Phrase::LogFilterCards,
+            Self::All => Phrase::PanelLogFilterAll,
+            Self::Mine => Phrase::PanelLogFilterMine,
+            Self::Cards => Phrase::PanelLogFilterCards,
         }
     }
 }
@@ -98,6 +102,18 @@ impl LogSearch {
     }
 }
 
+pub(crate) fn shortcut(keys: &ButtonInput<KeyCode>) -> bool {
+    keys.just_pressed(KeyCode::KeyF)
+        && [
+            KeyCode::ControlLeft,
+            KeyCode::ControlRight,
+            KeyCode::SuperLeft,
+            KeyCode::SuperRight,
+        ]
+        .into_iter()
+        .any(|key| keys.pressed(key))
+}
+
 /// Claims keyboard input while searching. Ctrl/Cmd+F starts search when the log is open.
 pub fn keyboard(
     state: &mut LogSearch,
@@ -111,11 +127,7 @@ pub fn keyboard(
         state.focused = false;
         return false;
     }
-    let command = keys.pressed(KeyCode::ControlLeft)
-        || keys.pressed(KeyCode::ControlRight)
-        || keys.pressed(KeyCode::SuperLeft)
-        || keys.pressed(KeyCode::SuperRight);
-    if command && keys.just_pressed(KeyCode::KeyF) {
+    if shortcut(keys) {
         duel.browser.stop_typing();
         state.focus();
         events.clear();
@@ -244,8 +256,7 @@ pub fn softkeys(
     }
 }
 
-/// A compact field and a cycling filter, both usable by touch.
-pub(super) fn controls(
+fn field_button(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
@@ -253,9 +264,9 @@ pub(super) fn controls(
 ) -> Entity {
     let text = if search.field.text().is_empty() {
         if search.focused {
-            format!("│ {}", Phrase::LogSearchHint.text(lang))
+            format!("│ {}", Phrase::PanelLogSearchHint.text(lang))
         } else {
-            Phrase::LogSearchHint.text(lang).to_owned()
+            Phrase::PanelLogSearchHint.text(lang).to_owned()
         }
     } else {
         let s = search.field.segments();
@@ -269,7 +280,7 @@ pub(super) fn controls(
             search.field.text().to_owned()
         }
     };
-    let field = commands
+    commands
         .spawn((
             UiButton,
             Node {
@@ -285,7 +296,7 @@ pub(super) fn controls(
             },
             BackgroundColor(palette::LOG_GLASS_TOP),
             BorderColor::all(palette::LOG_GLASS_RULE),
-            crate::hud::Hint(Phrase::LogSearchShortcut.text(lang).to_owned()),
+            crate::hud::Hint(Phrase::PanelLogSearchShortcut.text(lang).to_owned()),
             children![(
                 Text::new(text),
                 tf(fonts, LOG_LINE_PT),
@@ -300,7 +311,17 @@ pub(super) fn controls(
                 state.focus();
             },
         )
-        .id();
+        .id()
+}
+
+/// A compact field and a cycling filter, both usable by touch.
+pub(super) fn controls(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    search: &LogSearch,
+) -> Entity {
+    let field = field_button(commands, fonts, lang, search);
     let filter = commands
         .spawn((
             UiButton,
@@ -315,7 +336,7 @@ pub(super) fn controls(
             },
             BackgroundColor(palette::LOG_GLASS_TOP),
             BorderColor::all(palette::LOG_GLASS_RULE),
-            crate::hud::Hint(Phrase::LogFilterHint.text(lang).to_owned()),
+            crate::hud::Hint(Phrase::PanelLogFilterHint.text(lang).to_owned()),
             children![(
                 Text::new(search.filter.label().text(lang)),
                 tf(fonts, LOG_LINE_PT),

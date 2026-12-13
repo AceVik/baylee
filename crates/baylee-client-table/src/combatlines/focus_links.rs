@@ -101,7 +101,7 @@ pub(super) fn append(duel: &Duel, view: &PlayerView, lines: &mut Vec<Line>) {
             }
             let to = match end {
                 LineEnd::Object(id) => LineEnd::Object(drawn(id)),
-                seat => seat,
+                seat @ LineEnd::Seat(_) => seat,
             };
             let line = Line {
                 from,

@@ -1,10 +1,14 @@
 # Search log.
-LogSearchHint = Search log
+PanelLogSearchHint = Search log
 # All.
-LogFilterAll = All
+PanelLogFilterAll = All
 # My events.
-LogFilterMine = My events
+PanelLogFilterMine = My events
 # Cards.
-LogFilterCards = Cards
+PanelLogFilterCards = Cards
 # No matching events.
-LogNoMatches = No matching events
+PanelLogNoMatches = No matching events
+# Change filter · Tab while searching.
+PanelLogFilterHint = Change filter · Tab while searching
+# Search log · Ctrl/⌘+F.
+PanelLogSearchShortcut = Search log · Ctrl/⌘+F

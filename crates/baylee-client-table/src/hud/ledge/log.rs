@@ -658,7 +658,7 @@ fn draw_all(
                 Text::new(if lines.is_empty() {
                     Phrase::GameLogEmpty.text(lang)
                 } else {
-                    Phrase::LogNoMatches.text(lang)
+                    Phrase::PanelLogNoMatches.text(lang)
                 }),
                 tf(fonts, LOG_LINE_PT),
                 TextColor(palette::LOG_SOFT),
