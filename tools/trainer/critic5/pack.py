@@ -34,8 +34,8 @@ import numpy as np
 
 from trajectory_store4 import ABSENT
 
-from . import crossfit
-from .data import DECK_HOLD_OUT, GAME_HOLD_OUT, Part, history_game, history_seat, open_part
+from . import crossfit, markers
+from .data import DECK_HOLD_OUT, GAME_HOLD_OUT, Part, history_conditions, history_game, history_seat, open_part
 
 PLAN_KIND = 'critic5_plan_v1'
 PARTS_KIND = 'critic5_opened_parts_v1'
@@ -66,7 +66,8 @@ def write_parts(path, parts, duplicates):
             dropped=part.dropped_histories, decks=[[game, seated] for game, seated in part.decks.items()],
             classes=part.classes, deals=part.deals, deal_basis=part.deal_basis, cut=part.cut,
             outcomes=[[game, sorted(seats.items())] for game, seats in part.outcomes.items()],
-            formats=sorted(part.formats.items()), duplicates=duplicates.get(str(part.spec.path), 0)))
+            formats=sorted(part.formats.items()), duplicates=duplicates.get(str(part.spec.path), 0),
+            conditions=part.conditions))
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_name(f'{path.name}.{os.getpid()}.partial')
     partial.write_text(json.dumps(dict(kind=PARTS_KIND, sets=sets)))
@@ -93,7 +94,12 @@ def read_parts(path, specs, datasets, keep_duplicates):
             classes=[tuple(pair) for pair in entry['classes']],
             outcomes={int(game): {int(seat): share for seat, share in seats} for game, seats in entry['outcomes']},
             deals=entry['deals'], deal_basis=entry['deal_basis'],
-            formats={int(game): name for game, name in entry['formats']}, cut=entry['cut']))
+            formats={int(game): name for game, name in entry['formats']}, cut=[]))
+        # A set kept before `drop_duplicates` trimmed `cut` has one that no longer lines up: read it again.
+        cuts = markers.cut_games(dataset)
+        parts[-1].cut = [game in cuts for game in parts[-1].games]
+        parts[-1].conditions = ([tuple(pair) for pair in entry['conditions']] if 'conditions' in entry else
+                                history_conditions(dataset, parts[-1].games, parts[-1].seats, parts[-1].classes))
         if not keep_duplicates:
             duplicates[str(spec.path)] = entry['duplicates']
     return parts, duplicates
@@ -152,6 +158,8 @@ def reads(args, mixture, training, measured, max_steps):
                  deck_hold_out=measured['deck_hold_out'],
                  other_hold_outs=[history for part in range(1, len(mixture.parts)) for name in (GAME_HOLD_OUT, DECK_HOLD_OUT)
                                   for history in mixture.histories(part, name)])
+    if measured.get('calibration'):
+        found['calibration'] = measured['calibration']
     return found, count
 
 
@@ -256,6 +264,41 @@ def pack_data(directory, data):
                              f'(the sets are named in the plan\'s order)')
         found.append(f'{Path(directory).expanduser() / "sets" / entry["name"]}={rest}')
     return found, plan
+
+
+class Follower:
+    """The packs that appear in a directory while a fit runs (`--follow`): a subdirectory with a
+    `pack.json` (written last by `trajectory_cache4 pack-run`, so a pack without it is still being
+    written). `poll` gives those not yet `seen`, by name; the fit marks each it takes."""
+
+    def __init__(self, directory, seen=()):
+        self.directory = Path(directory).expanduser()
+        self.seen = {str(Path(path)) for path in seen}
+
+    def poll(self):
+        if not self.directory.is_dir():
+            return []
+        return [path for path in sorted(self.directory.iterdir())
+                if (path / MANIFEST).is_file() and str(path) not in self.seen]
+
+    def take(self, path):
+        self.seen.add(str(path))
+
+
+def check_joined(part, number):
+    """Refuse a joining part whose fit histories lack a frame (a packed set holds only what its plan named)."""
+    if not part.dataset.store.packed:
+        return
+    absent = np.asarray(part.dataset.store.index['offset']) == ABSENT
+    missing = 0
+    for history, split in zip(part.histories, part.splits):
+        if split != 'train':
+            continue
+        rows = np.concatenate([part.dataset.segments[segment] for segment in history])
+        missing += int(absent[rows].any())
+    if missing:
+        raise ValueError(f'{part.spec.path}: {missing} of its fit histories lack frames in the pack: the pack of a '
+                         f'block must hold all frames of its fit split')
 
 
 def check_cover(args, mixture, training, measured, plan=None):

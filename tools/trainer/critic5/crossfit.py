@@ -33,6 +33,11 @@ def hold_of(key, every):
     return int(hashlib.sha256(('critic5-hold|' + key).encode()).hexdigest(), 16) % every == 0
 
 
+def calibration_of(key):
+    """A deal's place in `0..99` for the calibration split (`--calibration-share`): lower than the share is held."""
+    return int(hashlib.sha256(('critic5-calibration|' + key).encode()).hexdigest(), 16) % 100
+
+
 def _source_games(root, cache):
     """`(shard name, offset, len)` to `(seed, decks)` of a source run's `games.jsonl`; empty if absent."""
     if root not in cache:
@@ -110,7 +115,7 @@ def drop_duplicates(parts):
         if not drop[number]:
             continue
         keep = [index for index in range(len(part.histories)) if index not in drop[number]]
-        for name in ('histories', 'games', 'seats', 'classes', 'deals'):
+        for name in ('histories', 'games', 'seats', 'classes', 'deals', 'cut', 'conditions'):
             setattr(part, name, [getattr(part, name)[index] for index in keep])
     return {str(part.spec.path): len(drop[number]) for number, part in enumerate(parts)}
 
