@@ -29,6 +29,7 @@ struct Figure {
     icon: char,
     hit: String,
     danger: bool,
+    healing: bool,
 }
 
 impl Review {
@@ -209,7 +210,13 @@ impl Estimate {
                         },
                     ),
                 };
-                let mut hit = format!("{} {}", Phrase::RailDamage.text(lang), b.damage);
+                // A lifelink-only entry shows a gain. A "0 damage" label
+                // there looks like a second attack and adds a whole row.
+                let mut hit = if b.gain > 0 && b.damage == 0 {
+                    String::new()
+                } else {
+                    format!("{} {}", Phrase::RailDamage.text(lang), b.damage)
+                };
                 if b.poison > 0 {
                     hit = format!(
                         "{hit} · {} +{}",
@@ -217,15 +224,18 @@ impl Estimate {
                         b.poison
                     );
                 }
-                if b.gain > 0 {
-                    hit = format!("{hit} · +{}", b.gain);
-                }
+                let totals = if b.gain > 0 {
+                    format!("+{} · {} → {}", b.gain, b.before, b.after)
+                } else {
+                    format!("{} → {}", b.before, b.after)
+                };
                 Figure {
                     name,
                     icon,
                     hit,
-                    totals: format!("{} → {}", b.before, b.after),
+                    totals,
                     danger: b.after <= 0,
+                    healing: b.after > b.before,
                 }
             })
             .collect();
@@ -317,17 +327,21 @@ impl Figure {
         let row = group(commands);
         let ink = if self.danger {
             palette::DANGER
+        } else if self.healing {
+            palette::HEAL
         } else {
             palette::DOCK_INK
         };
-        let who = caption(commands, fonts, &self.name, palette::DOCK_INK, 105.);
-        let damage = mark(commands, fonts, glyph::ENERGY, palette::CANDLE);
-        let amount = label(commands, fonts, &self.hit, palette::CANDLE);
+        let who = caption(commands, fonts, &self.name, palette::DOCK_INK, 154.);
+        commands.entity(row).add_child(who);
+        if !self.hit.is_empty() {
+            let damage = mark(commands, fonts, glyph::ENERGY, palette::CANDLE);
+            let amount = label(commands, fonts, &self.hit, palette::CANDLE);
+            commands.entity(row).add_children(&[damage, amount]);
+        }
         let icon = mark(commands, fonts, self.icon, ink);
         let totals = label(commands, fonts, &self.totals, ink);
-        commands
-            .entity(row)
-            .add_children(&[who, damage, amount, icon, totals]);
+        commands.entity(row).add_children(&[icon, totals]);
         row
     }
 }

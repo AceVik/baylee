@@ -79,6 +79,23 @@ fn undo_cannot_change_a_declaration_queued_for_the_host() {
 }
 
 #[test]
+fn lifelink_does_not_show_a_spurious_second_attack() {
+    let mut duel = blocking();
+    duel.view.as_mut().expect("view").battlefield[1].keywords =
+        baylee_cards_dsl::KeywordSet::LIFELINK.bits();
+    let displayed = reading(
+        &duel,
+        Lang::De,
+        &crate::cardtext::CardTexts::default(),
+        &mut ForecastCache::default(),
+    );
+    let estimate = displayed.review.and_then(|r| r.estimate).expect("combat");
+    let gain = &estimate.figures[1];
+    assert!(gain.healing && gain.hit.is_empty());
+    assert_eq!(gain.totals, "+3 · 40 → 43");
+}
+
+#[test]
 fn a_phone_keeps_the_undo_target_and_the_forecast_inside_the_scroll_area() {
     use crate::shellkit::header::testing::{bounds, layout_app};
     let mut duel = blocking();
