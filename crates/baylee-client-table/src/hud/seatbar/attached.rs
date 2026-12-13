@@ -288,16 +288,8 @@ fn pose_facing(
     // density probe and the tiny-overview fallback — describe one rectangle.
     if matches!(panel, Panel::Identity) {
         let top = hand_top(duel, lens);
-        let stack = crate::hud::stack::open_room(duel, lens.window());
-        return plate_clear_of(
-            layout,
-            lens,
-            player,
-            |p| plate_lines(duel, p),
-            (step, top),
-            stack,
-        )
-        .map(|(at, tilt, scale)| (at, tilt, scale, slot.facing.cos() < 0.0));
+        return clearance::shown_plate(duel, layout, lens, player, (step, top))
+            .map(|(at, tilt, scale)| (at, tilt, scale, slot.facing.cos() < 0.0));
     }
     if let Panel::Emblems { width, height } = panel {
         let top = hand_top(duel, lens);
@@ -346,14 +338,9 @@ pub fn emblems_on(
     // `edge.right` side.
     let gap = 12.0 * scale;
     let mut left_bound = 0.0f32;
-    if let Some((plate_at, plate_tilt, plate_scale)) = plate_clear_of(
-        layout,
-        lens,
-        player,
-        |p| plate_lines(duel, p),
-        (step, hand_top),
-        crate::hud::stack::open_room(duel, lens.window()),
-    ) {
+    if let Some((plate_at, plate_tilt, plate_scale)) =
+        clearance::shown_plate(duel, layout, lens, player, (step, hand_top))
+    {
         let quad = drawn_quad(
             plate_at,
             plate_size(plate_lines(duel, player)),
@@ -443,6 +430,7 @@ pub fn plate_on(
 
 mod clearance;
 pub use clearance::plate_clear_of;
+pub(super) use clearance::slide;
 
 /// Between the battlefield's drawn edge and what hangs on it — the plate's
 /// edge and the steps' tiles alike, one constant for both (the owner,

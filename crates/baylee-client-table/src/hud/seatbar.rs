@@ -429,11 +429,11 @@ pub fn measure_shelves(
 /// nothing else. The tree itself is [`sync_seat_bars`]'s.
 pub fn place_seat_bars(
     shelves: Res<Shelves>,
-    duel: Res<Duel>,
+    mut duel: ResMut<Duel>,
     shown: Res<crate::table::ShownRig>,
     settings: Res<crate::settings::ClientSettings>,
     windows: Query<&Window>,
-    ui: Option<Res<UiScale>>,
+    (ui, time, prefs): (Option<Res<UiScale>>, Res<Time>, Res<crate::prefs::Prefs>),
     mut bars: Query<(
         &mut SeatBar,
         &mut Node,
@@ -446,6 +446,18 @@ pub fn place_seat_bars(
     let lens = shown.rig().zip(windows.single().ok()).map(|(rig, window)| {
         crate::table::Lens::new(rig, crate::hud::scale::space(window, ui.as_deref()))
     });
+    if let Some(lens) = &lens {
+        let open = crate::hud::stack::open_room(&duel, lens.window()).is_some();
+        let shift = attached::slide(
+            duel.plate_shift,
+            open,
+            time.delta_secs(),
+            prefs.all().reduce_motion,
+        );
+        if duel.plate_shift != Some(shift) {
+            duel.bypass_change_detection().plate_shift = Some(shift);
+        }
+    }
     for (mut bar, mut node, mut turn, panel) in &mut bars {
         if let Some(panel) = panel {
             attached::place(
