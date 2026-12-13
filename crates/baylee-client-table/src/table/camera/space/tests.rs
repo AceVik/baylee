@@ -3,6 +3,51 @@ use crate::table::{CameraPose, CameraRig, Lens, frame_table};
 use baylee_core::ids::PlayerId;
 
 #[test]
+fn neither_selecting_a_whole_pile_nor_splitting_one_moves_any_seat() {
+    use baylee_client_core::board::{Openings, Proposal};
+    use baylee_client_core::test_support::{ViewBuilder, token};
+    let seats = (0..5)
+        .map(|p| Seat::alone(PlayerId::new(p)))
+        .collect::<Vec<_>>();
+    // Both sides of the first width threshold. Each distinct creature
+    // has two copies, to exercise both partial and complete selections.
+    for n in [8, 9] {
+        let view = ViewBuilder::new(5)
+            .with_battlefield(
+                0,
+                (0..2 * n).map(|i| token(i, 0, &format!("Token {}", i / 2), 1, 1)),
+            )
+            .build();
+        let duel = Duel {
+            view: Some(view.clone()),
+            arrangement: Arrangement::Ring,
+            ..default()
+        };
+        let layout = |stride| {
+            let proposed = view
+                .battlefield
+                .iter()
+                .step_by(stride)
+                .map(|o| (o.id, Proposal::Spent))
+                .collect();
+            let board = BoardModel::from_view(
+                &view,
+                Openings {
+                    proposed: &proposed,
+                    ..Openings::none()
+                },
+                &[],
+                crate::cardart::registry(),
+            );
+            playing_layout(&duel, &seats, &board)
+        };
+        let base = TableLayout::playing_ring(&seats, 16. / 9., usize::try_from(n).unwrap());
+        assert_eq!(layout(1), base);
+        assert_eq!(layout(2), base);
+    }
+}
+
+#[test]
 fn brief_stack_entries_and_gaps_leave_the_framing_stationary() {
     let mut panel = StackSpace::default();
     for (width, dt, expected) in [

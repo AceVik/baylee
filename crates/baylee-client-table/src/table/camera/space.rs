@@ -132,10 +132,39 @@ pub(crate) fn playing_layout(duel: &Duel, seats: &[Seat], board: &BoardModel) ->
             .pods
             .iter()
             .flat_map(|pod| &pod.lanes)
-            .map(|lane| lane.groups.iter().filter(|g| g.proposed.is_none()).count())
+            .map(|lane| stable_cells(duel, lane))
             .max()
             .unwrap_or_default();
         return TableLayout::playing_ring(seats, aspect, busiest);
     }
     TableLayout::arranged_in(seats, aspect, duel.arrangement, duel.visiting, frame)
+}
+
+/// A selection splits a pile, but selecting a whole pile leaves it as
+/// one cell. Recover the grouping before the proposal only on a row
+/// that could change the size of the ring.
+fn stable_cells(duel: &Duel, lane: &baylee_client_core::board::Lane) -> usize {
+    let cells = lane.groups.len();
+    let Some(view) = duel.view.as_ref() else {
+        return cells;
+    };
+    if cells <= 8 || !lane.groups.iter().any(|g| g.proposed.is_some()) {
+        return cells;
+    }
+    let mut keys = std::collections::HashSet::new();
+    let mut count = 0;
+    for group in &lane.groups {
+        if group.individual.is_some()
+            || group.status.is_face_down()
+            || view
+                .object(group.representative)
+                .is_none_or(|o| keys.insert(o.summary_key()))
+        {
+            count += 1;
+            if count == 24 {
+                break;
+            }
+        }
+    }
+    count
 }
