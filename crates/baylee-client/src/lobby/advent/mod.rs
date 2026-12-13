@@ -1,5 +1,6 @@
 //! Central-authorized seasonal doors, a private gallery and scoped play assets.
 use super::{LobbyState, central::Handle as AccountHandle};
+use crate::reward::ShowReward;
 use baylee_account::{
     Error,
     advent::{
@@ -16,7 +17,7 @@ use std::{
 };
 mod assets;
 mod calendar;
-pub(in crate::lobby) mod collection;
+pub(crate) mod collection;
 #[cfg(feature = "dev-control")]
 mod dev_seed;
 mod draw;
@@ -69,8 +70,6 @@ pub(crate) struct DecodeCasual {
 pub(crate) struct ForgetMatch(pub Id);
 #[derive(Message)]
 pub(crate) struct RefreshInventory;
-#[derive(Message)]
-pub(crate) struct ShowReward(pub Id);
 
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) struct DrawSet;
@@ -320,7 +319,7 @@ impl Book {
                 self.inventory_page = 0;
                 self.request_inventory();
             }
-            ReturnTarget::Item(id) => {
+            ReturnTarget::Item(id) | ReturnTarget::Equip(id) => {
                 self.screen = Screen::Item(id);
                 self.load_owned(id);
                 self.request_inventory();
@@ -546,6 +545,7 @@ fn tick(
     for event in show.read() {
         b.opening = None;
         b.screen = Screen::Item(event.0);
+        b.load_owned(event.0);
         b.request_inventory();
         b.touch();
     }

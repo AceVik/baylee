@@ -7,7 +7,7 @@ use crate::{
     advent_duel::{AdventCommand, AdventDuel, ReturnTarget},
     lobby::advent::Book,
     settings::ClientSettings,
-    shellkit::{self, InputClass, controls::Kit},
+    shellkit::{self, InputClass, controls::Kit, focus::Activated},
     ui_button::{Clicks, UiButton},
 };
 use baylee_client_core::Lang;
@@ -48,7 +48,10 @@ struct Drawn {
 pub(crate) fn install(app: &mut App) {
     shellkit::install(app);
     app.init_resource::<Drawn>()
-        .add_systems(Update, reward::reveal.after(sync_hud))
+        .add_systems(
+            PostUpdate,
+            reward::reveal.before(bevy::ui::UiSystems::Prepare),
+        )
         .init_resource::<AdventDuel>()
         .add_message::<AdventCommand>()
         .add_systems(
@@ -77,8 +80,17 @@ fn cleanup(
     *drawn = Drawn::default();
 }
 
-fn handle_clicks(mut clicks: Clicks<HudAction>, mut out: MessageWriter<AdventCommand>) {
-    for action in clicks.read() {
+fn handle_clicks(
+    mut clicks: Clicks<HudAction>,
+    mut out: MessageWriter<AdventCommand>,
+    mut keys: MessageReader<Activated>,
+    actions: Query<&HudAction>,
+) {
+    let activated = keys
+        .read()
+        .filter(|key| key.by_key)
+        .filter_map(|key| actions.get(key.entity).ok().copied());
+    for action in clicks.read().into_iter().chain(activated) {
         let cmd = match action {
             HudAction::Restart => AdventCommand::Restart,
             HudAction::ToggleHint => AdventCommand::ToggleHint,
@@ -100,6 +112,7 @@ fn sync_hud(
     book: Option<Res<Book>>,
     input: Option<Res<InputClass>>,
     windows: Query<&Window>,
+    ui: Option<Res<UiScale>>,
     pills: Query<Entity, With<PillRoot>>,
     overlays: Query<Entity, With<OverlayRoot>>,
     mut drawn: ResMut<Drawn>,
@@ -111,10 +124,8 @@ fn sync_hud(
     let current_phase = *phase.get();
     let lang = settings.as_deref().map_or(Lang::En, |s| Lang::of(&s.lang));
     let text_size = settings.as_deref().map_or_default(|s| s.text_size);
-    let (win_w, win_h) = windows
-        .iter()
-        .next()
-        .map_or((1280.0, 720.0), |w| (w.width(), w.height()));
+    let (win_w, win_h) = crate::hud::scale::window_space(&windows, ui.as_deref())
+        .map_or((1280.0, 720.0), |s| (s.x, s.y));
     #[expect(
         clippy::cast_possible_truncation,
         reason = "viewport dimensions fit comfortably inside i32"

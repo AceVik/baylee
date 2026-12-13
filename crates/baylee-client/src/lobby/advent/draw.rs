@@ -244,8 +244,18 @@ pub(super) fn actions(
             }
             Action::Gallery => {
                 b.cancel_opening();
+                // Return to the item just inspected, even after a refresh
+                // inserted another reward ahead of it.
+                b.inventory_page = if let Screen::Item(id) = b.screen {
+                    b.inventory
+                        .iter()
+                        .position(|v| v.id == id)
+                        .unwrap_or_default()
+                        / 6
+                } else {
+                    0
+                };
                 b.screen = Screen::Gallery;
-                b.inventory_page = 0;
                 b.request_inventory();
             }
             Action::Item(id) => {
@@ -277,6 +287,7 @@ pub(super) fn actions(
                 {
                     equip.write(crate::lobby::deck_appearance::EquipReward { item });
                 }
+                continue;
             }
             Action::Prev => {
                 let next = b.inventory_page.saturating_sub(1);
@@ -352,6 +363,7 @@ struct ShellKey {
     lang: Lang,
     metrics: ShellMetrics,
     borderless: bool,
+    detail: bool,
     seasonal_title: bool,
     layout: (u16, u16),
 }
@@ -361,6 +373,7 @@ pub(super) struct Paint {
     shell: Option<ShellKey>,
     body: Option<(Screen, u64)>,
     screen: Option<Screen>,
+    reward_foot: Option<Entity>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -372,6 +385,7 @@ pub(super) fn render(
     settings: Option<Res<crate::settings::ClientSettings>>,
     default_backdrop: Option<Res<seasonal::DefaultBackdrop>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    ui: Option<Res<UiScale>>,
     input: Option<Res<InputClass>>,
     mut paint: Local<Paint>,
     roots: Query<Entity, With<Root>>,
@@ -389,10 +403,9 @@ pub(super) fn render(
         }
         return;
     }
-    let (w, h) = windows
-        .iter()
-        .next()
-        .map_or((1024., 720.), |w| (w.width(), w.height()));
+    let (w, h) = windows.iter().next().map_or((1024., 720.), |w| {
+        crate::hud::scale::desktop_dimensions(w, ui.as_deref())
+    });
     let metrics = super::super::header::kit_metrics(
         w,
         h,
@@ -407,19 +420,13 @@ pub(super) fn render(
     let cd = (book.screen, book.revision);
     let calendar = book.released();
     let borderless = book.screen == Screen::Calendar;
-    let seasonal_title = calendar
-        && match book.screen {
-            Screen::Gallery => false,
-            Screen::Item(id) => book.inventory.iter().any(|item| {
-                item.id == id && matches!(item.source, api::collection::Source::Advent { .. })
-            }),
-            _ => true,
-        };
+    let seasonal_title = calendar && !matches!(book.screen, Screen::Gallery | Screen::Item(_));
     let layout = layout_box(w, h, metrics, book.screen);
     let shell = ShellKey {
         lang,
         metrics,
         borderless,
+        detail: matches!(book.screen, Screen::Item(_)),
         seasonal_title,
         layout: layout.key,
     };
@@ -441,7 +448,12 @@ pub(super) fn render(
         for root in &roots {
             commands.entity(root).try_despawn();
         }
-        let body = if borderless {
+        paint.reward_foot = None;
+        let body = if shell.detail {
+            let dialog = item::dialog(&mut commands, kit);
+            paint.reward_foot = Some(dialog.foot);
+            dialog.body
+        } else if borderless {
             calendar_shell(&mut commands, kit, layout)
         } else {
             detail_shell(&mut commands, kit, seasonal_title, layout)
@@ -450,6 +462,12 @@ pub(super) fn render(
         body
     };
     render_screen(&mut commands, body, kit, &book, default_backdrop.as_deref());
+    if let Screen::Item(id) = book.screen
+        && let Some(foot) = paint.reward_foot
+    {
+        commands.entity(foot).despawn_children();
+        item::footer(&mut commands, foot, kit, &book, id);
+    }
     paint.body = Some(cd);
     paint.screen = Some(book.screen);
 }
@@ -467,7 +485,7 @@ fn render_screen(
         Screen::Gallery | Screen::Item(_) => gallery(commands, body, kit, book),
         Screen::Closed => {}
     }
-    if book.screen != Screen::Calendar
+    if !matches!(book.screen, Screen::Calendar | Screen::Item(_))
         && (book.error.is_some()
             || matches!(book.screen, Screen::Gallery) && book.inventory_error.is_some())
     {

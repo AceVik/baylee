@@ -5,9 +5,11 @@ use super::{HudAction, OverlayRoot, PillRoot};
 use crate::{
     advent_duel::{ActivePuzzle, PuzzleOutcome, ReturnTarget, SubmissionState, pick_text},
     hud::{G_FINISH, Z_LEDGE, glyph, icon_tf, tf, tf_bold},
-    lobby::advent::Book,
+    lobby::advent::{Book, ORDER},
+    reward,
     shellkit::{
         controls::{self, Kit, Live, Weight},
+        focus::Stop,
         px_fixed, surfaces, tokens,
     },
 };
@@ -331,6 +333,67 @@ fn pill_button(
     btn
 }
 
+fn show_award(
+    commands: &mut Commands,
+    kit: Kit,
+    puzzle: &ActivePuzzle,
+    item: &baylee_account::advent::Reward,
+    book: Option<&Book>,
+) {
+    let lang = kit.lang();
+    let title = Phrase::AdventVictoryTitle.fill(lang, &[&puzzle.door.to_string()]);
+    let mut header = surfaces::SheetHeader::new(&title).icon_colored(GIFT_ICON, tokens::GOLD);
+    if kit.m.frame != crate::shellkit::Frame::Phone {
+        header = header.subtitle(pick_text(puzzle.meta.title, lang));
+    }
+    let dialog = reward::dialog(commands, kit, header, G_FINISH, ());
+    commands
+        .entity(dialog.root)
+        .insert((OverlayRoot, surfaces::ModalKey(0xAD7E_1024)));
+    let item = baylee_account::advent::collection::Item::from(item.clone());
+    reward::show(commands, dialog.body, kit, &item, book);
+    for (icon, phrase, weight, press, key) in [
+        (
+            glyph::LIBRARY,
+            Phrase::AdventApplyDeck,
+            Weight::Gold,
+            HudAction::Leave(ReturnTarget::Equip(item.id)),
+            "deck",
+        ),
+        (
+            GIFT_ICON,
+            Phrase::AdventOpenCollection,
+            Weight::Secondary,
+            HudAction::Leave(ReturnTarget::Item(item.id)),
+            "gallery",
+        ),
+        (
+            RESET_ICON,
+            Phrase::AdventPlayAgain,
+            Weight::Secondary,
+            HudAction::Restart,
+            "play",
+        ),
+        (
+            glyph::CALENDAR,
+            Phrase::AdventBackCalendar,
+            Weight::Ghost,
+            HudAction::Leave(ReturnTarget::Calendar),
+            "calendar",
+        ),
+    ] {
+        reward::action(
+            commands,
+            dialog.foot,
+            kit,
+            icon,
+            phrase,
+            weight,
+            (press, Stop::new(ORDER.name, key)),
+        );
+    }
+}
+
 /// Spawns the festive Victory / Defeat celebration overlay over the finished table.
 #[allow(clippy::too_many_lines)]
 pub(super) fn spawn_finish_overlay(
@@ -343,15 +406,16 @@ pub(super) fn spawn_finish_overlay(
 ) {
     let lang = kit.lang();
     let won = puzzle.outcome == Some(PuzzleOutcome::Victory);
-    let claimed = matches!(
-        puzzle.submission,
-        SubmissionState::Unlocked {
-            reward: Some(_),
-            ..
-        }
-    );
+    if won
+        && let SubmissionState::Unlocked {
+            reward: Some(item), ..
+        } = &puzzle.submission
+    {
+        show_award(commands, kit, puzzle, item, book);
+        return;
+    }
     let compact = win_h < 560.;
-    let sheet_w = (win_w - 48.).clamp(280., if claimed { 680. } else { 560. });
+    let sheet_w = (win_w - 48.).clamp(280., 560.);
     let max_h = (win_h - 36.).max(260.);
 
     let root = commands
@@ -458,15 +522,7 @@ pub(super) fn spawn_finish_overlay(
         .add_child(subtitle);
     let mut collection_target: Option<ReturnTarget> = None;
     if won {
-        collection_target = if let SubmissionState::Unlocked {
-            reward: Some(item), ..
-        } = &puzzle.submission
-        {
-            super::reward::show(commands, sheet, kit, item, book, Vec2::new(sheet_w, max_h));
-            Some(ReturnTarget::Item(item.id))
-        } else {
-            spawn_victory_status(commands, sheet, kit, puzzle, lang)
-        };
+        collection_target = spawn_victory_status(commands, sheet, kit, puzzle, lang);
     } else {
         let body = commands
             .spawn((

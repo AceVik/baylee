@@ -1,106 +1,253 @@
-//! A prize is shown at its native aspect, independent of the collection view.
+//! One reward presentation for game results, account awards and the collection.
+//! The caller owns navigation. The dialog only receives an authenticated item
+//! and the matching in-memory picture from the current account.
 use crate::{
-    hud::{motion, palette, tf, tf_bold},
+    hud::motion,
     lobby::advent::Book,
-    shellkit::{controls::Kit, px_fixed, tokens},
+    shellkit::{
+        Frame,
+        controls::{self, Kit, Live, Weight},
+        px_fixed,
+        surfaces::{self, SheetHeader, SheetWidth},
+        tokens,
+    },
 };
-use baylee_account::advent::{Kind, Reward};
-use baylee_client_core::{Lang, Phrase};
+use baylee_account::advent::{Finish, Id, Kind, collection::Item};
+use baylee_client_core::Phrase;
 use bevy::prelude::*;
 
-#[derive(Component)]
-pub(crate) struct Reveal(f32);
+mod details;
+#[cfg(test)]
+mod tests;
 
-pub(crate) fn reveal(
-    time: Option<Res<Time>>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
-    mut subjects: Query<(&mut Reveal, &mut UiTransform)>,
-) {
-    for (mut progress, mut transform) in &mut subjects {
-        if progress.0 >= 1. {
-            continue;
-        }
-        let still = prefs.as_ref().is_some_and(|p| p.all().reduce_motion);
-        progress.0 = motion::step(
-            progress.0,
-            0.42,
-            time.as_ref().map_or(1., |t| t.delta_secs()),
-            still,
-        );
-        transform.scale = Vec2::splat(motion::opening(progress.0));
-        transform.translation.y = px_fixed(14. * (1. - progress.0).powi(2));
+/// Open an account award by ID in the lobby, even outside the calendar
+/// season. Inventory membership is checked before any artwork is requested.
+#[derive(Message)]
+pub(crate) struct ShowReward(pub Id);
+
+/// Keep the action bar out of the scrollable band, especially on phones.
+#[derive(Clone, Copy)]
+pub(crate) struct Dialog {
+    pub root: Entity,
+    pub sheet: Entity,
+    pub body: Entity,
+    pub foot: Entity,
+}
+
+pub(crate) fn dialog(
+    c: &mut Commands,
+    kit: Kit,
+    header: SheetHeader<'_, impl Bundle>,
+    z: i32,
+    scroller: impl Bundle,
+) -> Dialog {
+    let body = c
+        .spawn(Node {
+            width: percent(100),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            flex_shrink: 0.,
+            row_gap: kit.m.px(8.),
+            ..default()
+        })
+        .id();
+    let foot = c
+        .spawn(Node {
+            width: percent(100),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            flex_wrap: FlexWrap::Wrap,
+            column_gap: kit.m.px(if kit.m.frame == Frame::Phone { 4. } else { 10. }),
+            row_gap: kit.m.px(4.),
+            ..default()
+        })
+        .id();
+    let sheet = surfaces::sheet_box_headed_listed(
+        c,
+        kit,
+        SheetWidth::Large,
+        header,
+        &[body],
+        &[foot],
+        scroller,
+    );
+    c.entity(sheet)
+        .insert(BorderColor::all(tokens::GOLD.with_alpha(0.52)));
+    let root = surfaces::scrim(c, kit, z, (), sheet);
+    Dialog {
+        root,
+        sheet,
+        body,
+        foot,
     }
 }
 
-fn fit(bounds: Vec2, aspect: f32) -> Vec2 {
-    let available = (bounds.y - if bounds.y < 524. { 255. } else { 320. }).clamp(64., 310.);
-    let height = available.min((bounds.x - 96.).max(1.) / aspect);
-    Vec2::new(height * aspect, height)
-}
-
-pub(crate) fn show(
-    commands: &mut Commands,
-    sheet: Entity,
+pub(crate) fn action(
+    c: &mut Commands,
+    foot: Entity,
     kit: Kit,
-    item: &Reward,
-    book: Option<&Book>,
-    bounds: Vec2,
+    icon: char,
+    phrase: Phrase,
+    weight: Weight,
+    on_press: impl Bundle,
 ) {
-    let lang = kit.lang();
-    let kind = match item.kind {
-        Kind::Sleeve => Phrase::DeckAppearanceSleeve,
-        Kind::Playmat => Phrase::DeckAppearanceMat,
-    };
-    let title = if lang == Lang::De {
-        &item.title.de
-    } else {
-        &item.title.en
-    };
-    let size = fit(
-        bounds,
-        f32::from(item.asset.width.max(1)) / f32::from(item.asset.height.max(1)),
-    );
-    commands.spawn((
-        Text::new(format!(
-            "{}  ·  {}",
-            Phrase::AdventRewardUnlocked
-                .text(lang)
-                .trim_end_matches('!'),
-            kind.text(lang)
-        )),
-        tf(kit.fonts, kit.m.text.round()),
-        TextColor(tokens::GOLD),
-        TextLayout::justify(Justify::Center),
-        Pickable::IGNORE,
-        ChildOf(sheet),
-    ));
-    if let Some(image) = book.and_then(|b| b.image(item.id)) {
-        let frame = commands
+    let label = phrase.text(kit.lang());
+    let button = if matches!(kit.m.frame, Frame::Phone | Frame::Compact)
+        && !matches!(weight, Weight::Gold)
+    {
+        let face = c
             .spawn((
+                crate::shellkit::Role::Button,
                 Node {
-                    padding: UiRect::all(px_fixed(4.)),
+                    width: px_fixed(kit.m.hit),
+                    height: px_fixed(kit.m.hit),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
                     border: UiRect::all(px_fixed(1.)),
-                    border_radius: BorderRadius::all(px_fixed(8.)),
-                    flex_shrink: 0.,
+                    border_radius: BorderRadius::all(kit.m.px(8.)),
                     ..default()
                 },
-                BackgroundColor(Color::srgb(0.018, 0.036, 0.051)),
-                BorderColor::all(tokens::GOLD.with_alpha(0.75)),
-                palette::elevation_sheet(),
-                Reveal(0.),
-                Pickable::IGNORE,
-                ChildOf(sheet),
+                BackgroundColor(tokens::CONTROL),
+                BorderColor::all(tokens::BORDER),
             ))
             .id();
-        commands.spawn((
+        c.spawn((
+            Text::new(icon.to_string()),
+            crate::hud::icon_tf(kit.fonts, kit.m.text),
+            TextColor(tokens::INK),
+            Pickable::IGNORE,
+            ChildOf(face),
+        ));
+        controls::attach_live_feel(c, face, tokens::CONTROL, weight);
+        let button = controls::hit(c, kit, face, on_press);
+        let mut access = accesskit::Node::new(accesskit::Role::Button);
+        access.set_label(label);
+        c.entity(button)
+            .insert(bevy::a11y::AccessibilityNode(access));
+        controls::attach_tooltip(c, button, kit, label);
+        button
+    } else {
+        controls::button_with_icon(c, kit, icon, label, weight, Live::Yes, None, on_press)
+    };
+    c.entity(foot).add_child(button);
+}
+
+/// A split composition in landscape. A narrow desktop window can instead
+/// stack the two panels because the sheet always scrolls independently.
+pub(crate) fn show(c: &mut Commands, parent: Entity, kit: Kit, item: &Item, book: Option<&Book>) {
+    let narrow = kit.m.frame == Frame::Compact;
+    let split = c
+        .spawn((
             Node {
-                width: px_fixed(size.x),
-                height: px_fixed(size.y),
+                width: percent(100),
+                flex_direction: if narrow {
+                    FlexDirection::Column
+                } else {
+                    FlexDirection::Row
+                },
+                align_items: AlignItems::Center,
+                flex_shrink: 0.,
+                row_gap: kit.m.px(12.),
+                column_gap: kit.m.px(if kit.m.frame == Frame::Phone {
+                    12.
+                } else {
+                    22.
+                }),
                 ..default()
             },
-            crate::event_cosmetics::CosmeticPreview::new(image.clone(), item.kind, item.asset.tier),
             Pickable::IGNORE,
-            ChildOf(frame),
+            ChildOf(parent),
+        ))
+        .id();
+    preview(c, split, kit, item, book, false);
+    details::draw(
+        c,
+        split,
+        kit,
+        item,
+        book.filter(|b| b.inventory_loaded()).map(Book::inventory),
+    );
+}
+
+pub(crate) fn tier(finish: Finish) -> (Phrase, Color) {
+    match finish {
+        Finish::Standard => (Phrase::RewardTierStandard, tokens::ACCENT),
+        Finish::Special => (Phrase::RewardTierSpecial, tokens::GOLD),
+        Finish::Finale => (Phrase::RewardTierFinale, Color::srgb(0.74, 0.88, 1.0)),
+    }
+}
+
+fn contained(item: &Item, height: f32) -> Node {
+    let aspect = f32::from(item.asset.width.max(1)) / f32::from(item.asset.height.max(1));
+    Node {
+        width: percent(100),
+        max_width: px_fixed(height * aspect),
+        aspect_ratio: Some(aspect),
+        flex_shrink: 0.,
+        ..default()
+    }
+}
+
+/// Holds the same place during loading, failure and display. Width is
+/// constrained on both axes before the aspect ratio sets height.
+pub(crate) fn preview(
+    c: &mut Commands,
+    parent: Entity,
+    kit: Kit,
+    item: &Item,
+    book: Option<&Book>,
+    compact: bool,
+) {
+    let (_, accent) = tier(item.asset.tier);
+    let height = if compact {
+        142.
+    } else {
+        match kit.m.frame {
+            Frame::Phone => 178.,
+            Frame::Compact => 208.,
+            Frame::Narrow => 238.,
+            Frame::Wide | Frame::Vast => 292.,
+        }
+    };
+    let width = if compact || kit.m.frame == Frame::Compact {
+        percent(100)
+    } else if item.kind == Kind::Sleeve {
+        percent(35)
+    } else {
+        percent(51)
+    };
+    let stage = c
+        .spawn((
+            Node {
+                width,
+                height: kit.m.px(height),
+                flex_shrink: 0.,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                padding: UiRect::all(kit.m.px(8.)),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::all(kit.m.px(12.)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(tokens::CONTROL),
+            BackgroundGradient::from(LinearGradient::to_bottom(vec![
+                ColorStop::new(accent.with_alpha(0.17), percent(0)),
+                ColorStop::new(tokens::PANEL, percent(100)),
+            ])),
+            BorderColor::all(accent.with_alpha(0.45)),
+            surfaces::elevation_control(),
+            Pickable::IGNORE,
+            ChildOf(parent),
+        ))
+        .id();
+    if let Some(image) = book.and_then(|b| b.image(item.id)) {
+        c.spawn((
+            contained(item, kit.m.scaled(height - 20.)),
+            crate::event_cosmetics::CosmeticPreview::new(image.clone(), item.kind, item.asset.tier),
+            Reveal(item.id),
+            Pickable::IGNORE,
+            ChildOf(stage),
         ));
     } else {
         let message = if book.and_then(|b| b.image_error(item.id)).is_some() {
@@ -108,40 +255,40 @@ pub(crate) fn show(
         } else {
             Phrase::AdventImageLoading
         };
-        commands.spawn((
-            Text::new(message.text(lang)),
-            tf(kit.fonts, kit.m.text.round()),
-            TextColor(tokens::MUTED),
-            TextLayout::justify(Justify::Center),
-            Pickable::IGNORE,
-            ChildOf(sheet),
-        ));
+        let label = controls::label(c, kit, message.text(kit.lang()), kit.m.small, tokens::MUTED);
+        c.entity(stage).add_child(label);
     }
-    commands.spawn((
-        Text::new(title.clone()),
-        tf_bold(kit.fonts, (kit.m.text * 1.25).round()),
-        TextColor(tokens::INK),
-        TextLayout::justify(Justify::Center),
-        Pickable::IGNORE,
-        ChildOf(sheet),
-    ));
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn both_prizes_fit_without_stretching_or_covering_the_actions() {
-        for bounds in [
-            Vec2::new(680., 864.),
-            Vec2::new(680., 504.),
-            Vec2::new(320., 460.),
-        ] {
-            for ratio in [0.714, 2.5] {
-                let size = fit(bounds, ratio);
-                assert!(size.x <= bounds.x - 95. && size.y <= bounds.y - 254.);
-                assert!((size.x / size.y - ratio).abs() < 0.001);
-            }
-        }
+#[derive(Component)]
+pub(crate) struct Reveal(Id);
+
+/// Retain the animation across an inventory refresh or resize. An item can
+/// appear in the collection and the appearance confirmation at the same time.
+pub(crate) fn reveal(
+    time: Option<Res<Time>>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    mut subjects: Query<(&Reveal, &mut UiTransform)>,
+    mut phases: Local<Vec<(Id, f32)>>,
+) {
+    phases.retain(|(id, _)| subjects.iter().any(|(s, _)| s.0 == *id));
+    let still = prefs.as_ref().is_some_and(|p| p.all().reduce_motion);
+    let delta = time.as_ref().map_or(1., |t| t.delta_secs());
+    for (_, value) in phases.iter_mut() {
+        *value = motion::step(*value, 0.36, delta, still);
+    }
+    for (subject, mut transform) in &mut subjects {
+        let t = if let Some((_, t)) = phases.iter().find(|(id, _)| *id == subject.0) {
+            *t
+        } else {
+            let t = motion::step(0., 0.36, delta, still);
+            phases.push((subject.0, t));
+            t
+        };
+        transform.set_if_neq(UiTransform {
+            scale: Vec2::splat(motion::opening(t)),
+            translation: Val2::px(0., 12. * (1. - t).powi(2)),
+            ..default()
+        });
     }
 }

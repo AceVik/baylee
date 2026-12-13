@@ -56,6 +56,7 @@ pub(crate) enum ReturnTarget {
     Calendar,
     Gallery,
     Item(Id),
+    Equip(Id),
 }
 
 /// Final rules outcome of the current Advent puzzle attempt.
@@ -477,6 +478,7 @@ fn on_close_table(
     mut advent_duel: ResMut<AdventDuel>,
     mut book: Option<ResMut<advent::Book>>,
     mut theme: Option<ResMut<ActiveTableTheme>>,
+    mut equip: Option<MessageWriter<crate::lobby::deck_appearance::EquipReward>>,
 ) {
     if advent_duel.is_restarting() {
         return;
@@ -491,6 +493,14 @@ fn on_close_table(
     }
     if let Some(book) = book.as_deref_mut() {
         book.reopen_after_duel(finished.return_to);
+        // The appearance sheet belongs to the lobby. Dispatch only once
+        // the table has closed so its opener can check the current session.
+        if let ReturnTarget::Equip(item) = finished.return_to
+            && book.inventory().iter().any(|entry| entry.id == item)
+            && let Some(requests) = equip.as_mut()
+        {
+            requests.write(crate::lobby::deck_appearance::EquipReward { item });
+        }
     }
 }
 
@@ -667,7 +677,11 @@ fn refusal(bytes: &[u8]) -> String {
     )
 }
 
-fn poll_completion(mut advent_duel: ResMut<AdventDuel>, mut book: Option<ResMut<advent::Book>>) {
+fn poll_completion(
+    mut advent_duel: ResMut<AdventDuel>,
+    mut book: Option<ResMut<advent::Book>>,
+    mut sounds: Option<MessageWriter<crate::sound::tower::TowerSound>>,
+) {
     let reply = match advent_duel
         .pending_http
         .as_mut()
@@ -688,6 +702,12 @@ fn poll_completion(mut advent_duel: ResMut<AdventDuel>, mut book: Option<ResMut<
     if let CompletionReply::Verified { door_state, reward } = &reply
         && let Some(book) = book.as_deref_mut()
     {
+        if reward.is_some()
+            && !active.already_claimed
+            && let Some(cues) = sounds.as_mut()
+        {
+            cues.write(crate::sound::tower::TowerSound::RewardReveal);
+        }
         book.record_engine_completion(
             active.year,
             active.door,
