@@ -2504,6 +2504,8 @@ mod stacking {
                     include_str!("window/head.rs"),
                     include_str!("window/list.rs"),
                     include_str!("window/composer.rs"),
+                    include_str!("window/composer/draft.rs"),
+                    include_str!("window/paint.rs"),
                     include_str!("window/peek.rs"),
                     include_str!("window/filter.rs"),
                 ),
