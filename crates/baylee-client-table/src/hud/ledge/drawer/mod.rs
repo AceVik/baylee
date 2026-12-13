@@ -634,7 +634,7 @@ fn fill_panel(
             )),
             &[],
             &[],
-            (None, revision.controls),
+            (revision.decision_id, revision.controls),
         );
         crate::hud::add_child_if_alive(commands, panel, filters);
     }

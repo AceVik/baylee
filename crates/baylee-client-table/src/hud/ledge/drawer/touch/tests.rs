@@ -146,3 +146,38 @@ fn a_gesture_is_only_suggested_on_touch_and_with_an_actual_card() {
     finger.faces.clear();
     assert!(help(&finger).is_none());
 }
+
+#[test]
+fn filtering_a_retarget_uses_the_same_decision_guard_as_choosing_its_card() {
+    let mut duel = targeting();
+    let view = duel.view.as_ref().unwrap();
+    let mut pending = duel.interaction.as_ref().unwrap().pending().clone();
+    if let Pending::ChooseTargets { reason, .. } = &mut pending {
+        *reason = TargetPrompt::Retarget {
+            current: baylee_client_core::test_support::target(view.battlefield[0].id),
+            index: 0,
+            of: 1,
+        };
+    }
+    duel.interaction = Some(Interaction::new(pending, view.seat));
+    duel.target_filter = Some(view.seat);
+    let (draft, _) = fitted(&duel, InputClass::Touch, UVec2::new(844, 390));
+    assert!(draft.decision_id.is_some() && !draft.seat_filters.is_empty());
+    let mut world = World::new();
+    let body = world.spawn(Node::default()).id();
+    fill_panel(
+        &mut world.commands(),
+        &UiFonts::default(),
+        Lang::De,
+        (&draft, &duel),
+        body,
+        None,
+    );
+    world.flush();
+    let mut buttons = world.query::<&ChoiceButton>();
+    let clear = buttons
+        .iter(&world)
+        .find(|button| button.index == baylee_client_core::targeting::filter_index(None))
+        .expect("all seats");
+    assert_eq!(clear.decision_id, draft.decision_id);
+}
