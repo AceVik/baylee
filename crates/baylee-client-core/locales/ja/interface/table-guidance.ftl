@@ -1,4 +1,4 @@
-GuideReverse = 順番を逆にする
+GuideReverse = 順番を反転
 GuidePriority = 優先権で停止
 GuideStopNote = このゲームのみ。優先権を得ると自動パスを停止します。手動のスキップは有効です。
 GuideTurns = 相手のターン中

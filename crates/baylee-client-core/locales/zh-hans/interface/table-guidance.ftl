@@ -1,9 +1,9 @@
 GuideReverse = 反转顺序
-GuidePriority = 优先权停顿
+GuidePriority = 优先权暂停
 GuideStopNote = 仅本盘有效。获得优先权时暂停自动让过，手动跳过仍然有效。
 GuideTurns = 对手的回合中
 GuideTargeted = 你成为目标
-GuideReset = 清除停顿
+GuideReset = 清除暂停
 GuideNoPriority = 请等待优先权
 GuidePayFirst = 请先完成当前支付
 GuideMain = 你的行动阶段 · 堆叠为空
