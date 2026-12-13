@@ -68,56 +68,21 @@ fn kpi_tile(
     box_node
 }
 
-#[allow(clippy::too_many_lines)] // Build the controls in display order.
 pub(super) fn draw(commands: &mut Commands, env: &Env) -> (Entity, [u32; 4]) {
     let kit = env.kit;
     let m = kit.m;
     let lang = env.lang();
     let deck = env.deck();
     let counts = deck.counts();
-    // ---- Compute detailed deck statistics from main deck entries
-    let mut nonland_count = 0_u32;
-    let mut total_cmc = 0_u32;
-    let mut instant_speed = 0_u32;
-    let mut legendary_count = 0_u32;
-    let mut rarity_counts = [0_u32; 4]; // Common, Uncommon, Rare, Mythic
-
-    for entry in deck.entries(Zone::Main) {
-        let Some(card) = deck.card(entry.slot) else {
-            continue;
-        };
-        let n = u32::from(entry.count);
-        let is_land = card.is("Land");
-        if !is_land {
-            nonland_count += n;
-            total_cmc += card.cmc * n;
-        }
-        if card.is("Instant")
-            || card.oracle_text.contains("Flash")
-            || card.oracle_text.contains("Aufblitzen")
-        {
-            instant_speed += n;
-        }
-        if card.type_line.contains("Legendary") || card.type_line.contains("Legendär") {
-            legendary_count += n;
-        }
-        match deck.entry_rarity(entry) {
-            Rarity::Common => rarity_counts[0] += n,
-            Rarity::Uncommon => rarity_counts[1] += n,
-            Rarity::Rare => rarity_counts[2] += n,
-            Rarity::Mythic | Rarity::Special | Rarity::Bonus => rarity_counts[3] += n,
-        }
-    }
-
-    let avg_cmc = if nonland_count > 0 {
-        f64::from(total_cmc) / f64::from(nonland_count)
-    } else {
-        0.0
-    };
-    let land_share = f64::from(counts.lands) / f64::from(counts.main.max(1));
-    let land_pct = (land_share * 100.0).round() as u32;
-    let instant_pct =
-        ((f64::from(instant_speed) / f64::from(nonland_count.max(1))) * 100.0).round() as u32;
+    let stats = deck.statistics();
+    let nonlands = counts.main.saturating_sub(counts.lands);
+    let tempo = stats.instant_speed.map_or_else(
+        || "—".into(),
+        |n| {
+            let pct = f64::from(n) * 100.0 / f64::from(nonlands.max(1));
+            format!("{n} ({pct:.0}%)")
+        },
+    );
 
     let deck_key = deck.editing().unwrap_or("new");
     let record = env.prefs.stats_for_deck(deck_key);
@@ -145,8 +110,13 @@ pub(super) fn draw(commands: &mut Commands, env: &Env) -> (Entity, [u32; 4]) {
         '\u{f51e}',
         tokens::ACCENT,
         Phrase::BuildStatAvgMana.text(lang),
-        &format!("{avg_cmc:.2}"),
-        &Phrase::BuildStatManaSub.fill(lang, &[&total_cmc.to_string(), &nonland_count.to_string()]),
+        &stats
+            .average_mana
+            .map_or_else(|| "—".into(), |avg| format!("{avg:.2}")),
+        &Phrase::BuildStatManaSub.fill(
+            lang,
+            &[&stats.total_mana.to_string(), &nonlands.to_string()],
+        ),
     );
     let kpi_lands = kpi_tile(
         commands,
@@ -154,7 +124,9 @@ pub(super) fn draw(commands: &mut Commands, env: &Env) -> (Entity, [u32; 4]) {
         '\u{f6fc}',
         tokens::GOLD,
         Phrase::BuildStatLandShare.text(lang),
-        &format!("{land_pct}%"),
+        &stats
+            .land_share
+            .map_or_else(|| "—".into(), |share| format!("{:.0}%", share * 100.0)),
         &Phrase::BuildLandShare.fill(lang, &[&counts.lands.to_string(), &counts.main.to_string()]),
     );
     let kpi_tempo = kpi_tile(
@@ -163,8 +135,11 @@ pub(super) fn draw(commands: &mut Commands, env: &Env) -> (Entity, [u32; 4]) {
         '\u{f0e7}',
         Color::srgb(0.45, 0.78, 0.96),
         Phrase::BuildStatInstantSpeed.text(lang),
-        &format!("{instant_speed} ({instant_pct}%)"),
-        &Phrase::BuildStatLegendary.fill(lang, &[&legendary_count.to_string()]),
+        &tempo,
+        &stats.legendary.map_or_else(
+            || "—".into(),
+            |n| Phrase::BuildStatLegendary.fill_count(lang, n, &[&n.to_string()]),
+        ),
     );
     let kpi_record = kpi_tile(
         commands,
@@ -193,5 +168,5 @@ pub(super) fn draw(commands: &mut Commands, env: &Env) -> (Entity, [u32; 4]) {
     commands
         .entity(kpi_row)
         .add_children(&[kpi_mv, kpi_lands, kpi_tempo, kpi_record]);
-    (kpi_row, rarity_counts)
+    (kpi_row, stats.rarities)
 }

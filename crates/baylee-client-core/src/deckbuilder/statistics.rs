@@ -1,5 +1,8 @@
 //! Composition of the main deck; sideboards never alter opening-hand odds.
-use super::{DeckBuilder, PoolCard, Zone};
+use super::{DeckBuilder, PoolCard, Rarity, Zone};
+use baylee_cards_dsl::KeywordSet;
+use baylee_core::ids::CardIndex;
+use baylee_core::types::{SupertypeSet, TypeSet};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Library counts for a probability estimate; commanders and sideboard are excluded.
@@ -172,13 +175,21 @@ impl DeckBuilder {
     }
 }
 
-/// Statistics computed from card quantities, independent of chosen printings.
+/// Main-deck statistics. Only rarity depends on the chosen printing.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Statistics {
     /// Distinct rules identities in the main deck.
     pub unique: usize,
     /// Quantity-weighted nonland mana value; absent for all-land decks.
     pub average_mana: Option<f64>,
+    /// Sum of nonland mana values, counting each copy.
+    pub total_mana: u64,
+    /// Number of instant or flash nonlands. Absent without matching definitions.
+    pub instant_speed: Option<u32>,
+    /// Number of legendary cards. Absent without matching definitions.
+    pub legendary: Option<usize>,
+    /// Common, uncommon, rare and mythic or special printings.
+    pub rarities: [u32; 4],
     /// Fraction of main-deck cards that are lands.
     pub land_share: Option<f64>,
     /// Probability of at least one land in seven cards without replacement,
@@ -187,26 +198,60 @@ pub struct Statistics {
 }
 
 impl DeckBuilder {
-    /// The current composition, excluding the sideboard and commander zone.
+    /// Main-deck composition includes commanders. Opening hands exclude them.
     #[must_use]
     pub fn statistics(&self) -> Statistics {
         let counts = self.counts();
         let mut slots = BTreeSet::new();
-        let mut mana = 0.0;
+        let mut total_mana = 0_u64;
+        let mut instant_speed = 0;
+        let mut legendary = 0;
+        let mut rarities = [0; 4];
+        let mut complete = counts.main > 0 && self.missing().is_empty();
         let mut nonlands = 0_u32;
         for entry in self.entries(Zone::Main) {
             let Some(card) = self.card(entry.slot) else {
+                complete = false;
                 continue;
             };
             slots.insert(card.index);
+            let bucket = match self.entry_rarity(entry) {
+                Rarity::Common => 0,
+                Rarity::Uncommon => 1,
+                Rarity::Rare => 2,
+                Rarity::Mythic | Rarity::Special | Rarity::Bonus => 3,
+            };
+            rarities[bucket] += u32::from(entry.count);
             if !card.is("Land") {
-                mana += f64::from(entry.count) * f64::from(card.cmc);
+                total_mana += u64::from(entry.count) * u64::from(card.cmc);
                 nonlands += u32::from(entry.count);
+            }
+            // Text in a card's language can mention Flash without granting
+            // it, or describe Flashback. Read the actual front face instead.
+            let Some(def) = baylee_cards::by_index(CardIndex::new(card.index))
+                .filter(|def| def.oracle_id == card.oracle_id)
+            else {
+                complete = false;
+                continue;
+            };
+            let front = &def.faces[0];
+            if !card.is("Land")
+                && (front.types.contains(TypeSet::INSTANT)
+                    || def.keywords_for_face(0).contains(KeywordSet::FLASH))
+            {
+                instant_speed += u32::from(entry.count);
+            }
+            if front.supertypes.contains(SupertypeSet::LEGENDARY) {
+                legendary += usize::from(entry.count);
             }
         }
         Statistics {
             unique: slots.len(),
-            average_mana: (nonlands > 0).then(|| mana / f64::from(nonlands)),
+            average_mana: (nonlands > 0).then(|| total_mana as f64 / f64::from(nonlands)),
+            total_mana,
+            instant_speed: (complete && nonlands > 0).then_some(instant_speed),
+            legendary: complete.then_some(legendary),
+            rarities,
             land_share: (counts.main > 0).then(|| f64::from(counts.lands) / f64::from(counts.main)),
             opening_land: self.library_statistics().lands_at_least(7, 1),
         }
@@ -217,6 +262,36 @@ impl DeckBuilder {
 mod tests {
     use super::*;
     use crate::deckbuilder::{Coverage, PoolCard};
+
+    #[test]
+    fn main_deck_uses_front_face_keywords_in_every_locale() {
+        use baylee_core::generated::index::{
+            COUNTERSPELL, FOREST, SERRA_ANGEL, VENSER_SHAPER_SAVANT,
+        };
+        let mut deck = DeckBuilder::new();
+        let rows = [VENSER_SHAPER_SAVANT, COUNTERSPELL, SERRA_ANGEL, FOREST].map(|index| {
+            let def = baylee_cards::by_index(index).unwrap();
+            let mut row = PoolCard::from_registry(&baylee_cards::pool::row_without_partners(def));
+            row.type_line = "Créature".into();
+            row.oracle_text = "Flashback".into();
+            row
+        });
+        deck.set_pool(rows.to_vec(), true);
+        for slot in [0, 0, 1, 2, 3] {
+            assert!(deck.add(slot, Zone::Main));
+        }
+        assert!(deck.add(1, Zone::Side));
+        let stats = deck.statistics();
+        assert_eq!(stats.legendary, Some(2));
+        assert_eq!(stats.instant_speed, Some(3));
+        assert_eq!(stats.rarities.iter().sum::<u32>(), 5);
+        assert_eq!(stats.total_mana, 15);
+        let mut stale = rows.to_vec();
+        stale[0].oracle_id.clear();
+        deck.set_pool(stale, true);
+        assert_eq!(deck.statistics().legendary, None);
+        assert_eq!(deck.statistics().instant_speed, None);
+    }
 
     #[test]
     fn land_probability_is_without_replacement_and_checks_bounds() {
