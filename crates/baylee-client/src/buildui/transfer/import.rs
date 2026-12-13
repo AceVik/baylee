@@ -66,6 +66,7 @@ pub(in crate::buildui) fn import_dialog(
     importing: &Importing,
     assist: Option<&Assist>,
 ) {
+    let env = &env.card_controls();
     let kit = env.kit;
     let lang = env.lang();
     let deck = env.deck();

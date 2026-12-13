@@ -216,6 +216,8 @@ fn touch_reads_import_rows_and_hits_without_taking_a_card() {
         .expect("a resolved row can be read");
     // Scrolling over the row should not open a preview under the finger.
     let target = press_target(&mut app, row);
+    let bounds = app.world().get::<Node>(target).unwrap();
+    assert!(matches!(bounds.height, Val::Px(h) if h * 390. / 720. >= 32.));
     let hit = bevy::picking::backend::HitData::new(Entity::PLACEHOLDER, 0.0, None, None);
     let mut over = aimed(target, crate::test_pointer::Over { hit });
     over.pointer.id = bevy::picking::pointer::PointerId::Touch(7);

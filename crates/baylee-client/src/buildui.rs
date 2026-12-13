@@ -531,24 +531,32 @@ impl Env<'_> {
         lobby_metrics_of(self.kit.m)
     }
 
+    /// Keep a finger-sized row even when the 720-high canvas is scaled
+    /// down. The virtualizer needs the same kit as the mounted controls.
+    fn card_controls(&self) -> Self {
+        Self {
+            kit: crate::lobby::table_controls(self.kit),
+            ..*self
+        }
+    }
+
     /// A pool row's pitch: the kit's row, never under a finger's target.
     pub(crate) fn pool_pitch(&self) -> f32 {
-        self.kit.m.row.max(self.kit.m.hit + 6.0)
+        let m = self.card_controls().kit.m;
+        m.row.max(m.hit + m.scaled(4.).max(6.))
     }
 
     /// A deck row's pitch: three quarters of a pool row, never under a
     /// finger's target.
     pub(crate) fn deck_pitch(&self) -> f32 {
-        (self.kit.m.row * 0.75).max(self.kit.m.hit + 6.0)
+        let m = self.card_controls().kit.m;
+        (m.row * 0.75).max(m.hit + m.scaled(4.).max(6.))
     }
 
     /// A deck section heading's height.
     pub(crate) fn head_pitch(&self) -> f32 {
-        (self.kit.m.small * 2.6).max(if self.kit.m.touch() {
-            self.kit.m.hit
-        } else {
-            0.0
-        })
+        let m = self.card_controls().kit.m;
+        (m.small * 2.6).max(if m.touch() { m.hit } else { 0.0 })
     }
 }
 

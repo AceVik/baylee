@@ -110,12 +110,15 @@ fn spawn_list(commands: &mut Commands, env: &Env, list: VirtualList, scroll_y: f
 
 /// One pitch and column count for loading and live rows.
 fn pool_geometry(env: &Env) -> (f32, usize) {
+    let m = env.card_controls().kit.m;
     let pitch = match env.ui().pool_view {
         PoolView::List => env.pool_pitch(),
-        PoolView::Compact => (env.kit.m.hit + env.kit.m.scaled(3.0)).round(),
-        PoolView::Grid => env.kit.m.scaled(264.0).round(),
+        PoolView::Compact => (m.hit + m.scaled(3.0)).round(),
+        PoolView::Grid => m.scaled(264.0).round(),
     };
-    let cols = match (env.ui().pool_view, env.kit.m.frame) {
+    let cols = match (env.ui().pool_view, m.frame) {
+        (PoolView::Grid, Frame::Wide) if m.touch() => 3,
+        (PoolView::Grid, Frame::Compact | Frame::Narrow) if m.touch() => 2,
         (PoolView::Grid, Frame::Vast | Frame::Wide) => 4,
         (PoolView::Grid, Frame::Phone) => 2,
         (PoolView::Grid, _) => 3,
@@ -386,6 +389,7 @@ fn mount(
     list: &mut VirtualList,
     i: usize,
 ) {
+    let kit = crate::lobby::table_controls(kit);
     let (top, height) = (list.tops[i], list.heights[i]);
     let row = match list.items[i] {
         Item::Pool(slot, order) => {

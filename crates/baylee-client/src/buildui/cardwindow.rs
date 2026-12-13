@@ -122,6 +122,7 @@ pub(crate) fn window(
     assets: Option<&AssetServer>,
     cards: Option<&mut UiCards<'_>>,
 ) -> Option<Entity> {
+    let env = &env.card_controls();
     let kit = env.kit;
     let m = kit.m;
     let lang = env.lang();
@@ -403,7 +404,14 @@ pub(super) fn oracle(commands: &mut Commands, kit: Kit, card: &PoolCard) -> Enti
     let (text, english) = rules_text(card, lang);
     // The rules with their symbols in the Mana font, each a span the door
     // may fall back from (owner, beta.6): `{T}: Add {W}` was set as braces.
-    let serif = crate::hud::tf_serif(kit.fonts, if phone { 13.0 } else { 14.0 }, 400);
+    let rule_size = if m.touch() {
+        m.text.max(18.)
+    } else if phone {
+        13.
+    } else {
+        14.
+    };
+    let serif = crate::hud::tf_serif(kit.fonts, rule_size, 400);
     let rules = commands
         .spawn((
             Text::default(),
@@ -604,8 +612,8 @@ fn picture(
     outer
 }
 
-/// The printing strip: five thumbnails a page, the chosen one ringed
-/// outside its print, `◂ n/m ▸`; one Tab stop (← → inside it step).
+/// The printing strip. A touch target is wider, so fewer prints fit on a
+/// page. The selected print always stays in view while stepping through it.
 #[allow(clippy::too_many_lines)] // one section, top to bottom
 fn strip(commands: &mut Commands, env: &Env, picker: &Picker) -> Entity {
     let kit = env.kit;
@@ -643,8 +651,14 @@ fn strip(commands: &mut Commands, env: &Env, picker: &Picker) -> Entity {
             ),
         ))
         .id();
-    let start = (picker.at() / 5) * 5;
-    for (at, print) in picker.visible().iter().enumerate().skip(start).take(5) {
+    let (page, thumb_w) = match (m.touch(), m.frame) {
+        (true, Frame::Phone) => (2, 60.),
+        (true, _) => (4, 60.),
+        (false, Frame::Phone) => (3, 48.),
+        (false, _) => (5, 48.),
+    };
+    let start = (picker.at() / page) * page;
+    for (at, print) in picker.visible().iter().enumerate().skip(start).take(page) {
         let thumb = crate::lobby::thumbnails::spawn(
             commands,
             &crate::lobby::HoverCard {
@@ -666,8 +680,8 @@ fn strip(commands: &mut Commands, env: &Env, picker: &Picker) -> Entity {
             Press::Build(BuildPress::PickerGo(at)),
             Pickable::default(),
             Node {
-                width: px_fixed(48.0),
-                height: px_fixed(67.0),
+                width: px_fixed(thumb_w),
+                height: px_fixed((thumb_w / baylee_client_core::layout::CARD_ASPECT).round()),
                 flex_shrink: 0.0,
                 border_radius: BorderRadius::all(px_fixed(4.0)),
                 ..default()
@@ -687,8 +701,7 @@ fn strip(commands: &mut Commands, env: &Env, picker: &Picker) -> Entity {
         commands.entity(thumbs).add_child(thumb);
     }
     commands.entity(column).add_child(thumbs);
-    let pages = picker.len().div_ceil(5).max(1);
-    if pages > 1 || picker.len() > 1 {
+    if picker.len() > 1 {
         let back = controls::button(
             commands,
             kit,

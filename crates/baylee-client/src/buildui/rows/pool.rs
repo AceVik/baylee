@@ -532,7 +532,12 @@ pub(crate) fn pool_grid_row(
             Pickable::IGNORE,
         ))
         .id();
-    let art_h = (height - m.scaled(68.0)).max(96.0).round();
+    let controls_h = if m.touch() {
+        m.hit + m.small * 1.5 + m.scaled(24.)
+    } else {
+        m.scaled(68.)
+    };
+    let art_h = (height - controls_h).max(96.0).round();
     let art_w = (art_h * 5.0 / 7.0).round();
     for cell_item in cells.iter().take(cols) {
         let Some((slot, at)) = *cell_item else {
