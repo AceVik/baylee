@@ -9,9 +9,9 @@ use baylee_client_core::{Lang, Phrase};
 use bevy::prelude::*;
 
 #[derive(Component)]
-pub(super) struct Reveal(f32);
+pub(crate) struct Reveal(f32);
 
-pub(super) fn reveal(
+pub(crate) fn reveal(
     time: Option<Res<Time>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     mut subjects: Query<(&mut Reveal, &mut UiTransform)>,
@@ -38,7 +38,7 @@ fn fit(bounds: Vec2, aspect: f32) -> Vec2 {
     Vec2::new(height * aspect, height)
 }
 
-pub(super) fn show(
+pub(crate) fn show(
     commands: &mut Commands,
     sheet: Entity,
     kit: Kit,

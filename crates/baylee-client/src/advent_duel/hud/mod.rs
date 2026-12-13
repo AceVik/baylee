@@ -14,7 +14,7 @@ use baylee_client_core::Lang;
 use bevy::prelude::*;
 
 mod draw;
-mod reward;
+use crate::reward;
 #[cfg(test)]
 mod tests;
 

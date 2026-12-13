@@ -52,6 +52,8 @@ pub mod music;
 pub mod portraits;
 pub mod report;
 #[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod reward;
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod seatbin;
 pub mod seatpanel;
 pub mod settingsui;
