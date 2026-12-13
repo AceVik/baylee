@@ -3,6 +3,7 @@
 //! The helpers here write tapes as JSON Lines text, the way the wire does,
 //! so a test reads the tape through the same door a gateway's does.
 
+mod cards;
 mod library;
 mod tape;
 mod timeline;
