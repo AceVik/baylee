@@ -21,13 +21,11 @@
 //! it a variant would have multiplied the kinds by two and left every reader
 //! to remember which pairs meant "attack".
 //!
-//! [`Tally`] is the one piece of arithmetic this client is allowed to do:
-//! `docs/proposals/design.md` §6 refuses client-side rules inference *beyond arithmetic
-//! on projected public numbers*, and a sum of printed power is exactly that.
-//! Nothing here consults a rule — first strike, trample and damage
-//! prevention all belong to the engine, and a tally that pretended to know
-//! them would be lying at the one moment a player is deciding whether to
-//! block.
+//! [`Tally`] is the raw sum of visible power. [`forecast`] additionally
+//! shows one explicitly hypothetical damage split during a local draft.
+//! Neither changes the options, the declaration or the engine's result.
+
+pub mod forecast;
 
 use crate::interaction::{CombatFocus, Interaction};
 use baylee_core::ids::{Defender, ObjectId, PlayerId};
