@@ -19,8 +19,9 @@ pub const FORMATS: [(&str, &str); 3] = [
     ("commander", "commander"),
 ];
 
-/// Opponents: the house levels the live instances play (no Seher) and the base net itself.
-pub const OPPONENTS: [&str; 6] = ["expert", "steady", "sharp", "novice", "casual", "self"];
+/// Opponents: the house levels the live instances play (no Seher), the base net itself and, in a generation's
+/// plan, the earlier net it is measured against (`terra11`: terra11-main, `--opponent-net`).
+pub const OPPONENTS: [&str; 7] = ["expert", "steady", "sharp", "novice", "casual", "self", "terra11"];
 
 /// Share of the games per opponent, percent (plan §3.2).
 const MIX: [(&str, u64); 6] = [
@@ -31,6 +32,34 @@ const MIX: [(&str, u64); 6] = [
     ("casual", 5),
     ("self", 5),
 ];
+
+/// Share of the games per opponent of RL generation 1 (Selbstlernen-Plan 3.3), percent: Expert 45, Steady 15,
+/// Sharp 15, Novice and Casual 5 together, self-play 10, terra11-main 10. No Seher.
+const MIX_G1: [(&str, f64); 7] = [
+    ("expert", 45.0),
+    ("steady", 15.0),
+    ("sharp", 15.0),
+    ("novice", 2.5),
+    ("casual", 2.5),
+    ("self", 10.0),
+    ("terra11", 10.0),
+];
+
+/// What a plan is for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Profile {
+    /// Round 0 of Kritiker 2: the base net's games for the critic, half argmax, FP16 records.
+    #[default]
+    R0,
+    /// RL generation 1: on-policy games at T 0.7 for PPO, two seats only (eval4's on-policy collection takes no more).
+    G1,
+}
+
+/// First seed of the games of RL generation 1; round 0 ends below 106,400,000.
+pub const G1_SEED_BASE: u64 = 110_000_001;
+
+/// Seeds of the G1 play gate (`rl/g1` kernel): 2,048 deals per format and opponent level, a cell each. Never collected on.
+pub const G1_GATE_SEEDS: (u64, u64) = (98_200_001, 98_300_000);
 
 /// Seeds of a block lie in `first_seed..first_seed + SEED_STRIDE`; blocks are that far apart.
 pub const SEED_STRIDE: u64 = 100_000;
@@ -231,6 +260,8 @@ pub struct Settings {
     pub max_decisions: u64,
     /// More eval4 arguments, verbatim.
     pub extra: Vec<String>,
+    /// The FP32 export of the net the `terra11` blocks play against.
+    pub opponent_net: Option<PathBuf>,
 }
 
 /// The pool files eval4 reads for a block's format.
@@ -291,6 +322,13 @@ pub fn eval4_args(s: &Settings, b: &Block, pool: &PoolFiles, dir: &Path) -> Resu
     }
     if b.opponent == "self" {
         put("--opponent-role", "self-play");
+    } else if b.opponent == "terra11" {
+        let net = s
+            .opponent_net
+            .as_ref()
+            .context("a terra11 block needs --opponent-net (terra11-main's FP32 export)")?;
+        put("--opponent-role", "historical");
+        put("--opponent-model", &net.display().to_string());
     } else {
         put("--against", &b.opponent);
     }
@@ -399,6 +437,8 @@ pub struct DefaultPlan {
     pub blocklist: BlocklistSpec,
     /// Generated decks per block.
     pub generated: usize,
+    /// Round 0 or generation 1.
+    pub profile: Profile,
 }
 
 /// The default plan: formats equal, then opponent, mode (half and half) and
@@ -413,14 +453,26 @@ pub fn default_plan(o: &DefaultPlan) -> Result<Plan> {
     let mut notes = Vec::new();
     let per_format = apportion(o.games, &[1.0, 1.0, 1.0]);
     for ((format, _), games) in FORMATS.iter().zip(per_format) {
-        let seats = seat_shares(format, o.census.as_ref(), o.seat_floor);
+        let seats = if o.profile == Profile::G1 {
+            vec![(2, 1.0)]
+        } else {
+            seat_shares(format, o.census.as_ref(), o.seat_floor)
+        };
         let mut cells: Vec<(&str, Mode, usize)> = Vec::new();
         let mut weights: Vec<f64> = Vec::new();
-        for (opp, pct) in MIX {
-            for mode in [Mode::Argmax, Mode::T07] {
+        let mix: Vec<(&str, f64)> = match o.profile {
+            Profile::R0 => MIX.iter().map(|&(opp, pct)| (opp, pct as f64)).collect(),
+            Profile::G1 => MIX_G1.to_vec(),
+        };
+        let modes: &[(Mode, f64)] = match o.profile {
+            Profile::R0 => &[(Mode::Argmax, 0.5), (Mode::T07, 0.5)],
+            Profile::G1 => &[(Mode::T07, 1.0)],
+        };
+        for (opp, pct) in mix {
+            for &(mode, mode_share) in modes {
                 for &(n, share) in &seats {
                     cells.push((opp, mode, n));
-                    weights.push(pct as f64 * 0.5 * share);
+                    weights.push(pct * mode_share * share);
                 }
             }
         }
@@ -504,6 +556,7 @@ mod tests {
             block_gate_decks: false,
             blocklist: BlocklistSpec::default(),
             generated: 0,
+            profile: Profile::R0,
         }
     }
 
@@ -607,6 +660,55 @@ mod tests {
         smoke.validate(&bl).unwrap();
     }
 
+    fn g1_options() -> DefaultPlan {
+        DefaultPlan {
+            games: 8_000,
+            round: "g1".into(),
+            seed_base: G1_SEED_BASE,
+            profile: Profile::G1,
+            ..options()
+        }
+    }
+
+    /// Selbstlernen-Plan 3.3: Expert 45, Steady 15, Sharp 15, Novice and Casual 5 together, self 10, terra11-main 10; T 0.7, two seats.
+    #[test]
+    fn generation_one_is_eight_thousand_on_policy_games_in_the_planned_mix() {
+        let plan = default_plan(&g1_options()).unwrap();
+        let total: u64 = plan.blocks.iter().map(|b| b.deals).sum();
+        assert_eq!(total, 8_000);
+        assert!(plan.blocks.iter().all(|b| b.mode == Mode::T07 && b.seats == 2), "on-policy collection is two seats at T 0.7");
+        let sum = |opp: &[&str]| plan.blocks.iter().filter(|b| opp.contains(&b.opponent.as_str())).map(|b| b.deals).sum::<u64>();
+        let near = |got: u64, pct: u64| (got as i64 - (80 * pct) as i64).abs() <= 3;
+        assert!(near(sum(&["expert"]), 45), "{}", sum(&["expert"]));
+        assert!(near(sum(&["steady"]), 15));
+        assert!(near(sum(&["sharp"]), 15));
+        assert!(near(sum(&["novice", "casual"]), 5));
+        assert!(near(sum(&["self"]), 10));
+        assert!(near(sum(&["terra11"]), 10));
+        assert_eq!(sum(&["seher"]), 0);
+        for (format, _) in FORMATS {
+            let games: u64 = plan.blocks.iter().filter(|b| b.format == format).map(|b| b.deals).sum();
+            assert!((games as i64 - 2_667).abs() <= 1, "{format}: {games}");
+        }
+        let seeds = crate::k2_collect::tests_support::empty_blocklist();
+        plan.validate(&seeds).unwrap();
+        assert!(plan.blocks.iter().all(|b| b.first_seed >= G1_SEED_BASE), "above round 0, which ends below 106.4 M");
+        assert!(plan.blocks.iter().all(|b| b.first_seed + b.deals < G1_GATE_SEEDS.0 || b.first_seed > G1_GATE_SEEDS.1));
+        assert!(seeds.check_seeds("gate", G1_GATE_SEEDS.0, G1_GATE_SEEDS.0 + 2_048).is_err(), "the G1 gate span is blocked");
+    }
+
+    #[test]
+    fn a_terra11_block_plays_the_earlier_net_as_a_historical_opponent_and_needs_it() {
+        let fp32 = Settings { precision: "float32".into(), ..settings() };
+        let a = eval4_args(&fp32, &block("terra11", Mode::T07, 2), &files(), Path::new("o")).unwrap();
+        assert_eq!(at(&a, "--opponent-role"), Some("historical"));
+        assert_eq!(at(&a, "--opponent-model"), Some("terra11-export"));
+        assert_eq!(at(&a, "--against"), None);
+        assert_eq!(at(&a, "--collection-purpose"), Some("on-policy-training"));
+        let none = Settings { opponent_net: None, ..fp32 };
+        assert!(eval4_args(&none, &block("terra11", Mode::T07, 2), &files(), Path::new("o")).is_err());
+    }
+
     fn files() -> PoolFiles {
         PoolFiles {
             manifest: "pool/standard.manifest.json".into(),
@@ -623,6 +725,7 @@ mod tests {
             servers: 1,
             max_decisions: 5000,
             extra: vec![],
+            opponent_net: Some("terra11-export".into()),
         }
     }
 

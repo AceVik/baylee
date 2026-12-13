@@ -40,8 +40,8 @@ use serde_json::{Value, json};
 use count::{Counts, MAX_ANSWER_CAP};
 use drive::{DirRemote, Rclone, Remote, remote_done, upload_block};
 use plan::{
-    Block, DefaultPlan, FORMATS, Plan, PoolFiles, R0_SEED_BASE, SMOKE_SEED_BASE, Settings,
-    eval4_args, shape_of,
+    Block, DefaultPlan, FORMATS, G1_SEED_BASE, Plan, PoolFiles, Profile, R0_SEED_BASE,
+    SMOKE_SEED_BASE, Settings, eval4_args, shape_of,
 };
 use pool::{Blocklist, BlocklistSpec, Pool, PoolSpec, build_pool};
 
@@ -50,6 +50,8 @@ const LIVE_DECKS: &str = "/home/ace/baylee-training/live-decks-20261205";
 const CENSUS: &str = "/home/ace/baylee-training/h1/census.json";
 const GATE_EVALS: &str = "/home/ace/baylee-training/k2/gate-evals";
 const GEN_DECKS: &str = "/home/ace/baylee-training/k2/gen-decks";
+/// Games of RL generation 1 (Selbstlernen-Plan 3.3); 16,000 if the critic fails K1.
+const G1_GAMES: u64 = 8_000;
 const REMOTE: &str = "gdrive:Baylee/AI/k2";
 
 #[derive(Debug)]
@@ -77,6 +79,8 @@ struct Options {
     out: PathBuf,
     eval4: Option<PathBuf>,
     net: Option<PathBuf>,
+    opponent_net: Option<PathBuf>,
+    g1: bool,
     remote: String,
     precision: String,
     threads: usize,
@@ -121,6 +125,8 @@ fn parse_options(args: &[String]) -> Result<Options> {
         out: PathBuf::new(),
         eval4: None,
         net: None,
+        opponent_net: None,
+        g1: false,
         remote: REMOTE.into(),
         precision: "float16".into(),
         threads: 512,
@@ -139,6 +145,7 @@ fn parse_options(args: &[String]) -> Result<Options> {
         keep_local: false,
         retry_failed: false,
     };
+    let mut games_set = false;
     let mut iter = args.iter();
     while let Some(flag) = iter.next() {
         let mut value = || iter.next().with_context(|| format!("{flag} needs a value"));
@@ -148,7 +155,10 @@ fn parse_options(args: &[String]) -> Result<Options> {
             "--plan" => o.plan = Some(value()?.into()),
             "--write-plan" => o.write_plan = Some(value()?.into()),
             "--smoke" => o.smoke = Some(number(value()?)?),
-            "--games" => o.games = number(value()?)?,
+            "--games" => {
+                o.games = number(value()?)?;
+                games_set = true;
+            }
             "--block-games" => o.block_games = number(value()?)?,
             "--round" => o.round = Some(value()?.clone()),
             "--census" => o.census = value()?.into(),
@@ -167,6 +177,8 @@ fn parse_options(args: &[String]) -> Result<Options> {
             "--out" => o.out = value()?.into(),
             "--eval4" => o.eval4 = Some(value()?.into()),
             "--net" => o.net = Some(value()?.into()),
+            "--opponent-net" => o.opponent_net = Some(value()?.into()),
+            "--g1" => o.g1 = true,
             "--remote" => o.remote.clone_from(value()?),
             "--precision" => o.precision.clone_from(value()?),
             "--threads" => o.threads = usize::try_from(number(value()?)?)?,
@@ -201,6 +213,13 @@ fn parse_options(args: &[String]) -> Result<Options> {
     ensure!(
         o.threads > 0 && o.batch > 0 && o.servers > 0,
         "--threads, --batch and --servers are positive"
+    );
+    if o.g1 && !games_set {
+        o.games = G1_GAMES;
+    }
+    ensure!(
+        !o.g1 || o.smoke.is_some() || o.plan.is_some() || o.precision == "float32",
+        "--g1 collects on-policy games: --precision float32 (eval4 refuses the on-policy purpose otherwise)"
     );
     ensure!(
         o.plan.is_none() || o.smoke.is_none(),
@@ -313,6 +332,7 @@ fn default_plan_of(o: &Options, root: &Path) -> Result<Plan> {
                 ..BlocklistSpec::default()
             },
             generated: o.generated,
+            profile: Profile::R0,
         })?;
         p.blocks.clear();
         for (i, (format, _)) in FORMATS.iter().enumerate() {
@@ -334,12 +354,16 @@ fn default_plan_of(o: &Options, root: &Path) -> Result<Plan> {
         ];
         p
     } else {
+        let g1 = o.g1;
         plan::default_plan(&DefaultPlan {
             games: o.games,
             block_games: o.block_games,
             prefix: String::new(),
-            round: o.round.clone().unwrap_or_else(|| "r0".into()),
-            seed_base: R0_SEED_BASE,
+            round: o
+                .round
+                .clone()
+                .unwrap_or_else(|| if g1 { "g1" } else { "r0" }.into()),
+            seed_base: if g1 { G1_SEED_BASE } else { R0_SEED_BASE },
             census,
             seat_floor: 0.02,
             pools,
@@ -351,6 +375,7 @@ fn default_plan_of(o: &Options, root: &Path) -> Result<Plan> {
                 ..BlocklistSpec::default()
             },
             generated: o.generated,
+            profile: if g1 { Profile::G1 } else { Profile::R0 },
         })?
     };
     Ok(plan)
@@ -846,6 +871,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         servers: o.servers,
         max_decisions: o.max_decisions,
         extra: o.extra.clone(),
+        opponent_net: o.opponent_net.clone(),
     };
     let runner = Eval4 {
         bin: o.eval4.clone().unwrap_or_default(),

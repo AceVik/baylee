@@ -114,6 +114,7 @@ fn rig() -> Rig {
         servers: 1,
         max_decisions: 5000,
         extra: vec![],
+        opponent_net: None,
     };
     Rig {
         dir,
