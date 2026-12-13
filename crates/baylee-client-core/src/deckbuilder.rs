@@ -1192,6 +1192,7 @@ pub struct DeckBuilder {
 
 pub mod advisor;
 mod builder;
+pub mod goldfish;
 pub mod legality;
 pub mod limited;
 pub mod saves;

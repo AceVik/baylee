@@ -1,6 +1,6 @@
 //! Local opening-hand experiments, independent of the saved deck.
 
-use super::DeckBuilder;
+use super::{DeckBuilder, goldfish::Goldfish};
 
 /// A London mulligan and draw experiment on a shuffled copy of the library.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -9,6 +9,10 @@ pub struct SampleSimulation {
     pub hand: Vec<usize>,
     library: Vec<usize>,
     signature: Vec<usize>,
+    revision: u64,
+    commanders: Vec<usize>,
+    /// Simulated first four turns, for libraries with ten or more cards.
+    pub goldfish: Option<Goldfish>,
     /// Number of mulligans taken.
     pub mulligans: usize,
     /// Hand positions selected for the bottom, in selection order.
@@ -29,16 +33,29 @@ impl SampleSimulation {
     /// Whether the experiment still describes this deck's library.
     #[must_use]
     pub fn valid(&self, deck: &DeckBuilder) -> bool {
-        !self.signature.is_empty() && self.signature == deck.sample_slots()
+        !self.signature.is_empty() && self.matches(deck, &deck.sample_slots())
+    }
+
+    fn matches(&self, deck: &DeckBuilder, slots: &[usize]) -> bool {
+        self.revision == deck.pool_revision()
+            && self.commanders == deck.commanders()
+            && self.signature == slots
+    }
+
+    fn bind(&mut self, deck: &DeckBuilder, slots: Vec<usize>) {
+        if !self.matches(deck, &slots) {
+            *self = Self {
+                signature: slots,
+                revision: deck.pool_revision(),
+                commanders: deck.commanders().to_vec(),
+                ..Self::default()
+            };
+        }
     }
 
     /// Start a new experiment with a fresh shuffle.
     pub fn start(&mut self, deck: &DeckBuilder, seed: u64) {
-        let signature = deck.sample_slots();
-        if self.signature != signature {
-            self.measured = None;
-            self.signature = signature;
-        }
+        self.bind(deck, deck.sample_slots());
         self.kept = false;
         self.mulligans = 0;
         self.deal(seed);
@@ -95,10 +112,8 @@ impl SampleSimulation {
     /// Count lands in 1,000 reproducible independent seven-card hands.
     pub fn measure(&mut self, deck: &DeckBuilder) {
         let mut counts = [0; 8];
-        let signature = deck.sample_slots();
-        if self.signature != signature {
-            *self = Self::default();
-        }
+        self.bind(deck, deck.sample_slots());
+        let signature = &self.signature;
         if self.measured.is_some() || !(7..=1_000).contains(&signature.len()) {
             return;
         }
@@ -106,7 +121,7 @@ impl SampleSimulation {
         // without rebuilding the deck a thousand times on the UI thread.
         let mut hand = signature.clone();
         for seed in 0..1_000 {
-            hand.copy_from_slice(&signature);
+            hand.copy_from_slice(signature);
             DeckBuilder::shuffle_sample(&mut hand, seed);
             let lands = hand[..7]
                 .iter()
@@ -114,7 +129,7 @@ impl SampleSimulation {
                 .count();
             counts[lands] += 1;
         }
-        self.signature = signature;
+        self.goldfish = Goldfish::measure(deck, signature);
         self.measured = Some(counts);
     }
 }

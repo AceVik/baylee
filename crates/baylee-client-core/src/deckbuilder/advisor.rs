@@ -132,7 +132,7 @@ impl Roles {
     }
 }
 
-fn definition(card: &PoolCard) -> Option<&'static baylee_cards_dsl::CardDef> {
+pub(super) fn definition(card: &PoolCard) -> Option<&'static baylee_cards_dsl::CardDef> {
     let def = baylee_cards::by_index(CardIndex::new(card.index))?;
     (card.oracle_id == def.oracle_id
         && matches!(card.coverage, Coverage::Implemented | Coverage::Generated)
