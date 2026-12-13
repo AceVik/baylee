@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "town": {
+    "spawn": { "x": 0, "z": 40 },
+    "exit": { "x": 0, "z": -210 },
+    "obstacles": [
+      { "Rect": { "min": { "x": -120, "z": -65 }, "max": { "x": -60, "z": -15 } } },
+      { "Rect": { "min": { "x": 60, "z": -65 }, "max": { "x": 120, "z": -15 } } },
+      { "Rect": { "min": { "x": -120, "z": 35 }, "max": { "x": -60, "z": 85 } } },
+      { "Rect": { "min": { "x": 60, "z": 35 }, "max": { "x": 120, "z": 85 } } },
+      { "Rect": { "min": { "x": -120, "z": -205 }, "max": { "x": -60, "z": -155 } } },
+      { "Rect": { "min": { "x": 60, "z": -205 }, "max": { "x": 120, "z": -155 } } },
+      { "Rect": { "min": { "x": -55, "z": -82 }, "max": { "x": -25, "z": -62 } } },
+      { "Rect": { "min": { "x": 25, "z": -82 }, "max": { "x": 55, "z": -62 } } },
+      { "Rect": { "min": { "x": -240, "z": -130 }, "max": { "x": -25, "z": -90 } } },
+      { "Rect": { "min": { "x": 25, "z": -130 }, "max": { "x": 240, "z": -90 } } },
+      { "Disc": { "center": { "x": 0, "z": 0 }, "radius": 17 } }
+    ],
+    "npcs": [
+      {
+        "id": 1, "role": "Guide", "name": { "de": "Mira", "en": "Mira" },
+        "at": { "x": -18, "z": 48 },
+        "appearance": { "people": "Human", "skin": 2, "hair": 1, "eyes": 3, "cloak": 2, "style": 2 },
+        "dialogue": {
+          "de": "Willkommen in Sonnenhain! Siehst du die Brücke dort hinten? Seit gestern ist das Licht im Wald erloschen. Such die Hüterin am Tor. Sie weiß, was geschehen ist.",
+          "en": "Welcome to Sonnenhain! See that bridge over there? The light in the forest went out yesterday. Find the warden at the gate. She knows what happened."
+        },
+        "voice": "mira.welcome", "offers": []
+      },
+      {
+        "id": 2, "role": "Warden", "name": { "de": "Juna", "en": "Juna" },
+        "at": { "x": -18, "z": -190 },
+        "appearance": { "people": "Catfolk", "skin": 1, "hair": 5, "eyes": 4, "cloak": 3, "style": 3 },
+        "dialogue": {
+          "de": "Die Schatten sind zurück. Folge den Laternen in den Flüsterwald. Ich halte die Brücke.",
+          "en": "The shadows are back. Follow the lanterns into Whisperwood. I’ll hold the bridge."
+        },
+        "voice": "juna.bridge", "offers": []
+      },
+      {
+        "id": 3, "role": "Merchant", "name": { "de": "Fen", "en": "Fen" },
+        "at": { "x": -40, "z": -57 },
+        "appearance": { "people": "Catfolk", "skin": 3, "hair": 1, "eyes": 2, "cloak": 0, "style": 0 },
+        "dialogue": {
+          "de": "Ein Tropfen vom Morgentau, in Silber gefasst. Oder lieber trockene Füße für den langen Weg?",
+          "en": "A drop of morning dew set in silver. Or would you prefer dry feet on the long road ahead?"
+        },
+        "offers": [{ "item": "Band", "price": 5 }, { "item": "Boots", "price": 12 }]
+      },
+      {
+        "id": 4, "role": "Merchant", "name": { "de": "Sol", "en": "Sol" },
+        "at": { "x": 40, "z": -57 },
+        "appearance": { "people": "Human", "skin": 4, "hair": 3, "eyes": 1, "cloak": 1, "style": 1 },
+        "dialogue": {
+          "de": "Der Glanz in diesen Amuletten stammt aus dem alten Wald. Ein Funke reicht für einen ganzen Winter.",
+          "en": "The light in these charms comes from the old forest. One spark will last you all winter."
+        },
+        "offers": [{ "item": "Charm", "price": 9 }]
+      },
+      {
+        "id": 5, "role": "Villager", "name": { "de": "Arel", "en": "Arel" },
+        "at": { "x": 50, "z": 40 },
+        "appearance": { "people": "Human", "skin": 0, "hair": 4, "eyes": 2, "cloak": 5, "style": 0 },
+        "dialogue": {
+          "de": "Dreimal läuten die Glocken zur Dämmerung. Beim dritten Schlag antwortete früher ein Licht zwischen den Bäumen.",
+          "en": "The bells ring three times at dusk. On the third stroke a light used to answer from the trees."
+        },
+        "offers": []
+      },
+      {
+        "id": 6, "role": "Villager", "name": { "de": "Lio", "en": "Lio" },
+        "at": { "x": -40, "z": 0 },
+        "appearance": { "people": "Catfolk", "skin": 0, "hair": 2, "eyes": 0, "cloak": 4, "style": 2 },
+        "dialogue": {
+          "de": "Du suchst die Händler? An den zwei Ständen vor der Brücke wirst du fündig.",
+          "en": "Looking for the merchants? Try the two stalls just before the bridge."
+        },
+        "offers": []
+      }
+    ],
+    "patrols": [
+      { "id": 6, "route": [{ "x": -40, "z": -31 }, { "x": -134, "z": 6 }, { "x": -44, "z": 10 }] }
+    ]
+  },
+  "forest": {
+    "spawn": { "x": 0, "z": 200 },
+    "exit": { "x": 0, "z": 200 },
+    "tiers": [{ "id": 8, "tier": 1 }, { "id": 9, "tier": 2 }],
+    "obstacles": [
+      { "Rect": { "min": { "x": -200, "z": -180 }, "max": { "x": -80, "z": -80 } } },
+      { "Rect": { "min": { "x": 80, "z": -180 }, "max": { "x": 200, "z": -80 } } },
+      { "Rect": { "min": { "x": -200, "z": -50 }, "max": { "x": -80, "z": 50 } } },
+      { "Rect": { "min": { "x": 80, "z": -50 }, "max": { "x": 200, "z": 50 } } },
+      { "Rect": { "min": { "x": -200, "z": 80 }, "max": { "x": -80, "z": 180 } } },
+      { "Rect": { "min": { "x": 80, "z": 80 }, "max": { "x": 200, "z": 180 } } }
+    ],
+    "npcs": [
+      {
+        "id": 7, "role": "Enemy", "name": { "de": "Schattenspäher", "en": "Shadow scout" },
+        "at": { "x": 0, "z": 120 },
+        "appearance": { "people": "Catfolk", "skin": 5, "hair": 0, "eyes": 5, "cloak": 4, "style": 1 },
+        "dialogue": {
+          "de": "Schon so weit von den Stadtlichtern entfernt? Dann zeig mir, was du kannst.",
+          "en": "So far from the city lights already? Show me what you can do."
+        },
+        "offers": []
+      },
+      {
+        "id": 8, "role": "Enemy", "name": { "de": "Dornhüterin", "en": "Thorn keeper" },
+        "at": { "x": -40, "z": -50 },
+        "appearance": { "people": "Human", "skin": 3, "hair": 2, "eyes": 5, "cloak": 3, "style": 2 },
+        "dialogue": {
+          "de": "Wer die alten Pfade betritt, muss erst an mir vorbei.",
+          "en": "You’ll have to get past me to walk the old paths."
+        },
+        "offers": []
+      },
+      {
+        "id": 9, "role": "Enemy", "name": { "de": "Fürst der Asche", "en": "Lord of ash" },
+        "at": { "x": 0, "z": -140 },
+        "appearance": { "people": "Catfolk", "skin": 4, "hair": 5, "eyes": 5, "cloak": 0, "style": 3 },
+        "dialogue": {
+          "de": "Ich trage die letzte Glut des Waldes. Traust du dich, sie zurückzufordern?",
+          "en": "I carry the last ember of the forest. Dare you take it back?"
+        },
+        "offers": []
+      },
+      {
+        "id": 10, "role": "Warden", "name": { "de": "Neri", "en": "Neri" },
+        "at": { "x": 40, "z": 10 },
+        "appearance": { "people": "Human", "skin": 1, "hair": 3, "eyes": 4, "cloak": 1, "style": 2 },
+        "dialogue": {
+          "de": "Juna hat dich geschickt? Bleib zwischen den Bäumen auf dem Weg. Den Fürsten findest du in der nördlichen Lichtung.",
+          "en": "Juna sent you? Stay on the path through the trees. The lord awaits in the northern clearing."
+        },
+        "offers": []
+      }
+    ],
+    "patrols": [
+      { "id": 7, "route": [{ "x": -24, "z": 120 }, { "x": 28, "z": 110 }] },
+      { "id": 8, "route": [{ "x": 40, "z": -50 }, { "x": 0, "z": -70 }] }
+    ]
+  },
+  "quests": [
+    {
+      "id": 1, "from": 1, "to": 2, "win": false, "gold": 5, "card": false,
+      "title": { "de": "Eine dunkle Brücke", "en": "A dark bridge" },
+      "description": {
+        "de": "Überquere die Brücke im Norden. Sprich mit Juna am Tor zum Flüsterwald.",
+        "en": "Cross the northern bridge. Speak to Juna by the gate to Whisperwood."
+      }
+    },
+    {
+      "id": 2, "from": 2, "to": 1, "win": true, "gold": 8, "card": true,
+      "title": { "de": "Erster Funke", "en": "First spark" },
+      "description": {
+        "de": "Besiege einen Gegner im Flüsterwald. Kehre zu Mira am Brunnen zurück.",
+        "en": "Defeat an opponent in Whisperwood. Return to Mira by the fountain."
+      }
+    },
+    {
+      "id": 3, "from": 1, "to": 3, "win": false, "gold": 4, "card": false,
+      "title": { "de": "Tautropfen", "en": "Dewdrops" },
+      "description": {
+        "de": "Frag Fen am westlichen Marktstand, wie sich das Licht bewahren lässt.",
+        "en": "Ask Fen at the western stall how to preserve the light."
+      }
+    },
+    {
+      "id": 4, "from": 3, "to": 4, "win": true, "gold": 6, "card": false,
+      "title": { "de": "Glut im Silber", "en": "Ember in silver" },
+      "description": {
+        "de": "Gewinne ein Duell im Flüsterwald. Bring den zweiten Funken zu Sol am östlichen Marktstand.",
+        "en": "Win a duel in Whisperwood. Bring the second spark to Sol at the eastern stall."
+      }
+    },
+    {
+      "id": 5, "from": 4, "to": 5, "win": false, "gold": 4, "card": false,
+      "title": { "de": "Der dritte Schlag", "en": "The third stroke" },
+      "description": {
+        "de": "Besuche Arel im Südosten des Marktplatzes und frag nach dem Abendläuten.",
+        "en": "Visit Arel southeast of the market square and ask about the evening bells."
+      }
+    },
+    {
+      "id": 6, "from": 5, "to": 1, "win": true, "gold": 12, "card": false,
+      "title": { "de": "Licht für Sonnenhain", "en": "Light for Sonnenhain" },
+      "description": {
+        "de": "Gewinne im Flüsterwald ein letztes Duell. Kehre mit dem dritten Funken zu Mira zurück.",
+        "en": "Win one last duel in Whisperwood. Bring the third spark back to Mira."
+      }
+    }
+  ]
+}

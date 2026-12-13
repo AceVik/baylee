@@ -1,0 +1,194 @@
+//! Private links. Only the gateway authenticates owners and assigns connections.
+use crate::{Command, Event, NpcPosition, Point, Position, Zone};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+/// Result from the game host, never from a player or zone.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Outcome {
+    /// Team win.
+    Victory,
+    /// Team loss.
+    Defeat,
+    /// Rules draw.
+    Draw,
+    /// Technical closure without an outcome.
+    Aborted,
+    /// Pending game.
+    Active,
+}
+
+/// Frozen gameplay inputs for a single seated participant.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entrant {
+    /// Gateway link, distinct from the participant's visible identity.
+    pub session: Uuid,
+    /// Index into the starter set.
+    pub starter: u8,
+    /// Life granted by equipped gear.
+    pub bonus_life: u8,
+    /// Starter-specific additional card.
+    pub earned: bool,
+}
+
+/// Inputs to the realm from the trusted relay.
+#[derive(Serialize, Deserialize)]
+pub enum GatewayIn {
+    /// Authenticated arrival.
+    Join {
+        /// New connection.
+        session: Uuid,
+        /// Stable pseudonym for persistence.
+        owner: String,
+        /// Public name.
+        name: String,
+    },
+    /// Authenticated command.
+    Input {
+        /// Current link.
+        session: Uuid,
+        /// Player intent.
+        command: Command,
+    },
+    /// Player disconnected.
+    Leave {
+        /// Closing link.
+        session: Uuid,
+    },
+    /// Zone simulation frame.
+    Worker {
+        /// Worker link ID.
+        worker: Uuid,
+        /// Worker request.
+        message: WorkerUp,
+    },
+    /// Lost a worker.
+    Lost {
+        /// Closed worker ID.
+        worker: Uuid,
+    },
+    /// Confirmed host result or status.
+    Outcome {
+        /// Reservation key.
+        encounter: Uuid,
+        /// Team result.
+        result: Outcome,
+    },
+}
+
+/// Private realm responses. May contain credentials via an event.
+#[derive(Serialize, Deserialize)]
+pub enum RealmOut {
+    /// Single-recipient message.
+    Player {
+        /// Exact destination.
+        session: Uuid,
+        /// Client projection.
+        event: Event,
+    },
+    /// Close a stale connection.
+    Disconnect {
+        /// Revoked session.
+        session: Uuid,
+    },
+    /// Simulation order.
+    Worker {
+        /// Worker link ID.
+        worker: Uuid,
+        /// Command.
+        message: WorkerDown,
+    },
+    /// Reserve an engine for this party.
+    Launch {
+        /// Durable correlation ID.
+        encounter: Uuid,
+        /// One to four human seats.
+        players: Vec<Entrant>,
+        /// Scenario difficulty picked from the server content pack.
+        tier: u8,
+    },
+    /// Query the authenticated result after interruption.
+    Reconcile {
+        /// Existing reservation.
+        encounter: Uuid,
+    },
+    /// Publish or withdraw access to the realm.
+    Ready(bool),
+}
+
+/// Zone reports. A worker has no write access to progress or possessions.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorkerUp {
+    /// Capacity and content fingerprint.
+    Hello {
+        /// Concurrent zones.
+        capacity: u8,
+        /// Exact agreed content digest.
+        content: String,
+    },
+    /// Simulation update.
+    Frame {
+        /// Assigned region.
+        zone: Zone,
+        /// Monotonic fencing value within this realm connection.
+        epoch: u64,
+        /// Changed characters.
+        actors: Vec<Position>,
+        /// Changed inhabitants.
+        npcs: Vec<NpcPosition>,
+    },
+    /// Liveness probe.
+    Heartbeat,
+}
+
+/// Zone control channel. The worker starts with an empty roster on assignment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorkerDown {
+    /// Start a region.
+    Assign {
+        /// Region key.
+        zone: Zone,
+        /// Assignment generation.
+        epoch: u64,
+    },
+    /// Stop a region.
+    Revoke {
+        /// Region key.
+        zone: Zone,
+        /// Assignment generation.
+        epoch: u64,
+    },
+    /// Restore a player.
+    Enter {
+        /// Region key.
+        zone: Zone,
+        /// Assignment generation.
+        epoch: u64,
+        /// Public player ID.
+        id: Uuid,
+        /// Safe position.
+        at: Point,
+    },
+    /// Remove a player.
+    Leave {
+        /// Region key.
+        zone: Zone,
+        /// Assignment generation.
+        epoch: u64,
+        /// Public player ID.
+        id: Uuid,
+    },
+    /// Player destination.
+    Move {
+        /// Region key.
+        zone: Zone,
+        /// Assignment generation.
+        epoch: u64,
+        /// Public player ID.
+        id: Uuid,
+        /// Requested destination.
+        to: Point,
+    },
+    /// Renew the link.
+    Heartbeat,
+}

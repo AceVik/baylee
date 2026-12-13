@@ -1,0 +1,15 @@
+[package]
+name = "baylee-world-client-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+bevy.workspace = true
+baylee-world-protocol.workspace = true
+uuid.workspace = true

@@ -32,6 +32,11 @@ repository = "https://github.com/AceVik/baylee"
 # Dependency policy: newest stable, pinned here once for the whole workspace.
 # Refresh with `cargo upgrade` (cargo-edit) + full CI run.
 [workspace.dependencies]
+baylee-world-protocol = { path = "crates/baylee-world-protocol" }
+baylee-world-engine = { path = "crates/baylee-world-engine" }
+baylee-world-server = { path = "crates/baylee-world-server" }
+baylee-world-client-core = { path = "crates/baylee-world-client-core" }
+baylee-realm-store = { path = "crates/baylee-realm-store" }
 jni = "0.22.4"
 # The interface's phrases (`crates/baylee-client-core/locales`): Project
 # Fluent, CLDR plural rules per language.

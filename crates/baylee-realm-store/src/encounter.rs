@@ -1,0 +1,230 @@
+//! A live roster is ordered by seat. After settlement only the digest remains.
+use super::{
+    ConnectionTrait, DatabaseTransaction, Error, MAX_PENDING, Store, Uuid,
+    character::{Snapshot, decode},
+    column, valid_owner, valid_uuid,
+};
+use baylee_world_protocol::{Character, Outcome, PARTY_LIMIT};
+use sha2::{Digest, Sha256};
+
+fn valid_party(owners: &[String]) -> bool {
+    (1..=PARTY_LIMIT).contains(&owners.len())
+        && owners
+            .iter()
+            .enumerate()
+            .all(|(i, owner)| valid_owner(owner) && !owners[..i].contains(owner))
+}
+
+impl Store {
+    /// Freeze a party before requesting a host. Retries must name the same
+    /// encounter and seat order. A resolved encounter cannot be reopened.
+    /// Use [`Self::reserve_at`] when table setup depends on character state.
+    ///
+    /// # Errors
+    /// Invalid input, unavailable character, competing duel, reused encounter,
+    /// exhausted recovery capacity or database failure.
+    pub async fn reserve(&self, encounter: Uuid, members: &[String]) -> Result<(), Error> {
+        self.claim(encounter, members).await?.commit().await?;
+        Ok(())
+    }
+
+    /// Freeze a party only if every durable snapshot still matches the table
+    /// inputs, including position. Flush checkpoints before calling. On a lost
+    /// acknowledgement, retry the same ID and inputs or inspect [`Self::pending`]
+    /// and [`Self::load`] before proceeding.
+    ///
+    /// # Errors
+    /// All [`Self::reserve`] errors, plus a conflict if any input is stale.
+    pub async fn reserve_at(
+        &self,
+        encounter: Uuid,
+        snapshots: &[(String, Character)],
+    ) -> Result<(), Error> {
+        if !(1..=PARTY_LIMIT).contains(&snapshots.len()) {
+            return Err(Error::Invalid);
+        }
+        let members: Vec<_> = snapshots.iter().map(|(owner, _)| owner.clone()).collect();
+        let tx = self.claim(encounter, &members).await?;
+        // The claim has locked the characters, or the existing reservation
+        // whose row lock excludes settlement. A mismatch rolls back all seats.
+        let rows = tx
+            .query_all_raw(self.statement(
+                "SELECT owner, id, revision, snapshot FROM @realm.characters
+                 WHERE owner=ANY($1::text[]) AND reserved_by=$2
+                 ORDER BY array_position($1::text[],owner)",
+                vec![members.into(), encounter.into()],
+            ))
+            .await?;
+        if rows.len() != snapshots.len() {
+            return Err(Error::Corrupt);
+        }
+        for (row, (owner, expected)) in rows.iter().zip(snapshots) {
+            if column::<String>(row, "owner")? != *owner || decode(row)? != *expected {
+                return Err(Error::Conflict);
+            }
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn claim(
+        &self,
+        encounter: Uuid,
+        members: &[String],
+    ) -> Result<DatabaseTransaction, Error> {
+        if !valid_uuid(encounter) || !valid_party(members) {
+            return Err(Error::Invalid);
+        }
+        let tx = self.transaction().await?;
+        // Only admissions share this lock. Saves, settlement and recovery
+        // proceed independently, even on a different coordinator connection.
+        self.lock(&tx, "admit").await?;
+        if let Some(row) = tx
+            .query_one_raw(self.statement(
+                "SELECT members FROM @realm.encounters WHERE id=$1 FOR UPDATE",
+                vec![encounter.into()],
+            ))
+            .await?
+        {
+            if column::<Option<Vec<String>>>(&row, "members")?.as_deref() != Some(members) {
+                return Err(Error::Conflict);
+            }
+            return Ok(tx);
+        }
+
+        let limit = i64::try_from(MAX_PENDING).map_err(|_| Error::Schema)?;
+        let admitted = tx
+            .execute_raw(self.statement(
+                "INSERT INTO @realm.encounters(id,members)
+                 SELECT $1,$2 WHERE
+                   (SELECT COUNT(*) FROM @realm.encounters WHERE receipt IS NULL) < $3",
+                vec![encounter.into(), members.to_vec().into(), limit.into()],
+            ))
+            .await?;
+        if admitted.rows_affected() != 1 {
+            return Err(Error::Capacity);
+        }
+        let claimed = tx
+            .execute_raw(self.statement(
+                "UPDATE @realm.characters SET reserved_by=$1
+                 WHERE owner=ANY($2) AND reserved_by IS NULL",
+                vec![encounter.into(), members.to_vec().into()],
+            ))
+            .await?;
+        if claimed.rows_affected() != members.len() as u64 {
+            return Err(Error::Conflict);
+        }
+        Ok(tx)
+    }
+
+    /// All unfinished encounters in UUID order, with their original seat order.
+    ///
+    /// # Errors
+    /// Database failure or corrupt/oversized backlog. Never returns a truncated list.
+    pub async fn pending(&self) -> Result<Vec<(Uuid, Vec<String>)>, Error> {
+        let limit = i64::try_from(MAX_PENDING + 1).map_err(|_| Error::Schema)?;
+        let rows = self
+            .db
+            .query_all_raw(self.statement(
+                "SELECT id, members FROM @realm.encounters
+                 WHERE receipt IS NULL ORDER BY id LIMIT $1",
+                vec![limit.into()],
+            ))
+            .await?;
+        if rows.len() > MAX_PENDING {
+            return Err(Error::Corrupt);
+        }
+        rows.iter()
+            .map(|row| {
+                let id = column(row, "id")?;
+                let members = column::<Vec<String>>(row, "members")?;
+                if !valid_uuid(id) || !valid_party(&members) {
+                    return Err(Error::Corrupt);
+                }
+                Ok((id, members))
+            })
+            .collect()
+    }
+
+    /// Commit a terminal outcome and the matching party's next snapshots in one
+    /// transaction. The trusted coordinator computes rewards. Every owner must
+    /// advance one revision, including on an abort with no gameplay changes.
+    /// Retrying identical updates in any order succeeds without applying them twice.
+    ///
+    /// # Errors
+    /// Active outcome, invalid snapshots, reused or missing encounter, incorrect
+    /// membership, stale revision, conflicting receipt or database failure.
+    pub async fn settle(
+        &self,
+        encounter: Uuid,
+        result: Outcome,
+        updates: &[(String, Character)],
+    ) -> Result<(), Error> {
+        if !valid_uuid(encounter) || !(1..=PARTY_LIMIT).contains(&updates.len()) {
+            return Err(Error::Invalid);
+        }
+        let mut snapshots = updates
+            .iter()
+            .map(|(owner, character)| Snapshot::new(owner, character))
+            .collect::<Result<Vec<_>, _>>()?;
+        snapshots.sort_unstable_by_key(|s| s.owner);
+        let receipt = receipt(encounter, result, &snapshots)?;
+        let tx = self.transaction().await?;
+        let row = tx
+            .query_one_raw(self.statement(
+                "SELECT members, receipt FROM @realm.encounters WHERE id=$1 FOR UPDATE",
+                vec![encounter.into()],
+            ))
+            .await?
+            .ok_or(Error::Conflict)?;
+        if let Some(stored) = column::<Option<Vec<u8>>>(&row, "receipt")? {
+            if stored != receipt {
+                return Err(Error::Conflict);
+            }
+            tx.commit().await?;
+            return Ok(());
+        }
+        let mut members = column::<Vec<String>>(&row, "members")?;
+        if !valid_party(&members) {
+            return Err(Error::Corrupt);
+        }
+        members.sort_unstable();
+        if !members
+            .iter()
+            .map(String::as_str)
+            .eq(snapshots.iter().map(|s| s.owner))
+        {
+            return Err(Error::Conflict);
+        }
+        for snapshot in snapshots {
+            snapshot.persist(self, &tx, Some(encounter)).await?;
+        }
+        tx.execute_raw(self.statement(
+            "UPDATE @realm.encounters SET receipt=$2, members=NULL WHERE id=$1",
+            vec![encounter.into(), receipt.into()],
+        ))
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
+fn receipt(encounter: Uuid, result: Outcome, snapshots: &[Snapshot<'_>]) -> Result<Vec<u8>, Error> {
+    let tag = match result {
+        Outcome::Active => return Err(Error::Invalid),
+        Outcome::Victory => 1,
+        Outcome::Defeat => 2,
+        Outcome::Draw => 3,
+        Outcome::Aborted => 4,
+    };
+    let mut digest = Sha256::new();
+    digest.update(b"baylee/realm/settle/v1");
+    digest.update(encounter.as_bytes());
+    digest.update([tag]);
+    for snapshot in snapshots {
+        // Fixed-width owner digest and fixed-width snapshot digest.
+        digest.update(snapshot.owner.as_bytes());
+        digest.update(Sha256::digest(&snapshot.bytes));
+    }
+    Ok(digest.finalize().to_vec())
+}

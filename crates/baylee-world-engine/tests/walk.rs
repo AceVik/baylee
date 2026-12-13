@@ -1,0 +1,181 @@
+//! Contract shared with the realm. A frame is a single, bounded step.
+
+use baylee_world_engine::{Simulation, WALK_STEP, World, ZoneSpec};
+use baylee_world_protocol::{NpcRole, Point, ZONE_LIMIT, Zone, near};
+use uuid::Uuid;
+
+fn walk(area: &ZoneSpec, sim: &mut Simulation<'_>, id: Uuid, from: Point, to: Point) -> Vec<Point> {
+    let mut trace = vec![from];
+    assert!(sim.move_to(id, to));
+    for _ in 0..400 {
+        let last = *trace.last().unwrap();
+        if last == to {
+            assert!(sim.tick().actors.is_empty());
+            return trace;
+        }
+        let changes = sim.tick().actors;
+        assert_eq!(
+            changes.len(),
+            1,
+            "failed to walk from {from:?} through {last:?} to {to:?}"
+        );
+        let next = changes[0];
+        assert_eq!(id, next.id);
+        assert!(next.at.in_bounds() && area.traversable(last, next.at));
+        assert!((1..=i64::from(WALK_STEP).pow(2)).contains(&last.distance_squared(next.at)));
+        trace.push(next.at);
+    }
+    panic!("failed to reach {to:?}");
+}
+
+#[test]
+fn talk_at_spawn_walk_to_the_warden_then_cross_the_gate_and_reach_the_boss() {
+    let world = World::builtin().unwrap();
+    let town = world.zone(Zone::Town);
+    let id = Uuid::now_v7();
+    let mut sim = Simulation::new(&world, Zone::Town);
+    assert!(sim.enter(id, town.spawn));
+    let guide = world.npc(1).unwrap().1;
+    let warden = world.npc(2).unwrap().1;
+    assert!(near(guide.at, town.spawn));
+    let trace = walk(town, &mut sim, id, town.spawn, warden.at);
+    assert!(trace.iter().any(|at| at.z < -95 && at.z > -125));
+    for at in trace.iter().filter(|at| (-130..=-90).contains(&at.z)) {
+        assert!(at.x.abs() < 22, "walked in the river");
+    }
+    assert!(near(warden.at, town.exit));
+    sim.leave(id);
+    assert!(!sim.move_to(id, town.spawn));
+    let forest = world.zone(Zone::Forest);
+    let mut sim = Simulation::new(&world, Zone::Forest);
+    assert!(sim.enter(id, forest.spawn));
+    let boss = world.npc(9).unwrap().1;
+    assert_eq!(boss.role, NpcRole::Enemy);
+    walk(forest, &mut sim, id, forest.spawn, boss.at);
+}
+
+#[test]
+fn all_spawn_to_npc_routes_are_reversible_and_never_cut_scenery() {
+    let world = World::builtin().unwrap();
+    let id = Uuid::now_v7();
+    for zone in [Zone::Town, Zone::Forest] {
+        let area = world.zone(zone);
+        let mut sim = Simulation::new(&world, zone);
+        assert!(sim.enter(id, area.spawn));
+        for npc in &area.npcs {
+            let first = walk(area, &mut sim, id, area.spawn, npc.at);
+            walk(area, &mut sim, id, npc.at, area.spawn);
+            assert_eq!(walk(area, &mut sim, id, area.spawn, npc.at), first);
+            walk(area, &mut sim, id, npc.at, area.spawn);
+        }
+    }
+}
+
+#[test]
+fn detours_reach_both_banks_and_all_edges_of_the_map() {
+    let world = World::builtin().unwrap();
+    let map = world.zone(Zone::Town);
+    let id = Uuid::now_v7();
+    let mut sim = Simulation::new(&world, Zone::Town);
+    let mut at = map.spawn;
+    assert!(sim.enter(id, at));
+    for (x, z) in [
+        (240, 240),
+        (-240, -240),
+        (-240, 240),
+        (240, -240),
+        (-182, 100),
+        (240, -180),
+        (22, 7),
+        (-22, 7),
+    ] {
+        let to = Point { x, z };
+        walk(map, &mut sim, id, at, to);
+        at = to;
+    }
+}
+
+#[test]
+fn patrols_are_repeatable_bounded_and_actually_return_home() {
+    let world = World::builtin().unwrap();
+    for zone in [Zone::Town, Zone::Forest] {
+        let spec = world.zone(zone);
+        let mut a = Simulation::new(&world, zone);
+        let mut b = Simulation::new(&world, zone);
+        let mut last = std::collections::BTreeMap::new();
+        let mut returned = std::collections::BTreeSet::new();
+        for _ in 0..500 {
+            let tick = a.tick();
+            assert_eq!(tick, b.tick());
+            for step in tick.npcs {
+                let home = world.npc(step.id).unwrap().1.at;
+                let from = last.insert(step.id, step.at).unwrap_or(home);
+                assert!(spec.traversable(from, step.at));
+                assert!((1..=4).contains(&from.distance_squared(step.at)));
+                if home == step.at {
+                    returned.insert(step.id);
+                }
+            }
+        }
+        assert_eq!(last.len(), if zone == Zone::Town { 1 } else { 2 });
+        assert_eq!(last.len(), returned.len());
+    }
+}
+
+#[test]
+fn one_step_per_tick_even_for_repeated_clicks_duplicates_and_extreme_coordinates() {
+    let world = World::builtin().unwrap();
+    let map = world.zone(Zone::Town);
+    let mut sim = Simulation::new(&world, Zone::Town);
+    let id = Uuid::now_v7();
+    assert!(!sim.enter(Uuid::nil(), map.spawn));
+    let invalid = [
+        Point {
+            x: i16::MIN,
+            z: i16::MAX,
+        },
+        Point { x: 241, z: 0 },
+        Point { x: 0, z: 0 },
+        Point { x: 24, z: -112 },
+    ];
+    for to in invalid {
+        assert!(!map.traversable(map.spawn, to));
+        assert!(!sim.enter(id, to));
+    }
+    assert!(sim.enter(id, map.spawn));
+    for _ in 0..1000 {
+        assert!(sim.move_to(id, map.exit));
+    }
+    let to = Point { x: 0, z: 100 };
+    assert!(sim.move_to(id, to));
+    for at in invalid {
+        assert!(!sim.move_to(id, at));
+    }
+    for z in [45, 50] {
+        assert!(sim.enter(id, to));
+        assert_eq!(sim.tick().actors[0].at, Point { x: 0, z });
+    }
+    sim.leave(id);
+    assert!(sim.tick().actors.is_empty());
+}
+
+#[test]
+fn roster_has_a_hard_bound_and_updates_are_sorted_by_id() {
+    let world = World::builtin().unwrap();
+    let map = world.zone(Zone::Forest);
+    let mut sim = Simulation::new(&world, Zone::Forest);
+    let mut ids: Vec<_> = (0..ZONE_LIMIT).map(|_| Uuid::now_v7()).collect();
+    for &id in ids.iter().rev() {
+        assert!(sim.enter(id, map.spawn));
+        assert!(sim.move_to(id, Point { x: 0, z: 100 }));
+    }
+    assert!(!sim.enter(Uuid::now_v7(), map.spawn));
+    ids.sort_unstable();
+    let tick = sim.tick();
+    assert_eq!(
+        tick.actors.iter().map(|pos| pos.id).collect::<Vec<_>>(),
+        ids
+    );
+    sim.leave(ids[0]);
+    assert!(sim.enter(Uuid::now_v7(), map.spawn));
+}

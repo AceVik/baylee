@@ -1,0 +1,179 @@
+//! An assignment is a lease on one authenticated connection and generation.
+//! No process name, address or reconnect inherits an old right to simulate.
+use baylee_world_protocol::Zone;
+use std::collections::BTreeMap;
+use std::time::Duration;
+use tokio::time::Instant;
+use uuid::Uuid;
+
+pub(super) const REGIONS: [Zone; 2] = [Zone::Town, Zone::Forest];
+const LEASE: Duration = Duration::from_secs(8);
+const MAX_WORKERS: usize = 32;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Lease {
+    pub worker: Uuid,
+    pub epoch: u64,
+}
+
+pub(super) struct Change {
+    pub zone: Zone,
+    pub from: Option<Lease>,
+    pub to: Option<Lease>,
+}
+
+struct Live {
+    capacity: usize,
+    deadline: Instant,
+}
+
+/// A predictable first-fit assignment with minimal moves. Once both
+/// regions are on distinct live workers an extra standby changes nothing.
+#[derive(Default)]
+pub(super) struct Assignments {
+    live: BTreeMap<Uuid, Live>,
+    owners: BTreeMap<Zone, Lease>,
+    generation: u64,
+}
+
+impl Assignments {
+    pub fn get(&self, zone: Zone) -> Option<Lease> {
+        self.owners.get(&zone).copied()
+    }
+    pub fn ready(&self) -> bool {
+        self.owners.len() == REGIONS.len()
+    }
+
+    pub fn admit(&mut self, worker: Uuid, capacity: u8, now: Instant) -> bool {
+        if self.live.len() >= MAX_WORKERS || capacity == 0 || self.live.contains_key(&worker) {
+            return false;
+        }
+        self.live.insert(
+            worker,
+            Live {
+                capacity: usize::from(capacity).min(REGIONS.len()),
+                deadline: now + LEASE,
+            },
+        );
+        true
+    }
+
+    pub fn pulse(&mut self, worker: Uuid, now: Instant) -> bool {
+        if let Some(live) = self
+            .live
+            .get_mut(&worker)
+            .filter(|live| live.deadline > now)
+        {
+            live.deadline = now + LEASE;
+            return true;
+        }
+        false
+    }
+
+    pub fn owns(&self, zone: Zone, lease: Lease, now: Instant) -> bool {
+        self.get(zone) == Some(lease)
+            && self
+                .live
+                .get(&lease.worker)
+                .is_some_and(|w| w.deadline > now)
+    }
+
+    pub fn lost(&mut self, worker: Uuid) {
+        self.live.remove(&worker);
+    }
+
+    pub fn rebalance(&mut self, now: Instant) -> Vec<Change> {
+        self.live.retain(|_, w| w.deadline > now);
+        let mut load = BTreeMap::<Uuid, usize>::new();
+        let mut changes = Vec::new();
+        // Keep still-valid owners ahead of unassigned zones. A single
+        // remaining one-slot worker should not evict its own healthy region.
+        let mut order = REGIONS;
+        order.sort_by_key(|&z| {
+            !self
+                .get(z)
+                .is_some_and(|l| self.live.contains_key(&l.worker))
+        });
+        for zone in order {
+            let from = self.get(zone);
+            let current = from.map(|l| l.worker);
+            let next = self
+                .live
+                .iter()
+                .filter(|(id, w)| load.get(*id).copied().unwrap_or(0) < w.capacity)
+                .min_by_key(|(id, _)| {
+                    (
+                        load.get(*id).copied().unwrap_or(0),
+                        Some(**id) != current,
+                        **id,
+                    )
+                })
+                .map(|(&id, _)| id);
+            if let Some(id) = next {
+                *load.entry(id).or_default() += 1;
+            }
+            if next == current {
+                continue;
+            }
+            let to = next.map(|worker| {
+                self.generation += 1;
+                Lease {
+                    worker,
+                    epoch: self.generation,
+                }
+            });
+            if let Some(owner) = to {
+                self.owners.insert(zone, owner);
+            } else {
+                self.owners.remove(&zone);
+            }
+            changes.push(Change { zone, from, to });
+        }
+        changes
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn old_generations_remain_fenced_after_live_migration_and_failback() {
+        let mut a = Assignments::default();
+        let now = Instant::now();
+        let (first, second) = (Uuid::now_v7(), Uuid::now_v7());
+        assert!(a.admit(first, 2, now));
+        assert_eq!(a.rebalance(now).len(), 2);
+        let old = a.get(Zone::Forest).unwrap();
+        assert!(a.admit(second, 2, now));
+        assert_eq!(a.rebalance(now).len(), 1);
+        assert!(a.rebalance(now).is_empty());
+        assert_eq!(a.get(Zone::Forest).unwrap().worker, second);
+        a.lost(second);
+        assert_eq!(a.rebalance(now).len(), 1);
+        let restored = a.get(Zone::Forest).unwrap();
+        assert_eq!(restored.worker, first);
+        assert!(!a.owns(Zone::Forest, old, now));
+        assert!(a.owns(Zone::Forest, restored, now));
+        assert!(!a.owns(Zone::Forest, restored, now + LEASE));
+        assert!(!a.pulse(first, now + LEASE));
+        assert_eq!(a.rebalance(now + LEASE).len(), 2);
+        assert!(!a.ready());
+    }
+
+    #[test]
+    fn capacity_one_retains_its_healthy_region() {
+        let mut a = Assignments::default();
+        let now = Instant::now();
+        let (first, second) = (Uuid::now_v7(), Uuid::now_v7());
+        assert!(a.admit(first, 1, now));
+        a.rebalance(now);
+        assert!(!a.ready());
+        assert!(a.admit(second, 1, now));
+        a.rebalance(now);
+        assert!(a.ready());
+        a.lost(first);
+        assert_eq!(a.rebalance(now).len(), 1);
+        assert_eq!(a.get(Zone::Forest).unwrap().worker, second);
+        assert!(a.get(Zone::Town).is_none());
+    }
+}

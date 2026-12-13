@@ -1,0 +1,27 @@
+[package]
+name = "baylee-world-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Outbound zone worker and shared world-service gateway link"
+
+[lints]
+workspace = true
+
+[dependencies]
+baylee-world-engine.workspace = true
+baylee-world-protocol.workspace = true
+futures-util.workspace = true
+# Enable a single WebPKI provider when this worker is built on its own.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-tungstenite = { workspace = true, features = ["rustls-tls-webpki-roots"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+uuid.workspace = true

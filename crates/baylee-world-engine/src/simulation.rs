@@ -1,0 +1,189 @@
+//! A single assignment's state. Changing ownership discards queued walks.
+
+use std::collections::{BTreeMap, VecDeque};
+
+use baylee_world_protocol::{NpcPosition, Point, Position, ZONE_LIMIT, Zone};
+use uuid::Uuid;
+
+use crate::geometry::Line;
+use crate::navigation::Navigation;
+use crate::{World, ZoneSpec};
+
+/// One fixed simulation step. A slow host never catches up by teleporting.
+pub const TICK_MILLIS: u64 = 100;
+/// At most five decimetres in one authoritative tick.
+pub const WALK_STEP: u16 = 5;
+/// At most two decimetres per patrol step.
+pub const PATROL_STEP: u16 = 2;
+const REST_TICKS: u8 = 32;
+
+/// Changed public coordinates only. Nothing here can affect an inventory.
+#[derive(Default, Debug, Eq, PartialEq)]
+pub struct Motion {
+    /// Moved travellers, in stable actor ID order.
+    pub actors: Vec<Position>,
+    /// Moved inhabitants, in content order.
+    pub npcs: Vec<NpcPosition>,
+}
+
+/// A region with one current owner. It borrows the validated content so that
+/// staff can never serve a mix of two package versions within an assignment.
+pub struct Simulation<'a> {
+    zone: &'a ZoneSpec,
+    nav: &'a Navigation,
+    actors: BTreeMap<Uuid, Walker>,
+    patrols: Vec<Roamer>,
+}
+
+struct Roamer {
+    id: u16,
+    walker: Walker,
+    stops: VecDeque<Point>,
+    wait: u8,
+}
+
+struct Walker {
+    line: Line,
+    sample: u16,
+    path: VecDeque<Point>,
+    request: Option<Point>,
+}
+
+impl Walker {
+    fn new(at: Point) -> Self {
+        Self {
+            line: Line::new(at, at),
+            sample: 0,
+            path: VecDeque::new(),
+            request: None,
+        }
+    }
+
+    fn at(&self) -> Point {
+        self.line.at(self.sample)
+    }
+
+    fn idle(&self) -> bool {
+        self.sample == self.line.length && self.path.is_empty() && self.request.is_none()
+    }
+
+    fn advance(&mut self, zone: &ZoneSpec, nav: &Navigation, speed: u16) -> Option<Point> {
+        let last = self.at();
+        if let Some(to) = self.request.take()
+            && let Some(path) = nav.route(zone, last, to)
+        {
+            self.path = path;
+            self.line = Line::new(last, last);
+            self.sample = 0;
+        }
+        while self.sample == self.line.length {
+            self.line = Line::new(last, self.path.pop_front()?);
+            self.sample = 0;
+        }
+        let end = (self.sample + speed).min(self.line.length);
+        for i in (self.sample + 1..=end).rev() {
+            let next = self.line.at(i);
+            if last.distance_squared(next) <= i64::from(speed).pow(2)
+                && zone.traversable(last, next)
+            {
+                self.sample = i;
+                return Some(next);
+            }
+        }
+        // Visibility proved the next rounded microstep at route creation.
+        // If that ever changes, abandon the path instead of crossing scenery.
+        debug_assert!(false, "route contains an obstructed step");
+        *self = Self::new(last);
+        None
+    }
+}
+
+impl<'a> Simulation<'a> {
+    /// A fresh lease has no players. Only the realm may restore a checkpoint.
+    pub fn new(world: &'a World, id: Zone) -> Self {
+        let zone = world.zone(id);
+        let patrols = zone
+            .npcs
+            .iter()
+            .filter_map(|npc| {
+                let route = zone.patrols.iter().find(|route| route.id == npc.id)?;
+                let mut stops = VecDeque::from(route.route.clone());
+                stops.push_back(npc.at);
+                Some(Roamer {
+                    id: route.id,
+                    walker: Walker::new(npc.at),
+                    stops,
+                    wait: REST_TICKS,
+                })
+            })
+            .collect();
+        Self {
+            zone,
+            nav: world.navigation(id),
+            actors: BTreeMap::new(),
+            patrols,
+        }
+    }
+
+    /// Restore a legal checkpoint. Duplicate admissions are idempotent and
+    /// cannot rewind a moving actor. Each assignment has a hard capacity.
+    pub fn enter(&mut self, id: Uuid, at: Point) -> bool {
+        if id.get_version_num() != 7 || !self.zone.walkable(at) {
+            return false;
+        }
+        if self.actors.contains_key(&id) {
+            return true;
+        }
+        if self.actors.len() >= ZONE_LIMIT {
+            return false;
+        }
+        self.actors.insert(id, Walker::new(at));
+        true
+    }
+
+    /// Forget the actor and every pending command issued in this assignment.
+    pub fn leave(&mut self, id: Uuid) {
+        self.actors.remove(&id);
+    }
+
+    /// Coalesce movement intent without computing routes on the socket path.
+    /// The newest walkable request wins. The next tick still performs at
+    /// most one search and one bounded movement step per actor.
+    pub fn move_to(&mut self, id: Uuid, to: Point) -> bool {
+        let Some(actor) = self.actors.get_mut(&id) else {
+            return false;
+        };
+        if !self.zone.walkable(to) {
+            return false;
+        }
+        actor.request = Some(to);
+        true
+    }
+
+    /// Advance the zone by one fixed step and report actual displacements.
+    pub fn tick(&mut self) -> Motion {
+        let mut frame = Motion::default();
+        for (&id, actor) in &mut self.actors {
+            if let Some(at) = actor.advance(self.zone, self.nav, WALK_STEP) {
+                frame.actors.push(Position { id, at });
+            }
+        }
+        for npc in &mut self.patrols {
+            if npc.wait > 0 {
+                npc.wait -= 1;
+                continue;
+            }
+            if npc.walker.idle() {
+                npc.walker.request = npc.stops.front().copied();
+                npc.stops.rotate_left(1);
+            }
+            if let Some(at) = npc.walker.advance(self.zone, self.nav, PATROL_STEP) {
+                frame.npcs.push(NpcPosition { id: npc.id, at });
+            }
+            if npc.walker.idle() {
+                npc.wait = REST_TICKS;
+            }
+        }
+        frame
+    }
+}

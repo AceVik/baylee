@@ -1,0 +1,211 @@
+//! A worker never resumes its own copy after a lost socket. The realm
+//! creates new assignments and restores their exact player checkpoints.
+
+use std::collections::BTreeMap;
+
+use baylee_world_engine::{Simulation, World};
+use baylee_world_protocol::{WorkerDown, WorkerUp, Zone};
+
+struct Active<'a> {
+    epoch: u64,
+    simulation: Simulation<'a>,
+}
+
+pub(super) struct Hosting<'a> {
+    world: &'a World,
+    capacity: u8,
+    // Keep retired generations too. A delayed duplicate assignment after
+    // Revoke must not recreate its old zone.
+    latest: BTreeMap<Zone, u64>,
+    active: BTreeMap<Zone, Active<'a>>,
+}
+
+#[derive(Debug, thiserror::Error, Eq, PartialEq)]
+pub(super) enum InvalidOrder {
+    #[error("realm exceeded advertised zone capacity")]
+    Capacity,
+    #[error("rejected invalid realm checkpoint or full roster")]
+    Admission,
+}
+
+impl<'a> Hosting<'a> {
+    pub(super) fn new(world: &'a World, capacity: u8) -> Self {
+        Self {
+            world,
+            capacity,
+            latest: BTreeMap::new(),
+            active: BTreeMap::new(),
+        }
+    }
+
+    pub(super) fn apply(&mut self, message: &WorkerDown) -> Result<(), InvalidOrder> {
+        match *message {
+            WorkerDown::Assign { zone, epoch } => {
+                if self.latest.get(&zone).is_some_and(|&last| last >= epoch) {
+                    return Ok(());
+                }
+                if !self.active.contains_key(&zone)
+                    && self.active.len() >= usize::from(self.capacity)
+                {
+                    return Err(InvalidOrder::Capacity);
+                }
+                self.latest.insert(zone, epoch);
+                self.active.insert(
+                    zone,
+                    Active {
+                        epoch,
+                        simulation: Simulation::new(self.world, zone),
+                    },
+                );
+                tracing::info!(?zone, epoch, "accepted zone");
+            }
+            WorkerDown::Revoke { zone, epoch } => {
+                if self.latest.get(&zone).is_none_or(|&last| last <= epoch) {
+                    self.latest.insert(zone, epoch);
+                    self.active.remove(&zone);
+                    tracing::info!(?zone, epoch, "released zone");
+                }
+            }
+            WorkerDown::Enter {
+                zone,
+                epoch,
+                id,
+                at,
+            } => {
+                if let Some(assignment) = self.owner(zone, epoch) {
+                    if !assignment.enter(id, at) {
+                        return Err(InvalidOrder::Admission);
+                    }
+                    tracing::debug!(?zone, epoch, "restored traveller");
+                }
+            }
+            WorkerDown::Leave { zone, epoch, id } => {
+                if let Some(assignment) = self.owner(zone, epoch) {
+                    assignment.leave(id);
+                    tracing::debug!(?zone, epoch, "removed traveller");
+                }
+            }
+            WorkerDown::Move {
+                zone,
+                epoch,
+                id,
+                to,
+            } => {
+                if let Some(assignment) = self.owner(zone, epoch)
+                    && !assignment.move_to(id, to)
+                {
+                    tracing::debug!(?zone, epoch, "discarded invalid movement intent");
+                }
+            }
+            WorkerDown::Heartbeat => {}
+        }
+        Ok(())
+    }
+
+    fn owner(&mut self, zone: Zone, epoch: u64) -> Option<&mut Simulation<'a>> {
+        self.active
+            .get_mut(&zone)
+            .filter(|active| active.epoch == epoch)
+            .map(|active| &mut active.simulation)
+    }
+
+    pub(super) fn tick(&mut self) -> Vec<WorkerUp> {
+        self.active
+            .iter_mut()
+            .filter_map(|(&zone, active)| {
+                let frame = active.simulation.tick();
+                if frame.actors.is_empty() && frame.npcs.is_empty() {
+                    return None;
+                }
+                tracing::trace!(
+                    ?zone,
+                    epoch = active.epoch,
+                    actors = frame.actors.len(),
+                    npcs = frame.npcs.len(),
+                    "zone step"
+                );
+                Some(WorkerUp::Frame {
+                    zone,
+                    epoch: active.epoch,
+                    actors: frame.actors,
+                    npcs: frame.npcs,
+                })
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_world_protocol::{Point, WorkerDown::*};
+    use uuid::Uuid;
+
+    #[test]
+    fn retired_assignments_cannot_move_or_resurrect() {
+        let world = World::builtin().unwrap();
+        let mut host = Hosting::new(&world, 1);
+        let zone = Zone::Town;
+        let id = Uuid::now_v7();
+        let at = world.zone(zone).spawn;
+        let to = Point { x: 0, z: 90 };
+        let assign = |epoch| Assign { zone, epoch };
+        let enter = |epoch| Enter {
+            zone,
+            epoch,
+            id,
+            at,
+        };
+        let walk = |epoch| Move {
+            zone,
+            epoch,
+            id,
+            to,
+        };
+        let revoke = |epoch| Revoke { zone, epoch };
+        for event in [assign(1), enter(1), walk(1), assign(1)] {
+            host.apply(&event).unwrap();
+        }
+        assert_eq!(host.tick().len(), 1);
+        for event in [revoke(1), assign(1), enter(1), walk(1)] {
+            host.apply(&event).unwrap();
+        }
+        assert!(host.active.is_empty());
+        assert!(host.tick().is_empty());
+        for event in [assign(3), enter(3), assign(2), revoke(1), walk(2)] {
+            host.apply(&event).unwrap();
+        }
+        assert!(host.tick().is_empty());
+        host.apply(&walk(3)).unwrap();
+        host.apply(&Leave { zone, epoch: 2, id }).unwrap();
+        assert!(matches!(host.tick().as_slice(),
+            [WorkerUp::Frame { epoch: 3, actors, .. }] if actors[0].at == Point { x: 0, z: 45 }
+        ));
+        // Even a promotion without an intervening revoke starts empty.
+        host.apply(&assign(4)).unwrap();
+        host.apply(&walk(4)).unwrap();
+        assert!(host.tick().is_empty());
+    }
+
+    #[test]
+    fn refuse_overcommit_and_invalid_checkpoints() {
+        let world = World::builtin().unwrap();
+        let mut host = Hosting::new(&world, 1);
+        let zone = Zone::Town;
+        host.apply(&Assign { zone, epoch: 1 }).unwrap();
+        let next = Assign {
+            zone: Zone::Forest,
+            epoch: 2,
+        };
+        assert_eq!(host.apply(&next), Err(InvalidOrder::Capacity));
+        let invalid = Enter {
+            zone,
+            epoch: 1,
+            id: Uuid::now_v7(),
+            at: Point { x: 0, z: 0 },
+        };
+        assert_eq!(host.apply(&invalid), Err(InvalidOrder::Admission));
+        host.apply(&Revoke { zone, epoch: 1 }).unwrap();
+        host.apply(&next).unwrap();
+    }
+}

@@ -1,0 +1,198 @@
+//! Player traffic. Commands are intents. They carry neither author nor outcome.
+use crate::{Appearance, Character, Item, Npc, Point, Quest, Zone};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+/// Gateway discovery.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Status {
+    /// World protocol version.
+    pub version: u16,
+    /// All regions are assigned.
+    pub online: bool,
+}
+
+/// Small, closed vocabulary of requests.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum Command {
+    /// First character for the authenticated account.
+    Create {
+        /// Appearance selected in the editor.
+        appearance: Appearance,
+        /// Adventure starter deck.
+        starter: u8,
+    },
+    /// Walk to a point within the current zone.
+    Move(Point),
+    /// Use the local exit.
+    Travel,
+    /// Speak to a nearby inhabitant.
+    Talk(u16),
+    /// Accept the quest from its giver.
+    Accept(u16),
+    /// Turn in the quest to its recipient.
+    Complete(u16),
+    /// Buy an item at the server's price.
+    Buy {
+        /// Nearby vendor.
+        npc: u16,
+        /// Stock key.
+        item: Item,
+    },
+    /// Set an item slot. Repeating the same intent never toggles twice.
+    Equip {
+        /// Owned item.
+        item: Item,
+        /// Desired state.
+        equipped: bool,
+    },
+    /// Invite a nearby public actor.
+    Invite(Uuid),
+    /// Answer the current invitation from this leader.
+    Answer {
+        /// Leader's avatar ID.
+        leader: Uuid,
+        /// Whether to join.
+        accept: bool,
+    },
+    /// Leave the group.
+    LeaveParty,
+    /// Leader starts a challenge against a nearby enemy.
+    Challenge(u16),
+    /// Agree to or cancel a party challenge.
+    Ready(bool),
+}
+
+/// Information visible to other travellers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Actor {
+    /// Character ID.
+    pub id: Uuid,
+    /// Gateway display name.
+    pub name: String,
+    /// Visible model.
+    pub appearance: Appearance,
+    /// Current position.
+    pub at: Point,
+    /// At a table.
+    pub busy: bool,
+}
+
+/// Group status. The leader is the first member.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Member {
+    /// Public avatar ID.
+    pub id: Uuid,
+    /// Display name.
+    pub name: String,
+    /// Current region.
+    pub zone: Zone,
+    /// Has agreed to the proposed challenge.
+    pub ready: bool,
+}
+
+/// Full owner projection on entry or a change to the roster, area or progress.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Snapshot {
+    /// Personal character.
+    pub me: Character,
+    /// Public local actors, including self.
+    pub actors: Vec<Actor>,
+    /// Visible local inhabitants.
+    pub npcs: Vec<Npc>,
+    /// Location where Travel is possible.
+    pub exit: Point,
+    /// Offered or active story quest.
+    pub quest: Option<Quest>,
+    /// Current group in leader-first order, empty while solo.
+    pub party: Vec<Member>,
+    /// Pending group invitation.
+    pub invitation: Option<Member>,
+    /// Pending encounter NPC. Ready is required for a party.
+    pub proposal: Option<u16>,
+    /// Waiting for an assigned encounter to settle.
+    pub battling: bool,
+    /// Zone is recovering or unavailable.
+    pub paused: bool,
+}
+
+/// Display-safe message keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Notice {
+    /// Move closer.
+    TooFar,
+    /// Content or action no longer available.
+    Unavailable,
+    /// Insufficient gold.
+    Poor,
+    /// Already claimed.
+    Owned,
+    /// Quest prerequisites missing.
+    Objective,
+    /// Group unavailable or wrong leader.
+    Party,
+    /// Pending combat.
+    Busy,
+    /// Temporary service failure.
+    Interrupted,
+    /// Team victory.
+    Victory,
+    /// Opposing team won.
+    Defeat,
+    /// Table draw.
+    Draw,
+    /// Purchase confirmed.
+    Purchased,
+    /// Quest turned in.
+    Completed,
+}
+
+/// Public movement delta for a single avatar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Position {
+    /// Avatar ID.
+    pub id: Uuid,
+    /// Current location.
+    pub at: Point,
+}
+
+/// Movement delta for an authored inhabitant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NpcPosition {
+    /// Content ID.
+    pub id: u16,
+    /// Current location.
+    pub at: Point,
+}
+
+/// Server-to-client updates. This can carry a credential, so never log it.
+#[derive(Clone, Serialize, Deserialize)]
+pub enum Event {
+    /// No character yet.
+    Create,
+    /// State replaces all previous projections.
+    View(Box<Snapshot>),
+    /// Moving actors only.
+    Motion {
+        /// Ignore late deltas after travel.
+        zone: Zone,
+        /// Moving players.
+        actors: Vec<Position>,
+        /// Moving NPCs.
+        npcs: Vec<NpcPosition>,
+    },
+    /// The requested conversation is now available.
+    Dialogue(u16),
+    /// Display-safe status.
+    Notice(Notice),
+    /// Only the assigned player receives this ticket over their session.
+    Seat {
+        /// Gateway table ID.
+        game: String,
+        /// Secret seat credential.
+        token: String,
+        /// Seat number.
+        seat: u8,
+    },
+}

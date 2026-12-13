@@ -2568,6 +2568,48 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-realm"
+version = "0.3.4-beta.o2"
+dependencies = [
+ "anyhow",
+ "baylee-ai",
+ "baylee-cards-pool",
+ "baylee-core",
+ "baylee-engine",
+ "baylee-protocol",
+ "baylee-realm-store",
+ "baylee-view",
+ "baylee-world-engine",
+ "baylee-world-protocol",
+ "baylee-world-server",
+ "clap",
+ "futures-util",
+ "prost",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "tracing",
+ "tracing-subscriber",
+ "ureq",
+ "uuid",
+]
+
+[[package]]
+name = "baylee-realm-store"
+version = "0.3.4-beta.o2"
+dependencies = [
+ "baylee-world-protocol",
+ "sea-orm",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "baylee-record"
 version = "0.3.4-beta.o2"
 dependencies = [
@@ -2925,6 +2967,56 @@ dependencies = [
 [[package]]
 name = "baylee-worker"
 version = "0.3.4-beta.o2"
+
+[[package]]
+name = "baylee-world-client-core"
+version = "0.3.4-beta.o2"
+dependencies = [
+ "baylee-world-protocol",
+ "bevy",
+ "uuid",
+]
+
+[[package]]
+name = "baylee-world-engine"
+version = "0.3.4-beta.o2"
+dependencies = [
+ "baylee-world-protocol",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
+name = "baylee-world-protocol"
+version = "0.3.4-beta.o2"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "uuid",
+]
+
+[[package]]
+name = "baylee-world-server"
+version = "0.3.4-beta.o2"
+dependencies = [
+ "baylee-world-engine",
+ "baylee-world-protocol",
+ "futures-util",
+ "rustls",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+]
 
 [[package]]
 name = "bevy"
