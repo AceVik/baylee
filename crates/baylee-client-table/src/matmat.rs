@@ -75,6 +75,9 @@ pub struct MatParams {
     /// creatures nearest the middle of the table — since that is where the
     /// cards stand, and cards do not turn round because the ink did.
     pub ledge_outer: f32,
+    /// Seconds added to the scaled shader clock. Changes only when the
+    /// player's pace changes or Bevy wraps its time uniform.
+    pub phase_offset: f32,
 }
 
 /// One seat's mat.

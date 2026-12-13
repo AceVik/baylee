@@ -84,6 +84,7 @@ fn identical_sleeves_per_owner_and_mats_follow_their_own_seat_then_restore() {
             held: 0.0,
             motion: 0.0,
             ledge_outer: 0.0,
+            phase_offset: 0.0,
         },
         artwork: None,
         engraving: None,

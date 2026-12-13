@@ -3,6 +3,29 @@
 #[allow(clippy::wildcard_imports)] // the table's shared vocabulary
 use super::*;
 
+/// All seats share the same light clock. Re-anchor the shader's linear
+/// timeline on a speed change so it advances only by the new frame's delta.
+/// Normal frames, including a paused table, need no uniform upload.
+#[derive(Default)]
+pub struct MatClock {
+    last: f32,
+    speed: f32,
+    offset: f32,
+}
+
+impl MatClock {
+    fn advance(&mut self, time: &Time, speed: f32) -> f32 {
+        let now = time.elapsed_secs_wrapped();
+        if self.speed.to_bits() != speed.to_bits() || now < self.last {
+            let previous = self.last * self.speed + self.offset;
+            self.offset = previous - (now - time.delta_secs()) * speed;
+            self.speed = speed;
+        }
+        self.last = now;
+        self.offset
+    }
+}
+
 /// The well material for one pile kind.
 pub(super) fn well_of(
     index: &SceneIndex,
@@ -43,6 +66,7 @@ pub(super) fn mat_params(
             crate::cardmat::STILL
         },
         ledge_outer: if ledge_outer { 1.0 } else { 0.0 },
+        phase_offset: 0.0,
     }
 }
 
@@ -464,6 +488,7 @@ pub(super) fn slab_mesh(span: Vec2) -> Mesh {
 #[allow(clippy::too_many_arguments)]
 pub fn sync_zones(
     mut commands: Commands,
+    mut clock: Local<MatClock>,
     duel: Res<Duel>,
     (prefs, time, wait): (
         Res<crate::prefs::Prefs>,
@@ -489,6 +514,7 @@ pub fn sync_zones(
     let moving = !prefs.all().reduce_motion;
     let ambient = !crate::quality::ambient_still(!moving, quality.as_deref());
     let speed = prefs.all().motion_speed.factor();
+    let phase_offset = clock.advance(&time, if ambient { speed } else { 0. });
     // Reduced motion draws each mood as it is reached: no fade.
     let ease = if moving {
         1.0 - (-MOOD_RATE * time.delta_secs() * speed).exp()
@@ -536,6 +562,7 @@ pub fn sync_zones(
             baylee_client_core::layout::LEDGE_IS_OUTER,
         );
         params.motion *= speed;
+        params.phase_offset = phase_offset;
         // Two different colours, not one with a dimmer on it. The mat carries
         // the seat's colour in its own rim and nowhere else, so a tint over
         // the whole thing would put the accent on the felt as well; what the
