@@ -74,6 +74,25 @@ pub struct Portrait {
 }
 
 impl Portrait {
+    /// Invalidate derived data across client versions and council changes,
+    /// even if the user hasn't edited a single card. Bump v1 when changing
+    /// the analysis or legality rules within the same client version.
+    #[must_use]
+    pub fn revision() -> &'static str {
+        use sha2::{Digest as _, Sha256};
+        use std::sync::OnceLock;
+        static REVISION: OnceLock<String> = OnceLock::new();
+        REVISION.get_or_init(|| {
+            let mut hash = Sha256::new();
+            hash.update(b"baylee/deck-analysis/v1");
+            hash.update(env!("CARGO_PKG_VERSION"));
+            for card in baylee_cards::formats::EUROPEAN_BANS {
+                hash.update(card.get().to_le_bytes());
+            }
+            crate::social::sealing::hex(&hash.finalize())
+        })
+    }
+
     /// Local cache key. Length prefixes distinguish rows, zones and names.
     /// A handwritten edit invalidates the cache even on the same second.
     #[must_use]
@@ -85,7 +104,7 @@ impl Portrait {
     ) -> String {
         use sha2::{Digest as _, Sha256};
         let mut hash = Sha256::new();
-        hash.update(b"baylee/offline-portrait/v1");
+        hash.update(Self::revision());
         hash.update((format.len() as u64).to_le_bytes());
         hash.update(format);
         for rows in [cards, sideboard, commanders] {
@@ -95,7 +114,7 @@ impl Portrait {
                 hash.update(row);
             }
         }
-        format!("{:x}", hash.finalize())
+        crate::social::sealing::hex(&hash.finalize())
     }
 
     /// Read the registry once per unique main-deck spell for the analysis.
@@ -151,7 +170,7 @@ impl Portrait {
         }
     }
 
-    /// Enrich a summary without touching its revision, legality or ranking.
+    /// Enrich a summary without touching its revision or ranking.
     pub fn apply(self, deck: &mut DeckSummary) {
         deck.style = Some(self.style);
         deck.legality = self.legality;
