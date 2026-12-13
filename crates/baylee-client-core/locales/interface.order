@@ -4075,3 +4075,7 @@ ArrivalDrawsShort
 DeckPickerCount
 DeckPickerNotLegalHere
 DeckPickerRating
+RowManaPayment
+HelpManaPayment
+ManaPaymentNet
+ManaPaymentHeuristic

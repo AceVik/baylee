@@ -3052,6 +3052,13 @@ streams along, and a stream whose client-written text (`build`, `planner`,
 lists every build the exported records were played on with the execution
 identity it names, the commit to check out to replay a record on its own
 build.
+The Mana-AI's comparison batches (`POST /games/{game}/mana/compare`, table
+`mana_compare`) go the same way, one file a seat, as
+`NNNNNN.manacompare.<seat>.jsonl.gz`: a line a batch (`contract`, `game` the
+file stem, `seat`, `client`, `model`, `mode`, `format`, `seats`, `counts`,
+`samples`), without the player key and the terms; a seat whose batches hold a
+seated account's name in `build`, `planner`, `format`, `mode` or `model` is
+left out.
 Times in a stream are milliseconds since the stream began on the client's
 monotonic clock, never a wall clock, and stay as they are.
 

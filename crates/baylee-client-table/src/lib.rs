@@ -90,6 +90,7 @@ pub mod keyboard_focus;
 pub mod keys;
 pub mod lifeflash;
 pub mod loading;
+pub mod mana_ai;
 mod mana_hooks;
 pub mod mana_stream;
 pub mod manasources;
@@ -180,6 +181,31 @@ pub enum DuelCommand {
     Open,
     /// Tear the duel down and return the screen.
     Close,
+}
+
+/// The format of the game that the next [`DuelCommand::Open`] opens, as
+/// `FormatId as u8`; `None` where the opener does not know it. Written by
+/// the opener just before `Open`, and read with it ([`Duel::mana_format`]):
+/// an `Open` with no such message opens with `None`, so one game's format
+/// never carries into the next.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OpeningFormat(pub Option<u8>);
+
+impl OpeningFormat {
+    /// The format a lobby table's rules name by key (`"commander"`,
+    /// `"highlander"`, `"freeform"`); any other key (a Scryfall format the
+    /// host picked) is not a format the engine plays by, so `None`.
+    #[must_use]
+    pub fn of_key(key: Option<&str>) -> Self {
+        use baylee_core::preset::FormatId;
+        let id = match key.map(str::to_ascii_lowercase).as_deref() {
+            Some("commander") => Some(FormatId::Commander),
+            Some("highlander") => Some(FormatId::Highlander),
+            Some("freeform") => Some(FormatId::Freeform),
+            _ => None,
+        };
+        Self(id.map(|id| id as u8))
+    }
 }
 
 /// Something the duel tells the embedding application.
@@ -608,6 +634,15 @@ pub struct Duel {
     /// the perspective where the player put it. Off by its negative so a
     /// `Duel::default()` follows, as the setting does by default.
     pub control_follow_off: bool,
+    /// Whose payment a click on a card arms: the Mana-AI's pick or the
+    /// heuristic planner's (*Mana-Bezahlung*, copied from the device's settings
+    /// by [`arrangement::choose`]). The other is computed beside it and the
+    /// two are compared ([`mana_ai`]).
+    pub mana_payment: baylee_ai::mana::Payment,
+    /// The format of the game at this table, `FormatId as u8`, where whoever
+    /// opened the table knows it. The Mana-AI reads it as an input; without
+    /// it the heuristic pays.
+    pub mana_format: Option<u8>,
     /// The game menu's arrangement row was pressed: the menu opens on the
     /// next frame ([`arrangement::choose`], which holds the settings).
     pub arrangement_menu_asked: bool,
@@ -1123,14 +1158,17 @@ pub use duel_plugin::*;
 /// Opens and closes the duel on request.
 fn handle_commands(
     mut commands: MessageReader<DuelCommand>,
+    mut formats: MessageReader<OpeningFormat>,
     phase: Res<State<DuelPhase>>,
     mut next: ResMut<NextState<DuelPhase>>,
     mut duel: ResMut<Duel>,
 ) {
+    let format = formats.read().last().and_then(|f| f.0);
     for command in commands.read() {
         match command {
             DuelCommand::Open if *phase.get() == DuelPhase::Closed => {
                 *duel = Duel::default();
+                duel.mana_format = format;
                 next.set(DuelPhase::Opening);
             }
             DuelCommand::Close => next.set(DuelPhase::Closed),
@@ -2053,6 +2091,8 @@ mod library_owner_tests;
 mod activation_payment_tests;
 #[cfg(test)]
 mod controlled_turn_tests;
+#[cfg(test)]
+mod mana_ai_tests;
 #[cfg(test)]
 mod mana_hooks_tests;
 #[cfg(test)]

@@ -75,3 +75,12 @@ rustflags = ["-Clink-arg=/arm64hazardfree"]
 # re_rav1d's ARM64 SIMD kernels use preprocessed GNU assembly (.S).
 # LLVM emits ARM64 COFF objects for MSVC's librarian and linker.
 CC_aarch64_pc_windows_msvc = "clang"
+
+# The browser client (Trunk, `crates/baylee-client`) is built with wasm SIMD:
+# the Mana-AI's net runs its `wasm-simd128` kernel only where the build says
+# `+simd128` (3.5x to 10x faster than the scalar one). The whole module then
+# needs wasm SIMD (Chrome 91, Firefox 89, Safari 16.4), which every browser
+# with WebGPU, the client's floor (`web/boot.js`), has. Not `+relaxed-simd`:
+# Safari lacks it. Trunk's wasm-opt is told the feature in `index.html`.
+[target.wasm32-unknown-unknown]
+rustflags = ["-Ctarget-feature=+simd128"]

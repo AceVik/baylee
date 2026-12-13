@@ -11,6 +11,7 @@ mod frames;
 mod holds;
 mod log;
 mod loop_watch;
+mod mana;
 mod mulligans;
 mod native_pack;
 mod noninterference;

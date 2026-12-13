@@ -97,6 +97,8 @@ pub(crate) enum SettingsPress {
     PriorityCue,
     /// Graphics: the ring's lean (D20).
     TableLean(baylee_client_core::tableview::RingLean),
+    /// Who proposes the lands a spell taps (a device row).
+    ManaPayment(baylee_client_core::tableview::ManaPayment),
     /// Graphics: where a visit stands (D21).
     VisitCamera(baylee_client_core::tableview::VisitCamera),
     /// Graphics: the default arrangement (DESIGN-v8 §2.4).
@@ -250,6 +252,11 @@ impl SettingsPress {
             SettingsPress::TableLean(lean) => device(settings, |s| {
                 let differs = s.table.lean != lean;
                 s.table.lean = lean;
+                differs
+            }),
+            SettingsPress::ManaPayment(payment) => device(settings, |s| {
+                let differs = s.mana_payment != payment;
+                s.mana_payment = payment;
                 differs
             }),
             SettingsPress::VisitCamera(visit) => device(settings, |s| {
@@ -539,6 +546,7 @@ impl SettingsPress {
             | SettingsPress::PickMusicSamples(_)
             | SettingsPress::PickMusicTheme(_)
             | SettingsPress::TableLean(_)
+            | SettingsPress::ManaPayment(_)
             | SettingsPress::VisitCamera(_)
             | SettingsPress::Arrangement(_)
             | SettingsPress::FollowTurn

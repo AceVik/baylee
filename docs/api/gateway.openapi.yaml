@@ -3512,6 +3512,95 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  "/games/{game}/mana/compare":
+    post:
+      summary: Keep a mana comparison batch
+      description: |-
+        Counts and a few samples of where the client's Mana-net and
+        the heuristic planner parted in a payment (contract `mana_compare_v1`),
+        of the caller's own seat; a sibling of the mana stream
+        (`POST /games/{game}/mana`) with the same gate: no training key, `404`.
+        The gateway attaches the same pseudonymous player key and terms version.
+        At most 8 samples and 48 KiB a batch, 40 batches and 200 samples a seat
+        of a game, 30 batches an hour for an account; they also count against the
+        mana stream's allowances.
+      operationId: keep_mana_compare
+      tags:
+      - Training
+      parameters:
+      - name: game
+        in: path
+        required: true
+        description: The game's id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+        required: true
+        description: A `mana_compare_v1` batch (`docs/protocol.md`)
+      responses:
+        "200":
+          description: Kept
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KeptBody"
+        "400":
+          description: Not a batch of the contract, or one over its bounds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - The account did not sit at that seat of that game; or it is banned (`ban`) or must accept the terms in force first (`terms_required`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: This gateway collects no mana data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: The seat's share of this game is full; nothing was kept
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: Over 48 KiB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Over the account's or the gateway's allowance for the hour
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   "/lobby/games/{id}/rematch":
     post:
       summary: Play the same table again

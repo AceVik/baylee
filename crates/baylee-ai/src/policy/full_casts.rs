@@ -269,6 +269,8 @@ impl HeuristicAgent {
             restricted: &[],
         };
         let mut best: Option<(i64, PlayerAction)> = None;
+        // The payment the best action is the first tap of, for the Mana-AI.
+        let mut paying = None;
         for way in ways(view, legal) {
             let Way { id, kind, card, .. } = way;
             let Some(f) = face(card) else {
@@ -386,6 +388,7 @@ impl HeuristicAgent {
                 && (cost.phyrexian_count() == 0
                     || planned().is_some_and(|plan| plan.steps.is_empty()));
             let spell_harm = self.spell_total_harm(view, Some(id), card, f);
+            let mut planned_taps = None;
             let (action, restricted_spent) = if cast_now {
                 (PlayerAction::CastSpell { card: id }, 0)
             } else {
@@ -408,7 +411,9 @@ impl HeuristicAgent {
                     .filter_map(|step| restricted.iter().find(|s| s.id == step.source))
                     .map(|s| u32::from(s.amount))
                     .sum();
-                (tap_of(step), restricted_spent)
+                let action = tap_of(step);
+                planned_taps = Some((id, kind, cost, plan, spell_harm));
+                (action, restricted_spent)
             };
             // Restricted mana pays this spell and could hold up nothing
             // else, so it is not counted against the reserve.
@@ -418,6 +423,39 @@ impl HeuristicAgent {
             }
             if best.as_ref().is_none_or(|(value, _)| score > *value) {
                 best = Some((score, action));
+                paying = planned_taps;
+            }
+        }
+        // Which spell is cast is settled; which permanents pay for it is the
+        // Mana-AI's to say where the seat has one (`crate::mana`). It is
+        // asked once, about the payment that won, and its pick must survive
+        // as the planner's own must.
+        if let (Some(seat), Some((id, kind, cost, plan, spell_harm))) = (&self.mana, paying) {
+            let paid = Spend::cast(id, kind);
+            let question = crate::mana::Question {
+                view,
+                legal,
+                spell: id,
+                way: kind,
+                cost: &cost,
+                format: seat.format,
+            };
+            let chosen = seat.engine(|engine| {
+                engine.decide(seat.payment, &question, Some(plan), &mut |admit| {
+                    let plain: Vec<_> = plain.iter().filter(|s| admit(s.id)).cloned().collect();
+                    let restricted: Vec<_> =
+                        restricted.iter().filter(|s| admit(s.id)).cloned().collect();
+                    let among = Mana {
+                        pool,
+                        plain: &plain,
+                        restricted: &restricted,
+                    };
+                    spend::plan_keeping(paid, &cost, among, legal, life, None, &keep)
+                        .filter(|plan| plan_survives(view, &plan.steps, spell_harm))
+                })
+            });
+            if let Some(step) = chosen.as_ref().and_then(|plan| plan.steps.first()) {
+                return Some(tap_of(step));
             }
         }
         best.map(|(_, action)| action)

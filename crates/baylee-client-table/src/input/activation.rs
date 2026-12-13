@@ -209,7 +209,7 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
     // (`reachable` in lib.rs), and then the lands are tapped first so the
     // engine asks how to pay rather than taking the life.
     if duel.reachable.contains(&object)
-        && let Some(plan) = crate::mana_for(duel, object)
+        && let Some(plan) = crate::mana_ai::to_play(duel, object)
     {
         duel.last_error = None;
         arm(

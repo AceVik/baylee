@@ -63,7 +63,7 @@ async fn a_finished_game(port: u16, token: &str) -> (String, String) {
 }
 
 /// Waits until the game's record is complete in the store.
-async fn stored(gw: &Gateway, game: &str) {
+pub(crate) async fn stored(gw: &Gateway, game: &str) {
     for _ in 0..common::WAIT_TRIES {
         let done = gw.scalar(&format!(
             "SELECT count(*) FROM game_record WHERE game_id = '{game}' AND complete"
@@ -170,7 +170,10 @@ async fn an_exported_record_names_no_account_and_still_replays() {
 /// A game played to its end by conceding, as [`a_finished_game`] plays it,
 /// and the record lines the engine told the seat its answers became
 /// (`SeatInputs`, #574) until the game was over.
-async fn a_finished_game_told(port: u16, token: &str) -> (String, Vec<v1::AppliedInput>) {
+pub(crate) async fn a_finished_game_told(
+    port: u16,
+    token: &str,
+) -> (String, Vec<v1::AppliedInput>) {
     let body = r#"{"name":"swamps","cards":["60 Swamp"]}"#;
     let (status, body) = http(port, "POST", "/decks", Some(token), body);
     assert_eq!(status, 200, "create deck: {body}");

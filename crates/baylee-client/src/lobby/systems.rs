@@ -84,6 +84,8 @@ pub(super) fn poll(
     mailbox: Res<Mailbox>,
     mut prefs: ResMut<crate::prefs::Prefs>,
     mut opens: MessageWriter<DuelCommand>,
+    // Absent in a headless test, which has no duel to tell.
+    mut formats: Option<MessageWriter<baylee_client_table::OpeningFormat>>,
     // Absent in a headless test, which has no settings file to write to.
     mut settings: Option<ResMut<crate::settings::ClientSettings>>,
 ) {
@@ -511,6 +513,7 @@ pub(super) fn poll(
             .filter(|o| o.mcp_seats().next().is_some())
             .and_then(|o| o.mcp())
             .cloned();
+        let mut format = None;
         let host = state
             .offline
             .as_mut()
@@ -522,6 +525,7 @@ pub(super) fn poll(
                 let mut preset = preset;
                 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
                 crate::host::deal_the_dev_board(&mut preset);
+                format = Some(preset.format as u8);
                 // The seat names are drawn for the rest of the game, so they
                 // are written in the player's language here and never again:
                 // `GameStatic` is sent once, and a gateway's table names its
@@ -556,6 +560,9 @@ pub(super) fn poll(
         if let Some(host) = host {
             state.connected = true;
             commands.insert_resource(host);
+            if let Some(formats) = formats.as_mut() {
+                formats.write(baylee_client_table::OpeningFormat(format));
+            }
             opens.write(DuelCommand::Open);
         } else {
             if let Some(offline) = state.offline.as_mut() {
@@ -568,6 +575,20 @@ pub(super) fn poll(
         return;
     }
     let watch = handover.watching();
+    // The format the table's listing names, for the Mana AI; a spectator
+    // pays for nobody, and an unlisted or unknown format stays `None`.
+    let format = if watch {
+        baylee_client_table::OpeningFormat(None)
+    } else {
+        baylee_client_table::OpeningFormat::of_key(
+            state
+                .lobby
+                .games()
+                .iter()
+                .find(|g| g.id == handover.game_id)
+                .and_then(|g| g.rules.format.as_deref()),
+        )
+    };
     let ticket = SeatTicket {
         gateway: state.gateway.clone(),
         game_id: handover.game_id,
@@ -589,6 +610,9 @@ pub(super) fn poll(
             }
             state.connected = true;
             commands.insert_resource(InstalledHost(Box::new(host)));
+            if let Some(formats) = formats.as_mut() {
+                formats.write(format);
+            }
             opens.write(DuelCommand::Open);
         }
         Err(reason) => state
@@ -1265,6 +1289,7 @@ mod tests {
         app.init_resource::<Mailbox>()
             .init_resource::<crate::prefs::Prefs>()
             .add_message::<DuelCommand>()
+            .add_message::<baylee_client_table::OpeningFormat>()
             .insert_resource(state)
             .add_systems(Update, poll);
 

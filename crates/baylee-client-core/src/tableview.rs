@@ -53,6 +53,27 @@ impl RingLean {
     pub const ALL: [Self; 2] = [Self::Steep, Self::Gentle];
 }
 
+/// Who proposes which lands a spell taps when the player clicks to pay.
+///
+/// Stored by name, per device. The other proposer still computes alongside
+/// for comparison; a failing Mana AI falls back to the heuristic by itself.
+/// `baylee-client-core` cannot depend on `baylee-ai`, so the table maps this
+/// onto `baylee_ai::mana::Payment`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ManaPayment {
+    /// The Mana AI, a small neural net.
+    #[default]
+    Net,
+    /// The earlier hand-written heuristic.
+    Heuristic,
+}
+
+impl ManaPayment {
+    /// Both choices, in the order a settings row shows them.
+    pub const ALL: [Self; 2] = [Self::Net, Self::Heuristic];
+}
+
 /// Where the camera stands when it visits a seat (D21, and the owner's of
 /// 07.10.2026: *"The current view fits for teammates; if it is not a
 /// teammate it should be rotated 180 degrees."*).

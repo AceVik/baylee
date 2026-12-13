@@ -919,6 +919,8 @@ dependencies = [
  "baylee-client-core",
  "baylee-core",
  "baylee-engine",
+ "baylee-gamehost",
+ "baylee-mana-net",
  "baylee-view",
  "criterion",
  "log",
@@ -2477,6 +2479,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-mana-net"
+version = "0.3.4-beta.o2"
+
+[[package]]
 name = "baylee-mcp"
 version = "0.3.4-beta.o2"
 dependencies = [
@@ -2548,6 +2554,7 @@ dependencies = [
 name = "baylee-protocol"
 version = "0.3.4-beta.o2"
 dependencies = [
+ "base64 0.23.1",
  "bytes",
  "prost",
  "prost-build",
@@ -2834,6 +2841,7 @@ dependencies = [
  "baylee-driver",
  "baylee-engine",
  "baylee-gamehost",
+ "baylee-mana-net",
  "baylee-protocol",
  "baylee-seat",
  "baylee-train-ops",
@@ -2844,6 +2852,7 @@ dependencies = [
  "futures-util",
  "ort",
  "prost",
+ "rayon",
  "rustix 1.1.6",
  "serde",
  "serde_json",

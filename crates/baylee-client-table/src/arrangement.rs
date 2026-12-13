@@ -137,6 +137,15 @@ pub fn choose(
     if duel.control_follow_off == table.follow_control {
         duel.control_follow_off = !table.follow_control;
     }
+    let payment = match settings.as_deref().map_or_default(|s| s.mana_payment) {
+        baylee_client_core::tableview::ManaPayment::Net => baylee_ai::mana::Payment::Net,
+        baylee_client_core::tableview::ManaPayment::Heuristic => {
+            baylee_ai::mana::Payment::Heuristic
+        }
+    };
+    if duel.mana_payment != payment {
+        duel.mana_payment = payment;
+    }
     let (effective, latch) = in_effect(&duel, &table, seats, measured.class());
     if duel.arrangement_latch != latch {
         duel.arrangement_latch = latch;

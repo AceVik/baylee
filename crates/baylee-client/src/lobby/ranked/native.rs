@@ -833,6 +833,7 @@ pub(crate) fn poll(
     mut lobby: ResMut<LobbyState>,
     mut commands: Commands,
     mut opening: MessageWriter<DuelCommand>,
+    mut formats: Option<MessageWriter<baylee_client_table::OpeningFormat>>,
     phase: Option<Res<State<DuelPhase>>>,
     mut scrolled: Option<ResMut<crate::lobby::Scrolled>>,
     mut settings: Option<ResMut<crate::settings::ClientSettings>>,
@@ -924,12 +925,23 @@ pub(crate) fn poll(
             }
             // Only the seat capability is installed in the duel. The separate
             // admission and all its rights are dropped here.
+            // The gateway's own pairing of ranked format and engine format
+            // (`ranked/deck.rs` `mode`): Standard plays Freeform.
+            let format = match play.assignment.format.as_str() {
+                "commander" => Some(baylee_core::preset::FormatId::Commander as u8),
+                "highlander" => Some(baylee_core::preset::FormatId::Highlander as u8),
+                "standard" => Some(baylee_core::preset::FormatId::Freeform as u8),
+                _ => None,
+            };
             if let Ok((host, marker)) =
                 replication::connect(worker, play, live.map(|live| live.protected))
             {
                 commands.insert_resource(InstalledHost(Box::new(host)));
                 commands.insert_resource(marker);
                 if !taking_over {
+                    if let Some(formats) = formats.as_mut() {
+                        formats.write(baylee_client_table::OpeningFormat(format));
+                    }
                     opening.write(DuelCommand::Open);
                 }
             } else {

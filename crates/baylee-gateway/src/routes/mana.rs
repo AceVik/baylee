@@ -25,6 +25,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use baylee_protocol::mana::{self, Batch, Consent, Head, Line, Player, SeatKind};
+use baylee_protocol::mana_compare;
 use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
 
@@ -41,6 +42,11 @@ pub(crate) const PER_ACCOUNT: usize = 600;
 /// accounts send them, and far less in practice.
 pub(crate) const IN_ALL: usize = 20_000;
 
+/// How many comparison batches (`mana_compare_v1`) one account may send in an
+/// hour: a client sends one a minute at most, and a game rarely needs more
+/// than a handful. They also count against [`PER_ACCOUNT`] and [`IN_ALL`].
+pub(crate) const COMPARE_PER_ACCOUNT: usize = 30;
+
 /// The hour both allowances count.
 const HOUR: Duration = Duration::from_secs(3600);
 
@@ -54,6 +60,7 @@ pub(crate) struct Training {
     key: Option<[u8; 32]>,
     per_account: RateLimiter,
     in_all: RateLimiter,
+    compare_per_account: RateLimiter,
 }
 
 impl Training {
@@ -84,6 +91,7 @@ impl Training {
             key,
             per_account: RateLimiter::new(HOUR, PER_ACCOUNT),
             in_all: RateLimiter::new(HOUR, IN_ALL),
+            compare_per_account: RateLimiter::new(HOUR, COMPARE_PER_ACCOUNT),
         })
     }
 
@@ -110,6 +118,19 @@ impl Training {
             return true;
         }
         self.per_account.give_back(account);
+        false
+    }
+
+    /// [`Self::allow`], and the tighter allowance of comparison batches; a
+    /// refusal by the shared allowances gives that one back.
+    fn allow_compare(&self, account: &str) -> bool {
+        if !self.compare_per_account.allow(account) {
+            return false;
+        }
+        if self.allow(account) {
+            return true;
+        }
+        self.compare_per_account.give_back(account);
         false
     }
 }
@@ -258,15 +279,131 @@ pub(crate) async fn keep_mana(
     }
 }
 
+/// Reads and checks one comparison batch: the refusal's sentence when it is
+/// not JSON of the contract's shape or breaks a bound.
+fn read_compare(body: &[u8]) -> Result<mana_compare::Batch, &'static str> {
+    let batch: mana_compare::Batch =
+        serde_json::from_slice(body).map_err(|_| "not a batch of mana_compare_v1")?;
+    batch.check()?;
+    Ok(batch)
+}
+
+/// Keeps a batch of the Mana-AI's comparison data.
+///
+/// @route POST /games/{game}/mana/compare
+/// @scope public
+/// @summary Keep a mana comparison batch
+/// @description Counts and a few samples of where the client's Mana-net and
+/// the heuristic planner parted in a payment (contract `mana_compare_v1`),
+/// of the caller's own seat; a sibling of the mana stream
+/// (`POST /games/{game}/mana`) with the same gate: no training key, `404`.
+/// The gateway attaches the same pseudonymous player key and terms version.
+/// At most 8 samples and 48 KiB a batch, 40 batches and 200 samples a seat
+/// of a game, 30 batches an hour for an account; they also count against the
+/// mana stream's allowances.
+/// @tag Training
+/// @security bearer
+/// @insert `SessionRefusals`
+/// @no-infer
+/// @path-param game: String "The game's id"
+/// @body `{ type: object, additionalProperties: true }` "A `mana_compare_v1` batch (`docs/protocol.md`)"
+/// @return 200: `$KeptBody` "Kept"
+/// @return 400: `$ErrorBody` "Not a batch of the contract, or one over its bounds"
+/// @return 403: `$ErrorBody` "The account did not sit at that seat of that game; or it is banned (`ban`) or must accept the terms in force first (`terms_required`)"
+/// @return 404: `$ErrorBody` "This gateway collects no mana data"
+/// @return 409: `$ErrorBody` "The seat's share of this game is full; nothing was kept"
+/// @return 413: `$ErrorBody` "Over 48 KiB"
+/// @return 429: `$ErrorBody` "Over the account's or the gateway's allowance for the hour"
+pub(crate) async fn keep_mana_compare(
+    State(state): State<Shared>,
+    Path(game): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<(StatusCode, Json<KeptBody>), Refusal> {
+    if !state.training.on() {
+        return Err(err(StatusCode::NOT_FOUND, "no mana data is kept here"));
+    }
+    let session = crate::authed_session(&state, &headers).await?;
+    if !state.training.allow_compare(&session.account_id) {
+        return Err(err(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many mana batches this hour",
+        ));
+    }
+    if body.len() > mana_compare::MAX_BATCH_BYTES {
+        return Err(err(StatusCode::PAYLOAD_TOO_LARGE, "batch too large"));
+    }
+    let batch = read_compare(&body).map_err(|why| err(StatusCode::BAD_REQUEST, why))?;
+    let account = Uuid::parse_str(&session.account_id)
+        .map_err(|_| err(StatusCode::UNAUTHORIZED, "invalid or expired token"))?;
+    if Uuid::parse_str(&game).is_err() {
+        return Err(err(StatusCode::FORBIDDEN, "not a seat of yours"));
+    }
+    let db = &state.db;
+    let db_down = |e: sea_orm::DbErr| crate::db_down(&anyhow::Error::from(e));
+    if !baylee_db::mana::seated(db, &game, batch.seat, account)
+        .await
+        .map_err(db_down)?
+    {
+        return Err(err(StatusCode::FORBIDDEN, "not a seat of yours"));
+    }
+    let player_key = state
+        .training
+        .player_key(&session.account_id)
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "no mana data is kept here"))?;
+    let unwritable = |_| err(StatusCode::BAD_REQUEST, "an unwritable batch");
+    let row = baylee_db::mana_compare::Row {
+        seat: batch.seat,
+        player_key,
+        terms: state.terms.current().map(|terms| terms.version.clone()),
+        client: serde_json::to_string(&batch.client).map_err(unwritable)?,
+        model: batch.model.clone(),
+        mode: batch.mode.clone(),
+        format: batch.format,
+        seats: batch.seats,
+        counts: serde_json::to_string(&batch.counts).map_err(unwritable)?,
+        samples: serde_json::to_string(&batch.samples).map_err(unwritable)?,
+        n_samples: u32::try_from(batch.samples.len()).unwrap_or(u32::MAX),
+    };
+    match baylee_db::mana_compare::keep(
+        db,
+        &game,
+        &row,
+        mana_compare::MAX_BATCHES_PER_SEAT,
+        mana_compare::MAX_SAMPLES_PER_SEAT,
+    )
+    .await
+    .map_err(db_down)?
+    {
+        baylee_db::mana_compare::Kept::Kept => Ok((
+            StatusCode::OK,
+            Json(KeptBody {
+                kept: row.n_samples,
+            }),
+        )),
+        baylee_db::mana_compare::Kept::Full => Err(err(
+            StatusCode::CONFLICT,
+            "this seat's share of the game is full",
+        )),
+    }
+}
+
 /// The route, with its body limit.
 pub(crate) fn routes() -> axum::Router<Shared> {
     // The pattern written out, as the API documents read it
     // (`mana::ROUTE`, which a test holds to `mana::path`).
-    axum::Router::new().route(
-        "/games/{game}/mana",
-        axum::routing::post(keep_mana)
-            .layer(axum::extract::DefaultBodyLimit::max(mana::MAX_BATCH_BYTES)),
-    )
+    axum::Router::new()
+        .route(
+            "/games/{game}/mana",
+            axum::routing::post(keep_mana)
+                .layer(axum::extract::DefaultBodyLimit::max(mana::MAX_BATCH_BYTES)),
+        )
+        .route(
+            "/games/{game}/mana/compare",
+            axum::routing::post(keep_mana_compare).layer(axum::extract::DefaultBodyLimit::max(
+                mana_compare::MAX_BATCH_BYTES,
+            )),
+        )
 }
 
 #[cfg(test)]
@@ -382,5 +519,28 @@ mod tests {
         assert!(!training.allow("a"), "the account's two are spent");
         assert!(training.allow("b"));
         assert!(!training.allow("c"), "the gateway's three are spent");
+    }
+
+    /// J6 (`MANA-CLIENT-TESTPLAN.md`): an account has 30 comparison batches
+    /// an hour, and a batch the payment stream's allowances refuse costs it
+    /// none of them.
+    #[test]
+    fn a_comparison_refused_by_the_shared_allowance_costs_none_of_its_thirty() {
+        let mut training = Training::from_env(None, &[]).unwrap();
+        training.per_account = RateLimiter::new(HOUR, 2);
+        assert!(training.allow("a"));
+        assert!(training.allow("a"));
+        for _ in 0..50 {
+            assert!(
+                !training.allow_compare("a"),
+                "the account's stream allowance is spent"
+            );
+        }
+        training.per_account = RateLimiter::new(HOUR, PER_ACCOUNT);
+        for at in 0..COMPARE_PER_ACCOUNT {
+            assert!(training.allow_compare("a"), "comparison {at} of the hour");
+        }
+        assert!(!training.allow_compare("a"), "the 31st of the hour");
+        assert!(training.allow("a"), "the payment stream still has its own");
     }
 }

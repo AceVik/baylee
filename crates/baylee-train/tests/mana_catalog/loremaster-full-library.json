@@ -1,0 +1,42 @@
+{
+  "category": "free tap ability",
+  "reason": "A free {T} draw on a permanent no payment taps stays offered and stays payable after every payment, so it is no demand; the engine offers it whatever the library holds.",
+  "hand": [
+    "Centaur Courser"
+  ],
+  "board": [
+    "Sea Gate Loremaster",
+    "Forest",
+    "Forest",
+    "Mountain",
+    "Mountain"
+  ],
+  "library": 40,
+  "spell": "Centaur Courser",
+  "offered": [
+    "Sea Gate Loremaster#0"
+  ],
+  "asked": [],
+  "payments": [
+    {
+      "taps": [
+        "Forest",
+        "Forest",
+        "Mountain"
+      ],
+      "keeps": [
+        "Sea Gate Loremaster#0"
+      ]
+    },
+    {
+      "taps": [
+        "Forest",
+        "Mountain",
+        "Mountain"
+      ],
+      "keeps": [
+        "Sea Gate Loremaster#0"
+      ]
+    }
+  ]
+}

@@ -75,6 +75,11 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             session.set_foresight(true);
             session.set_foresight_host(host.clone());
         }
+        // Whose mana payment the house plays, the Mana-AI's or the planner's
+        // (`crate::mana`); the other is computed beside it and compared.
+        if let Some(payment) = crate::mana::payment() {
+            session.set_mana_payment(payment);
+        }
         // Which chairs an account sits in: the house searches only while one
         // of them plays, not for a seat bridge whose host has gone.
         if !setup.seat_accounts.is_empty() {

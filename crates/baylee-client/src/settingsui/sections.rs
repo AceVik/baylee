@@ -26,7 +26,7 @@ use crate::shellkit::controls::Weight;
 use super::View;
 use super::rows::{Out, Volume};
 
-fn labels(lang: Lang, phrases: &[Phrase]) -> Vec<&'static str> {
+pub(super) fn labels(lang: Lang, phrases: &[Phrase]) -> Vec<&'static str> {
     phrases.iter().map(|p| p.text(lang)).collect()
 }
 
@@ -75,7 +75,7 @@ fn music_theme_names(lang: Lang) -> [(&'static str, &'static str); 17] {
     .map(|(short, full)| (short.text(lang), full.text(lang)))
 }
 
-fn index<T: PartialEq>(all: &[T], now: &T) -> Option<usize> {
+pub(super) fn index<T: PartialEq>(all: &[T], now: &T) -> Option<usize> {
     all.iter().position(|v| v == now)
 }
 

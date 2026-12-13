@@ -53,7 +53,7 @@ pub(crate) struct Sender {
 }
 
 /// The gateway and session the lobby is signed in with, when it is.
-fn session(lobby: Option<&LobbyState>) -> Option<(String, String)> {
+pub(crate) fn session(lobby: Option<&LobbyState>) -> Option<(String, String)> {
     let lobby = lobby?;
     if lobby.offline.is_some() {
         return None;
