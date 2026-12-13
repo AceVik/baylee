@@ -325,6 +325,17 @@ fn spawn_card(
             Pickable::IGNORE,
         ));
     }
+    spawn_caption(commands, panel, fonts, title, &promotion.label, accent);
+}
+
+fn spawn_caption(
+    commands: &mut Commands,
+    panel: Entity,
+    fonts: &hud::UiFonts,
+    title: &str,
+    label: &str,
+    accent: Color,
+) {
     let words = commands
         .spawn((
             ChildOf(panel),
@@ -346,7 +357,7 @@ fn spawn_card(
     ));
     commands.spawn((
         ChildOf(words),
-        Text::new(&promotion.label),
+        Text::new(label),
         hud::tf_serif(fonts, 22.0, 600),
         TextColor(tokens::INK),
         Pickable::IGNORE,
