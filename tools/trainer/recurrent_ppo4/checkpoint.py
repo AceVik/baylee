@@ -22,7 +22,29 @@ def validate_resume_probability(saved):
         raise ValueError('Full PPO resume probability reference differs; use --init for weights-only initialization')
 
 
-def load_policy(saved, device):
+#: The names a run may give the class a game is played as (as `export_onnx4.PILOT_ALIASES`).
+PILOT_ALIASES = {'terra-low': 'llm:gpt-6.1-terra@low'}
+
+
+def bake_pilot_class(net, name):
+    """The export's rule for a net with a pilot table: the class a game is played as is one fixed row of the
+    table, added to the viewing seat's token as a constant (`pilot_constant`, not trained). An eval4 collection
+    of the exported net acts that way, so the replay and the update must too. A net without a table takes none."""
+    if net.pilot_table is None:
+        if name:
+            raise ValueError('--pilot-class needs a net with a pilot table')
+        return None
+    if not name:
+        raise ValueError('A net with a pilot table needs --pilot-class: it is replayed as the class it was collected as')
+    classes = list(net.cfg.pilot_classes)
+    wanted = PILOT_ALIASES.get(name.lower(), name)
+    if wanted not in classes:
+        raise ValueError(f"Pilot class {name!r} is not one of the checkpoint's classes")
+    net.pilot_constant = net.pilot_table.weight[classes.index(wanted)].detach().clone()
+    return wanted
+
+
+def load_policy(saved, device, pilot_class=''):
     if saved.get('trajectory_version') != M.TRAJECTORY_VERSION or saved.get('sampling_version') != M.SAMPLING_VERSION:
         raise ValueError('Incompatible recurrent policy trajectory/sampler contract')
     net = source_model(saved)
@@ -38,7 +60,12 @@ def load_policy(saved, device):
         raise ValueError('Nonfinite source policy parameters')
     net.cfg.activation_checkpointing=True
     net.checkpoint_during_eval=True
-    return net.to(device).eval().requires_grad_(True)
+    net = net.to(device).eval().requires_grad_(True)
+    if net.pilot_table is not None or pilot_class:
+        bake_pilot_class(net, pilot_class)
+        net.pilot_constant = net.pilot_constant.to(device)   # a plain attribute: `.to(device)` did not move it
+        net.pilot_table.weight.requires_grad_(False)         # the constant is a detached copy; nothing reaches the table
+    return net
 
 
 def training_payload(net, optimizer, source, contract, progress):

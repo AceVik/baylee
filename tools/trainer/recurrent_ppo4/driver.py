@@ -147,6 +147,14 @@ def main() -> None:
                     'head; without it the drift is measured and reported')
     ap.add_argument('--clip-eps',type=float,default=.2)
     ap.add_argument('--beta-kl',type=float,default=.02,help='Sampled behavior-divergence regularizer')
+    ap.add_argument('--beta-kl-by-format',default='',metavar='standard=B,highlander=B,commander=B',
+                    help='With --episode-batch: the sampled behavior-divergence weight of each decision is its '
+                    'history\'s format\'s (the format of the source run\'s --shape, `recurrent_ppo4.formats`), not '
+                    'the one --beta-kl. In a generation whose collection policy is the source this KL to the '
+                    'collection is the KL anchor to the source')
+    ap.add_argument('--pilot-class',default='',
+                    help='A policy with a pilot table is replayed as this class (a class name or terra-low), the '
+                    'row the export baked into the net that collected: the viewing seat\'s token gets that row as a constant')
     ap.add_argument('--gamma',type=float,default=1.)
     ap.add_argument('--gae-lambda',type=float,default=1.,
                     help='GAE lambda of the advantages (gamma stays 1). Below 1 only with --critic-checkpoint and '
@@ -226,6 +234,14 @@ def main() -> None:
     audit_lanes=args.audit_batch_size or args.batch_size
     if args.audit_every>1 and not args.episode_batch:
         ap.error('--audit-every needs --episode-batch: segment updates are gated one by one')
+    if args.beta_kl_by_format and not args.episode_batch:
+        ap.error('--beta-kl-by-format belongs to --episode-batch')
+    if args.beta_kl_by_format:
+        from .formats import parse_beta_by_format
+        try:
+            beta_by_format=parse_beta_by_format(args.beta_kl_by_format)
+        except ValueError as error:
+            ap.error(str(error))
     if args.episode_batch and args.anchor_data:
         ap.error('--episode-batch takes no supervised anchor')
     if args.tf32_steps and (not args.episode_batch or args.device!='cuda'):
@@ -277,7 +293,7 @@ def main() -> None:
     if source_path.is_dir():source_path=source_path/'net.pt'
     source_hash=native_source_digest(source_path)
     source=torch.load(source_path,map_location='cpu',weights_only=False)
-    net=load_policy(source,device)
+    net=load_policy(source,device,args.pilot_class)
     # Forward values are unchanged; only the value loss's gradient stops at the head's input.
     net.detach_value_input=args.value_trunk_grad=='off'
     critic=critic_hash=None
@@ -361,6 +377,10 @@ def main() -> None:
             print(json.dumps(report,sort_keys=True),flush=True)
             return
         prefixes=episode_prefixes(dataset)
+        if args.beta_kl_by_format:
+            from .formats import segment_betas
+            args.beta_segments,format_histories=segment_betas(dataset,beta_by_format)
+            print('[beta-kl-by-format] '+json.dumps(dict(beta=beta_by_format,histories=format_histories),sort_keys=True),flush=True)
         # The frozen source at the decisions without a probability (attackers, blockers, numbers,
         # payments, aliased menus): every update is measured against it.
         source_rows=source_readouts(net,dataset,prefixes,device,audit_lanes)

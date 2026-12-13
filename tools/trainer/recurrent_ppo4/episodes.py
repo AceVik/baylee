@@ -74,10 +74,13 @@ def group_counts(dataset, histories):
     return decisions, frames
 
 
-def group_terms(net, dataset, histories, prefixes, device, lanes, clip_eps=.2):
+def group_terms(net, dataset, histories, prefixes, device, lanes, clip_eps=.2, beta=None):
     """Per lane batch of a group, its differentiable PPO sums: clipped surrogate, behavior
     divergence (both None without a certified decision) and squared value error. The caller
-    takes its gradient before the next batch: the rule cache is cleared after each."""
+    takes its gradient before the next batch: the rule cache is cleared after each.
+
+    With `beta` (one weight per segment, `formats.segment_betas`) the divergence each decision adds is
+    multiplied by its history's beta: the yielded divergence is then already the anchor term."""
     hidden = previous = None
     try:
         for indices, batch in D.collated_batches(dataset, lane_schedule(histories, lanes)):
@@ -100,11 +103,15 @@ def group_terms(net, dataset, histories, prefixes, device, lanes, clip_eps=.2):
             # One copy per field and batch, not per frame. On the device the `.to(device)` of
             # `action_logprob_and_kl` is free; its frames enter only masks and elementwise ops.
             fields = {name: to_device(batch[name], device) for name in PPO_FIELDS}
-            current, recorded, advantage, values, returns = [], [], [], [], []
+            current, recorded, advantage, values, returns, weights = [], [], [], [], [], []
+            if beta is not None:
+                lane_beta = torch.tensor([float(beta[i]) if i >= 0 else 0. for i in indices], dtype=torch.float64, device=device)
             for t, out in enumerate(outputs):
                 mask = fields['actor_mask'][:, t].bool()
                 lp, _ = action_logprob_and_kl(*out[1:4], *[x.detach() for x in out[1:4]], fields, t)
                 current.append(lp[mask])
+                if beta is not None:
+                    weights.append(lane_beta[mask])
                 recorded.append(fields['behavior_lp'][:, t][mask])
                 advantage.append(fields['advantages'][:, t][mask])
                 valid = fields['step_valid'][:, t].bool()
@@ -116,7 +123,7 @@ def group_terms(net, dataset, histories, prefixes, device, lanes, clip_eps=.2):
             if lp.numel():
                 ratio = (lp - old).exp()
                 policy = -torch.minimum(ratio * adv, ratio.clamp(1 - clip_eps, 1 + clip_eps) * adv).sum()
-                regularizer = behavior_divergence(lp, old)
+                regularizer = behavior_divergence(lp, old, torch.cat(weights) if beta is not None else None)
             yield policy, regularizer, (value - target).square().sum()
             net.clear_structure()
     finally:
@@ -124,8 +131,11 @@ def group_terms(net, dataset, histories, prefixes, device, lanes, clip_eps=.2):
 
 
 def episode_step(net, optimizer, dataset, histories, prefixes, device, lanes,
-                 clip_eps=.2, beta_kl=.02):
-    """Accumulate one group's PPO gradient over its complete histories and take one step."""
+                 clip_eps=.2, beta_kl=.02, beta=None):
+    """Accumulate one group's PPO gradient over its complete histories and take one step.
+    With `beta` (per segment, see `group_terms`) the anchor weight is the segment's, `beta_kl` is not used."""
+    if beta is not None:
+        beta_kl = 1.
     decisions, frames = group_counts(dataset, histories)
     if not frames:
         raise ValueError('Empty PPO episode group')
@@ -133,7 +143,7 @@ def episode_step(net, optimizer, dataset, histories, prefixes, device, lanes,
     net.eval()
     optimizer.zero_grad(set_to_none=True)
     try:
-        for policy, regularizer, squared in group_terms(net, dataset, histories, prefixes, device, lanes, clip_eps):
+        for policy, regularizer, squared in group_terms(net, dataset, histories, prefixes, device, lanes, clip_eps, beta):
             loss = .5 * squared / frames
             totals['value'] += float(squared.detach())
             if policy is not None:
@@ -256,7 +266,8 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
             try:
                 with step_matmul(getattr(args, 'tf32_steps', False)):
                     record = episode_step(net, optimizer, dataset, groups[group_index], prefixes, device,
-                                          args.batch_size, args.clip_eps, args.beta_kl)
+                                          args.batch_size, args.clip_eps, args.beta_kl,
+                                          getattr(args, 'beta_segments', None))
             except FloatingPointError as error:
                 failure, record = str(error), {}
             else:
