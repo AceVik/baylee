@@ -1152,6 +1152,7 @@ fn spawn_identity(
         },
         crate::hud::Hint(plate_hint(&plate, lang, called, ai)),
         crate::hud::HintSeat(seat.player),
+        crate::shellkit::pointer::Clickable,
         // The plate is the one thing here the pointer may land on.
         Pickable::default(),
         bevy::picking::hover::PickingInteraction::default(),

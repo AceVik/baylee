@@ -73,9 +73,10 @@ pub fn show_hint(
     mut texts: Query<&mut Text>,
     mut requested: ResMut<seat::Request>,
 ) {
-    let pointer_hit = hints
-        .iter()
-        .find(|(_, _, i, _)| **i == bevy::picking::hover::PickingInteraction::Hovered);
+    use bevy::picking::hover::PickingInteraction;
+    let pointer_hit = hints.iter().find(|(_, _, i, seat)| {
+        **i == PickingInteraction::Hovered || (seat.is_some() && **i == PickingInteraction::Pressed)
+    });
     let from_pointer = pointer_hit.is_some();
     let active = pointer_hit.or_else(|| {
         focus

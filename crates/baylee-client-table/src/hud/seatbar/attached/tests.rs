@@ -138,6 +138,11 @@ fn nothing_on_a_plate_takes_the_pointer_from_it() {
     assert_eq!(plates.len(), 2);
     for plate in plates {
         assert!(
+            world
+                .entity(plate)
+                .contains::<crate::shellkit::pointer::Clickable>()
+        );
+        assert!(
             world.entity(plate).get::<Pickable>() != Some(&Pickable::IGNORE),
             "the plate itself must be pickable"
         );
