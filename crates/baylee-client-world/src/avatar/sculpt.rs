@@ -40,10 +40,14 @@ impl Sculpt {
 
     /// Stitch two rails into one curved strip, with a sharp edge on either side.
     pub fn panel(&mut self, steps: u8, color: Paint, sample: impl Fn(f32) -> [Vec3; 2]) {
+        self.painted_panel(steps, |f| sample(f).map(|p| (p, color)));
+    }
+
+    pub fn painted_panel(&mut self, steps: u8, sample: impl Fn(f32) -> [(Vec3, Paint); 2]) {
         for i in 0..=steps {
-            let [a, b] = sample(f32::from(i) / f32::from(steps));
-            let left = self.vertex(a, color);
-            let right = self.vertex(b, color);
+            let [(a, ca), (b, cb)] = sample(f32::from(i) / f32::from(steps));
+            let left = self.vertex(a, ca);
+            let right = self.vertex(b, cb);
             if i != 0 {
                 self.triangles
                     .extend([left - 2, left, right, left - 2, right, right - 2]);
@@ -62,16 +66,39 @@ impl Sculpt {
         color: Paint,
         sample: impl Fn(usize, f32) -> Vec3,
     ) {
+        self.painted_rings(sides, rows, bottom, top, color, |i, a| {
+            let rim = if i == 0 {
+                0.72
+            } else if i + 1 == rows {
+                1.06
+            } else {
+                0.95
+            };
+            (sample(i, a), color.tone(rim + 0.09 * (3. * a + 0.7).cos()))
+        });
+    }
+
+    /// Colour and position together allow a glaze to follow the carved
+    /// surface, e.g. the shadows around a socket or in a fold of velvet.
+    pub fn painted_rings(
+        &mut self,
+        sides: u8,
+        rows: usize,
+        bottom: Vec3,
+        top: Vec3,
+        color: Paint,
+        sample: impl Fn(usize, f32) -> (Vec3, Paint),
+    ) {
         debug_assert!(sides >= 3 && rows >= 2);
         let width = u32::from(sides);
         let start = self.vertex(bottom, color.tone(0.75));
         let end = self.vertex(top, color);
         let mut row = start + 2;
         for i in 0..rows {
-            let paint = color.tone(if i == 0 { 0.84 } else { 1.0 });
             for j in 0..sides {
                 let angle = f32::from(j) * TAU / f32::from(sides);
-                let a = self.vertex(sample(i, angle), paint);
+                let (point, paint) = sample(i, angle);
+                let a = self.vertex(point, paint);
                 let b = row + (u32::from(j) + 1) % width;
                 if i == 0 {
                     self.triangles.extend([start, b, a]);
@@ -105,8 +132,12 @@ impl Sculpt {
     }
 
     pub fn oval(&mut self, color: Paint, at: Vec3, size: Vec3, rotation: Quat) {
-        let (sides, latitudes) = if size.max_element() < 2.5 {
-            (8, 4_u8)
+        let (sides, latitudes) = if size.max_element() < 1.65 {
+            (7, 3_u8)
+        } else if size.max_element() < 3.5 {
+            (8, 4)
+        } else if size.max_element() < 7.5 {
+            (10, 5)
         } else {
             (12, 6)
         };
@@ -133,6 +164,14 @@ impl Sculpt {
     /// Sweep a tapered lock or cord along a polyline. Transporting the lateral
     /// axis between samples keeps curls from twisting through themselves.
     pub fn sweep(&mut self, color: Paint, depth: f32, points: &[(Vec3, f32)]) {
+        self.strand(color, depth, points, false);
+    }
+
+    pub fn lock(&mut self, color: Paint, depth: f32, points: &[(Vec3, f32)]) {
+        self.strand(color, depth, points, true);
+    }
+
+    fn strand(&mut self, color: Paint, depth: f32, points: &[(Vec3, f32)], hair: bool) {
         let last = points.len() - 1;
         let mut across = Vec3::X;
         let frames: Vec<_> = (0..=last)
@@ -147,16 +186,27 @@ impl Sculpt {
                 (across, facing * depth)
             })
             .collect();
-        self.rings(
-            8,
+        self.painted_rings(
+            if hair { 12 } else { 8 },
             points.len(),
             points[0].0,
             points[last].0,
             color,
             |i, a| {
-                let (p, r) = points[i];
+                let (centre, radius) = points[i];
                 let (u, v) = frames[i];
-                p + (u * a.sin() + v * a.cos()) * r
+                let value = if hair {
+                    let t = i as f32 / last as f32;
+                    let highlight = (t * PI).sin();
+                    let lines = (a * 5. + t).cos() + 0.6 * (a * 3.).cos();
+                    0.52 + highlight * (0.53 + 0.41 * lines)
+                } else {
+                    0.79 + 0.27 * (a * 2. + 0.3).cos() + 0.08 * (a * 3.).sin()
+                };
+                (
+                    centre + (u * a.sin() + v * a.cos()) * radius,
+                    color.tone(value),
+                )
             },
         );
     }

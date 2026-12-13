@@ -1,12 +1,12 @@
 //! Clothes are cut around the same joint locations for the traveller and
 //! the town professions. Cloth, trim and fasteners share the skin's draw call.
 
-use baylee_world_protocol::NpcRole;
+use baylee_world_protocol::{NpcRole, People};
 use bevy::prelude::*;
 
-use super::palette::Palette;
+use super::palette::{Paint, Palette};
 use super::sculpt::Sculpt;
-use super::{Equipment, SIDES};
+use super::{Equipment, SIDES, tailoring};
 
 pub(super) fn tunic(p: &Palette, job: Option<NpcRole>, wear: Equipment) -> Sculpt {
     let mut m = Sculpt::default();
@@ -16,20 +16,7 @@ pub(super) fn tunic(p: &Palette, job: Option<NpcRole>, wear: Equipment) -> Sculp
         p.skin,
         &[[41., 9., 9., 0.], [51., 8., 8., 0.], [60., 9., 9., 1.]],
     );
-    // Gathered waist, squared chest and soft shoulder line.
-    m.profile(
-        coat,
-        &[
-            [-3., 16., 12., 0.],
-            [6., 18., 13., 0.],
-            [11., 16., 11.6, 0.],
-            [20., 16.8, 11.9, 0.],
-            [34., 21.4, 14., 0.],
-            [42., 23., 13., 0.],
-            [46., 19., 11., 0.],
-            [49., 10., 9., 0.],
-        ],
-    );
+    tailoring::coat(&mut m, coat);
     for s in SIDES {
         let piping = |x, y, z| (vec3(s * x, y, z), 0.72);
         m.sweep(
@@ -62,42 +49,42 @@ pub(super) fn tunic(p: &Palette, job: Option<NpcRole>, wear: Equipment) -> Sculp
     for s in SIDES {
         m.bead(p.gold, vec3(9. * s, 8.5, 12.25), Vec3::splat(1.));
     }
-    // A folded scarf with a second layer and a sun clasp.
-    let scarf = if linen { p.cloth } else { p.hem };
-    m.profile(
-        scarf,
-        &[
-            [34., 12., 13.5, 2.],
-            [39., 21., 16., 1.],
-            [42.6, 22., 16.3, 1.],
-        ],
-    );
-    m.profile(
-        scarf.tone(1.36),
-        &[
-            [42.3, 21.8, 16.4, 1.],
-            [44.5, 22., 17., 1.],
-            [47.5, 18.2, 16.3, 1.],
-            [50., 15., 14., 1.],
-            [52., 11., 11., 1.],
-        ],
-    );
-    m.profile(p.gold, &[[42., 22.55, 17.1, 1.], [43., 22.5, 17.25, 1.]]);
-    let pin = vec3(-10., 39., 16.8);
-    m.bead(p.gold, pin, vec3(4., 4., 1.6));
-    m.bead(p.ivory, pin + Vec3::Z, vec3(2.4, 2.4, 1.2));
+    let scarf = if linen {
+        p.cloth
+    } else {
+        p.hem.mix(p.cloth, 0.18)
+    };
+    tailoring::scarf(&mut m, p, scarf);
     if wear.charm {
-        let here = vec3(0., 28., 16.);
+        // The Lantern Charm's oak-leaf cage surrounds an amber core.
+        let here = vec3(0., 24., 17.6);
         for s in SIDES {
-            m.cord(p.gold, 0.67, vec3(10. * s, 38., 15.5), here);
+            m.cord(p.gold, 0.48, vec3(10. * s, 38., 15.5), here + Vec3::Y * 4.);
+            m.sweep(
+                p.gold,
+                0.87,
+                &[
+                    (here + Vec3::Y * 4.7, 0.72),
+                    (here + vec3(2.56 * s, 2.4, 1.6), 0.6),
+                    (here + vec3(3.21 * s, -0.5, 1.65), 0.45),
+                    (here + vec3(2.37 * s, -2.7, 1.35), 0.52),
+                    (here - Vec3::Y * 4.3, 0.65),
+                ],
+            );
+            m.oval(
+                p.gold,
+                here + vec3(s * 1.76, 2.77, 2.13),
+                vec3(1., 2.61, 0.65),
+                Quat::from_rotation_z(s * 0.81),
+            );
         }
-        m.oval(
-            p.gold,
-            here,
-            vec3(4.5, 4.5, 1.8),
-            Quat::from_rotation_z(0.78),
+        m.bead(Paint::from([254, 172, 44]), here, vec3(3.26, 3.88, 2.86));
+        m.bead(
+            Paint::from([255, 242, 165]),
+            here + Vec3::Z * 2.46,
+            vec3(1.34, 1.72, 0.74),
         );
-        m.bead(p.jewel, here + Vec3::Z, vec3(2.35, 3.8, 1.7));
+        m.bead(p.gold, here - Vec3::Y * 4.66, vec3(1.27, 1.88, 1.27));
     }
     m
 }
@@ -106,17 +93,7 @@ pub(super) fn hem(p: &Palette, job: Option<NpcRole>) -> Sculpt {
     let mut m = Sculpt::default();
     let linen = matches!(job, Some(NpcRole::Merchant | NpcRole::Villager));
     let coat = if linen { p.ivory } else { p.cloth };
-    m.profile(
-        coat,
-        &[
-            [-16., 24., 18.5, 1.],
-            [-13., 24.7, 18., 1.],
-            [0., 18., 12., 0.],
-            [3., 16., 10., 0.],
-        ],
-    );
-    m.profile(p.hem, &[[-17.5, 25.5, 19.4, 1.], [-13., 25.3, 18.6, 1.]]);
-    m.profile(p.gold, &[[-14.3, 25.6, 19., 1.], [-13., 25.45, 18.9, 1.]]);
+    tailoring::skirt(&mut m, p, coat);
     if linen {
         apron(&mut m, p);
     } else {
@@ -195,29 +172,39 @@ pub(super) fn mantle(p: &Palette, job: Option<NpcRole>) -> Sculpt {
     let short = matches!(job, Some(NpcRole::Merchant | NpcRole::Villager));
     let length = if short {
         28.
-    } else if p.feline {
-        49.
     } else {
-        71.
+        match p.people {
+            People::Catfolk => 49.,
+            People::Dwarf => 61.,
+            People::Human => 71.,
+            People::Elf => 84.,
+        }
     };
     let width = |t: f32| 25. + 10. * t - 7. * (1. - t).powi(3);
     let point = |t: f32, x: f32, side: f32| {
-        let pleat = (x * 13.).cos();
-        let y = -t * (length - x.abs() * 9. - 1.8 * pleat);
-        let z = -5. - t * 11. + 10. * x * x - 1.4 * pleat + side;
+        let pleat = (x * 15. + t * 0.72).cos();
+        let scallop = 1.9 * pleat + 1.37 * (x * 21.).sin() + 2.4 * x;
+        let y = -t * (length - x.abs() * 9. - scallop);
+        let z = -5. - t * 11. + 10. * x * x - (1.36 + t) * pleat + side;
         vec3(x * width(t), y, z)
     };
     for (from, to, dye) in [
-        (0., 0.31, p.cloth),
-        (0.31, 0.83, p.cloth),
+        (0., 0.15, p.cloth),
+        (0.15, 0.31, p.cloth),
+        (0.31, 0.58, p.cloth),
+        (0.58, 0.83, p.cloth),
         (0.83, 0.86, p.gold),
         (0.86, 0.97, p.hem),
         (0.97, 1., p.gold),
     ] {
         for s in SIDES {
-            m.panel(36, dye, |f| {
+            m.painted_panel(36, |f| {
                 let x = s * (1. - 2. * f);
-                [point(from, x, s), point(to, x, s)]
+                [from, to].map(|t| {
+                    let ridge = (x * 15. + t * 0.72).cos();
+                    let shadow = 0.98 - 0.42 * (t - 0.33).abs() - 0.12 * x.abs();
+                    (point(t, x, s), dye.tone(shadow + ridge * 0.29))
+                })
             });
             m.panel(1, dye, |f| {
                 let t = from + (to - from) * f;

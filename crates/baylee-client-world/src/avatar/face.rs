@@ -1,206 +1,223 @@
-//! The head is modelled about the line between the eyes. A separate mesh
-//! compresses to a blink about that line without moving the brows or muzzle.
+//! The head uses a common sculpting space centred on the eye line. The rig
+//! fits it to the neck of each ancestry. Small features use the same surface
+//! as the skull, so their roots stay buried as the cheek and jaw change.
 
+use baylee_world_protocol::People;
 use bevy::prelude::*;
 
 use super::SIDES;
 use super::palette::{Paint, Palette};
 use super::sculpt::Sculpt;
 
+// Height, half-width, depth, forward offset. The flattened cheeks narrow
+// into the jaw below the zygomatic arch.
+const SKULL: [[f32; 4]; 20] = [
+    [-22., 4., 4.3, 12.],
+    [-21., 7., 8., 10.1],
+    [-19., 11.5, 12., 6.8],
+    [-17., 14.2, 14., 4.3],
+    [-15., 15.6, 15., 3.8],
+    [-13., 16.7, 16., 3.3],
+    [-11., 17.4, 17., 2.4],
+    [-9., 18.5, 18., 1.3],
+    [-7., 19.5, 18.8, 0.6],
+    [-5., 20.5, 19.1, 0.6],
+    [-3., 21.3, 19.6, 0.4],
+    [-1.5, 21.4, 19.6, 0.3],
+    [0., 21.35, 19.7, 0.2],
+    [1.5, 21.5, 20., 0.1],
+    [3., 21.6, 20.3, 0.],
+    [6., 21.8, 20.7, -0.5],
+    [10., 21.6, 21., -1.],
+    [16., 19.9, 19.7, -1.7],
+    [21., 15., 14.9, -1.],
+    [24., 7., 8., -1.],
+];
+
+fn width(people: People, y: f32, radius: f32) -> f32 {
+    let taper = ((-y - 4.) / 13.).clamp(0., 1.);
+    radius
+        * match people {
+            People::Elf => 1. - 0.17 * taper,
+            People::Dwarf | People::Catfolk => 1. + 0.18 * taper,
+            People::Human => 1.,
+        }
+}
+
+/// A smooth brush stroke with compact support.
+fn soft(x: f32, y: f32) -> f32 {
+    (1. - x * x - y * y).max(0.).powi(2)
+}
+
+fn relief(x: f32, y: f32) -> (f32, f32) {
+    let u = x.abs();
+    let socket = soft((u - 8.3) / 7.3, y / 4.1);
+    let arch = soft((u - 8.) / 10., (y - 3.2) / 3.);
+    let cheek = soft((u - 13.) / 9., (y + 4.) / 5.);
+    let hollow = soft((u - 13.5) / 8., (y + 10.) / 6.);
+    let depth = 1.3 * cheek + 0.94 * arch - 1.32 * socket - 1.1 * hollow;
+    let value = 1. + 0.13 * cheek + 0.11 * arch - 0.55 * socket - 0.22 * hollow;
+    (depth, value)
+}
+
 pub(super) fn head(p: &Palette) -> Sculpt {
     let mut m = Sculpt::default();
-    // A little more width at the temples and a round taper to the chin.
-    m.profile(
+    let shade = p.skin.mix(Paint::from([131, 43, 41]), 0.16);
+    m.painted_rings(
+        40,
+        SKULL.len(),
+        vec3(0., -22.4, 12.),
+        vec3(0., 25., -1.),
         p.skin,
-        &[
-            [-22., 3., 5., 5.],
-            [-21., 9., 10., 4.5],
-            [-17., 15., 15., 3.],
-            [-11., 20., 18., 1.],
-            [-5., 22.8, 19.5, 0.],
-            [1., 23., 20., 0.],
-            [9., 23.2, 20.7, -0.5],
-            [16., 21.3, 19.8, -1.],
-            [21., 15., 14.9, -1.],
-            [24., 7., 8., -1.],
-        ],
+        |i, a| {
+            let [y, radius, depth, offset] = SKULL[i];
+            let (lateral, front) = a.sin_cos();
+            let x = width(p.people, y, radius) * lateral;
+            let (carve, tone) = if front > 0. { relief(x, y) } else { (0., 0.86) };
+            let flush = soft((x.abs() - 13.) / 8., (y + 5.8) / 5.);
+            let shadow = ((y + 23.) / 6.).clamp(0.52, 1.);
+            (
+                vec3(x, y, offset + depth * front + carve),
+                p.skin.mix(shade, flush).tone(tone * shadow),
+            )
+        },
     );
     if p.feline {
-        muzzle(&mut m, p);
+        super::features::muzzle(&mut m, p);
     } else {
-        smile(&mut m, p);
+        features(&mut m, p);
     }
     for s in SIDES {
-        if p.feline {
-            ear(&mut m, p, s);
-        } else {
-            let at = vec3(s * 22., -4., 0.);
-            m.bead(p.skin, at, vec3(4., 6.5, 4.));
-            m.bead(
-                p.skin.tone(0.58),
-                at + vec3(s * 1.3, 0., 2.4),
-                vec3(2.2, 3.8, 1.8),
-            );
-            m.bead(p.gold, at + vec3(s * 1.7, -5., 2.), Vec3::splat(1.6));
-            m.bead(p.jewel, at + vec3(s * 1.7, -7.3, 2.), vec3(1., 1.9, 1.));
-        }
+        super::features::ear(&mut m, p, s);
+        let thick = if p.people == People::Dwarf { 1.6 } else { 0.89 };
+        let lift = if p.people == People::Elf { 1.7 } else { 0. };
         m.sweep(
-            p.hair.tone(0.45),
-            0.65,
+            p.hair.tone(0.48).mix(p.ink, 0.25),
+            0.76,
             &[
-                (vec3(s * 3.9, 7.2, 19.7), 0.65),
-                (vec3(s * 8., 8.6, 18.5), 1.25),
-                (vec3(s * 12.5, 8.5, 16.7), 1.05),
-                (vec3(s * 15., 7.8, 15.1), 0.18),
+                (vec3(s * 3.5, 2.15, 20.16), thick * 0.35),
+                (vec3(s * 6., 2.78, 20.39), thick),
+                (vec3(s * 10., 3.6 + lift * 0.25, 18.65), thick * 0.95),
+                (vec3(s * 13.2, 3.66 + lift * 0.63, 16.28), thick * 0.66),
+                (vec3(s * 16.5, 2.64 + lift, 13.37), 0.08),
             ],
         );
     }
     m
 }
 
+fn features(m: &mut Sculpt, p: &Palette) {
+    let broad = if p.people == People::Dwarf { 1.27 } else { 1. };
+    let warm = p.skin.mix(Paint::from([175, 57, 48]), 0.12);
+    m.profile(
+        warm,
+        &[
+            [-9.7, 0.6, 1.4, 19.7],
+            [-8.7, 2.55 * broad, 2.55, 20.35],
+            [-7.65, 3.02 * broad, 3.44, 21.25],
+            [-6.4, 2.75 * broad, 3.22, 21.2],
+            [-3., 2.2, 2.6, 20.44],
+            [0., 2.5, 1.85, 19.8],
+            [3.8, 3.2, 1.3, 19.15],
+        ],
+    );
+    for s in SIDES {
+        m.bead(
+            warm,
+            vec3(s * 2.55 * broad, -8.13, 20.17),
+            vec3(1.7, 1.38, 1.9),
+        );
+        m.bead(
+            p.ink.mix(p.skin, 0.1),
+            vec3(s * 2.2 * broad, -8.86, 21.72),
+            vec3(0.86, 0.37, 0.44),
+        );
+    }
+    // Cupid's bow, the dark parting and a lower lip catching reflected light.
+    let rose = p.skin.mix(Paint::from([137, 40, 37]), 0.46);
+    for (row, paint) in [rose.tone(0.66), p.ink.mix(rose, 0.23), rose]
+        .into_iter()
+        .enumerate()
+    {
+        m.painted_panel(16, |f| {
+            let t = f * 2. - 1.;
+            let crown = (1. - t * t).max(0.026);
+            let y = -13.56 + 0.38 * t * t - 0.18 * (t * 6.).cos();
+            let arch = 18.34 + 1.86 * crown;
+            let lip = |offset, depth| vec3(6. * t, y + crown * offset, arch + crown * depth);
+            let shape = [
+                lip(1.16 + 0.32 * (t * 7.).sin().abs(), -0.87),
+                lip(0.12, 0.36),
+                lip(-0.2, 0.32),
+                lip(-1.54, -0.88),
+            ];
+            [
+                (shape[row + 1], paint.tone(0.77)),
+                (shape[row], paint.tone(1.17)),
+            ]
+        });
+    }
+}
+
+/// The lids meet along the eye line. Compress this one joint to blink,
+/// leaving brows, sockets and the little metal ear pendants in place.
 pub(super) fn eyes(p: &Palette) -> Sculpt {
     let mut m = Sculpt::default();
     for s in SIDES {
-        let turn = Quat::from_rotation_y(s * 0.34);
-        let at = vec3(s * 9.4, 0., 17.95);
-        let lens = vec3(1., 1., 0.56);
-        let mut layer = |color, offset: Vec3, size| {
-            m.oval(color, at + turn * (lens * offset), lens * size, turn);
+        let turn = Quat::from_rotation_y(s * 0.371);
+        let at = vec3(s * 8.22, 0., 18.04);
+        let ridge = if p.feline { 1.86 } else { 1.36 };
+        let tilt = if p.feline || p.people == People::Elf {
+            1.
+        } else {
+            0.4
         };
-        layer(p.ink, vec3(0., 0.55, 0.1), vec3(6., 6.15, 2.65));
-        layer(
-            Paint::from([255, 246, 225]),
-            vec3(0., -0.26, 0.85),
-            vec3(5.45, 5.48, 2.65),
-        );
-        let iris = -s * 0.6;
-        layer(p.ink, vec3(iris, 0., 2.1), vec3(4.35, 5.19, 1.73));
-        layer(p.eye, vec3(iris, -0.16, 2.8), vec3(3.88, 4.67, 1.44));
-        let pupil = if p.feline { 1.45 } else { 2.6 };
-        layer(
-            p.ink.tone(0.23),
-            vec3(iris, 0.3, 3.65),
-            vec3(pupil, 3.85, 0.99),
-        );
-        layer(
+        let point = |t: f32, layer: f32, y: f32| {
+            at + turn * vec3(4.62 * t, y + tilt * t * s, 0.94 - 1.0 * t * t + layer)
+        };
+        let white = if p.feline {
+            p.eye.mix(p.ivory, 0.38)
+        } else {
+            p.ivory.mix(Paint::from([246, 235, 223]), 0.68)
+        };
+        m.painted_panel(16, |f| {
+            let t = 2. * f - 1.;
+            let h = ridge * (1. - t * t).max(0.018);
+            [
+                (point(t, 0., -h * 0.79), white),
+                (point(t, 0., h), white.tone(0.53)),
+            ]
+        });
+        let iris = at + turn * vec3(-0.23 * s, 0., 0.95);
+        for (z, w, h, color) in [
+            (0., ridge * 1.2, ridge, p.ink),
+            (0.17, ridge, ridge * 0.9, p.eye.tone(1.4)),
+            (
+                0.32,
+                if p.feline { 0.39 } else { 0.79 },
+                ridge * 0.72,
+                p.ink.tone(0.15),
+            ),
+        ] {
+            m.oval(color, iris + turn * Vec3::Z * z, vec3(w, h, 0.24), turn);
+        }
+        m.bead(
             Paint::from([255; 3]),
-            vec3(iris - 1.28, 2.25, 4.24),
-            Vec3::splat(1.05),
+            iris + turn * vec3(-0.53, 0.45, 0.61),
+            Vec3::splat(0.27),
         );
-        layer(
-            p.eye.mix(p.ivory, 0.6),
-            vec3(iris + 1.42, -2.54, 4.09),
-            Vec3::splat(0.55),
-        );
+        for upper in SIDES {
+            let lid = if upper > 0. { p.ink } else { p.skin.tone(0.37) };
+            m.panel(16, lid, |f| {
+                let t = f * 2. - 1.;
+                let h = ridge * (1. - t * t) * if upper > 0. { 1. } else { -0.79 };
+                let edge: f32 = if upper > 0. { 0.68 } else { -0.37 };
+                [
+                    point(t, 0.23, h + edge.min(0.)),
+                    point(t, 0.23, h + edge.max(0.)),
+                ]
+            });
+        }
     }
     m
-}
-
-fn smile(m: &mut Sculpt, p: &Palette) {
-    let warm = p.skin.mix(Paint::from([205, 79, 58]), 0.23);
-    m.bead(warm, vec3(0., -6.3, 19.3), vec3(2.6, 2.1, 2.8));
-    let lip = p.skin.tone(0.33).mix(p.ink, 0.56);
-    m.sweep(
-        lip,
-        1.,
-        &[
-            (vec3(-5.4, -11.9, 18.3), 0.3),
-            (vec3(-2.6, -13.1, 18.6), 0.65),
-            (vec3(0., -13.4, 18.65), 0.67),
-            (vec3(3., -13., 18.5), 0.57),
-            (vec3(5.5, -11.6, 18.3), 0.25),
-        ],
-    );
-    for s in SIDES {
-        let yaw = Quat::from_rotation_y(s * 0.57);
-        let cheek = vec3(s * 12.4, -7.4, 15.12);
-        m.oval(warm, cheek, vec3(4., 1.65, 0.44), yaw);
-        for (x, y) in [(-1.5, 0.34), (0., -0.7), (1.45, 0.5)] {
-            m.bead(
-                p.skin.tone(0.45),
-                cheek + yaw * vec3(x * s, y, 0.62),
-                Vec3::splat(0.34),
-            );
-        }
-    }
-}
-
-fn muzzle(m: &mut Sculpt, p: &Palette) {
-    let cream = p.ivory.mix(p.skin, 0.37);
-    m.bead(cream, vec3(0., -15., 15.9), vec3(8.7, 5.5, 4.7));
-    for s in SIDES {
-        m.bead(cream, vec3(s * 4., -10.7, 18.8), vec3(6.7, 5.1, 5.9));
-        for (x, y) in [(5., -10.), (7.4, -11.6), (5.1, -12.7)] {
-            m.bead(
-                p.skin.tone(0.35),
-                vec3(s * x, y, 24.7 - (x - 5.) * 0.46),
-                Vec3::splat(0.45),
-            );
-        }
-        for y in [-4., -8.7] {
-            m.sweep(
-                p.skin.tone(0.48),
-                0.6,
-                &[
-                    (vec3(s * 13.8, y - 2., 14.65), 0.3),
-                    (vec3(s * 17.1, y - 0.3, 12.2), 1.43),
-                    (vec3(s * 20.8, y + 1.5, 8.), 1.9),
-                ],
-            );
-        }
-        m.sweep(
-            p.skin,
-            0.85,
-            &[
-                (vec3(s * 14., -11.5, 1.), 4.5),
-                (vec3(s * 20., -9., 1.), 6.8),
-                (vec3(s * 26., -6., 0.), 0.2),
-            ],
-        );
-    }
-    m.profile(
-        p.ink,
-        &[
-            [-9.6, 0.6, 1., 23.55],
-            [-6.6, 3.45, 2., 23.3],
-            [-5.6, 2.3, 1.2, 23.],
-        ],
-    );
-    m.bead(
-        Paint::from([255, 151, 139]),
-        vec3(0., -6.4, 24.96),
-        vec3(1.94, 0.74, 0.48),
-    );
-    m.cord(p.ink, 0.44, vec3(0., -9., 23.9), vec3(0., -12., 23.67));
-}
-
-fn ear(m: &mut Sculpt, p: &Palette, s: f32) {
-    let tilt = Quat::from_rotation_z(-s * 0.25);
-    let at = vec3(s * 16., 18., -1.3);
-    for (size, offset, color) in [
-        (1., 0., p.skin.tone(0.84)),
-        (0.7, 3.7, p.ivory.mix(p.skin, 0.33)),
-        (0.54, 5.2, Paint::from([210, 111, 101])),
-    ] {
-        let center = at + vec3(0., 0., offset);
-        let rows = [
-            (-5., 10., 6.),
-            (0., 11.6, 7.6),
-            (7., 8.4, 5.45),
-            (15., 4., 2.92),
-            (19., 1.7, 1.17),
-        ];
-        let up = tilt * Vec3::Y * size;
-        m.rings(
-            10,
-            rows.len(),
-            center - up * 5.,
-            center + up * 20.,
-            color,
-            |i, a| {
-                let (height, width, depth) = rows[i];
-                center + tilt * vec3(a.sin() * width, height, a.cos() * depth) * size
-            },
-        );
-    }
 }

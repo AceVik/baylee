@@ -19,7 +19,7 @@ pub(super) fn dress(m: &mut Sculpt, p: &Palette, style: u8, role: Option<NpcRole
     );
     let fit = if hat { 0.925 } else { 1.0 };
     let crown = vec3(0., 27.1 * fit, -3.);
-    m.rings(24, 6, Vec3::ZERO, crown, hair.tone(0.82), |i, a| {
+    m.painted_rings(40, 6, Vec3::ZERO, crown, hair.tone(0.82), |i, a| {
         let line = 12. * a.cos() - 3. + 2.4 * (a * 3.).cos();
         let (y, width) = [
             (line, 0.96),
@@ -29,14 +29,20 @@ pub(super) fn dress(m: &mut Sculpt, p: &Palette, style: u8, role: Option<NpcRole
             (24.5, 0.53),
             (26.5, 0.28),
         ][i];
-        vec3(a.sin() * width * 25.6, y, a.cos() * width * 24.7 - 2.) * fit
+        let comb = (15. * a + y * 0.18).cos() + 0.45 * (9. * a).sin();
+        let width = width * (1. + 0.029 * comb);
+        let colour = hair.tone(0.7 + 0.21 * comb + 0.18 * (6. * a).cos());
+        (
+            vec3(a.sin() * width * 24.7, y, a.cos() * width * 24.7 - 2.) * fit,
+            colour,
+        )
     });
 
     if style == 1 {
         bob(m, p);
     } else {
         for s in SIDES {
-            m.sweep(
+            m.lock(
                 hair.tone(0.94),
                 0.88,
                 &[
@@ -64,7 +70,7 @@ fn sweep(m: &mut Sculpt, p: &Palette) {
     let hair = p.hair;
     for (dx, dy, shade) in [(0., 0., 0.84), (-4., -1.7, 1.), (-4.2, 4., 1.16)] {
         let at = |x: f32, y: f32, z| vec3(x + dx, y + dy, z);
-        m.sweep(
+        m.lock(
             hair.tone(shade),
             0.78,
             &[
@@ -76,7 +82,7 @@ fn sweep(m: &mut Sculpt, p: &Palette) {
             ],
         );
     }
-    m.sweep(
+    m.lock(
         hair,
         0.79,
         &[
@@ -87,7 +93,7 @@ fn sweep(m: &mut Sculpt, p: &Palette) {
         ],
     );
     for (z, shade) in [(-15., 0.76), (-6., 0.92), (2., 1.2)] {
-        m.sweep(
+        m.lock(
             hair.tone(shade),
             1.,
             &[
@@ -107,7 +113,7 @@ fn bob(m: &mut Sculpt, p: &Palette) {
         let (s, c) = angle.sin_cos();
         let side = f32::from(i.abs());
         let shade = if i % 2 == 0 { 0.91 } else { 1.05 };
-        m.sweep(
+        m.lock(
             hair.tone(shade),
             1.,
             &[
@@ -126,7 +132,7 @@ fn fringe(m: &mut Sculpt, p: &Palette) {
         let f = f32::from(i);
         let x = f * 7.8;
         let front = 20.6 - 1.8 * f * f;
-        m.sweep(
+        m.lock(
             p.hair.tone(1. - 0.06 * f),
             0.66,
             &[
@@ -160,7 +166,7 @@ fn knot(m: &mut Sculpt, p: &Palette) {
         );
     }
     for s in SIDES {
-        m.sweep(
+        m.lock(
             p.hair.tone(1.14),
             0.76,
             &[
@@ -175,7 +181,7 @@ fn knot(m: &mut Sculpt, p: &Palette) {
 
 fn braid(m: &mut Sculpt, p: &Palette) {
     for s in SIDES {
-        m.sweep(
+        m.lock(
             p.hair.tone(1.1),
             0.65,
             &[
@@ -185,20 +191,22 @@ fn braid(m: &mut Sculpt, p: &Palette) {
                 (vec3(s * 20., 10., 12.), 0.72),
             ],
         );
-        for i in 0..7_u8 {
-            let f = f32::from(i);
-            let dir = if i % 2 == 0 { s } else { -s };
-            let at = vec3((21.5 - f * 0.31) * s + dir, 2.5 - f * 5.5, -12. - 0.47 * f);
-            let radius = 5.3 - f * 0.36;
-            m.oval(
-                p.hair.tone(1. + 0.11 * dir),
-                at,
-                vec3(radius, radius + 1.94, radius),
-                Quat::from_rotation_z(dir * 0.69),
-            );
+        for i in 0..3_u8 {
+            let phase = f32::from(i) * std::f32::consts::TAU / 3.;
+            let path: [_; 17] = std::array::from_fn(|j| {
+                let drop = j as f32 / 16.;
+                let (x, z) = (phase + drop * 16.).sin_cos();
+                let at = vec3(
+                    (21.5 - drop * 2. + x * 3.) * s,
+                    5. - drop * 39.,
+                    -13. - drop * 2. + 2.4 * x * z,
+                );
+                (at, 3.47 - 1.94 * drop)
+            });
+            m.lock(p.hair.tone(1. + 0.2 * phase.sin()), 1., &path);
         }
         m.bead(p.gold, vec3(19.45 * s, -34., -15.1), vec3(3., 2.2, 3.));
-        m.sweep(
+        m.lock(
             p.hair,
             0.87,
             &[

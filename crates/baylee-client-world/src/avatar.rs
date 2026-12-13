@@ -3,6 +3,8 @@
 //! meshes. Movement consults the scene's interpolated gait without any network I/O.
 
 mod face;
+mod features;
+mod gait;
 mod hair;
 mod headwear;
 mod limbs;
@@ -10,13 +12,14 @@ mod motion;
 mod outfit;
 mod palette;
 mod sculpt;
+mod tailoring;
 
 #[cfg(test)]
 mod tests;
 
 use std::sync::{Arc, Weak};
 
-use baylee_world_protocol::{Appearance, Item, NpcRole};
+use baylee_world_protocol::{Appearance, Item, NpcRole, People};
 use bevy::prelude::*;
 use bevy::transform::TransformSystems;
 
@@ -27,6 +30,13 @@ pub use palette::{CLOTH, EYES, FUR, HAIR, SKIN};
 use sculpt::Sculpt;
 
 const SIDES: [f32; 2] = [-1., 1.];
+
+/// Distance between two landings of the same foot in metres. Shared by
+/// the renderer and the movement interpolator so cadence follows travel.
+pub(crate) fn cycle_metres(speed: f32) -> f32 {
+    let run = ((speed - 1.6) / 3.4).clamp(0., 1.);
+    1.5 + 1.35 * run
+}
 
 pub(crate) struct AvatarPlugin;
 
@@ -57,6 +67,13 @@ pub(crate) struct Avatar {
 }
 
 impl Avatar {
+    pub(crate) fn label_height(self) -> f32 {
+        match self.appearance.people {
+            People::Dwarf => 1.94,
+            People::Elf | People::Human | People::Catfolk => 2.22,
+        }
+    }
+
     pub(crate) fn player(appearance: Appearance) -> Self {
         Self {
             appearance,
@@ -85,6 +102,9 @@ impl Avatar {
         let p = Palette::new(self.appearance);
         let mut head = face::head(&p);
         hair::dress(&mut head, &p, self.appearance.style, self.role);
+        if p.people == People::Dwarf && self.role != Some(NpcRole::Enemy) {
+            features::beard(&mut head, &p);
+        }
         if let Some(role) = self.role {
             headwear::add(&mut head, &p, role);
         }
@@ -200,9 +220,16 @@ fn pose(
     mut transforms: Query<&mut Transform, With<Mesh3d>>,
 ) {
     for (entity, movement, rig) in &characters {
-        // Seed idle motion by actor, avoiding a synchronised crowd.
-        let skew = f32::from(entity.index().index() as u16 % 997) * 0.047;
-        let now = Pose::sample(movement, time.elapsed_secs() + skew, settings.reduced);
+        // Spread consecutive spawn indices across the idle cycle so a
+        // group arriving in one snapshot does not all blink together.
+        let actor = entity.index().index() as u16;
+        let skew = f32::from(actor.wrapping_mul(40_503)) * 0.000_641;
+        let now = Pose::sample(
+            rig.costume.avatar,
+            movement,
+            time.elapsed_secs() + skew,
+            settings.reduced,
+        );
         for &(joint, child) in &rig.joints {
             if let Ok(mut transform) = transforms.get_mut(child) {
                 transform.set_if_neq(now.at(joint));

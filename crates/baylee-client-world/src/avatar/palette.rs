@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 pub(super) type Swatch = [u8; 3];
 
-/// Human skin tones in sRGB.
+/// Skin tones in sRGB.
 pub const SKIN: [Swatch; 6] = [
     [230, 160, 111],
     [255, 207, 165],
@@ -44,12 +44,12 @@ pub const EYES: [Swatch; 6] = [
 ];
 /// Dye lots used on both mantle and surcoat in sRGB.
 pub const CLOTH: [Swatch; 6] = [
-    [23, 137, 143],
-    [181, 50, 64],
-    [82, 72, 152],
-    [53, 105, 177],
-    [75, 135, 75],
-    [213, 115, 42],
+    [35, 115, 119],
+    [161, 41, 52],
+    [89, 61, 127],
+    [49, 88, 140],
+    [76, 110, 67],
+    [184, 90, 37],
 ];
 
 #[derive(Clone, Copy)]
@@ -76,6 +76,7 @@ impl Paint {
 
 pub(super) struct Palette {
     pub feline: bool,
+    pub people: People,
     pub skin: Paint,
     pub hair: Paint,
     pub eye: Paint,
@@ -86,6 +87,7 @@ pub(super) struct Palette {
     pub ivory: Paint,
     pub gold: Paint,
     pub jewel: Paint,
+    pub steel: Paint,
 }
 
 impl Palette {
@@ -96,19 +98,21 @@ impl Palette {
             Paint::from(table.get(usize::from(key)).copied().unwrap_or(table[0]))
         };
         let cloth = pick(CLOTH, appearance.cloak);
-        let ink = Paint::from([37, 28, 42]);
+        let ink = Paint::from([25, 22, 32]);
         Self {
             feline,
+            people: appearance.people,
             skin: pick(if feline { FUR } else { SKIN }, appearance.skin),
             hair: pick(HAIR, appearance.hair),
             eye: pick(EYES, appearance.eyes),
             cloth,
-            hem: ink.mix(cloth, 0.28),
-            leather: Paint::from([107, 54, 35]),
+            hem: ink.mix(cloth, 0.18),
+            leather: Paint::from([90, 49, 34]),
             ink,
-            ivory: Paint::from([253, 232, 184]),
-            gold: Paint::from([239, 177, 69]),
-            jewel: Paint::from([65, 245, 220]),
+            ivory: Paint::from([224, 202, 163]),
+            gold: Paint::from([210, 157, 85]),
+            jewel: Paint::from([66, 207, 183]),
+            steel: Paint::from([89, 100, 115]),
         }
     }
 }

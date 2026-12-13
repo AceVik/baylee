@@ -4,14 +4,22 @@
 use std::collections::BTreeMap;
 use std::f32::consts::TAU;
 
-use baylee_client_kit::fonts::{UiFonts, tf_bold};
+use baylee_client_kit::{
+    fonts::{UiFonts, tf_bold},
+    tokens,
+};
 use baylee_world_client_core::{Phase, WorldClient};
-use baylee_world_protocol::{NpcRole, Point, Snapshot};
+use baylee_world_protocol::{Point, Snapshot};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use uuid::Uuid;
 
-use crate::{ActorMotion, Stage, View, WorldCamera, avatar::Avatar};
+use crate::{ActorMotion, Stage, View, WorldCamera, avatar::Avatar, input::Route};
+
+mod plates;
+mod travel;
+use plates::Badge;
+use travel::{Travel, facing};
 
 #[derive(Component)]
 pub(crate) struct Hero;
@@ -69,6 +77,7 @@ fn guest_position(snapshot: &Snapshot, id: Uuid, at: Point) -> Vec3 {
 struct Plate {
     name: String,
     accent: Color,
+    badge: Option<Badge>,
 }
 
 #[derive(Component)]
@@ -81,19 +90,30 @@ impl Plate {
                 Label(owner),
                 Node {
                     position_type: PositionType::Absolute,
-                    padding: UiRect::axes(px(10.0), px(2.0)),
-                    border_radius: BorderRadius::all(px(14.0)),
+                    padding: UiRect::axes(px(9.0), px(3.0)),
+                    align_items: AlignItems::Center,
+                    column_gap: px(7.0),
+                    border_radius: BorderRadius::all(px(6.0)),
+                    border: UiRect::all(px(1.0)),
                     max_width: px(230.0),
                     overflow: Overflow::clip(),
                     ..default()
                 },
                 UiTransform::from_translation(Val2::percent(-50.0, -100.0)),
-                BackgroundColor(Color::srgba(0.029, 0.062, 0.081, 0.81)),
+                BackgroundColor(tokens::OPAQUE.with_alpha(0.86)),
+                BorderColor::all(
+                    self.badge
+                        .map_or(Color::srgb(0.69, 0.51, 0.28), Badge::ink)
+                        .with_alpha(0.63),
+                ),
                 GlobalZIndex(1),
                 Pickable::IGNORE,
                 Visibility::Hidden,
             ))
             .id();
+        if let Some(badge) = self.badge {
+            badge.draw(commands, id, fonts);
+        }
         commands.spawn((
             ChildOf(id),
             Text::new(self.name.clone()),
@@ -146,6 +166,7 @@ impl Cast {
                 desired.avatar,
                 key,
                 ActorMotion::default(),
+                Travel::new(desired.at),
             ));
             if key == Person::Me {
                 node.insert(Hero);
@@ -183,26 +204,11 @@ impl Cast {
 
 fn label(world: &Snapshot, npc: &baylee_world_protocol::Npc, german: bool) -> Plate {
     let name = if german { &npc.name.de } else { &npc.name.en };
-    let mission = world.quest.as_ref().is_some_and(|q| {
-        if world.me.active == Some(q.id) {
-            q.to == npc.id && (!q.win || world.me.won)
-        } else {
-            q.from == npc.id
-        }
-    });
-    let accent = match npc.role {
-        _ if mission => Color::srgb_u8(255, 213, 106),
-        NpcRole::Enemy => Color::srgb_u8(255, 154, 127),
-        NpcRole::Merchant => Color::srgb_u8(91, 231, 211),
-        _ => Color::srgb_u8(255, 235, 196),
-    };
+    let badge = Badge::for_npc(world, npc);
     Plate {
-        name: if mission {
-            format!("!  {name}")
-        } else {
-            name.clone()
-        },
-        accent,
+        name: name.clone(),
+        accent: badge.map_or(plates::IVORY, Badge::ink),
+        badge,
     }
 }
 
@@ -290,6 +296,7 @@ pub(super) fn reconcile(
                 plate: Some(Plate {
                     name: guest.name.clone(),
                     accent,
+                    badge: None,
                 }),
             },
         );
@@ -349,32 +356,32 @@ pub(super) fn ground_marks(
     }
 }
 
-fn walk(pose: &mut Transform, gait: &mut ActorMotion, target: Vec3, dt: f32) {
-    let delta = target - pose.translation;
-    let distance = delta.length();
-    // Above 2.5 seconds of missed movement, prefer a correction to walking
-    // through all the intervening buildings. Normal samples arrive at 10 Hz.
-    if !(0.002..=12.5).contains(&distance) {
-        pose.translation = target;
-        gait.speed = 0.0;
-        return;
+fn look_at(
+    id: Person,
+    world: &Snapshot,
+    speaker: Option<u16>,
+    preview: Option<Point>,
+) -> Option<Point> {
+    match (id, speaker) {
+        (Person::Me, Some(npc)) => Person::Inhabitant(npc).at(world),
+        (Person::Inhabitant(npc), Some(other)) if npc == other => Some(world.me.at),
+        (Person::Me, None) => preview,
+        _ => None,
     }
-    let weight = 1.0 - (-15.0 * dt).exp();
-    pose.translation += delta * weight;
-    let yaw = Quat::from_rotation_y(delta.x.atan2(delta.z));
-    pose.rotation = pose.rotation.slerp(yaw, weight);
-    let stride = distance * weight;
-    gait.speed = (stride / dt.max(0.001)).min(5.5);
-    gait.phase = (gait.phase + stride * (TAU / 1.8)) % TAU;
 }
 
 pub(super) fn glide(
     time: Res<Time>,
     client: Option<Res<WorldClient>>,
-    mut actors: Query<(&Person, &mut Transform, &mut ActorMotion)>,
+    routes: Query<&Route>,
+    mut actors: Query<(&Person, &mut Transform, &mut ActorMotion, &mut Travel)>,
 ) {
     let Some(client) = client else { return };
-    for (id, mut pose, mut gait) in &mut actors {
+    let preview = routes
+        .single()
+        .ok()
+        .and_then(|route| route.preview(time.elapsed_secs_f64()));
+    for (id, mut pose, mut gait, mut travel) in &mut actors {
         if client.phase == Phase::Editor {
             let yaw = Quat::from_rotation_y(client.preview_yaw);
             if pose.rotation != yaw {
@@ -387,8 +394,20 @@ pub(super) fn glide(
                 Person::Guest(guest) => guest_position(view, *guest, at),
                 _ => ground(at),
             };
-            if pose.translation != target || gait.speed > 0.0 {
-                walk(&mut pose, &mut gait, target, time.delta_secs());
+            if pose.translation != target || gait.speed > 0.0 || travel.is_pending(target) {
+                travel.walk(&mut pose, &mut gait, target, time.delta_secs());
+            }
+            if gait.speed <= 0.18
+                && let Some(at) = look_at(*id, view, client.dialogue, preview)
+            {
+                let yaw = facing(
+                    pose.rotation,
+                    ground(at) - pose.translation,
+                    time.delta_secs(),
+                );
+                if yaw != pose.rotation {
+                    pose.rotation = yaw;
+                }
             }
         }
     }
@@ -396,7 +415,7 @@ pub(super) fn glide(
 
 pub(super) fn labels(
     camera: Query<(&Camera, &Transform), With<WorldCamera>>,
-    actors: Query<&Transform, With<Person>>,
+    actors: Query<(&Transform, &Avatar), With<Person>>,
     mut tags: Query<(&Label, &ComputedNode, &mut Node, &mut Visibility)>,
     mut occupied: Local<Vec<Rect>>,
     ui: Option<Res<UiScale>>,
@@ -414,28 +433,25 @@ pub(super) fn labels(
         let Some(p) = actors
             .get(label.0)
             .ok()
-            .and_then(|a| {
-                camera
-                    .world_to_viewport(&world, a.translation + Vec3::Y * 2.22)
-                    .ok()
+            .and_then(|(a, avatar)| {
+                let point = camera
+                    .world_to_viewport(&world, a.translation + Vec3::Y * avatar.label_height())
+                    .ok()?;
+                if point.y < 0.0 && camera.world_to_viewport(&world, a.translation).ok()?.y < 0.0 {
+                    return None;
+                }
+                Some(point)
             })
-            .filter(|p| p.cmpge(Vec2::ZERO).all() && p.cmple(size).all())
+            .filter(|p| p.x >= 0.0 && p.cmple(size).all())
         else {
             show.set_if_neq(Visibility::Hidden);
             continue;
         };
         let extent = measured.size() * measured.inverse_scale_factor();
-        let mut anchor = (p / scale).round();
-        let mut rect = Rect::from_center_size(anchor - Vec2::Y * extent.y * 0.5, extent);
-        while let Some(collision) = occupied.iter().find(|r| !r.intersect(rect).is_empty()) {
-            anchor.y = collision.min.y - 3.0;
-            rect = Rect::from_center_size(anchor - Vec2::Y * extent.y * 0.5, extent);
-        }
-        if rect.min.y < 0.0 {
+        let Some(anchor) = plates::place(p / scale, extent, size / scale, &mut occupied) else {
             show.set_if_neq(Visibility::Hidden);
             continue;
-        }
-        occupied.push(rect);
+        };
         show.set_if_neq(Visibility::Visible);
         let left = px(anchor.x);
         let top = px(anchor.y);
@@ -482,8 +498,9 @@ mod tests {
         let sample = |n: u32| {
             let mut pose = Transform::default();
             let mut gait = ActorMotion::default();
+            let mut travel = Travel::new(Vec3::ZERO);
             for _ in 0..n {
-                walk(&mut pose, &mut gait, target, 0.1 / n as f32);
+                travel.walk(&mut pose, &mut gait, target, 0.1 / n as f32);
             }
             assert!(pose.translation.length() < 1.0);
             (pose.translation, gait.phase)

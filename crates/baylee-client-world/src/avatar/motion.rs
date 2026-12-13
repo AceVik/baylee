@@ -1,12 +1,12 @@
-//! Rigid joint animation in the actor's local space. The root alone follows
-//! network movement. A gait sample repositions every mesh absolutely, so
-//! stopping, changing a coat or entering the editor cannot accumulate drift.
+//! All transforms are absolute in the actor's local space. The upper body
+//! leads a stride at the hips and counters it at the shoulders. Clothes,
+//! wrist and head pivots are positioned from their parent bones.
 
-use std::f32::consts::{PI, TAU};
-
+use baylee_world_protocol::{NpcRole, People};
 use bevy::prelude::*;
 
-use super::SIDES;
+use super::gait::Gait;
+use super::{Avatar, SIDES};
 use crate::ActorMotion;
 
 #[derive(Clone, Copy)]
@@ -24,12 +24,36 @@ pub(super) enum Joint {
     Shoe(usize),
 }
 
-struct Limbs {
+#[derive(Clone, Copy)]
+pub(super) struct Build {
+    pub bone: f32,
+    pub torso: Vec3,
+    pub limb: Vec3,
+    head: Vec3,
+}
+
+impl From<People> for Build {
+    fn from(people: People) -> Self {
+        // Scale the neck, limbs and skull independently. In particular a
+        // dwarf has shorter legs, broader ribs and a full-sized skull.
+        let (bone, width, body, arm, head) = match people {
+            People::Human => (0.425, 0.94, 1.14, 1.22, vec3(0.422, 0.532, 0.49)),
+            People::Catfolk => (0.419, 0.9, 1.11, 1.2, vec3(0.47, 0.53, 0.53)),
+            People::Elf => (0.455, 0.85, 1.175, 1.28, vec3(0.407, 0.554, 0.49)),
+            People::Dwarf => (0.322, 1.16, 0.988, 1.05, vec3(0.49, 0.538, 0.53)),
+        };
+        Self {
+            bone,
+            torso: vec3(width, body, 0.88 * width + 0.06),
+            limb: vec3(width * 0.85, arm, width * 0.91),
+            head,
+        }
+    }
+}
+
+struct Arm {
     sleeve: Transform,
     wrist: Transform,
-    thigh: Transform,
-    shin: Transform,
-    shoe: Transform,
 }
 
 pub(super) struct Pose {
@@ -39,76 +63,90 @@ pub(super) struct Pose {
     eyes: Transform,
     mantle: Transform,
     tail: Transform,
-    limbs: [Limbs; 2],
+    arms: [Arm; 2],
+    gait: Gait,
 }
 
 impl Pose {
-    pub fn sample(motion: &ActorMotion, seconds: f32, reduced: bool) -> Self {
+    pub fn sample(avatar: Avatar, motion: &ActorMotion, seconds: f32, reduced: bool) -> Self {
         let t = if reduced { 0. } else { seconds };
-        let stride = if reduced {
-            0.
-        } else {
-            (motion.speed / 2.45).clamp(0., 1.)
-        };
-        let phase = motion.phase;
-        let gait = (phase - PI / 3.).sin() * stride;
-        let breath = (2.1 * t).sin() * (1. - stride);
-        let pelvis = vec3(
-            (phase - PI / 3.).cos() * stride * 0.024,
-            0.816 - 0.076 * gait.abs() + 0.003 * breath,
-            0.,
-        );
-        let body = Transform::from_translation(pelvis).with_rotation(
-            Quat::from_rotation_y(-0.15 * gait + 0.025 * (t * 1.6).sin())
-                * Quat::from_rotation_x(0.103 * stride - 0.025 * breath)
-                * Quat::from_rotation_z(-0.035 * gait),
-        );
-        let head = Transform::from_translation(body.transform_point(vec3(0., 0.722, 0.024)))
+        let build = Build::from(avatar.appearance.people);
+        let gait = Gait::sample(build, motion, reduced);
+        let Gait {
+            stride,
+            run,
+            lead,
+            sway,
+            pelvis,
+            rebound,
+            ..
+        } = gait;
+        let idle = 1. - stride;
+        let gesture = Gesture::sample(avatar.role, t, idle);
+        let breath = (2.03 * t).sin() * idle;
+        let shift = (t * 0.86).sin() * idle;
+        let body = Transform::from_translation(pelvis)
             .with_rotation(
-                Quat::from_rotation_y(0.11 * (t * 1.32).sin() - 0.07 * gait)
-                    * Quat::from_rotation_x(-0.066 + 0.03 * (t * 2.1).sin())
-                    * Quat::from_rotation_z(0.03 * (t * 0.81).sin()),
-            );
+                Quat::from_rotation_y(lead * (0.095 + 0.12 * run) + 0.042 * shift + gesture.twist)
+                    * Quat::from_rotation_x(
+                        0.06 * stride + 0.16 * run - 0.018 * breath + gesture.lean,
+                    )
+                    * Quat::from_rotation_z(-0.039 * sway + 0.02 * shift),
+            )
+            .with_scale(build.torso * vec3(1., 1. + breath * 0.008, 1. + breath * 0.023));
+        let head = Transform::from_translation(body.transform_point(vec3(0., 0.646, 0.024)))
+            .with_rotation(
+                Quat::from_rotation_y(
+                    0.145 * (t * 0.93).sin() * idle + gesture.look - 0.044 * lead,
+                ) * Quat::from_rotation_x(-0.07 + 0.022 * breath + gesture.nod + 0.04 * run)
+                    * Quat::from_rotation_z(0.028 * shift - 0.023 * sway),
+            )
+            .with_scale(build.head);
         let mut eyes = head;
-        eyes.scale.y = ((t.rem_euclid(4.72) - 3.51).abs() * 10.1).clamp(0.086, 1.);
-        let mantle = body.mul_transform(Transform::from_xyz(0., 0.46, -0.109).with_rotation(
-            Quat::from_rotation_x(0.07 + 0.26 * stride + 0.045 * (t * 2.85).sin())
-                * Quat::from_rotation_z(0.057 * (t * 1.4).sin()),
+        eyes.scale.y *= ((t.rem_euclid(4.72) - 3.51).abs() * 10.1).clamp(0.086, 1.);
+        let mantle = body.mul_transform(Transform::from_xyz(0., 0.46, -0.1).with_rotation(
+            Quat::from_rotation_x(
+                0.058 + 0.17 * stride + 0.19 * run - 0.082 * rebound + 0.024 * (t * 2.85).sin(),
+            ) * Quat::from_rotation_z(0.052 * (t * 1.4).sin() - 0.096 * lead),
         ));
         let tail = Transform::from_translation(pelvis + vec3(0., 0.016, -0.109)).with_rotation(
-            Quat::from_rotation_y((t * 1.54).sin() * 0.38 + gait * 0.28)
+            Quat::from_rotation_y((t * 1.54).sin() * 0.38 + lead * 0.28)
                 * Quat::from_rotation_x((t * 1.89).sin() * 0.18 + 0.26 * stride),
         );
-        let limbs = SIDES.map(|s| {
+        let arms = SIDES.map(|s| {
+            let sign = s * lead;
+            let (raise, spread, bend, turn) = gesture.arm(s);
+            let swing = 0.078 + 0.19 * run + sign * (0.39 + 0.38 * run) - raise;
+            let elbow = -0.28 - 0.23 * stride - 0.66 * run + 0.12 * sign - bend;
             let sleeve =
-                body.mul_transform(Transform::from_xyz(0.243 * s, 0.412, 0.).with_rotation(
-                    Quat::from_rotation_z(s * (0.19 + breath * 0.017))
-                        * Quat::from_rotation_x(0.06 - s * gait * 0.64),
-                ));
-            let wrist = sleeve.mul_transform(
-                Transform::from_xyz(0., -0.246, 0.)
-                    .with_rotation(Quat::from_rotation_x(-0.36 - stride * 0.29)),
-            );
-            let hip = pelvis + vec3(0.096 * s, 0., 0.);
-            let shoe = foot(s, phase, stride);
-            let knee = knee(hip, shoe.translation);
-            let thigh = segment(hip, knee);
-            let shin = segment(knee, shoe.translation);
-            Limbs {
-                sleeve,
-                wrist,
-                thigh,
-                shin,
-                shoe,
-            }
+                Transform::from_translation(body.transform_point(vec3(0.236 * s, 0.416, 0.)))
+                    .with_rotation(
+                        body.rotation
+                            * Quat::from_rotation_y(s * turn)
+                            * Quat::from_rotation_z(s * (0.127 + 0.017 * breath + spread))
+                            * Quat::from_rotation_x(swing),
+                    )
+                    .with_scale(build.limb);
+            let wrist = Transform::from_translation(sleeve.transform_point(vec3(0., -0.246, 0.)))
+                .with_rotation(
+                    sleeve.rotation
+                        * Quat::from_rotation_x(elbow)
+                        * Quat::from_rotation_z(-s * (0.11 + 0.075 * run)),
+                )
+                .with_scale(build.limb);
+            Arm { sleeve, wrist }
         });
-        // The leading thigh lifts the hem about the waist. Fit the swing to
-        // the actual knee position, including the player's transition to idle.
-        let forward = limbs[0].shin.translation.z.max(limbs[1].shin.translation.z);
+        let forward = gait.legs[0]
+            .shin
+            .translation
+            .z
+            .max(gait.legs[1].shin.translation.z);
         let lift = ((forward - 0.125) * 4.9).clamp(0., 1.);
         let hem = Transform::from_translation(body.transform_point(vec3(0., 0.07, -0.022 * lift)))
-            .with_rotation(Quat::from_rotation_x(-0.22 * lift))
-            .with_scale(vec3(1., 1. - 0.44 * lift, 1.));
+            .with_rotation(
+                Quat::from_rotation_y(-0.08 * lead) * Quat::from_rotation_x(-0.22 * lift),
+            )
+            .with_scale(build.torso * vec3(1., 1. - 0.44 * lift, 1.));
         Self {
             body,
             hem,
@@ -116,7 +154,8 @@ impl Pose {
             eyes,
             mantle,
             tail,
-            limbs,
+            arms,
+            gait,
         }
     }
 
@@ -128,54 +167,69 @@ impl Pose {
             Joint::Eyes => self.eyes,
             Joint::Mantle => self.mantle,
             Joint::Tail => self.tail,
-            Joint::Sleeve(i) => self.limbs[i].sleeve,
-            Joint::Wrist(i) => self.limbs[i].wrist,
-            Joint::Thigh(i) => self.limbs[i].thigh,
-            Joint::Shin(i) => self.limbs[i].shin,
-            Joint::Shoe(i) => self.limbs[i].shoe,
+            Joint::Sleeve(i) => self.arms[i].sleeve,
+            Joint::Wrist(i) => self.arms[i].wrist,
+            Joint::Thigh(i) => self.gait.legs[i].thigh,
+            Joint::Shin(i) => self.gait.legs[i].shin,
+            Joint::Shoe(i) => self.gait.legs[i].shoe,
         }
     }
 }
 
-/// One 1.8 metre cycle. The first third plants the sole in the world while
-/// the actor travels 60 cm past it. During recovery the toe clears the ground.
-fn foot(side: f32, phase: f32, stride: f32) -> Transform {
-    let time = (phase / TAU + if side < 0. { 0.5 } else { 0. }).rem_euclid(1.);
-    let (reach, lift, pitch) = if time <= 1. / 3. {
-        (0.3 - 1.8 * time, 0., 0.)
-    } else {
-        let angle = (time * 1.5 - 0.5) * PI;
-        (
-            -0.3 * angle.cos(),
-            0.186 * angle.sin(),
-            0.26 * (2. * angle).sin(),
-        )
-    };
-    Transform::from_xyz(
-        side * (0.135 - 0.035 * stride),
-        0.1 + stride * lift,
-        (1. - stride) * 0.041 * side + stride * reach,
-    )
-    .with_rotation(
-        Quat::from_rotation_y(side * (0.165 - 0.125 * stride))
-            * Quat::from_rotation_x(pitch * stride),
-    )
+/// A brief action between stretches of ordinary breathing. The cue and
+/// arm follow-through die away as a patrolling actor starts to move.
+struct Gesture {
+    role: Option<NpcRole>,
+    cue: f32,
+    beat: f32,
+    look: f32,
+    nod: f32,
+    lean: f32,
+    twist: f32,
 }
 
-const BONE: f32 = 0.366;
+impl Gesture {
+    fn sample(role: Option<NpcRole>, t: f32, idle: f32) -> Self {
+        let cue = ((t * 0.83 - 2.8).cos().max(0.) * idle).powi(2);
+        let beat = (t * 5.3).sin() * cue;
+        let (look, nod, lean, twist) = match role {
+            Some(NpcRole::Guide) => (0.22 * cue, 0.074 * beat, 0.024 * cue, 0.094 * cue),
+            Some(NpcRole::Merchant) => (
+                -0.24 * cue,
+                0.16 * cue + 0.062 * beat,
+                0.064 * cue,
+                -0.15 * cue,
+            ),
+            Some(NpcRole::Warden) => (0.39 * cue, -0.1 * cue, -0.035 * cue, 0.18 * cue),
+            Some(NpcRole::Enemy) => (-0.3 * cue, 0.067 * cue, 0.098 * idle, -0.12 * cue),
+            Some(NpcRole::Villager) => (-0.13 * cue, 0.23 * cue, 0.03 * cue, 0.047 * beat),
+            None => (0.13 * cue, 0.036 * beat, 0., 0.06 * cue),
+        };
+        Self {
+            role,
+            cue,
+            beat,
+            look,
+            nod,
+            lean,
+            twist,
+        }
+    }
 
-/// The two equal-length leg bones form an isosceles triangle. The knee is on
-/// the forward-facing side of its base, half way from the hip to the ankle.
-fn knee(hip: Vec3, ankle: Vec3) -> Vec3 {
-    let half = (ankle - hip) * 0.5;
-    let rise = (BONE * BONE - half.length_squared()).max(0.).sqrt();
-    let forward = Vec3::Z.reject_from(half).normalize_or_zero();
-    hip + half + forward * rise
-}
-
-fn segment(from: Vec3, to: Vec3) -> Transform {
-    Transform::from_translation(from).with_rotation(Quat::from_rotation_arc(
-        Vec3::NEG_Y,
-        (to - from).normalize(),
-    ))
+    fn arm(&self, s: f32) -> (f32, f32, f32, f32) {
+        let q = self.cue;
+        let b = self.beat;
+        match self.role {
+            // Welcome, offer a ware, survey the road, brace, check a cuff.
+            Some(NpcRole::Guide) if s > 0. => (0.96 * q, 0.74 * q + 0.18 * b, 0.97 * q, 0.33 * q),
+            Some(NpcRole::Merchant) if s < 0. => {
+                (0.65 * q, 0.21 * q, 0.68 * q + 0.18 * b, 0.21 * b)
+            }
+            Some(NpcRole::Warden) if s > 0. => (1.28 * q, 0.38 * q, 1.35 * q, -0.36 * q),
+            Some(NpcRole::Enemy) => (0.26 * q * s, 0.29 * q, 0.58 * q - 0.22 * b * s, 0.),
+            Some(NpcRole::Villager) => (0.39 * q, 0.064 * q, 0.67 * q + 0.13 * b * s, -0.56 * q),
+            None if s < 0. => (0.041 * q, 0.04 * q, 0.09 * q, 0.),
+            _ => (0., 0., 0., 0.),
+        }
+    }
 }

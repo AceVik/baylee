@@ -1,19 +1,26 @@
-use baylee_world_protocol::NpcRole;
+use baylee_world_protocol::{NpcRole, People};
 use bevy::prelude::*;
 
 use super::Equipment;
-use super::palette::Palette;
+use super::palette::{Paint, Palette};
 use super::sculpt::Sculpt;
 
 pub(super) fn sleeve(p: &Palette, s: f32, role: Option<NpcRole>) -> Sculpt {
     let mut m = Sculpt::default();
     let armor = matches!(role, Some(NpcRole::Warden | NpcRole::Enemy));
-    let sleeve = if armor { p.hem } else { p.ivory };
+    let sleeve = if armor || role.is_none() {
+        p.hem
+    } else {
+        p.ivory
+    };
     m.profile(
         sleeve,
         &[
             [-26., 6.1, 6.1, 0.],
-            [-23., 7.6, 8., 0.],
+            [-23., 6.9, 7.4, 0.],
+            [-20.6, 7.8, 8., 0.],
+            [-18.8, 6.7, 7.5, 0.],
+            [-17., 7.4, 8.3, 0.],
             [-11., 7.5, 8.8, 0.],
             [-6., 9., 10.1, 0.],
             [1., 9., 9.2, 0.],
@@ -22,27 +29,63 @@ pub(super) fn sleeve(p: &Palette, s: f32, role: Option<NpcRole>) -> Sculpt {
     );
     m.bead(p.hem, vec3(0., -23., 0.), vec3(7.7, 3.8, 8.7));
     m.profile(p.gold, &[[-23.2, 8., 9., 0.], [-21.8, 8., 9., 0.]]);
-    // The mantle overlaps a small rounded pauldron.
-    let plate = if armor {
-        p.ink.mix(p.ivory, 0.31)
+    let plate = if armor || p.people == People::Dwarf {
+        p.steel
     } else {
         p.cloth
     };
-    m.profile(
-        plate,
-        &[
-            [-9., 10.8, 11., 0.],
-            [-5., 11.4, 11.9, 0.],
-            [0., 11., 11., 0.],
-            [5., 8., 8., 0.],
-            [7., 5.5, 5.5, 0.],
-        ],
-    );
-    m.profile(p.gold, &[[-10., 11.4, 11.5, 0.], [-8., 11.6, 12.1, 0.]]);
-    m.bead(p.gold, vec3(s * 10.77, -2.8, 0.), vec3(1., 2., 2.));
-    if armor {
-        m.profile(p.gold, &[[1., 10.9, 11., 0.], [2.5, 10., 10.3, 0.]]);
-        m.bead(p.hem, vec3(0., 5., 0.), vec3(8.7, 5., 8.7));
+    // Scalloped lames overlap from the shoulder to the outside of the arm.
+    let layers = if armor || p.people == People::Dwarf {
+        3_u8
+    } else {
+        2
+    };
+    for i in 0..layers {
+        let layer = f32::from(i);
+        let base = -9. + 4.7 * layer;
+        let outer = 10.8 - layer * 0.45;
+        let rows = [
+            (0., 0.98),
+            (1., 1.),
+            (1.7, 0.96),
+            (5.8, 0.91),
+            (9., 0.65),
+            (10.4, 0.36),
+        ];
+        m.painted_rings(
+            14,
+            rows.len(),
+            vec3(0., base, 0.),
+            vec3(0., base + 10.7, 0.),
+            plate,
+            |j, a| {
+                let (y, extent) = rows[j];
+                let (lateral, front) = a.sin_cos();
+                let bevel = (a * 4.).cos();
+                let scallop = (lateral * s).max(0.).powi(2) * 4. + 0.7 * bevel;
+                let width = (outer + 0.68 * bevel) * extent;
+                let point = vec3(
+                    lateral * width,
+                    base + y - scallop * extent,
+                    front * width * 1.11,
+                );
+                let paint = match j {
+                    0 => p.gold.tone(0.52),
+                    1 => p.gold.tone(1.34),
+                    2 => plate.tone(0.41),
+                    _ => plate.tone(0.96 + bevel * 0.32),
+                };
+                (point, paint)
+            },
+        );
+    }
+    for z in [-6., 0., 6.] {
+        let x = if z == 0. { 10.86 } else { 8.36 };
+        m.bead(
+            p.gold,
+            vec3(s * x, -6.5 + 0.06 * z * z, z),
+            Vec3::splat(1.1),
+        );
     }
     m
 }
@@ -67,18 +110,58 @@ pub(super) fn wrist(p: &Palette, s: f32, equipment: Equipment) -> Sculpt {
     }
     if equipment.band && s > 0. {
         m.profile(p.gold, &[[-16., 6.8, 6.8, 0.], [-10., 7.5, 7.5, 0.]]);
-        m.bead(p.jewel, vec3(5.5, -13., 3.8), Vec3::splat(2.4));
+        m.bead(
+            Paint::from([73, 176, 214]),
+            vec3(5.5, -13., 3.8),
+            Vec3::splat(2.4),
+        );
     }
-    m.oval(
-        p.skin,
-        vec3(0., -22., 1.),
-        vec3(4.8, 7.6, 5.4),
-        Quat::from_rotation_x(-0.15),
+    // A fitted fingerless glove. Fingertips relax towards the palm.
+    m.profile(
+        p.leather.tone(0.74),
+        &[
+            [-24., 3.56, 4.6, 0.71],
+            [-22., 4.05, 5.3, 0.38],
+            [-18., 4.36, 4.8, 0.],
+            [-15., 4.55, 4.9, 0.],
+        ],
+    );
+    for i in 0..4_u8 {
+        let z = f32::from(i) * 2.31 - 3.;
+        let tip = -30. + (z - 1.).powi(2) * 0.114;
+        m.sweep(
+            p.skin.tone(0.91),
+            0.86,
+            &[
+                (vec3(s * 1.5, -22.9, z), 1.58),
+                (vec3(s * 1.3, tip + 2.1, z), 1.37),
+                (vec3(-s * 0.76, tip, z + 0.21), 1.14),
+                (vec3(-s * 1.94, tip + 0.52, z + 0.27), 0.84),
+            ],
+        );
+    }
+    // The three buckles and the raised spine follow the bracer's taper.
+    for y in [-16., -10., -4.] {
+        m.bead(
+            p.gold,
+            vec3(s * (7.4 + y * 0.09), y, 1.6),
+            vec3(0.92, 0.94, 1.12),
+        );
+    }
+    m.sweep(
+        p.steel,
+        0.47,
+        &[
+            (vec3(0., -16., 5.9), 1.6),
+            (vec3(0., -12., 6.5), 3.6),
+            (vec3(0., -6., 7.2), 3.7),
+            (vec3(0., -2., 7.), 0.31),
+        ],
     );
     m.oval(
         p.skin.tone(0.94),
         vec3(-s * 2., -21.4, 5.3),
-        vec3(2.2, 4.6, 2.1),
+        vec3(1.8, 4.6, 1.71),
         Quat::from_rotation_x(-0.4),
     );
     if equipment.band && s > 0. {
@@ -89,7 +172,12 @@ pub(super) fn wrist(p: &Palette, s: f32, equipment: Equipment) -> Sculpt {
             vec3(2.42, 0.98, 2.4),
             Quat::from_rotation_x(-0.4),
         );
-        m.bead(p.jewel, thumb + Vec3::Z * 2.44, Vec3::splat(1.));
+        m.oval(
+            Paint::from([86, 191, 224]),
+            thumb + Vec3::Z * 2.31,
+            vec3(1.04, 1.74, 0.98),
+            Quat::from_rotation_z(-0.49),
+        );
     }
     m
 }
@@ -99,10 +187,12 @@ pub(super) fn trousers(p: &Palette) -> Sculpt {
     m.profile(
         p.ink.mix(p.hem, 0.62),
         &[
-            [-40., 7.6, 8.1, 0.],
-            [-34., 8.7, 9., 0.],
-            [-29., 9.3, 9.5, 0.],
-            [-13., 9.5, 10.4, 0.],
+            [-40., 6.7, 7.1, 0.],
+            [-34., 7.4, 8.4, 0.],
+            [-31., 7.9, 9., 0.],
+            [-29., 7.6, 8.6, 0.],
+            [-27., 8.53, 9.2, 0.],
+            [-13., 10.5, 11.4, 0.],
             [-5., 9.1, 10.1, 0.],
             [3., 8.1, 8.3, 0.],
         ],
@@ -112,20 +202,30 @@ pub(super) fn trousers(p: &Palette) -> Sculpt {
 
 pub(super) fn gaiter(p: &Palette, s: f32, wear: Equipment) -> Sculpt {
     let mut m = Sculpt::default();
-    let leather = if wear.boots { p.hem } else { p.leather };
+    let leather = if wear.boots {
+        p.leather.tone(1.41)
+    } else {
+        p.leather
+    };
     m.profile(
         leather,
         &[
-            [-37., 7.1, 8.2, 0.],
-            [-29., 6.8, 7.1, 0.],
-            [-20., 8.2, 8.6, -1.],
-            [-12., 9.3, 9.6, -1.],
+            [-37., 6.2, 7.2, 0.],
+            [-33., 7., 7.6, 0.],
+            [-31., 6.3, 6.6, 0.],
+            [-29., 6.6, 7.1, 0.],
+            [-20., 7.9, 8.3, -1.],
+            [-12., 8.8, 9.2, -1.],
             [-6., 8.9, 9.2, 0.],
             [1., 7.3, 8.1, 0.],
         ],
     );
     m.profile(
-        leather.tone(1.43),
+        if wear.boots {
+            Paint::from([132, 41, 40])
+        } else {
+            leather.tone(1.43)
+        },
         &[
             [-13., 9.48, 10., -0.8],
             [-11., 10., 11., -0.3],
@@ -133,22 +233,50 @@ pub(super) fn gaiter(p: &Palette, s: f32, wear: Equipment) -> Sculpt {
         ],
     );
     let trim = if wear.boots {
-        p.gold
+        Paint::from([168, 64, 46])
     } else {
         p.leather.tone(0.57)
     };
     m.profile(trim, &[[-7., 10.75, 11.4, 0.], [-4.8, 10.93, 11.54, 0.]]);
     m.bead(p.gold, vec3(s * 9.15, -10., 5.), Vec3::splat(1.5));
     m.profile(trim, &[[-30., 7.8, 8.3, 0.], [-27., 8.1, 8.5, 0.]]);
+    for i in 0..4_u8 {
+        let height = -26. + f32::from(i) * 3.5;
+        let z = 7.21 + (height + 26.) * 0.063;
+        for side in super::SIDES {
+            m.cord(
+                p.leather.tone(2.1),
+                0.4,
+                vec3(2.86 * side, height, z),
+                vec3(-2.87 * side, height + 3.4, z + 0.29),
+            );
+        }
+    }
     if wear.boots {
-        m.bead(p.jewel, vec3(0., -10., 10.5), vec3(2., 3.4, 1.3));
+        // Brass frame and tongue sit on the outside of each boot.
+        for (y, width) in [(-15., 9.1), (-28., 7.3)] {
+            let center = vec3(s * width * 0.82, y, width * 0.56);
+            let along = vec3(-s * 1.7, 0., 2.9);
+            let up = Vec3::Y * 2.17;
+            for side in super::SIDES {
+                let edge = center + side * along;
+                let rail = center + side * up;
+                m.cord(p.gold, 0.57, edge - up, edge + up);
+                m.cord(p.gold, 0.57, rail - along, rail + along);
+            }
+            m.cord(p.gold, 0.41, center - along, center + 0.26 * along);
+        }
     }
     m
 }
 
 pub(super) fn shoe(p: &Palette, wear: Equipment) -> Sculpt {
     let mut m = Sculpt::default();
-    let leather = if wear.boots { p.hem } else { p.leather };
+    let leather = if wear.boots {
+        p.leather.tone(1.41)
+    } else {
+        p.leather
+    };
     m.profile(
         p.ink,
         &[
@@ -172,7 +300,11 @@ pub(super) fn shoe(p: &Palette, wear: Equipment) -> Sculpt {
         &[[-8., 9.6, 16.4, 6.], [-6.6, 9.6, 16.32, 6.]],
     );
     if wear.boots {
-        m.bead(p.gold, vec3(0., -3., 18.), vec3(6., 3.2, 4.6));
+        m.bead(
+            p.leather.tone(1.02),
+            vec3(0., -4., 16.8),
+            vec3(7.7, 3.36, 5.79),
+        );
     }
     m
 }
