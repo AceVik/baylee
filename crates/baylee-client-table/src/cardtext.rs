@@ -298,6 +298,37 @@ impl CardTexts {
             .or_else(|| english(card, usize::from(face)))
     }
 
+    /// Full effect for a projected face. Reuse the same pre-aligned Scryfall
+    /// lines as individual abilities, with the Oracle as a per-line floor.
+    /// A complete printed face is usable even if no *single* line aligns.
+    pub(crate) fn effect(&self, card: CardIndex, face: u8) -> Option<String> {
+        let face = usize::from(face);
+        let filed = self.by_card.get(&card);
+        let lines = filed.and_then(|file| file.lines.get(face));
+        if lines.is_none_or(|lines| lines.iter().all(Option::is_none))
+            && let Some(text) = filed
+                .and_then(|file| file.entry.faces.get(face))
+                .and_then(|face| face.printed.as_deref())
+                .filter(|text| !text.trim().is_empty())
+        {
+            return Some(text.to_owned());
+        }
+        let oracle = baylee_cards::oracle::face(card, face)?;
+        let mut text = String::new();
+        for (i, english) in baylee_core::oracle::sentences(oracle).enumerate() {
+            let line = lines
+                .and_then(|lines| lines.get(i))
+                .and_then(Option::as_deref)
+                .filter(|line| !line.trim().is_empty())
+                .unwrap_or(english);
+            if !text.is_empty() {
+                text.push('\n');
+            }
+            text.push_str(line);
+        }
+        (!text.is_empty()).then_some(text)
+    }
+
     /// Which filing this table is at; see the field.
     #[must_use]
     pub const fn generation(&self) -> u64 {
@@ -439,13 +470,25 @@ impl CardTexts {
         {
             return None;
         }
-        wanted(view)
-            .filter(|card| {
-                (self.down || self.left_out.contains(card))
-                    && !self.by_card.contains_key(card)
-                    && !door.tried.contains(card)
+        let needed = |card: &CardIndex| {
+            (self.down || self.left_out.contains(card))
+                && !self.by_card.contains_key(card)
+                && !door.tried.contains(card)
+        };
+        // These are the same visible identities as PlayerView::cards. Use
+        // the next paced request on the effect currently being decided.
+        view.stack
+            .iter()
+            .rev()
+            .filter_map(|item| match item.stack_item {
+                Some(baylee_view::StackItem::Ability { rules, .. }) => rules.map(|r| r.card),
+                _ => item
+                    .rules
+                    .map(|r| r.card)
+                    .or_else(|| item.card.map(|c| c.index)),
             })
-            .min()
+            .find(needed)
+            .or_else(|| wanted(view).filter(needed).min())
     }
 
     /// Takes the Scryfall door's reply for `card`, and answers whether

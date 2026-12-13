@@ -11,8 +11,12 @@ use crate::ui_button::UiButton;
 /// reached (the owner, 08.10.2026). The sentence is a bounded box now, so
 /// the content has a ceiling, and [`StackBody::full_height`] measures the
 /// row for the window.
-pub(in crate::hud) fn stack_entry_height(_full: bool) -> Val {
-    Val::Auto
+fn stack_entry_height(full: bool) -> Val {
+    if full {
+        Val::Auto
+    } else {
+        px(STACK_ROW_HEIGHT)
+    }
 }
 
 /// Resolves the Tower Run [`Goods`](baylee_client_core::echoes::domain::v2::shop::Goods)
@@ -80,6 +84,12 @@ pub(in crate::hud) fn spawn_stack_entry(
     // The top row on a phone (`panel_room`): a queued row's card, the name
     // and its targets on one line, the sentence's box under them.
     let compact = full && phone;
+    let effect = if full || matches!(item.kind, baylee_client_core::board::StackKind::Spell) {
+        stack_sentence(item, faces).or_else(|| source_context(item, faces))
+    } else {
+        None
+    };
+    let wide_title = full && !compact && effect.is_some();
     // The next thing to resolve is lit and railed; the one behind it carries
     // a hint of the same fill so "this resolves second" is visible, and
     // everything under *that* is flat. Depth is the only ordering a player
@@ -102,12 +112,12 @@ pub(in crate::hud) fn spawn_stack_entry(
         if hovered {
             palette::PANEL_HOT
         } else {
-            palette::DIALOG_LIT
+            palette::PANEL_LIT.with_alpha(0.73)
         }
     } else if item.depth == 1 {
-        palette::DIALOG_LIT.with_alpha(if hovered { 0.62 } else { 0.45 })
+        palette::PANEL_LIT.with_alpha(if hovered { 0.72 } else { 0.46 })
     } else if hovered {
-        palette::DIALOG_LIT.with_alpha(0.30)
+        palette::PANEL_HOT.with_alpha(0.52)
     } else {
         Color::NONE
     };
@@ -120,7 +130,12 @@ pub(in crate::hud) fn spawn_stack_entry(
     let row = commands
         .spawn((
             Node {
-                flex_direction: FlexDirection::Row,
+                flex_direction: if wide_title {
+                    FlexDirection::Column
+                } else {
+                    FlexDirection::Row
+                },
+                row_gap: px(4),
                 height: stack_entry_height(full),
                 min_height: px(if compact {
                     STACK_PHONE_FULL_HEIGHT
@@ -134,8 +149,12 @@ pub(in crate::hud) fn spawn_stack_entry(
                 column_gap: px(8),
                 padding: UiRect::all(px(if full { STACK_PHONE_ROW_PAD } else { 4.0 })),
                 border: UiRect::left(px(3)),
-                align_items: AlignItems::FlexStart,
-                border_radius: BorderRadius::all(px(5)),
+                align_items: if wide_title {
+                    AlignItems::Stretch
+                } else {
+                    AlignItems::FlexStart
+                },
+                border_radius: BorderRadius::all(px(9)),
                 ..default()
             },
             BackgroundColor(fill),
@@ -225,7 +244,26 @@ pub(in crate::hud) fn spawn_stack_entry(
     if let Some(light) = picks.light(item.id) {
         commands.entity(art).insert(light);
     }
-    commands.entity(row).add_child(art);
+    // Effects get the full width for the name. Its left edge and the
+    // card's left edge share the same padding, even with a group badge.
+    let content = if wide_title {
+        let line = commands
+            .spawn((
+                Node {
+                    column_gap: px(8),
+                    min_width: px(0),
+                    align_items: AlignItems::FlexStart,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(row).add_child(line);
+        line
+    } else {
+        row
+    };
+    commands.entity(content).add_child(art);
 
     let body = commands
         .spawn((
@@ -240,7 +278,7 @@ pub(in crate::hud) fn spawn_stack_entry(
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(row).add_child(body);
+    commands.entity(content).add_child(body);
 
     let ink = if full { palette::CANDLE } else { palette::INK };
     let size = if full {
@@ -295,7 +333,11 @@ pub(in crate::hud) fn spawn_stack_entry(
     } else {
         title
     };
-    let title = heading(item, full, title, faces);
+    let mut title = heading(item, full, title, faces);
+    if !full && let Some(words) = effect.as_deref().and_then(ability_line) {
+        title.push_str(" · ");
+        title.push_str(&words);
+    }
     let mut name = commands.spawn((
         super::tf_serif(fonts, size, 400),
         TextColor(ink),
@@ -416,7 +458,13 @@ pub(in crate::hud) fn spawn_stack_entry(
             .id();
         let badge = spawn_group_badge(commands, fonts, key, group_id, count);
         commands.entity(head_row).add_children(&[name, badge]);
-        commands.entity(body).add_child(head_row);
+        if wide_title {
+            commands.entity(row).insert_children(0, &[head_row]);
+        } else {
+            commands.entity(body).add_child(head_row);
+        }
+    } else if wide_title {
+        commands.entity(row).insert_children(0, &[name]);
     } else {
         commands.entity(body).add_child(name);
     }
@@ -429,7 +477,7 @@ pub(in crate::hud) fn spawn_stack_entry(
         let kind = match item.kind {
             baylee_client_core::board::StackKind::Spell => None,
             baylee_client_core::board::StackKind::Ability { source, .. } => {
-                Some(view.object(source).map_or_else(
+                Some(view.object(source).filter(|_| !wide_title).map_or_else(
                     || Phrase::StackAbilityBare.text(lang).to_string(),
                     |o| {
                         let source_name = crate::itemart::identity::run_source(o).map_or_else(
@@ -499,7 +547,7 @@ pub(in crate::hud) fn spawn_stack_entry(
         commands.entity(body).add_child(targets);
     }
 
-    if full && let Some(blocks) = stack_sentence(item, faces) {
+    if full && let Some(blocks) = effect {
         let (line, text_box) =
             spawn_stack_sentence(commands, fonts, key, item.id, blocks, text_lines);
         commands.entity(body).add_child(line);

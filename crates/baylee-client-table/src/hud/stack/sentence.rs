@@ -29,7 +29,7 @@ pub(in crate::hud) fn waiting_line(lang: Lang, name: &str, is_me: bool) -> Strin
 /// under the card the entry's `rules` names, and that is a property of the
 /// ability itself, which outlives its source (CR 113.7a). The words are
 /// [`crate::cardtext::sentence`]'s, which falls to the card's English Oracle
-/// when the player's language has none that pairs — offline, always.
+/// when the player's language has none that pairs.
 ///
 /// The face is the host's answer and not the source's current one, for
 /// the reason `baylee_view::StackText::face` gives.
@@ -52,7 +52,10 @@ pub(in crate::hud) fn stack_sentence(
     item: &baylee_client_core::board::StackItem,
     faces: &FaceCtx<'_>,
 ) -> Option<Vec<TextBlock>> {
-    let said = printed_sentence(item, faces);
+    let said = match item.kind {
+        baylee_client_core::board::StackKind::Spell => spell_effect(item, faces),
+        baylee_client_core::board::StackKind::Ability { .. } => printed_sentence(item, faces),
+    };
     let said = match grantor_name(item, faces) {
         Some(name) => {
             let mut blocks = vec![TextBlock::Rules(name)];
@@ -63,7 +66,7 @@ pub(in crate::hud) fn stack_sentence(
     };
     // The modes chosen for it (#23): every player is told them as it is
     // put on the stack (CR 601.2b, 603.3c), and the card alone cannot say
-    // which they were. A modal spell has no sentence of its own here, and a
+    // which they were. A modal spell uses its selected modes alone, and a
     // modal trigger's says only "choose one —". What it was kicked and
     // whether its buyback was paid are the same kind of thing.
     let modes = chosen_modes(item, faces);
@@ -75,6 +78,53 @@ pub(in crate::hud) fn stack_sentence(
     blocks.extend(modes.into_iter().flatten());
     blocks.extend(costs.into_iter().map(TextBlock::Rules));
     Some(blocks)
+}
+
+/// When the host can identify only the source face, its full text is
+/// useful context. Label it explicitly rather than picking a guessed line.
+pub(super) fn source_context(
+    item: &baylee_client_core::board::StackItem,
+    faces: &FaceCtx<'_>,
+) -> Option<Vec<TextBlock>> {
+    let baylee_client_core::board::StackKind::Ability {
+        rules: Some(rules),
+        token: None,
+        ..
+    } = item.kind
+    else {
+        return None;
+    };
+    if item.face_down {
+        return None;
+    }
+    let label = Phrase::StackSourceRules.text(Lang::of(&faces.settings.lang));
+    let text = faces.texts.effect(rules.card, rules.face)?;
+    let mut blocks = vec![TextBlock::Rules(label.to_string())];
+    blocks.extend(baylee_client_core::card_face::split_blocks(&text));
+    Some(blocks)
+}
+
+/// Instants and sorceries resolve for their text. A creature that simply
+/// enters keeps the short row. A copy uses the projected rules face, never
+/// the image borrowed for the row. Chosen modes are drawn separately.
+fn spell_effect(
+    item: &baylee_client_core::board::StackItem,
+    faces: &FaceCtx<'_>,
+) -> Option<Vec<TextBlock>> {
+    use baylee_core::types::TypeSet;
+    if item.face_down || item.modes.is_some_and(|(_, set)| set != 0) {
+        return None;
+    }
+    let object = faces.view?.object(item.id)?;
+    if !object.types.intersects(TypeSet::INSTANT | TypeSet::SORCERY) {
+        return None;
+    }
+    let (card, face) = object
+        .rules
+        .map(|r| (r.card, r.face))
+        .or_else(|| object.card.map(|c| (c.index, c.face)))?;
+    let effect = faces.texts.effect(card, face)?;
+    Some(baylee_client_core::card_face::split_blocks(&effect))
 }
 
 /// The chosen modes of a stack entry, one block each, in the order the card
@@ -195,12 +245,7 @@ pub(in crate::hud) fn ability_sentence(
                 );
             }
             if ability.index == baylee_core::ids::AbilityRef::SYNTHETIC {
-                let oracle = faces
-                    .texts
-                    .face(card, rules.face)
-                    .map(|t| t.oracle_text)
-                    .filter(|s| !s.is_empty())
-                    .or_else(|| baylee_cards::oracle::face(card, face).map(str::to_owned))?;
+                let oracle = faces.texts.effect(card, rules.face)?;
                 if let Some(line) = oracle.lines().find(|l| {
                     l.starts_with("Madness ")
                         || l.starts_with("Madness—")
@@ -222,7 +267,7 @@ pub(in crate::hud) fn ability_sentence(
                 .abilities_for_face(face)
                 .get(usize::try_from(ability.index).ok()?)?;
             Some(baylee_client_core::card_face::split_blocks(
-                baylee_cards::oracle::face(card, face)?,
+                &faces.texts.effect(card, rules.face)?,
             ))
         })
 }
@@ -348,7 +393,7 @@ pub(in crate::hud) struct Piece {
 pub(in crate::hud) fn spans_of(blocks: &[TextBlock], room: Option<usize>) -> Vec<Piece> {
     let mut out = Vec::new();
     let mut left = room;
-    for block in blocks {
+    for (index, block) in blocks.iter().enumerate() {
         let reminder = matches!(block, TextBlock::Reminder(_));
         let mut room_for = left.map(|left| {
             if reminder {
@@ -389,6 +434,9 @@ pub(in crate::hud) fn spans_of(blocks: &[TextBlock], room: Option<usize>) -> Vec
         if reminder {
             pieces.insert(0, (" (".to_string(), false));
             pieces.push((")".to_string(), false));
+        } else if room.is_none() && index > 0 && matches!(blocks[index - 1], TextBlock::Rules(_)) {
+            // Separate multiple effects, chosen modes and declared costs.
+            pieces.insert(0, ("\n".to_string(), false));
         }
         out.extend(pieces.into_iter().map(|(text, mark)| Piece {
             text,

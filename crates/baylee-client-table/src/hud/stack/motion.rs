@@ -98,6 +98,7 @@ pub fn ease_the_stack_in(
         Option<&mut BackgroundColor>,
     )>,
     mut rows: Query<(&Arriving, &ArrivingRow, &mut UiTransform, &mut BorderColor)>,
+    mut glass: Query<&mut BackgroundGradient, With<StackPanel>>,
 ) {
     // Which rows are on screen. Anything else has resolved, or the panel has
     // gone with the last object on it, and its progress goes with it — an id
@@ -153,6 +154,20 @@ pub fn ease_the_stack_in(
     if !moving {
         return;
     }
+    let panel = motion.progress(StackKey::Panel);
+    if let Ok(mut glass) = glass.single_mut()
+        && let Some(Gradient::Linear(layer)) = glass.0.first_mut()
+    {
+        // Absolute alpha, not compounded: a hover rebuild picks up exactly
+        // the same glass as the previous frame at this point in the ease.
+        for (stop, base) in layer
+            .stops
+            .iter_mut()
+            .zip([palette::LOG_GLASS_TOP, palette::LOG_GLASS_BOTTOM])
+        {
+            stop.color = base.with_alpha(base.alpha() * panel);
+        }
+    }
 
     for (arriving, ink, fill) in &mut fades {
         let alpha = arriving.alpha(motion.progress(arriving.key));
@@ -182,6 +197,9 @@ pub fn ease_the_stack_in(
             (-row.lift, row.from)
         };
         transform.translation.y = px(lift * (1.0 - progress));
+        if arriving.key == StackKey::Panel {
+            transform.translation.x = px(18.0 * (1.0 - progress));
+        }
         transform.scale = Vec2::splat(from + (1.0 - from) * progress);
         // The rail lands bright and cools into its own colour, on the slower
         // ramp, so the light is still settling after the row has stopped —

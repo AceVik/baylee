@@ -904,7 +904,7 @@ pub(in crate::hud) const STACK_PANEL_W: f32 = 352.0;
 
 /// Bounded visible rows, including overscan for smooth scrolling.
 const STACK_COMPACT_ROWS: usize = 16;
-pub(super) const STACK_FULL_HEIGHT: f32 = 164.0;
+pub(super) const STACK_FULL_HEIGHT: f32 = STACK_CARD_H + 2.0 * STACK_PHONE_ROW_PAD;
 /// The top row on a phone: a queued row's card, and beside it the name with
 /// its targets on one line and the sentence's two lines under them — no
 /// subtitle (the head says whose answer is awaited). Its padding either side
@@ -1350,20 +1350,20 @@ pub(super) fn spawn_stack_panel(
                 row_gap: px(if room.phone { STACK_PHONE_GAP } else { 6.0 }),
                 padding: UiRect::all(px(if room.phone { STACK_PHONE_PAD } else { 10.0 })),
                 overflow: Overflow::clip(),
-                border_radius: BorderRadius::all(px(5)),
+                border_radius: BorderRadius::all(px(13)),
                 border: UiRect::all(px(1)),
                 ..default()
             },
-            BackgroundColor(palette::DIALOG),
-            BorderColor::all(palette::DIALOG_LINE),
+            super::ledge::log::log_glass_ground(),
+            BorderColor::all(palette::LOG_GLASS_EDGE),
             ZIndex(Z_STACK),
-            palette::elevation_plate(),
+            super::ledge::log::log_glass_shadow(),
             Pickable::default(),
-            Arriving::fill(key, palette::DIALOG.alpha()),
+            Arriving::fill(key, 0.0),
             ArrivingRow {
                 lift: PANEL_LIFT,
                 from: 1.0,
-                rail: palette::DIALOG_LINE,
+                rail: palette::LOG_GLASS_EDGE,
             },
         ))
         .id();
@@ -1635,6 +1635,9 @@ pub(super) fn group_stack(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod effect_tests;
 
 #[cfg(test)]
 mod folding_tests;
