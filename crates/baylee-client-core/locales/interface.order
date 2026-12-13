@@ -4122,6 +4122,12 @@ AdvisorRampPrompt
 AdvisorAnswersPrompt
 AdvisorDrawPrompt
 AdvisorChanged
+DeckStyleAggro
+DeckStyleMidrange
+DeckStyleControl
+DeckStyleTokens
+DeckStyleAristocrats
+DeckStyleSpellslinger
 RewardSleeves
 RewardPlaymats
 RewardEarned
