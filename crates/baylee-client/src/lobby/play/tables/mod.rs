@@ -253,7 +253,6 @@ fn finish_tables(
         .spawn((
             Node {
                 width: percent(100),
-                height: list_height,
                 flex_grow: 1.0,
                 min_height: px(0),
                 flex_direction: FlexDirection::Column,
@@ -265,12 +264,27 @@ fn finish_tables(
             Pickable::default(),
         ))
         .id();
-    let bar = super::super::scrollbars::attach(commands, panel, list, metrics);
+    // The viewport, not its child, participates in the panel's column.
+    // Giving only the list a height left the glass ending under the first
+    // row while the other entries overflowed onto the painting.
+    let bar = super::super::scrollbars::band_slim_stable(
+        commands,
+        list,
+        kit.m.touch() || metrics.frame == Frame::Compact,
+    );
     commands
         .entity(bar)
-        .insert(super::super::scrollbars::OnlyWhenNeeded)
         .entry::<Node>()
-        .and_modify(|mut node| node.display = Display::None);
+        .and_modify(move |mut node| {
+            node.flex_grow = 1.;
+            node.flex_basis = if list_height == Val::Auto {
+                px_fixed(0.)
+            } else {
+                list_height
+            };
+            node.height = list_height;
+        });
+    commands.entity(panel).add_child(bar);
     // A list scrolls only when it has rows to scroll.
     if !order.is_empty() {
         commands.entity(list).insert((

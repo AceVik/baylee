@@ -118,12 +118,24 @@ fn desktop_tables_fit_short_lists_and_scroll_long_ones() {
             app.update();
         }
         let world = app.world_mut();
-        let (_, list) = world
-            .query::<(&Scrollable, &ComputedNode)>()
+        let (_, list, at, parent) = world
+            .query::<(
+                &Scrollable,
+                &ComputedNode,
+                &bevy::ui::UiGlobalTransform,
+                &ChildOf,
+            )>()
             .iter(world)
-            .find(|(s, _)| s.0 == List::Games)
+            .find(|(s, ..)| s.0 == List::Games)
             .unwrap();
-        let pitch = discovery::row_stride(kit.m.frame) * kit.m.scale;
+        let panel = world.get::<ChildOf>(parent.parent()).unwrap().parent();
+        let panel_size = world.get::<ComputedNode>(panel).unwrap().size();
+        let panel_at = world
+            .get::<bevy::ui::UiGlobalTransform>(panel)
+            .unwrap()
+            .translation;
+        assert!(at.translation.y + list.size().y * 0.5 <= panel_at.y + panel_size.y * 0.5);
+        let pitch = kit.m.scaled(discovery::row_stride(kit.m.frame));
         if count == 2 {
             assert!(
                 (1.85 * pitch..=2.1 * pitch).contains(&list.size().y),
