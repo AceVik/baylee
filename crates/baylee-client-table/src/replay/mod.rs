@@ -275,11 +275,10 @@ pub fn perspective_words(perspective: Perspective, lang: baylee_client_core::Lan
 #[must_use]
 pub fn when_words(ms: Option<u64>, lang: baylee_client_core::Lang) -> String {
     use baylee_client_core::replay::words::ReplayPhrase;
-    let Some(ms) = ms else {
+    let Some(secs) = ms.and_then(baylee_client_core::gamelog::wall_time_seconds) else {
         return String::new();
     };
-    let Ok(utc) = time::OffsetDateTime::from_unix_timestamp(i64::try_from(ms / 1000).unwrap_or(0))
-    else {
+    let Ok(utc) = time::OffsetDateTime::from_unix_timestamp(secs) else {
         return String::new();
     };
     let offset = time::UtcOffset::local_offset_at(utc).unwrap_or(time::UtcOffset::UTC);
@@ -318,4 +317,13 @@ pub fn top_line(status: &ReplayStatus, lang: baylee_client_core::Lang) -> String
     );
     // An empty part leaves no empty slot between its dots.
     line.replace(" \u{b7}  \u{b7} ", " \u{b7} ")
+}
+
+#[test]
+fn replay_title_omits_relative_times_from_bot_recordings() {
+    let lang = baylee_client_core::Lang::De;
+    for at in [None, Some(0), Some(1_000), Some(1_319)] {
+        assert!(when_words(at, lang).is_empty());
+    }
+    assert!(!when_words(Some(1_790_339_696_789), lang).is_empty());
 }

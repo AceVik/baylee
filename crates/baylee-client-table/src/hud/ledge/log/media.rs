@@ -210,7 +210,8 @@ pub(super) fn draw(
         ))
         .id();
     // Keep the original clock and seat swatch together on the left.
-    let after_swatch = 1 + usize::from(line.at != 0);
+    let dated = baylee_client_core::gamelog::wall_time_seconds(line.at).is_some();
+    let after_swatch = 1 + usize::from(dated);
     commands
         .entity(parent)
         .insert_children(after_swatch, &[tile]);

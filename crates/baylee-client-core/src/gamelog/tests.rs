@@ -1681,6 +1681,10 @@ fn a_line_says_its_time_on_the_wall_clock() {
         follows: false,
     };
     assert_eq!(line.clock(0), None, "a line the host never dated");
+    for synthetic in [1_000, 1_319, u64::MAX] {
+        line.at = synthetic;
+        assert_eq!(line.clock(3600), None);
+    }
     // 2026-09-25 12:34:56.789 UTC.
     line.at = 1_790_339_696_789;
     assert_eq!(line.clock(0).as_deref(), Some("12:34"));

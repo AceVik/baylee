@@ -1540,9 +1540,9 @@ pub fn clock_bundle(fonts: &UiFonts, line_pt: f32, soft: Color, clock: String) -
 /// Where the platform will not say, the time is UTC, which is what the host
 /// stamped.
 pub fn local_clock(line: &LogLine) -> Option<String> {
-    let offset = i64::try_from(line.at / 1000)
+    let secs = baylee_client_core::gamelog::wall_time_seconds(line.at)?;
+    let offset = time::OffsetDateTime::from_unix_timestamp(secs)
         .ok()
-        .and_then(|secs| time::OffsetDateTime::from_unix_timestamp(secs).ok())
         .and_then(|utc| time::UtcOffset::local_offset_at(utc).ok())
         .map_or(0, time::UtcOffset::whole_seconds);
     line.clock(offset)

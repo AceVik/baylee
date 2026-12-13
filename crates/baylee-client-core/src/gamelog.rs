@@ -124,6 +124,17 @@ pub struct LogLine {
     pub follows: bool,
 }
 
+/// Wall-clock time for display only. Bot records can use a relative clock
+/// starting at 1000 ms, with one tick per input. No Baylee recording can
+/// predate 2000. Preserve the original stamps for ordering and playback.
+#[must_use]
+pub fn wall_time_seconds(ms: u64) -> Option<i64> {
+    let seconds = i64::try_from(ms / 1000).ok()?;
+    (946_684_800..=253_402_300_799)
+        .contains(&seconds)
+        .then_some(seconds)
+}
+
 impl LogLine {
     /// When it was written, as a clock on the wall says it: "14:05", `offset`
     /// seconds from UTC (#300). `None` for a line the host never dated.
@@ -134,10 +145,7 @@ impl LogLine {
     /// to summer time keeps the hour it was written at.
     #[must_use]
     pub fn clock(&self, offset: i32) -> Option<String> {
-        if self.at == 0 {
-            return None;
-        }
-        let secs = i64::try_from(self.at / 1000).ok()? + i64::from(offset);
+        let secs = wall_time_seconds(self.at)? + i64::from(offset);
         let day = secs.rem_euclid(86_400);
         Some(format!("{:02}:{:02}", day / 3600, day % 3600 / 60))
     }
