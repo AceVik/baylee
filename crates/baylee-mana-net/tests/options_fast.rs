@@ -130,12 +130,8 @@ fn a_demand_past_the_forms_it_keeps_is_refused() {
     );
 }
 
-/// C3 (release arithmetic only): a converter that is also a chooser (a land
-/// that makes two mana of one of two colours, or filters) makes the
-/// reference's `with_choosers` subtract past zero. A debug build traps it;
-/// a release build wraps, and `Fast` gives what the release reference gives,
-/// until the reference is fixed (BUGS.md).
-#[cfg(not(debug_assertions))]
+/// C3: the converter/chooser overlap in #597 must give the same answer
+/// as the trained reference in both debug and release builds.
 #[test]
 fn a_converter_that_is_a_chooser_matches_release_arithmetic() {
     let mut chooser = Class::new(1, 0b11, 2);
@@ -172,27 +168,4 @@ fn a_converter_that_is_a_chooser_matches_release_arithmetic() {
             );
         }
     }
-}
-
-/// C3's board does reach the subtraction: in a debug build the reference
-/// traps on it (the fault C3 holds the fast engine to the release side of).
-#[cfg(all(debug_assertions, not(target_family = "wasm")))]
-#[test]
-#[should_panic(expected = "attempt to subtract with overflow")]
-fn the_reference_traps_on_a_converter_that_is_a_chooser() {
-    let mut chooser = Class::new(1, 0b11, 2);
-    chooser.convert = Some(Convert {
-        colors: 0b100,
-        amount: 1,
-        also: Vec::new(),
-        consumes: 1,
-        consumes_colors: 63,
-    });
-    let classes = [chooser, Class::new(1, 0b1, 1)];
-    let demands = [
-        Demand::generic(1).pip(1, 1),
-        Demand::generic(0).pip(0b100, 1),
-        Demand::generic(2),
-    ];
-    let _ = Prepared::with_life(&classes, &demands, 20).outcome_priced(&[0, 0], None);
 }

@@ -410,7 +410,8 @@ fn add_units(units: &mut [u32; SUBSETS], colors: u8, count: u32) {
     }
     for (subset, slot) in units.iter_mut().enumerate() {
         if usize::from(colors & ALL) & subset != 0 {
-            *slot += count;
+            // Dealing a chooser can restore a wrapped subset (see #597).
+            *slot = slot.wrapping_add(count);
         }
     }
 }
@@ -532,7 +533,9 @@ impl Prepared {
         let mut base = *units;
         for (subset, slot) in base.iter_mut().enumerate() {
             if usize::from(colors) & subset != 0 {
-                *slot -= taps * u32::from(amount);
+                // A converter may also be a chooser (#597). Match Fast and
+                // the released training reference until both are relabelled.
+                *slot = slot.wrapping_sub(taps * u32::from(amount));
             }
         }
         let colours: Vec<u8> = (0..6)
