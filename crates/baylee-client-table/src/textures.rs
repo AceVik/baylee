@@ -32,8 +32,8 @@ const _: () = assert!(
 /// is killed for memory takes the match with it, and a player would much rather
 /// see a card pop in a frame late than lose a game.
 #[must_use]
-pub fn default_budget_bytes() -> usize {
-    if cfg!(target_arch = "wasm32") {
+pub const fn default_budget_bytes() -> usize {
+    if SMALL_MEMORY {
         baylee_client_core::images::MOBILE_BUDGET_BYTES
     } else {
         baylee_client_core::images::DESKTOP_BUDGET_BYTES
@@ -628,8 +628,23 @@ impl Preload {
     }
 }
 
-/// How many image loads may be in flight at once.
-const PRELOAD_PARALLEL: usize = 15;
+const SMALL_MEMORY: bool = cfg!(any(
+    target_arch = "wasm32",
+    target_os = "android",
+    target_os = "ios"
+));
+
+/// Keep headroom for a selected card and the next handful of visible
+/// cards. Only speculative fetches are throttled, never foreground draws.
+const fn preload_parallel(constrained: bool, bytes: usize) -> usize {
+    if !constrained {
+        15
+    } else if bytes >= baylee_client_core::images::MOBILE_BUDGET_BYTES / 4 * 3 {
+        2
+    } else {
+        6
+    }
+}
 
 /// Builds and drains the preload queue.
 pub fn drive_preloads(
@@ -744,7 +759,8 @@ pub fn drive_preloads(
     let Some(statics) = duel.statics.as_ref() else {
         return;
     };
-    while preload.in_flight.len() < PRELOAD_PARALLEL && !preload.queue.is_empty() {
+    let parallel = preload_parallel(SMALL_MEMORY, textures.used_bytes());
+    while preload.in_flight.len() < parallel && !preload.queue.is_empty() {
         let Some(key) = preload.queue.pop_front() else {
             break;
         };
@@ -853,6 +869,22 @@ fn solid_texture(rgba: [u8; 4]) -> Image {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speculative_art_concurrency_reserves_room_for_the_players_next_click() {
+        use baylee_client_core::images::{DESKTOP_BUDGET_BYTES, MOBILE_BUDGET_BYTES};
+        assert_eq!(
+            default_budget_bytes(),
+            if SMALL_MEMORY {
+                MOBILE_BUDGET_BYTES
+            } else {
+                DESKTOP_BUDGET_BYTES
+            }
+        );
+        assert_eq!(preload_parallel(false, DESKTOP_BUDGET_BYTES), 15);
+        assert_eq!(preload_parallel(true, 0), 6);
+        assert_eq!(preload_parallel(true, MOBILE_BUDGET_BYTES), 2);
+    }
     use baylee_client_core::images::ArtSize;
 
     /// The sleeve must stay original even after the remote back arrives.
