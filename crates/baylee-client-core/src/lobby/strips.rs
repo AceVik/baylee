@@ -123,13 +123,14 @@ pub fn strip(lobby: &Lobby) -> Option<Strip> {
         g.state == "waiting" && (Some(g.id.as_str()) == waiting_at || g.mine().is_some())
     });
     if let Some((index, game)) = waiting {
-        let taken = game.seats.iter().filter(|s| s.taken).count();
+        // A house chair is occupied even without a person's ticket.
+        let occupied = game.seats.iter().filter(|s| !s.open());
         return Some(Strip::Seated {
             index,
             table: table_name(game),
-            seated: taken,
+            seated: occupied.clone().count(),
             chairs: game.seats.len(),
-            ready: game.seats.iter().filter(|s| s.taken && s.ready).count(),
+            ready: occupied.filter(|s| s.ready).count(),
         });
     }
     games
@@ -470,6 +471,25 @@ mod tests {
             ..GameListing::default()
         }));
         lobby
+    }
+
+    #[test]
+    fn seated_strip_counts_house_chairs_and_their_readiness() {
+        let mut seats = vec![seat(0, true, true, true)];
+        seats.extend((1..8).map(|i| GameSeat {
+            kind: crate::lobby::SeatKind::Ai,
+            ..seat(i, false, false, i != 7)
+        }));
+        let lobby = signed_in(vec![game("g", "House", "waiting", seats)]);
+        assert!(matches!(
+            strip(&lobby),
+            Some(Strip::Seated {
+                chairs: 8,
+                seated: 8,
+                ready: 7,
+                ..
+            })
+        ));
     }
 
     #[test]
