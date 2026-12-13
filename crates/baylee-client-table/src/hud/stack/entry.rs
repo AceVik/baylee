@@ -333,11 +333,15 @@ pub(in crate::hud) fn spawn_stack_entry(
     } else {
         title
     };
+    // Keep an effect visible even when the name alone would use the
+    // whole queue line. The subtitle retains the spell name and seat,
+    // just as it does for an ability and the source it came from.
     let mut title = heading(item, full, title, faces);
-    if !full && let Some(words) = effect.as_deref().and_then(ability_line) {
-        title.push_str(" · ");
-        title.push_str(&words);
-    }
+    let spell_name = if !full && let Some(words) = effect.as_deref().and_then(ability_line) {
+        Some(std::mem::replace(&mut title, words))
+    } else {
+        None
+    };
     let mut name = commands.spawn((
         super::tf_serif(fonts, size, 400),
         TextColor(ink),
@@ -475,7 +479,7 @@ pub(in crate::hud) fn spawn_stack_entry(
     if !compact {
         let sub_size = if full { STACK_SENTENCE_PT } else { 11.0 };
         let kind = match item.kind {
-            baylee_client_core::board::StackKind::Spell => None,
+            baylee_client_core::board::StackKind::Spell => spell_name,
             baylee_client_core::board::StackKind::Ability { source, .. } => {
                 Some(view.object(source).filter(|_| !wide_title).map_or_else(
                     || Phrase::StackAbilityBare.text(lang).to_string(),

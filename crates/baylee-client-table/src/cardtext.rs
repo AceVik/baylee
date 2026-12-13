@@ -458,7 +458,8 @@ impl CardTexts {
     /// Scryfall is not down, nothing is out, the pace allows, and the view
     /// names a card with no text that has not been tried and that the
     /// gateway cannot answer — every card while it is down, else the ones it
-    /// left out — the lowest index, so the same view asks in the same order.
+    /// left out. Read the stack from the top first, then the lowest index,
+    /// so the same view asks in the same order.
     fn next_for_scryfall(&self, view: &PlayerView, now: f64) -> Option<CardIndex> {
         let door = &self.scryfall;
         if self.lang == "en"
@@ -1557,6 +1558,41 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn stack_effects_get_the_next_paced_lookup_before_other_cards() {
+        use baylee_client_core::test_support::{ViewBuilder, printed, token};
+        let mut spell = printed(5, 0, "A spell", 8);
+        spell.stack_item = Some(baylee_view::StackItem::Spell);
+        let mut trigger = token(7, 0, "A trigger", 0, 0);
+        let grantor = CardIndex::new(12);
+        trigger.stack_item = Some(baylee_view::StackItem::Ability {
+            source: spell.id,
+            ability: None,
+            rules: Some(baylee_view::RulesFace {
+                card: grantor,
+                face: 0,
+            }),
+            text: None,
+            token: None,
+        });
+        let view = ViewBuilder::new(2)
+            .with_battlefield(0, vec![printed(2, 0, "A land", 1)])
+            .with_stack(vec![spell, trigger])
+            .build();
+        let mut texts = CardTexts {
+            lang: "de".into(),
+            down: true,
+            ..Default::default()
+        };
+        assert_eq!(texts.next_for_scryfall(&view, 0.0), Some(grantor));
+        texts.scryfall.tried.insert(grantor);
+        texts.scryfall.next_at = 0.1;
+        assert_eq!(texts.next_for_scryfall(&view, 0.0), None);
+        assert_eq!(texts.next_for_scryfall(&view, 0.1), Some(CardIndex::new(8)));
+        texts.scryfall.tried.insert(CardIndex::new(8));
+        assert_eq!(texts.next_for_scryfall(&view, 0.1), Some(CardIndex::new(1)));
     }
 
     /// The door opens where the gateway is down, or for the cards it left

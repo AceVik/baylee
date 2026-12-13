@@ -89,6 +89,11 @@ fn copied_oracle_row_grows_inside_the_existing_scroll_viewport() {
         "the complete Oracle determines row height"
     );
     assert_eq!(row.min_height, px(stack::STACK_FULL_HEIGHT));
+    assert_eq!(
+        row.flex_direction,
+        FlexDirection::Column,
+        "the heading shares the image's left edge above the effect"
+    );
     assert_eq!(row.max_height, Val::Auto, "no second clipping ceiling");
     let mut bodies = app
         .world_mut()
@@ -102,9 +107,11 @@ fn copied_oracle_row_grows_inside_the_existing_scroll_viewport() {
     );
     let mut panels = app
         .world_mut()
-        .query_filtered::<&Pickable, With<stack::StackPanel>>();
+        .query_filtered::<(&Pickable, &BackgroundGradient, &BoxShadow), With<stack::StackPanel>>();
+    let (pickable, glass, shadow) = panels.single(app.world()).unwrap();
+    assert!(!glass.0.is_empty() && !shadow.0.is_empty());
     assert_eq!(
-        panels.single(app.world()).unwrap(),
+        pickable,
         &Pickable::default(),
         "StackPanel must block pointer raycasts from falling through to the table behind it"
     );

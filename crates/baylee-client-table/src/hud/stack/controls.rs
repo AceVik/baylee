@@ -144,11 +144,18 @@ fn button(
 
 /// Keep the indicated boundary stable from drawing to click. In particular
 /// a stale "to here" must never turn into "through the whole stack".
-fn run_if_current(duel: &mut Duel, boundary: Option<ObjectId>, running: bool) {
+fn run_if_current(
+    duel: &mut Duel,
+    top: Option<ObjectId>,
+    boundary: Option<ObjectId>,
+    running: bool,
+) {
     let Some(view) = &duel.view else { return };
     if duel.watching
         || view.priority_held != running
-        || crate::duel::mark_ahead(duel.stack_selected, view) != boundary
+        || (!running
+            && (view.stack.last().map(|item| item.id) != top
+                || crate::duel::mark_ahead(duel.stack_selected, view) != boundary))
     {
         return;
     }
@@ -167,6 +174,7 @@ fn transport(
     texts: &crate::cardtext::CardTexts,
 ) {
     let running = view.priority_held;
+    let top = view.stack.last().map(|item| item.id);
     let boundary = crate::duel::mark_ahead(selected, view);
     let (label, glyph) = if running {
         (Phrase::HoldRelease, glyph::HAND)
@@ -188,7 +196,7 @@ fn transport(
         .entity(run)
         .observe(move |mut click: On<PointerClick>, mut duel: ResMut<Duel>| {
             click.propagate(false);
-            run_if_current(&mut duel, boundary, running);
+            run_if_current(&mut duel, top, boundary, running);
         });
     if let Some(mark) = boundary.and_then(|id| view.object(id)) {
         let name = crate::face::name_of(mark, view, texts);
@@ -213,8 +221,9 @@ fn transport(
                     {
                         duel.submit(release);
                     }
+                    // Clearing the mark cannot undo the manual priority
+                    // stop requested by releasing an active hold.
                     duel.stack_selected = None;
-                    duel.stack_stop_requested = false;
                 }
             });
     } else if !running {
@@ -398,5 +407,68 @@ pub(in crate::hud) fn spawn_controls(
                 }
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_client_core::test_support::{ViewBuilder, token};
+    use baylee_engine::choice::{PlayerAction, PriorityHold};
+
+    fn two_items() -> Duel {
+        let stack = vec![token(2, 0, "A", 0, 0), token(3, 1, "B", 0, 0)];
+        Duel {
+            view: Some(ViewBuilder::new(2).with_stack(stack).build()),
+            ..default()
+        }
+    }
+
+    #[test]
+    fn stack_controls_never_run_past_a_stale_mark_or_new_response() {
+        let mut duel = two_items();
+        let mark = duel.view.as_ref().unwrap().stack[0].id;
+        let top = duel.view.as_ref().unwrap().stack[1].id;
+        run_if_current(&mut duel, Some(top), Some(mark), false);
+        run_if_current(&mut duel, Some(mark), None, false);
+        duel.stack_selected = Some(mark);
+        run_if_current(&mut duel, Some(top), None, false);
+        assert!(duel.outbox().is_empty());
+        run_if_current(&mut duel, Some(top), Some(mark), false);
+        assert_eq!(
+            duel.take_outbox(),
+            [PlayerAction::SetPriorityHold(
+                PriorityHold::UntilTopOfStack { object: mark }
+            )],
+        );
+        duel.view.as_mut().unwrap().priority_held = true;
+        run_if_current(&mut duel, Some(top), Some(mark), false);
+        assert!(duel.outbox().is_empty(), "a second press cannot release");
+        run_if_current(&mut duel, Some(mark), None, true);
+        assert_eq!(
+            duel.take_outbox(),
+            [PlayerAction::SetPriorityHold(PriorityHold::Always)]
+        );
+        assert!(duel.stack_stop_requested);
+    }
+
+    #[test]
+    fn stack_controls_only_offer_the_selected_seats_own_ability() {
+        let mut view = two_items().view.unwrap();
+        let ability = AbilityRef::new(baylee_core::ids::CardIndex::new(5), 1);
+        for item in &mut view.stack {
+            item.stack_item = Some(baylee_view::StackItem::Ability {
+                source: ObjectId::new(7, 0),
+                ability: Some(ability),
+                rules: None,
+                token: None,
+                text: None,
+            });
+        }
+        let mine = view.stack[0].id;
+        assert_eq!(policy_target(&view, None), None);
+        assert_eq!(policy_target(&view, Some(mine)), Some((mine, ability)));
+        view.stack[0].stack_item = Some(baylee_view::StackItem::Spell);
+        assert_eq!(policy_target(&view, Some(mine)), None);
     }
 }

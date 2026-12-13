@@ -52,6 +52,9 @@ pub(in crate::hud) fn stack_sentence(
     item: &baylee_client_core::board::StackItem,
     faces: &FaceCtx<'_>,
 ) -> Option<Vec<TextBlock>> {
+    if item.face_down {
+        return None;
+    }
     let said = match item.kind {
         baylee_client_core::board::StackKind::Spell => spell_effect(item, faces),
         baylee_client_core::board::StackKind::Ability { .. } => printed_sentence(item, faces),
@@ -59,7 +62,10 @@ pub(in crate::hud) fn stack_sentence(
     let said = match grantor_name(item, faces) {
         Some(name) => {
             let mut blocks = vec![TextBlock::Rules(name)];
-            blocks.extend(said.unwrap_or_default());
+            blocks.extend(
+                said.or_else(|| source_context(item, faces))
+                    .unwrap_or_default(),
+            );
             Some(blocks)
         }
         None => said,
@@ -97,6 +103,10 @@ pub(super) fn source_context(
     if item.face_down {
         return None;
     }
+    labeled_source(rules, faces)
+}
+
+fn labeled_source(rules: baylee_view::RulesFace, faces: &FaceCtx<'_>) -> Option<Vec<TextBlock>> {
     let label = Phrase::StackSourceRules.text(Lang::of(&faces.settings.lang));
     let text = faces.texts.effect(rules.card, rules.face)?;
     let mut blocks = vec![TextBlock::Rules(label.to_string())];
@@ -112,7 +122,7 @@ fn spell_effect(
     faces: &FaceCtx<'_>,
 ) -> Option<Vec<TextBlock>> {
     use baylee_core::types::TypeSet;
-    if item.face_down || item.modes.is_some_and(|(_, set)| set != 0) {
+    if item.modes.is_some_and(|(_, set)| set != 0) {
         return None;
     }
     let object = faces.view?.object(item.id)?;
@@ -135,14 +145,25 @@ fn chosen_modes(
 ) -> Option<Vec<TextBlock>> {
     let (rules, set) = item.modes?;
     let lang = Lang::of(&faces.settings.lang);
-    let blocks: Vec<TextBlock> = (0..8_usize)
+    let mut unknown = false;
+    let mut blocks: Vec<TextBlock> = (0..8_usize)
         .filter(|i| set & (1 << i) != 0)
         .map(|i| {
-            let words = crate::choices::mode_words(Some(faces.texts), rules.card, i)
-                .unwrap_or_else(|| Phrase::CastModeNumber.fill(lang, &[&(i + 1).to_string()]));
+            // The cast chooser numbers the front face. A different face
+            // must never borrow a front-face mode with the same index.
+            let words = (rules.face == 0)
+                .then(|| crate::choices::mode_words(Some(faces.texts), rules.card, i))
+                .flatten()
+                .unwrap_or_else(|| {
+                    unknown = true;
+                    Phrase::CastModeNumber.fill(lang, &[&(i + 1).to_string()])
+                });
             TextBlock::Rules(format!("\u{2022} {words}"))
         })
         .collect();
+    if unknown && let Some(context) = labeled_source(rules, faces) {
+        blocks.extend(context);
+    }
     (!blocks.is_empty()).then_some(blocks)
 }
 
@@ -245,20 +266,10 @@ pub(in crate::hud) fn ability_sentence(
                 );
             }
             if ability.index == baylee_core::ids::AbilityRef::SYNTHETIC {
-                let oracle = faces.texts.effect(card, rules.face)?;
-                if let Some(line) = oracle.lines().find(|l| {
-                    l.starts_with("Madness ")
-                        || l.starts_with("Madness—")
-                        || l.starts_with("Wahnsinn ")
-                        || l.starts_with("Wahnsinn—")
-                        || l.starts_with("Miracle ")
-                        || l.starts_with("Miracle—")
-                        || l.starts_with("Wunder ")
-                        || l.starts_with("Wunder—")
-                }) {
-                    return Some(baylee_client_core::card_face::split_blocks(line));
-                }
-                return Some(baylee_client_core::card_face::split_blocks(&oracle));
+                // This handle does not identify a printed line. In particular
+                // the presence of a keyword in the printing does not prove
+                // which trigger is resolving, in any language.
+                return labeled_source(rules, faces);
             }
             // Embedded grants (Vesuvan's upkeep ability) have no standalone
             // sentence. Preserve the complete source Oracle, never the face

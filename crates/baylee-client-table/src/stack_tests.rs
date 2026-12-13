@@ -124,6 +124,48 @@ fn reaching_a_mark_does_not_fall_through_to_client_autopassing() {
 }
 
 #[test]
+fn stack_order_duration_never_leaks_unseen_cards_or_reissues_an_unchanged_rule() {
+    use baylee_client_core::automation::stack::Edit;
+    let mut duel = duel_with_stack();
+    duel.interaction = None;
+    let ability = AbilityRef::new(CardIndex::new(12), 2);
+    let policy = AbilityOrder {
+        ability,
+        pass: false,
+        answer: Some(StandingAnswer::No),
+    };
+    assert_eq!(
+        duel.game_orders
+            .edit(&[], ability, Edit::Answer(policy.answer)),
+        None,
+    );
+    let mut app = App::new();
+    app.insert_resource(duel)
+        .init_resource::<prefs::Prefs>()
+        .add_systems(Update, run_autopilot);
+    app.update();
+    assert!(app.world().resource::<Duel>().outbox().is_empty());
+    shows(&mut app.world_mut().resource_mut::<Duel>(), &[12]);
+    app.update();
+    let mut duel = app.world_mut().resource_mut::<Duel>();
+    assert_eq!(duel.take_outbox(), [policy.action()]);
+    let saved = duel
+        .game_orders
+        .edit(&[], ability, Edit::Remember(true))
+        .unwrap();
+    set_ability_order(
+        &mut app
+            .world_mut()
+            .resource_mut::<prefs::Prefs>()
+            .edit()
+            .ability_orders,
+        saved,
+    );
+    app.update();
+    assert!(app.world().resource::<Duel>().outbox().is_empty());
+}
+
+#[test]
 fn remembered_rules_are_installed_once_and_cleared_in_the_engine() {
     let ability = AbilityRef::new(CardIndex::new(12), 2);
     let order = AbilityOrder {
