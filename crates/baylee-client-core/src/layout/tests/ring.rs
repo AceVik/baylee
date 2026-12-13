@@ -167,7 +167,7 @@ fn the_middle_stays_clear_for_the_table() {
 fn every_seat_at_a_bigger_table_reaches_the_compact_duel_width() {
     let duel = seats(2).into_iter().map(Seat::alone).collect::<Vec<_>>();
     for aspect in [HUD_ASPECT, 16.0 / 9.0, 1.6, 1.0, 0.6, 0.46, 2.8] {
-        let depth = POD_DEPTH + 1.1 * wide_duel(aspect);
+        let depth = REFERENCE_DEPTH + 1.1 * wide_duel(aspect);
         let duel_width =
             TableLayout::on_ring_with_duel_depth(&duel, aspect, None, depth).slots[0].lane_width();
         // A phone's duel is narrower than the floor, and the floor holds.

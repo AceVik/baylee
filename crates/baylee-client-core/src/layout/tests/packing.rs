@@ -151,8 +151,11 @@ fn battlefield_cards_fill_the_rows_with_room_for_their_trim() {
             let layout = TableLayout::new(&players, aspect, None);
             for slot in &layout.slots {
                 let size = slot.battlefield_card_scale();
-                let min = if seats == 2 { 1.30 } else { 1.0 };
-                assert!(size >= min, "{seats} at {aspect}: {size}");
+                let previous = if seats == 2 { 1.33 } else { 1.0334 };
+                assert!(
+                    (1.099..=1.101).contains(&(size / previous)),
+                    "{seats} at {aspect}: {size}"
+                );
                 let row_height = slot.lane_height() / slot.scale;
                 assert!(row_height - CARD_HEIGHT * size >= 0.09);
                 let forward = slot.forward();

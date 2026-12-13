@@ -54,7 +54,9 @@ pub const CARD_WIDTH: f32 = 1.0;
 pub const CARD_HEIGHT: f32 = 1.397;
 /// Maximum card scale on the battlefield. Piles and other surfaces use the
 /// standard card size.
-pub const BATTLEFIELD_CARD_SCALE: f32 = 1.33;
+pub const BATTLEFIELD_CARD_SCALE: f32 = 1.463;
+// Keep the same relative enlargement on the shorter multiplayer rows.
+const MULTIPLAYER_CARD_SCALE: f32 = 1.137;
 /// Clear distance between the permanent's card height and its row edges.
 const BATTLEFIELD_CARD_AIR: f32 = CARD_HEIGHT * 0.075;
 /// A card's width divided by its height.
@@ -1553,13 +1555,19 @@ impl TableLayout {
 ///
 /// The multiplayer footprint stays fixed as the ring grows, so the mats
 /// can pack closely enough for a home view of a full table.
-pub const POD_DEPTH: f32 = CARD_HEIGHT * 3.0 * 1.18 + crate::tabletop::MAT_LEDGE;
+pub const POD_DEPTH: f32 = (CARD_HEIGHT * MULTIPLAYER_CARD_SCALE + BATTLEFIELD_CARD_AIR) * 3.0
+    + STAGE_STEP
+    + crate::tabletop::MAT_LEDGE;
+
+// Width and depth must be independent: increasing the row height must not
+// also widen every mat in the ring and undo that gain in the camera fit.
+const REFERENCE_DEPTH: f32 = CARD_HEIGHT * 3.0 * 1.18 + crate::tabletop::MAT_LEDGE;
 
 const DUEL_POD_DEPTH: f32 = (CARD_HEIGHT * BATTLEFIELD_CARD_SCALE + BATTLEFIELD_CARD_AIR) * 3.0
     + STAGE_STEP
     + crate::tabletop::MAT_LEDGE;
 
-const WIDE_DUEL_AIR: f32 = 0.23;
+const WIDE_DUEL_AIR: f32 = 0.06;
 const DUEL_BADGE_DEPTH: f32 =
     (2.0 * crate::cardplate::BADGE_RISE * BATTLEFIELD_CARD_SCALE - BATTLEFIELD_CARD_AIR) * 3.0
         + 0.003;
@@ -1610,7 +1618,7 @@ fn standard_board(seats: usize, aspect: f32) -> f32 {
         return MIN_POD_WIDTH;
     }
     let duel = [Seat::alone(PlayerId::new(0)), Seat::alone(PlayerId::new(1))];
-    let depth = POD_DEPTH + 1.1 * wide_duel(aspect);
+    let depth = REFERENCE_DEPTH + 1.1 * wide_duel(aspect);
     let duel = TableLayout::on_ring_with_duel_depth(&duel, aspect, None, depth);
     (duel.slots[0].half_extent.x * 2.0).max(MIN_POD_WIDTH)
 }
