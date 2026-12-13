@@ -108,22 +108,72 @@ fn spawn_list(commands: &mut Commands, env: &Env, list: VirtualList, scroll_y: f
     entity
 }
 
+/// One pitch and column count for loading and live rows.
+fn pool_geometry(env: &Env) -> (f32, usize) {
+    let pitch = match env.ui().pool_view {
+        PoolView::List => env.pool_pitch(),
+        PoolView::Compact => (env.kit.m.hit + env.kit.m.scaled(3.0)).round(),
+        PoolView::Grid => env.kit.m.scaled(264.0).round(),
+    };
+    let cols = match (env.ui().pool_view, env.kit.m.frame) {
+        (PoolView::Grid, Frame::Vast | Frame::Wide) => 4,
+        (PoolView::Grid, Frame::Phone) => 2,
+        (PoolView::Grid, _) => 3,
+        _ => 1,
+    };
+    (pitch, cols)
+}
+
+/// Keep the same rhythm during the first pool read. These passive cells
+/// live inside the clipped list box and never become keyboard stops.
+pub(super) fn loading_pool(commands: &mut Commands, env: &Env) -> Entity {
+    use crate::shellkit::{
+        px_fixed,
+        states::{CardShape, card_skeleton},
+    };
+    let (pitch, cols) = pool_geometry(env);
+    let m = env.kit.m;
+    let (shape, gap, rows) = match env.ui().pool_view {
+        PoolView::List => (CardShape::Row, m.scaled(4.), 10),
+        PoolView::Compact => (CardShape::Compact, m.scaled(3.), 14),
+        PoolView::Grid => (CardShape::Cover, m.scaled(8.), 3),
+    };
+    let slots = commands
+        .spawn((
+            Node {
+                display: Display::Grid,
+                width: percent(100.),
+                flex_shrink: 0.,
+                grid_template_columns: vec![RepeatedGridTrack::flex(
+                    u16::try_from(cols).unwrap_or(1),
+                    1.,
+                )],
+                column_gap: px_fixed(gap),
+                row_gap: px_fixed(gap),
+                padding: UiRect::top(px_fixed(if env.ui().pool_grouped {
+                    env.head_pitch()
+                } else {
+                    0.
+                })),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for cell in 0..rows * cols {
+        let tile = card_skeleton(commands, env.kit, shape, cell / cols, pitch - gap);
+        commands.entity(slots).add_child(tile);
+    }
+    slots
+}
+
 /// The pool's rows, for `slots` in order (list, compact, or grid; optionally grouped by type).
 #[allow(clippy::too_many_lines)]
 pub(super) fn pool(commands: &mut Commands, env: &Env, slots: Vec<usize>) -> Entity {
     let view = env.ui().pool_view;
     let grouped = env.ui().pool_grouped;
     let head_h = env.head_pitch();
-    let pitch = match view {
-        PoolView::List => env.pool_pitch(),
-        PoolView::Compact => (env.kit.m.hit + env.kit.m.scaled(3.0)).round(),
-        PoolView::Grid => env.kit.m.scaled(264.0).round(),
-    };
-    let cols = match env.kit.m.frame {
-        Frame::Vast | Frame::Wide => 4,
-        Frame::Phone => 2,
-        _ => 3,
-    };
+    let (pitch, cols) = pool_geometry(env);
     let mut items = Vec::new();
     let mut tops = Vec::new();
     let mut heights = Vec::new();

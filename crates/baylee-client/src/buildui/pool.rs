@@ -738,8 +738,9 @@ pub(super) fn list(commands: &mut Commands, holder: Entity, env: &Env) {
     let results = shown(env);
     let shown_count = results.len();
     if !deck.loaded() {
-        let rows = crate::shellkit::states::skeleton(commands, kit, 6);
+        let rows = virtual_rows::loading_pool(commands, env);
         commands.entity(list_box).add_child(rows);
+        super::attach_soft_list_edges(commands, list_box);
     } else if results.is_empty() {
         let said = crate::shellkit::states::empty(
             commands,
