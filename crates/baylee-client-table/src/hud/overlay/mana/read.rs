@@ -56,6 +56,10 @@ impl Guidance {
             .filter(|p| duel.hovered == Some(id) && p.current_for(duel));
         if let Some(preview) = payment {
             guide.payment(preview, view, texts, lang);
+        } else if let Some(cost) = ordinary_price(view, legal, card) {
+            let mut row = Row::new(Phrase::RowManaPayment.text(lang), palette::DOCK_INK, 1);
+            row.before = manapip::cost(&cost);
+            guide.rows.push(row);
         }
         if let Some(face) = crate::reach::printed_face(card.card)
             && !face.mandatory_additional_costs.is_empty()
@@ -109,7 +113,14 @@ impl Guidance {
         self.rows.push(summary);
         let sources = grouped(preview.plan.steps.iter().filter_map(|step| {
             let object = view.object(step.source)?;
-            Some(crate::face::name_in(object, view, texts, lang))
+            let mut name = crate::face::name_in(object, view, texts, lang);
+            // Mystic Gate, for instance, may ask the same colour twice.
+            for color in step.color.into_iter().chain(step.second) {
+                name.push_str(" {");
+                name.push_str(&crate::mana_stream::letters(&[color]));
+                name.push('}');
+            }
+            Some(name)
         }));
         if !sources.is_empty() {
             self.rows.push(Row::new(sources, palette::DOCK_INK, 1));
@@ -147,8 +158,17 @@ impl Guidance {
             };
             let mut label = choices::cast_label(way.kind, lang, card.id, names);
             let detail = detail(card, way.kind, lang);
-            if label.is_empty() || (!detail.is_empty() && detail != Phrase::GuideOther.text(lang)) {
+            if label.is_empty() {
                 label = detail;
+            } else if !detail.is_empty() {
+                if matches!(way.kind, CastModeKind::Alternative(_)) {
+                    if detail != Phrase::GuideOther.text(lang) {
+                        label = detail;
+                    }
+                } else {
+                    label.push_str(" · ");
+                    label.push_str(&detail);
+                }
             }
             if label.is_empty() {
                 label = Phrase::GuideModes.text(lang).to_owned();
@@ -163,6 +183,33 @@ impl Guidance {
             self.rows.push(row);
         }
     }
+}
+
+/// When the plan can't be used, a host quote is still useful for a missing
+/// payment, an increased or reduced price, or a comparison to other modes.
+/// Don't manufacture a normal option on a modal-only cast.
+fn ordinary_price(
+    view: &PlayerView,
+    legal: &LegalActions,
+    card: &HandObject,
+) -> Option<baylee_core::mana::ManaCost> {
+    let mut ways = legal
+        .cast_ways
+        .iter()
+        .filter(|(id, _)| *id == card.id)
+        .peekable();
+    if ways.peek().is_some() {
+        return ways
+            .find(|(_, way)| way.kind == CastModeKind::Normal)
+            .map(|(_, way)| way.cost);
+    }
+    if !legal.castable_once_paid(card.id) {
+        return None;
+    }
+    let cost = crate::mana_run::spell_cost(view, legal, card.id)?;
+    let printed = crate::manasources::hand_cost(card)?;
+    (printed.symbols().next().is_some() && (legal.payable.contains(&card.id) || cost != printed))
+        .then_some(cost)
 }
 
 fn detail(card: &HandObject, kind: CastModeKind, lang: Lang) -> String {

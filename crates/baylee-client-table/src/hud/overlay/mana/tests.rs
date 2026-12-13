@@ -67,6 +67,28 @@ fn refusing_is_conservative_and_never_masks_a_selection() {
 }
 
 #[test]
+fn missing_payment_shows_the_adjusted_price_without_spending_mana() {
+    let duel = at_priority(
+        "Wild Nacatl",
+        LegalActions {
+            payable: vec![ID],
+            spell_increases: vec![(ID, CastModeKind::Normal, 2)],
+            ..LegalActions::default()
+        },
+    );
+    let guide = guide(&duel).unwrap();
+    assert_eq!(
+        guide.rows[0].text,
+        Phrase::CardCostsUnavailable.text(Lang::De)
+    );
+    assert_eq!(
+        guide.rows[1].before,
+        baylee_client_core::manapip::cost(&ManaCost::parse("{2}{G}"))
+    );
+    assert!(duel.outbox().is_empty());
+}
+
+#[test]
 fn sacrifice_discard_and_alternative_prices_come_from_the_right_face() {
     let offered = LegalActions {
         castable: vec![ID],
@@ -126,7 +148,7 @@ fn the_footer_uses_the_current_cached_plan_and_leaves_taps_editable() {
     let guide = Guidance::for_hover(&duel, card, &texts, Lang::En, 540.0).unwrap();
     assert!(guide.height() <= 124.0);
     assert_eq!(guide.rows[0].before.len(), 1);
-    assert!(guide.rows.iter().any(|r| r.text == "Forest"));
+    assert!(guide.rows.iter().any(|r| r.text.starts_with("Forest")));
     assert!(
         guide
             .rows
@@ -136,7 +158,10 @@ fn the_footer_uses_the_current_cached_plan_and_leaves_taps_editable() {
     assert!(duel.outbox().is_empty());
     assert!(!duel.drafting());
     duel.view.as_mut().unwrap().seq += 1;
-    assert!(Guidance::for_hover(&duel, card, &texts, Lang::En, 540.0).is_none());
+    let updated = Guidance::for_hover(&duel, card, &texts, Lang::En, 540.0);
+    assert!(updated.is_none_or(|guide| guide.rows.iter().all(|row| {
+        !row.text.starts_with("Forest") && row.text != Phrase::GuideAdjust.text(Lang::En)
+    })));
     duel.view.as_mut().unwrap().seq -= 1;
     let source = duel.mana_preview.as_ref().unwrap().plan.steps[0].source;
     let _ = crate::input::activate_card(&mut duel, card);
