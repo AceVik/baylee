@@ -1,0 +1,13 @@
+ShelfManage = Organizza
+ShelfFolder = Cartella
+ShelfTags = Tag separati da virgole
+ShelfLimits = Fino a 8 tag. Massimo 28 caratteri per tag o cartella.
+ShelfCollections = Raccolte
+ShelfUnfiled = Senza cartella
+ShelfUnplayed = Mai giocati
+ShelfWinning = Vincenti
+ShelfCheck = Da verificare
+ShelfVariants = Con varianti
+ShelfBanner = Banner del mazzo
+ShelfZoom = Zoom
+ShelfPosition = Posizione

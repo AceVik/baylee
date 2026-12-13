@@ -1,0 +1,13 @@
+ShelfManage = Organisieren
+ShelfFolder = Ordner
+ShelfTags = Tags mit Komma trennen
+ShelfLimits = Bis zu 8 Tags. Pro Tag oder Ordner sind 28 Zeichen möglich.
+ShelfCollections = Sammlungen
+ShelfUnfiled = Ohne Ordner
+ShelfUnplayed = Ungespielt
+ShelfWinning = Siegerdecks
+ShelfCheck = Prüfen
+ShelfVariants = Mit Varianten
+ShelfBanner = Deckbanner
+ShelfZoom = Zoom
+ShelfPosition = Position

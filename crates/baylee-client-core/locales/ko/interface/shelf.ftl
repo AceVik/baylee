@@ -1,0 +1,13 @@
+ShelfManage = 정리
+ShelfFolder = 폴더
+ShelfTags = 태그 (예: Cats, Dogs)
+ShelfLimits = 태그는 최대 8개. 태그와 폴더 이름은 각각 28자까지 입력하세요.
+ShelfCollections = 모음
+ShelfUnfiled = 미분류
+ShelfUnplayed = 게임 없음
+ShelfWinning = 승률 우세
+ShelfCheck = 확인 필요
+ShelfVariants = 다른 버전 있음
+ShelfBanner = 덱 배너
+ShelfZoom = 확대
+ShelfPosition = 위치
