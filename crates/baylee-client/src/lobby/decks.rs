@@ -1631,16 +1631,40 @@ fn empty_shelf(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity 
     card
 }
 
+fn tile_height(kit: Kit, view: DecksView) -> f32 {
+    match view {
+        DecksView::Gallery => kit.m.tile,
+        DecksView::List => kit.m.scaled(74.0),
+        DecksView::Compact => kit.m.scaled(132.0),
+    }
+}
+
+/// Fill the same grid that will receive the deck tiles. Lists keep their
+/// single track and the phone gallery keeps its two columns.
+fn loading_tiles(commands: &mut Commands, grid: Entity, kit: Kit, view: DecksView) {
+    use crate::shellkit::states::{CardShape, card_skeleton};
+    let shape = if view == DecksView::List {
+        CardShape::Row
+    } else {
+        CardShape::Deck
+    };
+    let count = match kit.m.frame {
+        ShellFrame::Phone => 4,
+        ShellFrame::Wide | ShellFrame::Vast => 8,
+        _ => 6,
+    };
+    for index in 0..count {
+        let tile = card_skeleton(commands, kit, shape, index, tile_height(kit, view));
+        commands.entity(grid).add_child(tile);
+    }
+}
+
 /// The New deck tile: clean, prominent card last on the shelf with an accent
 /// `+` badge, title, and subtitle.
 #[allow(clippy::too_many_lines)] // Gallery/Compact card and List-row layout in one tile constructor
 fn new_tile(commands: &mut Commands, kit: Kit, lang: Lang, view: DecksView) -> Entity {
     let is_list = view == DecksView::List;
-    let min_h = match view {
-        DecksView::Gallery => kit.m.tile,
-        DecksView::List => kit.m.scaled(74.0),
-        DecksView::Compact => kit.m.scaled(132.0),
-    };
+    let min_h = tile_height(kit, view);
     let rest_bg = tokens::CONTROL.with_alpha(0.24);
     let rest_border = tokens::ACCENT.with_alpha(0.38);
     let face = commands
@@ -1763,16 +1787,16 @@ fn house(
     let lang = lobby.lang();
     let lib = lobby.library();
     if lib.house.is_empty() {
-        let said = if lib.loading {
-            Phrase::LibraryLoading.text(lang)
-        } else {
-            Phrase::LibraryEmpty.text(lang)
-        };
         if lib.loading {
-            let skeleton = crate::shellkit::states::skeleton(commands, kit, 3);
-            commands.entity(scroll).add_child(skeleton);
+            loading_tiles(commands, grid, kit, state.decks.view);
         } else if lib.error.is_none() {
-            let line = parts::line(commands, kit, said, kit.m.text, tokens::MUTED);
+            let line = parts::line(
+                commands,
+                kit,
+                Phrase::LibraryEmpty.text(lang),
+                kit.m.text,
+                tokens::MUTED,
+            );
             commands.entity(scroll).add_child(line);
         }
         return;

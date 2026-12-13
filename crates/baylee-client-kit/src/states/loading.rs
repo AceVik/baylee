@@ -41,6 +41,8 @@ pub enum CardShape {
     Compact,
     /// Upright artwork and a caption below.
     Cover,
+    /// Title, landscape artwork, credit and a footer.
+    Deck,
 }
 
 /// A passive card, measured in the destination's grid. The caller supplies
@@ -53,7 +55,7 @@ pub fn card_skeleton(
     height: f32,
 ) -> Entity {
     let m = kit.m;
-    let cover = shape == CardShape::Cover;
+    let cover = matches!(shape, CardShape::Cover | CardShape::Deck);
     let compact = shape == CardShape::Compact;
     let tile = commands
         .spawn((
@@ -81,6 +83,21 @@ pub fn card_skeleton(
             Pickable::IGNORE,
         ))
         .id();
+    if shape == CardShape::Deck {
+        let title = bar(commands, row, percent(70.), m.px(14.));
+        let art = bar(
+            commands,
+            row,
+            percent(86.),
+            px_fixed((height - m.scaled(100.)).max(0.)),
+        );
+        let credit = bar(commands, row, percent(53.), m.px(8.));
+        let action = bar(commands, row, percent(68.), m.px(24.));
+        commands
+            .entity(tile)
+            .add_children(&[title, art, credit, action]);
+        return tile;
+    }
     if cover {
         let art = commands
             .spawn((
@@ -179,6 +196,7 @@ mod tests {
             (CardShape::Row, 68.),
             (CardShape::Compact, 44.),
             (CardShape::Cover, 256.),
+            (CardShape::Deck, 206.),
         ]
         .map(|(shape, height)| {
             (
