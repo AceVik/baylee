@@ -187,7 +187,15 @@ fn seat_card(
             );
         }
         walk(commands, toggle);
-        commands.entity(line).add_children(&[words, toggle]);
+        // A localized deck action can use the entire row, especially before
+        // the guest has picked a deck. Never shrink it under the ready switch.
+        let readiness = parts::row(commands, kit, false);
+        commands
+            .entity(readiness)
+            .add_children(&[words, toggle])
+            .entry::<Node>()
+            .and_modify(|mut n| n.justify_content = JustifyContent::Center);
+        commands.entity(card).add_child(readiness);
     }
     let setup = if game.yours {
         lobby.room_draft().map_or(&game.setup, |d| &d.setup)

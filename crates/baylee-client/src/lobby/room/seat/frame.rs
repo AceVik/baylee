@@ -59,6 +59,24 @@ fn height(chair: Chair) -> Val {
     px_fixed((2. * m.hit).max(m.scaled(if chair.compact { 84. } else { 112. })))
 }
 
+fn rail_width(kit: Kit) -> Val {
+    px_fixed(kit.m.hit.max(kit.m.scaled(56.)))
+}
+
+/// Keep long titles and rank ribbons free to use the full line below the
+/// portrait. The inspect and drag area only owns the column between the
+/// action rails, including the grip and the centre of those two lines.
+pub(super) fn inspect_area(kit: Kit) -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        top: px_fixed(0.),
+        bottom: px_fixed(0.),
+        left: rail_width(kit),
+        right: rail_width(kit),
+        ..default()
+    }
+}
+
 pub(super) fn side(commands: &mut Commands, chair: Chair, left: bool) -> Entity {
     commands
         .spawn((
@@ -67,7 +85,7 @@ pub(super) fn side(commands: &mut Commands, chair: Chair, left: bool) -> Entity 
                 top: px_fixed(0.),
                 left: if left { px_fixed(0.) } else { Val::Auto },
                 right: if left { Val::Auto } else { px_fixed(0.) },
-                width: chair.kit.m.px(56.),
+                width: rail_width(chair.kit),
                 height: height(chair),
                 display: Display::Grid,
                 grid_template_rows: vec![RepeatedGridTrack::fr(2, 1.)],
@@ -102,7 +120,7 @@ pub(super) fn grip(commands: &mut Commands, holder: Entity, kit: Kit) {
         .spawn((
             Text::new("\u{f58d}"),
             crate::hud::icon_tf(kit.fonts, kit.m.small),
-            TextColor(tokens::MUTED.with_alpha(0.84)),
+            TextColor(tokens::INK.with_alpha(0.90)),
             Pickable::IGNORE,
         ))
         .id();

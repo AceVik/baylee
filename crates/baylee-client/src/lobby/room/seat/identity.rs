@@ -314,20 +314,24 @@ pub(super) fn draw(
         }
         .text(lang)
     );
-    commands.entity(identity).insert((
-        Pickable::default(),
-        crate::ui_button::UiButton,
-        Press::Room(RoomPress::Inspect(at)),
-    ));
+    let inspect = commands
+        .spawn((
+            frame::inspect_area(kit),
+            Pickable::default(),
+            crate::ui_button::UiButton,
+            Press::Room(RoomPress::Inspect(at)),
+        ))
+        .id();
+    commands.entity(header).add_child(inspect);
     if !kit.m.touch() {
         commands
-            .entity(identity)
+            .entity(inspect)
             .insert(crate::lobby::hint::HoverHint(hint));
     }
     if game.yours {
         frame::grip(commands, portrait_slot, kit);
         commands
-            .entity(identity)
+            .entity(inspect)
             .insert(baylee_client_kit::scroll::DragHandle);
     }
     (empty, name)

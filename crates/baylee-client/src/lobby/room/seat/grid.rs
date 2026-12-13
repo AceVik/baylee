@@ -121,10 +121,10 @@ mod tests {
     use crate::shellkit::{ShellMetrics, TextSize, Viewport};
     use client_core::lobby::{GameListing, GameSeat};
 
-    #[test]
-    fn long_names_and_eight_teams_share_two_aligned_rows() {
+    fn full_room(host: bool) -> (App, f32) {
         let (mut app, fonts) = crate::face::testing::layout_app();
         let mut state = LobbyState::default();
+        state.lobby.set_lang(Lang::De);
         state.lobby.apply(LobbyEvent::LoggedIn {
             token: "local".into(),
             username: None,
@@ -134,16 +134,21 @@ mod tests {
             .apply(LobbyEvent::Games(GameListing::of(vec![GameSummary {
                 id: "local-table".into(),
                 state: "waiting".into(),
-                yours: true,
+                yours: host,
+                places: Some(default()),
                 seats: (0_u8..8)
                     .map(|i| GameSeat {
                         seat: u32::from(i),
                         taken: true,
                         player: Some(format!("Long player name number {i}")),
                         team: Some(i + 1),
-                        host: i == 0,
+                        host: i == u8::from(!host),
                         you: i == 0,
-                        deck: format!("A long deck name for chair {i}"),
+                        deck: if i == 0 && !host {
+                            String::new()
+                        } else {
+                            format!("A long deck name for chair {i}")
+                        },
                         ..default()
                     })
                     .collect(),
@@ -152,7 +157,7 @@ mod tests {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1280., 720.), TextSize::M),
-            language: Lang::En,
+            language: Lang::De,
         };
         let mut commands = app.world_mut().commands();
         let root = commands
@@ -177,6 +182,33 @@ mod tests {
         for _ in 0..4 {
             app.update();
         }
+        (app, kit.m.hit)
+    }
+
+    #[test]
+    fn guest_can_inspect_change_seats_pick_a_deck_and_ready_without_overlapping_hits() {
+        let (mut app, hit) = full_room(false);
+        let world = app.world_mut();
+        let mut controls = world.query::<(&Press, &ComputedNode, &bevy::ui::UiGlobalTransform)>();
+        let mut bounds = |action| {
+            let (_, node, pose) = controls
+                .iter(world)
+                .find(|(p, ..)| **p == Press::Room(action))
+                .expect("guest control");
+            Rect::from_center_size(pose.translation, node.size())
+        };
+        let map = bounds(RoomPress::Places(places::Action::Inspect(0)));
+        let inspect = bounds(RoomPress::Inspect(0));
+        let pick = bounds(RoomPress::RoomDeckPicker(0));
+        let ready = bounds(RoomPress::Ready(0, true));
+        assert!(inspect.width() >= hit && inspect.height() >= hit);
+        assert!(map.max.x <= inspect.min.x, "{map:?} {inspect:?}");
+        assert!(pick.max.y <= ready.min.y, "{pick:?} {ready:?}");
+    }
+
+    #[test]
+    fn long_names_and_eight_teams_share_two_aligned_rows() {
+        let (mut app, hit) = full_room(true);
         let world = app.world_mut();
         let mut controls = world.query::<(&Press, &ChildOf, &bevy::ui::UiGlobalTransform)>();
         let mut chairs = [Rect::default(); 8];
@@ -199,7 +231,7 @@ mod tests {
             assert!((chair.center().x - chairs[7 - i].center().x).abs() <= 1.);
             assert!((chair.min.y - chairs[(i / 4) * 4].min.y).abs() <= 1.);
         }
-        assert!(chairs[4].min.y - chairs[0].max.y >= kit.m.hit);
+        assert!(chairs[4].min.y - chairs[0].max.y >= hit);
     }
 
     #[test]
