@@ -176,7 +176,7 @@ pub(crate) fn inspect_table(
     };
     let size = crate::hud::scale::space(window, ui.as_deref());
     let u = ui.as_ref().map_or(1., |u| u.0.max(f32::EPSILON));
-    let canvas = Canvas::for_table(size, duel.arrangement).with_drawer(duel.hand_drawn_open);
+    let canvas = Canvas::for_table(size, duel.arrangement).with_hand(&duel);
     let free = Rect::new(
         canvas.left,
         canvas.top,

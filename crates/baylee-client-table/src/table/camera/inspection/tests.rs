@@ -6,6 +6,43 @@ use bevy::input::touch::{TouchInput, TouchPhase, touch_screen_input_system};
 const WINDOW: Vec2 = Vec2::new(1560., 880.);
 
 #[test]
+fn only_a_confirmed_empty_hand_yields_the_row_until_the_next_draw() {
+    use crate::hud::{
+        HAND_ZONE_H, LEDGE_H,
+        hand_drawer::{hand_drop, slide_the_hand},
+    };
+    use baylee_client_core::test_support::ViewBuilder;
+    let mut app = App::new();
+    app.init_resource::<Duel>()
+        .init_resource::<Time>()
+        .insert_resource(State::new(crate::DuelPhase::Playing))
+        .add_systems(Update, slide_the_hand);
+    app.world_mut().spawn(Window::default());
+    let mut empty = ViewBuilder::new(4).build();
+    empty.seats[0].hand_count = 0;
+    let mut drawn = ViewBuilder::new(4)
+        .with_hand(vec![("Forest", 0, 1)])
+        .build();
+    drawn.seats[0].hand_count = 1;
+    for (view, bottom) in [
+        (None, HAND_ZONE_H),
+        (Some(ViewBuilder::new(4).build()), HAND_ZONE_H),
+        (Some(empty), LEDGE_H),
+        (Some(drawn), HAND_ZONE_H),
+    ] {
+        app.world_mut().resource_mut::<Duel>().view = view;
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_secs(1));
+        app.update();
+        let duel = app.world().resource::<Duel>();
+        let canvas = Canvas::hud(WINDOW).with_hand(duel);
+        assert!((canvas.bottom - bottom).abs() < 0.01);
+        assert!((HAND_ZONE_H - hand_drop(duel, false) - bottom).abs() < 0.01);
+    }
+}
+
+#[test]
 fn a_pan_and_pinch_hold_the_same_card_under_both_fingers_at_every_yaw() {
     let before = Grip {
         centre: Vec2::new(360., 320.),

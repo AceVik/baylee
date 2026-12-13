@@ -10,7 +10,8 @@
 //! eased over `SLIDE_SECS` (0.28 s) and written to the nodes' `UiTransform`
 //! only while it moves; reduced motion is the cut. Nothing in the hand
 //! moves under the finger: a press on a card that is sliding is the card's.
-//! Off a phone the drawer is always open and nothing is written.
+//! Elsewhere only a confirmed empty hand folds itself away. A new
+//! card brings the row back without requiring any action.
 
 use crate::ui_button::UiButton;
 use baylee_client_core::handdrawer::{eased, slide};
@@ -53,6 +54,30 @@ fn on_a_phone(windows: &Query<&Window>, ui: Option<&UiScale>) -> bool {
 #[must_use]
 pub fn drop_at(shown: f32) -> f32 {
     (crate::hud::HAND_ZONE_H - crate::hud::LEDGE_H) * (1.0 - eased(shown))
+}
+
+/// Never infer an empty hand from a missing view or a hidden hand. The
+/// visible row and its seat's public count must both agree.
+pub(crate) fn empty_hand(duel: &Duel) -> bool {
+    !duel.watching
+        && duel.replay.is_none()
+        && duel.view.as_ref().is_some_and(|view| {
+            let seat = duel.perspective.shown(view);
+            crate::shown_hand(view, duel.perspective).is_empty()
+                && view
+                    .seats
+                    .iter()
+                    .any(|s| s.player == seat && s.hand_count == 0)
+        })
+}
+
+/// One offset for the HUD and for the world-space plates that must clear it.
+pub(crate) fn hand_drop(duel: &Duel, phone: bool) -> f32 {
+    if phone || duel.watching || duel.replay.is_some() || duel.hand_drawn_open || empty_hand(duel) {
+        drop_at(duel.hand_shown)
+    } else {
+        0.
+    }
 }
 
 /// A node outside the HUD's tree that rides the drawer all the same: the
@@ -126,21 +151,27 @@ pub fn slide_the_hand(
     let open = match replay {
         Some(open) => !playing || open,
         None if spectator => !playing,
+        None if !phone && empty_hand(&duel) => {
+            !playing
+                || baylee_client_core::handdrawer::needs_the_hand(
+                    duel.view.as_ref(),
+                    duel.interaction
+                        .as_ref()
+                        .map(baylee_client_core::Interaction::pending),
+                )
+        }
         None => !phone || !playing || duel.hand_drawer_open(),
     };
     if duel.hand_drawn_open != open {
         duel.hand_drawn_open = open;
     }
-    let still = prefs.is_some_and(|p| p.all().reduce_motion);
-    let shown = slide(duel.hand_shown, open, time.delta_secs(), still);
+    let speed = prefs.as_ref().map_or(1., |p| p.all().motion_speed.factor());
+    let still = !playing || prefs.is_some_and(|p| p.all().reduce_motion);
+    let shown = slide(duel.hand_shown, open, time.delta_secs() * speed, still);
     if (shown - duel.hand_shown).abs() > f32::EPSILON {
         duel.hand_shown = shown;
     }
-    let drop = if phone || replay.is_some() || spectator {
-        drop_at(shown)
-    } else {
-        0.0
-    };
+    let drop = hand_drop(&duel, phone);
     for (node, mut transform, parent, scroll, (tab, rider)) in &mut nodes {
         let on_the_hud = parent.is_some_and(|p| huds.contains(p.parent()));
         if !rider && !rides(node, on_the_hud, scroll, tab) {

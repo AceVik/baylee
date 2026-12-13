@@ -73,7 +73,9 @@ pub(super) fn add_present_systems(app: &mut App) {
         Update,
         (
             (
-                table::track_canvas,
+                table::track_canvas
+                    .before(table::frame_table)
+                    .before(table::sync_scene),
                 hud::logpanel::focus::sync.before(table::sync_scene),
                 crate::mana_ai::refresh
                     .before(table::track_proposals)

@@ -367,11 +367,7 @@ pub fn hand_top(duel: &Duel, lens: &crate::table::Lens) -> f32 {
     let window = lens.window();
     let phone = baylee_client_core::tableview::TableFrame::of(window.x, window.y)
         == baylee_client_core::tableview::TableFrame::Phone;
-    let drop = if phone {
-        crate::hud::hand_drawer::drop_at(duel.hand_shown)
-    } else {
-        0.0
-    };
+    let drop = crate::hud::hand_drawer::hand_drop(duel, phone);
     window.y - (crate::hud::HAND_ZONE_H - drop)
 }
 

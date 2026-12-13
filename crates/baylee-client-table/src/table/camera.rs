@@ -1006,6 +1006,17 @@ impl Canvas {
         }
     }
 
+    /// Give an empty hand's space to the camera. Keep the table's
+    /// geometry stable in `track_canvas` through draws and discards.
+    fn with_hand(self, duel: &Duel) -> Self {
+        let folded = !duel.hand_drawn_open
+            && duel.replay.is_none()
+            && (duel.watching || crate::hud::hand_drawer::empty_hand(duel));
+        self.with_drawer(duel.hand_drawn_open)
+            .with_spectator(folded)
+            .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open)
+    }
+
     /// With a column of `width` on each side.
     #[must_use]
     pub fn with_peeks(self, width: f32) -> Self {
@@ -1154,9 +1165,7 @@ pub fn frame_table(
         crate::hud::scale::space(window, ui.as_deref()),
         duel.arrangement,
     )
-    .with_drawer(duel.hand_drawn_open)
-    .with_spectator(duel.watching && duel.replay.is_none() && !duel.hand_drawn_open)
-    .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open)
+    .with_hand(&duel)
     .with_clearance(edges.as_deref(), window, ui.as_deref());
     let canvas = panels.available(canvas, &duel, layout);
     // The device's lean and visit camera, and the arrangement in effect at
