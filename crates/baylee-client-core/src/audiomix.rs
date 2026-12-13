@@ -13,12 +13,32 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Independent groups within the device's game sounds fader. Routing belongs
+/// to the event: the same recording can be heard in a shop and during play.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Channel {
+    /// Menus, purchases, priority, clocks and feedback on a refused action.
+    Interface,
+    /// Incoming messages, invitations and confirmed sends.
+    Chat,
+    /// Cards, abilities, combat, counters and life totals.
+    Battlefield,
+    /// Transitions, verdicts, Tower milestones and reward reveals.
+    Atmosphere,
+}
+
 /// The device's volumes.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioMix {
     master: f32,
     effects: f32,
+    interface: f32,
+    chat: f32,
+    battlefield: f32,
+    atmosphere: f32,
+    /// Make brief room in the soundtrack for audible, important game cues.
+    pub lower_music: bool,
     /// Mutes every channel while keeping its level.
     pub muted: bool,
     /// Silence while another window has the focus.
@@ -39,6 +59,11 @@ impl Default for AudioMix {
         Self {
             master: 1.0,
             effects: 1.0,
+            interface: 1.0,
+            chat: 1.0,
+            battlefield: 1.0,
+            atmosphere: 1.0,
+            lower_music: true,
             muted: false,
             mute_in_background: false,
             priority_cue: true,
@@ -67,6 +92,31 @@ impl AudioMix {
     #[must_use]
     pub fn effects(self) -> f32 {
         level(self.effects, 1.0)
+    }
+
+    /// The channel trim before the master and game sounds controls.
+    #[must_use]
+    pub fn channel(self, channel: Channel) -> f32 {
+        level(
+            match channel {
+                Channel::Interface => self.interface,
+                Channel::Chat => self.chat,
+                Channel::Battlefield => self.battlefield,
+                Channel::Atmosphere => self.atmosphere,
+            },
+            1.0,
+        )
+    }
+
+    /// Change one channel without overwriting the user's other levels.
+    pub fn set_channel(&mut self, channel: Channel, volume: f32) {
+        let value = level(volume, self.channel(channel));
+        match channel {
+            Channel::Interface => self.interface = value,
+            Channel::Chat => self.chat = value,
+            Channel::Battlefield => self.battlefield = value,
+            Channel::Atmosphere => self.atmosphere = value,
+        }
     }
 
     /// Sets the overall volume; a value that is no number is ignored.
@@ -99,6 +149,14 @@ impl AudioMix {
     pub fn effects_gain(self, focused: bool) -> f32 {
         self.master_gain(focused) * self.effects() * self.effects()
     }
+
+    /// Combined gain for an effect on this device. The account's sound
+    /// preference and the clip's own level are applied separately.
+    #[must_use]
+    pub fn channel_gain(self, channel: Channel, focused: bool) -> f32 {
+        let trim = self.channel(channel);
+        self.effects_gain(focused) * trim * trim
+    }
 }
 
 #[cfg(test)]
@@ -113,6 +171,38 @@ mod tests {
         assert!((mix.effects_gain(false) - 1.0).abs() < f32::EPSILON);
         let read: AudioMix = serde_json::from_str("{}").expect("reads");
         assert_eq!(read, mix);
+    }
+
+    #[test]
+    fn old_mixes_keep_their_level_and_each_trim_round_trips_independently() {
+        let mut mix: AudioMix = serde_json::from_str(r#"{"effects":0.8,"master":0.5}"#).unwrap();
+        assert!(mix.lower_music);
+        let channels = [
+            Channel::Interface,
+            Channel::Chat,
+            Channel::Battlefield,
+            Channel::Atmosphere,
+        ];
+        for channel in channels {
+            assert!((mix.channel_gain(channel, true) - 0.16).abs() < 1e-6);
+            mix.set_channel(channel, 0.5);
+            mix.set_channel(channel, f32::NAN);
+            assert!((mix.channel_gain(channel, true) - 0.04).abs() < 1e-6);
+        }
+        mix.set_channel(Channel::Chat, -1.0);
+        mix.set_channel(Channel::Interface, 7.0);
+        mix.lower_music = false;
+        mix.mute_in_background = true;
+        assert!(mix.channel_gain(Channel::Chat, true).abs() < f32::EPSILON);
+        assert!((mix.channel_gain(Channel::Interface, true) - 0.16).abs() < 1e-6);
+        assert!((mix.channel_gain(Channel::Battlefield, true) - 0.04).abs() < 1e-6);
+        assert!(
+            channels
+                .into_iter()
+                .all(|c| mix.channel_gain(c, false).abs() < f32::EPSILON)
+        );
+        let saved = serde_json::to_string(&mix).unwrap();
+        assert_eq!(serde_json::from_str::<AudioMix>(&saved).unwrap(), mix);
     }
 
     /// Squared on the way out, both multiply, and the background mute
