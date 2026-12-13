@@ -1,5 +1,8 @@
 //! A tap chooses, a hold inspects, a swipe belongs to the scroller.
-use super::{ChoiceButton, Duel, HoverSpot, Interaction, find_in_lineage, lineage_bearer};
+use super::{
+    CardVisual, ChoiceButton, Duel, HoverSource, HoverSpot, Interaction, find_in_lineage,
+    lineage_bearer,
+};
 use crate::hud::ChoicePreview;
 use baylee_core::ids::ObjectId;
 use bevy::ecs::system::SystemParam;
@@ -7,7 +10,7 @@ use bevy::picking::{hover::HoverMap, pointer::PointerId};
 use bevy::prelude::*;
 use std::time::Duration;
 
-const HOLD: Duration = Duration::from_millis(380);
+pub(super) const HOLD: Duration = Duration::from_millis(380);
 const SLOP: f32 = 9.;
 
 /// Input that owns a press inside the choice drawer.
@@ -19,6 +22,16 @@ pub struct ChoicePresses<'w, 's> {
 }
 
 impl ChoicePresses<'_, '_> {
+    pub(super) fn dragged(&self, click: &PointerClick) -> bool {
+        let PointerId::Touch(id) = click.pointer.id else {
+            return false;
+        };
+        self.touches
+            .as_ref()
+            .and_then(|touches| touches.get_released(id))
+            .is_some_and(|touch| touch.distance().length_squared() > SLOP * SLOP)
+    }
+
     pub(super) fn accepts(
         &self,
         duel: &Duel,
@@ -30,18 +43,10 @@ impl ChoicePresses<'_, '_> {
             return false;
         }
         let preview = find_in_lineage(click.entity, &self.previews, parents);
-        if let PointerId::Touch(id) = click.pointer.id {
-            if preview.is_some() && click.duration >= HOLD {
-                return false;
-            }
-            if self
-                .touches
-                .as_ref()
-                .and_then(|touches| touches.get_released(id))
-                .is_some_and(|touch| touch.distance().length_squared() > SLOP * SLOP)
-            {
-                return false;
-            }
+        if matches!(click.pointer.id, PointerId::Touch(_))
+            && ((preview.is_some() && click.duration >= HOLD) || self.dragged(click))
+        {
+            return false;
         }
         // A change of block aim may put another card at the same row index.
         preview.is_none_or(|p| crate::choices::preview_object(duel, button.index) == Some(p.object))
@@ -61,8 +66,10 @@ impl ChoiceTouch<'_, '_> {
         &mut self,
         hovers: Option<&HoverMap>,
         previews: &Query<&ChoicePreview>,
+        cards: &Query<&CardVisual>,
         parents: &Query<&ChildOf>,
-    ) -> Option<(Entity, ObjectId, Vec2)> {
+        duel: &Duel,
+    ) -> Option<(Entity, ObjectId, Vec2, HoverSource)> {
         let touches = self.touches.as_deref()?;
         let now = self.clock.as_deref()?.elapsed();
         let old = self.started.take();
@@ -73,19 +80,24 @@ impl ChoiceTouch<'_, '_> {
             let Some(touch) = touches.get_pressed(id) else {
                 continue;
             };
-            if touch.distance().length_squared() > SLOP * SLOP {
+            if duel.inspection.consumed(pointer) || touch.distance().length_squared() > SLOP * SLOP
+            {
                 continue;
             }
-            if let Some((row, card)) = entities
-                .keys()
-                .find_map(|&e| lineage_bearer(e, previews, parents))
-            {
+            if let Some((row, object, source)) = entities.keys().find_map(|&e| {
+                lineage_bearer(e, previews, parents)
+                    .map(|(row, card)| (row, card.object, HoverSource::Choice))
+                    .or_else(|| {
+                        lineage_bearer(e, cards, parents)
+                            .map(|(row, card)| (row, card.object, HoverSource::HeldTable))
+                    })
+            }) {
                 let start = old
                     .filter(|&(finger, entity, _)| id == finger && row == entity)
                     .map_or(now, |(_, _, t)| t);
                 *self.started = Some((id, row, start));
                 return (now.saturating_sub(start) >= HOLD)
-                    .then(|| (row, card.object, touch.position()));
+                    .then(|| (row, object, touch.position(), source));
             }
         }
         None

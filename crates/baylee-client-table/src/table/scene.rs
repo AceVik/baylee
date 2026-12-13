@@ -160,6 +160,7 @@ pub fn sync_scene(
     }
 
     let SceneWork {
+        previous_fan,
         wanted,
         live,
         hidden,
@@ -209,6 +210,16 @@ pub fn sync_scene(
         || font_assets.as_ref().is_some_and(DetectChanges::is_changed);
     let decorations = DecorationReady::of(&index);
     let mut hovered_offer = false;
+    // Sample the old anchor before updating any targets. Cards pulled
+    // from a counted pile share one origin, even when the row re-centres.
+    let fan_origin = duel
+        .permanent_fan
+        .as_ref()
+        .filter(|fan| !still && Some(*fan) != previous_fan.as_ref())
+        .and_then(|fan| {
+            let entity = *index.cards.get(&fan.anchor())?;
+            Some((fan, cards.get(entity).ok()?.0.target))
+        });
     // The lane model keeps every object for targeting and keyboard navigation.
     // The scene owns entities only for its visible scroll window.
     for placement in wanted.iter().filter(|p| p.shown) {
@@ -455,6 +466,10 @@ pub fn sync_scene(
                             &transform,
                             object.filter(|_| placement.row_shift.is_some()),
                         )
+                    } else if let Some((fan, origin)) = fan_origin
+                        && fan.pulled(placement.object)
+                    {
+                        origin
                     } else if !still
                         && let Some((row_key, shift)) = placement.row_shift
                         && let Some(&prev_shift) = row_shifts.get(&row_key)
@@ -677,6 +692,28 @@ pub fn sync_scene(
                         .insert((Pickable::IGNORE, Departing::timed(speed)));
                     continue;
                 }
+                // Retract only to the same *public* pile. When the card
+                // is no longer visible it must disappear immediately.
+                if !still
+                    && let Some(fan) = previous_fan.as_ref().filter(|fan| fan.pulled(id))
+                    && duel
+                        .board
+                        .as_ref()
+                        .and_then(|b| b.group(fan.anchor()))
+                        .is_some_and(|group| {
+                            !group.status.is_face_down() && group.members.contains(&id)
+                        })
+                    && let Some(&head) = index.cards.get(&fan.anchor())
+                    && let Ok(target) = cards.get(head).map(|c| c.0.target)
+                    && let Ok((mut motion, ..)) = cards.get_mut(entity)
+                {
+                    motion.target = exit(None, Some(target), &motion.target);
+                    commands
+                        .entity(entity)
+                        .remove::<CardVisual>()
+                        .insert((Pickable::IGNORE, Departing::timed(speed)));
+                    continue;
+                }
                 commands.entity(entity).despawn();
                 continue;
             };
@@ -710,6 +747,9 @@ pub fn sync_scene(
         std::mem::swap(&mut index.fanned, fanned);
     }
     std::mem::swap(row_shifts, next_row_shifts);
+    if *previous_fan != duel.permanent_fan {
+        previous_fan.clone_from(&duel.permanent_fan);
+    }
 
     // Tell the cache what is on screen so the next fetch evicts something
     // else. The placements are the table's own cards; `required_images` is

@@ -37,6 +37,11 @@ impl PermanentFan {
         self.shown.contains(&id)
     }
 
+    /// Last card to bring into view on an overflowing row.
+    pub fn last(&self) -> Option<ObjectId> {
+        self.shown.last().copied()
+    }
+
     /// Visit every member of even a very large group without ever
     /// materialising that many extra cards. A final press closes the fan.
     pub fn next_page(&self) -> Option<Self> {

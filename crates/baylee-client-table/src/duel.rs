@@ -392,6 +392,7 @@ impl Duel {
             combat_question_opened: false,
         }) {
             self.visiting = None;
+            self.inspection.reset();
             self.follow_pending = None;
         }
         self.follow_the_turn(&view);
@@ -1464,6 +1465,7 @@ impl Duel {
                 .as_ref()
                 .is_some_and(|i| matches!(i.pending(), Pending::ChooseBlockers { .. }));
             let attacker = self.view.as_ref().map(|v| v.active).filter(|a| *a != seat);
+            self.inspection.reset();
             self.visiting = if self.arrangement.moves_cards() && blocking {
                 attacker
             } else {

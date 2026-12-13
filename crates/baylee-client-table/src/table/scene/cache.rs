@@ -11,6 +11,7 @@ use super::{
 /// Reusable storage owned by the scene synchronization system.
 #[derive(Default)]
 pub struct SceneWork {
+    pub(super) previous_fan: Option<baylee_client_core::board::PermanentFan>,
     pub(super) wanted: Vec<Placement>,
     pub(super) live: HashSet<ObjectId>,
     pub(super) hidden: HashSet<ObjectId>,

@@ -4,7 +4,41 @@
 use super::*;
 
 mod choice_touch;
+use bevy::picking::pointer::{PointerButton, PointerId};
 use choice_touch::{ChoicePresses, ChoiceTouch, choice_spot};
+
+/// A deliberate request opens a pile. Hovering alone must never reflow the
+/// lane while a player is aiming a spell or tapping for mana.
+fn inspect_pile(duel: &mut Duel, object: ObjectId) {
+    use baylee_client_core::board::PermanentFan;
+    let fan = match duel.permanent_fan.as_ref() {
+        Some(open) if open.anchor() == object => open.next_page(),
+        Some(open) if open.pulled(object) => None,
+        _ if duel
+            .board
+            .as_ref()
+            .and_then(|b| b.group(object))
+            .is_some_and(|g| g.is_stack()) =>
+        {
+            Some(PermanentFan::first(object))
+        }
+        _ => None,
+    };
+    if fan.is_some() || duel.permanent_fan.is_some() {
+        duel.hovered = None;
+        duel.hovered_at = None;
+        duel.permanent_fan = fan;
+        crate::rebuild_board(duel);
+        // A pile on the last visible cell must also reveal the cards it
+        // just opened, even when its row is already scrolling.
+        if let (Some(board), Some(layout), Some(fan)) =
+            (&duel.board, &duel.layout, &duel.permanent_fan)
+            && let Some(last) = fan.last()
+        {
+            duel.rows.follow(board, layout, Some(last));
+        }
+    }
+}
 
 /// What a press on a seat can land on: a chip in the players' strip (or a
 /// peek), which may move the camera, and a seat's plate on the table, which
@@ -46,24 +80,31 @@ pub fn pointer(
 ) {
     let whole = shift_held(keys.as_deref());
     for click in clicks.read() {
-        if click.button != bevy::picking::pointer::PointerButton::Primary
-            || duel.inspection.consumed(click.pointer.id)
-        {
+        if duel.inspection.consumed(click.pointer.id) {
             continue;
         }
         let e = click.entity;
+        if let Some(card) = find_in_lineage(e, &cards, &parents) {
+            if duel.tear.is_some() || choices.dragged(click) {
+                continue;
+            }
+            if click.button == PointerButton::Secondary
+                || (matches!(click.pointer.id, PointerId::Touch(_))
+                    && click.duration >= choice_touch::HOLD)
+            {
+                inspect_pile(&mut duel, card.object);
+                continue;
+            }
+        }
+        if click.button != PointerButton::Primary {
+            continue;
+        }
         // Every click disarms the concession, and the concede branch below
         // reads what it *was*. Taken here rather than in that branch so the
         // rule is one line and cannot be forgotten by a widget added later:
         // a half-pressed concession survives exactly nothing.
         let was_armed = std::mem::take(&mut duel.concede_armed);
         let was_leaving = std::mem::take(&mut duel.leave_armed);
-        // A board the tear is moving takes no press until it docks
-        // (DESIGN-v8 §2.4, the owner's tear): the card under the finger is
-        // on its way somewhere else.
-        if duel.tear.is_some() && find_in_lineage(e, &cards, &parents).is_some() {
-            continue;
-        }
         // A scrollbar or a group-fold button is pressed to scroll or fold,
         // never to choose: both lie inside a stack row, and the row stands
         // for its spell, so a press there would otherwise target the spell
@@ -471,7 +512,7 @@ pub fn pointer_hover(
             // that becomes the top of a graveyard keeps this very entity and
             // stays a `CardVisual`, so "is it drawn" answers yes about a card
             // that has crossed the table.
-            HoverSource::Table => {
+            HoverSource::Table | HoverSource::HeldTable => {
                 cards.iter().any(|v| v.object == object)
                     && duel.view.as_ref().is_none_or(|view| {
                         zone.is_none_or(|was| hover_zone(view, object) == Some(was))
@@ -540,6 +581,9 @@ pub fn pointer_hover(
             // later than the card reports its `Over`.
             duel.hovered_pile = None;
             if let Some((card, v)) = lineage_bearer(over.entity, &cards, &parents) {
+                if matches!(over.pointer.id, PointerId::Touch(_)) {
+                    continue;
+                }
                 duel.hovered = Some(v.object);
                 // The card itself, when it can be projected: a permanent on
                 // the felt is a quad with a place in the world, so the
@@ -668,26 +712,33 @@ pub fn pointer_hover(
         duel.hovered_pile = None;
     }
 
-    if let Some((row, object, at)) =
-        choice_touch.held(hovers.as_deref(), &choice_previews, &parents)
+    if let Some((row, object, at, held)) =
+        choice_touch.held(hovers.as_deref(), &choice_previews, &cards, &parents, &duel)
     {
-        let spot = choice_spot(row, at, &ui_nodes, ui.as_deref());
-        if duel.hovered != Some(object) || *source != HoverSource::Choice {
+        if duel.hovered != Some(object) || *source != held {
+            let spot = if held == HoverSource::HeldTable {
+                *zone = duel.view.as_ref().and_then(|view| hover_zone(view, object));
+                card_on_screen(row, &places, &table_camera)
+                    .map_or(HoverSpot::Point(at), HoverSpot::Card)
+            } else {
+                choice_spot(row, at, &ui_nodes, ui.as_deref())
+            };
             duel.hovered = Some(object);
             duel.hovered_at = Some(spot);
-            *source = HoverSource::Choice;
+            *source = held;
         }
-    } else if *source == HoverSource::Choice
-        && hovers.is_some()
-        && !still_over(
-            hovers.as_deref(),
-            &cards,
-            &hand_cards,
-            &tray_cards,
-            &choice_previews,
-            &parents,
-            duel.hovered,
-        )
+    } else if *source == HoverSource::HeldTable
+        || (*source == HoverSource::Choice
+            && hovers.is_some()
+            && !still_over(
+                hovers.as_deref(),
+                &cards,
+                &hand_cards,
+                &tray_cards,
+                &choice_previews,
+                &parents,
+                duel.hovered,
+            ))
     {
         // A release, or a card scrolled out from under a stationary mouse.
         duel.hovered = None;
@@ -718,6 +769,8 @@ pub enum HoverSource {
     Stack,
     /// A permanent on the table.
     Table,
+    /// One stationary touch on a permanent, until the finger is lifted.
+    HeldTable,
     /// A row in the zone browser.
     Tray,
     /// A card named by a target or attacker choice row.
@@ -825,6 +878,9 @@ pub fn navigate_home(duel: &mut Duel) {
     duel.inspection.reset();
     if duel.visiting.is_some() {
         duel.visiting = None;
+    }
+    if duel.permanent_fan.take().is_some() {
+        crate::rebuild_board(duel);
     }
 }
 

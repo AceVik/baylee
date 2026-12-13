@@ -314,9 +314,15 @@ fn members_of(duel: &Duel, object: ObjectId) -> Vec<ObjectId> {
 /// targets, a sacrifice. Anywhere else a card is one card, and the gesture
 /// is an ordinary tap on it.
 pub fn activate(duel: &mut Duel, object: ObjectId, whole: bool) -> Answer {
-    let members = members_of(duel, object);
-    let answered = whole
-        && members.len() > 1
+    if !whole {
+        return activate_card(duel, object);
+    }
+    let members = duel
+        .permanent_fan
+        .as_ref()
+        .and_then(|fan| fan.whole(duel.board.as_ref()?, object))
+        .unwrap_or_else(|| members_of(duel, object));
+    let answered = members.len() > 1
         && duel.interaction.as_mut().is_some_and(|i| {
             i.legal_actions().is_none() && i.toggle_all(&members) != SelectionOutcome::Rejected
         });
