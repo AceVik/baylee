@@ -445,6 +445,20 @@ impl Excluded {
         Ok(Self { lists })
     }
 
+    /// The decks given as card lists (sorted), not read from runs.
+    #[must_use]
+    pub fn from_lists(lists: impl IntoIterator<Item = Cards>) -> Self {
+        Self {
+            lists: lists
+                .into_iter()
+                .map(|cards| {
+                    let distinct = cards.iter().copied().collect();
+                    (cards, distinct)
+                })
+                .collect(),
+        }
+    }
+
     /// How many decks are held.
     #[must_use]
     pub fn len(&self) -> usize {
