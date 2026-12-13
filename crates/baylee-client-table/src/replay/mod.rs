@@ -282,12 +282,16 @@ pub fn when_words(ms: Option<u64>, lang: baylee_client_core::Lang) -> String {
         return String::new();
     };
     let offset = time::UtcOffset::local_offset_at(utc).unwrap_or(time::UtcOffset::UTC);
-    let at = utc.to_offset(offset);
+    // A manually opened recording may date a game at the very last UTC
+    // second in range. An eastward offset could push it into year 10000.
+    let Some(at) = utc.checked_to_offset(offset) else {
+        return String::new();
+    };
     let now = web_time::SystemTime::now()
         .duration_since(web_time::UNIX_EPOCH)
         .ok()
         .and_then(|d| time::OffsetDateTime::from_unix_timestamp(d.as_secs() as i64).ok())
-        .map(|now| now.to_offset(offset));
+        .and_then(|now| now.checked_to_offset(offset));
     let clock = format!("{:02}:{:02}", at.hour(), at.minute());
     match now.map(|now| (now.date() - at.date()).whole_days()) {
         Some(0) => format!("{} {clock}", ReplayPhrase::Today.text(lang)),
@@ -322,7 +326,7 @@ pub fn top_line(status: &ReplayStatus, lang: baylee_client_core::Lang) -> String
 #[test]
 fn replay_title_omits_relative_times_from_bot_recordings() {
     let lang = baylee_client_core::Lang::De;
-    for at in [None, Some(0), Some(1_000), Some(1_319)] {
+    for at in [None, Some(0), Some(1_000), Some(1_319), Some(u64::MAX)] {
         assert!(when_words(at, lang).is_empty());
     }
     assert!(!when_words(Some(1_790_339_696_789), lang).is_empty());
