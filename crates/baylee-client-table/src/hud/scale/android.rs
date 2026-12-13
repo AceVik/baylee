@@ -91,8 +91,31 @@ pub(crate) fn on_ui(
     }));
 }
 
-fn apply(env: &mut Env<'_>, activity: &JObject<'_>, configure: bool) -> Result<Option<SafeEdges>> {
-    let sdk = AndroidApp::sdk_version();
+/// Use the system's touch feedback setting. No vibrator permission or override.
+pub(crate) fn selection_feedback() {
+    on_ui(|env, activity| {
+        let (_, decor) = window_and_decor(env, activity)?;
+        let key = env
+            .get_static_field(
+                jni_str!("android/view/HapticFeedbackConstants"),
+                jni_str!("VIRTUAL_KEY"),
+                jni_sig!("I"),
+            )?
+            .i()?;
+        env.call_method(
+            &decor,
+            jni_str!("performHapticFeedback"),
+            jni_sig!("(I)Z"),
+            &[JValue::Int(key)],
+        )?;
+        Ok(())
+    });
+}
+
+fn window_and_decor<'a>(
+    env: &mut Env<'a>,
+    activity: &JObject<'_>,
+) -> Result<(JObject<'a>, JObject<'a>)> {
     let window = env
         .call_method(
             activity,
@@ -109,6 +132,12 @@ fn apply(env: &mut Env<'_>, activity: &JObject<'_>, configure: bool) -> Result<O
             &[],
         )?
         .l()?;
+    Ok((window, decor))
+}
+
+fn apply(env: &mut Env<'_>, activity: &JObject<'_>, configure: bool) -> Result<Option<SafeEdges>> {
+    let sdk = AndroidApp::sdk_version();
+    let (window, decor) = window_and_decor(env, activity)?;
     if configure {
         // ADJUST_NOTHING. Bevy pans the focused field using the real IME inset.
         env.call_method(

@@ -120,6 +120,17 @@ fn pointer_click(
         })
     {
         clicks.write(ButtonClick(event.entity));
+        // The accepted owner gets one tick. Neither virtual mouse clicks nor
+        // cancelled touch drags should make a phone vibrate.
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if event.pointer.id.is_touch() {
+            #[cfg(target_os = "android")]
+            crate::hud::scale::android::selection_feedback();
+            #[cfg(target_os = "ios")]
+            if let Some(main) = objc2::MainThreadMarker::new() {
+                objc2_ui_kit::UISelectionFeedbackGenerator::new(main).selectionChanged();
+            }
+        }
     }
 }
 
