@@ -4138,3 +4138,9 @@ StackSourceRules
 StackForGame
 StackRemember
 StackStopAt
+AdvisorEarly
+AdvisorLandPrompt
+AdvisorEarlyPrompt
+AdvisorSwap
+AdvisorWindow
+AdvisorLandSplit
