@@ -81,6 +81,71 @@ fn load_portrait(
     }
 }
 
+#[allow(clippy::too_many_arguments)] // One retained material, input and the existing motion policy.
+fn animate(
+    time: Res<Time>,
+    prefs: Res<crate::prefs::Prefs>,
+    state: Res<crate::lobby::LobbyState>,
+    quality: Option<Res<crate::quality::InUse>>,
+    resting: Option<Res<crate::quality::Resting>>,
+    focus: Res<InputFocus>,
+    ring: Res<InputFocusVisible>,
+    clouds: Query<(Entity, &Hovered, &Cloud)>,
+    art: Res<CloudArt>,
+    mut materials: ResMut<Assets<CloudMaterial>>,
+    mut glow: Local<f32>,
+) {
+    let active = !state.memorial.open
+        && clouds
+            .iter()
+            .any(|(e, h, c)| !c.front && (h.0 || (ring.0 && focus.get() == Some(e))));
+    let still = crate::quality::ambient_still(prefs.all().reduce_motion, quality.as_deref());
+    let target = if active { 1.0 } else { 0.0 };
+    *glow = if still || (*glow - target).abs() < 0.001 {
+        target
+    } else {
+        *glow + (target - *glow) * (1.0 - (-7.5 * time.delta_secs()).exp())
+    };
+    let moving = !still && !resting.is_some_and(|r| r.0);
+    let motion = if moving { 1.0 } else { 0.0 };
+    for (handle, is_logo) in [(&art.cloud, 0.0), (&art.logo, 1.0)] {
+        let feel = Vec4::new(*glow, is_logo, motion, 0.0);
+        if materials.get(handle).is_some_and(|m| m.feel != feel)
+            && let Some(mut material) = materials.get_mut(handle)
+        {
+            material.feel = feel;
+        }
+    }
+}
+
+/// Keep the interior cloud in the bottom-left footer strip without letting her
+/// dedication fall below the viewport. The front-door logo is sized by its flex
+/// column (`front/mod.rs`).
+fn layout(
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    scale: Option<Res<UiScale>>,
+    mut clouds: Query<(&Cloud, &mut Node, &mut Visibility)>,
+) {
+    let Ok(window) = windows.single() else { return };
+    let (width, height) = crate::hud::scale::desktop_dimensions(window, scale.as_deref());
+    for (cloud, mut node, mut visible) in &mut clouds {
+        if cloud.front {
+            continue;
+        }
+        let size = ((super::CLOUD_FOOTER - 44.0) * 1.5).min(width - 24.0);
+        let (left, top) = (12.0, height - size / 1.5 - 44.0);
+        let wanted = (Val::Px(left), Val::Px(top), Val::Px(size));
+        if (node.left, node.top, node.width) == wanted {
+            visible.set_if_neq(Visibility::Inherited);
+        }
+        if (node.left, node.top, node.width) != wanted {
+            node.left = wanted.0;
+            node.top = wanted.1;
+            node.width = wanted.2;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,70 +225,5 @@ mod tests {
                 .portrait,
             Handle::default()
         );
-    }
-}
-
-#[allow(clippy::too_many_arguments)] // One retained material, input and the existing motion policy.
-fn animate(
-    time: Res<Time>,
-    prefs: Res<crate::prefs::Prefs>,
-    state: Res<crate::lobby::LobbyState>,
-    quality: Option<Res<crate::quality::InUse>>,
-    resting: Option<Res<crate::quality::Resting>>,
-    focus: Res<InputFocus>,
-    ring: Res<InputFocusVisible>,
-    clouds: Query<(Entity, &Hovered, &Cloud)>,
-    art: Res<CloudArt>,
-    mut materials: ResMut<Assets<CloudMaterial>>,
-    mut glow: Local<f32>,
-) {
-    let active = !state.memorial.open
-        && clouds
-            .iter()
-            .any(|(e, h, c)| !c.front && (h.0 || (ring.0 && focus.get() == Some(e))));
-    let still = crate::quality::ambient_still(prefs.all().reduce_motion, quality.as_deref());
-    let target = if active { 1.0 } else { 0.0 };
-    *glow = if still || (*glow - target).abs() < 0.001 {
-        target
-    } else {
-        *glow + (target - *glow) * (1.0 - (-7.5 * time.delta_secs()).exp())
-    };
-    let moving = !still && !resting.is_some_and(|r| r.0);
-    let motion = if moving { 1.0 } else { 0.0 };
-    for (handle, is_logo) in [(&art.cloud, 0.0), (&art.logo, 1.0)] {
-        let feel = Vec4::new(*glow, is_logo, motion, 0.0);
-        if materials.get(handle).is_some_and(|m| m.feel != feel)
-            && let Some(mut material) = materials.get_mut(handle)
-        {
-            material.feel = feel;
-        }
-    }
-}
-
-/// Keep the interior cloud in the bottom-left footer strip without letting her
-/// dedication fall below the viewport. The front-door logo is sized by its flex
-/// column (`front/mod.rs`).
-fn layout(
-    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    scale: Option<Res<UiScale>>,
-    mut clouds: Query<(&Cloud, &mut Node, &mut Visibility)>,
-) {
-    let Ok(window) = windows.single() else { return };
-    let (width, height) = crate::hud::scale::desktop_dimensions(window, scale.as_deref());
-    for (cloud, mut node, mut visible) in &mut clouds {
-        if cloud.front {
-            continue;
-        }
-        let size = ((super::CLOUD_FOOTER - 44.0) * 1.5).min(width - 24.0);
-        let (left, top) = (12.0, height - size / 1.5 - 44.0);
-        let wanted = (Val::Px(left), Val::Px(top), Val::Px(size));
-        if (node.left, node.top, node.width) == wanted {
-            visible.set_if_neq(Visibility::Inherited);
-        }
-        if (node.left, node.top, node.width) != wanted {
-            node.left = wanted.0;
-            node.top = wanted.1;
-            node.width = wanted.2;
-        }
     }
 }
