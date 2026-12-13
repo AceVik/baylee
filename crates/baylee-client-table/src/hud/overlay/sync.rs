@@ -587,9 +587,8 @@ pub fn sync_overlay(
             };
             let reverse = far_face(key, has_back);
             let turn = super::preview_keys::turn(reading, reverse.is_some());
-            let guidance = hovered.and_then(|id| {
-                super::mana::Guidance::for_hover(&duel, id, &texts, lang, window.y)
-            });
+            let guidance = hovered
+                .and_then(|id| super::mana::Guidance::for_hover(&duel, id, &texts, lang, window.y));
             let keys_h = super::preview_keys::room(turn)
                 + guidance.as_ref().map_or(0.0, super::mana::Guidance::height);
             let impact = hovered
