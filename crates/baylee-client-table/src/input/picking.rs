@@ -134,6 +134,14 @@ pub(super) fn pick_ability(duel: &mut Duel, index: usize) {
 /// press, and a test that built the answer by hand would pass just as loudly
 /// with no button behind it.
 pub fn pick_choice(duel: &mut Duel, index: usize) {
+    if index == baylee_client_core::interaction::UNDO {
+        if duel.cast_menu.is_none()
+            && let Some(i) = duel.interaction.as_mut().filter(|i| i.is_mine())
+        {
+            i.undo_last_edit();
+        }
+        return;
+    }
     // This client's own chooser first, because while it stands it *is* the
     // question on the bar — the engine is still holding an ordinary priority
     // window behind it. See [`take_cast_row`].

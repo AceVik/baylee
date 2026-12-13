@@ -54,11 +54,13 @@ pub use ending::{
 mod headline;
 mod mulligan;
 pub mod piles;
+mod undo;
 pub use headline::{
     ballots_line, buyback_price, card_type_phrase, counter_label, counter_label_counted,
     held_choices_line, payment_line, view_counter_label_counted,
 };
 pub use mulligan::MulliganTally;
+pub use undo::UNDO;
 
 /// What a combat declaration is currently pointed at.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -547,6 +549,7 @@ pub struct Interaction {
     choice_index: Option<usize>,
     /// Local detail view of this question. Never part of an answer.
     split_choices: bool,
+    history: undo::History,
 }
 
 impl Interaction {
@@ -568,6 +571,7 @@ impl Interaction {
             seat,
             choice_index: matches!(mode, Mode::Prevention(_)).then_some(0),
             split_choices: false,
+            history: undo::History::default(),
             mode,
             picks: Vec::new(),
             number,
@@ -1222,6 +1226,10 @@ impl Interaction {
     /// focus is pointing at, and a tap on a defender (or on an attacker, when
     /// blocking) moves the focus instead.
     pub fn toggle(&mut self, id: ObjectId) -> SelectionOutcome {
+        self.edit(|i| i.toggle_one(id))
+    }
+
+    fn toggle_one(&mut self, id: ObjectId) -> SelectionOutcome {
         match &mut self.mode {
             // Tap, then place: the first tap takes a card up and the next
             // puts it down in front of the card tapped.
@@ -1378,7 +1386,7 @@ impl Interaction {
             .iter()
             .rposition(|p| matches!(p, Pick::Object(id) if members.contains(id)))
         {
-            self.picks.remove(at);
+            self.edit(|i| i.picks.remove(at));
             return SelectionOutcome::Removed;
         }
         // Combat keeps its declarations as pairs rather than picks, so it
@@ -1398,14 +1406,18 @@ impl Interaction {
     /// every picked member back. What it answers is what happened to the
     /// first member it touched, which is the outcome a player is told about.
     pub fn toggle_all(&mut self, members: &[ObjectId]) -> SelectionOutcome {
+        self.edit(|i| i.edit_pile(members))
+    }
+
+    fn edit_pile(&mut self, members: &[ObjectId]) -> SelectionOutcome {
         let open: Vec<ObjectId> = pool_order(members)
             .filter(|id| self.is_selectable(*id) && !self.is_selected(*id))
             .collect();
         if let Some((&first, rest)) = open.split_first() {
-            let outcome = self.toggle(first);
+            let outcome = self.toggle_one(first);
             if outcome == SelectionOutcome::Added {
                 for id in rest {
-                    if self.toggle(*id) != SelectionOutcome::Added {
+                    if self.toggle_one(*id) != SelectionOutcome::Added {
                         break;
                     }
                 }
@@ -1421,7 +1433,7 @@ impl Interaction {
             return SelectionOutcome::Rejected;
         }
         for id in picked {
-            self.toggle(id);
+            self.toggle_one(id);
         }
         SelectionOutcome::Removed
     }
@@ -1439,7 +1451,7 @@ impl Interaction {
             arrangement.cancel();
             return Some(Pick::Object(held));
         }
-        self.picks.pop()
+        self.edit(|i| i.picks.pop())
     }
 
     /// The arrangement being built, for a `Pending::Arrange`.
@@ -1716,6 +1728,10 @@ impl Interaction {
     /// attacks" and is a real answer. For a target prompt [`Self::take_back`]
     /// is what `Esc` reaches instead.
     pub fn cancel(&mut self) {
+        self.edit(Self::reset);
+    }
+
+    fn reset(&mut self) {
         self.picks.clear();
         self.choice_index = None;
         match &mut self.mode {
@@ -1748,6 +1764,10 @@ impl Interaction {
     /// Returns `false` when either side is not a candidate, so the caller can
     /// play a rejection cue instead of sending an action that will bounce.
     pub fn declare_attacker(&mut self, attacker: ObjectId, defender: Defender) -> bool {
+        self.edit(|i| i.assign_attacker(attacker, defender))
+    }
+
+    fn assign_attacker(&mut self, attacker: ObjectId, defender: Defender) -> bool {
         let allowed = attacker_may_attack(&self.pending, attacker, defender);
         let Mode::Attackers {
             candidates,
@@ -1768,6 +1788,10 @@ impl Interaction {
 
     /// Declares `blocker` as blocking `attacker`.
     pub fn declare_blocker(&mut self, blocker: ObjectId, attacker: ObjectId) -> bool {
+        self.edit(|i| i.assign_blocker(blocker, attacker))
+    }
+
+    fn assign_blocker(&mut self, blocker: ObjectId, attacker: ObjectId) -> bool {
         let cap = blocker_capacity(&self.pending, blocker);
         let Mode::Blockers { options, pairs, .. } = &mut self.mode else {
             return false;
@@ -1800,7 +1824,8 @@ impl Interaction {
             return allocation.set_number(value);
         }
         if let Mode::Number { min, max, .. } = &self.mode {
-            self.number = value.clamp(*min, *max);
+            let number = value.clamp(*min, *max);
+            self.edit(|i| i.number = number);
         }
         self.number
     }
@@ -1826,6 +1851,7 @@ impl Interaction {
             *shown = max;
         }
         self.number = self.number.clamp(min, max);
+        self.history = undo::History::default();
     }
 
     /// The currently chosen number.
@@ -1885,6 +1911,10 @@ impl Interaction {
     /// different kind of choice. `min`/`max` count across both halves, so
     /// the two must be answered together.
     pub fn toggle_player(&mut self, player: PlayerId) -> SelectionOutcome {
+        self.edit(|i| i.edit_seat(player))
+    }
+
+    fn edit_seat(&mut self, player: PlayerId) -> SelectionOutcome {
         let Mode::Objects {
             options,
             player_options,

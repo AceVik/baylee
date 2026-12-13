@@ -43,6 +43,10 @@ impl Interaction {
     /// Apply an option after revalidating it against the current prompt.
     /// Bulk addition preserves attacks already assigned to other defenders.
     pub fn edit_attack(&mut self, option: AttackOption) -> bool {
+        self.edit(|i| i.apply_attack(option))
+    }
+
+    fn apply_attack(&mut self, option: AttackOption) -> bool {
         if !self.attack_options().contains(&option) {
             return false;
         }
