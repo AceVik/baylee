@@ -622,7 +622,7 @@ pub mod store {
         resolve(name)
     }
 
-    /// Resolve only after the store gate. NativeActivity supplies the
+    /// Resolve only after the store gate. `NativeActivity` supplies the
     /// app-private directory even when neither HOME nor XDG exists.
     fn resolve(name: &str) -> Option<std::path::PathBuf> {
         use baylee_client_core::userdirs::{Kind, Os, real_env, user_dir};
@@ -638,7 +638,7 @@ pub mod store {
         Some(base?.join(name))
     }
 
-    /// NativeActivity gives us the application's internal `files` directory.
+    /// `NativeActivity` gives us the application's internal `files` directory.
     /// As for the sibling art cache, never infer a package or Android user ID.
     /// Session-bearing documents belong under the private no-backup directory.
     #[cfg(any(target_os = "android", test))]
