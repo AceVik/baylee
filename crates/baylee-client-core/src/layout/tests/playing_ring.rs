@@ -35,6 +35,30 @@ fn all_ordered_team_sizes_have_disjoint_boards_from_three_to_eight() {
 }
 
 #[test]
+fn landscape_keeps_three_teams_in_distinct_runs_without_empty_flanks() {
+    for n in 6..=7 {
+        let seats = (0..n)
+            .map(|i| Seat::on(PlayerId::new(i), Some(i % 3)))
+            .collect::<Vec<_>>();
+        let table = TableLayout::playing_ring(&seats, 3., 1);
+        assert!(table.keeps_clear());
+        let player = |index: usize| table.slots[index];
+        for i in 0..seats.len() {
+            let seat = player(i);
+            assert!(seat.facing.sin().abs() < 1e-4);
+            assert!((seat.angle - player(i % 3).angle).abs() < 1e-4);
+        }
+        let ally_gap = player(1).center.distance(player(4).center);
+        let team_gap = [1, 4]
+            .into_iter()
+            .flat_map(|i| [2, 5].map(|j| player(i).center.distance(player(j).center)))
+            .fold(f32::INFINITY, f32::min);
+        assert!(team_gap > ally_gap + 1.);
+        assert!(player(1).center.x < 0. && player(2).center.x > 0.);
+    }
+}
+
+#[test]
 fn a_ring_grows_in_steps_up_to_the_full_board_width() {
     for n in 3..=8 {
         let seats = (0..n)

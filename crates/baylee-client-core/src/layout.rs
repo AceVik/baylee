@@ -1258,7 +1258,19 @@ impl TableLayout {
         let needed = cells as f32 * (CARD_SPAN + CARD_GAP) * MULTIPLAYER_CARD_SCALE;
         let width = standard_board(seats.len(), aspect).min(needed.max(MIN_POD_WIDTH));
         let ring = Self::ring_at_width(seats, aspect, None, duel_depth(aspect), width);
-        Self::frame_at_width(ring, seats, aspect, width)
+        let table = Self::frame_at_width(ring, seats, aspect, width);
+        if seats.len() >= 6
+            && let Some(rows) =
+                frame::opposite_teams(seats, Vec2::new(width, POD_DEPTH) * 0.5, aspect)
+            && let Some((lo, hi)) = table.extent()
+            && rows.price < frame::price(hi - lo, aspect, &table.slots) * 0.99
+        {
+            return Self {
+                slots: rows.slots,
+                radius: rows.radius,
+            };
+        }
+        table
     }
 
     /// [`Self::seated`] without a focus, over its ellipse already laid
