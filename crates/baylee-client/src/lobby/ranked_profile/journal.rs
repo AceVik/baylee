@@ -330,7 +330,7 @@ pub(super) fn act(
         }
         Choice::Replay(id) => {
             if let Some(game) = journal.data.games.iter().find(|g| g.id == id)
-                && let Some(index) = replays::for_ranked(&state, game.game, game.seat)
+                && let Some(index) = replays::for_ranked(&state, game.replay_id, game.seat)
             {
                 replays::watch(&mut state, index, None);
                 page.handle = None;

@@ -34,7 +34,7 @@ fn elo_columns_select_distinct_confirmed_receipts_by_touch_or_pointer() {
     for n in 1..=2 {
         journal.data.record(Game {
             id: [n; 16],
-            game: None,
+            replay_id: None,
             seat: 0,
             format: Format::Standard,
             observed: i64::from(n),

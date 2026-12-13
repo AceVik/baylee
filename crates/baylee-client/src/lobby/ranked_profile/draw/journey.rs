@@ -232,7 +232,7 @@ fn history(
             ("record", 1),
         );
     }
-    if replays::for_ranked(state, game.game, game.seat).is_some() {
+    if replays::for_ranked(state, game.replay_id, game.seat).is_some() {
         button(
             c,
             nav,

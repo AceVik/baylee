@@ -17,7 +17,8 @@ const LIMIT: u64 = 1024 * 1024;
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Game {
     pub id: Id,
-    pub game: Option<Id>,
+    #[serde(rename = "game")]
+    pub replay_id: Option<Id>,
     pub seat: u8,
     pub format: Format,
     pub observed: i64,
@@ -55,7 +56,7 @@ impl Game {
         }
         Some(Self {
             id: *match_id,
-            game: link.filter(|(id, _)| id == match_id).map(|(_, game)| game),
+            replay_id: link.filter(|(id, _)| id == match_id).map(|(_, game)| game),
             seat: *seat,
             format: *format,
             observed,
@@ -208,7 +209,7 @@ mod tests {
     fn game(number: u8, outcome: Outcome) -> Game {
         Game {
             id: [number; 16],
-            game: None,
+            replay_id: None,
             seat: 0,
             format: Format::Standard,
             observed: i64::from(number),
@@ -251,11 +252,11 @@ mod tests {
         assert!(Game::from_queue(&queue, Some([6; 16]), None, 0).is_none());
         let exact = Game::from_queue(&queue, Some(g.id), Some((g.id, [8; 16])), 456).unwrap();
         assert!(exact.won());
-        assert_eq!(exact.game, Some([8; 16]));
+        assert_eq!(exact.replay_id, Some([8; 16]));
         assert_eq!(exact.deck_elo, 1321);
         assert_eq!(exact.observed, 456);
         let stale = Game::from_queue(&queue, Some(g.id), Some(([6; 16], [8; 16])), 456).unwrap();
-        assert!(stale.game.is_none());
+        assert!(stale.replay_id.is_none());
     }
 
     #[test]
