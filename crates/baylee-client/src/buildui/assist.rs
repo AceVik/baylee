@@ -189,7 +189,7 @@ pub(super) fn note(commands: &mut Commands, env: &Env) -> Option<Entity> {
         commands
             .entity(face)
             .entry::<Node>()
-            .and_modify(|mut node| {
+            .and_modify(move |mut node| {
                 node.width = Val::Percent(100.0);
                 node.min_height = m.px(28.0);
                 node.padding = UiRect::axes(m.px(6.0), m.px(3.0));

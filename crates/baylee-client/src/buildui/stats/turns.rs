@@ -158,11 +158,12 @@ fn source_odds(
             tokens::INK,
             true,
         );
+        let width = kit.m.px(66.0);
         commands
             .entity(number)
             .entry::<Node>()
-            .and_modify(|mut node| {
-                node.width = kit.m.px(66.0);
+            .and_modify(move |mut node| {
+                node.width = width;
                 node.flex_shrink = 0.0;
                 node.justify_content = JustifyContent::FlexEnd;
             });
