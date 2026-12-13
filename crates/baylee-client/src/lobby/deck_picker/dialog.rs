@@ -23,6 +23,31 @@ pub(crate) struct Dialog<'a> {
     pub(crate) footer: &'a [Entity],
 }
 
+/// Size the panel from the available collection, before applying search,
+/// colour or legality filters. Typing must not move the search field.
+fn panel_height(state: &LobbyState, format: Option<&str>, frame: crate::shellkit::Frame) -> f32 {
+    use crate::shellkit::Frame;
+
+    let candidates = state
+        .lobby
+        .decks()
+        .iter()
+        .filter(|deck| format.is_none_or(|lock| deck.format.eq_ignore_ascii_case(lock)))
+        .take(5)
+        .count();
+    let house = format.is_none() && !state.lobby.library().house.is_empty();
+    let columns = if matches!(frame, Frame::Wide | Frame::Vast) {
+        2
+    } else {
+        1
+    };
+    match (house, candidates.div_ceil(columns)) {
+        (false, 0 | 1) => 372.0,
+        (false, 2) => 522.0,
+        _ => 656.0,
+    }
+}
+
 pub(crate) fn dialog(
     commands: &mut Commands,
     root: Entity,
@@ -69,7 +94,7 @@ pub(crate) fn dialog(
             Scrollable(List::DeckPicker),
             ScrollPosition(Vec2::new(0.0, scrolled.get(List::DeckPicker))),
         ),
-        656.0,
+        panel_height(state, view.format, kit.m.frame),
     );
     let scrim = surfaces::sheet(commands, surface);
     commands.entity(scrim).insert(view.close);

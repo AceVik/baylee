@@ -109,7 +109,7 @@ pub(super) fn summary(
                 parts::glyph_line(commands, kit, crate::hud::glyph::CHECK, "", tokens::ACCENT);
             commands.entity(check).insert((
                 Pickable::default(),
-                crate::lobby::hint::HoverHint(Phrase::RoomFits.text(lang).to_string()),
+                crate::lobby::hint::HoverHint(Phrase::RoomMatchFormat.text(lang).to_string()),
             ));
             check
         } else if client_core::lobby::play::fits(theirs, &seat.format) {
@@ -243,6 +243,12 @@ pub(super) fn picker(
         let blocked = deck.blocked.first().map(|card| card.sentence(lang));
         let fit_badge = table_format
             .filter(|&theirs| theirs != client_core::lobby::play::DUEL)
+            // Matching format names do not override the deck's verdict.
+            // A mismatch, on the other hand, is useful even for a draft.
+            .filter(|theirs| {
+                !client_core::lobby::play::fits(theirs, &deck.format)
+                    || (!deck.legality.illegal() && deck.blocked.is_empty())
+            })
             .map(|theirs| {
                 if client_core::lobby::play::fits(theirs, &deck.format) {
                     crate::lobby::deck_picker::StatusBadge {
