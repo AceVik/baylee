@@ -1,6 +1,8 @@
 //! A guest's first journey through the real desktop Adventure.
 //! See docs/dev/e2e.md for the dedicated loopback stack and dev-control build.
 
+#[path = "adventure/party.rs"]
+mod party;
 #[path = "adventure/ui.rs"]
 mod ui;
 
@@ -15,16 +17,23 @@ use std::{
 };
 use ui::{click, photograph, talk, walk};
 
+enum Scenario {
+    Journey,
+    Duel,
+    Party,
+}
+
 fn main() -> Result<()> {
     let mut args = env::args().skip(1);
     let port: u16 = args
         .next()
         .context("pass the local stack's gateway port")?
         .parse()?;
-    let duel = match (args.next().as_deref(), args.next()) {
-        (None, None) => false,
-        (Some("--duel"), None) => true,
-        _ => bail!("expected the loopback port followed by optional --duel"),
+    let scenario = match (args.next().as_deref(), args.next()) {
+        (None, None) => Scenario::Journey,
+        (Some("--duel"), None) => Scenario::Duel,
+        (Some("--party"), None) => Scenario::Party,
+        _ => bail!("expected the loopback port followed by optional --duel or --party"),
     };
     let gateway = Devctl::new(port);
     let timeout = Duration::from_secs(5);
@@ -71,8 +80,23 @@ fn main() -> Result<()> {
     let binary = stage_client(&dir)?;
     // Keep an unrelated checkout's .env out of the seat handover too.
     env::set_current_dir(&dir)?;
-    let result = visit(&binary, &launch, &dir, duel);
-    let removed = fs::remove_file(binary);
+    let result = match scenario {
+        Scenario::Party => party::run(&binary, &launch, &dir),
+        Scenario::Journey | Scenario::Duel => visit(&binary, &launch, &dir, |client| {
+            journey(client, matches!(scenario, Scenario::Duel))
+        }),
+    };
+    fs::remove_file(binary).context("removing the staged client")?;
+    result
+}
+
+fn visit(
+    binary: &Path,
+    launch: &Launch,
+    dir: &Path,
+    test: impl FnOnce(&mut Client) -> Result<()>,
+) -> Result<()> {
+    let result = Client::start(binary, launch, dir).and_then(|client| drive(client, test));
     // A guest's normal profile remembers its session. Never keep it beside
     // the screenshots after this run, even on an assertion failure.
     for subdir in ["config", "cache", "data"] {
@@ -81,7 +105,6 @@ fn main() -> Result<()> {
             fs::remove_dir_all(&path).with_context(|| format!("removing {}", path.display()))?;
         }
     }
-    removed.context("removing the staged client")?;
     result
 }
 
@@ -107,11 +130,10 @@ fn stage_client(dir: &Path) -> Result<PathBuf> {
     Ok(staged)
 }
 
-fn visit(binary: &Path, launch: &Launch, dir: &Path, duel: bool) -> Result<()> {
-    let mut client = Client::start(binary, launch, dir)?;
+fn drive(mut client: Client, test: impl FnOnce(&mut Client) -> Result<()>) -> Result<()> {
     let pid = client.pid().context("missing client PID")?;
     eprintln!("Driving passive client {pid} on {}", client.devctl().port());
-    let outcome = catch_unwind(AssertUnwindSafe(|| journey(&mut client, duel)));
+    let outcome = catch_unwind(AssertUnwindSafe(|| test(&mut client)));
     if !matches!(outcome, Ok(Ok(()))) {
         if let Ok(screen) = client.screen() {
             client.keep("failure", &screen);
@@ -125,7 +147,7 @@ fn visit(binary: &Path, launch: &Launch, dir: &Path, duel: bool) -> Result<()> {
     outcome.map_err(|_| anyhow::anyhow!("the driver panicked"))?
 }
 
-fn guest(client: &mut Client) -> Result<()> {
+fn guest(client: &mut Client, name: &str) -> Result<()> {
     // The isolated settings contain exactly one saved address. The framework
     // also refuses clicks on gateway rows without their own delete button.
     for action in [
@@ -149,7 +171,7 @@ fn guest(client: &mut Client) -> Result<()> {
     client.wait_until("guest form", |s| {
         s.at_rest() && s.control("Shared(Focus(GuestName))").is_some()
     })?;
-    client.type_text("Liora")?;
+    client.type_text(name)?;
     client.click(press("Front(Submit)"))?;
     client.wait_until("guest authenticated and Adventure available", |s| {
         s.flag("/account/gateway_authenticated")
@@ -159,26 +181,34 @@ fn guest(client: &mut Client) -> Result<()> {
             && s.control("Hub(Adventure)").is_some()
     })?;
     photograph(client, "abenteuer")?;
-    client.click(press("Hub(Adventure)"))
-}
-
-fn create(client: &mut Client) -> Result<()> {
+    client.click(press("Hub(Adventure)"))?;
     client.wait_for("character creator", Duration::from_secs(60), |s| {
         s.at("/adventure/phase") == "Editor" && ui::visible(s, "enter", 0)
     })?;
+    Ok(())
+}
+
+fn enter(client: &Client) -> Result<Screen> {
+    click(client, "enter", 0)?;
+    client.wait_for("Sonnenhain", Duration::from_secs(60), |s| {
+        s.at("/adventure/player/zone") == "Town" && ui::visible(s, "journal", 0)
+    })
+}
+
+fn create(client: &mut Client) -> Result<()> {
     photograph(client, "mensch")?;
     for (name, index) in [
         ("people", 1),
         ("skin", 1),
         ("hair", 1),
         ("eyes", 3),
-        ("cloak", 2),
+        ("cloak", 1),
         ("cut-after", 0),
         ("deck-after", 0),
     ] {
         click(client, name, index)?;
     }
-    let selected = json!({"people":"Catfolk", "skin":1, "hair":1, "eyes":3, "cloak":2, "style":1});
+    let selected = json!({"people":"Catfolk", "skin":1, "hair":1, "eyes":3, "cloak":1, "style":1});
     client.wait_until("all character choices applied", |s| {
         s.at("/adventure/draft") == &selected && s.at("/adventure/starter") == 1
     })?;
@@ -186,10 +216,7 @@ fn create(client: &mut Client) -> Result<()> {
     click(client, "zoom", 0)?;
     client.wait_until("portrait zoom", |s| s.at("/adventure/zoom") == 2.0)?;
     photograph(client, "portraet")?;
-    click(client, "enter", 0)?;
-    let town = client.wait_for("Sonnenhain", Duration::from_secs(60), |s| {
-        s.at("/adventure/player/zone") == "Town" && ui::visible(s, "journal", 0)
-    })?;
+    let town = enter(client)?;
     ensure!(
         town.at("/adventure/player/appearance") == &selected
             && town.at("/adventure/player/starter") == 1,
@@ -224,7 +251,7 @@ fn market(client: &mut Client) -> Result<()> {
 }
 
 fn journey(client: &mut Client, duel: bool) -> Result<()> {
-    guest(client).context("guest entry")?;
+    guest(client, "Liora").context("guest entry")?;
     create(client).context("character creation")?;
     market(client).context("first quest and purchase")?;
     for z in [-55, -108] {
@@ -238,6 +265,11 @@ fn journey(client: &mut Client, duel: bool) -> Result<()> {
     client.wait_until("quest completed and reward received", |s| {
         s.at("/adventure/player/completed/0") == 1 && s.at("/adventure/player/gold") == 12
     })?;
+    talk(client, 2, "Juna")?;
+    click(client, "quests", 0)?;
+    client.wait_until("forest quest accepted", |s| {
+        s.at("/adventure/player/active") == 2
+    })?;
     walk(client, 0, -210)?;
     client.wait_until("at the forest gate", |s| {
         s.flag("/adventure/player/near_exit")
@@ -250,6 +282,10 @@ fn journey(client: &mut Client, duel: bool) -> Result<()> {
     if duel {
         encounter(client).context("solo forest encounter")?;
     }
+    return_to_hub(client)
+}
+
+fn return_to_hub(client: &Client) -> Result<()> {
     click(client, "exit", 0)?;
     client.wait_until("back in the hub", |s| {
         s.at("/adventure").is_null() && s.control("Hub(Adventure)").is_some()
@@ -260,7 +296,8 @@ fn journey(client: &mut Client, duel: bool) -> Result<()> {
 fn encounter(client: &mut Client) -> Result<()> {
     // Both endpoints of the scout's patrol are within interaction range
     // here, even if it moves while the player studies the dialogue.
-    walk(client, 0, 160)?;
+    // Click beyond the portal's raised silhouette on the way out.
+    walk(client, 0, 145)?;
     walk(client, 2, 121)?;
     click(client, "interact", 0)?;
     client.wait_until("challenge the shadow scout", |s| {
@@ -302,7 +339,9 @@ fn encounter(client: &mut Client) -> Result<()> {
         },
     )?;
     photograph(client, "duellende")?;
-    client.click(press("End(Leave)"))?;
+    // Both the lobby and table control lists contain this one exit. Its
+    // visible label provides one unambiguous target across the two lists.
+    client.click(text("Zurück in die Welt"))?;
     client.wait_for(
         "the same character back in the forest",
         Duration::from_secs(45),
@@ -310,6 +349,7 @@ fn encounter(client: &mut Client) -> Result<()> {
             s.at("/adventure/player/zone") == "Forest"
                 && s.at("/adventure/player/equipped/0") == "Band"
                 && s.at("/adventure/player/completed/0") == 1
+                && s.at("/adventure/player/active") == 2
                 && s.at("/adventure/player/gold") == 12
                 && ui::visible(s, "journal", 0)
         },

@@ -100,6 +100,13 @@ responses confirm movement, gold, inventory, equipment and quest changes.
 Append `--duel` after the port to challenge the forest scout. This also
 checks the ring's bonus life at a real two-seat table, concedes through
 the game menu and verifies the return to the forest with progress intact.
+Use `--party` instead for the two-player run. Leave the local stack free of
+other guests in town. Two passive windows with independent profiles warm
+up at 1280 × 720 before the characters meet at the fountain. The driver
+returns both windows to Full HD for the shared plaza, sends and accepts
+an invitation, checks both party
+panels, then verifies on both sides that leaving dissolved the group.
+Each window's captures are in its own `leader` or `friend` directory.
 Each screenshot is checked for size and contrast. The example runs separately
 from `cargo dev e2e` because it needs a live Adventure stack.
 
