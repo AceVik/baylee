@@ -36,6 +36,12 @@ struct Args {
     /// Wait with guests in each region while the operator removes one of two workers.
     #[arg(long)]
     wait_for_failover: bool,
+    #[command(flatten)]
+    table: TableArgs,
+}
+
+#[derive(clap::Args)]
+struct TableArgs {
     /// End the run in the forest without opening a game.
     #[arg(long, conflicts_with = "concede")]
     exploration_only: bool,
@@ -221,8 +227,8 @@ async fn run(args: &Args) -> Result<()> {
     explore(&local, &mut players, args.wait_for_failover)
         .await
         .context("crossing the gate")?;
-    if !args.exploration_only {
-        encounter(&local, &mut players, args.concede)
+    if !args.table.exploration_only {
+        encounter(&local, &mut players, args.table.concede)
             .await
             .context("forest encounter")?;
         town::reload(&mut players, &guests[0])
