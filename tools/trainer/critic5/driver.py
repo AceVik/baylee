@@ -23,7 +23,7 @@ from . import bench, condition, crossfit, metrics, pack, pilots, rates
 from .data import (SEATS, CALIBRATION, DECK_HOLD_OUT, deal_leaks, GAME_HOLD_OUT, OTHER_FOLD, TRAIN, Mixture, assign_splits, held_out_decks, holdout_floor,
                    long_menu_cache, open_part, parse_spec, Spec)
 from .feed import Steps
-from .fit import (BF16, FP32, LONG_MENU_LANES, PRECISIONS, Heads, LaneWeights, Settings, collect, critic_outputs, group_step,
+from .fit import (BF16, FP32, LONG_MENU_LANES, PRECISIONS, TF32, critic_mode, uses_tf32, Heads, LaneWeights, Settings, collect, critic_outputs, group_step,
                   parse_pilot_weights, precision_gap, step_parts)
 from .head import AdvantageHead
 
@@ -162,7 +162,8 @@ def arguments(argv=None):
                     help='Continue the run that wrote this training state, with the same --init, --data and settings')
     ap.add_argument('--precision', choices=PRECISIONS, default=FP32,
                     help='bf16 runs the net\'s forward under bfloat16 autocast, in training and in the measuring '
-                         'passes, and lets float32 matrix products use TF32; the weights, the memory carried on, '
+                         'passes, and lets float32 matrix products use TF32; tf32 keeps the float32 forward and lets '
+                         'its matrix products use TF32 (see --gate-candidate); the weights, the memory carried on, '
                          'the losses and the optimizer stay float32')
     ap.add_argument('--board-chunk', type=int, default=0, metavar='FRAMES',
                     help='Run the trunk over this many frames of every one of the --lanes at a time (the memory and '
@@ -224,6 +225,9 @@ def arguments(argv=None):
                     help='Kritiker 2\'s precision gate: over STEPS steps read each step\'s gradient in float32 and in '
                          'bfloat16 on the same weights and batches; passes where the norms differ by at most 10 %%. '
                          'Writes the verdict to --report; no checkpoint')
+    ap.add_argument('--gate-candidate', choices=(BF16, TF32), default=BF16,
+                    help='The precision --precision-gate reads against float32: bf16 (the default) or tf32 (float32 '
+                         'forward, TF32 matrix products)')
     ap.add_argument('--compile', choices=('off', 'trunk'), default='off',
                     help='trunk: torch.compile the trunk layers (dynamic shapes). Worth it only where --bench-steps '
                          'says it gains at least 15 %% in 30 steps')
@@ -327,9 +331,9 @@ def arguments(argv=None):
             ap.error('--out is required')
     if (args.resume or args.checkpoint_every) and (args.rate_only or args.measure_only):
         ap.error('--resume and --checkpoint-every belong to a training run')
-    if args.measure_only and (args.rate_only or args.rate_out or not args.report or (not args.fold and not args.raw_head)):
-        ap.error('--measure-only writes only --report, for the critic of a --fold run: give --report and --fold '
-                 '(or --raw-head for a plain net)')
+    if args.measure_only and (args.rate_only or args.rate_out or not args.report):
+        ap.error('--measure-only writes only --report, for the critic of a run with the same --fold (or none): give '
+                 '--report (--raw-head for a plain net)')
     if args.rate_out and not (args.fold or args.rate_only):
         ap.error('--rate-out rates the other fold: train with --fold A or B')
     if args.critic_train_layers:
@@ -672,7 +676,7 @@ def main(argv=None):
         init = init / 'net.pt'
     saved = torch.load(init, map_location='cpu', weights_only=False)
     net = load_policy(saved, device).eval()
-    net.critic_precision = args.precision
+    net.critic_precision = critic_mode(args.precision)
     # The trunk's launch is sized by the steps' lanes; a wider measuring batch merges fewer frames.
     net.critic_board_rows = args.board_chunk * args.lanes
     if args.activation_checkpointing == 'off':
@@ -682,7 +686,7 @@ def main(argv=None):
         for layer in net.trunk_layers:
             layer.compile(dynamic=True)
     # What stays float32 beside the autocast forward may use TF32, as the other bf16 trainers do.
-    allow_tf32(args.precision == BF16)
+    allow_tf32(uses_tf32(args.precision))
     # The service decodes a batch's lanes on its threads, one batch ahead of the stream.
     workers = args.loader_workers if args.loader_workers > 0 else max(1, cores - threads - 1)
     print(f'[loader] cores={cores} torch_threads={threads} collation_threads={workers} '
@@ -703,6 +707,13 @@ def main(argv=None):
             state = torch.load(Path(args.resume).expanduser(), map_location='cpu', weights_only=False)
         # Packs a fit followed (`--follow`) are opened again, in their order, before the run goes on.
         joins = [dict(entry) for entry in (state or {}).get('joins', [])]
+        # `--measure-only`, `--bench-steps` and `--precision-gate` take no steps along a stream: with `--follow` they open
+        # the packs of DIR up front (as a fit would have joined them); a measurement also spans their hold-outs.
+        pooled = bool(args.measure_only and args.follow)
+        if args.follow and (args.measure_only or args.bench_steps or args.precision_gate):
+            # K1 over packs: `--measure-only --follow DIR` opens every pack of DIR as the fit would have joined it, and
+            # measures the hold-outs of all of them (below), not only the first pack's.
+            joins = [dict(step=0, pack=str(path), histories=0) for path in pack.Follower(args.follow).poll()]
         for entry in joins:
             parts += open_followed(entry['pack'], saved, net, args, resources, held, parts, vocabulary)
         follower = pack.Follower(args.follow, [entry['pack'] for entry in joins]) if args.follow else None
@@ -751,10 +762,17 @@ def main(argv=None):
             from .search import SearchLabels
             search = SearchLabels.load(parts)
         settings = Settings(args.move_weight, search, args.search_weight, args.endgame_weight)
-        measured = dict(fit=mixture.histories(0, TRAIN), game_hold_out=mixture.histories(0, GAME_HOLD_OUT),
-                        deck_hold_out=mixture.histories(0, DECK_HOLD_OUT))
+        # The fit reading stays the first set's (a sample); a pooled measurement takes the hold-outs of every set.
+        everywhere = ((lambda name: [history for number in range(len(parts)) for history in mixture.histories(number, name)])
+                      if pooled else (lambda name: mixture.histories(0, name)))
+        if pooled:
+            contracts = {part.dataset.meta.get('action_probability_contract') for part in parts}
+            if len(contracts) != 1:
+                raise ValueError(f'--measure-only --follow: the packs were converted under different action probability contracts: {contracts}')
+        measured = dict(fit=mixture.histories(0, TRAIN), game_hold_out=everywhere(GAME_HOLD_OUT),
+                        deck_hold_out=everywhere(DECK_HOLD_OUT))
         if args.calibration_share:
-            measured['calibration'] = mixture.histories(0, CALIBRATION)
+            measured['calibration'] = everywhere(CALIBRATION)
 
         def read(name, part=0, model=None):
             """Annotated frames of a set of the newest collection (certified decisions marked), or of
@@ -795,7 +813,7 @@ def main(argv=None):
             if args.reference:
                 reference_net = load_policy(torch.load(Path(args.reference).expanduser(), map_location='cpu',
                                                        weights_only=False), device).eval()
-                reference_net.critic_precision = args.precision
+                reference_net.critic_precision = critic_mode(args.precision)
                 reference_net.critic_board_rows = net.critic_board_rows
             return measure_only(args, init, read, vocabulary, reference_net)
         init_sha = file_digest(init)
@@ -822,7 +840,7 @@ def main(argv=None):
                 reference = Path(args.reference).expanduser()
                 reference_saved = torch.load(reference, map_location='cpu', weights_only=False)
                 reference_net = load_policy(reference_saved, device).eval()
-                reference_net.critic_precision = args.precision
+                reference_net.critic_precision = critic_mode(args.precision)
                 reference_net.critic_board_rows = net.critic_board_rows
             cache = before_cache(args, init_sha if reference == init else file_digest(reference), parts, measured,
                                  vocabulary, contract)

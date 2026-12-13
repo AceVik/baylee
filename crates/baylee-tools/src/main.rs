@@ -2,6 +2,7 @@
 mod art;
 mod colab_seal;
 mod forge;
+mod gpu_launch;
 mod h2b_launch;
 mod highlander;
 mod hooks;
@@ -104,7 +105,13 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    /// Launch, watch and delete the terra12b fit VM on GCP (G4), kit upload, sealed Drive access.
+    /// Launch, watch and delete a fit VM on GCP (G4): `--job h2b|k2-learner`, kit upload, sealed Drive access.
+    #[command(disable_help_flag = true)]
+    GpuLaunch {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// The old spelling of `gpu-launch --job h2b`.
     #[command(disable_help_flag = true)]
     H2bLaunch {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -160,7 +167,8 @@ fn main() -> anyhow::Result<()> {
         Command::Hooks { args } => hooks::run(root, &args),
         Command::Perf { args } => perf::run(root, &args),
         Command::StreamPack { args } => stream_pack::run(root, &args),
-        Command::H2bLaunch { args } => h2b_launch::run(root, &args),
+        Command::GpuLaunch { args } => gpu_launch::run(root, &args),
+        Command::H2bLaunch { args } => gpu_launch::run_h2b(root, &args),
         Command::Pgo { args } => pgo::run(root, &args),
     };
     if let Err(error) = &result
