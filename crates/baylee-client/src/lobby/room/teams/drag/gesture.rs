@@ -26,6 +26,15 @@ struct Held {
 }
 
 impl Held {
+    fn moved(&self, at: Vec2) -> bool {
+        let threshold = if self.pointer.is_touch() {
+            crate::ui_button::TOUCH_SLOP
+        } else {
+            8.
+        };
+        at.distance_squared(self.origin) > threshold * threshold
+    }
+
     fn current(&self, state: &LobbyState) -> bool {
         !state.room_away
             && (!state.lobby.busy() || state.lobby.refreshing())
@@ -170,7 +179,7 @@ fn drag(
         if input.pointer_id != item.pointer {
             continue;
         }
-        let far = input.location.position.distance(item.origin) > 8.;
+        let far = item.moved(input.location.position);
         match input.action {
             PointerAction::Cancel => {
                 item.finish(&mut commands);

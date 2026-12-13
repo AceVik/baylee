@@ -56,7 +56,9 @@ pub(super) fn card(commands: &mut Commands, parent: Entity, chair: Chair, accent
 
 fn height(chair: Chair) -> Val {
     let m = chair.kit.m;
-    px_fixed((2. * m.hit).max(m.scaled(if chair.compact { 84. } else { 112. })))
+    let rows = if chair.compact { 84. } else { 112. };
+    let rail = if m.touch() { m.scaled(96.) } else { 0. };
+    px_fixed((2. * m.hit).max(m.scaled(rows)).max(rail))
 }
 
 fn rail_width(kit: Kit) -> Val {
@@ -115,16 +117,41 @@ pub(super) fn portrait(commands: &mut Commands, chair: Chair) -> Entity {
         .id()
 }
 
-pub(super) fn grip(commands: &mut Commands, holder: Entity, kit: Kit) {
-    let grip = commands
-        .spawn((
-            Text::new("\u{f58d}"),
-            crate::hud::icon_tf(kit.fonts, kit.m.small),
-            TextColor(tokens::INK.with_alpha(0.90)),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(holder).add_child(grip);
+pub(super) fn affordance(commands: &mut Commands, holder: Entity, kit: Kit, host: bool) {
+    let mark = |commands: &mut Commands, parent: Entity, symbol: &str| {
+        let icon = commands
+            .spawn((
+                Text::new(symbol),
+                crate::hud::icon_tf(kit.fonts, kit.m.small),
+                TextColor(tokens::INK.with_alpha(0.90)),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(parent).add_child(icon);
+    };
+    // Both marks belong to the same portrait. Only hosts can also drag.
+    let mut parent = holder;
+    if kit.m.touch() {
+        parent = commands
+            .spawn((
+                Node {
+                    align_items: AlignItems::Center,
+                    column_gap: kit.m.px(7.),
+                    border_radius: BorderRadius::MAX,
+                    padding: UiRect::axes(kit.m.px(8.), kit.m.px(2.)),
+                    flex_shrink: 0.,
+                    ..default()
+                },
+                BackgroundColor(tokens::ACCENT.with_alpha(0.16)),
+                Pickable::IGNORE,
+                ChildOf(holder),
+            ))
+            .id();
+        mark(commands, parent, "\u{f05a}");
+    }
+    if host {
+        mark(commands, parent, "\u{f58d}");
+    }
 }
 
 pub(super) fn deck_row(commands: &mut Commands, kit: Kit, accent: Color) -> Entity {

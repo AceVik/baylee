@@ -157,6 +157,8 @@ pub(super) fn draw(
         }
         let title = if team == 0 {
             Phrase::RoomTeamFree.text(lang).to_owned()
+        } else if kit.m.touch() && !game.seats.iter().any(|s| s.team == Some(team)) {
+            Phrase::RoomTeamNew.text(lang).to_owned()
         } else {
             teams::label(game, lang, team)
         };

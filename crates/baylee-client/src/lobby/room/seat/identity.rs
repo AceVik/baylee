@@ -323,16 +323,17 @@ pub(super) fn draw(
         ))
         .id();
     commands.entity(header).add_child(inspect);
+    frame::affordance(commands, portrait_slot, kit, game.yours);
     if !kit.m.touch() {
         commands
             .entity(inspect)
             .insert(crate::lobby::hint::HoverHint(hint));
     }
     if game.yours {
-        frame::grip(commands, portrait_slot, kit);
-        commands
-            .entity(inspect)
-            .insert(baylee_client_kit::scroll::DragHandle);
+        commands.entity(inspect).insert((
+            baylee_client_kit::scroll::DragHandle,
+            crate::ui_button::OwnTouch,
+        ));
     }
     (empty, name)
 }

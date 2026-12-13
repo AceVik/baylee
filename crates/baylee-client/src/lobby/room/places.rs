@@ -445,6 +445,16 @@ fn choices(
         tokens::MUTED,
     );
     c.entity(panel).add_children(&[line, desc]);
+    if kit.m.touch() {
+        let legend = parts::glyph_line(
+            c,
+            kit,
+            '\u{f362}',
+            Phrase::RoomSeatMapHint.text(lang),
+            tokens::GOLD,
+        );
+        c.entity(panel).add_child(legend);
+    }
     let targets = parts::row(c, kit, true);
     c.entity(targets)
         .entry::<Node>()
@@ -636,12 +646,14 @@ fn row(c: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit, game: &Ga
 
 /// The gold pip stays under the viewer. The ring follows the represented chair.
 pub(super) fn map_button(c: &mut Commands, kit: Kit, game: &GameSummary, at: u8) -> Entity {
-    let size = kit.m.px(35.);
+    let size = kit.m.px(if kit.m.touch() { 42. } else { 35. });
     let face = c
         .spawn((
             Node {
                 width: size,
                 height: size,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
                 border_radius: BorderRadius::MAX,
                 border: UiRect::all(px_fixed(1.)),
                 ..default()
@@ -684,6 +696,21 @@ pub(super) fn map_button(c: &mut Commands, kit: Kit, game: &GameSummary, at: u8)
         c.entity(face).add_child(dot);
     }
     let hit = controls::hit(c, kit, face, press(Action::Inspect(at)));
+    if kit.m.touch() {
+        let swap = c
+            .spawn((
+                Text::new("\u{f362}"),
+                crate::hud::icon_tf(kit.fonts, kit.m.scaled(10.)),
+                TextColor(tokens::INK),
+                Pickable::IGNORE,
+            ))
+            .id();
+        c.entity(face).add_child(swap);
+        c.entity(hit).entry::<Node>().and_modify(move |mut n| {
+            n.min_width = px_fixed(kit.m.hit.max(kit.m.scaled(52.)));
+            n.min_height = px_fixed(kit.m.hit.max(kit.m.scaled(48.)));
+        });
+    }
     controls::attach_tooltip(c, hit, kit, Phrase::RoomSeatMapHint.text(kit.lang()));
     hit
 }

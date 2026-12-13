@@ -4,5 +4,5 @@ RoomTeamNameLocal = This server does not support team names. Only you see the na
 RoomTeamNameInvalid = Use up to 24 characters without control or invisible characters.
 RoomTeamNameDuplicate = Another team already uses this name.
 RoomTeamNameChanged = Teams have changed. Select the team again.
-RoomTeamMoveHint = Drag a portrait onto a team or tap the portrait.
+RoomTeamMoveHint = Tap a portrait for details or drag it to a team.
 RoomTeamAssign = Assign players

@@ -217,6 +217,40 @@ fn drag_survives_relayout_then_joins_a_tile_and_returns_to_solo() {
 }
 
 #[test]
+fn touch_portrait_explains_tapping_and_assigns_a_team_without_dragging() {
+    let mut app = seated_in_a_room();
+    let mut phone = Window::default();
+    phone.resolution.set(844., 390.);
+    app.world_mut().spawn(phone);
+    app.insert_resource(crate::shellkit::InputClass::Touch)
+        .insert_resource(UiScale(390. / 720.));
+    app.update();
+    let lang = app.world().resource::<LobbyState>().lobby.lang();
+    let text = labels(&mut app);
+    assert!(
+        text.iter()
+            .any(|t| t == Phrase::RoomTeamMoveHint.text(lang))
+    );
+    let inspect = press_target(&mut app, Press::Room(RoomPress::Inspect(0)));
+    assert!(
+        app.world()
+            .get::<crate::ui_button::OwnTouch>(inspect)
+            .is_some()
+    );
+    tap_control(&mut app, "open portrait", |p| {
+        *p == Press::Room(RoomPress::Inspect(0))
+    });
+    let text = labels(&mut app);
+    assert!(text.contains(&Phrase::RoomTeamSelect.text(lang).to_uppercase()));
+    assert_eq!(team(&app, 0), None);
+    tap_control(&mut app, "pick the first team", |p| {
+        *p == Press::Room(RoomPress::SeatTeam(0, 0, 1))
+    });
+    assert_eq!(team(&app, 0), Some(1));
+    assert_eq!(team(&app, 1), None);
+}
+
+#[test]
 fn cancelled_touch_short_tap_and_nested_controls_never_assign_a_team() {
     let mut app = seated_in_a_room();
     let finger = PointerId::Touch(8);
@@ -231,7 +265,7 @@ fn cancelled_touch_short_tap_and_nested_controls_never_assign_a_team() {
         finger,
         destination,
         PointerAction::Release(PointerButton::Primary),
-        4.,
+        crate::ui_button::TOUCH_SLOP,
     );
     assert_eq!(team(&app, 0), None);
     down(&mut app, PointerId::Mouse, RoomPress::Position(0));

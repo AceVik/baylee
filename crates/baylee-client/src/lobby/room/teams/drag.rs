@@ -136,17 +136,27 @@ pub(in crate::lobby::room) fn bar(
             n.column_gap = px(8);
         });
     let destinations = targets(&current(game));
-    let dense = destinations.len() > 5 || kit.m.touch();
+    let dense = destinations.len() > 5
+        || kit.m.touch() && !matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast);
     for (team, new) in destinations {
         if !game.yours && (new || team == 0) {
             continue;
         }
-        let (icon, label) = label(game, lang, team, new, dense);
-        let accent = if new { tokens::MUTED } else { tint(team) };
-        let base = accent.with_alpha(if new { 0.06 } else { 0.14 });
+        let (icon, label) = label(game, lang, team, new, dense || new && kit.m.touch());
+        let accent = match (new, kit.m.touch()) {
+            (true, true) => tokens::ACCENT,
+            (true, false) => tokens::MUTED,
+            (false, _) => tint(team),
+        };
+        let base = accent.with_alpha(if new && !kit.m.touch() { 0.06 } else { 0.14 });
         let face = c
             .spawn((
                 Node {
+                    min_height: if kit.m.touch() {
+                        px_fixed(kit.m.hit)
+                    } else {
+                        Val::Auto
+                    },
                     border_radius: BorderRadius::all(kit.m.px(18.)),
                     border: UiRect::all(px_fixed(1.)),
                     padding: UiRect::axes(kit.m.px(if dense { 8. } else { 13. }), kit.m.px(8.)),

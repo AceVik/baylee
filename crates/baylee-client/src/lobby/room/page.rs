@@ -3,6 +3,41 @@
 use super::*;
 use crate::lobby::parts;
 
+/// The gesture legend lives in the flexible title gap. It never consumes a
+/// third grid row when teams are created, renamed or removed.
+fn touch_legend(commands: &mut Commands, parent: Entity, kit: Kit, game: &GameSummary) {
+    let lang = kit.lang();
+    let gesture = if game.yours {
+        Phrase::RoomTeamMoveHint
+    } else {
+        Phrase::RoomPlayerDetails
+    };
+    let portrait = parts::glyph_line(commands, kit, '\u{f05a}', gesture.text(lang), tokens::INK);
+    commands.entity(parent).add_child(portrait);
+    if game.places.is_some() && matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast) {
+        let move_seat = parts::glyph_line(
+            commands,
+            kit,
+            '\u{f362}',
+            Phrase::RoomMoveSeat.text(lang),
+            tokens::ACCENT,
+        );
+        commands.entity(parent).add_child(move_seat);
+    }
+    commands
+        .entity(parent)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.justify_content = JustifyContent::Center;
+            n.align_items = AlignItems::Center;
+            n.column_gap = px_fixed(kit.m.gap);
+            n.flex_basis = px(0);
+            n.min_width = px(0);
+            n.max_height = px_fixed(kit.m.hit);
+            n.overflow = Overflow::clip();
+        });
+}
+
 /// The room (the shell design, §5; WP2): the title row with Copy invite,
 /// Leave and Start; the rules rail with Edit rules and Set teams; one card
 /// per seat. `Esc` never leaves it (§9.6); the header's nav steps away and
@@ -145,6 +180,9 @@ pub(in crate::lobby) fn draw(
         }
     }
     let gap = crate::lobby::parts::grow(commands);
+    if kit.m.touch() {
+        touch_legend(commands, gap, kit, game);
+    }
     commands.entity(title).add_child(gap);
     let reason = start_reason(state, game, lang);
     if !phone

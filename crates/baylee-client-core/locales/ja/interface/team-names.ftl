@@ -4,5 +4,5 @@ RoomTeamNameLocal = このサーバーはチーム名に対応していません
 RoomTeamNameInvalid = 制御文字や不可視文字を含めず、24文字以内で入力してください。
 RoomTeamNameDuplicate = この名前は別のチームが使用しています。
 RoomTeamNameChanged = チーム構成が変わりました。チームを選び直してください。
-RoomTeamMoveHint = ポートレートをチームにドラッグするか、タップしてください。
+RoomTeamMoveHint = アイコンをタップして詳細を表示、チームにドラッグして参加。
 RoomTeamAssign = プレイヤーを割り当てる

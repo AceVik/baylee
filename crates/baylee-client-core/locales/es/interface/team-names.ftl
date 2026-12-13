@@ -4,5 +4,5 @@ RoomTeamNameLocal = Este servidor no admite nombres de equipo. Solo tú verás e
 RoomTeamNameInvalid = Usa hasta 24 caracteres sin caracteres de control ni invisibles.
 RoomTeamNameDuplicate = Otro equipo ya usa ese nombre.
 RoomTeamNameChanged = Los equipos han cambiado. Vuelve a elegir el equipo.
-RoomTeamMoveHint = Arrastra el retrato a un equipo o toca el retrato.
+RoomTeamMoveHint = Toca un retrato para ver detalles o arrástralo a un equipo.
 RoomTeamAssign = Asignar jugadores

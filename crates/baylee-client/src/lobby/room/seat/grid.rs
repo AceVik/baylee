@@ -122,6 +122,13 @@ mod tests {
     use client_core::lobby::{GameListing, GameSeat};
 
     fn full_room(host: bool) -> (App, f32) {
+        full_room_at(
+            host,
+            ShellMetrics::of(Viewport::desktop(1280., 720.), TextSize::M),
+        )
+    }
+
+    fn full_room_at(host: bool, m: ShellMetrics) -> (App, f32) {
         let (mut app, fonts) = crate::face::testing::layout_app();
         let mut state = LobbyState::default();
         state.lobby.set_lang(Lang::De);
@@ -156,7 +163,7 @@ mod tests {
             }])));
         let kit = Kit {
             fonts: &fonts,
-            m: ShellMetrics::of(Viewport::desktop(1280., 720.), TextSize::M),
+            m,
             language: Lang::De,
         };
         let mut commands = app.world_mut().commands();
@@ -183,6 +190,39 @@ mod tests {
             app.update();
         }
         (app, kit.m.hit)
+    }
+
+    #[test]
+    fn touch_seats_keep_map_portrait_and_team_targets_separate_at_minimum_scale() {
+        let viewport = Viewport {
+            platform: crate::shellkit::Platform::Mobile,
+            input: crate::shellkit::InputClass::Touch,
+            ..Viewport::desktop(844., 390.)
+        };
+        let metrics = ShellMetrics::under(viewport, TextSize::M, 390. / 720.);
+        assert_eq!(metrics.frame, ShellFrame::Wide);
+        let (mut app, hit) = full_room_at(true, metrics);
+        let world = app.world_mut();
+        let mut controls = world.query::<(&Press, &ComputedNode, &bevy::ui::UiGlobalTransform)>();
+        let mut bounds = |action| {
+            let (_, node, pose) = controls
+                .iter(world)
+                .find(|(p, ..)| **p == Press::Room(action))
+                .expect("touch control");
+            Rect::from_center_size(pose.translation, node.size())
+        };
+        let top = bounds(RoomPress::Inspect(0));
+        let bottom = bounds(RoomPress::Inspect(7));
+        for at in 0..8 {
+            let map = bounds(RoomPress::Places(places::Action::Inspect(at)));
+            let inspect = bounds(RoomPress::Inspect(at));
+            let team = bounds(RoomPress::TeamTarget(at + 1));
+            assert!(map.width() >= 52. && map.height() >= 48., "{map:?}");
+            assert!(map.max.x <= inspect.min.x, "{map:?} {inspect:?}");
+            assert!(inspect.width() >= hit && inspect.height() >= hit);
+            assert!(team.width() >= hit && team.height() >= hit);
+            assert!(team.min.y >= top.max.y && team.max.y <= bottom.min.y);
+        }
     }
 
     #[test]
