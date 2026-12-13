@@ -542,9 +542,11 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
     }
     if state.play.picker {
         if escape {
+            super::deck_picker::finish(state);
             state.play.picker = false;
+            return true;
         }
-        return true;
+        return state.lobby.focus() != Field::DeckSearch;
     }
     if (state.play.sheet.is_some() || state.play.password_for.is_some()) && escape {
         state.play.sheet = None;

@@ -47,6 +47,34 @@ pub(crate) struct State {
     pub(crate) only_legal: bool,
     /// Bumped whenever filter/sort changes so retained screens (Ranked) repaint.
     pub(crate) revision: u64,
+    /// Keep a library search independent from a transient selection dialog.
+    pub(crate) previous_search: Option<String>,
+}
+
+/// Open a new selection with the caller's filters, preserving the shelf's search.
+pub(super) fn begin(state: &mut LobbyState, scroll: &mut super::Scrolled, mut initial: State) {
+    initial.previous_search = state
+        .deck_picker
+        .previous_search
+        .take()
+        .or_else(|| Some(state.lobby.field(Field::DeckSearch).to_owned()));
+    initial.revision = state.deck_picker.revision.wrapping_add(1);
+    state.deck_picker = initial;
+    state.lobby.park_caret();
+    state.lobby.set_field(Field::DeckSearch, "");
+    scroll.set(super::List::DeckPicker, 0.0);
+}
+
+/// Return to the shelf without carrying modal filters or a live caret over.
+pub(super) fn finish(state: &mut LobbyState) {
+    if let Some(search) = state.deck_picker.previous_search.take() {
+        state.lobby.park_caret();
+        state.lobby.set_field(Field::DeckSearch, &search);
+    }
+    state.deck_picker = State {
+        revision: state.deck_picker.revision.wrapping_add(1),
+        ..State::default()
+    };
 }
 
 impl State {
@@ -861,6 +889,7 @@ mod tests {
             color_mask: 0,
             only_legal: true,
             revision: 0,
+            previous_search: None,
         };
         let shown = filter_and_sort(&decks, None, Some("standard"), "", &picker);
         assert_eq!(shown, vec![2, 1]);

@@ -1,6 +1,7 @@
 //! The change-deck dialog on the Play screen.
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::shellkit::surfaces::SheetWidth;
 
 /// The deck picker (Change deck): the shelf's tiles, one press chooses.
 #[allow(clippy::too_many_lines)] // one sheet, drawn top to bottom

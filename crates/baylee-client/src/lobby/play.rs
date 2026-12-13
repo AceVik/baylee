@@ -28,7 +28,7 @@ use super::press::Cx;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 use crate::shellkit::controls::{self, Kit, Live, Weight};
-use crate::shellkit::surfaces::{self, SheetWidth};
+use crate::shellkit::surfaces;
 use crate::shellkit::{Frame as ShellFrame, Role, px_fixed, tokens};
 use client_core::lobby::play::{
     self as model, Chip, Outcome, TableDraft, TableFilter, TableSort, Template,
@@ -666,9 +666,13 @@ impl PlayPress {
                     );
                 }
             }
-            PlayPress::ChangeDeck => state.play.picker = true,
+            PlayPress::ChangeDeck => {
+                super::deck_picker::begin(state, scrolled, super::deck_picker::State::default());
+                state.play.picker = true;
+            }
             PlayPress::PickDeck(index) => {
                 state.lobby.select_deck(index);
+                super::deck_picker::finish(state);
                 state.play.picker = false;
             }
             PlayPress::EditNext => {
@@ -828,6 +832,9 @@ impl PlayPress {
             PlayPress::Open => submit_sheet(state, mailbox),
             PlayPress::CloseSheet => {
                 state.play.sheet = None;
+                if state.play.picker {
+                    super::deck_picker::finish(state);
+                }
                 state.play.picker = false;
                 state.play.password_for = None;
                 if matches!(
