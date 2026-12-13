@@ -965,16 +965,24 @@ pub(crate) fn state_json(host: &SocialHost, ui: &ChatUi) -> serde_json::Value {
             "restore_error": host.vault.error.map(|error| format!("{error:?}")),
         });
     };
-    let prefs = machine.prefs();
     let tabs: Vec<serde_json::Value> = window::drawn_tabs(machine, ui.at_table)
         .into_iter()
         .map(|tab| {
+            let filter = window::tab_filter(machine, ui, tab);
             let (unread, urgent) = if tab.is_chat() {
-                machine.unread_where(&prefs.filter(tab))
+                machine.unread_where(&filter)
             } else {
                 (0, false)
             };
-            serde_json::json!({ "name": tab.name(), "unread": unread, "urgent": urgent })
+            serde_json::json!({
+                "name": tab.name(), "unread": unread, "urgent": urgent,
+                "filter": {
+                    "global": filter.global, "log": filter.log, "table": filter.table,
+                    "team": filter.team, "whispers": filter.whispers,
+                    "groups": filter.groups != social::GroupPick::None,
+                    "notices": filter.notices, "timestamps": filter.timestamps,
+                },
+            })
         })
         .collect();
     let composer = machine.composer();

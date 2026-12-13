@@ -409,6 +409,60 @@ fn a_changed_filter_survives_the_round_trip_through_the_stored_prefs() {
     assert_eq!(read, prefs);
 }
 
+#[test]
+fn original_six_tab_document_preserves_custom_channels_and_moves_private_into_place() {
+    let mut expected = ChatPrefs::default();
+    expected.tabs[ChatTab::Team.index()].table = true;
+    expected.tabs[ChatTab::Private.index()].timestamps = false;
+    expected.tabs[ChatTab::Group.index()].groups = GroupPick::Only(vec![GROUP.to_owned()]);
+    let mut doc = serde_json::to_value(&expected).unwrap();
+    let tabs = doc["tabs"].as_array_mut().unwrap();
+    tabs.remove(ChatTab::Global.index());
+    for tab in tabs {
+        tab.as_object_mut().unwrap().remove("global");
+    }
+    let restored: ChatPrefs = serde_json::from_value(doc).unwrap();
+    assert_eq!(restored, expected);
+    assert!(restored.filter(ChatTab::Private).admits_conv(&dm()));
+    assert!(!restored.filter(ChatTab::Team).admits_conv(&dm()));
+}
+
+#[test]
+fn resaved_six_and_seven_slot_accounts_are_repaired_once_even_with_display_changes() {
+    for padded in [false, true] {
+        let mut expected = ChatPrefs::default();
+        expected.tabs[ChatTab::Team.index()].notices = false;
+        expected.tabs[ChatTab::Private.index()].timestamps = false;
+        let mut shifted = expected.clone();
+        shifted.tabs.remove(ChatTab::Global.index());
+        shifted.tabs[ChatTab::All.index()].global = false;
+        if padded {
+            shifted.tabs.push(TabFilter::standard(ChatTab::Group));
+        }
+        assert!(!shifted.filter(ChatTab::Private).admits_conv(&dm()));
+        let restored: ChatPrefs =
+            serde_json::from_value(serde_json::to_value(&shifted).unwrap()).unwrap();
+        assert_eq!(restored, expected);
+        let reloaded: ChatPrefs =
+            serde_json::from_value(serde_json::to_value(&restored).unwrap()).unwrap();
+        assert_eq!(reloaded, expected);
+    }
+}
+
+#[test]
+fn current_private_filters_and_short_documents_are_not_overwritten() {
+    for count in [6, 7] {
+        let mut custom = ChatPrefs::default();
+        custom.tabs[ChatTab::Global.index()] = TabFilter::nothing();
+        custom.tabs[ChatTab::All.index()].global = false;
+        custom.tabs[ChatTab::Private.index()] = TabFilter::standard(ChatTab::Group);
+        custom.tabs.truncate(count);
+        let restored: ChatPrefs =
+            serde_json::from_value(serde_json::to_value(&custom).unwrap()).unwrap();
+        assert_eq!(restored, custom);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The machine's answers for a filter, with real lines through the gateway.
 // ---------------------------------------------------------------------------

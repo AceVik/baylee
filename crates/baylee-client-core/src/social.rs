@@ -93,8 +93,9 @@ pub struct ChatPrefs {
     /// The encryption notice was shown and answered "Got it".
     pub notice_seen: bool,
     /// What each fixed tab shows, in [`ChatTab::ALL`]'s order (the chat
-    /// window design §3.5). A stored list of another length is read as
-    /// far as it goes; [`ChatPrefs::filter`] fills the rest.
+    /// window design §3.5). The original six-tab order is migrated on read.
+    /// Short current lists are completed by [`ChatPrefs::filter`].
+    #[serde(deserialize_with = "tabs::read_filters")]
     pub tabs: Vec<TabFilter>,
 }
 
