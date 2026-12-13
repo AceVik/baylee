@@ -719,6 +719,7 @@ fn the_glow_flags_are_the_same_number_on_both_sides() {
         ("GLOW_REACHABLE", glow::REACHABLE, true),
         ("GLOW_CHOOSABLE", glow::CHOOSABLE, true),
         ("GLOW_SELECTED", glow::SELECTED, true),
+        ("GLOW_LOG_REFERENCE", glow::LOG_REFERENCE, false),
     ] {
         if drawn {
             let theirs = wgsl_const(common, name);
@@ -736,6 +737,11 @@ fn the_glow_flags_are_the_same_number_on_both_sides() {
         assert_eq!(ours & taken, 0, "{name} shares a bit with another flag");
         taken |= ours;
     }
+    assert_eq!(glow::LOG_REFERENCE & glow::OFFERS, 0);
+    assert!(
+        (wgsl_const(common, "GLOW_LOG_REFERENCE") - glow::LOG_REFERENCE as f32).abs()
+            < f32::EPSILON
+    );
     assert_eq!(
         glow::OFFERS.count_ones(),
         6,

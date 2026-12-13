@@ -70,6 +70,7 @@ use bevy::ui::ScrollPosition;
 use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
 use std::collections::BTreeMap;
 
+pub(crate) mod focus;
 pub mod items;
 pub mod search;
 pub mod virtual_list;
@@ -536,7 +537,7 @@ pub fn sync_log(
                 &mut next_scroll,
                 &nodes,
                 &mut spacers,
-                &mut |_, _, _, _| {},
+                &mut |_, line, _, row| focus::attach(row, line),
             );
         }
         follow.set_if_neq(next_follow);
@@ -596,7 +597,7 @@ pub fn sync_log(
             &mut scroll,
             &nodes,
             &mut spacers,
-            &mut |_, _, _, _| {},
+            &mut |_, line, _, row| focus::attach(row, line),
         );
         commands.entity(list).insert((follow, scroll));
     }

@@ -111,6 +111,10 @@ pub mod glow {
     /// legal thing to click. A steady, strong light independent of `choosable`.
     pub const SELECTED: u32 = 1 << 25;
 
+    /// Mint corner lights for a visible event reference, independent of all
+    /// legal action offers and the pointer cursor they enable.
+    pub const LOG_REFERENCE: u32 = 1 << 26;
+
     /// The six offers: what the felt round a card is lit with.
     pub const OFFERS: u32 = ACTIVATABLE | ARMED | WILL_TAP | REACHABLE | CHOOSABLE | SELECTED;
 }

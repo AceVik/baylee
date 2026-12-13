@@ -36,13 +36,14 @@ pub fn sync_scene(
     texts: Res<crate::cardtext::CardTexts>,
     // How the player asked to see the table, and where from: the plate and
     // the badge read upright to the camera as it stands this frame.
-    (mode, settings, prefs, shown, mut offered, cosmetics): (
+    (mode, settings, prefs, shown, mut offered, cosmetics, log_focus): (
         Res<crate::face::FaceMode>,
         Res<crate::settings::ClientSettings>,
         Res<crate::prefs::Prefs>,
         Res<ShownRig>,
         Option<ResMut<crate::table::HoveredOffer>>,
         Option<Res<crate::event_cosmetics::Worn>>,
+        Option<Res<crate::hud::logpanel::focus::Focus>>,
     ),
     sheen: Res<crate::sheen::Sheen>,
     // The fonts, and what has arrived of them: a face is measured in one.
@@ -246,8 +247,14 @@ pub fn sync_scene(
         // said they will — and is light on the felt round it; a Forest that
         // becomes tappable is lit, and stops being lit the moment priority
         // moves on.
-        let glow =
+        let mut glow =
             crate::cardmat::glow_of_with_selection(object, placement.offer, placement.selected);
+        if log_focus
+            .as_deref()
+            .is_some_and(|focus| focus.contains(placement.object))
+        {
+            glow |= crate::cardmat::glow::LOG_REFERENCE;
+        }
         if hovered == Some(placement.object) {
             hovered_offer = glow & crate::cardmat::glow::OFFERS != 0;
         }

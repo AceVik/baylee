@@ -348,6 +348,7 @@ const GLOW_WILL_TAP: u32 = 64u;
 const GLOW_REACHABLE: u32 = 8388608u;
 const GLOW_CHOOSABLE: u32 = 16777216u;
 const GLOW_SELECTED: u32 = 33554432u;
+const GLOW_LOG_REFERENCE: u32 = 67108864u;
 
 /// How far past the card's edge an offer's light reaches on the felt, and
 /// the band next to the edge it keeps at full strength, in card widths.
@@ -454,6 +455,13 @@ fn floor_light(uv: vec2<f32>, glow: u32, t: f32, m: f32, now: f32) -> vec3<f32> 
     // motionless ivory ring remains after the choosable light has gone.
     if (glow & GLOW_SELECTED) != 0u {
         out = out + vec3<f32>(1.00, 0.91, 0.58) * pow(band, 0.30) * 1.15;
+    }
+    // History lights the four corners without obscuring an action ring.
+    if (glow & GLOW_LOG_REFERENCE) != 0u {
+        let end = abs(uv - vec2<f32>(0.5));
+        let corners = smoothstep(0.24, 0.40, min(end.x, end.y));
+        let pulse = 0.94 + 0.06 * m * sin(t * 2.8);
+        out = out + vec3<f32>(0.19, 1.00, 0.74) * band * corners * pulse;
     }
     return out;
 }
