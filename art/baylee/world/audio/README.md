@@ -39,9 +39,11 @@ The [speech masters](../../../../crates/baylee-client/assets/world/audio)
 follow the account's sound preference and the device's interface channel.
 The music switch is independent.
 
-All ten speakers have one greeting in each language. Each recording is a
-single ElevenLabs `eleven_v4` take. The German and English performances use
-the same professional library voice and the same direction.
+All nineteen speakers have one greeting in each language. Each recording
+is a single ElevenLabs `eleven_v4` take. The German and English performances
+for one role use the same voice and direction.
+
+The original ten speakers use professional library voices.
 
 | Speaker | Library voice | Voice ID | Direction |
 | --- | --- | --- | --- |
@@ -55,6 +57,23 @@ the same professional library voice and the same direction.
 | Thorn keeper | Lola | `KzAyD2tTf9r77ytc2bYC` | Stern |
 | Lord of ash | Elderbark | `2HmIg4yvRgcH2ZDgiwGz` | Ominous |
 | Neri | Rika Sturm | `Jpm0FNvrnzdW3k4rnWVH` | Concerned |
+
+The nine speakers added with the paper boat story use ElevenLabs voices
+listed as `premade`. The words in brackets preceded each text in both
+languages. Jori’s German prompt split “leidtut” into two words. All
+eighteen takes were reviewed by ear before inclusion.
+
+| Speaker | Premade voice | Voice ID | Direction |
+| --- | --- | --- | --- |
+| Nela | Laura | `FGY2WhTYpPnrIDTdsKH5` | `[excited]` |
+| Bork | George | `JBFqnCBsd6RMkjVDRZzb` | `[wistful]` |
+| Jan | Roger | `CwhRBWXzGAHq8TQ4Fs17` | `[amused]` |
+| Tavi | River | `SAz9YHcvj6GT2YYXdXww` | `[encouraging]` |
+| Ida | Sarah | `EXAVITQu4vr4xnSDxMaL` | `[warmly]` |
+| Sela | Bella | `hpp4J3VqNfWAUOO0d1Us` | `[quietly]` |
+| Jori | Charlie | `IKne3meq5aSn9XLyUdCD` | `[relieved]` |
+| Kuno | Callum | `N2lVS1w4EtoT3dr4eOWO` | `[playfully]` |
+| Moss runner | Harry | `SOYHLrjzK2X1ezoPC6cr` | `[taunting]` |
 
 Source identifiers and checksums identify the original takes without
 publishing links to private generation history.
@@ -81,6 +100,24 @@ publishing links to private generation history.
 | `ash.ember` | `ash-en.wav` | `Dr0xdiYpic1LTNPxCOoh` | `c7a7427d833b22c4f41a1739a38be770df4c84af323cec9fe5ba1579dbc912d7` |
 | `neri.clearing` | `neri-de.wav` | `gpcd2fupjzRb8hmyXCnb` | `59220a50f408586d03143a7d1f3f882e622c08c6a9528c41ef3840849833ec8f` |
 | `neri.clearing` | `neri-en.wav` | `U9XvCRZjGfP0nhqdp939` | `b0f3fd79b29533c41d52e259f264632a6e11c5cc65b3e00343d1f8d31c52dd58` |
+| `nela.sail` | `nela-de.wav` | `H3Xz2WCGYVO68msB4Feg` | `86b1f53e1af87505e3037ba9e620c1cc2c3c80f1d6fdcf1a84f6194cb1b6b19c` |
+| `nela.sail` | `nela-en.wav` | `TdrkxhpqqHUh20oEgzkz` | `1b95c06face4406d3de937fb649a5a363a9683f5040b9e76ea0bd858291772fd` |
+| `bork.verse` | `bork-de.wav` | `jgPkFOVvYggaEzoeNVv1` | `961a7e91349fe50a8aca3e8012afc5df414c3a08966371c5a4f0815ba835a55f` |
+| `bork.verse` | `bork-en.wav` | `FEoyuQ0GMBrPKGPZHFf2` | `602b73e47321171070c6b9c3bd060d17d7e18e1fec38e15931ed7467033d01f6` |
+| `jan.boots` | `jan-de.wav` | `8PaYXwelKkJCwdEKFGfr` | `d563a98b711d5a219702d7f378d4cae550c496c8d09e568023ef21b8bdd0dd3b` |
+| `jan.boots` | `jan-en.wav` | `yYgfPYkSvyodkthm4nm8` | `02538fd5052636aa49a65415d784a1ac98910bda5d799a30ec5a36a4e95b4b93` |
+| `tavi.gear` | `tavi-de.wav` | `5QKmV7rivAa3Vqa2XFnU` | `34d1dcb525545cac8002c68be10bbad5fde3ae27d4a2a6f63637ea10cd9c75a2` |
+| `tavi.gear` | `tavi-en.wav` | `0uq9yrLJKAXc40y0LuQO` | `ecfd66e027422ebb949781e48baa95a1993fa7c3dece7d36c243ff18d3b7a04b` |
+| `ida.cake` | `ida-de.wav` | `DkI5Y1Vn70E6BCHMIGf9` | `ecf340423f8902e76db3e6f0b29c9c13e424db7f3085b37533e44da1f84d206b` |
+| `ida.cake` | `ida-en.wav` | `hFAYW7ka0Efx7f3CanOs` | `312b4ed8bfd9f75d02d973216857fdac12ed90af683f4ce8138a63d4e586bcf1` |
+| `sela.whistle` | `sela-de.wav` | `Ndovq5a5u10fPwusEdOn` | `f4a2385bd8b176cb3f53814e2ff60a5b6e41dfa008914355e779fce89cc2fa0c` |
+| `sela.whistle` | `sela-en.wav` | `oLrEIUXr7CtYpaIbANy3` | `22d09928d264f1b4637a4c212fbb80b1180d3164a6739243e678e9b367764cea` |
+| `jori.home` | `jori-de.wav` | `YRvU0zBPkI8OU5rL1L6Q` | `e230d2b007f436672fe9630f2a3e8eb85a017ac68946758a9fb87960c0e844d0` |
+| `jori.home` | `jori-en.wav` | `LknyXXThyLB8uhLL0Ypv` | `e56ec7b3aa387f4adaa35c26a62b4be379e9eac0e018a63af1d7c8646767523b` |
+| `kuno.charm` | `kuno-de.wav` | `Z3swb6iE2lEtmEa5eOsP` | `82326d765412271407b9757713c664823bc15eaa8650d2ff2f5f5dac70c7654c` |
+| `kuno.charm` | `kuno-en.wav` | `lLpzUX41RMTH0nti2V2t` | `513a06298f1c04e77d31b22ff5f6d0d43061fe7c435e50c88d31ce7313fe33ff` |
+| `echo.moss` | `echo-de.wav` | `tBDFunfESjJDRlogu1QK` | `9e140d66dd9b0c4deb0af8f3eba381837f00b81c7c363548ca5084460f88e9dc` |
+| `echo.moss` | `echo-en.wav` | `w5nWBWaSuOgzoBOxam0W` | `68480e35a1f61869a8fafd0e1e03b81d8a604c6e875f3e1545b060dd728cc961` |
 
 All takes use the same loudness target and short head and tail padding.
 
@@ -89,6 +126,16 @@ ffmpeg -i mira-de.mp3 -af 'loudnorm=I=-17:LRA=9:TP=-3,aresample=32000,adelay=80:
 ```
 
 ## Scope of use
+
+The paper boat dialogue uses original scripts and stock voices. The
+[ElevenLabs EEA terms](https://elevenlabs.io/terms-of-use-eu) §4(a)
+permit use of downloadable output outside the service subject to those
+terms and the [Prohibited Use Policy](https://elevenlabs.io/use-policy).
+Under §12 of that policy, the recordings cannot be offered to others on
+more permissive terms. Keep these provider terms with the recordings.
+The [Wizards Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy)
+asks creators to “respect other people’s IP.” No card data, imagery,
+Scryfall access or unofficial notices changed with these lines.
 
 These are game assets for the non-commercial project. No exclusive rights
 are claimed. Keep the recordings and derived data out of model training.

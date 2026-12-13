@@ -1,7 +1,7 @@
 //! A package loads completely or never becomes reachable.
 
-use baylee_world_engine::{ContentError, World};
-use baylee_world_protocol::{Point, Zone};
+use baylee_world_engine::{ContentError, Simulation, World};
+use baylee_world_protocol::{Item, Point, Zone};
 use serde_json::{Value, json};
 
 const SOURCE: &[u8] = include_bytes!("../content/sonnenhain.json");
@@ -42,6 +42,7 @@ fn adding_an_inhabitant_requires_only_authored_data() {
 fn tiers_are_private_local_enemy_data_and_absence_means_standard() {
     let world = World::builtin().unwrap();
     assert_eq!([world.tier(7), world.tier(8), world.tier(9)], [0, 1, 2]);
+    assert_eq!(world.tier(19), 1);
     let no_tiers = change(|data| {
         data["forest"].as_object_mut().unwrap().remove("tiers");
     })
@@ -51,6 +52,75 @@ fn tiers_are_private_local_enemy_data_and_absence_means_standard() {
     assert!(change(|data| data["forest"]["tiers"][0]["tier"] = json!(3)).is_err());
     assert!(change(|data| data["forest"]["tiers"][0]["id"] = json!(9)).is_err());
     assert!(change(|data| data["forest"]["tiers"][0]["id"] = json!(10)).is_err());
+}
+
+#[test]
+fn each_handover_leads_to_the_next_speaker_and_the_paper_boat_returns_to_town() {
+    let world = World::builtin().unwrap();
+    let chain = world.quests();
+    for pair in chain.windows(2) {
+        assert_eq!(pair[0].to, pair[1].from, "after quest {}", pair[0].id);
+    }
+
+    // Returning players who finished the three sparks start at Mira. The
+    // forest duel is required on the way out, before delivering Jori's news.
+    let mut completed = vec![1, 2, 3, 4, 5, 6];
+    for (id, from, to, destination, win) in [
+        (7, 1, 11, Zone::Town, false),
+        (8, 11, 12, Zone::Town, false),
+        (9, 12, 16, Zone::Forest, false),
+        (10, 16, 17, Zone::Forest, true),
+        (11, 17, 15, Zone::Town, false),
+    ] {
+        let quest = chain.iter().find(|q| !completed.contains(&q.id)).unwrap();
+        assert_eq!((quest.id, quest.from, quest.to), (id, from, to));
+        assert_eq!(world.npc(quest.to).unwrap().0, destination);
+        assert_eq!(quest.win, win);
+        assert!(quest.gold > 0 && !quest.card);
+        completed.push(id);
+    }
+}
+
+#[test]
+fn recorded_shop_promises_match_the_stock() {
+    let world = World::builtin().unwrap();
+    let price = |id, item| {
+        let (_, merchant) = world.npc(id).unwrap();
+        merchant
+            .offers
+            .iter()
+            .find(|offer| offer.item == item)
+            .unwrap()
+            .price
+    };
+    // Jan promises a discount on the market boots. Kuno names his price.
+    assert!(price(13, Item::Boots) < price(3, Item::Boots));
+    assert_eq!(price(18, Item::Charm), 7);
+}
+
+#[test]
+fn patrols_leave_space_to_pick_individual_speakers() {
+    let world = World::builtin().unwrap();
+    for zone in [Zone::Town, Zone::Forest] {
+        let mut sim = Simulation::new(&world, zone);
+        let mut people = world.zone(zone).npcs.clone();
+        // Every shipped route makes at least one full circuit in 500 ticks.
+        for _ in 0..500 {
+            for step in sim.tick().npcs {
+                people.iter_mut().find(|n| n.id == step.id).unwrap().at = step.at;
+            }
+            for (i, a) in people.iter().enumerate() {
+                for b in &people[i + 1..] {
+                    assert!(
+                        a.at.distance_squared(b.at) >= 20 * 20,
+                        "{} and {} are less than two metres apart",
+                        a.name.en,
+                        b.name.en
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[test]

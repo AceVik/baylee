@@ -46,10 +46,12 @@ fn default_world_voice_keys_are_installed() {
     let mut used = std::collections::BTreeSet::new();
     for zone in ["town", "forest"] {
         for npc in content[zone]["npcs"].as_array().unwrap() {
-            if let Some(cue) = npc["voice"].as_str() {
-                assert!(Line::for_cue(cue, true).is_some(), "{zone} cue {cue}");
-                used.insert(cue);
-            }
+            let cue = npc["voice"].as_str().expect("every shipped NPC speaks");
+            assert!(Line::for_cue(cue, true).is_some(), "{zone} cue {cue}");
+            assert!(
+                used.insert(cue),
+                "{zone} reuses a different NPC’s cue {cue}"
+            );
         }
     }
     assert_eq!(used.len(), RECORDINGS.len(), "unreferenced dialogue");
