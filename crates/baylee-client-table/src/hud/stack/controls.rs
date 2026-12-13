@@ -12,6 +12,7 @@ use baylee_core::ids::AbilityRef;
 use baylee_engine::choice::StandingAnswer;
 
 pub(in crate::hud) type Orders<'a> = (&'a [AbilityOrder], &'a GameOrders);
+const RUN_BUTTON: &str = "StackRun";
 
 fn selected_item(
     view: &PlayerView,
@@ -125,7 +126,7 @@ fn button(
                     Pickable::IGNORE,
                 ));
             }
-            parts.spawn((
+            let mut words = parts.spawn((
                 Text::new(label),
                 tf(fonts, 11.5),
                 TextColor(palette::INK),
@@ -136,6 +137,12 @@ fn button(
                 },
                 Pickable::IGNORE,
             ));
+            // Only the desktop has this full-width control. Measure the
+            // icon and label as one line instead of wrapping to the
+            // longest word during the flex container's min-content pass.
+            if tag == RUN_BUTTON {
+                words.insert(TextLayout::linebreak(bevy::text::LineBreak::NoWrap));
+            }
         })
         .id();
     commands.entity(parent).add_child(button);
@@ -187,7 +194,7 @@ fn transport(
         commands,
         parent,
         fonts,
-        "StackRun",
+        RUN_BUTTON,
         label.text(lang),
         Some(glyph),
         running || boundary.is_some(),

@@ -387,6 +387,32 @@ pub(in crate::hud) struct Piece {
     pub reminder: bool,
 }
 
+/// Keep a power/toughness pair on one line. Apply word joiners only to
+/// rendered prose, after the mana parser, never to the stored card text.
+fn keep_stats_together(words: String) -> String {
+    let value = |c: char| c.is_ascii_digit() || matches!(c, 'X' | 'Y' | 'Z' | '*');
+    let mut before = 0;
+    let mut joined = String::new();
+    for (at, _) in words.match_indices('/') {
+        let tail = &words[at + 1..];
+        if words[..at].ends_with(value)
+            && tail
+                .strip_prefix(['+', '-', '−'])
+                .unwrap_or(tail)
+                .starts_with(value)
+        {
+            joined.push_str(&words[before..at]);
+            joined.push_str("\u{2060}/\u{2060}");
+            before = at + 1;
+        }
+    }
+    if before == 0 {
+        return words;
+    }
+    joined.push_str(&words[before..]);
+    joined
+}
+
 /// Every run of `blocks`, in printed order, with a reminder's brackets in
 /// place and the whole sentence held to `room` characters.
 ///
@@ -434,7 +460,7 @@ pub(in crate::hud) fn spans_of(blocks: &[TextBlock], room: Option<usize>) -> Vec
                     // why a name and a sentence are cut differently.
                     let run = match room_for {
                         Some(room) => cut_words(&run, room),
-                        None => run,
+                        None => keep_stats_together(run),
                     };
                     room_for = room_for.map(|room| room - run.chars().count());
                     pieces.push((run, false));

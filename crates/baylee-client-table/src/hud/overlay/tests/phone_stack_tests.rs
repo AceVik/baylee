@@ -233,6 +233,19 @@ fn a_phone_shows_the_top_entry_its_targets_and_its_sentence() {
     }
 }
 
+#[test]
+fn the_desktop_stack_run_label_fits_one_line_in_german() {
+    let mut app = laid_out_for(Vec2::new(1560.0, 920.0), 0.0, false);
+    let world = app.world_mut();
+    let (_, label) = world
+        .query::<(&Text, &ComputedNode)>()
+        .iter(world)
+        .find(|(text, _)| text.0 == Phrase::StackRun.text(Lang::De))
+        .expect("desktop stack transport");
+    let height = label.size().y * label.inverse_scale_factor();
+    assert!((1.0..24.0).contains(&height), "stack label height {height}");
+}
+
 /// Someone who only watches has nothing to answer: no way to resolve the stack,
 /// and the table is not waiting for them. It said both, to seat 0's spectator.
 #[test]

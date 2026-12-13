@@ -74,3 +74,22 @@ fn stack_effects_do_not_glue_words_to_reminders_or_separate_punctuation() {
         .collect::<String>();
     assert_eq!(shown, words);
 }
+
+#[test]
+fn stack_effects_keep_power_and_toughness_together_without_touching_other_slashes() {
+    let blocks = [TextBlock::Rules(
+        "Erhält +3/+3, -1/−2, +X/+X, 10/10 oder */* und/oder {W/U}.".into(),
+    )];
+    let spans = spans_of(&blocks, None);
+    let shown = spans
+        .iter()
+        .filter(|piece| !piece.mark)
+        .map(|piece| piece.text.as_str())
+        .collect::<String>();
+    let separator = "\u{2060}/\u{2060}";
+    for pair in ["+3/+3", "-1/−2", "+X/+X", "10/10", "*/*"] {
+        assert!(shown.contains(&pair.replace('/', separator)), "{shown:?}");
+    }
+    assert!(shown.contains("und/oder"));
+    assert!(spans.iter().any(|piece| piece.mark));
+}
