@@ -91,9 +91,10 @@ gateway has no terms to accept and its realm is online. It uses a fresh,
 silent German client at 1920 × 1080. `BAYLEE_E2E_MONITOR` chooses the
 display. `BAYLEE_E2E_CLIENT` can supply another matching dev-control build.
 
-The driver clicks through the front door and the Adventure tile, edits a
-character and checks the appearance and starter the server returns. It
-accepts Mira's quest, buys and equips a ring, crosses the bridge, collects
+The driver clicks through the front door and the Adventure tile, previews
+four ancestries and checks the appearance and starter the server returns.
+It accepts Mira's quest, opens the objective map, buys and equips a ring,
+checks the personal log for both changes, crosses the bridge, collects
 Juna's reward and travels to the forest. Pointer targets come from the
 HUD's focus stops and the camera projections in `/state.adventure`. Server
 responses confirm movement, gold, inventory, equipment and quest changes.
@@ -103,9 +104,10 @@ the game menu and verifies the return to the forest with progress intact.
 Use `--party` instead for the two-player run. Leave the local stack free of
 other guests in town. Two passive windows with independent profiles warm
 up at 1280 × 720 before the characters meet at the fountain. The driver
-returns both windows to Full HD for the shared plaza, sends and accepts
-an invitation, checks both party
-panels, then verifies on both sides that leaving dissolved the group.
+returns both windows to Full HD for the shared plaza, checks delivery of
+a zone message, sends and accepts an invitation, checks both party panels
+and sends a party message in the other direction. Both sides must see
+the group dissolve when the second player leaves.
 Each window's captures are in its own `leader` or `friend` directory.
 Each screenshot is checked for size and contrast. The example runs separately
 from `cargo dev e2e` because it needs a live Adventure stack.

@@ -197,6 +197,11 @@ fn enter(client: &Client) -> Result<Screen> {
 
 fn create(client: &mut Client) -> Result<()> {
     photograph(client, "mensch")?;
+    for (index, people, picture) in [(2, "Elf", "elf"), (3, "Dwarf", "zwerg")] {
+        click(client, "people", index)?;
+        client.wait_until(people, |s| s.at("/adventure/draft/people") == people)?;
+        photograph(client, picture)?;
+    }
     for (name, index) in [
         ("people", 1),
         ("skin", 1),
@@ -232,6 +237,13 @@ fn market(client: &mut Client) -> Result<()> {
     client.wait_until("Mira's bridge quest accepted", |s| {
         s.at("/adventure/player/active") == 1
     })?;
+    client.press("M")?;
+    client.wait_until("active objective on the region map", |s| {
+        s.shows("Auftragsziel") && s.shows("Karte")
+    })?;
+    photograph(client, "auftragskarte")?;
+    client.press("M")?;
+    client.wait_until("back at the fountain", |s| !s.shows("Auftragsziel"))?;
     // Click a clear path to the west of the fountain before targeting Fen.
     walk(client, -32, 18)?;
     talk(client, 3, "Fen")?;
@@ -245,9 +257,16 @@ fn market(client: &mut Client) -> Result<()> {
     click(client, "equipment", 0)?;
     client.wait_until("ring equipped", |s| {
         s.at("/adventure/player/equipped/0") == "Band"
+            && ui::legible(s, "Laternenamulett")
+            && ui::legible(s, "Pfadstiefel")
     })?;
     photograph(client, "ausruestung")?;
-    click(client, "close", 0)
+    click(client, "close", 0)?;
+    click(client, "chat-log", 0)?;
+    client.wait_until("purchase and equipment in the log", |s| {
+        ui::legible(s, "Gold gekauft") && ui::legible(s, "Tauring angelegt")
+    })?;
+    photograph(client, "protokoll")
 }
 
 fn journey(client: &mut Client, duel: bool) -> Result<()> {

@@ -207,23 +207,23 @@ fn radiance() -> Mesh {
     // the opening, with no separate particles, clocks or draw calls.
     for i in 1..96 {
         let x = (i as f32 * 0.618_034).fract() - 0.5;
-        let t = (i as f32 * 0.414_214).fract();
+        let height = (i as f32 * 0.414_214).fract();
         let depth = (i as f32 * 0.732_051).fract() - 0.5;
-        let density = profile(2.0 * x, t);
+        let density = profile(2.0 * x, height);
         if density < 0.15 {
             continue;
         }
-        let r = 0.002 + 0.003 * density;
-        let y = t - 0.5;
-        let n = positions.len() as u32;
+        let radius = 0.002 + 0.003 * density;
+        let y = height - 0.5;
+        let start = positions.len() as u32;
         positions.extend([
-            [x - r, y, depth],
-            [x, y - 0.54 * r, depth],
-            [x + r, y, depth],
-            [x, y + 0.54 * r, depth],
+            [x - radius, y, depth],
+            [x, y - 0.54 * radius, depth],
+            [x + radius, y, depth],
+            [x, y + 0.54 * radius, depth],
         ]);
         colors.extend([[2.8, 1.72, 0.65, 0.75 * density]; 4]);
-        triangles.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
+        triangles.extend([start, start + 1, start + 2, start, start + 2, start + 3]);
     }
 
     let normals = vec![[0.0_f32, 0.0, 1.0]; positions.len()];

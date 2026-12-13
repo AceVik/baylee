@@ -34,6 +34,18 @@ pub(super) fn visible(screen: &Screen, id: &str, item: u8) -> bool {
     matches(screen, id, item).len() == 1
 }
 
+/// A feed can contain the message but lay it out above the scroll viewport.
+/// Check the actual text rectangle after layout, including ancestor clips.
+pub(super) fn legible(screen: &Screen, words: &str) -> bool {
+    screen.nodes().iter().enumerate().any(|(index, node)| {
+        !node.hidden
+            && node.text.as_ref().is_some_and(|t| t.contains(words))
+            && !node.rect.is_empty()
+            && screen.window().contains(&node.rect, 1.)
+            && screen.clipped_by(index).is_none()
+    })
+}
+
 pub(super) fn click(client: &Client, id: &str, item: u8) -> Result<()> {
     let target = format!("one visible Adventure button {id}[{item}]");
     let screen = client.wait_until(&target, |s| visible(s, id, item))?;

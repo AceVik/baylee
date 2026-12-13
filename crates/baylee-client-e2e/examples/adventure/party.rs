@@ -18,31 +18,54 @@ pub(super) fn run(binary: &Path, launch: &Launch, dir: &Path) -> Result<()> {
     visit(binary, &warmup, &dir.join("leader"), |host| {
         visit(binary, &warmup, &dir.join("friend"), |friend| {
             guest(host, LEADER)?;
-            click(host, "people", 1)?;
+            click(host, "people", 2)?;
             click(host, "cloak", 1)?;
             let town = enter(host)?;
             ensure!(
-                town.at("/adventure/player/appearance/people") == "Catfolk",
-                "expected a Catfolk leader"
+                town.at("/adventure/player/appearance/people") == "Elf",
+                "expected an elf leader"
             );
             walk(host, -7, 24)?;
             walk(host, -5, 35)?;
             guest(friend, FRIEND)?;
+            click(friend, "people", 3)?;
             let town = enter(friend)?;
             ensure!(
-                town.at("/adventure/player/appearance/people") == "Human",
-                "expected a human friend"
+                town.at("/adventure/player/appearance/people") == "Dwarf",
+                "expected a dwarf friend"
             );
             walk(friend, 13, 26)?;
             walk(friend, 16, 43)?;
             host.resize(launch.opens_at())?;
             friend.resize(launch.opens_at())?;
+            converse(host, friend, "chat-zone", "Treffen wir uns am Brunnen?")?;
+            photograph(friend, "gebietschat")?;
             invite(host, friend)?;
+            click(host, "close", 0)?;
+            click(friend, "close", 0)?;
+            converse(friend, host, "chat-party", "Ich bin bereit. Zum Waldtor!")?;
+            photograph(host, "gruppenchat")?;
+            click(host, "party", 0)?;
+            click(friend, "party", 0)?;
             leave(host, friend)?;
             return_to_hub(friend)
         })?;
         return_to_hub(host)
     })
+}
+
+/// Wait for the other client to render the line. An optimistic local echo
+/// cannot prove delivery. The message includes letters used as hotkeys.
+fn converse(sender: &Client, reader: &Client, channel: &str, message: &str) -> Result<()> {
+    click(reader, channel, 0)?;
+    click(sender, channel, 0)?;
+    sender.press("Enter")?;
+    sender.type_text(message)?;
+    sender.press("Enter")?;
+    reader.wait_until("chat visible to the other player", |s| {
+        ui::legible(s, message)
+    })?;
+    Ok(())
 }
 
 fn invite(host: &mut Client, friend: &mut Client) -> Result<()> {
