@@ -6,6 +6,7 @@ mod packed;
 mod packing;
 mod piles;
 mod plates;
+mod playing_ring;
 mod ring;
 mod seating;
 mod sides;

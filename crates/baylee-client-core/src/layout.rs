@@ -1244,11 +1244,32 @@ impl TableLayout {
         Self::framed_or(ring, seats, aspect)
     }
 
+    /// A live multiplayer ring. A landscape phone or ultrawide monitor
+    /// should buy more screen space for cards, not wider empty land rows.
+    /// Reserve room for a full opening hand, then grow in four-card steps
+    /// up to the normal board width. The caller counts public *groups*,
+    /// before temporary fans, never members of a token pile.
+    #[must_use]
+    pub fn playing_ring(seats: &[Seat], aspect: f32, busiest: usize) -> Self {
+        if seats.len() <= 2 {
+            return Self::seated(seats, aspect, None);
+        }
+        let cells = busiest.clamp(8, 24).next_multiple_of(4);
+        let needed = cells as f32 * (CARD_SPAN + CARD_GAP) * MULTIPLAYER_CARD_SCALE;
+        let width = standard_board(seats.len(), aspect).min(needed.max(MIN_POD_WIDTH));
+        let ring = Self::ring_at_width(seats, aspect, None, duel_depth(aspect), width);
+        Self::frame_at_width(ring, seats, aspect, width)
+    }
+
     /// [`Self::seated`] without a focus, over its ellipse already laid
     /// ([`Self::on_ring`] of the same seats and aspect): that ring, or the
     /// frame where one draws the least board larger. The upright ring asks
     /// for both and lays the ellipse once.
     pub(crate) fn framed_or(ring: Self, seats: &[Seat], aspect: f32) -> Self {
+        Self::frame_at_width(ring, seats, aspect, standard_board(seats.len(), aspect))
+    }
+
+    fn frame_at_width(ring: Self, seats: &[Seat], aspect: f32, standard: f32) -> Self {
         let n = seats.len();
         let parties = sides_of(seats);
         let alone = parties.iter().all(|party| party.len() == 1);
@@ -1262,7 +1283,6 @@ impl TableLayout {
         if alone && parties.len() == 3 && holds {
             return ring;
         }
-        let standard = standard_board(n, aspect);
         let aspect = aspect.clamp(0.45, 2.8);
         // An ellipse that brings two boards nearer than a frame's gap is no
         // candidate at all.
@@ -1305,11 +1325,26 @@ impl TableLayout {
         focus: Option<PlayerId>,
         duel_depth: f32,
     ) -> Self {
-        let n = seats.len();
         // Read before the aspect is narrowed below: the duel it asks about
         // narrows its own, and would otherwise be asked about a canvas it
         // was never going to be drawn on.
-        let standard = standard_board(n, aspect);
+        Self::ring_at_width(
+            seats,
+            aspect,
+            focus,
+            duel_depth,
+            standard_board(seats.len(), aspect),
+        )
+    }
+
+    fn ring_at_width(
+        seats: &[Seat],
+        aspect: f32,
+        focus: Option<PlayerId>,
+        duel_depth: f32,
+        standard: f32,
+    ) -> Self {
+        let n = seats.len();
         // A phone held upright is 0.46 and the tallest thing this has to
         // shape a table for; the floor used to sit above it, so the table was
         // built a seventh wider than the canvas it was going into and the

@@ -7,8 +7,10 @@ use baylee_client_core::tableview::{
 };
 
 mod inspection;
+mod space;
 pub use inspection::Inspection;
 pub(crate) use inspection::inspect_table;
+pub(crate) use space::playing_layout;
 
 /// The table camera.
 #[derive(Component)]

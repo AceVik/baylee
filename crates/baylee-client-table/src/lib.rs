@@ -1972,28 +1972,7 @@ pub fn rebuild_board(duel: &mut Duel) {
         .chain(view.opponents_in_turn_order())
         .map(|player| Seat::on(player, team_of(player)))
         .collect();
-    let mut layout = TableLayout::arranged_in(
-        &seats,
-        duel.canvas_aspect.unwrap_or(16.0 / 9.0),
-        duel.arrangement,
-        duel.visiting,
-        duel.canvas_frame
-            .unwrap_or(baylee_client_core::tableview::TableFrame::Wide),
-    );
-    duel.interest_laid = duel.visiting;
-    reclaim_unused_command_space(&mut layout, view);
-
-    // A tear under way keeps its stages: the table rebuilt is the one it
-    // ends on, and what the cards glide to now is the stage it is in.
-    if let Some(tear) = duel.tear.as_mut() {
-        tear.plan = baylee_client_core::layout::transition::Tear::new(
-            tear.plan.from.clone(),
-            layout.clone(),
-        );
-        layout = tear.plan.staged(tear.t);
-    }
-
-    duel.board = Some(BoardModel::from_view(
+    let board = BoardModel::from_view(
         view,
         baylee_client_core::board::Openings {
             playable: &playable,
@@ -2014,7 +1993,22 @@ pub fn rebuild_board(duel: &mut Duel) {
         // become a copy is drawn as the card it copies rather than as the
         // cardboard underneath it.
         crate::cardart::registry(),
-    ));
+    );
+    let mut layout = table::playing_layout(duel, &seats, &board);
+    duel.interest_laid = duel.visiting;
+    reclaim_unused_command_space(&mut layout, view);
+
+    // A tear under way keeps its stages: the table rebuilt is the one it
+    // ends on, and what the cards glide to now is the stage it is in.
+    if let Some(tear) = duel.tear.as_mut() {
+        tear.plan = baylee_client_core::layout::transition::Tear::new(
+            tear.plan.from.clone(),
+            layout.clone(),
+        );
+        layout = tear.plan.staged(tear.t);
+    }
+
+    duel.board = Some(board);
     if let Some(board) = &mut duel.board {
         if let Some(fan) = duel.permanent_fan.as_mut()
             && !fan.open(board, view, &duel.activatable, crate::cardart::registry())
