@@ -2,7 +2,7 @@
 //! motion out of the layout solver: a pan must never re-seat a player.
 
 use super::{Arrangement, Canvas, Duel, TableLayout};
-use crate::hud::{DrawerRoot, LogPanel, MenuPanel, StackPanel, TrayPanel};
+use crate::hud::{DrawerRoot, LogPanel, MenuPanel, PlayersStrip, StackPanel, TrayPanel};
 use baylee_client_core::{BoardModel, layout::Seat, tableview::TableFrame};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -16,6 +16,7 @@ type Panel = Or<(
     With<MenuPanel>,
     With<TrayPanel>,
     With<LogPanel>,
+    With<PlayersStrip>,
 )>;
 
 type PanelGeometry = (
@@ -24,6 +25,7 @@ type PanelGeometry = (
     &'static Visibility,
     Has<DrawerRoot>,
     Has<StackPanel>,
+    Has<PlayersStrip>,
 );
 
 /// Absolute HUD panels only. In particular a preview or ability bubble is
@@ -71,7 +73,7 @@ impl TableSpace<'_, '_> {
         let window = canvas.window;
         let mut stack = 0.0_f32;
         let mut drawer = 0.0_f32;
-        for (node, transform, visibility, bottom, is_stack) in &self.panels {
+        for (node, transform, visibility, bottom, is_stack, players) in &self.panels {
             if *visibility == Visibility::Hidden {
                 continue;
             }
@@ -79,7 +81,14 @@ impl TableSpace<'_, '_> {
             if size.min_element() <= 0. {
                 continue;
             }
-            if bottom {
+            if players {
+                // Large rings reserve this strip in ring_home. On a
+                // compact ring even three chips can reach the land row
+                // or the graveyard on the near player's left.
+                if (3..=4).contains(&layout.on_felt().count()) {
+                    drawer = drawer.max(size.y.max(crate::hud::STRIPS_H));
+                }
+            } else if bottom {
                 drawer = drawer.max(size.y);
             } else if is_stack {
                 if size.y > 64. {

@@ -272,10 +272,8 @@ impl CameraRig {
         }
         let top = canvas.top < crate::hud::TOP_CLEAR
             && reaches_the_top(layout, rig, canvas, shot.arrangement);
-        // From five seats the strip holds five chips and more, about 150 px
-        // each, so it runs out under the near edge's middle; at three and
-        // four it ends short of my board (a three-seat strip at 1708 stops
-        // at 448 px, my mat begins at 457) and a ring stays as v7 framed it.
+        // From five seats the strip extends past the near edge's middle
+        // in every layout. Smaller games use the live strip in TableSpace.
         let strips = seats >= 5 && reaches_the_strips(layout, rig, canvas);
         if top || strips {
             let mut clear = if top { canvas.below_the_pill() } else { canvas };

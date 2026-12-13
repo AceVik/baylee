@@ -87,7 +87,22 @@ fn following_the_turn_keeps_each_board_clear_of_the_hand_and_stack() {
             UiGlobalTransform::default(),
             Visibility::Inherited,
         ));
-        let free = Rect::new(0., 0., window.x - 370., window.y - crate::hud::HAND_ZONE_H);
+        app.world_mut().spawn((
+            PlayersStrip,
+            ComputedNode {
+                size: Vec2::new(900., crate::hud::STRIPS_H) * scale,
+                inverse_scale_factor: scale.recip(),
+                ..default()
+            },
+            UiGlobalTransform::default(),
+            Visibility::Inherited,
+        ));
+        let free = Rect::new(
+            0.,
+            0.,
+            window.x - 370.,
+            window.y - crate::hud::HAND_ZONE_H - crate::hud::STRIPS_H,
+        );
         for n in 3..=8u8 {
             for teams in [0, 2, 3, n] {
                 let seats: Vec<_> = (0..n)
