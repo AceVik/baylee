@@ -2684,12 +2684,14 @@ messages, invalid envelopes and excess input close the offending socket.
   queue reports `Active` to trigger a later check. Only a confirmed result
   can settle a pending encounter.
 
-**Party challenges.** The leader's `Challenge` creates a private ready check
-with the enemy ID and a fresh UUIDv7. A member sends `Ready {check, accept}`
-with that UUID. Answers to an expired or superseded check cannot approve or
-cancel a new one, even when the group retries the same target. The offer
-expires after 30 seconds. On unanimous acceptance, the realm checks every
-member's proximity and availability again before reserving their characters.
+**Party challenges.** The leader's `Challenge(enemy)` starts a 30-second
+ready check. The leader counts as ready. Only the party sees
+`Snapshot.proposal` with `{id, enemy}`, where `id` is a fresh UUIDv7.
+Members reply with `Ready {check, accept}` for that exact ID. A refusal
+cancels the proposal. Answers to an expired or superseded check cannot
+approve or cancel a new one, even against the same enemy. On unanimous
+acceptance, the realm checks every member's proximity and availability
+again before reserving their characters.
 
 **Party trades.** `Barter {with, give, receive}` names a fellow party
 member's public character ID and one item on each side. Both players must
