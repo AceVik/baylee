@@ -126,7 +126,7 @@ fn navigation(
     mut last: Local<Option<Page>>,
     mut effects: crate::sound::Effects,
 ) {
-    let Some(state) = state.filter(|s| s.is_changed()) else {
+    let Some(state) = state.filter(DetectChanges::is_changed) else {
         return;
     };
     let page = if state.settings_open() {
@@ -146,7 +146,7 @@ fn navigation(
     }
     match (before, page) {
         (Page::Settings(_), Page::Settings(_)) | (Page::Hub(_), Page::Hub(_)) => {
-            effects.navigate(false)
+            effects.navigate(false);
         }
         (Page::Settings(_), _)
         | (_, Page::Settings(_))

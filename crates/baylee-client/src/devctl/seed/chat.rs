@@ -13,7 +13,7 @@ pub(super) fn friends() -> Vec<Friend> {
         .enumerate()
         .map(|(i, name)| {
             let mut item = friend(i);
-            item.person.handle = (*name).to_owned();
+            (*name).clone_into(&mut item.person.handle);
             if i == 1 {
                 item.presence.status = Shown::Online;
             }

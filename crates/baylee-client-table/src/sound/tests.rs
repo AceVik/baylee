@@ -265,7 +265,7 @@ fn a_shared_clip_obeys_the_channel_of_the_action_that_requested_it() {
     let mut app = sink(settings);
     tower::install(&mut app);
     app.add_systems(Update, |mut effects: Effects| {
-        effects.chat(&[ChatCue::FriendRequest])
+        effects.chat(&[ChatCue::FriendRequest]);
     });
     app.world_mut()
         .write_message(tower::TowerSound::RewardClaim);

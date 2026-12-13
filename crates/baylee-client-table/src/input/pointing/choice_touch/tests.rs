@@ -152,7 +152,9 @@ fn holding_a_battlefield_pile_inspects_and_pages_without_choosing_a_target() {
         release(&mut app, tile, HOLD);
         let duel = app.world().resource::<Duel>();
         assert_eq!(
-            duel.permanent_fan.as_ref().and_then(|fan| fan.last()),
+            duel.permanent_fan
+                .as_ref()
+                .and_then(baylee_client_core::board::PermanentFan::last),
             last.map(|id| ObjectId::new(id, 0))
         );
         assert_eq!(
