@@ -297,6 +297,7 @@ impl Lobby {
         // that is left here belongs to an account that is gone.
         self.staged_delete = None;
         self.recent.clear();
+        self.observations.clear();
         self.pending_setup = None;
         self.performer = Performer::Nobody;
         self.decks.clear();

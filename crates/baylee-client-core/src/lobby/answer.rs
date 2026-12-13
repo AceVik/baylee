@@ -81,6 +81,7 @@ impl Lobby {
                 // through Central (`set_central_bound`), after this event.
                 self.central_bound = false;
                 self.session_serial += 1;
+                self.observations.clear();
                 self.renew_in = None;
                 self.performer = Performer::Gateway(token);
                 self.discover_seats = true;

@@ -46,6 +46,34 @@ pub enum Style {
 }
 
 impl Style {
+    /// Estimate from publicly cast spells only. Recasting one card must not
+    /// manufacture a sample. Use the same evidence threshold as the shelf.
+    pub(crate) fn observed(casts: &BTreeMap<CardIndex, u64>) -> Self {
+        if casts.len() < 4 {
+            return Self::Unclear;
+        }
+        let mut unknown = 0;
+        let mut spells = Vec::new();
+        for (&index, &plays) in casts {
+            let copies = plays.min(4);
+            let Some(card) = baylee_cards::by_index(index)
+                .filter(|d| matches!(d.coverage, Coverage::Implemented | Coverage::Generated))
+            else {
+                unknown += copies;
+                continue;
+            };
+            let profile = CardProfile::from_def(card);
+            if !profile.land {
+                spells.push(Spell {
+                    profile,
+                    copies,
+                    printings: BTreeMap::new(),
+                });
+            }
+        }
+        Sample::collect(spells.iter()).style(unknown)
+    }
+
     /// Unfinished decks carry no speculative badge.
     #[must_use]
     pub const fn label(self) -> Option<Phrase> {

@@ -20,6 +20,7 @@ pub mod gateway_list;
 pub mod gateway_use;
 pub mod hosted;
 pub mod library;
+pub mod observations;
 pub mod play;
 pub mod resume;
 pub mod room;
@@ -1195,6 +1196,8 @@ pub struct Lobby {
     staged_delete: Option<String>,
     /// This session's finished games, newest first (Play's Recent games).
     recent: Vec<play::RecentGame>,
+    /// Only counters from finished games in this session, never serialized.
+    observations: observations::Session,
     /// The clocks the gateway offers (`GET /auth/config`'s `clocks`).
     clocks: Vec<play::ClockPreset>,
     /// Rules the Create-table sheet chose, applied once the room is open.

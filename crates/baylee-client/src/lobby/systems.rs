@@ -1154,6 +1154,14 @@ pub(super) fn came_back(
         Some((result, seat, team, own)) => {
             // Play's Recent games (this session), before the seat goes.
             super::play::remember(&mut state, duel.as_deref(), result, seat, team);
+            if let Some(duel) = duel.as_deref()
+                && !tower_duel
+                && !duel.watching
+                && let Some(view) = duel.view.as_ref().filter(|v| v.seat == seat)
+            {
+                let won = client_core::interaction::outcome(&result, seat, team).won();
+                state.lobby.remember_plays(&duel.log, view, won);
+            }
             if let Some(prefs) = prefs.as_mut()
                 && let Some(deck) = state.lobby.played_deck().cloned()
             {
