@@ -43,6 +43,9 @@ pub fn pointer(
 ) {
     let whole = shift_held(keys.as_deref());
     for click in clicks.read() {
+        if click.button != bevy::picking::pointer::PointerButton::Primary {
+            continue;
+        }
         let e = click.entity;
         // Every click disarms the concession, and the concede branch below
         // reads what it *was*. Taken here rather than in that branch so the
@@ -76,14 +79,14 @@ pub fn pointer(
             // wears no touch, and the call is harmless there because the
             // release has already taken the finger off nothing.
             let answer = activate(&mut duel, object, whole);
-            crate::touch::answer(&mut touched, answer);
+            crate::touch::answer_click(&mut touched, click.pointer.id, click.button, answer);
             continue;
         }
         // A chip on a Focus ring peek stands for a permanent the table does
         // not draw (WA9): pressed, it answers as that card would.
         if let Some(chip) = find_in_lineage(e, &peek_chips, &parents) {
             let answer = activate(&mut duel, chip.object, whole);
-            crate::touch::answer(&mut touched, answer);
+            crate::touch::answer_click(&mut touched, click.pointer.id, click.button, answer);
             continue;
         }
         // A seat's plate on the table (the owner, 08.10.2026): a press

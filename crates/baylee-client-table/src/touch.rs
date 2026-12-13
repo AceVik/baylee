@@ -29,6 +29,7 @@
 
 use baylee_client_core::touch::{Answer, Touch};
 use baylee_core::ids::ObjectId;
+use bevy::picking::pointer::{PointerButton, PointerId};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
@@ -54,6 +55,9 @@ pub struct Touched {
     /// rescuing a tap on a stack row whose entity [`crate::hud::HudRevision`]
     /// rebuilt on hover between press and release.
     under_the_finger: Option<(ObjectId, bool)>,
+    /// The press that owns the pending tap. Other fingers and mouse buttons
+    /// cannot complete or cancel it.
+    pointer: Option<(PointerId, PointerButton)>,
     /// The finger has come off the card it was on and nothing has answered.
     ///
     /// A release over the same card is left to the click that follows it,
@@ -100,6 +104,7 @@ impl Touched {
     /// Answers the tap the finger is making, if it is making one.
     fn release(&mut self, answer: Answer) {
         self.let_go = false;
+        self.pointer = None;
         if let Some((object, true)) = self.under_the_finger.take()
             && let Some(touch) = self.cards.get_mut(&object)
         {
@@ -139,6 +144,7 @@ impl Touched {
     /// Takes the finger off whatever it was on without answering anything.
     fn lift_the_finger(&mut self) {
         self.let_go = false;
+        self.pointer = None;
         if let Some((object, true)) = self.under_the_finger.take()
             && let Some(touch) = self.cards.get_mut(&object)
         {
@@ -202,11 +208,25 @@ pub fn watch_the_finger(
     ),
     parents: Query<&ChildOf>,
     mut touched: ResMut<Touched>,
+    touches: Option<Res<bevy::input::touch::Touches>>,
 ) {
     for down in downs.read() {
+        if down.button != PointerButton::Primary {
+            continue;
+        }
+        let pointer = (down.pointer.id, down.button);
+        if touched.pointer.is_some_and(|active| active != pointer) {
+            continue;
+        }
         match find_finger_target(down.entity, &cards, &scrollbars, &group_toggles, &parents) {
-            Some((object, true)) => touched.press(object),
-            Some((object, false)) => touched.press_stack(object),
+            Some((object, in_hand)) => {
+                if in_hand {
+                    touched.press(object);
+                } else {
+                    touched.press_stack(object);
+                }
+                touched.pointer = Some(pointer);
+            }
             None => touched.lift_the_finger(),
         }
     }
@@ -214,8 +234,23 @@ pub fn watch_the_finger(
     // follows it is what says whether the tap took, and it arrives on the
     // same frame. Everything else is a press that asked nothing.
     for up in ups.read() {
+        if up.button != PointerButton::Primary {
+            continue;
+        }
+        if touched.pointer != Some((up.pointer.id, up.button)) {
+            continue;
+        }
         let landed = find_finger_target(up.entity, &cards, &scrollbars, &group_toggles, &parents);
         touched.release_over(landed);
+    }
+    // A touch can end over no pickable entity, or be cancelled by the OS.
+    // Picking then emits no release for the card. Do not retain ownership
+    // forever and block every subsequent finger.
+    if !touched.let_go
+        && let Some((PointerId::Touch(id), _)) = touched.pointer
+        && touches.is_some_and(|touches| touches.just_released(id) || touches.just_canceled(id))
+    {
+        touched.lift_the_finger();
     }
 }
 
@@ -227,6 +262,18 @@ pub fn watch_the_finger(
 /// be a second reading of the same branch, kept in step by hand.
 pub fn answer(touched: &mut Touched, answer: Answer) {
     touched.release(answer);
+}
+
+/// A click can only answer the press made by the same pointer and button.
+pub fn answer_click(
+    touched: &mut Touched,
+    pointer: PointerId,
+    button: PointerButton,
+    answer: Answer,
+) {
+    if touched.pointer == Some((pointer, button)) {
+        touched.release(answer);
+    }
 }
 
 /// A black pane over one hand card's face, which is how a press is darkened.
