@@ -89,6 +89,7 @@ fn end_the_session(
     #[cfg(not(target_arch = "wasm32"))]
     crate::replay::host::forget_tapes();
     prefs.detach();
+    state.decks.filing = decks::organizer::Filing::default();
     scrolled.set(List::Table, 0.0);
     state.offline = None;
     let ending = state.lobby.sign_out();

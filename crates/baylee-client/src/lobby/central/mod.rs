@@ -931,6 +931,7 @@ pub(super) fn receive(
             central.terms_pending = restored.terms_pending;
             central.profile_handle.clone_from(&restored.profile_handle);
             prefs.attach_central(restored.handle, restored.preferences);
+            state.decks.filing = super::decks::organizer::Filing::default();
             let lang = state.lobby.lang();
             let username = state.lobby.field(Field::Username).to_string();
             let me_handle = restored.profile_handle.or_else(|| {
@@ -1391,6 +1392,7 @@ pub(super) fn logout(state: &mut LobbyState, prefs: &mut crate::prefs::Prefs) {
     state.lobby.set_lang(lang);
     state.offline = None;
     state.local_decks = None;
+    state.decks.filing = super::decks::organizer::Filing::default();
     prefs.detach_central();
     close(state);
 }
@@ -1586,7 +1588,9 @@ mod tests {
         assert!(!state.lobby.gateway_chosen());
         assert_eq!(state.gateways, vec![source]);
         let previous = state.gateway_epoch;
+        state.decks.filing.editing = Some("private".into());
         logout(&mut state, &mut prefs);
+        assert!(state.decks.filing.editing.is_none());
         assert!(
             state.central.is_none(),
             "Central is off once its session ends"

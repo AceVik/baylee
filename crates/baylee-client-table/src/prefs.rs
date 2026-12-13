@@ -16,13 +16,16 @@
 //! not been signed into yet has no account to ask. Signing in replaces the
 //! local copy with the account's, which is the only ordering that does not
 //! quietly upload one machine's defaults over a player's real bindings.
+//! Private deck data is the exception. Each account sees only its own shelf.
 //!
 //! Writes are debounced: a settings screen where every keystroke costs a
 //! request would send a dozen while a player drags one slider.
 
 use baylee_client_core::automation::PhaseOrders;
-use baylee_client_core::prefs::{AutoRules, Keymap, Preferences};
+use baylee_client_core::lobby::shelf::labels::Labels;
+use baylee_client_core::prefs::{AutoRules, DeckFormatVariant, DeckPlayStats, Keymap, Preferences};
 use bevy::prelude::*;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 /// The document the local copy is stored under.
@@ -58,6 +61,30 @@ pub trait CentralPrefs: Send + Sync {
     ) -> bool;
 }
 
+/// Only the offline library belongs in local settings, even when storing
+/// a recovery copy after a failed account save.
+#[derive(Default)]
+struct DeviceShelf {
+    labels: BTreeMap<String, Labels>,
+    variants: BTreeMap<String, Vec<DeckFormatVariant>>,
+    stats: BTreeMap<String, DeckPlayStats>,
+    favourites: Vec<String>,
+    cards: BTreeMap<String, Vec<String>>,
+    global_cards: Vec<String>,
+}
+
+impl DeviceShelf {
+    fn swap(&mut self, prefs: &mut Preferences) {
+        use std::mem::swap;
+        swap(&mut self.labels, &mut prefs.deck_labels);
+        swap(&mut self.variants, &mut prefs.deck_variants);
+        swap(&mut self.stats, &mut prefs.deck_stats);
+        swap(&mut self.favourites, &mut prefs.favourites);
+        swap(&mut self.cards, &mut prefs.deck_card_favourites);
+        swap(&mut self.global_cards, &mut prefs.card_favourites);
+    }
+}
+
 /// The account's preferences, as this client holds them.
 #[derive(Resource, Default)]
 pub struct Prefs {
@@ -70,11 +97,8 @@ pub struct Prefs {
     pub central_save_failed: bool,
     /// The preferences themselves.
     value: Preferences,
-    /// The unsigned-in shelf stays on this device. While attached, the
-    /// account's labels belong only to its own authenticated preferences.
-    device_labels: Option<
-        std::collections::BTreeMap<String, baylee_client_core::lobby::shelf::labels::Labels>,
-    >,
+    /// Kept separate while signed in, restored on sign-out.
+    device_shelf: Option<DeviceShelf>,
     /// Gateway base URL and account bearer token, once signed in.
     account: Option<(String, String)>,
     /// A `GET /settings` in flight.
@@ -93,7 +117,7 @@ impl Prefs {
         self.central_saving = None;
         self.central_save_failed = false;
         self.detach();
-        self.restore_device_labels();
+        self.restore_device_shelf();
     }
     /// Takes `handle` as the Central store the preferences are saved to, drops any account link and its save, and delivers `preferences` as the truth.
     #[cfg(not(target_arch = "wasm32"))]
@@ -256,32 +280,35 @@ impl Prefs {
         if self.central.is_some() {
             return;
         }
-        self.restore_device_labels();
+        self.restore_device_shelf();
     }
 
     fn enter_account(&mut self) {
-        let labels = std::mem::take(&mut self.value.deck_labels);
-        self.device_labels.get_or_insert(labels);
+        let mut previous = DeviceShelf::default();
+        previous.swap(&mut self.value);
+        self.device_shelf.get_or_insert(previous);
     }
 
-    fn restore_device_labels(&mut self) {
-        if let Some(labels) = self.device_labels.take() {
-            self.value.deck_labels = labels;
+    fn restore_device_shelf(&mut self) {
+        if let Some(mut shelf) = self.device_shelf.take() {
+            shelf.swap(&mut self.value);
         }
     }
 
-    fn device_json(&self) -> String {
-        let Some(labels) = &self.device_labels else {
+    fn device_json(&mut self) -> String {
+        let Some(shelf) = &mut self.device_shelf else {
             return self.value.to_json();
         };
-        let mut device = self.value.clone();
-        device.deck_labels.clone_from(labels);
-        device.to_json()
+        // Avoid cloning every list and card note for a volume adjustment.
+        shelf.swap(&mut self.value);
+        let json = self.value.to_json();
+        shelf.swap(&mut self.value);
+        json
     }
 
     /// Writes the local copy. Best effort — a read-only home directory is not
     /// worth interrupting a game for.
-    fn store_locally(&self) {
+    fn store_locally(&mut self) {
         crate::settings::store::write_named(LOCAL, &self.device_json());
     }
 
@@ -442,18 +469,50 @@ mod tests {
     use baylee_client_core::automation::{RailRow, RailSide};
 
     #[test]
-    fn account_folders_never_enter_device_files_or_the_next_account() {
+    fn an_account_shelf_never_enters_device_files_or_the_next_account() {
         let mut p = Prefs::default();
         p.value.edit_labels("device", |l| l.folder = "Local".into());
+        p.value.favourites.push("device".into());
         p.enter_account();
         assert!(p.value.deck_labels.is_empty());
+        assert!(p.value.favourites.is_empty());
         p.value
             .edit_labels("private", |l| l.folder = "Secret".into());
+        p.value.favourites.push("private".into());
+        p.value
+            .deck_stats
+            .insert("private".into(), DeckPlayStats::default());
+        p.value.card_favourites.push("Island".into());
+        p.value
+            .deck_card_favourites
+            .insert("private".into(), vec!["Island".into()]);
+        p.value.capture_deck_variant(
+            "private",
+            DeckFormatVariant {
+                label: "Private list".into(),
+                format: "freeform".into(),
+                cards: vec!["1 Forest".into()],
+                sideboard: Vec::new(),
+                commanders: Vec::new(),
+                banlist_id: None,
+            },
+        );
         assert!(p.value.to_json().contains("Secret"));
-        assert!(!p.device_json().contains("Secret"));
+        let device = p.device_json();
+        assert!(!device.contains("Secret"));
+        assert!(!device.contains("private"));
+        assert!(!device.contains("Forest"));
+        assert!(!device.contains("Island"));
+        assert_eq!(Preferences::from_json(&device).favourites, ["device"]);
+        assert_eq!(p.value.variants_for_deck("private").len(), 1);
+        assert_eq!(p.value.favourites, ["private"]);
         p.enter_account();
         assert!(p.value.deck_labels.is_empty());
-        p.restore_device_labels();
+        assert!(p.value.deck_variants.is_empty());
+        assert!(p.value.deck_stats.is_empty());
+        assert!(p.value.favourites.is_empty());
+        p.restore_device_shelf();
+        assert_eq!(p.value.favourites, ["device"]);
         assert_eq!(p.value.deck_labels["device"].folder, "Local");
     }
     use baylee_client_core::prefs::{Action, Chord};

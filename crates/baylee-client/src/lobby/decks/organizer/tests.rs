@@ -33,8 +33,10 @@ fn smart_collections_reclassify_when_results_or_legality_change() {
 
 #[test]
 fn moving_a_deck_uses_its_id_even_if_a_background_refresh_changes_the_order() {
-    let mut state = LobbyState::default();
-    state.hub = Hub::Decks;
+    let mut state = LobbyState {
+        hub: Hub::Decks,
+        ..default()
+    };
     state.lobby.apply(LobbyEvent::LoggedIn {
         token: "test".into(),
         username: None,
