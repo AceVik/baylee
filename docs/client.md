@@ -13006,6 +13006,21 @@ cursor, the way a real wheel picks the list under it — and without it the
 harness cannot reach a control below the fold, which is how a lobby pager stays
 untested.
 
+Touch input also goes to both readers. In a native `dev-control` build,
+`POST /touch {"id":1,"phase":"start","x":100,"y":200}` puts one finger
+down in logical window pixels. Send `move`, `end` or `cancel` with that
+same ID and absolute coordinates. Up to ten IDs may be down together.
+Duplicate starts and unknown contacts fail. Cancellation can use the last
+position even after a resize moves it outside the window.
+
+The harness delivers one sample per frame in `First` before picking,
+as both `TouchInput` and `WindowEvent::TouchInput`. Bevy creates and moves
+the corresponding `PointerId::Touch` itself. Delivering a release in
+`PreUpdate` would let `Last` retire the pointer before picking could
+process the release. A successful response leaves in `Last` after the
+input frame. This tests the client from the window event onward. The
+operating system's gesture recognition still needs a device test.
+
 **Coordinates are logical pixels, screenshots are physical.** `/health` reports
 `width`, `height` and `scale` so the ratio between the two is read rather than
 guessed; on a Retina display a guess is wrong by a factor of two.

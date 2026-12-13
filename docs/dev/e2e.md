@@ -2,7 +2,7 @@
 
 `crates/baylee-client-e2e` tests the desktop client the way a player uses
 it: a real `baylee-client` built with `dev-control`, one per test, driven
-through its loopback harness (pointer, wheel, keys, typed text, window size)
+through its loopback harness (pointer, touch, wheel, keys, typed text, window size)
 and read back through `/state`. A test checks that input does what it should
 and that the screen shows what it should, at the window sizes and text steps
 a player has. The harness itself is `docs/client.md` §"Driving the client
@@ -115,6 +115,14 @@ fn the_key_on_the_keep_button_keeps_the_hand() {
   Clicked blind, a control under a sheet's fold presses the footer drawn
   there (04.12.2026: the Create-table sheet's Adjust, a pixel above Open
   table).
+- **Touch** uses `client.tap(target)?` for one visible control, with the
+  same scrolling and gateway safeguards as a click. For a gesture call
+  `touch_start(id, x, y)`, then `touch_move(id, x, y)` with absolute logical
+  window coordinates and finish with `touch_end(id, x, y)` or
+  `touch_cancel(id, x, y)`. Each call waits for its input frame. Use
+  distinct IDs to overlap fingers, for instance during a pinch. A tap uses
+  ID 1. Leave the input class on automatic to check that the touch itself
+  switches the interface.
 - **Reading**: `client.screen()` is one reading; `settled()` waits until two
   readings draw the same lobby tree (`shell_nodes`) and the same controls
   and the front door is still. At the table that means the buttons hold
