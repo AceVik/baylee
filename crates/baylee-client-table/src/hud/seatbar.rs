@@ -342,16 +342,15 @@ pub struct BarRevision {
 /// Structural fingerprint of one seat's attached desktop panels.
 ///
 /// Only changes that alter the entity tree itself (lost state, monarch/initiative
-/// marks, unlimited hand size, rare counter details, floating mana line, or
-/// emblem strip) trigger a `SeatBarRoot` rebuild; step ticks, turn handoffs,
-/// life totals, and base zone counts update in place.
+/// marks, unlimited hand size, rare counter details or emblem strip) trigger
+/// a `SeatBarRoot` rebuild. Step ticks, mana, turn handoffs, life totals
+/// and base zone counts update in place.
 #[derive(PartialEq)]
 struct SeatStructure {
     player: PlayerId,
     /// Packed structural bits: viewer | lost | monarch | initiative | unlimited hand.
     flags: u8,
     extra_details: Vec<baylee_client_core::seatplate::Detail>,
-    pool: Vec<baylee_client_core::manapool::Floating>,
     emblems: Vec<(baylee_view::SharedName, Option<baylee_view::RulesFace>)>,
 }
 
@@ -384,7 +383,6 @@ impl SeatStructure {
             player,
             flags,
             extra_details,
-            pool: plate.pool,
             emblems,
         })
     }
@@ -427,6 +425,7 @@ pub fn measure_shelves(
 /// with it, but a bar whose life total has not changed is the same tree in a
 /// different place — so this writes where it is and which way it lies, and
 /// nothing else. The tree itself is [`sync_seat_bars`]'s.
+#[allow(clippy::too_many_arguments)] // shared projection for bars and their attached mana
 pub fn place_seat_bars(
     shelves: Res<Shelves>,
     mut duel: ResMut<Duel>,
@@ -440,6 +439,7 @@ pub fn place_seat_bars(
         &mut UiTransform,
         Option<&attached::Panel>,
     )>,
+    mut pools: Query<(&attached::PoolMount, &mut Node), Without<SeatBar>>,
 ) {
     let designated = duel.view.as_ref().is_some_and(|v| v.day_night.is_some());
     let step = settings.text_size.factor();
@@ -456,6 +456,11 @@ pub fn place_seat_bars(
         );
         if duel.plate_shift != Some(shift) {
             duel.bypass_change_detection().plate_shift = Some(shift);
+        }
+        if let Some(layout) = duel.layout.as_ref() {
+            for (mount, mut node) in &mut pools {
+                mount.orient(layout, lens, &mut node);
+            }
         }
     }
     for (mut bar, mut node, mut turn, panel) in &mut bars {
@@ -626,7 +631,7 @@ pub fn sync_seat_bars(
     if *revision == fresh && !existing.is_empty() {
         if !any_mark && *live.last != live_key {
             *live.last = live_key;
-            attached::update_in_place(&duel, paced_view, lang, &mut live);
+            attached::update_in_place(&duel, paced_view, lang, &mut live, &mut commands, &fonts);
         }
         return;
     }

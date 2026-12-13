@@ -32,16 +32,7 @@ pub(super) fn shown_plate(
     player: PlayerId,
     metrics: (f32, f32),
 ) -> Option<(Vec2, f32, f32)> {
-    let pose = |room| {
-        plate_clear_of(
-            layout,
-            lens,
-            player,
-            |p| plate_lines(duel, p),
-            metrics,
-            room,
-        )
-    };
+    let pose = |room| plate_clear_of(layout, lens, player, metrics, room);
     let Some(t) = duel.plate_shift else {
         return pose(crate::hud::stack::open_room(duel, lens.window()));
     };
@@ -67,7 +58,6 @@ pub fn plate_clear_of(
     layout: &baylee_client_core::layout::TableLayout,
     lens: &crate::table::Lens,
     player: PlayerId,
-    lines_of: impl Fn(PlayerId) -> u8,
     (step, hand_top): (f32, f32),
     keep_off: Option<Rect>,
 ) -> Option<(Vec2, f32, f32)> {
@@ -88,12 +78,11 @@ pub fn plate_clear_of(
     }
     for slot in layout.on_felt() {
         let pose = lens.corners(slot.ledge_corners()).and_then(|corners| {
-            let size = plate_size(lines_of(slot.player));
             let clear_of = |from: usize| {
                 plate_at(
                     layout,
                     (slot, lens, corners),
-                    size,
+                    PLATE_SIZE,
                     (step, hand_top),
                     &placed[from..count],
                 )

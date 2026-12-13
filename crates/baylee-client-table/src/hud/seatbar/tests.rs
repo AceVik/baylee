@@ -94,6 +94,41 @@ fn cell(role: SeatRole, lang: Lang, called: &str) -> App {
     app
 }
 
+#[test]
+fn floating_mana_does_not_replace_or_resize_either_seats_plate() {
+    let mut app = table();
+    let plates = |app: &mut App| {
+        let mut plates = app
+            .world_mut()
+            .query_filtered::<(Entity, &Node), With<attached::PlateTab>>();
+        plates
+            .iter(app.world())
+            .map(|(id, node)| (id, node.width, node.height))
+            .collect::<Vec<_>>()
+    };
+    let before = plates(&mut app);
+    assert_eq!(before.len(), 2);
+    for amount in [1, 7, 0] {
+        {
+            let mut duel = app.world_mut().resource_mut::<Duel>();
+            let view = duel.view.as_mut().unwrap();
+            view.seq += 1;
+            view.seats[1].mana_pool.green = amount;
+            crate::rebuild_board(&mut duel);
+        }
+        app.update();
+        assert_eq!(before, plates(&mut app));
+        let mut pools = app.world_mut().query::<&attached::PoolMount>();
+        assert_eq!(pools.iter(app.world()).count(), usize::from(amount > 0));
+        let mut words = app.world_mut().query::<&Text>();
+        let expected = format!("×{amount}");
+        assert_eq!(
+            words.iter(app.world()).any(|word| word.0 == expected),
+            amount > 0
+        );
+    }
+}
+
 /// A two-seat table with its shelves already measured, running the real
 /// [`sync_seat_bars`].
 ///

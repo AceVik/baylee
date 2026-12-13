@@ -8,8 +8,8 @@
 //! edge / the table rim, per arrangement). Clicking it means targeting that
 //! player … NO camera control from this plate."* The plate is the seat's
 //! name between matching portrait and life discs, its hand, library, graveyard, exile and
-//! counters on the second, and on a third — only while there is any — the
-//! mana floating in its pool (`client_core::seatplate`, which the players'
+//! counters on the second. Its floating mana hangs on the battlefield-facing
+//! edge in a separate strip (`client_core::seatplate`, which the players'
 //! strip reads too). A crown stands before the monarch's name and an ∞ after
 //! a hand no maximum size applies to.
 //!
@@ -37,31 +37,18 @@ const PLATE_W: f32 = 298.0;
 /// Its padding: across, and above and below.
 const PLATE_PAD_X: f32 = 4.0;
 const PLATE_PAD_Y: f32 = 8.0;
-/// Its three lines' heights, and the gap between two.
+/// Its two lines' heights and gap.
 const LINE_1: f32 = 22.0;
 const LINE_2: f32 = 17.0;
-const LINE_3: f32 = 20.0;
 const LINE_GAP: f32 = 2.0;
 /// The seat colour's spine down the plate's left edge, as on its chip.
 const PLATE_SPINE: f32 = 3.0;
 
-/// The plate's size at scale 1: two lines, or three while mana floats.
-#[must_use]
-pub const fn plate_size(lines: u8) -> Vec2 {
-    let two = 2.0 * PLATE_PAD_Y + LINE_1 + LINE_GAP + LINE_2;
-    Vec2::new(
-        PLATE_W,
-        if lines > 2 {
-            two + LINE_GAP + LINE_3
-        } else {
-            two
-        },
-    )
-}
-
-const HEADER_H: f32 = plate_size(2).y;
-const SOCKET: f32 = HEADER_H - 2.0;
+const HEADER_H: f32 = 2.0 * PLATE_PAD_Y + LINE_1 + LINE_GAP + LINE_2;
 const HEADER_W: f32 = PLATE_W;
+const SOCKET: f32 = HEADER_H - 2.0;
+/// Floating mana never changes this box or its collision geometry.
+const PLATE_SIZE: Vec2 = Vec2::new(PLATE_W, HEADER_H);
 /// The steps' panel: its height across the band and its length along it.
 const TRACK_W: f32 = 60.0;
 const TRACK_H: f32 = 520.0;
@@ -100,7 +87,7 @@ impl Panel {
     /// The panel's size before scaling, in logical pixels.
     pub fn size(self) -> Vec2 {
         match self {
-            Self::Identity => Vec2::new(HEADER_W, HEADER_H),
+            Self::Identity => PLATE_SIZE,
             Self::Turn => Vec2::new(TURN_CELL * 3.0, TURN_EM * 1.2),
             Self::Phases => Vec2::new(TRACK_H, TRACK_W),
             Self::Emblems { width, height } => Vec2::new(width, height),
@@ -227,17 +214,6 @@ pub(super) fn place(
     }
 }
 
-/// How many lines `player`'s plate is drawn with in `duel`'s view, without
-/// building the plate (this runs every frame).
-fn plate_lines(duel: &Duel, player: PlayerId) -> u8 {
-    let floating = duel
-        .view
-        .as_ref()
-        .and_then(|v| v.seat(player))
-        .is_some_and(|s| !s.mana_pool.is_empty());
-    if floating { 3 } else { 2 }
-}
-
 /// Where one of `player`'s panels stands — its box's top-left, turn and
 /// scale — or `None` where it is not drawn (a tear running, no shelf on
 /// screen, or under the hand zone). `step` is the text step's factor, which
@@ -341,12 +317,7 @@ pub fn emblems_on(
     if let Some((plate_at, plate_tilt, plate_scale)) =
         clearance::shown_plate(duel, layout, lens, player, (step, hand_top))
     {
-        let quad = drawn_quad(
-            plate_at,
-            plate_size(plate_lines(duel, player)),
-            plate_tilt,
-            plate_scale,
-        );
+        let quad = drawn_quad(plate_at, PLATE_SIZE, plate_tilt, plate_scale);
         let far = quad
             .iter()
             .map(|p| (*p - edge.left).dot(edge.along))
@@ -415,17 +386,14 @@ pub fn hand_top(duel: &Duel, lens: &crate::table::Lens) -> f32 {
 /// HUD stands in ([`clear_of_the_hud`]), under the strips and the hand, or on
 /// another seat's place — the plate slides along the same edge towards the
 /// mat's middle, a quarter of its width at a time, and stays flush. None of
-/// those clear: not drawn (a visit that put the seat under the hand). A
-/// plate grown to three lines grows away from the mat, so its first line
-/// stays where it was.
+/// those clear: not drawn (a visit that put the seat under the hand).
 pub fn plate_on(
     layout: &baylee_client_core::layout::TableLayout,
     lens: &crate::table::Lens,
     player: PlayerId,
-    lines_of: impl Fn(PlayerId) -> u8,
     (step, hand_top): (f32, f32),
 ) -> Option<(Vec2, f32, f32)> {
-    plate_clear_of(layout, lens, player, lines_of, (step, hand_top), None)
+    plate_clear_of(layout, lens, player, (step, hand_top), None)
 }
 
 mod clearance;
@@ -734,7 +702,7 @@ pub fn plate_beside(
     let slot = duel.layout.as_ref()?.shown(player)?;
     let edge = mat_edge(slot, lens)?;
     Some(PlateBeside {
-        quad: drawn_quad(corner, plate_size(plate_lines(duel, player)), tilt, scale),
+        quad: drawn_quad(corner, PLATE_SIZE, tilt, scale),
         tilt,
         scale,
         along: edge.along,
@@ -752,7 +720,7 @@ pub fn life_anchor(
 ) -> Option<Vec2> {
     let (corner, angle, scale, mirrored) =
         pose_facing(duel, Some(lens), player, Panel::Identity, step)?;
-    let size = plate_size(plate_lines(duel, player));
+    let size = PLATE_SIZE;
     let centre = corner + size * 0.5;
     let life = Vec2::new(
         if mirrored {
@@ -1128,7 +1096,7 @@ fn spawn_identity(
     let Some(plate) = SeatPlate::of(view, seat.player) else {
         return;
     };
-    let size = plate_size(plate.lines());
+    let size = PLATE_SIZE;
     let called = super::called(lang, reader, statics, seat.player, role);
     let called = ai.map_or(called.as_str(), |_| {
         baylee_client_core::aiplayers::display_name(&called)
@@ -1153,10 +1121,8 @@ fn spawn_identity(
             align_items: AlignItems::FlexStart,
             border: UiRect::all(px(1)),
             border_radius: BorderRadius::all(px(HEADER_H * 0.5)),
-            overflow: Overflow::clip(),
             ..default()
         },
-        TurnedClip(Overflow::clip()),
         BackgroundColor(Color::NONE),
         BorderColor::all(Color::NONE),
         palette::elevation_plate(),
@@ -1218,8 +1184,10 @@ fn spawn_identity(
                 justify_content: JustifyContent::Center,
                 row_gap: px(LINE_GAP),
                 padding: UiRect::axes(px(PLATE_PAD_X), px(PLATE_PAD_Y)),
+                overflow: Overflow::clip_x(),
                 ..default()
             },
+            TurnedClip(Overflow::clip_x()),
             Pickable::IGNORE,
         ))
         .id();
@@ -1233,15 +1201,12 @@ fn spawn_identity(
     if !lost {
         let second = plate_details(commands, fonts, &plate, ink, soft);
         commands.entity(column).add_child(second);
-        if !plate.pool.is_empty() {
-            let third = spawn_seat_pool(commands, fonts, &plate.pool);
-            commands.entity(third).insert(PlateMark {
-                player: plate.player,
-                kind: PlateMarkKind::Pool,
-            });
-            commands.entity(column).add_child(third);
-        }
     }
+    let mut pool = pool::Strip::default();
+    if !lost {
+        pool.show(commands, fonts, identity, seat.player, plate.pool);
+    }
+    commands.entity(identity).insert(pool);
     crate::rank_art::table::surface(commands, identity, seat.player, SOCKET, 0.);
     top_lines(commands, identity, seat.player);
 }
@@ -1458,7 +1423,7 @@ pub enum PlateMarkKind {
     Initiative,
     /// The ∞ beside a hand no maximum size applies to.
     Unlimited,
-    /// The third line: mana floating in the seat's pool.
+    /// The detached strip of mana floating in the seat's pool.
     Pool,
 }
 
@@ -1714,7 +1679,7 @@ fn spawn_phase_caption(
 }
 
 mod pool;
-use pool::spawn_seat_pool;
+pub use pool::PoolMount;
 
 /// Tags a phase tile with its seat and rail row, so hovering it can name the step.
 #[derive(Component)]
@@ -1853,7 +1818,16 @@ pub struct SeatBarLive<'w, 's> {
             Without<SeatLifeText>,
         ),
     >,
-    plate_hints: Query<'w, 's, (&'static PlateTab, &'static mut crate::hud::Hint)>,
+    plate_hints: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static PlateTab,
+            &'static mut crate::hud::Hint,
+            &'static mut pool::Strip,
+        ),
+    >,
     pub(super) last: Local<'s, LiveBarKey>,
 }
 
@@ -1865,6 +1839,8 @@ pub(super) fn update_in_place(
     view: &PlayerView,
     lang: Lang,
     live: &mut SeatBarLive<'_, '_>,
+    commands: &mut Commands,
+    fonts: &UiFonts,
 ) {
     let current = RailRow::current(view.phase, view.step);
     for (mut caption, mut text) in &mut live.captions {
@@ -1937,7 +1913,7 @@ pub(super) fn update_in_place(
             text.0 = want;
         }
     }
-    for (tab, mut hint) in &mut live.plate_hints {
+    for (entity, tab, mut hint, mut pool) in &mut live.plate_hints {
         let Some(plate) = SeatPlate::of(view, tab.player) else {
             continue;
         };
@@ -1956,6 +1932,9 @@ pub(super) fn update_in_place(
         let want = plate_hint(&plate, lang, called, ai);
         if hint.0 != want {
             hint.0 = want;
+        }
+        if !plate.lost && !pool.matches(&plate.pool) {
+            pool.show(commands, fonts, entity, tab.player, plate.pool);
         }
     }
 }
