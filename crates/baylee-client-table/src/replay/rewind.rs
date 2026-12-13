@@ -82,6 +82,7 @@ impl Duel {
             tally: Default::default(),
             cues: Default::default(),
             strikes: Vec::new(),
+            impacts: Default::default(),
             clock: Default::default(),
             ranked_clock_running: None,
             seat_clocks: Default::default(),
@@ -117,6 +118,7 @@ impl Duel {
             layout: old.layout,
             visiting: old.visiting,
             inspection: old.inspection,
+            permanent_fan: None,
             arrangement: old.arrangement,
             arrangement_game: old.arrangement_game,
             arrangement_menu: old.arrangement_menu,
@@ -168,6 +170,7 @@ impl Duel {
             // ---- kept: facts of this table, not of a moment in it.
             ability_orders_applied: old.ability_orders_applied,
             game_orders: old.game_orders,
+            priority_stops: old.priority_stops,
             known_cards: old.known_cards,
             curtain_up: old.curtain_up,
             ready_sent: old.ready_sent,

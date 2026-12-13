@@ -585,6 +585,8 @@ pub struct Duel {
     pub visiting: Option<PlayerId>,
     /// An explicit look at part of the battlefield, relative to the current shot.
     pub inspection: table::Inspection,
+    /// One public battlefield group temporarily spread into individual cards.
+    pub permanent_fan: Option<baylee_client_core::board::PermanentFan>,
     /// How the seats are placed at this table — the arrangement in
     /// **effect**: this game's switch, else the device's choice for this
     /// seat count, else its default, refused to the ring where it is not
@@ -746,6 +748,8 @@ pub struct Duel {
     pub ability_orders_applied: Vec<automation::AbilityOrder>,
     /// Ability policies kept only for this table, outside account preferences.
     pub game_orders: automation::stack::GameOrders,
+    /// Per-game stops for automatic priority passes, never sent to the host.
+    pub priority_stops: automation::stops::Stops,
     /// Every card this game has shown this seat, from each view's own walk
     /// ([`PlayerView::cards`]); it only grows.
     ///
@@ -939,6 +943,8 @@ pub struct Duel {
     pub lost_seats: baylee_client_core::lostbanner::LostSeats,
     /// Strikes waiting for their visual presentation, read at snapshot edges.
     pub strikes: Vec<baylee_client_core::strike::Strike>,
+    /// Confirmed public damage events waiting for a visible impact.
+    pub impacts: combatfx::Hits,
     /// This game's log, as far as the host has told it (#262).
     ///
     /// One book per game, and this is where that is kept: `DuelCommand::Open`
@@ -1310,6 +1316,7 @@ fn poll_host(
                     let duel = &mut *duel;
                     let added = duel.reveals.take(&mut duel.log, tail, &view);
                     duel.cues.note_plays(tail, added, view.seq);
+                    duel.impacts.note(tail, added, duel.view.as_ref(), &view);
                 }
                 if let Some(journey) = journey.as_mut() {
                     journey.changed_scene();
@@ -1525,6 +1532,12 @@ fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>) {
         let Some(interaction) = duel.interaction.as_ref() else {
             return;
         };
+        if interaction.is_mine()
+            && matches!(interaction.pending(), Pending::Priority { .. })
+            && duel.priority_stops.holds(view)
+        {
+            return;
+        }
         automation::auto_answer(
             interaction.pending(),
             Situation {
@@ -2003,6 +2016,11 @@ pub fn rebuild_board(duel: &mut Duel) {
         crate::cardart::registry(),
     ));
     if let Some(board) = &mut duel.board {
+        if let Some(fan) = duel.permanent_fan.as_mut()
+            && !fan.open(board, view, &duel.activatable, crate::cardart::registry())
+        {
+            duel.permanent_fan = None;
+        }
         // The hand row is the chair the table is shown from: the deciding
         // player's unless the player chose another (or auto-follow is off),
         // and only ever one the view carries (CR 724.4).

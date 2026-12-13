@@ -60,6 +60,7 @@ pub(super) fn add_present_systems(app: &mut App) {
         .init_resource::<hud::TrayReveal>()
         .init_resource::<hud::MenuRevision>()
         .init_resource::<hud::LogRevision>()
+        .init_resource::<hud::logpanel::focus::Focus>()
         .init_resource::<hud::log_search::LogSearch>()
         .init_resource::<hud::LogFolds>()
         .init_resource::<hud::StepPace>()
@@ -73,6 +74,7 @@ pub(super) fn add_present_systems(app: &mut App) {
         (
             (
                 table::track_canvas,
+                hud::logpanel::focus::sync.before(table::sync_scene),
                 crate::mana_ai::refresh
                     .before(table::track_proposals)
                     .before(hud::sync_overlay),
@@ -286,6 +288,8 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // is the frame after they were spawned.
                     hud::keep_the_folds.before(hud::sync_log),
                     hud::sync_log.after(hud::sync_ledge),
+                    hud::logpanel::insights::update.after(hud::sync_log),
+                    hud::logpanel::media::load.after(hud::sync_log),
                     hud::grow_the_log.after(hud::sync_log),
                     hud::follow_the_log.after(hud::sync_log),
                     hud::hover_log_links.after(hud::sync_log),
@@ -463,6 +467,7 @@ impl Plugin for DuelPlugin {
     #[allow(clippy::too_many_lines)] // the client plugins are registered together
     fn build(&self, app: &mut App) {
         crate::ui_button::install(app);
+        sound::install(app);
         crate::outside::install(app);
         face::world_text::install(app);
         add_present_systems(app);
