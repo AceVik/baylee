@@ -1551,7 +1551,17 @@ fn write(
 /// A name cut to what the tier keeps: initials for the narrowest, and the
 /// first letters and an ellipsis for the others.
 pub(in crate::hud) fn shorten(name: &str, tier: Tier) -> String {
+    // At a full table, "Solide 1" through "Solide 7" differ only by
+    // their last character. Keep the seat number even on the smallest chip.
+    let numbered = name
+        .rsplit_once(' ')
+        .filter(|(_, suffix)| matches!(suffix.as_bytes(), [b'1'..=b'8']));
     if tier == Tier::Pip {
+        if let Some((prefix, number)) = numbered
+            && let Some(initial) = prefix.chars().find(|c| c.is_alphanumeric())
+        {
+            return format!("{initial}{number}");
+        }
         // A short first word is the name a player is called by ("Du",
         // "You" before the account in brackets), not two letters of it.
         if let Some(first) = name.split_whitespace().next()
@@ -1574,6 +1584,10 @@ pub(in crate::hud) fn shorten(name: &str, tier: Tier) -> String {
     let keep = tier.letters();
     if name.chars().count() <= keep {
         return name.to_string();
+    }
+    if let Some((prefix, number)) = numbered {
+        let short: String = prefix.chars().take(keep - 3).collect();
+        return format!("{}… {number}", short.trim_end());
     }
     let mut short: String = name.chars().take(keep - 1).collect();
     short.push('…');

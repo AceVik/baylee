@@ -61,6 +61,10 @@ fn the_row_gives_way_by_tier_and_not_by_height() {
 #[test]
 fn a_name_is_cut_to_its_tier() {
     assert_eq!(shorten("Solide 1", Tier::Full), "Solide 1");
+    assert_eq!(shorten("Solide 1", Tier::Compact), "Soli… 1");
+    assert_eq!(shorten("Solide 7", Tier::Compact), "Soli… 7");
+    assert_eq!(shorten("AI 3", Tier::Pip), "A3");
+    assert_eq!(shorten("Haus KI 5", Tier::Pip), "H5");
     assert_eq!(shorten("Rosalind Franklin", Tier::Full), "Rosalind Fran…");
     assert_eq!(shorten("Rosalind Franklin", Tier::Full).chars().count(), 14);
     assert_eq!(shorten("Rosalind Franklin", Tier::Mid), "Rosalind …");
