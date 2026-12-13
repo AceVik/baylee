@@ -2195,7 +2195,7 @@ keep attack and block paths readable without hiding card faces.
 battlefield so creatures killed by that damage still participate. A first
 snapshot and repeated snapshots are silent. `combatfx` presents first strike
 as a short gold slash and normal strike as an amber impact with a heavier
-synthesised cue. The card's lunge is a temporary offset to its glide goal;
+recorded cue. The card's lunge is a temporary offset to its glide goal;
 there is no accumulating transform or rules change. Live impact geometry is
 capped at 48 entities. Reduced motion keeps the cards still and sound continues
 to respect the sound preference.
@@ -9059,137 +9059,24 @@ and no audio API anywhere, which is what lets the whole model be tested
 without a device and proved by a **read** of `/state` rather than by somebody
 listening at the right moment.
 
-### Nothing that plays is a file
+### Shared recordings for short effects
 
-`docs/legal.md` §5 is the rule, and it is clause 2's reasoning applied to the
-ear: ornament is the easiest thing to borrow by accident, and arithmetic
-borrows nothing. The felt, the seat mats and the lobby's backdrop were given
-that answer and so is this — `sound::render` writes samples and `sound::wav`
-writes a RIFF header in front of them, so these cues ship no audio assets and
-there is no `sounds/` directory to audit. A player's own pack stays reachable
-because a `Cue` is a named moment and not a file name.
+The client embeds 27 short stereo WAV masters. The effect sources, edits
+and attribution are listed in `NOTICE` and `docs/legal.md`. The table,
+Tower and chat map events to clips in `sound::bank`. They share the same
+lazy Bevy audio cache and respect the interface volume, device mix, focus
+and mute controls. A clip enters the cache on its first audible use. Silent
+and headless runs drain events without decoding audio. The existing music
+stream, score and soundtrack preferences remain independent.
 
-`bevy_audio` and `wav` are the two bevy features that cost: rodio and cpal,
-which is CoreAudio, ALSA, WASAPI and — in a browser — an `AudioContext` that
-does not start until the player has clicked something. They add eighteen
-crates, all permissive and all already on `deny.toml`'s allowlist.
-
-**One instrument, struck twelve ways.** All of them are a struck rosewood bar
-over a resonator tube: five modes of the bar and five of the contact, under a
-force pulse whose *duration* is the whole of what a mallet is, and over an air
-column that takes 27 ms at D4 to bloom. Metal was the other candidate and is
-wrong for the reason it is wrong in a room — a bell's upper partials outlive
-its fundamental, so two overlapping is a chord nobody asked for, and the clamp
-in `sound::modes` is what holds the module to that. What separates the twelve
-is pitch, gesture, level and distance, never timbre:
-
-| cue | peak | pitch | gesture |
-|---|---|---|---|
-| `MyLifeLost` | 0.700 | D4 → B3 | two strikes 110 ms apart, falling a minor third |
-| `MyLifeGained` | 0.560 | D4 → F♯4 | the same at 100 ms, rising a major third |
-| `TheirLifeGained` | 0.224 | A3 → C♯4 | as above, a fourth lower and across the room |
-| `TheirLifeLost` | 0.280 | A3 → F♯3 | likewise — the *same* mallet, never a gentler one |
-| `CardDrawn` | 0.140 | D5 | one tap per card, up to seven, accelerating |
-| `CreatureGrew` | 0.196 | A4 → C♯5 | a 45 ms flam, up to five, the life gesture made small |
-| `CreatureShrank` | 0.238 | A4 → F♯4 | the same falling, and the louder of the two |
-| `YourMove` | 0.154 | D3 | one yarn touch, six variants |
-| `Refused` | 0.350 | — | two knuckles on the leather rail; no bar and no pitch |
-| `GameWon` | 0.630 | D4 → A4 | two strikes 380 ms apart, a fifth up, let ring |
-| `GameLost` | 0.560 | D4 → A3 | a fourth down at 460 ms, softer and longer |
-| `GameDrawn` | 0.504 | A3, A3 | a unison at 420 ms — two different blows, not one twice |
-
-Two intervals rather than one mirrored one, because mirroring would make a
-gain sound minor; together they outline a triad, so a lifelink trade —
-`MyLifeLost` and `TheirLifeGained` on one frame — is a chord and not an
-argument. "Elsewhere" is a **room and a level**, never a gentler blow: a
-softer stick would say somebody was hit more gently, which is not what a seat
-across the table means, so the mallet is the same and what changes is a dulled
-direct sound and a reflection that arrives almost with it. The three endings
-are the only sounds longer than a blink and all three peak **below** a life
-cue; all three come to rest on A and never on the tonic, because a cadence
-left open is what keeps a win from being a fanfare. `docs/proposals/design.md` retires
-hues rather than handing out new ones and this is the same restraint.
-
-**Three of them count, and that is a change to the model.** The owner asked
-for a draw and a counter to be audible *as an amount* — "so that when several
-cards are drawn, you hear that too" — and the module had written down that
-this could not be done, because a `Cue` is a flat variant with no payload. The
-reasoning was right about where the change had to happen and wrong about what
-it was: a twelve-point hit is not a louder one-point hit, it is one event
-whose number is on the bar, but drawing three cards is three events. So
-`cue::Beat` is a cue *and a count*, `Cue::most` says how far each can count
-(seven for a draw, which is a hand; five for counters, which are gestures and
-are counted less far), and the sink builds one buffer per count. A burst is
-the same blow struck N times at a gap that **accelerates** — an even run is a
-metronome, and a dealer's flick is not — with every blow taking its own row of
-a ladder of spots, detunes and gains, so three is three blows and never one
-buffer played three times.
-
-What decides the counts is `cue::Tally`, a second view-differ beside
-`lifeflash::Ledger` and deliberately without its clock. **A draw of three
-arrives in one view, not three**: `gamehost::Session::pump` runs the engine
-until a seat that answers over a socket has a question and only then builds a
-view, so everything between two questions is one difference — `MERGE` exists
-because combat damage puts a question between its hits and a resolving
-*Divination* cannot. Two rules make the reading honest. A draw is counted off
-the **library**, as the smaller of "cards new to the hand" and "cards gone
-from the library", because a bounce and a *Regrowth* arrive in the same field
-of the same view and only the library says which happened — so milling five
-and drawing one is one, and a bounce with no draw is none. The same rule makes
-a **tutor to hand a draw**, and that is its one deliberate imprecision: a
-*Recruiter of the Guard* takes a card off the library and puts it in the hand,
-which from two views is exactly what a draw is, and nothing in a `PlayerView`
-says why a card moved. It was heard at the table before it was noticed here,
-and it reads as right rather than wrong — the eye sees a card leave the library
-for the hand and the ear says so — but it is an acceptance, not a distinction
-the counter is able to make. And counters count
-**objects, not counters**: three creatures taking one +1/+1 each is three, one
-creature taking four is one, and a creature that *enters* with counters on it
-is a creature arriving rather than counters being placed.
-
-The frame budget moved with it. `MASTER` was chosen when two cues were the
-worst case an ordinary frame could hold, and a *Sign in Blood* is a life loss
-and a draw while a *Fathom Mage* is a counter and a draw. `sound::audible`
-therefore fills a frame greedily by `sound::rank` — a refusal first, then
-life, then the table's texture, then the draw, then the nudge — and **drops**
-what will not fit rather than ducking it, which is the choice the rest of the
-module already makes: there is no mixer and a sound either happens or does
-not. An ending is still played alone.
-
-**`YourMove` is the one that could ruin it.** It fires on every priority
-grant. It is the lowest sound in the set, and the quietest but for the draw, one touch rather than
-a gesture, and one of six variants cycled in a fixed order — detuned within
-±16 cents, with the second partial struck at a different spot along the bar,
-so no two consecutive firings are the same sound. What is **not** built is the
-policy half, and it is the larger one: a grant that follows the player's own
-action tells them nothing, so a debounce, a suppression window after the seat
-sends anything, a refractory period and a louder cue when the window is in the
-background would turn two hundred grants into a few dozen touches. That wants
-a clock in `Cues`, which it has no field for. Until then the answer is the
-setting.
-
-**Three steps, not a slider.** `cue::Loudness` is `Full`, `Half` and `Off`,
-one chip each on the settings screen beside the sky's, and it multiplies at
-*playback* — the balance between them is baked into the buffers, so there
-is nothing for a player to tune. `Off` stops the device and nothing else:
-cues are still decided, drained and reported, which keeps "is it silent" and
-"is it deciding" two separate questions.
-
-Everything is computed once per run, from a xorshift32 seeded with a
-constant — so the table sounds the same on every machine, and
-`a_cue_renders_the_same_bytes_twice` is what says so. The frame the app opens
-on only starts it: `sound::voice_the_cues` spawns one task per buffer on the
-compute pool and `sound::collect_the_voices` fills `Voices` when the last is
-done (well inside a second on a desktop; a browser's one thread runs the
-tasks between frames instead). Computed inside that first frame it took
-3.7 s on a Windows desktop, with the window standing white meanwhile
-(`docs/perf-client.md` §"Windows"); a cue decided before the buffers arrive
-is reported and not heard. The one thing a
-generated sound has no other audit surface for is what it *sounds like*:
-`every_cue_written_out` is `#[ignore]`d and writes all thirty-seven to a
-directory for somebody to listen to — which is where the counted three have
-to be judged, because "seven taps at these gaps can be counted" and "a 45 ms
-flam reads as a direction" are claims about ears and no test can hold them.
+The table distinguishes a land drop, a spell cast and an activated ability
+by their log events. `Cues::note_plays` reads only the new suffix of the
+log. Loading an opening snapshot, replaying history or receiving the same
+update again must not sound like new play. Counted draws and changes to
+creatures use timed sections of the same recording. Their playback limits
+and small pitch changes apply per voice. Repeated events share the cached
+source. Chat uses one notification per batch and confirms an outgoing line
+only after acceptance.
 
 ### One event, one cue
 
@@ -9210,20 +9097,10 @@ and team 2 would be saying something the game does not mean — and a second
 reading of `GameResult` is how the ear and the sheet would come to different
 conclusions about who lost.
 
-An ending is also the one cue that is played **alone**. Deduplicating within
-the frame bounds a frame at one copy of each sound, not at one sound, and the
-frame a game ends on is the only one that can carry three: the lethal hit is a
-life loss here, a life loss there, and the ending. Those three peaks sum past
-what a loudspeaker can do — 0.70 + 0.28 + 0.63 — so `sound::audible` keeps the
-ending and drops what shares its frame, and `MASTER` is left answering the
-two-cue case it was chosen for. Dropping rather than ducking is the same
-choice the rest of the sink makes: there is no mixer here and there is not
-going to be one. `Cue::ends_the_game` is the predicate, and it lives in the
-model beside `of_outcome` because which moment outranks which is a reading of
-the game; the shell only makes the noise. Nothing about this changes what is
-**drained** — `/state` reports the whole frame and `YourMove`'s variant
-counter moves as it would have, so "is it silent" and "is it deciding" stay
-two questions.
+An ending plays alone. On other frames `sound::audible` gives priority
+to refusals, time pressure and combat. It selects cues within a shared gain
+budget and plays them in event order. The diagnostics still report the full
+drained events, including those a muted device never played.
 
 ### A cue is a flank, and it can be taken back
 
@@ -11475,8 +11352,8 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   under the arrangement pill. At a table the friends drawer ends above the
   hand zone, whose top is the bar with the HUD's own doors (#389: run to the
   window's foot it covered them and a press on one answered nothing).
-- **Sounds** are four synthesised cues (`sound::chat_voice`), no samples,
-  at the interface level and the device's effects volume.
+- **Sounds** use the shared short-effect bank. Chat preferences and quiet
+  status apply before playback.
 - `/state.chat` reports the machine and the window and every chat control
   where a pointer would press it (`controls[].press`).
 - **A person's disc.** Wherever a person is shown they wear one disc
