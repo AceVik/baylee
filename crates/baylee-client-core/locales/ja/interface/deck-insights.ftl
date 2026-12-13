@@ -6,3 +6,4 @@ AdvisorSwap = 入れ替え案 · { $role } +{ $extra }
 # Arguments: minimum
 AdvisorWindow = デッキ枚数を変えずに初手7枚に{ $minimum }枚以上ある確率
 AdvisorLandSplit = 初手7枚の土地
+AdvisorSourceOdds = マナ源を1枚以上引く確率 · 色ごとの推定

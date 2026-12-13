@@ -6,3 +6,4 @@ AdvisorSwap = Tauschidee · { $role } +{ $extra }
 # Arguments: minimum
 AdvisorWindow = Chance auf mindestens { $minimum } unter den ersten sieben Karten bei gleicher Deckgröße
 AdvisorLandSplit = Länder in der Starthand
+AdvisorSourceOdds = Mindestens eine Quelle gezogen · Schätzung je Farbe

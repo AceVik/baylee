@@ -6,3 +6,4 @@ AdvisorSwap = 교체 제안 · { $role } +{ $extra }
 # Arguments: minimum
 AdvisorWindow = 덱 크기를 유지할 때 시작 손 7장 중 { $minimum }장 이상일 확률
 AdvisorLandSplit = 시작 손 7장의 대지 수
+AdvisorSourceOdds = 마나 원천을 한 장 이상 뽑을 확률 · 색별 추정

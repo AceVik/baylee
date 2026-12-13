@@ -12,3 +12,5 @@ AdvisorSwap = Try a swap · { $role } +{ $extra }
 AdvisorWindow = Chance of at least { $minimum } in the opening seven at the same deck size
 # The three groups in the land distribution.
 AdvisorLandSplit = Lands in the opening seven
+# Estimated chance of seeing a source in each colour by the selected turn.
+AdvisorSourceOdds = Draw at least one source · estimate by colour

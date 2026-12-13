@@ -6,3 +6,4 @@ AdvisorSwap = Prova uno scambio · { $role } +{ $extra }
 # Arguments: minimum
 AdvisorWindow = Probabilità di trovarne almeno { $minimum } nelle prime sette a parità di carte nel mazzo
 AdvisorLandSplit = Terre nella mano iniziale
+AdvisorSourceOdds = Pescare almeno una fonte · stima per colore

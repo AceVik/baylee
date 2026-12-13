@@ -6,3 +6,4 @@ AdvisorSwap = Вариант замены · { $role } +{ $extra }
 # Arguments: minimum
 AdvisorWindow = Шанс увидеть хотя бы { $minimum } среди первых семи карт при том же размере колоды
 AdvisorLandSplit = Земли в стартовой руке
+AdvisorSourceOdds = Взять хотя бы один источник · оценка по цветам

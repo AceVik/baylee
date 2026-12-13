@@ -6,3 +6,4 @@ AdvisorSwap = 換牌建議 · { $role } +{ $extra }
 # Arguments: minimum
 AdvisorWindow = 套牌張數不變時，起手七張中至少有{ $minimum }張的機率
 AdvisorLandSplit = 起手七張中的地牌
+AdvisorSourceOdds = 抽到至少一張魔法力來源的機率 · 按顏色估算

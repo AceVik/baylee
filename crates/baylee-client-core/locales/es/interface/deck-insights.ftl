@@ -6,3 +6,4 @@ AdvisorSwap = Prueba un cambio · { $role } +{ $extra }
 # Arguments: minimum
 AdvisorWindow = Probabilidad de ver al menos { $minimum } en las primeras siete sin cambiar el tamaño del mazo
 AdvisorLandSplit = Tierras en la mano inicial
+AdvisorSourceOdds = Robar al menos una fuente · estimación por color

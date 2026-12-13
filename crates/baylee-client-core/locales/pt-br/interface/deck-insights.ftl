@@ -6,3 +6,4 @@ AdvisorSwap = Teste uma troca · { $role } +{ $extra }
 # Arguments: minimum
 AdvisorWindow = Chance de ter ao menos { $minimum } nos sete primeiros cards sem alterar o tamanho do deck
 AdvisorLandSplit = Terrenos na mão inicial
+AdvisorSourceOdds = Comprar ao menos uma fonte · estimativa por cor
