@@ -144,7 +144,7 @@ pub(crate) fn settings_over(mut state: ResMut<LobbyState>) {
 
 /// A slider moved: its volume, written once it differs.
 pub(crate) fn apply_sliders(
-    sliders: Query<(&Slider, &Volume), Changed<Slider>>,
+    sliders: Query<(Ref<Slider>, &Volume), Changed<Slider>>,
     settings: Option<ResMut<crate::settings::ClientSettings>>,
 ) {
     let Some(mut settings) = settings else {
@@ -152,6 +152,13 @@ pub(crate) fn apply_sliders(
     };
     let mut wrote = false;
     for (slider, which) in &sliders {
+        // Mounting the confirmation sheet recreates the sliders with the old
+        // mix. Bevy marks insertion as a change, so writing that snapshot
+        // back can undo a reset. A real edit can already have happened by
+        // our first read, even when is_added() is still true.
+        if !slider.is_changed_after(slider.added()) {
+            continue;
+        }
         let want = f32::from(slider.value) / 100.0;
         let now = match which {
             Volume::Master => settings.audio.master(),
@@ -195,7 +202,7 @@ pub(crate) fn preview_channel(
     }
     let now = time.elapsed_secs_f64();
     for (slider, volume) in &changes {
-        if !slider.is_added() {
+        if slider.is_changed_after(slider.added()) {
             *pending = match volume {
                 Volume::Channel(channel) if slider.value > 0 => Some((*channel, now + 0.18)),
                 _ => None,
