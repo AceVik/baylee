@@ -8,7 +8,7 @@
 //! other way up, and which key shows it. A card with neither wears nothing;
 //! both keys stand in `docs/keyboard-map.md`.
 
-use super::{UiFonts, keycap, palette, tf};
+use super::{UiFonts, keycap, palette, tf, tf_bold};
 use baylee_client_core::{Lang, i18n::Phrase};
 use bevy::prelude::*;
 
@@ -88,8 +88,12 @@ pub(super) fn spawn(
                 border_radius: BorderRadius::all(px(PILL / 2.0)),
                 ..default()
             },
-            BackgroundColor(palette::PANEL.with_alpha(0.94)),
-            BorderColor::all(palette::MUTED.with_alpha(0.22)),
+            BackgroundColor(palette::PANEL.with_alpha(if touch { 1. } else { 0.94 })),
+            BorderColor::all(if touch {
+                palette::ACTIVE.with_alpha(0.65)
+            } else {
+                palette::MUTED.with_alpha(0.22)
+            }),
             BoxShadow::new(
                 palette::SHADOW.with_alpha(0.45),
                 Val::Px(0.0),
@@ -106,8 +110,8 @@ pub(super) fn spawn(
             .spawn((
                 Text::new(format!("{ARROW_LEFT} {HAND} {ARROW_RIGHT}")),
                 TextLayout::no_wrap(),
-                super::icon_tf(fonts, 11.),
-                TextColor(palette::DIALOG_INK),
+                super::icon_tf(fonts, 13.),
+                TextColor(palette::ACTIVE),
                 Pickable::IGNORE,
             ))
             .id()
@@ -118,8 +122,16 @@ pub(super) fn spawn(
         .spawn((
             Text::new(turn.text(lang)),
             TextLayout::no_wrap(),
-            tf(fonts, 11.0),
-            TextColor(palette::MUTED),
+            if touch {
+                tf_bold(fonts, 13.)
+            } else {
+                tf(fonts, 11.0)
+            },
+            TextColor(if touch {
+                palette::DIALOG_INK
+            } else {
+                palette::MUTED
+            }),
             Node {
                 flex_shrink: 0.0,
                 ..default()

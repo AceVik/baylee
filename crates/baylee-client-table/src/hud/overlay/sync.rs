@@ -507,8 +507,18 @@ pub fn sync_overlay(
         let anchor = anchor.map(|(art, at)| (art, at.in_ui(ui.as_deref().map_or(1.0, |ui| ui.0))));
         if let Some((art, anchor)) = anchor {
             let scale = settings.preview_scale;
-            let window = crate::hud::scale::window_space(&windows, ui.as_deref())
+            let mut window = crate::hud::scale::window_space(&windows, ui.as_deref())
                 .unwrap_or(Vec2::new(1200.0, 800.0));
+            let held = hovered.is_some_and(|id| motion.touch.reading.held(id));
+            if held {
+                // The normal placement stops at the ledge. The player strip
+                // rises above it and otherwise crosses the swipe hint, most
+                // noticeably beside a choice drawer on a phone.
+                use baylee_client_core::tableview::TableFrame;
+                let phone = TableFrame::of(window.x, window.y) == TableFrame::Phone;
+                let drop = crate::hud::hand_drawer::hand_drop(&duel, phone);
+                window.y -= (crate::hud::STRIPS_H - drop).max(0.);
+            }
             // What the scale slider asked for, and then what this window can
             // actually show: a preview larger than the screen is cut off
             // wherever it is placed, and no amount of arithmetic in
@@ -586,7 +596,6 @@ pub fn sync_overlay(
                 None => has_back_image(view, hovered),
             };
             let reverse = far_face(key, has_back);
-            let held = hovered.is_some_and(|id| motion.touch.reading.held(id));
             let turn = super::preview_keys::turn(reading, reverse.is_some() || held);
             let guidance = hovered
                 .and_then(|id| super::mana::Guidance::for_hover(&duel, id, &texts, lang, window.y));
