@@ -2,8 +2,8 @@
 //
 // The table shader's twin, as `card_ui.wesl` is `card.wesl`'s: a creature
 // held up to the light has to wear the marks it wears on the felt, and the
-// one drawing both is `card_common.wesl`'s `label_strip`. The node is laid
-// over the card at `cardrail::quad_rect`, so its UV is the quad's.
+// one drawing both is `card_common.wesl`'s `label_strip`. The node hangs
+// above the preview, with the same UVs as the table's quad.
 
 import bevy_render::globals::Globals;
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;

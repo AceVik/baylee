@@ -20,11 +20,9 @@
 //! so it covers neither the name and cost, nor the type line, nor the artist.
 //! [`M15_SEAM`] is where that seam is, measured.
 //!
-//! The strip is at the card's **left**, because a lane fans with each card's
-//! own left edge exposed: the first cell stays in sight at the tightest
-//! pitch. A tapped card turns clockwise, which carries the strip out of that
-//! exposed edge. That is accepted: its attack has been declared, and the
-//! preview names its keywords.
+//! A roomy lane stands the strip beside the right border. When a lane
+//! fans out, the card's left edge stays exposed, so the strip returns to
+//! its seam there. The large preview always lifts the strip above the print.
 //!
 //! # The label (#298)
 //!
@@ -32,11 +30,11 @@
 //! the card again. What the frame said moved on to the strip, which the
 //! owner allowed on one condition — it reads as an object lying over the
 //! card, with its own shadow. So the strip is a label now ([`Strip`]):
-//! the chip (`cardplate`), the marks, and the identity crests
+//! the chip (`cardplate`), remaining toughness, marks and identity crests
 //! (`cardcrest`), packed from the left in that order, and a card with none
 //! of them wears no strip at all. The sleep moon that stood after the chip
 //! went when summoning sickness became a wave over the card (`shellmat`,
-//! #298); its place in the packing stays empty. Hexproof, indestructible and
+//! #298). Damage now occupies its slot. Hexproof, indestructible and
 //! shroud, which were the frame's material, are marks like any other. The
 //! plate stood at the strip's left end too until the owner, 25.09, read the
 //! numbers sitting with the marks as the fault: it is an object of its own
@@ -250,7 +248,7 @@ pub mod label {
 
 /// Everything the strip says about one card, as the three words its shader
 /// reads (#298): the keywords, and the label that used to be the frame's —
-/// what the counters add and the crests.
+/// the net body change, unmarked toughness and the crests.
 ///
 /// The strip is the material's whole key, so two cards saying the same
 /// thing share one material however long the lane is.
@@ -327,27 +325,22 @@ impl Strip {
 
     /// The items this strip carries, in packing order, each with its width
     /// and height in card widths.
-    fn items(self) -> Vec<(Item, f32, f32)> {
+    fn items(self) -> impl Iterator<Item = (Item, f32, f32)> {
         use crate::cardplate::{HEALTH_W, PLATE_H, SWING_SET, chip_width};
-        let mut out = Vec::new();
-        if self.swing & SWING_SET != 0 {
-            out.push((Item::Chip, chip_width(self.swing), PLATE_H));
-        }
-        if self.label >> label::TOTAL_SHIFT != 0 {
-            out.push((Item::Damage, HEALTH_W, PLATE_H));
-        }
-        for slot in 0..MARK_ORDER.len() {
-            if self.marks & (1 << slot) != 0 {
-                out.push((Item::Mark(slot), MARK, MARK));
-            }
-        }
-        for n in 0..crate::cardcrest::MAX_CRESTS as u32 {
+        let chip =
+            (self.swing & SWING_SET != 0).then(|| (Item::Chip, chip_width(self.swing), PLATE_H));
+        let meter =
+            (self.label >> label::TOTAL_SHIFT != 0).then_some((Item::Damage, HEALTH_W, PLATE_H));
+        let marks = (0..MARK_ORDER.len())
+            .filter(move |&slot| self.marks & (1 << slot) != 0)
+            .map(|slot| (Item::Mark(slot), MARK, MARK));
+        let crests = (0..crate::cardcrest::MAX_CRESTS as u32).filter_map(move |n| {
             let field = (self.label >> (label::CREST_SHIFT + label::CREST_BITS * n)) & 3;
-            if field != 0 {
-                out.push((Item::Crest(field as usize - 1), MARK, MARK));
-            }
-        }
-        out
+            field
+                .checked_sub(1)
+                .map(|glyph| (Item::Crest(glyph as usize), MARK, MARK))
+        });
+        chip.into_iter().chain(meter).chain(marks).chain(crests)
     }
 
     /// Every item and where it lies: packed from the left along the seam,
@@ -359,16 +352,20 @@ impl Strip {
     /// tests hold the two to the same constants.
     #[must_use]
     pub fn cells(self) -> Vec<Cell> {
-        self.layout().0
+        let mut cells = Vec::new();
+        self.layout(|cell| cells.push(cell));
+        cells
     }
 
-    /// [`Self::cells`], and the top edge of the highest row.
-    fn layout(self) -> (Vec<Cell>, f32) {
-        let items = self.items();
-        let first = items.first().map_or(MARK, |item| item.2);
-        let mut out = Vec::with_capacity(items.len());
+    /// Walk once without allocating when the renderer only needs the bounds.
+    fn layout(self, mut visit: impl FnMut(Cell)) -> [f32; 4] {
+        let mut items = self.items().peekable();
+        let Some(&(_, _, first)) = items.peek() else {
+            return [STRIP_X0, strip_bottom(), STRIP_X0, strip_bottom()];
+        };
         let (mut x, mut row) = (0.0_f32, 0_u32);
         let mut top = strip_bottom() - STRIP_PAD;
+        let mut right = STRIP_X0;
         for (item, w, h) in items {
             let limit = if row == 0 { ROW_MAX } else { UPPER_ROW_MAX };
             if x > 0.0 && x + w > limit {
@@ -379,26 +376,21 @@ impl Strip {
             top = top.min(bottom - tall);
             let mid = bottom - tall * 0.5;
             let x0 = STRIP_X0 + STRIP_PAD + x;
-            out.push(Cell {
+            right = right.max(x0 + w);
+            visit(Cell {
                 item,
                 rect: [x0, mid - h * 0.5, x0 + w, mid + h * 0.5],
             });
             x += w + MARK_GAP;
         }
-        (out, top)
+        [STRIP_X0, top - STRIP_PAD, right + STRIP_PAD, strip_bottom()]
     }
 
     /// The strip's body round its cells, `[x0, y0, x1, y1]` like a
     /// [`Cell`]'s: empty for a strip with nothing on it.
     #[must_use]
     pub fn rect(self) -> [f32; 4] {
-        let y1 = strip_bottom();
-        let (cells, top) = self.layout();
-        if cells.is_empty() {
-            return [STRIP_X0, y1, STRIP_X0, y1];
-        }
-        let x1 = cells.iter().map(|c| c.rect[2]).fold(STRIP_X0, f32::max);
-        [STRIP_X0, top - STRIP_PAD, x1 + STRIP_PAD, y1]
+        self.layout(|_| {})
     }
 
     /// The tallest strip there is: every mark, both crests, the split
@@ -453,13 +445,15 @@ pub const fn strip_bottom() -> f32 {
 /// One quad for every card, however much its strip says: the shader sizes
 /// the strip inside it from its words, so there is one mesh.
 #[must_use]
-pub fn quad_rect() -> [f32; 4] {
-    let [x0, y0, _, y1] = Strip::largest().rect();
+pub const fn quad_rect() -> [f32; 4] {
+    // At most a numeric row and two rows of symbols. The exhaustive
+    // packing tests check all combinations against this shared mesh.
+    let rows = crate::cardplate::PLATE_H + 2.0 * (MARK + MARK_GAP);
     [
-        x0 - SHADOW_MARGIN,
-        y0 - SHADOW_MARGIN,
-        x0 + UPPER_ROW_MAX + 2.0 * STRIP_PAD + SHADOW_MARGIN,
-        y1,
+        STRIP_X0 - SHADOW_MARGIN,
+        strip_bottom() - rows - 2.0 * STRIP_PAD - SHADOW_MARGIN,
+        STRIP_X0 + UPPER_ROW_MAX + 2.0 * STRIP_PAD + SHADOW_MARGIN,
+        strip_bottom(),
     ]
 }
 

@@ -497,9 +497,8 @@ pub fn sync_scene(
         // What the strip and the plate say. The plate shows only where the
         // print cannot say it (`Corner::shows_plate`): a card showing its
         // text face has no printed box, and one showing its art has, unless
-        // the next card of the row lies over it. The counter chip on the strip
-        // stays visible whenever the permanent carries ±1/±1 counters (CR
-        // 122.1a), even on a noncreature that has no P/T plate.
+        // the next card of the row lies over it. A noncreature without a
+        // plate can still show its counters on the strip (CR 122.1a).
         let print = !show_face && placement.art.is_some();
         let corner = placement.corner;
         let plated = corner.shows_plate(print, placement.covered);
@@ -509,7 +508,7 @@ pub fn sync_scene(
             &mut index,
             &mut strip_materials,
             entity,
-            (placement.object, strip, placement.rung),
+            (placement, strip),
             motion,
         );
         sync_badge(
