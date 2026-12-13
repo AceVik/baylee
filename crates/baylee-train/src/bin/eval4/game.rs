@@ -7,6 +7,41 @@ type Seated = (
     baylee_ai::intelligence::DeckIntel,
 );
 
+/// How many times the engine may refuse the answers to one pending (the same
+/// decision, no action accepted in between) before the game ends as abnormal
+/// (`refusal_cap`, counted as an answer cap). Without it a pending the engine
+/// keeps refusing, with the house fallback refused as well, is retried for
+/// ever and holds a whole block (#599).
+const REFUSAL_CAP: u32 = 16;
+
+/// Counts the refusals of one pending: those that find the session at the
+/// same decision since the last refusal. An accepted action moves the
+/// decision on, so the next refusal starts a new count.
+#[derive(Debug, Default)]
+struct RefusalStreak {
+    at: Option<(u64, u32)>,
+}
+
+impl RefusalStreak {
+    /// Notes a refusal with the session at `decision_seq`; the count of
+    /// refusals of this pending so far.
+    fn refused(&mut self, decision_seq: u64) -> u32 {
+        let count = match self.at {
+            Some((seq, count)) if seq == decision_seq => count + 1,
+            _ => 1,
+        };
+        self.at = Some((decision_seq, count));
+        count
+    }
+}
+
+/// The outcome of a game ended by the refusal cap: an `answer_cap` (every
+/// reader counts it as one) that says why in `reason`.
+fn refusal_cap_outcome(seat: PlayerId, refusals: u32, error: &str) -> Value {
+    json!({"kind": "answer_cap", "reason": "refusal_cap", "seat": seat.get(),
+        "refusals": refusals, "error": error})
+}
+
 fn is_net_seat(seat: usize, focal_seat: usize, teams: &[Option<u8>]) -> bool {
     if seat == focal_seat {
         return true;
@@ -253,6 +288,7 @@ fn play_one_table(
     let mut trace_n = 0_u32;
     let mut fallbacks = 0_u64;
     let mut refused = 0_u64;
+    let mut refusal_streak = RefusalStreak::default();
     let mut stalls = 0_u64;
     let mut latencies = Vec::new();
     let mut rollout_sidecar: Vec<RolloutStepSidecar4> = Vec::new();
@@ -803,6 +839,26 @@ fn play_one_table(
                     if logs.strict_raw {
                         strict_stop!(pid, "engine_refusal", error.clone());
                     }
+                    let streak = refusal_streak.refused(session.decision_seq());
+                    if streak >= REFUSAL_CAP {
+                        eprintln!(
+                            "[eval4] refusal cap deal={deal_idx} seed={seed} seat={}: {streak} refusals of one pending: {error}",
+                            pid.get(),
+                        );
+                        return Ok((
+                            0.5,
+                            true,
+                            net_answers,
+                            fallbacks,
+                            refused,
+                            stalls,
+                            latencies,
+                            session.take_record(),
+                            refusal_cap_outcome(pid, streak, &error),
+                            rollout_sidecar,
+                            fallback_events,
+                        ));
+                    }
                     let fb = session
                         .house_action(pid)
                         .context("house fallback after refusal")?;
@@ -859,5 +915,41 @@ mod one_deal_per_game_tests {
         assert_eq!(leading(&[None, None]), [0, 1]);
         assert_eq!(leading(&[None, None, None, None]), [0, 1, 2, 3]);
         assert_eq!(leading(&[]), Vec::<usize>::new());
+    }
+}
+
+#[cfg(test)]
+mod refusal_cap_tests {
+    use super::{REFUSAL_CAP, RefusalStreak, refusal_cap_outcome};
+    use baylee_core::ids::PlayerId;
+
+    #[test]
+    fn refusals_of_one_pending_count_up_to_the_cap() {
+        let mut streak = RefusalStreak::default();
+        let counts: Vec<u32> = (0..REFUSAL_CAP).map(|_| streak.refused(41)).collect();
+        assert_eq!(counts, (1..=REFUSAL_CAP).collect::<Vec<_>>());
+        assert!(counts.last().is_some_and(|&last| last >= REFUSAL_CAP));
+    }
+
+    #[test]
+    fn an_accepted_action_starts_the_count_again() {
+        let mut streak = RefusalStreak::default();
+        for _ in 0..REFUSAL_CAP - 1 {
+            streak.refused(7);
+        }
+        // The fallback was accepted: the session moved on to decision 8.
+        assert_eq!(streak.refused(8), 1);
+        assert_eq!(streak.refused(8), 2);
+        // Back at an earlier decision count (a new game on the same streak): also new.
+        assert_eq!(streak.refused(7), 1);
+    }
+
+    #[test]
+    fn the_cap_outcome_is_an_answer_cap_with_its_own_reason() {
+        let outcome = refusal_cap_outcome(PlayerId::new(1), 16, "illegal action for your seat");
+        assert_eq!(outcome["kind"], "answer_cap");
+        assert_eq!(outcome["reason"], "refusal_cap");
+        assert_eq!(outcome["seat"], 1);
+        assert_eq!(outcome["refusals"], 16);
     }
 }
