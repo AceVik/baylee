@@ -1,0 +1,15 @@
+ForecastBase = Estimation sans autre blocage ni effet
+ForecastSplit = Répartition possible sans autre blocage ni effet
+ForecastUnknown = Issue du combat incertaine
+ForecastPoison = Poison
+ForecastDeaths = Pertes
+ImpactPossible = Effet possible
+ImpactUnknown = Voir le texte de la carte
+ImpactProtected = Protégé
+ImpactDestroy = Détruire
+ImpactReturn = Renvoyer en main
+ImpactCounter = Contrecarrer
+ImpactTap = Engager
+ImpactLethal = Probablement fatal
+ImpactController = Contrôleur
+ImpactLeft = Reste

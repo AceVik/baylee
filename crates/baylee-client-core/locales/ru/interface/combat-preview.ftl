@@ -1,0 +1,15 @@
+ForecastBase = Прогноз без новых блоков и эффектов
+ForecastSplit = Вариант распределения без новых блоков и эффектов
+ForecastUnknown = Исход боя неясен
+ForecastPoison = Яд
+ForecastDeaths = Потери
+ImpactPossible = Возможный эффект
+ImpactUnknown = См. текст карты
+ImpactProtected = Под защитой
+ImpactDestroy = Уничтожить
+ImpactReturn = Вернуть в руку
+ImpactCounter = Отменить
+ImpactTap = Повернуть
+ImpactLethal = Вероятно смертельно
+ImpactController = Контролирующий игрок
+ImpactLeft = Остаток

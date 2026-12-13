@@ -1,0 +1,15 @@
+ForecastBase = 추가 방어나 효과가 없을 때의 예상 결과
+ForecastSplit = 추가 방어나 효과가 없을 때의 피해 분배 예시
+ForecastUnknown = 전투 결과를 예측할 수 없음
+ForecastPoison = 독
+ForecastDeaths = 사망
+ImpactPossible = 예상 효과
+ImpactUnknown = 카드 문구 참조
+ImpactProtected = 보호됨
+ImpactDestroy = 파괴
+ImpactReturn = 손으로 되돌리기
+ImpactCounter = 무효화
+ImpactTap = 탭
+ImpactLethal = 사망 예상
+ImpactController = 조종자
+ImpactLeft = 잔여
