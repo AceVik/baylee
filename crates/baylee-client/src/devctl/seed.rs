@@ -44,9 +44,11 @@ struct Seed {
     portraits: std::collections::BTreeMap<String, String>,
     /// Optional 3D table theme override: `"standard"` or `"ranked:<0..=11>"`.
     table_theme: Option<String>,
-    /// Optional pre-table loading preview: `"ranked_1v1"`, `"ffa_3"`, `"ffa_4"` (`"multiplayer_4"`),
-    /// `"teams_4"`, `"ffa_6"`, `"teams_6"`, `"ffa_8"`, `"teams_8"`, or `"clear"`.
+    /// `ranked_1v1`, `ffa_N`, `teams_N`, `seats:12132000` (0 = solo) or `clear`.
     arrival_preview: Option<String>,
+    /// Optional seat names in order and team names indexed from team 1.
+    arrival_names: Vec<String>,
+    arrival_teams: Vec<String>,
 }
 
 /// Applies optional dev-control visual theme / arrival-preview overrides from `/seed`.
@@ -72,45 +74,7 @@ pub(super) fn apply_visual_overrides(
     if let (Some(spec), Some(journey), Some(preview)) =
         (seed.arrival_preview.as_deref(), journey, dev_preview)
     {
-        match spec {
-            "ranked_1v1" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Ranked1v1);
-                journey.hold_table_preview(true);
-            }
-            "ffa_3" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa3);
-                journey.hold_table_preview(true);
-            }
-            "ffa_4" | "multiplayer_4" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa4);
-                journey.hold_table_preview(true);
-            }
-            "teams_4" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Teams4);
-                journey.hold_table_preview(true);
-            }
-            "ffa_6" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa6);
-                journey.hold_table_preview(true);
-            }
-            "teams_6" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Teams6);
-                journey.hold_table_preview(true);
-            }
-            "ffa_8" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa8);
-                journey.hold_table_preview(true);
-            }
-            "teams_8" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Teams8);
-                journey.hold_table_preview(true);
-            }
-            "clear" => {
-                preview.mode = None;
-                journey.hold_table_preview(false);
-            }
-            _ => {}
-        }
+        preview.apply(journey, spec, seed.arrival_names, seed.arrival_teams);
     }
     #[cfg(target_arch = "wasm32")]
     let _ = journey;
@@ -132,6 +96,13 @@ pub(super) fn answer(
     let Ok(seed) = serde_json::from_str::<Seed>(body) else {
         return "{\"error\":\"not a seed\"}".to_string();
     };
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(spec) = seed.arrival_preview.as_deref()
+        && spec != "clear"
+        && crate::arrival::DevPreviewMode::parse(spec).is_none()
+    {
+        return r#"{"error":"expected ranked_1v1, ffa_N, teams_N, seats:012.. or clear"}"#.into();
+    }
     let mut social = 0;
     if seed.chat_preview
         && !(lobby.as_deref().is_some_and(|lobby| lobby.lobby.offline())

@@ -115,6 +115,7 @@ pub(super) struct Seat {
     pub(super) own: bool,
     pub(super) ai: Option<baylee_client_core::aiplayers::AiKind>,
     pub(super) team: Option<u8>,
+    team_name: Option<String>,
     pub(super) is_ranked: bool,
     pub(super) format_label: String,
     pub(super) tier_index: Option<u8>,
@@ -274,10 +275,23 @@ pub(super) fn sync(
     });
 
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
-    let preview_seats = dev_preview
-        .as_deref()
-        .and_then(|p| p.mode)
-        .map(|mode| ranked::dev_preview_seats(mode, lang));
+    let preview_seats = dev_preview.as_deref().and_then(|p| {
+        let mut seats = ranked::dev_preview_seats(p.mode?, lang);
+        for (index, seat) in seats.iter_mut().enumerate() {
+            if let Some(name) = p.names.get(index) {
+                seat.handle.clone_from(name);
+                seat.ai = None;
+            }
+            if let Some(team) = seat.team {
+                seat.team_name = p
+                    .teams
+                    .get(usize::from(team.saturating_sub(1)))
+                    .filter(|name| !name.is_empty())
+                    .cloned();
+            }
+        }
+        Some(seats)
+    });
 
     #[cfg(not(all(feature = "dev-control", not(target_arch = "wasm32"))))]
     let preview_seats: Option<Vec<Seat>> = None;
@@ -589,6 +603,7 @@ pub(super) fn seat(
         own,
         ai: ai.then_some(baylee_client_core::aiplayers::AiKind::House),
         team,
+        team_name: None,
         is_ranked: false,
         format_label: format_label.clone(),
         tier_index: None,

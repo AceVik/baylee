@@ -436,13 +436,7 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
         d_record: (u32, u32, u32),
     }
 
-    let is_ranked = matches!(
-        mode,
-        DevPreviewMode::Ranked1v1
-            | DevPreviewMode::Teams4
-            | DevPreviewMode::Teams6
-            | DevPreviewMode::Teams8
-    );
+    let is_ranked = matches!(mode, DevPreviewMode::Ranked1v1);
     let fmt = format_name(
         if matches!(mode, DevPreviewMode::Ranked1v1) {
             Format::Standard
@@ -471,6 +465,7 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
             own: f.own,
             ai: f.ai,
             team: f.team,
+            team_name: None,
             is_ranked,
             format_label: fmt.clone(),
             tier_index: Some(ranked_tier_index(p_rank.league)),
@@ -658,44 +653,19 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
         },
     ];
 
-    match mode {
-        DevPreviewMode::Ranked1v1 => roster.into_iter().take(2).map(build).collect(),
-        DevPreviewMode::Ffa3 => {
-            let [p0, _, p2, p3, ..] = roster;
-            [p0, p2, p3].into_iter().map(build).collect()
+    let mut roster = roster;
+    if let DevPreviewMode::Seats { count, teams } = mode {
+        // Keep the three AI kinds visible even in a four-seat free-for-all.
+        if matches!(count, 3 | 4) && teams == [0; 8] {
+            roster[1..5].rotate_left(1);
         }
-        DevPreviewMode::Ffa4 => {
-            // Showcase Human + all 3 distinct AI icons (House, Model, Net) + Deck artwork!
-            let [p0, _, p2, p3, p4, ..] = roster;
-            [p0, p2, p3, p4].into_iter().map(build).collect()
+        for (seat, team) in roster.iter_mut().zip(teams) {
+            seat.team = (team != 0).then_some(team);
         }
-        DevPreviewMode::Teams4 => {
-            // 2v2 Teams: Team 1 (You + Baylee Net AI) vs Team 2 (Klara private + Model AI)
-            let [mut p0, mut p1, _, mut p3, mut p4, ..] = roster;
-            p0.team = Some(0);
-            p4.team = Some(0);
-            p1.team = Some(1);
-            p3.team = Some(1);
-            [p0, p4, p1, p3].into_iter().map(build).collect()
-        }
-        DevPreviewMode::Ffa6 => roster.into_iter().take(6).map(build).collect(),
-        DevPreviewMode::Teams6 => roster
-            .into_iter()
-            .take(6)
-            .enumerate()
-            .map(|(i, mut f)| {
-                f.team = Some(u8::from(i >= 3));
-                build(f)
-            })
-            .collect(),
-        DevPreviewMode::Ffa8 => roster.into_iter().map(build).collect(),
-        DevPreviewMode::Teams8 => roster
-            .into_iter()
-            .enumerate()
-            .map(|(i, mut f)| {
-                f.team = Some(u8::from(i >= 4));
-                build(f)
-            })
-            .collect(),
     }
+    roster
+        .into_iter()
+        .take(usize::from(mode.count()))
+        .map(build)
+        .collect()
 }
