@@ -180,6 +180,19 @@ pub struct Shelf {
 }
 
 impl Shelf {
+    /// The historical mark measures an unscaled row. An attached plate
+    /// scales with its mat, so the shorter sides of a multiplayer ring
+    /// can carry a one-line name and life total as well as a phase track.
+    fn presentation(self) -> Density {
+        if self.along < 96. || self.depth < 3. {
+            Density::Mark
+        } else if self.along < 460. || self.depth < 32. || self.density == Density::Mark {
+            Density::Pip
+        } else {
+            self.density
+        }
+    }
+
     /// The projection of one seat's ledge.
     ///
     /// `corners` is
@@ -569,7 +582,7 @@ pub fn sync_seat_bars(
     let densities: Vec<(PlayerId, Density)> = shelves
         .0
         .iter()
-        .map(|(player, shelf)| (*player, shelf.density))
+        .map(|(player, shelf)| (*player, shelf.presentation()))
         .collect();
     let any_mark = densities.iter().any(|(_, d)| *d == Density::Mark);
     let seq = duel.board.as_ref().map(|b| b.seq);
@@ -681,9 +694,7 @@ pub fn sync_seat_bars(
         let Some(shelf) = shelves.of(seat.player) else {
             continue;
         };
-        // At overview scale retain the tiny legacy marks; focusing a seat
-        // restores the complete, battlefield-attached furniture.
-        if shelf.density != Density::Mark {
+        if shelf.presentation() != Density::Mark {
             let mut emblem_art = attached::EmblemArt {
                 textures: textures.as_deref_mut(),
                 assets: assets.as_deref(),
@@ -699,6 +710,7 @@ pub fn sync_seat_bars(
                 seat,
                 role_of(&duel, seat.player),
                 duel.ai_badge(seat.player),
+                shelf.presentation() == Density::Pip,
                 &orders,
                 &fonts,
                 &mut emblem_art,

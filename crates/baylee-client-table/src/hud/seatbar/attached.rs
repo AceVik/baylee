@@ -788,12 +788,13 @@ pub(super) fn spawn(
     seat: &SeatView,
     role: baylee_client_core::board::SeatRole,
     ai: Option<&baylee_client_core::aiplayers::AiBadge>,
+    compact: bool,
     orders: &PhaseOrders,
     fonts: &UiFonts,
     emblem_art: &mut EmblemArt<'_>,
 ) {
     spawn_identity(
-        commands, root, lang, reader, view, statics, seat, role, ai, fonts,
+        commands, root, lang, reader, view, statics, seat, role, ai, fonts, compact,
     );
     spawn_emblems(commands, root, lang, view, statics, seat, fonts, emblem_art);
     spawn_phases(commands, root, lang, view, seat, orders, fonts);
@@ -1088,6 +1089,7 @@ fn spawn_identity(
     role: baylee_client_core::board::SeatRole,
     ai: Option<&baylee_client_core::aiplayers::AiBadge>,
     fonts: &UiFonts,
+    compact: bool,
 ) {
     let Some(plate) = SeatPlate::of(view, seat.player) else {
         return;
@@ -1189,12 +1191,14 @@ fn spawn_identity(
         .id();
     commands.entity(identity).add_children(&[socket, column]);
     let kind = ai.map(|badge| badge.kind);
-    let first = plate_first_line(commands, fonts, &plate, seat, view, called, role, kind, ink);
-    let life = plate_life(commands, fonts, &plate, ink);
+    let first = plate_first_line(
+        commands, fonts, &plate, seat, view, called, role, kind, ink, compact,
+    );
+    let life = plate_life(commands, fonts, &plate, ink, compact);
     crate::rank_art::table::portrait_frame(commands, life, seat.player, SOCKET);
     commands.entity(identity).add_child(life);
     commands.entity(column).add_child(first);
-    if !lost {
+    if !lost && !compact {
         let second = plate_details(commands, fonts, &plate, ink, soft);
         commands.entity(column).add_child(second);
     }
@@ -1229,11 +1233,16 @@ fn plate_first_line(
     role: baylee_client_core::board::SeatRole,
     ai: Option<baylee_client_core::aiplayers::AiKind>,
     ink: Color,
+    compact: bool,
 ) -> Entity {
     let line = commands
         .spawn((
             Node {
-                height: px(LINE_1),
+                height: px(if compact {
+                    LINE_1 + LINE_GAP + LINE_2
+                } else {
+                    LINE_1
+                }),
                 flex_shrink: 0.0,
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
@@ -1287,7 +1296,11 @@ fn plate_first_line(
     } else {
         None
     };
-    if let Some(mark) = mark {
+    // At overview scale the portrait already identifies an AI. Leave room
+    // for the differentiating number in names like "Solide 3" and "Solide 4".
+    if let Some(mark) = mark
+        && (!compact || plate.lost || role == SeatRole::Away)
+    {
         parts.push(plate_icon(
             commands,
             fonts,
@@ -1315,7 +1328,7 @@ fn plate_first_line(
         .spawn((
             baylee_client_kit::elide::ElideText::new(&display_name),
             Text::new(display_name),
-            tf_bold(fonts, 15.0),
+            tf_bold(fonts, if compact { 26. } else { 15. }),
             TextColor(name_ink),
             TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
             // The name gives way, and has to be told to: a `NoWrap`
@@ -1342,8 +1355,19 @@ fn plate_first_line(
 }
 
 /// The plate's life: a heart and the number, both in danger at five.
-fn plate_life(commands: &mut Commands, fonts: &UiFonts, plate: &SeatPlate, ink: Color) -> Entity {
+fn plate_life(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    plate: &SeatPlate,
+    ink: Color,
+    compact: bool,
+) -> Entity {
     let low = plate.life <= 5;
+    let life = SeatLifeText {
+        player: plate.player,
+        rest_ink: ink,
+        compact,
+    };
     commands
         .spawn((
             LifeCell {
@@ -1384,13 +1408,10 @@ fn plate_life(commands: &mut Commands, fonts: &UiFonts, plate: &SeatPlate, ink: 
                     Pickable::IGNORE,
                 ),
                 (
-                    SeatLifeText {
-                        player: plate.player,
-                        rest_ink: ink,
-                    },
+                    life,
                     Text::new(plate.life.to_string()),
-                    tf_bold(fonts, super::life_number_size(plate.life, 16.5, 35.0, 0.0)),
-                    bevy::text::LineHeight::Px(19.0),
+                    tf_bold(fonts, life.size(plate.life)),
+                    bevy::text::LineHeight::Px(if compact { 30. } else { 19. }),
                     TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
                     TextColor(if low { palette::DANGER } else { ink }),
                     Pickable::IGNORE,
@@ -1710,6 +1731,18 @@ pub struct SeatNameInk {
 pub(super) struct SeatLifeText {
     player: PlayerId,
     rest_ink: Color,
+    compact: bool,
+}
+
+impl SeatLifeText {
+    fn size(self, life: i32) -> f32 {
+        let (size, width) = if self.compact {
+            (26., 45.)
+        } else {
+            (16.5, 35.)
+        };
+        super::life_number_size(life, size, width, 0.)
+    }
 }
 
 /// Seat life heart icon whose color toggles to `DANGER` at low life in place.
@@ -1864,9 +1897,7 @@ pub(super) fn update_in_place(
         };
         let want_text = seat.life.to_string();
         if text.0 != want_text {
-            font.font_size = bevy::text::FontSize::Px(
-                super::life_number_size(seat.life, 16.5, 35.0, 0.0) * UI_SCALE,
-            );
+            font.font_size = bevy::text::FontSize::Px(life.size(seat.life) * UI_SCALE);
             text.0 = want_text;
         }
         let want_color = if seat.life <= 5 {
