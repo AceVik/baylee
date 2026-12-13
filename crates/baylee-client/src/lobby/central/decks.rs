@@ -396,9 +396,22 @@ fn shape_legality_hint(
     side_copies: u32,
     commanders: usize,
 ) -> baylee_client_core::lobby::DeckLegality {
+    use baylee_cards::formats::{CONSTRUCTED_MIN, SIDEBOARD_MAX, SINGLETON_SIZE};
+
+    // Central only lists counts. A passing shape cannot confirm singleton
+    // or catalog legality, so defer that verdict to the full check.
     let bad = match format {
-        "standard" => copies < 60 || side_copies > 15,
-        "highlander" => copies != 100 || side_copies > 0 || commanders > 0,
+        "standard" => {
+            (copies as usize) < CONSTRUCTED_MIN
+                || side_copies as usize > SIDEBOARD_MAX
+                || commanders > 0
+        }
+        "highlander" => {
+            copies as usize != SINGLETON_SIZE
+                || side_copies as usize > SIDEBOARD_MAX
+                || commanders > 0
+        }
+        "euhighlander" => (copies as usize) < SINGLETON_SIZE || side_copies > 0 || commanders > 0,
         "commander" => {
             let total = copies.saturating_add(u32::try_from(commanders).unwrap_or(0));
             // Central `copies` may already include commanders; allow 99+1=100 or 100.
@@ -503,6 +516,19 @@ pub(in crate::lobby) fn autosave(state: &mut LobbyState, mailbox: &Mailbox, save
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn summary_uses_the_sideboard_limit_of_each_format() {
+        let illegal =
+            |key, main, side, leaders| shape_legality_hint(key, main, side, leaders).illegal();
+        assert!(!illegal("highlander", 100, 15, 0));
+        assert!(illegal("highlander", 100, 16, 0));
+        assert!(illegal("highlander", 101, 0, 0));
+        assert!(!illegal("euhighlander", 101, 0, 0));
+        assert!(illegal("euhighlander", 100, 1, 0));
+        assert!(illegal("commander", 100, 1, 1));
+        assert!(illegal("standard", 60, 0, 1));
+    }
 
     #[test]
     fn a_list_refresh_does_not_advance_a_private_editors_revision() {
