@@ -19,6 +19,25 @@ fn deck(land: CardIndex) -> DeckBuilder {
 }
 
 #[test]
+fn histogram_counts_only_the_first_seven_of_each_trial() {
+    let deck = deck(ISLAND);
+    let mut expected = [0; 8];
+    for seed in 0..RUNS {
+        let lands = deck
+            .sample_hand(u64::from(seed))
+            .iter()
+            .filter(|&&slot| slot == 0)
+            .count();
+        expected[lands] += 1;
+    }
+    let mut simulation = SampleSimulation::default();
+    simulation.measure(&deck);
+    assert_eq!(simulation.measured, Some(expected));
+    let kept = simulation.goldfish.unwrap().kept;
+    assert_eq!(kept[0], expected[2] + expected[3] + expected[4]);
+}
+
+#[test]
 fn wrong_colors_block_counterspell_and_a_different_pool_invalidates_slots() {
     let mut forest = deck(FOREST);
     let island = deck(ISLAND);

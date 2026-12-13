@@ -27,7 +27,7 @@ pub struct Block {
     pub attempts: u32,
 }
 
-/// A 1,000-run sample, tied to the exact library and pool by SampleSimulation.
+/// A 1,000-run sample, tied to the exact library and pool by `SampleSimulation`.
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
 pub struct Goldfish {
     /// Number of sevens, sixes and forced fives kept.
@@ -59,7 +59,7 @@ struct Card {
 }
 
 impl Goldfish {
-    pub(super) fn measure(deck: &DeckBuilder, signature: &[usize]) -> Option<Self> {
+    pub(super) fn measure(deck: &DeckBuilder, signature: &[usize]) -> Option<(Self, [u32; 8])> {
         if !(10..=super::MAX_DECK_CARDS as usize).contains(&signature.len())
             || !deck.missing().is_empty()
         {
@@ -115,11 +115,12 @@ impl Goldfish {
                 sample.skipped += 1;
             }
         }
-        sample.run(&sequence, &cards);
-        Some(sample)
+        let opening = sample.run(&sequence, &cards);
+        Some((sample, opening))
     }
 
-    fn run(&mut self, sequence: &[usize], cards: &[Card]) {
+    fn run(&mut self, sequence: &[usize], cards: &[Card]) -> [u32; 8] {
+        let mut opening = [0; 8];
         let mut shuffled = sequence.to_vec();
         let mut hand = Vec::with_capacity(10);
         let mut costs: Vec<_> = cards
@@ -131,20 +132,23 @@ impl Goldfish {
             })
             .collect();
         for seed in 0..RUNS {
-            for mulligans in 0..=2 {
+            for (mulligans, count) in self.kept.iter_mut().enumerate() {
                 shuffled.copy_from_slice(sequence);
                 DeckBuilder::shuffle_sample(
                     &mut shuffled,
-                    u64::from(seed) + u64::from(RUNS) * mulligans,
+                    u64::from(seed) + u64::from(RUNS) * mulligans as u64,
                 );
                 let mut lands = shuffled[..7]
                     .iter()
                     .filter(|&&id| cards[id].land.is_some())
                     .count();
+                if mulligans == 0 {
+                    opening[lands] += 1;
+                }
                 if !(2..=4).contains(&lands) && mulligans < 2 {
                     continue;
                 }
-                self.kept[usize::try_from(mulligans).unwrap_or_default()] += 1;
+                *count += 1;
                 hand.clear();
                 hand.extend_from_slice(&shuffled[..7]);
                 // London: put excess lands, then expensive spells, on the
@@ -169,6 +173,7 @@ impl Goldfish {
         costs.sort_by_key(|row| (std::cmp::Reverse(row.blocked), row.slot));
         costs.truncate(3);
         self.blocked = costs;
+        opening
     }
 
     fn play(

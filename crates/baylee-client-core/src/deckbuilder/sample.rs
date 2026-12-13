@@ -111,14 +111,19 @@ impl SampleSimulation {
 
     /// Count lands in 1,000 reproducible independent seven-card hands.
     pub fn measure(&mut self, deck: &DeckBuilder) {
-        let mut counts = [0; 8];
         self.bind(deck, deck.sample_slots());
         let signature = &self.signature;
         if self.measured.is_some() || !(7..=1_000).contains(&signature.len()) {
             return;
         }
-        // Keep exactly the same seeded hands as the manual experiment,
-        // without rebuilding the deck a thousand times on the UI thread.
+        // Reuse the pre-mulligan draw in each trial. Short experiments
+        // still get a histogram when there are not four turns to model.
+        if let Some((study, counts)) = Goldfish::measure(deck, signature) {
+            self.goldfish = Some(study);
+            self.measured = Some(counts);
+            return;
+        }
+        let mut counts = [0; 8];
         let mut hand = signature.clone();
         for seed in 0..1_000 {
             hand.copy_from_slice(signature);
@@ -129,7 +134,6 @@ impl SampleSimulation {
                 .count();
             counts[lands] += 1;
         }
-        self.goldfish = Goldfish::measure(deck, signature);
         self.measured = Some(counts);
     }
 }
