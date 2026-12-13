@@ -327,7 +327,7 @@ impl Conversation {
             title,
             lines: Vec::new(),
             unread: 0,
-            unread_ids: Default::default(),
+            unread_ids: std::collections::BTreeSet::new(),
             muted: false,
             members: Vec::new(),
             open: true,
