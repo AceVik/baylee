@@ -54,6 +54,16 @@ impl DrawerRevision {
             )
         {
             self.single_defender();
+            // With a single defender the combat line is just the count.
+            // Keep it beside the title so assigning the first attacker
+            // doesn't shift the cards under the confirmation tray.
+            if duel.interaction.as_ref().is_some_and(|i| i.declared() > 0)
+                && self.lines.len() > 1
+                && let Some(head) = &mut self.head
+            {
+                head.title.push_str(" · ");
+                head.title.push_str(&self.lines.remove(0).text);
+            }
         }
     }
 

@@ -776,15 +776,19 @@ pub fn sync_players(
     };
     let lang = Lang::of(&settings.lang);
     let controls = layout.as_deref().map_or_default(|s| s.controls);
-    let margin = px(controls.rise());
-    if node.margin.bottom != margin {
-        node.margin.bottom = margin;
-    }
     let step = settings
         .text_size
         .factor()
         .max((controls.hit / CHIP_H).min(1.6));
     let seats = roster(&duel, lang);
+    let margin = px(if seats.len() <= 2 {
+        0.
+    } else {
+        controls.rise()
+    });
+    if node.margin.bottom != margin {
+        node.margin.bottom = margin;
+    }
     let mut sides: Vec<Option<u8>> = Vec::new();
     for seat in &seats {
         if seat.team.is_none() || !sides.contains(&seat.team) {
@@ -792,8 +796,13 @@ pub fn sync_players(
         }
     }
     let window_w = window.map_or(1280.0, |w| w.x);
+    let fitting = if controls.gestures && seats.len() <= 2 {
+        ((window_w - controls.panel_width()) / 2.).max(0.)
+    } else {
+        window_w
+    };
     let next = PlayersRevision {
-        tier: (!seats.is_empty()).then(|| Tier::fitting(window_w, &seats, sides.len(), step, lang)),
+        tier: (!seats.is_empty()).then(|| Tier::fitting(fitting, &seats, sides.len(), step, lang)),
         seats,
         lang: Some(lang),
         step: Some(step_key(step)),
