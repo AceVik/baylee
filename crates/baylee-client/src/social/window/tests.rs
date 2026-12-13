@@ -533,6 +533,48 @@ fn head_parts_omits_friends_button_for_guest_sessions() {
 }
 
 #[test]
+fn narrow_chat_keeps_each_channel_named_by_its_own_tooltip() {
+    let counts = [
+        (ChatTab::Global, 3, false),
+        (ChatTab::Table, 107, false),
+        (ChatTab::Team, 0, false),
+        (ChatTab::Private, 1, true),
+        (ChatTab::Group, 4, false),
+    ];
+    for lang in Lang::ALL {
+        let mut app = App::new();
+        let style = head::Style::new(
+            320.0,
+            Frame::Table,
+            false,
+            &counts,
+            ChatTab::Private,
+            lang,
+            &TabFilter::standard(ChatTab::Private),
+        );
+        head::head_parts(
+            &mut app.world_mut().commands(),
+            &UiFonts::default(),
+            lang,
+            &counts,
+            ChatTab::Private,
+            style,
+        );
+        app.world_mut().flush();
+        let mut buttons = app
+            .world_mut()
+            .query::<(&ChatPress, &crate::lobby::HoverHint, &crate::hud::Hint)>();
+        for (tab, _, _) in counts {
+            assert!(buttons.iter(app.world()).any(|(press, lobby, table)| {
+                *press == ChatPress::Tab(tab)
+                    && lobby.0 == tab_name(tab, lang)
+                    && table.0 == lobby.0
+            }));
+        }
+    }
+}
+
+#[test]
 fn revealing_an_intentionally_hidden_channel_only_enables_that_kind() {
     use baylee_client_core::social::{ChatPrefs, Me};
     let mut prefs = ChatPrefs::default();
@@ -619,6 +661,26 @@ fn filter_dialog_distributes_reset_and_done_symmetrically() {
         assert!((node.flex_grow - 1.0).abs() < f32::EPSILON);
         assert_eq!(node.flex_basis, Val::Px(0.0));
     }
+    let (button, _, _, grid) = buttons
+        .iter(app.world())
+        .find(|(_, press, _, _)| **press == ChatPress::Filter(FilterKind::Table))
+        .unwrap();
+    assert_eq!(
+        app.world().get::<Node>(grid.parent()).unwrap().display,
+        Display::Grid
+    );
+    let mark = app.world().get::<Children>(button).unwrap()[0];
+    assert_eq!(
+        app.world().get::<Text>(mark).unwrap().0,
+        glyph::CHECK.to_string()
+    );
+    testing::click(&mut app, button);
+    app.update();
+    assert_eq!(
+        app.world().get::<Text>(mark).unwrap().0,
+        glyph::MINUS.to_string()
+    );
+    assert_eq!(app.world().get::<Children>(button).unwrap()[0], mark);
 }
 
 #[test]
