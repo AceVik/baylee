@@ -641,6 +641,12 @@ pub(super) fn art_picture(commands: &mut Commands, kit: Kit, art: &DeckArt, widt
     super::thumbnails::art_band(commands, &art.url, kit.m.px(width), kit.m.px(height))
 }
 
+/// One full line, with a pixel of padding above and below. An integral
+/// height also keeps adjacent grid rows aligned before the credit arrives.
+pub(super) fn credit_height(kit: Kit) -> Val {
+    px_fixed((kit.m.small * 1.5).ceil() + 2.0)
+}
+
 /// The picture's credit: one line on its own dark ground,
 /// as wide as its words and never wider than what holds it (a name longer
 /// than that is cut at the ground's edge, not broken into lines).
@@ -687,6 +693,7 @@ pub(super) fn art_credit(commands: &mut Commands, kit: Kit, _lang: Lang, art: &D
             Node {
                 align_self: AlignSelf::FlexStart,
                 align_items: AlignItems::Center,
+                height: credit_height(kit),
                 column_gap: kit.m.px(5.0),
                 padding: UiRect::axes(px_fixed(5.0), px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(4.0)),

@@ -430,7 +430,8 @@ fn tile_art(
         .spawn((
             Node {
                 min_width: px_fixed(0.0),
-                min_height: px_fixed(kit.m.small * 1.48 + 2.0),
+                height: parts::credit_height(kit),
+                flex_shrink: 0.0,
                 max_width: percent(100),
                 align_items: AlignItems::Center,
                 ..default()
