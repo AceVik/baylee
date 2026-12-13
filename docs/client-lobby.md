@@ -609,12 +609,28 @@ collection and carry no online gateway authority.
 
 House decks are read-only server publications. Copying one refreshes the account
 deck list and opens its private copy. Only a persisted deck belonging to the
-signed-in account offers history. Selecting a version reads a snapshot without
-changing the working deck. Diffs cover main deck, sideboard and commanders,
-aggregate quantities and retain printing/notes. Restoring requires an explicit
-second click and uses the server's append-only revert: later versions stay
-available and can themselves be restored. Historical dates identify when a
-version was superseded; the current date identifies its save.
+signed-in account offers history. Central history works before selecting a
+gateway. The first list change in each editing visit saves the previous version.
+Subsequent autosaves update the working copy. Opening a version leaves the
+working deck alone. Diffs group additions, cuts and changed rows by zone and
+show before and after pictures for changes of printing or finish. Restoring
+creates another version and offers Undo. The editor asks before discarding
+unsaved edits. Historical dates identify when a version was superseded.
+
+On **My decks**, the star marks a favourite and the copy button creates a
+separate deck. The folder button edits a private folder and up to eight tags.
+Search accepts folder names and tags, including an exact `#tag` query.
+Collections combine a folder, a tag or a live condition with the current
+filters. The winning collection requires at least three games and a win
+rate above half. A variant stays with its parent deck. Saving the same list
+again is a no-op, while a different list in the same format gets its own
+number. The format sheet previews the added and removed copies.
+
+Gallery and compact tiles sample the lead illustration for their accent
+colours. The illustration itself stays intact. The same appearance picker
+edits a Central deck's sleeve, playmat and private banner. A banner uses
+owned cosmetic artwork with a movable focus and optional zoom. Its framing
+never changes the underlying cosmetic or the images shown at a table.
 
 Implementation and regression coverage: #184, #185, #186 and #187. Core tests
 cover gateway submission guards, library ownership, late responses, copy/load

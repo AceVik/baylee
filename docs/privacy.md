@@ -646,6 +646,15 @@ own.
 
 ## Settings
 
+Deck folders, tags, favourite decks and cards, play statistics, saved
+variants (including notes) and banner choices are private preferences.
+The banner stores an owned item's identifier and framing values. These
+preferences are excluded from game submissions. Central accounts save them
+with their account document. Gateway accounts use the settings store below.
+Offline play uses the device's shelf. While signed in, writes to the local
+settings file and its recovery copy retain the offline shelf. Signing out
+clears the search and filing drafts and restores the offline shelf.
+
 - **Stored:** `client_settings(account_id, doc, updated_at)`. The gateway
   treats `doc` as opaque JSON of at most 16 KiB (`MAX_SETTINGS_BYTES`). The
   client stores its `Preferences` there: keymap, phase stops, automation,
