@@ -29,6 +29,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from . import model, model2, train
+from .checkpoint import Checkpoint
 from .data2 import Layout, read_layout, read_shards
 
 IMIN = np.iinfo(np.int32).min
@@ -214,6 +215,8 @@ def main() -> None:
     parser.add_argument("--log-every", type=int, default=500)
     parser.add_argument("--parity-rows", type=int, default=1000)
     parser.add_argument("--host-data", action="store_true", help="keep the rows in host memory")
+    parser.add_argument("--checkpoint-dir", type=Path, help="write the training state here, and go on from it when it is found")
+    parser.add_argument("--checkpoint-seconds", type=float, default=300.0)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
 
@@ -235,8 +238,18 @@ def main() -> None:
     hypers = {"rate": jnp.asarray(10 ** rng.uniform(-3.5, -2.3, count), jnp.float32)}
     members = jax.vmap(lambda own: new_member(own, shape, layout))(jax.random.split(jax.random.key(args.seed), count))
     data = train_rows if args.host_data else jnp.asarray(train_rows)
+    checkpoint = None
+    if args.checkpoint_dir is not None:
+        # What a checkpoint must agree with; the schedule and the batches follow from it.
+        fingerprint = json.dumps(
+            {name: str(value) for name, value in sorted(vars(args).items())
+             if name not in ("out", "checkpoint_dir", "checkpoint_seconds", "parity_rows", "train", "val")}
+            | {"rows": len(train_rows)}
+        )
+        checkpoint = Checkpoint(args.checkpoint_dir, "members", fingerprint, args.checkpoint_seconds)
     began = time.time()
-    members = train.train(ops, layout, shape, members, hypers, data, args, loss_fn=loss_of(ops, layout, shape))
+    members = train.train(ops, layout, shape, members, hypers, data, args, checkpoint=checkpoint,
+                          loss_fn=loss_of(ops, layout, shape))
     train_seconds = time.time() - began
 
     nets = [jax.tree.map(lambda leaf, at=at: np.asarray(leaf[at]), members["net"]) for at in range(count)]
