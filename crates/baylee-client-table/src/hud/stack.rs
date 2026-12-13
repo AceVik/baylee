@@ -154,6 +154,11 @@ pub struct StackButton(pub &'static str);
 /// What a stack entry points at: the row of its targets' thumbnails.
 #[derive(Component)]
 pub struct StackTargets;
+/// The object represented by a visible stack row, including rows whose
+/// artwork is a Tower item rather than a card. Its laid-out UI rectangle is
+/// the anchor for links from a selected entry to the table.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StackEntryAnchor(pub ObjectId);
 /// On a phone, the standing answers under the list: shown only while they
 /// fit whole beside a top row ([`fold_the_stack`]), never cut in half.
 #[derive(Component)]

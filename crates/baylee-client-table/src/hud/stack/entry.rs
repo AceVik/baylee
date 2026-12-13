@@ -412,6 +412,7 @@ pub(in crate::hud) fn spawn_stack_entry(
             BackgroundColor(fill),
             BorderColor::all(rail),
             crate::hud::StackRowCard,
+            StackEntryAnchor(item.id),
             Arriving::fill(key, fill.alpha()),
             ArrivingRow {
                 lift: ARRIVE_LIFT,

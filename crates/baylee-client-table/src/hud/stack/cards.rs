@@ -692,7 +692,16 @@ pub(in crate::hud) fn spawn_stack_target(
         ),
     };
     let size = if full { 12.0 } else { 11.0 };
-    spawn_choice_chip(commands, fonts, key, size, glyph, label)
+    let chip = spawn_choice_chip(commands, fonts, key, size, glyph, label);
+    // A visible object without artwork is still an object: give its name the
+    // same hover, preview and touch behaviour as an illustrated target. A
+    // previous incarnation must never point at the object's current ID.
+    if let Some(object) = target.object() {
+        commands
+            .entity(chip)
+            .insert((HandCardVisual { object }, Pickable::default()));
+    }
+    chip
 }
 
 pub(in crate::hud) fn spawn_choice_chip(

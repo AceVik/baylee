@@ -74,6 +74,10 @@ pub enum LineKind {
     Attack,
     /// A creature blocking an attacker.
     Block,
+    /// A focused spell or ability pointing to a current target.
+    Target,
+    /// A focused attachment pointing to its host.
+    Attachment,
 }
 
 /// One line the table draws between two things.
@@ -112,7 +116,7 @@ impl Line {
     #[must_use]
     pub const fn points_at(self) -> LineEnd {
         match self.kind {
-            LineKind::Attack => self.to,
+            LineKind::Attack | LineKind::Target | LineKind::Attachment => self.to,
             LineKind::Block => LineEnd::Object(self.from),
         }
     }
@@ -122,7 +126,7 @@ impl Line {
     #[must_use]
     pub const fn points_from(self) -> LineEnd {
         match self.kind {
-            LineKind::Attack => LineEnd::Object(self.from),
+            LineKind::Attack | LineKind::Target | LineKind::Attachment => LineEnd::Object(self.from),
             LineKind::Block => self.to,
         }
     }
