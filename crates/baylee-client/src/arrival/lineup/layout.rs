@@ -188,16 +188,18 @@ impl PlateScale {
     }
 
     pub(super) fn compact() -> Self {
-        let (row1_h, row2_h, row3_h, row_gap) = (18.0, 15.0, 13.0, 1.5);
-        let header_h = row1_h + row2_h + row3_h + 2.0 * row_gap; // 49.0
-        let (deck_row1_h, deck_row2_h, deck_row3_h, deck_row_gap) = (17.0, 14.0, 0.0, 1.0);
-        let deck_h = deck_row1_h + deck_row2_h + deck_row_gap; // 32.0
+        // Trade padding for text height. Four 116px assemblies plus three
+        // 4px gaps still clear the header and footer on the 720px canvas.
+        let (row1_h, row2_h, row3_h, row_gap) = (20.0, 16.0, 14.0, 1.0);
+        let header_h = row1_h + row2_h + row3_h + 2.0 * row_gap;
+        let (deck_row1_h, deck_row2_h, deck_row3_h, deck_row_gap) = (19.0, 16.0, 0.0, 1.0);
+        let deck_h = deck_row1_h + deck_row2_h + deck_row_gap;
         Self {
             pad_x: 10.0,
-            pad_y: 4.0,
+            pad_y: 2.0,
             col_gap: 8.0,
-            top_bar_h: 2.0,
-            border_w: 1.2,
+            top_bar_h: 1.0,
+            border_w: 1.0,
             row1_h,
             row2_h,
             row3_h,
@@ -207,26 +209,26 @@ impl PlateScale {
             gem_sz: 6.0,
             deck_inset: 7.0,
             deck_pad_x: 9.0,
-            deck_pad_top: 2.0,
-            deck_pad_bot: 4.0,
+            deck_pad_top: 1.0,
+            deck_pad_bot: 1.0,
             deck_col_gap: 8.0,
             deck_row1_h,
             deck_row2_h,
             deck_row3_h,
             deck_row_gap,
             deck_h,
-            deck_art_w: (deck_h * 1.38).round(), // 44.0
+            deck_art_w: (deck_h * 1.38).round(),
             show_deck_row3: false,
-            name_sz: 13.0,
-            name_icon_sz: 10.5,
-            rank_sz: 11.0,
-            elo_sz: 9.8,
-            stat_sz: 9.5,
-            stat_icon_sz: 8.5,
-            stat_gap: 7.0,
-            deck_name_sz: 11.2,
-            deck_rank_sz: 10.0,
-            deck_elo_sz: 9.2,
+            name_sz: 15.0,
+            name_icon_sz: 11.5,
+            rank_sz: 12.0,
+            elo_sz: 11.5,
+            stat_sz: 10.5,
+            stat_icon_sz: 9.5,
+            stat_gap: 6.0,
+            deck_name_sz: 14.0,
+            deck_rank_sz: 12.0,
+            deck_elo_sz: 10.5,
             deck_stat_sz: 9.0,
             deck_stat_icon_sz: 8.5,
         }
@@ -249,7 +251,7 @@ impl PlateScale {
             (0., Self::compact()),
         ] {
             if team_band {
-                scale.sep_h = if slot_h >= 125. { 18. } else { 14. };
+                scale.sep_h = 18.;
             }
             if width >= min_width && scale.total_height() <= slot_h {
                 return scale;

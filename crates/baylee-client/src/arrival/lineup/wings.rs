@@ -90,6 +90,14 @@ pub(super) fn matchup(seats: &[Seat], mode: LayoutMode) -> String {
     match mode {
         LayoutMode::Versus => "V S".into(),
         LayoutMode::OrbitalFfa => "F F A".into(),
+        LayoutMode::MixedTeams
+            if seats.len() > 4
+                && seats.iter().enumerate().all(|(i, s)| {
+                    s.team.is_none() || !seats[..i].iter().any(|other| other.team == s.team)
+                }) =>
+        {
+            format!("{} × 1", seats.len())
+        }
         LayoutMode::TwoTeams | LayoutMode::MixedTeams => seats
             .iter()
             .enumerate()
@@ -138,7 +146,7 @@ fn spawn_team_band(
     } else {
         glyph::PERSON
     };
-    let em = (height * 0.64).min(10.);
+    let em = (height * 0.7).min(12.);
     commands
         .spawn((
             Node {

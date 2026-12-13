@@ -702,10 +702,21 @@ fn deck_rank_display(seat: &Seat) -> &str {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn rank_ink(tier: u8) -> Color {
+    let metal = RankArt::tier_metal(tier);
+    // The darker starter metals need more contrast at small label sizes.
+    match tier {
+        1 => metal.mix(&palette::INK, 0.42),
+        2 | 3 => metal.mix(&palette::INK, 0.24),
+        _ => metal,
+    }
+}
+
 fn seat_accent(seat: &Seat) -> Color {
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(tier) = seat.tier_index {
-        return RankArt::tier_metal(tier);
+        return rank_ink(tier);
     }
     if seat.own {
         GOLD_ACCENT
@@ -717,7 +728,7 @@ fn seat_accent(seat: &Seat) -> Color {
 fn deck_accent(seat: &Seat) -> Color {
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(tier) = seat.deck_tier_index {
-        return RankArt::tier_metal(tier);
+        return rank_ink(tier);
     }
     seat_accent(seat)
 }

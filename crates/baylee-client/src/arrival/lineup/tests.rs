@@ -33,6 +33,9 @@ fn rect_hits_circle(r: SeatPlacement, cx: f32, cy: f32, radius: f32) -> bool {
 }
 
 fn check_roster(plan: &LayoutPlan, seats: &[Seat]) {
+    if plan.mode == LayoutMode::MixedTeams {
+        assert!(plan.scale.sep_h >= 18., "room for the team name");
+    }
     let mut seen = [false; 8];
     let mut side = [0; 2];
     let canvas = plan.canvas;
@@ -92,7 +95,7 @@ fn unequal_and_interleaved_full_tables_survive_resizing_and_camera_cutouts() {
         ([1, 2, 1, 2, 2, 1, 3, 3], "3 v 3 v 2"),
         ([1, 2, 3, 4, 1, 2, 3, 4], "2 v 2 v 2 v 2"),
         ([1, 8, 1, 0, 8, 8, 1, 0], "3 v 3 v 1 v 1"),
-        ([8, 7, 6, 5, 4, 3, 2, 1], "1 v 1 v 1 v 1 v 1 v 1 v 1 v 1"),
+        ([8, 7, 6, 5, 4, 3, 2, 1], "8 × 1"),
     ] {
         let mut seats = test_seats(8, false);
         for (seat, team) in seats.iter_mut().zip(ids) {
