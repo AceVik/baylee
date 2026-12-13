@@ -1457,28 +1457,28 @@ fn follow_the_replay(duel: &mut ResMut<Duel>, status: Option<&replay::ReplayStat
     }
 }
 
+/// Only orders for cards this game has shown (#285). A quiet frame neither
+/// allocates nor takes a mutable borrow of the duel.
+fn changed_ability_orders(
+    duel: &Duel,
+    prefs: &prefs::Prefs,
+) -> Option<Vec<automation::AbilityOrder>> {
+    duel.view.as_ref()?;
+    let active = || {
+        duel.game_orders
+            .active(&prefs.all().ability_orders)
+            .filter(|order| duel.known_cards.contains(&order.ability.card))
+    };
+    (!duel.ability_orders_applied.iter().eq(active())).then(|| active().copied().collect())
+}
+
 /// Applies the standing orders and the autopilot: hands control back at
 /// the boundary, and never makes a real decision for the player.
 fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>) {
     if duel.link_note.is_some() || !duel.outbox.is_empty() {
         return;
     }
-    // Only the orders for cards this game has shown (#285), as a difference
-    // from what the engine already has: a card coming into view sends its
-    // own orders, and a change in the settings sends the change.
-    let known = |order: &&automation::AbilityOrder| duel.known_cards.contains(&order.ability.card);
-    let stale = duel.view.is_some()
-        && !duel.ability_orders_applied.iter().eq(duel
-            .game_orders
-            .active(&prefs.all().ability_orders)
-            .filter(known));
-    if stale {
-        let wanted: Vec<_> = duel
-            .game_orders
-            .active(&prefs.all().ability_orders)
-            .filter(known)
-            .copied()
-            .collect();
+    if let Some(wanted) = changed_ability_orders(&duel, &prefs) {
         let old = std::mem::take(&mut duel.ability_orders_applied);
         for order in &old {
             if !wanted.iter().any(|new| new.ability == order.ability) {

@@ -47,9 +47,7 @@ impl Guidance {
         if duel.drafting() {
             return None;
         }
-        let mut guide = refusal(duel, legal, card)
-            .map(|p| Self::reason(p, lang))
-            .unwrap_or_default();
+        let mut guide = refusal(duel, legal, card).map_or_default(|p| Self::reason(p, lang));
         let payment = duel
             .mana_preview
             .as_ref()
@@ -171,7 +169,7 @@ impl Guidance {
                 }
             }
             if label.is_empty() {
-                label = Phrase::GuideModes.text(lang).to_owned();
+                label.push_str(Phrase::GuideModes.text(lang));
             } else if matches!(way.kind, CastModeKind::Alternative(_)) {
                 label = format!("{} · {label}", Phrase::GuideModes.text(lang));
             }
