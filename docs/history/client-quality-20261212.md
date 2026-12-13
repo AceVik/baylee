@@ -88,10 +88,19 @@ All 64 patches from `4083ae3c3` and all 115 from `0db895b38` replayed into the t
   mismatch to the client. The current definition tests
   `ExiledFromGraveyard(&Filter::Any)` and uses `Effect::AddCounter`, whose
   resolution follows named object targets; both differ from the card's stated
-  permanent-card condition and source-counter instruction. These are source
-  findings, not a claim that the fixture has been run or that the exact
-  displayed symptom has been reproduced. A fix needs the normal card-reader,
-  rules-revision and old-record compatibility work.
+  permanent-card condition and source-counter instruction. A fix needs the
+  normal card-reader, rules-revision and old-record compatibility work.
+
+  **Reproduced on 13 December.** Four fresh Freeform games used seed 915,
+  the first main phase, three Plains, Savannah Lions and Lion Sash. The only
+  graveyard card was Mountain or Opt. Each pair ran once with Lion Sash
+  loose and once after reconfiguring it onto the Lions. In every case the
+  target went to exile with a +1/+1 counter. The engine and seat view showed
+  zero counters on Lion Sash and 2/1 Savannah Lions. The local replay named
+  Mountain as the counter recipient. Mountain should give Lion Sash the
+  counter, making the equipped Lions 3/2. Opt should give no counter.
+  Neither card should carry a counter in exile. The client received a
+  delivery receipt for a report with the equipped Mountain replay.
 
 ## Browser checks
 
