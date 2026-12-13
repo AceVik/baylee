@@ -504,21 +504,25 @@ pub fn sync_overlay(
                 duel.hovered_at,
             ),
         };
-        let anchor = anchor.map(|(art, at)| (art, at.in_ui(ui.as_deref().map_or(1.0, |ui| ui.0))));
+        let held = hovered.is_some_and(|id| motion.touch.reading.held(id));
+        let anchor = anchor.map(|(art, at)| {
+            // A finger covers part of the screen above its contact. Even a
+            // hand card opens beside that finger, leaving its swipe free.
+            let at = if held && matches!(at, PreviewAt::Hand(_)) {
+                match duel.hovered_at {
+                    Some(crate::HoverSpot::Card(rect)) => PreviewAt::Card(rect),
+                    Some(crate::HoverSpot::Point(point)) => PreviewAt::Pointer(point),
+                    None => at,
+                }
+            } else {
+                at
+            };
+            (art, at.in_ui(ui.as_deref().map_or(1.0, |ui| ui.0)))
+        });
         if let Some((art, anchor)) = anchor {
             let scale = settings.preview_scale;
-            let mut window = crate::hud::scale::window_space(&windows, ui.as_deref())
+            let window = crate::hud::scale::window_space(&windows, ui.as_deref())
                 .unwrap_or(Vec2::new(1200.0, 800.0));
-            let held = hovered.is_some_and(|id| motion.touch.reading.held(id));
-            if held {
-                // The normal placement stops at the ledge. The player strip
-                // rises above it and otherwise crosses the swipe hint, most
-                // noticeably beside a choice drawer on a phone.
-                use baylee_client_core::tableview::TableFrame;
-                let phone = TableFrame::of(window.x, window.y) == TableFrame::Phone;
-                let drop = crate::hud::hand_drawer::hand_drop(&duel, phone);
-                window.y -= (crate::hud::STRIPS_H - drop).max(0.);
-            }
             // What the scale slider asked for, and then what this window can
             // actually show: a preview larger than the screen is cut off
             // wherever it is placed, and no amount of arithmetic in
@@ -599,8 +603,8 @@ pub fn sync_overlay(
             let turn = super::preview_keys::turn(reading, reverse.is_some() || held);
             let guidance = hovered
                 .and_then(|id| super::mana::Guidance::for_hover(&duel, id, &texts, lang, window.y));
-            let keys_h = super::preview_keys::room(turn)
-                + guidance.as_ref().map_or(0.0, super::mana::Guidance::height);
+            let hint_h = super::preview_keys::hint_height(turn, held);
+            let keys_h = hint_h + guidance.as_ref().map_or(0.0, super::mana::Guidance::height);
             let impact = hovered
                 .filter(|_| !over && duel.hovered_log.is_none() && duel.is_my_turn_to_act())
                 .and_then(|id| {
@@ -641,9 +645,15 @@ pub fn sync_overlay(
                         badge.is_some(),
                     ))
                 });
+            let plate = object.and_then(crate::platemat::words_of);
+            let fit_window = if held {
+                super::preview::rail::reading_space(window, keep_out, plate.is_some())
+            } else {
+                window
+            };
             let art_size = super::preview::rail::fit(
                 want,
-                window,
+                fit_window,
                 asked + keys_h + impact_h,
                 edge.as_ref(),
                 badge.is_some(),
@@ -672,7 +682,6 @@ pub fn sync_overlay(
             // owner, 25.09): beside the printed box over the black border,
             // so a little of it hangs past the card's right edge. The panel
             // is placed as one that much wider, and the clip lets it out.
-            let plate = object.and_then(crate::platemat::words_of);
             let plate_over = if plate.is_some() {
                 plate_reach(img_w)
             } else {
@@ -771,8 +780,16 @@ pub fn sync_overlay(
                         left: px(place.x),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
+                        border_radius: preview_radius(img_w),
                         ..default()
                     },
+                    // The held reader can stand over the hand. Its footer
+                    // stays opaque even above the brightest seat details.
+                    BackgroundColor(if held {
+                        palette::PANEL.with_alpha(1.)
+                    } else {
+                        Color::NONE
+                    }),
                     ZIndex(Z_PREVIEW),
                     Pickable::IGNORE,
                 ))
@@ -809,11 +826,10 @@ pub fn sync_overlay(
                         // middle of a sentence.
                         PreviewResize,
                         Node {
+                            display: if held { Display::None } else { Display::Flex },
                             position_type: PositionType::Absolute,
                             right: px(4),
-                            bottom: px(
-                                4.0 + slip_h + impact_h + keys_h - super::preview_keys::room(turn)
-                            ),
+                            bottom: px(4.0 + slip_h + impact_h + keys_h - hint_h),
                             padding: UiRect::all(px(4)),
                             border_radius: btn_radius(),
                             ..default()

@@ -71,6 +71,22 @@ impl EdgeRail {
     }
 }
 
+/// A held print may use the hand's height because it stands beside the
+/// finger. A choice drawer still owns its full width. Leave room on the
+/// larger flank for the combat plate and the gap beside the drawer.
+pub fn reading_space(window: Vec2, drawer: Option<Rect>, plate: bool) -> Vec2 {
+    let width = drawer.map_or(window.x, |rect| {
+        let flank = rect.min.x.max(window.x - rect.max.x);
+        let ratio = if plate {
+            crate::platemat::preview_quad(cardplate::KIND_FIGHT)[2].max(1.)
+        } else {
+            1.
+        };
+        ((flank - 18.) / ratio).max(190.)
+    });
+    Vec2::new(width, window.y + crate::hud::HAND_ZONE_H)
+}
+
 /// Fit the card together with the occupied rows, badge and any protection
 /// border. Keep the requested print size whenever all of them fit.
 pub fn fit(
@@ -134,6 +150,27 @@ mod tests {
             assert!((art.y / art.x - cardrail::CARD_TALL).abs() < 1e-5);
             let tall = art.y + (rail.rise + crate::shellui::PREVIEW_TOP) * art.x;
             assert!(tall + 32.0 + super::super::HAND_ZONE_H + 2.0 * PREVIEW_PAD < window.y);
+        }
+    }
+
+    #[test]
+    fn a_phone_reader_uses_the_hand_height_but_respects_the_choice_drawer() {
+        let window = Vec2::new(1558., 720.);
+        let want = Vec2::new(384., 384. * cardrail::CARD_TALL);
+        let size = |area| fit(want, area, 88., None, false, false);
+        let desktop = size(window);
+        let hand = size(reading_space(window, None, false));
+        assert!(hand.x > desktop.x * 1.35);
+        assert!(hand.y + 88. + 2. * PREVIEW_PAD + crate::hud::TOP_CLEAR < window.y);
+        let drawer = Rect::from_center_size(window * 0.5, Vec2::new(875., 330.));
+        for plate in [true, false] {
+            let print = size(reading_space(window, Some(drawer), plate));
+            let extra = if plate {
+                super::super::plate_reach(print.x)
+            } else {
+                0.
+            };
+            assert!(print.x + extra + 2. * PREVIEW_PAD + 18. < drawer.min.x);
         }
     }
 }
