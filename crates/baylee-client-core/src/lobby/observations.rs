@@ -51,7 +51,7 @@ pub struct Report {
 
 #[derive(Clone)]
 struct Game {
-    game: String,
+    id: String,
     deck: String,
     cards: BTreeMap<CardIndex, Card>,
     duel: Option<(Style, Option<bool>)>,
@@ -66,7 +66,7 @@ impl Session {
     }
 
     fn keep(&mut self, game: Game) {
-        self.0.retain(|record| record.game != game.game);
+        self.0.retain(|record| record.id != game.id);
         self.0.push_front(game);
         self.0.truncate(GAMES);
     }
@@ -141,7 +141,7 @@ impl Lobby {
             return;
         };
         let game = Game {
-            game: seat.game_id.clone(),
+            id: seat.game_id.clone(),
             deck: deck.id.clone(),
             cards,
             duel: style.map(|estimate| (estimate, won)),

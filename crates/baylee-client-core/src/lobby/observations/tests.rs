@@ -72,7 +72,7 @@ fn own_cards_require_an_owned_play_and_final_hand_counts_copies() {
 
 fn game(id: &str, deck: &str, won: Option<bool>) -> Game {
     Game {
-        game: id.into(),
+        id: id.into(),
         deck: deck.into(),
         cards: [(
             ISLAND,
