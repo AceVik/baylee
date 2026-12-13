@@ -318,7 +318,7 @@ fn act(
             Action::Deck(_) | Action::Back | Action::Sort | Action::Format | Action::Page(_)
                 if matches!(page.origin, Some(Origin::Reward(..))) =>
             {
-                page.navigate(action)
+                page.navigate(action);
             }
             Action::Slot(kind) if matches!(page.origin, Some(Origin::Editor(_))) => {
                 page.kind = Some(kind);

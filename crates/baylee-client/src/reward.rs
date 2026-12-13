@@ -275,7 +275,7 @@ pub(crate) fn reveal(
     phases.retain(|(id, _)| subjects.iter().any(|(s, _)| s.0 == *id));
     let still = prefs.as_ref().is_some_and(|p| p.all().reduce_motion);
     let delta = time.as_ref().map_or(1., |t| t.delta_secs());
-    for (_, value) in phases.iter_mut() {
+    for (_, value) in &mut phases {
         *value = motion::step(*value, 0.36, delta, still);
     }
     for (subject, mut transform) in &mut subjects {

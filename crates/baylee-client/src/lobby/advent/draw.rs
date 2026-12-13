@@ -197,6 +197,23 @@ pub(super) fn entries(
     }
 }
 
+fn open_gallery(book: &mut Book) {
+    book.cancel_opening();
+    // Keep the inspected reward in view even if a refresh inserted
+    // another reward ahead of it.
+    book.inventory_page = if let Screen::Item(id) = book.screen {
+        book.inventory
+            .iter()
+            .position(|v| v.id == id)
+            .unwrap_or_default()
+            / 6
+    } else {
+        0
+    };
+    book.screen = Screen::Gallery;
+    book.request_inventory();
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn actions(
     mut book: ResMut<Book>,
@@ -242,22 +259,7 @@ pub(super) fn actions(
                 b.cancel_opening();
                 b.screen = Screen::Closed;
             }
-            Action::Gallery => {
-                b.cancel_opening();
-                // Return to the item just inspected, even after a refresh
-                // inserted another reward ahead of it.
-                b.inventory_page = if let Screen::Item(id) = b.screen {
-                    b.inventory
-                        .iter()
-                        .position(|v| v.id == id)
-                        .unwrap_or_default()
-                        / 6
-                } else {
-                    0
-                };
-                b.screen = Screen::Gallery;
-                b.request_inventory();
-            }
+            Action::Gallery => open_gallery(b),
             Action::Item(id) => {
                 b.cancel_opening();
                 b.screen = Screen::Item(id);
