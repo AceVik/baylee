@@ -7,6 +7,9 @@ use baylee_client_core::{BoardModel, layout::Seat, tableview::TableFrame};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+#[cfg(test)]
+mod tests;
+
 type Panel = Or<(
     With<DrawerRoot>,
     With<StackPanel>,
@@ -15,22 +18,19 @@ type Panel = Or<(
     With<LogPanel>,
 )>;
 
+type PanelGeometry = (
+    &'static ComputedNode,
+    &'static UiGlobalTransform,
+    &'static Visibility,
+    Has<DrawerRoot>,
+    Has<StackPanel>,
+);
+
 /// Absolute HUD panels only. In particular a preview or ability bubble is
 /// attached to the card under the pointer and must never move its anchor.
 #[derive(SystemParam)]
 pub struct TableSpace<'w, 's> {
-    panels: Query<
-        'w,
-        's,
-        (
-            &'static ComputedNode,
-            &'static UiGlobalTransform,
-            &'static Visibility,
-            Has<DrawerRoot>,
-            Has<StackPanel>,
-        ),
-        Panel,
-    >,
+    panels: Query<'w, 's, PanelGeometry, Panel>,
     time: Option<Res<'w, Time<Real>>>,
     stack: Local<'s, StackSpace>,
 }
