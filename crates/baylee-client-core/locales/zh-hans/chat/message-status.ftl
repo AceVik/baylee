@@ -10,3 +10,6 @@ CopyChatDeck = 复制套牌列表
 CopyChatReplay = 复制回放 ID
 ShareHint = 在编辑器中打开套牌，或先在回放中加载一起玩过的对局，再切换到私聊。
 DeckContents = 仅分享牌表，不含版本或备注
+ChatAwaitKeys = 正在准备加密
+ChatVerifyKeys = 发送前请点击锁形图标验证设备
+ChatRateRetry = 已达到发送上限 · 将自动重试

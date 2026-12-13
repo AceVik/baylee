@@ -10,3 +10,6 @@ CopyChatDeck = Deckliste kopieren
 CopyChatReplay = Replay-ID kopieren
 ShareHint = Öffne ein Deck im Editor oder lade gemeinsame Replays und wechsle in den Privatchat.
 DeckContents = Nur Kartenliste, ohne Prints und Notizen
+ChatAwaitKeys = Verschlüsselung wird vorbereitet
+ChatVerifyKeys = Vor dem Versand Geräte über das Schloss prüfen
+ChatRateRetry = Sendelimit erreicht · automatischer Neuversuch

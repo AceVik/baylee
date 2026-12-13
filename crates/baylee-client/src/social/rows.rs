@@ -580,7 +580,7 @@ pub(crate) fn fill_row(
                 );
             }
             if *mine {
-                let status = send_status(commands, fonts, lang, line, inks);
+                let status = send_status(commands, fonts, lang, machine, line, inks);
                 commands.entity(row).add_child(status);
             }
             let menu = commands
@@ -617,11 +617,22 @@ fn send_status(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
+    machine: &Social,
     line: &ChatLine,
     inks: &Inks,
 ) -> Entity {
     let (mark, color, hint) = match line.state {
-        LineState::Pending => (glyph::CLOCK, inks.soft, ChatPhrase::MessagePending),
+        LineState::Pending => {
+            let hint = machine.pending_status(&line.key);
+            match hint {
+                ChatPhrase::ChatVerifyKeys => (glyph::LOCK, palette::CANDLE, hint),
+                ChatPhrase::ChatAwaitKeys => (glyph::LOCK, inks.soft, hint),
+                ChatPhrase::ChatOffline | ChatPhrase::ChatRateRetry => {
+                    (glyph::CLOCK, palette::CANDLE, hint)
+                }
+                _ => (glyph::CLOCK, inks.soft, hint),
+            }
+        }
         LineState::Final => (glyph::CHECK, TEAM_INK, ChatPhrase::MessageAccepted),
         LineState::Failed => (
             glyph::CLOSE,

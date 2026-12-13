@@ -225,7 +225,7 @@ pub(crate) struct Drawn {
     rows: logpanel::virtual_list::VirtualLog,
     /// A chat tab's drawn lines, in the order asked, and everything else
     /// the list was drawn from: a line more on the same list is appended.
-    chat_lines: Vec<(String, String, u8, bool, bool)>,
+    chat_lines: Vec<list::Signature>,
     chat_rows: Vec<Entity>,
     chat_base: u64,
     /// What we checked for the last chat draw, including lines stamped a frame

@@ -4,6 +4,9 @@
 #[allow(clippy::wildcard_imports)] // the window's own vocabulary
 use super::*;
 
+/// Message identity first so acknowledgement changes can patch the same row.
+pub(super) type Signature = (String, String, u8, bool, bool, Option<ChatPhrase>);
+
 /// Fills the list: the Log tab from the book (only what arrived, when only
 /// that changed), a chat tab from the machine, All by merging both in
 /// arrival order.
@@ -193,6 +196,8 @@ pub(super) fn fill_list(
                 l.state as u8,
                 l.hidden,
                 original,
+                (l.state == baylee_client_core::social::LineState::Pending)
+                    .then(|| machine.pending_status(&l.key)),
             )
         })
         .collect();

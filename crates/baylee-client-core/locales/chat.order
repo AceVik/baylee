@@ -359,3 +359,6 @@ CopyChatDeck
 CopyChatReplay
 ShareHint
 DeckContents
+ChatAwaitKeys
+ChatVerifyKeys
+ChatRateRetry

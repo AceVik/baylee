@@ -50,6 +50,19 @@ pub(super) fn fill(
         );
         style.compact = ui.compact;
         style.searching = ui.history_find.is_some();
+        style.presence = if !machine.online() {
+            ChatPhrase::ChatOffline
+        } else if machine.quiet() {
+            ChatPhrase::StatusDnd
+        } else {
+            use baylee_protocol::social::Status;
+            match machine.status() {
+                Status::Online => ChatPhrase::StatusOnline,
+                Status::Away => ChatPhrase::StatusAway,
+                Status::Invisible => ChatPhrase::StatusOffline,
+                Status::Dnd => ChatPhrase::StatusDnd,
+            }
+        };
         let key = key_of(&(&counts, ui.tab, lang as u8, style));
         if key != drawn.head_key {
             drawn.head_key = key;

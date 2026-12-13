@@ -10,3 +10,6 @@ CopyChatDeck = デッキリストをコピー
 CopyChatReplay = リプレイIDをコピー
 ShareHint = エディターでデッキを開くか、一緒に遊んだ対戦をリプレイで読み込んでから個人チャットに切り替えてください。
 DeckContents = カードリストのみ（版やメモは含みません）
+ChatAwaitKeys = 暗号化を準備中
+ChatVerifyKeys = 送信前に鍵アイコンから端末を確認してください
+ChatRateRetry = 送信制限に達しました · 自動で再試行します

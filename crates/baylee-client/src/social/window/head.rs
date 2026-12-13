@@ -22,6 +22,7 @@ pub(super) struct Style {
     filter: Filter,
     pub(super) compact: bool,
     pub(super) searching: bool,
+    pub(super) presence: ChatPhrase,
 }
 
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
@@ -87,6 +88,7 @@ impl Style {
             filter,
             compact: false,
             searching: false,
+            presence: ChatPhrase::StatusOffline,
         }
     }
 }
@@ -296,12 +298,41 @@ fn append_tools(
         ));
     }
     if !style.guest {
-        out.push(tool(
+        let friend = tool(
             commands,
             glyph::FRIENDS,
             ChatPress::Friends,
-            ChatPhrase::FriendsTitle.text(lang).to_string(),
-        ));
+            format!(
+                "{} · {}",
+                ChatPhrase::FriendsTitle.text(lang),
+                style.presence.text(lang)
+            ),
+        );
+        let ink = match style.presence {
+            ChatPhrase::StatusOnline => rows::TEAM_INK,
+            ChatPhrase::StatusAway => palette::CANDLE,
+            ChatPhrase::StatusDnd => palette::DANGER,
+            _ => inks.soft,
+        };
+        let dot = commands
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: zpx(0.),
+                    right: zpx(0.),
+                    width: zpx(7.),
+                    height: zpx(7.),
+                    border_radius: BorderRadius::MAX,
+                    border: UiRect::all(zpx(1.)),
+                    ..default()
+                },
+                BackgroundColor(ink),
+                BorderColor::all(rows::LOBBY_GROUND),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(friend).add_child(dot);
+        out.push(friend);
     }
     out.push(tool(
         commands,
