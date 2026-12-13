@@ -447,14 +447,7 @@ fn section(commands: &mut Commands, root: Entity, kit: Kit, title: &str) -> Enti
 }
 
 fn label(commands: &mut Commands, root: Entity, kit: Kit, words: &str, ink: Color) -> Entity {
-    let e = commands
-        .spawn((
-            Text::new(words),
-            crate::hud::tf(kit.fonts, kit.m.small),
-            TextColor(ink),
-            Pickable::IGNORE,
-        ))
-        .id();
+    let e = crate::shellkit::text::wrapping(commands, kit, words, kit.m.small, ink);
     commands.entity(root).add_child(e);
     e
 }

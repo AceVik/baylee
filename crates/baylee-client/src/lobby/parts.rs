@@ -531,14 +531,7 @@ pub(super) fn caption(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
 
 /// A line of text that wraps.
 pub(super) fn line(commands: &mut Commands, kit: Kit, text: &str, size: f32, ink: Color) -> Entity {
-    commands
-        .spawn((
-            Text::new(text),
-            tf(kit.fonts, size),
-            TextColor(ink),
-            Pickable::IGNORE,
-        ))
-        .id()
+    crate::shellkit::text::wrapping(commands, kit, text, size, ink)
 }
 
 /// A row of nodes with a gap, wrapping where it must.

@@ -44,6 +44,7 @@ pub mod sheen;
 pub mod size;
 pub mod states;
 pub mod surfaces;
+pub mod text;
 pub mod tokens;
 pub mod tooltip;
 

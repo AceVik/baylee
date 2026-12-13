@@ -49,6 +49,7 @@ pub use baylee_client_kit::sheen;
 pub use baylee_client_kit::size;
 pub use baylee_client_kit::states;
 pub use baylee_client_kit::surfaces;
+pub use baylee_client_kit::text;
 pub use baylee_client_kit::tokens;
 
 pub use metrics::{ShellMetrics, px_fixed};
