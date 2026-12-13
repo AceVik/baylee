@@ -9,6 +9,25 @@ use std::time::Duration;
 #[derive(Component)]
 pub(crate) struct Thumbnail(String, baylee_client_core::images::FinishTreatment);
 
+/// One full-size print in the import reader. Its large texture belongs
+/// only to the open reader, never to the list's long-lived small cache.
+#[derive(Component)]
+pub(super) struct Reading;
+
+pub(crate) fn reading(commands: &mut Commands, entity: Entity, card: &HoverCard, back: bool) {
+    let url = if back {
+        card.back_url.as_ref().or(card.url.as_ref())
+    } else {
+        card.url.as_ref()
+    };
+    if let Some(url) = url {
+        commands
+            .entity(entity)
+            .try_remove::<(ImageNode, MaterialNode<crate::cardmat::CardUiMaterial>)>()
+            .try_insert((Reading, Thumbnail(url.clone(), card.finish)));
+    }
+}
+
 /// A set and collector number have resolved after the row was mounted.
 /// Retain its layout, click handler and the existing lazy loader.
 pub(super) fn replace(commands: &mut Commands, entity: Entity, card: &HoverCard) {
@@ -115,6 +134,7 @@ pub(super) fn load(
             &ComputedNode,
             &UiGlobalTransform,
             Option<&CalculatedClip>,
+            Has<Reading>,
         ),
         (
             Without<ImageNode>,
@@ -128,7 +148,7 @@ pub(super) fn load(
     let mut materials = materials;
     let mut store = store;
     let mut budget = 64;
-    for (entity, thumb, node, transform, clip) in &rows {
+    for (entity, thumb, node, transform, clip, reading) in &rows {
         if node.size.min_element() <= 0.0 {
             continue;
         }
@@ -139,7 +159,9 @@ pub(super) fn load(
         {
             continue;
         }
-        let handle = if let Some(handle) = cache.images.get(&thumb.0) {
+        let handle = if reading {
+            assets.load(thumb.0.clone())
+        } else if let Some(handle) = cache.images.get(&thumb.0) {
             handle.clone()
         } else {
             if budget == 0 {

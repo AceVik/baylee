@@ -496,6 +496,13 @@ The gallery and pickers read the cached portrait and keep space for the
 image and credit while loading. Search covers artist, signature card and
 the localized strategy as well as the deck name.
 
+On touch, tapping a card's name or picture in the deck editor opens the
+card window. In the import review, tapping a known card or a search result
+opens its print and Oracle text. Back, the cross and Escape return to the
+same list or search, including any pending name replacement. Only the
+explicit add and replacement controls take a result by touch. Scrolling
+through cards does not open a floating preview under the finger.
+
 Every container wears one glass (owner, 26.11.2026: the look of the sign-in
 card and its dialogs, for the contacts, the chat, the list of tables and every
 other container; `shellkit::glass`, docs/client.md §"One glass for every

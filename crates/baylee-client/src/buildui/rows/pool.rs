@@ -177,7 +177,11 @@ pub(crate) fn pool_row_at(
         (height - m.scaled(4.0)).min(m.scaled(67.0)),
     );
     commands.entity(thumb).insert((
-        Press::Build(BuildPress::PickPrint(slot)),
+        Press::Build(if m.touch() {
+            BuildPress::Inspect(slot)
+        } else {
+            BuildPress::PickPrint(slot)
+        }),
         Pickable::default(),
     ));
 
@@ -595,7 +599,11 @@ pub(crate) fn pool_grid_row(
             px_fixed(6.0),
         );
         commands.entity(thumb).insert((
-            Press::Build(BuildPress::PickPrint(slot)),
+            Press::Build(if m.touch() {
+                BuildPress::Inspect(slot)
+            } else {
+                BuildPress::PickPrint(slot)
+            }),
             Pickable::default(),
         ));
         let count_badge = badge(commands, kit, slot, deck);

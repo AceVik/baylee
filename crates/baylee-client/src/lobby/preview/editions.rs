@@ -14,6 +14,7 @@ pub(crate) struct Edition {
     thumb: Entity,
     slot: usize,
     choice: PrintChoice,
+    reading_back: Option<bool>,
 }
 
 pub(crate) fn track(
@@ -28,6 +29,25 @@ pub(crate) fn track(
             thumb,
             slot,
             choice: choice.clone(),
+            reading_back: None,
+        });
+    }
+}
+
+/// The same set/number lookup for the large, pinned inspection view.
+pub(crate) fn track_reader(
+    commands: &mut Commands,
+    image: Entity,
+    slot: usize,
+    choice: &PrintChoice,
+    back: bool,
+) {
+    if choice.scryfall_id.is_none() && choice.set.is_some() {
+        commands.entity(image).insert(Edition {
+            thumb: image,
+            slot,
+            choice: choice.clone(),
+            reading_back: Some(back),
         });
     }
 }
@@ -226,7 +246,11 @@ pub(in crate::lobby) fn resolve(
         if let Some(resolved) = art(card, &edition.choice, prints)
             && resolved != *shown
         {
-            thumbnails::replace(&mut commands, edition.thumb, &resolved);
+            if let Some(back) = edition.reading_back {
+                thumbnails::reading(&mut commands, edition.thumb, &resolved, back);
+            } else {
+                thumbnails::replace(&mut commands, edition.thumb, &resolved);
+            }
             if hovered.source == Some(entity) {
                 hovered.card = Some(resolved.clone());
                 hovered.epoch = hovered.epoch.wrapping_add(1);

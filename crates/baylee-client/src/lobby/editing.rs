@@ -571,6 +571,14 @@ pub(super) fn transfer_keys(
     let enter = codes.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]);
     let escape = codes.just_pressed(KeyCode::Escape);
     if let Some(review) = state.lobby.builder().import_review() {
+        if review.reading().is_some() {
+            if escape {
+                state.lobby.builder_mut().import_stop_reading();
+            } else if codes.just_pressed(KeyCode::KeyF) {
+                state.lobby.builder_mut().import_flip();
+            }
+            return true;
+        }
         // The question stands over everything: back to the list, or import.
         if review.asking().is_some() {
             if escape {

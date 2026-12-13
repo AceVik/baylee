@@ -195,83 +195,7 @@ pub(crate) fn window(
         ))
         .id();
 
-    let oracle_box = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: m.px(8.0),
-                padding: UiRect::all(m.px(12.0)),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                ..default()
-            },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.42)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.75)),
-            surfaces::elevation_subcard(),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let mut top = Vec::new();
-    if let Some(cost) =
-        crate::manaui::spawn_cost_or_text(commands, kit.fonts, &card.mana_cost, m.text * 1.1)
-    {
-        top.push(cost);
-    }
-    let type_node = cell(commands, kit, &card.type_line, m.small, tokens::INK, true);
-    top.push(type_node);
-    top.push(spring(commands));
-    if let Some(stats) = card.stats.as_deref().filter(|s| !s.is_empty()) {
-        let stat_pill = commands
-            .spawn((
-                Node {
-                    padding: UiRect::axes(m.px(7.0), m.px(2.0)),
-                    border: UiRect::all(px_fixed(1.0)),
-                    border_radius: BorderRadius::all(px_fixed(6.0)),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                BackgroundColor(tokens::CONTROL),
-                BorderColor::all(tokens::BORDER),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let stat_txt = cell(commands, kit, stats, m.small * 0.92, tokens::INK, true);
-        commands.entity(stat_pill).add_child(stat_txt);
-        top.push(stat_pill);
-    }
-    let top = line(commands, kit, &top);
-    commands.entity(oracle_box).add_child(top);
-
-    let (text, english) = rules_text(card, lang);
-    // The rules with their symbols in the Mana font, each a span the door
-    // may fall back from (owner, beta.6): `{T}: Add {W}` was set as braces.
-    let serif = crate::hud::tf_serif(kit.fonts, if phone { 13.0 } else { 14.0 }, 400);
-    let rules = commands
-        .spawn((
-            Text::default(),
-            serif.clone(),
-            TextColor(tokens::INK),
-            Node {
-                width: Val::Percent(100.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    crate::manaui::spawn_inline_spans(commands, kit.fonts, rules, &text, &serif, tokens::INK);
-    commands.entity(oracle_box).add_child(rules);
-    if english {
-        let tag = cell(
-            commands,
-            kit,
-            Phrase::CardEnglishText.text(lang),
-            m.small,
-            tokens::MUTED,
-            false,
-        );
-        commands.entity(oracle_box).add_child(tag);
-    }
+    let oracle_box = oracle(commands, kit, card);
     commands.entity(right).add_child(oracle_box);
 
     if deck.limited().is_none() {
@@ -421,6 +345,91 @@ pub(crate) fn window(
         commands.entity(scrim).add_child(popup);
     }
     Some(scrim)
+}
+
+/// Full Oracle text, mana and stats shared with the read-only import view.
+pub(super) fn oracle(commands: &mut Commands, kit: Kit, card: &PoolCard) -> Entity {
+    let m = kit.m;
+    let lang = kit.lang();
+    let phone = m.frame == Frame::Phone;
+    let oracle_box = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: m.px(8.0),
+                padding: UiRect::all(m.px(12.0)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(tokens::CONTROL.with_alpha(0.42)),
+            BorderColor::all(tokens::BORDER.with_alpha(0.75)),
+            surfaces::elevation_subcard(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let mut top = Vec::new();
+    if let Some(cost) =
+        crate::manaui::spawn_cost_or_text(commands, kit.fonts, &card.mana_cost, m.text * 1.1)
+    {
+        top.push(cost);
+    }
+    let type_node = cell(commands, kit, &card.type_line, m.small, tokens::INK, true);
+    top.push(type_node);
+    top.push(spring(commands));
+    if let Some(stats) = card.stats.as_deref().filter(|s| !s.is_empty()) {
+        let stat_pill = commands
+            .spawn((
+                Node {
+                    padding: UiRect::axes(m.px(7.0), m.px(2.0)),
+                    border: UiRect::all(px_fixed(1.0)),
+                    border_radius: BorderRadius::all(px_fixed(6.0)),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                BackgroundColor(tokens::CONTROL),
+                BorderColor::all(tokens::BORDER),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let stat_txt = cell(commands, kit, stats, m.small * 0.92, tokens::INK, true);
+        commands.entity(stat_pill).add_child(stat_txt);
+        top.push(stat_pill);
+    }
+    let top = line(commands, kit, &top);
+    commands.entity(oracle_box).add_child(top);
+
+    let (text, english) = rules_text(card, lang);
+    // The rules with their symbols in the Mana font, each a span the door
+    // may fall back from (owner, beta.6): `{T}: Add {W}` was set as braces.
+    let serif = crate::hud::tf_serif(kit.fonts, if phone { 13.0 } else { 14.0 }, 400);
+    let rules = commands
+        .spawn((
+            Text::default(),
+            serif.clone(),
+            TextColor(tokens::INK),
+            Node {
+                width: Val::Percent(100.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    crate::manaui::spawn_inline_spans(commands, kit.fonts, rules, &text, &serif, tokens::INK);
+    commands.entity(oracle_box).add_child(rules);
+    if english {
+        let tag = cell(
+            commands,
+            kit,
+            Phrase::CardEnglishText.text(lang),
+            m.small,
+            tokens::MUTED,
+            false,
+        );
+        commands.entity(oracle_box).add_child(tag);
+    }
+    oracle_box
 }
 
 /// The chosen printing, whole; its text face where no picture is known or

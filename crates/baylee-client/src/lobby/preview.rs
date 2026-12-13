@@ -132,6 +132,7 @@ pub(super) fn hovers(
     if state.confirmation.is_some()
         || state.echoes.confirmation.is_some()
         || state.lobby.builder().picker().is_some()
+        || state.lobby.builder().import_review().is_some_and(|r| r.reading().is_some())
         // A deck's history sheet previews its own diff rows; its scrim
         // keeps the pointer off whatever stands under it. On the House
         // templates tab, only the open template preview sheet previews cards.
@@ -166,6 +167,12 @@ pub(super) fn hovers(
         }
     }
     for over in overs.read() {
+        // A moving finger is scrolling the builder. The deliberate tap
+        // opens a stable inspector after release, never a floating preview.
+        if matches!(state.lobby.screen(), Screen::Build) && over.pointer.id.is_touch() {
+            under = Under::Nothing;
+            continue;
+        }
         if is_preview(over.entity) {
             under = Under::Preview;
         } else if let Some((entity, card)) = lineage_card(over.entity, &cards, &parents) {

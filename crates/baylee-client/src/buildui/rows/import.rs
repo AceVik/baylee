@@ -297,6 +297,7 @@ fn known(
             crate::ambience::Feel::tinting_to(ROW_GROUND, ROW_HOT),
             Pickable::default(),
             hover.clone(),
+            Press::Build(BuildPress::ImportRead(slot, Some(at))),
         ))
         .id();
     let thumb = print(
@@ -543,8 +544,8 @@ fn unknown(
 }
 
 /// A pool card the review's search found: print, name and type line, cost,
-/// how many the list already holds, and what takes it. A press on the row
-/// takes it too: into the main deck, or as the name being replaced.
+/// how many the list already holds, and what takes it. With a pointer,
+/// the row takes the result. A finger reads it and the buttons take it.
 #[allow(clippy::too_many_lines)] // one row, read left to right
 pub(crate) fn import_found(
     commands: &mut Commands,
@@ -567,7 +568,11 @@ pub(crate) fn import_found(
             frame(kit, top, height),
             BackgroundColor(ROW_GROUND),
             crate::ambience::Feel::tinting_to(ROW_GROUND, ROW_HOT),
-            Press::Build(BuildPress::ImportPick(slot_of_card, false)),
+            Press::Build(if m.touch() {
+                BuildPress::ImportRead(slot_of_card, None)
+            } else {
+                BuildPress::ImportPick(slot_of_card, false)
+            }),
             hover.clone(),
         ))
         .id();

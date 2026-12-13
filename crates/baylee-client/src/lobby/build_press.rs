@@ -22,6 +22,12 @@ pub(crate) enum BuildPress {
     TransferNothing,
     /// Read the clipboard into the import box.
     ImportPaste,
+    /// Read a review row or a search hit without taking it.
+    ImportRead(usize, Option<usize>),
+    /// Show the opposite face of a two-sided import preview.
+    ImportFlip,
+    /// Return to the import at the same row and with the same search.
+    ImportReadClose,
     /// Empty the import box.
     ImportClear,
     /// Take the read deck into the builder, asking first where something
@@ -298,6 +304,17 @@ impl BuildPress {
             mailbox,
             settings: _,
         } = cx;
+        // A second finger can release a control beneath a newly opened
+        // reader in the same frame. Only the reader can accept that press.
+        if state
+            .lobby
+            .builder()
+            .import_review()
+            .is_some_and(|r| r.reading().is_some())
+            && !matches!(self, Self::ImportReadClose | Self::ImportFlip)
+        {
+            return;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if super::echoes::builder::press(state, self) {
             return;
@@ -331,6 +348,9 @@ impl BuildPress {
                 state.lobby.builder_mut().open_export();
             }
             BuildPress::TransferClose => state.lobby.builder_mut().close_transfer(),
+            BuildPress::ImportRead(slot, row) => state.lobby.builder_mut().import_read(slot, row),
+            BuildPress::ImportFlip => state.lobby.builder_mut().import_flip(),
+            BuildPress::ImportReadClose => state.lobby.builder_mut().import_stop_reading(),
             BuildPress::ImportPaste => state
                 .transfer_asks
                 .push(crate::buildui::transfer::Ask::Paste),
@@ -1055,11 +1075,13 @@ impl BuildPress {
                 }
             }
             BuildPress::Inspect(slot) => {
+                scrolled.set(List::PickerPanel, 0.0);
                 state.build.window_back = false;
                 let request = state.lobby.builder_mut().inspect(slot);
                 dispatch(state, mailbox, request);
             }
             BuildPress::InspectRow(at) => {
+                scrolled.set(List::PickerPanel, 0.0);
                 state.build.window_back = false;
                 let zone = state.lobby.builder().zone();
                 let request = state.lobby.builder_mut().inspect_row(at, zone);

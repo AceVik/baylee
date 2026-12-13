@@ -69,6 +69,10 @@ pub(in crate::buildui) fn import_dialog(
     let kit = env.kit;
     let lang = env.lang();
     let deck = env.deck();
+    if let Some(reading) = deck.import_review().and_then(Review::reading) {
+        super::reader::show(commands, at, env, reading);
+        return;
+    }
     let lines = deck.import_lines(lang);
     let review = deck.import_review();
     let mut body = Vec::new();

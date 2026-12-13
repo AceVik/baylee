@@ -237,6 +237,37 @@ fn a_pool_row_offers_a_way_to_choose_its_printing() {
     );
 }
 
+#[test]
+fn touch_reads_pool_and_deck_pictures_without_changing_copies_or_prints() {
+    let mut app = headless();
+    stocked(&mut app);
+    sized(&mut app, 1400.0);
+    app.insert_resource(crate::shellkit::InputClass::Touch);
+    let original = {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.build_deck();
+        assert!(state.lobby.builder_mut().add(0, Zone::Main));
+        state.lobby.builder().entries(Zone::Main).to_vec()
+    };
+    app.update();
+    let controls = presses(&mut app);
+    for action in [BuildPress::Inspect(0), BuildPress::InspectRow(0)] {
+        assert!(
+            controls
+                .iter()
+                .filter(|p| **p == Press::Build(action))
+                .count()
+                >= 2,
+            "both the name and the picture should inspect"
+        );
+        press(&mut app, Press::Build(action));
+        press(&mut app, Press::Build(BuildPress::PickerClose));
+        let state = app.world().resource::<LobbyState>();
+        assert!(state.lobby.builder().picker().is_none());
+        assert_eq!(state.lobby.builder().entries(Zone::Main), original);
+    }
+}
+
 /// A deck row previews the printing it names, not the one the registry
 /// happens to point at — that is the whole point of having chosen one.
 #[test]

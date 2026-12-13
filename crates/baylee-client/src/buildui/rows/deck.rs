@@ -43,7 +43,11 @@ pub(crate) fn deck_row(
     );
     crate::lobby::preview::editions::track(commands, row, thumb, entry.slot, &entry.print);
     commands.entity(thumb).insert((
-        Press::Build(BuildPress::PickRowPrint(at)),
+        Press::Build(if m.touch() {
+            BuildPress::InspectRow(at)
+        } else {
+            BuildPress::PickRowPrint(at)
+        }),
         Pickable::default(),
     ));
     let blocked = deck.blocked(card.index).is_some();
