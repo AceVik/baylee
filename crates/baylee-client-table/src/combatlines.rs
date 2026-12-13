@@ -149,6 +149,7 @@ fn tint(kind: LineKind, standing: bool) -> Color {
         LineKind::Block => palette::ACCENT,
         LineKind::Target => palette::REACHABLE,
         LineKind::Attachment => palette::ACTIVE,
+        LineKind::Source => palette::CANDLE,
     };
     base.with_alpha(if standing { STANDING } else { PROPOSED })
 }
@@ -350,7 +351,10 @@ fn arrow(line: Line, tail: Vec3, head: Vec3, motion: f32) -> (Transform, ArrowPa
     // Stop short of the card at the pointed-at end, so the head is not drawn
     // underneath it. Guarded against a zero span: two cards at the same place
     // are a frame of a glide, not a geometry error.
-    let head = if line.points_at().object().is_some() && span > f32::EPSILON {
+    let head = if line.kind != LineKind::Source
+        && line.points_at().object().is_some()
+        && span > f32::EPSILON
+    {
         head - reach / span * CLEAR.min(span * CLEAR_SHARE)
     } else {
         head

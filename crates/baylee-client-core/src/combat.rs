@@ -78,6 +78,8 @@ pub enum LineKind {
     Target,
     /// A focused attachment pointing to its host.
     Attachment,
+    /// A visible permanent pointing to its ability on the stack.
+    Source,
 }
 
 /// One line the table draws between two things.
@@ -116,7 +118,9 @@ impl Line {
     #[must_use]
     pub const fn points_at(self) -> LineEnd {
         match self.kind {
-            LineKind::Attack | LineKind::Target | LineKind::Attachment => self.to,
+            LineKind::Attack | LineKind::Target | LineKind::Attachment | LineKind::Source => {
+                self.to
+            }
             LineKind::Block => LineEnd::Object(self.from),
         }
     }
@@ -126,7 +130,7 @@ impl Line {
     #[must_use]
     pub const fn points_from(self) -> LineEnd {
         match self.kind {
-            LineKind::Attack | LineKind::Target | LineKind::Attachment => {
+            LineKind::Attack | LineKind::Target | LineKind::Attachment | LineKind::Source => {
                 LineEnd::Object(self.from)
             }
             LineKind::Block => self.to,

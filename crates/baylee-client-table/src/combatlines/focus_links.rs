@@ -36,7 +36,12 @@ pub(super) fn row_point(
     {
         return None;
     }
-    Some(point / window.scale_factor())
+    // The card panel is above the 3D arrows. Anchor at its near edge
+    // instead of burying the tip underneath the row's artwork.
+    Some(
+        (point - Vec2::X * (node.size().x * 0.5 + 12.0 * window.scale_factor()))
+            / window.scale_factor(),
+    )
 }
 
 const LIMIT: usize = 16;
@@ -49,12 +54,16 @@ fn target_end(target: &StackTarget) -> Option<LineEnd> {
 }
 
 pub(super) fn append(duel: &Duel, view: &PlayerView, lines: &mut Vec<Line>) {
-    let Some(focus) = duel.hovered.or(duel.stack_selected) else {
-        return;
-    };
-    if duel.game_menu || duel.hovered_log.is_some() {
+    if duel.game_menu || duel.hovered_log.is_some() || duel.ending().is_some() {
         return;
     }
+    let Some(focus) = duel
+        .hovered
+        .or(duel.stack_selected)
+        .or_else(|| view.stack.last().map(|item| item.id))
+    else {
+        return;
+    };
     let start = lines.len();
     let drawn = |id| {
         duel.board
@@ -79,22 +88,45 @@ pub(super) fn append(duel: &Duel, view: &PlayerView, lines: &mut Vec<Line>) {
     let Some(board) = duel.board.as_ref() else {
         return;
     };
+    let stack_focus = board.stack.iter().any(|entry| entry.id == focus);
     for item in &board.stack {
         if lines.len() - start >= LIMIT {
             break;
         }
-        let origin = match item.kind {
+        if stack_focus && item.id != focus {
+            continue;
+        }
+        let source = match item.kind {
             StackKind::Ability { source, .. }
                 if view.battlefield.iter().any(|o| o.id == source) =>
             {
-                source
+                Some(drawn(source))
             }
-            _ => item.id,
+            _ => None,
         };
-        if item.id != focus && origin != focus {
+        if item.id != focus
+            && source != Some(focus)
+            && !item
+                .targets
+                .iter()
+                .filter_map(StackTarget::object)
+                .any(|id| drawn(id) == focus)
+        {
             continue;
         }
-        let from = drawn(origin);
+        // The middle vertex is always this *instance* of the ability.
+        // Two triggers from one permanent can point at different targets.
+        let from = item.id;
+        if let Some(source) = source
+            && source != from
+        {
+            lines.push(Line {
+                from: source,
+                to: LineEnd::Object(from),
+                kind: LineKind::Source,
+                standing: true,
+            });
+        }
         for end in item.targets.iter().filter_map(target_end) {
             if lines.len() - start >= LIMIT {
                 break;
@@ -113,6 +145,9 @@ pub(super) fn append(duel: &Duel, view: &PlayerView, lines: &mut Vec<Line>) {
                 lines.push(line);
             }
         }
+        if stack_focus {
+            break;
+        }
     }
 }
 
@@ -120,6 +155,49 @@ pub(super) fn append(duel: &Duel, view: &PlayerView, lines: &mut Vec<Line>) {
 mod tests {
     use super::*;
     use baylee_client_core::test_support::{ViewBuilder, target, token};
+
+    #[test]
+    fn stack_links_run_through_the_ability_and_survive_a_missing_source() {
+        let source = token(1, 0, "Source", 1, 1);
+        let bear = token(2, 1, "Bear", 2, 2);
+        let mut trigger = token(3, 0, "Trigger", 0, 0);
+        let (origin, effect, aim) = (source.id, trigger.id, bear.id);
+        trigger.stack_item = Some(baylee_view::StackItem::Ability {
+            source: origin,
+            ability: None,
+            text: None,
+            rules: None,
+            token: None,
+        });
+        trigger.targets = vec![target(aim)];
+        let mut view = ViewBuilder::new(2)
+            .with_battlefield(0, vec![source])
+            .with_battlefield(1, vec![bear])
+            .with_stack(vec![trigger])
+            .build();
+        let mut duel = Duel {
+            view: Some(view.clone()),
+            statics: Some(baylee_client_core::test_support::statics(2)),
+            ..default()
+        };
+        crate::rebuild_board(&mut duel);
+        for focus in [None, Some(origin), Some(aim), Some(effect)] {
+            duel.hovered = focus;
+            let mut lines = Vec::new();
+            append(&duel, &view, &mut lines);
+            assert_eq!(lines.len(), 2);
+            assert_eq!(lines[0].kind, LineKind::Source);
+            assert_eq!(lines[0].points_from(), LineEnd::Object(origin));
+            assert_eq!(lines[0].points_at(), LineEnd::Object(effect));
+            assert_eq!(lines[1].points_from(), LineEnd::Object(effect));
+            assert_eq!(lines[1].points_at(), LineEnd::Object(aim));
+        }
+        view.battlefield.retain(|card| card.id != origin);
+        let mut lines = Vec::new();
+        append(&duel, &view, &mut lines);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].kind, LineKind::Target);
+    }
 
     #[test]
     fn only_a_current_target_can_link_to_the_new_occupant() {
