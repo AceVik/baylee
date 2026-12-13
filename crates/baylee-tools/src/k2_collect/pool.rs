@@ -21,7 +21,12 @@ use serde_json::{Value, json};
 /// Seeds no collection may use: the H2 / terra12 play gate (`first-seed 97960001`
 /// with its deal offsets, a wide margin) and a range reserved for the K2 gates.
 /// The plan names no K2 gate seed yet; `98_000_001..=98_100_000` is reserved here.
-pub const BLOCKED_SEEDS: &[(u64, u64)] = &[(97_960_001, 97_990_000), (98_000_001, 98_100_000)];
+pub const BLOCKED_SEEDS: &[(u64, u64)] = &[
+    (97_960_001, 97_990_000),
+    (98_000_001, 98_100_000),
+    // the play gate of RL generation 1 (`plan::G1_GATE_SEEDS`)
+    (98_200_001, 98_300_000),
+];
 
 /// One deck manifest of a pool.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

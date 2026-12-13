@@ -1,6 +1,6 @@
-//! `cargo tools gpu-launch --job <h2b|k2-learner> <plan|kit|create|watch|wait|status|delete>`: a fit on a GCP G4 VM, Drive as the store.
+//! `cargo tools gpu-launch --job <h2b|k2-learner|rl-g1> <plan|kit|create|watch|wait|status|delete>`: a fit on a GCP G4 VM, Drive as the store.
 //!
-//! One launcher for the jobs that run as a single kernel file on a spot G4 (`h2b`: the terra12b fit; `k2-learner`: the Kritiker 2 stage-1 fit
+//! One launcher for the jobs that run as a single kernel file on a spot G4 (`h2b`: the terra12b fit; `rl-g1`: PPO generation 1 on the 18-layer net and its gate; `k2-learner`: the Kritiker 2 stage-1 fit
 //! and its K1 reading). What differs per job is a `Spec` (names, kernel file, environment, the artifacts that prove it finished) plus its `kit`
 //! and `wait` (`h2b.rs`, `k2_learner.rs`). `h2b-launch` stays as the old spelling of `gpu-launch --job h2b`.
 //!
@@ -14,6 +14,7 @@
 //! - `status`, `delete`, `plan` (prints the gcloud arguments), `wait` (blocks until the job's preconditions hold).
 mod h2b;
 mod k2_learner;
+mod rl_g1;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -46,6 +47,7 @@ pub(crate) struct Spec {
 pub(crate) enum Job {
     H2b,
     K2Learner,
+    RlG1,
 }
 
 impl Job {
@@ -53,6 +55,7 @@ impl Job {
         match self {
             Job::H2b => &h2b::SPEC,
             Job::K2Learner => &k2_learner::SPEC,
+            Job::RlG1 => &rl_g1::SPEC,
         }
     }
 }
@@ -214,6 +217,7 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<()> {
         Sub::Kit { dir, allow_dirty } => match vm.job {
             Job::H2b => h2b::kit(root, &vm, dir.as_deref(), allow_dirty),
             Job::K2Learner => k2_learner::kit(root, &vm, dir.as_deref(), allow_dirty),
+            Job::RlG1 => rl_g1::kit(root, &vm, dir.as_deref(), allow_dirty),
         },
         Sub::Create => {
             reset_remote_state(&vm);
@@ -225,6 +229,7 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<()> {
         Sub::Wait { poll_secs } => match vm.job {
             Job::H2b => h2b::wait(root, &vm, poll_secs),
             Job::K2Learner => k2_learner::wait(root, &vm, poll_secs),
+            Job::RlG1 => rl_g1::wait(root, &vm, poll_secs),
         },
         Sub::Status => status(&vm),
         Sub::Delete => delete(&vm),
