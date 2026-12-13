@@ -21,6 +21,21 @@ run only the framework's unit tests. `cargo dev e2e` is local, like the
 development features (`docs/dev/commands.md`); CI does not run it. Run it
 after a change to anything a player sees or presses.
 
+## Reproducing desk and puzzle regressions
+
+| Filter for `cargo dev e2e` | What it exercises |
+| --- | --- |
+| `ranked_keeps` | The automatic rating before and after choosing a deck, while searching and after cancellation. The local fixture supplies a known rating and the queue replies. |
+| `ranked_page_searches` | Moving from the player ladder to a Highlander search, changing opponents during the countdown, cancelling on a narrow screen and showing a Commander result. All opponents are fixtures. |
+| `room_team_drag` | Creating, transferring and dissolving two teams by dragging the seat controls. |
+| `room_position` | The host handover, guest controls, seat exchanges, two aligned rows, eight teams and a reversible starting-position preview. |
+| `door_eight` | Casting Giant Growth, choosing the Hawk, resolving the stack and attacking twice. The engine must report a win with the drawn Forest still in hand. Only then does the test stage a reward preview. |
+
+These checks use isolated accounts or local games. The puzzle check does
+not submit a win. The independent replay check runs with
+`cargo test -p baylee-gamehost --lib door_eight` and also covers a refused
+second mana click, two pump timings, two priority settings and both land choices.
+
 ## Writing a test
 
 ```rust
