@@ -134,16 +134,17 @@ impl TouchInput<'_, '_> {
 /// Watch the actual finger rather than the mouse cursor a phone may leave
 /// behind. A swipe or pinch loses its chance to become a long-press.
 #[derive(SystemParam)]
-pub(crate) struct TouchClock<'w> {
+pub(crate) struct TouchClock<'w, 's> {
     state: Option<ResMut<'w, TouchCard>>,
     touches: Option<Res<'w, Touches>>,
     time: Option<Res<'w, Time<Real>>>,
     hover: Option<Res<'w, HoverMap>>,
+    parents: Query<'w, 's, &'static ChildOf>,
 }
 
 pub(super) type Sources<'w, 's> = Query<'w, 's, (Entity, &'static Hint, &'static HintSeat)>;
 
-impl TouchClock<'_> {
+impl TouchClock<'_, '_> {
     pub(super) fn selected(&mut self, hints: &Sources, duel: &Duel) -> Option<PlayerId> {
         let state = self.state.as_mut()?;
         if let Some(selected) = state.selected {
@@ -168,29 +169,31 @@ impl TouchClock<'_> {
         let id = finger.id();
         let pointer = PointerId::Touch(id);
         let now = self.time.as_deref()?.elapsed();
-        let seat = self
-            .hover
-            .as_deref()?
-            .0
-            .get(&pointer)
-            .and_then(|hits| hits.keys().find_map(|e| hints.get(*e).ok()))
-            .map(|(_, _, seat)| seat.0);
         let mut down = if let Some(down) = state.down.filter(|d| d.finger == id) {
             down
         } else {
+            // Text, awards and click feedback can briefly be the deepest
+            // picked node. Capture the seat, not the current piece of ink.
+            let (_, _, seat) = self
+                .hover
+                .as_deref()?
+                .get(&pointer)?
+                .keys()
+                .flat_map(|&hit| std::iter::once(hit).chain(self.parents.iter_ancestors(hit)))
+                .find_map(|e| hints.get(e).ok())?;
             Down {
                 finger: id,
-                player: seat?,
+                player: seat.0,
                 since: now,
                 seq: sequence(duel),
                 blocked: false,
             }
         };
-        down.blocked |= seat != Some(down.player)
-            || active.next().is_some()
+        // A live view revision invalidates a short action in `press`, but
+        // may not cancel reading a player across a priority change.
+        down.blocked |= active.next().is_some()
             || duel.inspection.consumed(pointer)
-            || finger.distance().length_squared() > crate::touch::SLOP.powi(2)
-            || down.seq != sequence(duel);
+            || finger.distance().length_squared() > crate::touch::SLOP.powi(2);
         if !down.blocked && now.saturating_sub(down.since) >= crate::touch::HOLD {
             state.selected = Some(down.player);
             down.blocked = true;

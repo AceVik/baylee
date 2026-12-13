@@ -168,6 +168,37 @@ fn hold_pins_before_release_and_browsing_is_neither_a_target_nor_a_camera_change
 }
 
 #[test]
+fn a_stationary_hold_survives_new_chip_ink_and_priority_updates() {
+    let (mut app, _, chip) = table(true);
+    let text = app.world_mut().spawn(ChildOf(chip)).id();
+    touch(&mut app, text, TouchPhase::Started, 100.);
+    app.world_mut().despawn(text);
+    app.world_mut().resource_mut::<HoverMap>().clear();
+    app.world_mut()
+        .resource_mut::<Duel>()
+        .view
+        .as_mut()
+        .unwrap()
+        .seq += 1;
+    app.world_mut()
+        .resource_mut::<Time<Real>>()
+        .advance_by(crate::touch::HOLD);
+    app.update();
+    assert_eq!(visible(&mut app), Some(PlayerId::new(1)));
+    click(&mut app, chip, crate::touch::HOLD);
+    assert_eq!(visible(&mut app), Some(PlayerId::new(1)));
+    assert_eq!(
+        app.world()
+            .resource::<Duel>()
+            .interaction
+            .as_ref()
+            .unwrap()
+            .pick_count(),
+        0
+    );
+}
+
+#[test]
 fn ordinary_tap_opens_a_plate_and_a_chip_still_visits_the_seat() {
     let (mut app, plate, chip) = table(false);
     click(&mut app, plate, TAP);
