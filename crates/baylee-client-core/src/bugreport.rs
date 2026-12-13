@@ -352,9 +352,8 @@ pub struct Settings {
     pub music: String,
     /// How many gateways this device has saved: a count, never an address.
     pub saved_gateways: usize,
-    /// The account's preferences (key bindings, standing answers,
-    /// automation), as the client keeps them. They name abilities and keys,
-    /// never people.
+    /// Whitelisted controls, display and automation preferences. Never the
+    /// synchronized account blob, which can include private deck lists.
     pub preferences: Option<serde_json::Value>,
 }
 

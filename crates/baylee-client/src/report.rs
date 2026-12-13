@@ -44,6 +44,7 @@ mod corner;
 mod field;
 pub(crate) mod form;
 mod keys;
+mod preferences;
 mod refs;
 mod shot;
 mod transition;
@@ -608,13 +609,13 @@ fn gather(
         game,
         log,
         settings: Some(Settings {
-            lang: settings.lang.clone(),
+            lang: Lang::of(&settings.lang).code().into(),
             preview_scale: settings.preview_scale,
             prefer_text_view: settings.prefer_text_view,
             zone_view: format!("{:?}", settings.zone_view),
             music: format!("{:?}", settings.music),
             saved_gateways: settings.gateways.len(),
-            preferences: prefs.and_then(|p| serde_json::from_str(&p.all().to_json()).ok()),
+            preferences: prefs.map(|p| preferences::summary(p.all())),
         }),
         screenshot: None,
         local_record: None,
@@ -718,7 +719,7 @@ fn system(
             )
         }),
         scale: window.map_or(1.0, |w| w.resolution.scale_factor()),
-        lang: lang.to_string(),
+        lang: Lang::of(lang).code().into(),
     }
 }
 

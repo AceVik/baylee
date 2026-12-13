@@ -1252,8 +1252,10 @@ report once it has it is theirs to describe.
     in it.
   - *Settings:* language, preview size, text view, zone view, music level,
     the number (not the addresses) of saved gateways, and the account's
-    preferences (key bindings, standing answers, automation). Never the
-    username, a gateway address or a token.
+    recognized key bindings, phase stops, automation switches, count of
+    per-ability answers, and display and sound preferences. This is an
+    explicit selection. It excludes deck variants, folders, tags, favourites,
+    card lists, chat, unknown account fields, addresses and credentials.
   - *Picture of the Baylee window* (`Category::Screenshot`): a PNG of the
     client's own window as it was when the form opened (Bevy's
     `Screenshot::primary_window`, the frame the client rendered), at most
