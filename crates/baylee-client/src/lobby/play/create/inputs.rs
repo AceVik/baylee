@@ -95,7 +95,7 @@ impl Input {
                 Press::Play(action),
             );
             if kit.m.touch() {
-                let min = px_fixed(kit.m.hit.max(kit.m.scaled(52.)));
+                let min = px_fixed(kit.m.hit.max(kit.m.scaled(68.)));
                 commands
                     .entity(button)
                     .entry::<Node>()

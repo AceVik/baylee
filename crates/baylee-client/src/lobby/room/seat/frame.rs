@@ -56,9 +56,7 @@ pub(super) fn card(commands: &mut Commands, parent: Entity, chair: Chair, accent
 
 fn height(chair: Chair) -> Val {
     let m = chair.kit.m;
-    let rows = if chair.compact { 84. } else { 112. };
-    let rail = if m.touch() { m.scaled(96.) } else { 0. };
-    px_fixed((2. * m.hit).max(m.scaled(rows)).max(rail))
+    px_fixed((2. * m.hit).max(m.scaled(if chair.compact { 84. } else { 112. })))
 }
 
 fn rail_width(kit: Kit) -> Val {

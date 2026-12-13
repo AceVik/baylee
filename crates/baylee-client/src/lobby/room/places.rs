@@ -646,7 +646,11 @@ fn row(c: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit, game: &Ga
 
 /// The gold pip stays under the viewer. The ring follows the represented chair.
 pub(super) fn map_button(c: &mut Commands, kit: Kit, game: &GameSummary, at: u8) -> Entity {
-    let size = kit.m.px(if kit.m.touch() { 42. } else { 35. });
+    let size = if kit.m.touch() {
+        px_fixed(kit.m.hit - 4.)
+    } else {
+        kit.m.px(35.)
+    };
     let face = c
         .spawn((
             Node {
@@ -706,10 +710,6 @@ pub(super) fn map_button(c: &mut Commands, kit: Kit, game: &GameSummary, at: u8)
             ))
             .id();
         c.entity(face).add_child(swap);
-        c.entity(hit).entry::<Node>().and_modify(move |mut n| {
-            n.min_width = px_fixed(kit.m.hit.max(kit.m.scaled(52.)));
-            n.min_height = px_fixed(kit.m.hit.max(kit.m.scaled(48.)));
-        });
     }
     controls::attach_tooltip(c, hit, kit, Phrase::RoomSeatMapHint.text(kit.lang()));
     hit

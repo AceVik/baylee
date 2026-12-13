@@ -19,6 +19,21 @@ fn touch_create_explains_the_selected_template_and_rules_without_hover() {
     app.update();
     press(&mut app, Press::Play(PlayPress::CreateTable));
     let lang = app.world().resource::<LobbyState>().lobby.lang();
+    for action in [
+        PlayPress::Life(-1),
+        PlayPress::Life(1),
+        PlayPress::Mulligans(false),
+        PlayPress::StepClock(true),
+    ] {
+        let hit = press_target(&mut app, Press::Play(action));
+        let node = app.world().get::<Node>(hit).unwrap();
+        for size in [node.min_height, node.min_width] {
+            assert!(
+                matches!(size, Val::Px(n) if n * (390. / 720.) >= 32.),
+                "{action:?}: {size:?}"
+            );
+        }
+    }
     let text = labels(&mut app);
     for wanted in [
         Phrase::TableWatchOn.text(lang),

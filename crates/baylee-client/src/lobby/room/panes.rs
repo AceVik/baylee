@@ -45,7 +45,7 @@ fn show(
 ) {
     let surface = surfaces::sheet_box_headed(
         c,
-        kit,
+        crate::lobby::form::table_sheet(kit),
         width,
         surfaces::SheetHeader::new(title)
             .icon(icon)

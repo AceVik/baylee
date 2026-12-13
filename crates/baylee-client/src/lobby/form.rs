@@ -18,6 +18,29 @@ const CAPTION_W: f32 = 124.0;
 /// Font Awesome's warning triangle.
 const WARNING: char = '\u{f071}';
 
+/// Table controls on the 720-high canvas. At a 390-point window height each
+/// 60-unit target is still 32.5 points across. Enlarging the controls alone
+/// preserves the four columns and leaves portrait and card art unscaled.
+pub(super) fn table_targets(mut kit: Kit, mut fields: super::Metrics) -> (Kit, super::Metrics) {
+    if kit.m.touch() {
+        kit.m.hit = kit.m.hit.max(60.);
+        kit.m.control = kit.m.control.max(60.);
+        kit.m.small = kit.m.small.max(15.);
+        kit.m.text = kit.m.text.max(17.);
+        fields.tap = fields.tap.max(kit.m.hit);
+        fields.text = fields.text.max(kit.m.text);
+    }
+    (kit, fields)
+}
+
+/// A separate corner target can use more room than a row of eight presets.
+pub(super) fn table_sheet(mut kit: Kit) -> Kit {
+    if kit.m.touch() {
+        kit.m.hit = kit.m.hit.max(72.);
+    }
+    kit
+}
+
 /// How a line under a control reads.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Tone {

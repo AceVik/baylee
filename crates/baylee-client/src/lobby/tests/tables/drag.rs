@@ -248,6 +248,22 @@ fn touch_portrait_explains_tapping_and_assigns_a_team_without_dragging() {
     });
     assert_eq!(team(&app, 0), Some(1));
     assert_eq!(team(&app, 1), None);
+    // The host can also assign from the team editor, then remove the same
+    // player from their portrait. No drag or hover is required for either.
+    tap_control(&mut app, "open team", |p| {
+        *p == Press::Room(RoomPress::TeamTarget(1))
+    });
+    tap_control(&mut app, "add P2", |p| {
+        *p == Press::Room(RoomPress::SeatTeam(0, 1, 1))
+    });
+    assert_eq!(team(&app, 1), Some(1));
+    tap_control(&mut app, "inspect P2", |p| {
+        *p == Press::Room(RoomPress::Inspect(1))
+    });
+    tap_control(&mut app, "return to solo", |p| {
+        *p == Press::Room(RoomPress::SeatTeam(0, 1, 0))
+    });
+    assert_eq!(team(&app, 1), None);
 }
 
 #[test]

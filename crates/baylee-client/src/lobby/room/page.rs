@@ -52,6 +52,7 @@ pub(in crate::lobby) fn draw(
     scroll: &Scrolled,
     index: usize,
 ) {
+    let (kit, m) = crate::lobby::form::table_targets(kit, m);
     let lobby = &state.lobby;
     let lang = lobby.lang();
     let game = &lobby.games()[index];

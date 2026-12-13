@@ -166,6 +166,7 @@ mod tests {
             m,
             language: Lang::De,
         };
+        let (kit, fields) = crate::lobby::form::table_targets(kit, Metrics::of(1280.));
         let mut commands = app.world_mut().commands();
         let root = commands
             .spawn(Node {
@@ -176,15 +177,7 @@ mod tests {
             })
             .id();
         let details = commands.spawn(Node::default()).id();
-        draw(
-            &mut commands,
-            root,
-            details,
-            &state,
-            kit,
-            Metrics::of(1280.),
-            0,
-        );
+        draw(&mut commands, root, details, &state, kit, fields, 0);
         app.world_mut().flush();
         for _ in 0..4 {
             app.update();
@@ -217,7 +210,10 @@ mod tests {
             let map = bounds(RoomPress::Places(places::Action::Inspect(at)));
             let inspect = bounds(RoomPress::Inspect(at));
             let team = bounds(RoomPress::TeamTarget(at + 1));
-            assert!(map.width() >= 52. && map.height() >= 48., "{map:?}");
+            assert!(
+                map.width().min(map.height()) * (390. / 720.) >= 32.,
+                "{map:?}"
+            );
             assert!(map.max.x <= inspect.min.x, "{map:?} {inspect:?}");
             assert!(inspect.width() >= hit && inspect.height() >= hit);
             assert!(team.width() >= hit && team.height() >= hit);

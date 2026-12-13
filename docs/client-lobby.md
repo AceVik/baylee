@@ -152,6 +152,14 @@ assignment choices. A background refresh preserves the drag across a redraw.
 A release during the refresh waits for the response and is cancelled if
 the room, host, source seat or team assignments changed.
 
+On touch the room header explains the portrait and seat-map gestures. The
+info symbol opens seat details and the host's grip also starts a team drag.
+Tapping a team instead opens its roster, so the host can assign or remove
+players without dragging. The create-table form shows the selected template's
+description, spectator access, numeric ranges and clock examples inline.
+Controls use at least 60 canvas units and the close target uses 72, giving
+32.5 and 39 logical points respectively at 844 × 390 in landscape.
+
 The central team strip shows members to all participants. The host can
 select a team's pencil, name it and press Enter or Save. Reset restores
 the localised number. The same names appear in the seat map, player

@@ -125,7 +125,7 @@ fn template_tile(
             Role::Segment,
             Node {
                 width: percent(100),
-                min_height: px_fixed(kit.m.control * 1.4),
+                min_height: px_fixed(kit.m.control * if kit.m.touch() { 1.1 } else { 1.4 }),
                 flex_grow: 1.0,
                 flex_direction: FlexDirection::Column,
                 row_gap: kit.m.px(2.0),
@@ -329,6 +329,7 @@ pub(super) fn create_sheet(
     editing: bool,
     scrolled: &Scrolled,
 ) {
+    let (kit, metrics) = form::table_targets(kit, metrics);
     let lobby = &state.lobby;
     let lang = lobby.lang();
     let stacked = stacked(kit);
@@ -554,7 +555,7 @@ pub(super) fn create_sheet(
     }
     let surface = surfaces::sheet_box_headed(
         commands,
-        kit,
+        form::table_sheet(kit),
         SheetWidth::Medium,
         header.close(Press::Play(PlayPress::CloseSheet)),
         &body,
@@ -570,7 +571,7 @@ pub(super) fn create_sheet(
         .entry::<Node>()
         .and_modify(move |mut n| {
             if !stacked {
-                n.width = kit.m.px(if kit.m.touch() { 944. } else { 834. });
+                n.width = kit.m.px(if kit.m.touch() { 1056. } else { 834. });
             }
         });
     let scrim = surfaces::sheet(commands, surface);
