@@ -360,6 +360,13 @@ impl LogBook {
     /// and without the panel's indent, such as a language-model seat.
     #[must_use]
     pub fn lines_whole(&self, wording: &Wording<'_>) -> Vec<LogLine> {
+        self.lines_whole_since(0, wording)
+    }
+
+    /// Append to a filtered view. A target or mode must still name its
+    /// source even when the previous entry was filtered out.
+    #[must_use]
+    pub fn lines_whole_since(&self, index: usize, wording: &Wording<'_>) -> Vec<LogLine> {
         let writer = Writer {
             wording,
             defenders: &self.defenders,
@@ -367,6 +374,7 @@ impl LogBook {
         self.entries
             .iter()
             .enumerate()
+            .skip(index)
             .map(|(at, entry)| writer.line(at, entry, None))
             .collect()
     }

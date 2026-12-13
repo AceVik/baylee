@@ -70,8 +70,10 @@ use bevy::ui::ScrollPosition;
 use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
 use std::collections::BTreeMap;
 
-pub(crate) mod focus;
+pub mod focus;
+pub(crate) mod insights;
 pub mod items;
+pub(crate) mod media;
 pub mod search;
 pub mod virtual_list;
 
@@ -234,6 +236,11 @@ pub struct LogRevision {
     rows: virtual_list::VirtualLog,
     query: String,
     filter: search::LogFilter,
+    topic: Option<baylee_client_core::gamelog::Topic>,
+    projected: Option<(
+        baylee_client_core::replay::Perspective,
+        Option<crate::replay::SharedTimeline>,
+    )>,
     focused: bool,
     caret: (usize, Option<std::ops::Range<usize>>),
     empty_results: bool,
@@ -252,6 +259,8 @@ impl LogRevision {
             && self.rewrites == next.rewrites
             && self.query == next.query
             && self.filter == next.filter
+            && self.topic == next.topic
+            && self.projected == next.projected
             && self.focused == next.focused
             && self.caret == next.caret
             // An empty book drew its empty line, which the first line
@@ -480,6 +489,11 @@ pub fn sync_log(
         rows: virtual_list::VirtualLog::default(),
         query: search.query().to_owned(),
         filter: search.filter(),
+        topic: search.topic,
+        projected: duel
+            .replay
+            .as_ref()
+            .map(|r| (r.perspective, r.timeline.clone())),
         focused: search.focused(),
         caret: search.caret(),
         empty_results: revision.empty_results,
@@ -498,7 +512,7 @@ pub fn sync_log(
     }
     let len = duel.log.len();
     let drawn = standing.is_some_and(|kids| !kids.is_empty());
-    if revision.extends(&next, len) && drawn && !(search.active() && len > revision.drawn) {
+    if revision.extends(&next, len) && drawn && !(revision.empty_results && len > revision.drawn) {
         let Some((list, mut follow, mut scroll)) = lists.iter_mut().next() else {
             return;
         };
@@ -509,13 +523,16 @@ pub fn sync_log(
         if len > revision.drawn {
             let from = revision.drawn;
             let mut run = revision.run;
-            let lines = duel.log.lines_since(from, &wording);
-            revision
-                .rows
-                .append(virtual_list::append_entries(&lines, from, &mut run));
-            if !next_follow.stuck {
+            let entries = if search.active() {
+                search.results(&duel, duel.log.lines_whole_since(from, &wording))
+            } else {
+                let lines = duel.log.lines_since(from, &wording);
+                virtual_list::append_entries(&lines, from, &mut run)
+            };
+            if !entries.is_empty() && !next_follow.stuck {
                 next_follow.unseen = true;
             }
+            revision.rows.append(entries);
             revision.drawn = len;
             revision.run = run;
         }
@@ -537,7 +554,7 @@ pub fn sync_log(
                 &mut next_scroll,
                 &nodes,
                 &mut spacers,
-                &mut |_, line, _, row| focus::attach(row, line),
+                &mut |_, line, _, row| media::draw(row, line, &duel, &fonts, &wording),
             );
         }
         follow.set_if_neq(next_follow);
@@ -557,24 +574,23 @@ pub fn sync_log(
     }
     let lookup = LogTexts(texts.as_deref());
     let wording = wording(&duel, lang, &lookup);
-    let lines = duel.log.lines(&wording);
-    let (all_entries, run) = virtual_list::entries(&lines);
-    let entries = if search.active() {
-        let needle = search.query().trim().to_lowercase();
-        lines
-            .iter()
-            .enumerate()
-            .filter(|(_, line)| search.matches(line, duel.reader(), &needle))
-            .map(|(order, line)| virtual_list::Entry::Line {
-                order,
-                line: line.clone(),
-            })
-            .collect()
+    let (entries, run) = if search.active() {
+        (
+            search.results(&duel, duel.log.lines_whole(&wording)),
+            PhaseRun::default(),
+        )
     } else {
-        all_entries
+        virtual_list::entries(&duel.log.lines(&wording))
     };
     let no_results = entries.is_empty();
-    let (parts, list) = draw_all(&mut commands, &fonts, &wording, &lines, &search, no_results);
+    let (parts, list) = draw_all(
+        &mut commands,
+        &fonts,
+        &wording,
+        duel.log.is_empty(),
+        &search,
+        no_results,
+    );
     crate::hud::add_children_if_alive(&mut commands, panel, &parts);
     let mut rows = std::mem::take(&mut revision.rows);
     rows.replace(entries);
@@ -597,7 +613,7 @@ pub fn sync_log(
             &mut scroll,
             &nodes,
             &mut spacers,
-            &mut |_, line, _, row| focus::attach(row, line),
+            &mut |_, line, _, row| media::draw(row, line, &duel, &fonts, &wording),
         );
         commands.entity(list).insert((follow, scroll));
     }
@@ -616,13 +632,14 @@ fn draw_all(
     commands: &mut Commands,
     fonts: &UiFonts,
     wording: &Wording,
-    lines: &[LogLine],
+    empty: bool,
     search: &search::LogSearch,
     no_results: bool,
-) -> ([Entity; 4], Entity) {
+) -> ([Entity; 5], Entity) {
     let lang = wording.lang;
     let head = head(commands, fonts, lang);
     let controls = search::controls(commands, fonts, lang, search);
+    let topics = insights::topics(commands, fonts, lang, search.topic);
     let body = commands
         .spawn((
             Node {
@@ -653,10 +670,10 @@ fn draw_all(
             },
         ))
         .id();
-    if lines.is_empty() || no_results {
+    if empty || no_results {
         let empty = commands
             .spawn((
-                Text::new(if lines.is_empty() {
+                Text::new(if empty {
                     Phrase::GameLogEmpty.text(lang)
                 } else {
                     Phrase::PanelLogNoMatches.text(lang)
@@ -688,7 +705,7 @@ fn draw_all(
             px(STRIP_R),
         ))
         .id();
-    ([head, controls, body, rim], list)
+    ([head, controls, topics, body, rim], list)
 }
 
 /// The catalog's text as the log reads it: card names, and the words of a

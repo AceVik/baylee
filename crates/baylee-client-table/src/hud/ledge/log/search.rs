@@ -3,6 +3,7 @@ use super::{
     Duel, LOG_CLOSE_PT, LOG_LINE_PT, LOG_PAD, Lang, LogLine, LogPanel, Phrase, PlayerId, UiButton,
     UiFonts, btn_radius, glyph, icon_tf, palette, tf,
 };
+use baylee_client_core::gamelog::Topic;
 use baylee_client_core::{cardsearch::Gesture, textbuf::TextBuffer};
 use bevy::input::keyboard::KeyboardInput;
 use bevy::prelude::*;
@@ -40,6 +41,7 @@ impl LogFilter {
 pub struct LogSearch {
     field: TextBuffer,
     filter: LogFilter,
+    pub(super) topic: Option<Topic>,
     focused: bool,
     epoch: u64,
     game: Option<(
@@ -63,7 +65,7 @@ impl LogSearch {
         (self.field.cursor(), self.field.selection())
     }
     pub(super) fn active(&self) -> bool {
-        !self.query().trim().is_empty() || self.filter != LogFilter::All
+        !self.query().trim().is_empty() || self.filter != LogFilter::All || self.topic.is_some()
     }
     fn focus(&mut self) {
         if !self.focused {
@@ -89,7 +91,28 @@ impl LogSearch {
                 .iter()
                 .any(|name| name.card.is_some() || name.token.is_some()),
         };
-        kind && line.text.to_lowercase().contains(needle)
+        kind && (needle.is_empty() || line.text.to_lowercase().contains(needle))
+    }
+
+    pub(super) fn results(
+        &self,
+        duel: &Duel,
+        lines: Vec<LogLine>,
+    ) -> Vec<super::virtual_list::Entry> {
+        let needle = self.query().trim().to_lowercase();
+        lines
+            .into_iter()
+            .filter(|line| self.matches(line, duel.reader(), &needle))
+            .filter(|line| {
+                self.topic.is_none_or(|topic| {
+                    duel.log.entries().get(line.index).and_then(Topic::of) == Some(topic)
+                })
+            })
+            .map(|line| super::virtual_list::Entry::Line {
+                order: line.index,
+                line,
+            })
+            .collect()
     }
 
     fn limit(&mut self) {
@@ -191,6 +214,7 @@ pub fn softkeys(
     {
         state.field.clear();
         state.filter = LogFilter::All;
+        state.topic = None;
         state.focused = false;
         state.game = game.map(|(id, seat, perspective)| (id.to_owned(), seat, perspective));
     }

@@ -25,8 +25,9 @@ pub(super) fn attach(row: &mut EntityCommands, line: &LogLine) {
     row.insert((References(ids), Pickable::default()));
 }
 
+/// Public battlefield representatives under the history pointer.
 #[derive(Resource, Default)]
-pub(crate) struct Focus(Vec<ObjectId>);
+pub struct Focus(Vec<ObjectId>);
 
 impl Focus {
     pub(crate) fn contains(&self, id: ObjectId) -> bool {
