@@ -832,8 +832,10 @@ fn ready(state: &LobbyState) -> bool {
 pub(crate) fn poll(
     mut lobby: ResMut<LobbyState>,
     mut commands: Commands,
-    mut opening: MessageWriter<DuelCommand>,
-    mut formats: Option<MessageWriter<baylee_client_table::OpeningFormat>>,
+    (mut opening, mut formats): (
+        MessageWriter<DuelCommand>,
+        Option<MessageWriter<baylee_client_table::OpeningFormat>>,
+    ),
     phase: Option<Res<State<DuelPhase>>>,
     mut scrolled: Option<ResMut<crate::lobby::Scrolled>>,
     mut settings: Option<ResMut<crate::settings::ClientSettings>>,
