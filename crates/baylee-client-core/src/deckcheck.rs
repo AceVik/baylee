@@ -10,6 +10,10 @@ use crate::i18n::{Lang, Phrase};
 use baylee_cardtext::Problem;
 use baylee_core::ids::CardIndex;
 
+mod saved;
+pub use saved::saved_legality;
+pub(crate) use saved::saved_overview;
+
 /// What a format is called, or `None` for one this build has no words for:
 /// the list of formats follows the feed, so that one is shown as the feed
 /// spells it, as an unknown key is. The word is the data's, and a blank
