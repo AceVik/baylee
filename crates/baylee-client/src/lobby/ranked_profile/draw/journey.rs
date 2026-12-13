@@ -26,22 +26,7 @@ pub(super) fn draw(
 ) {
     let lang = kit.lang();
     let format = j.format(p);
-    let nav = gallery(c, parent, kit);
-    for (i, s) in std::iter::once(&p.season)
-        .chain(&j.archive.seasons)
-        .enumerate()
-    {
-        let id = (i != 0).then_some(s.id);
-        button(
-            c,
-            nav,
-            kit,
-            &s.name,
-            Choice::Season(id),
-            id == j.archive.selected,
-            ("season", i),
-        );
-    }
+    seasons(c, parent, kit, &p.season, j);
     let tabs = gallery(c, parent, kit);
     for (i, f) in Format::ALL.into_iter().enumerate() {
         button(
@@ -122,6 +107,40 @@ pub(super) fn draw(
     }
     if let Some(items) = items {
         rewards(c, parent, kit, items, season);
+    }
+}
+
+/// Keep the current season and the selected season's neighbours in reach.
+/// A long career should not push the chart below a wall of season names.
+fn seasons(c: &mut Commands, parent: Entity, kit: Kit, current: &Season, j: &Journal) {
+    let nav = gallery(c, parent, kit);
+    let archive = &j.archive;
+    let selected = archive
+        .seasons
+        .iter()
+        .position(|s| Some(s.id) == archive.selected)
+        .unwrap_or_default();
+    let first = selected
+        .saturating_sub(1)
+        .min(archive.seasons.len().saturating_sub(3));
+    for (i, s) in std::iter::once(current)
+        .chain(archive.seasons.iter().skip(first).take(3))
+        .enumerate()
+    {
+        let id = (i != 0).then_some(s.id);
+        let mut name = s.name.chars().take(24).collect::<String>();
+        if name.len() < s.name.len() {
+            name.push('…');
+        }
+        button(
+            c,
+            nav,
+            kit,
+            &name,
+            Choice::Season(id),
+            id == archive.selected,
+            ("season", i),
+        );
     }
 }
 
@@ -300,6 +319,7 @@ fn chart(c: &mut Commands, parent: Entity, kit: Kit, slice: &[Game], game: Game)
                 },
                 BackgroundColor(tokens::PANEL),
                 Choice::Match(g.id),
+                crate::lobby::hint::HoverHint(receipt(*g, kit.lang())),
                 Pickable::default(),
                 bevy::picking::hover::PickingInteraction::default(),
             ))
@@ -330,10 +350,7 @@ fn chart(c: &mut Commands, parent: Entity, kit: Kit, slice: &[Game], game: Game)
     }
 }
 
-fn details(c: &mut Commands, parent: Entity, kit: Kit, game: Game) {
-    let lang = kit.lang();
-    let details = gallery(c, parent, kit);
-    standing_icon(c, details, kit, game.rank, Track::Player);
+fn receipt(game: Game, lang: super::Lang) -> String {
     let verdict = if game.won() {
         Phrase::RankedWon
     } else if game.result == Outcome::Draw {
@@ -341,21 +358,22 @@ fn details(c: &mut Commands, parent: Entity, kit: Kit, game: Game) {
     } else {
         Phrase::RankedLost
     };
-    label(
-        c,
-        details,
-        kit,
-        &Phrase::RankedReceipt.fill(
-            lang,
-            &[
-                model::format_name(game.format, lang),
-                verdict.text(lang),
-                &format!("{:+}", game.delta),
-                &game.elo.to_string(),
-            ],
-        ),
-        tokens::INK,
-    );
+    Phrase::RankedReceipt.fill(
+        lang,
+        &[
+            model::format_name(game.format, lang),
+            verdict.text(lang),
+            &format!("{:+}", game.delta),
+            &game.elo.to_string(),
+        ],
+    )
+}
+
+fn details(c: &mut Commands, parent: Entity, kit: Kit, game: Game) {
+    let lang = kit.lang();
+    let details = gallery(c, parent, kit);
+    standing_icon(c, details, kit, game.rank, Track::Player);
+    label(c, details, kit, &receipt(game, lang), tokens::INK);
     label(
         c,
         details,

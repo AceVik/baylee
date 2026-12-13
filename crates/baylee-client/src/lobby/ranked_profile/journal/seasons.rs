@@ -74,6 +74,7 @@ impl Read {
 pub(crate) struct Archive {
     pub seasons: Vec<Season>,
     pub selected: Option<Id>,
+    current: Option<Id>,
     older: Option<Profile>,
     pending: Option<(Read, Inbox<Option<Response>>)>,
     pub failed: bool,
@@ -131,6 +132,14 @@ impl Archive {
         format: Format,
         version: u64,
     ) -> bool {
+        if self.current != Some(current.season.id) {
+            // A season can close while the game stays open. Let the server
+            // supply its end time and detach any replies for the old board.
+            *self = Self {
+                current: Some(current.season.id),
+                ..Self::default()
+            };
+        }
         if let Some((task, inbox)) = &mut self.pending {
             let Some(answer) = delivered(inbox, || None) else {
                 return false;
