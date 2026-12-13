@@ -109,7 +109,13 @@ impl Player {
         send(&mut self.socket, &command).await
     }
 
-    pub async fn event(&mut self) -> Result<Event> {
+    pub async fn keep_alive(&mut self) -> Result<()> {
+        loop {
+            self.event().await?;
+        }
+    }
+
+    async fn event(&mut self) -> Result<Event> {
         let event = receive(&mut self.socket).await?;
         match &event {
             Event::View(view) => {
@@ -280,6 +286,17 @@ impl Player {
             "refused purchase changed the inventory or balance"
         );
         Ok(())
+    }
+
+    pub async fn exchanged(&mut self, item: Item) -> Result<()> {
+        self.wait("trade receipt", |_, event| {
+            matches!(event, Event::Notice(Notice::Exchanged)).then_some(())
+        })
+        .await?;
+        self.until("trade inventory", |v| {
+            v.trade.is_none() && v.me.inventory == [item]
+        })
+        .await
     }
 
     pub async fn travel(&mut self, zone: Zone) -> Result<()> {

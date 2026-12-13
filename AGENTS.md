@@ -117,6 +117,7 @@ unofficial, non-commercial fan project.
 | Development and release tools (`cargo dev`, `cargo tools`) | `docs/dev-tools.md` |
 | Local PC/GPU monitoring dashboard (Baylee Pulse) | `docs/workstation-monitor.md` |
 | Crates, engine, hidden information and seats, the gateway | `docs/architecture.md` |
+| Adventure, realm, zone workers, world content and troubleshooting | `docs/adventure.md` |
 | Words that mean one thing here | `docs/dictionary.md` |
 | The engine's internals (normative) | `docs/engine-internals.md`, `docs/mana-notation.md`, `docs/pending-constraints.md`, `docs/cost-model.md` |
 | Verification hooks, performance baselines | `docs/verification-hooks.md`, `docs/perf-baseline.md`, `docs/perf-client.md` |

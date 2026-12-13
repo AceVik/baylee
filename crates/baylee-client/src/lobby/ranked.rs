@@ -357,7 +357,13 @@ pub(super) fn install(app: &mut App) {
         native::close_game_transport,
     )
     .add_systems(OnEnter(crate::DuelPhase::Closed), native::clear_game_marker);
-    app.add_systems(Update, native::poll.after(super::poll).before(super::ui));
+    app.add_systems(
+        Update,
+        native::poll
+            .after(super::poll)
+            .before(super::ui)
+            .run_if(not(super::destination::away)),
+    );
     app.add_systems(
         PostUpdate,
         inline::reveal_focus

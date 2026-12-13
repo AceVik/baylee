@@ -1,0 +1,21 @@
+[package]
+name = "baylee-client-world"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Baylee Adventure desktop world renderer and movement controls"
+
+[lints]
+workspace = true
+
+[dependencies]
+baylee-client-kit.workspace = true
+baylee-world-client-core.workspace = true
+baylee-world-protocol.workspace = true
+bevy.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+baylee-world-engine.workspace = true

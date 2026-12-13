@@ -159,8 +159,11 @@ dev-table --seats 4 --ai sharp [--play] [--teams 1,1,2] [--bridge house|scripted
 
 ```bash
 cargo dev stack up                            # local PostgreSQL 18 + feedback + gateway + agent + interactive client (monitor 2)
+cargo dev stack up --world                    # add an Adventure realm and two zone workers
+cargo dev stack up --world --gate-profile --no-client  # backend-only Adventure with unstamped target/gate builds
 cargo dev stack up --central ../baylee-central   # the same, with Central, its website, the Tower authority and Daily/Weekly tasks (see below)
 cargo dev stack status                        # check liveness of the local stack
+cargo dev stack fail-worker --slot 1          # exercise Adventure failover once in a running --world stack
 cargo dev stack client [--monitor 2]          # open an interactive client against the running local stack
 cargo dev stack down                          # stop the local stack and verify its ports closed
 cargo build -p baylee-engine-local            # build the sibling engine before running a desktop client directly
@@ -179,6 +182,31 @@ adb forward tcp:28773 tcp:28770           # Android dev-control
 cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATABASE_URL
 ```
 
+- `--world` starts `baylee-realm` with its own disposable database in the
+  local PostgreSQL cluster. Two `baylee-world-server` processes connect
+  through the gateway. The stack opens the client and announces
+  `STACK_READY` only after the gateway reports a ready realm and both
+  workers. With `--no-client`, open the client later with `cargo dev stack
+  client`. You can combine `--world` with `--central`. For faster local
+  checks without an owned Central, `--gate-profile` reuses unstamped
+  `target/gate` builds. Central challenge certificates require the ordinary
+  stamped build. A later `stack client` uses the chosen profile.
+  - The [desktop Adventure check](e2e.md#a-guests-first-adventure) uses
+    a separate guest stack to capture an actual trip from the editor
+    through town and into the forest.
+  - Set `BAYLEE_WORLD_CONTENT` to test the same local content file on the
+    realm and workers. With it unset they use the built-in content.
+    Set `BAYLEE_REALM_LOG=debug` and `BAYLEE_WORLD_LOG=debug` for more
+    detailed logs. Look in `<state>/logs/` for `baylee-realm`, `baylee-world-server-1` and
+    `baylee-world-server-2` output. `stack down` discards the database
+    including its Adventure characters.
+  - To exercise the loss of a host, use `stack fail-worker --slot 1` or
+    `--slot 2` while players are connected. The supervisor retires that
+    worker for the rest of the run. The command waits for a ready realm
+    with one remaining worker. Check player state in the client and
+    worker assignments in the logs. The command refuses to remove the
+    last worker. A fresh `stack up --world` after `down` restores both.
+    When using a custom `--state-dir`, pass it to every stack command.
 - `cargo dev stack up` alone signs in guests only: no Central, no Tower, no
   tasks, and "Register" in the client would open the live website.
   `--central <checkout>` takes a sibling Baylee Central checkout and adds the

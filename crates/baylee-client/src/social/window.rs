@@ -1040,11 +1040,12 @@ fn sync_lobby_window(
     host: Res<SocialHost>,
     mut ui: ResMut<ChatUi>,
     fonts: Res<UiFonts>,
-    (settings, phase, lobby, journey): (
+    (settings, phase, lobby, journey, destination): (
         Option<Res<crate::settings::ClientSettings>>,
         Option<Res<State<DuelPhase>>>,
         Option<Res<crate::lobby::LobbyState>>,
         Option<Res<crate::arrival::Journey>>,
+        Option<Res<State<crate::lobby::destination::Destination>>>,
     ),
     (duel, texts, folds): (
         Option<Res<Duel>>,
@@ -1098,13 +1099,14 @@ fn sync_lobby_window(
                     baylee_client_core::lobby::Screen::Seated(_)
                 )
             }));
-    let shell = lobby.as_ref().is_some_and(|l| {
-        (l.central_ready() && l.can_use_contacts())
-            || !matches!(
-                l.lobby.screen(),
-                baylee_client_core::lobby::Screen::SignIn { .. }
-            )
-    });
+    let shell = !crate::lobby::destination::away(destination)
+        && lobby.as_ref().is_some_and(|l| {
+            (l.central_ready() && l.can_use_contacts())
+                || !matches!(
+                    l.lobby.screen(),
+                    baylee_client_core::lobby::Screen::SignIn { .. }
+                )
+        });
     let ending = at_table && duel.as_ref().is_some_and(|d| d.ending().is_some());
     let Some(machine) = host
         .machine()

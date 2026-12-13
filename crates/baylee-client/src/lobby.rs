@@ -73,6 +73,7 @@ const STARTER: &str = "Allytifact";
 #[derive(Default)]
 pub struct LobbyPlugin;
 
+pub(crate) mod destination;
 mod plugin;
 
 /// Which of Central's forms went off the stage last, so that it leaves drawn
@@ -109,6 +110,8 @@ pub struct LobbyState {
     pub(crate) gateway_selected: bool,
     pub(super) left_central: LeftCentral,
     gateway_epoch: u64,
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    pub(crate) adventure: destination::Entry,
     /// What each address said when asked about itself, by address.
     ///
     /// Keyed by the address and not by [`Self::gateway_epoch`]: every saved
@@ -636,6 +639,8 @@ impl LobbyState {
             gateway_selected: false,
             left_central: LeftCentral::No,
             gateway_epoch: 0,
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            adventure: destination::Entry::default(),
             #[cfg(not(target_arch = "wasm32"))]
             bearer: crate::replay::Bearer::default(),
             auth_probes: Arc::default(),

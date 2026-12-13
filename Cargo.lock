@@ -1885,6 +1885,8 @@ dependencies = [
  "baylee-client-kit",
  "baylee-client-mcp",
  "baylee-client-table",
+ "baylee-client-world",
+ "baylee-client-world-ui",
  "baylee-core",
  "baylee-engine",
  "baylee-engine-local",
@@ -1898,6 +1900,8 @@ dependencies = [
  "baylee-update",
  "baylee-view",
  "baylee-worker",
+ "baylee-world-client-core",
+ "baylee-world-protocol",
  "bevy",
  "blocking",
  "central-crypto",
@@ -2116,6 +2120,32 @@ dependencies = [
  "windows-sys 0.101.0",
  "winit",
  "zeroize",
+]
+
+[[package]]
+name = "baylee-client-world"
+version = "0.3.4-beta.o2"
+dependencies = [
+ "baylee-client-kit",
+ "baylee-world-client-core",
+ "baylee-world-engine",
+ "baylee-world-protocol",
+ "bevy",
+ "uuid",
+]
+
+[[package]]
+name = "baylee-client-world-ui"
+version = "0.3.4-beta.o2"
+dependencies = [
+ "baylee-client-core",
+ "baylee-client-kit",
+ "baylee-client-table",
+ "baylee-client-world",
+ "baylee-world-client-core",
+ "baylee-world-protocol",
+ "bevy",
+ "uuid",
 ]
 
 [[package]]

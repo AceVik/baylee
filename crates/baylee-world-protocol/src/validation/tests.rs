@@ -1,6 +1,6 @@
 use crate::{
-    Actor, Appearance, Character, Event, Member, Npc, NpcRole, PARTY_LIMIT, Point, Position,
-    Snapshot, Words, ZONE_LIMIT, Zone,
+    Actor, Appearance, Character, Event, Item, Member, Npc, NpcRole, PARTY_LIMIT, Point, Position,
+    Snapshot, Trade, Words, ZONE_LIMIT, Zone,
 };
 use uuid::Uuid;
 
@@ -79,6 +79,36 @@ fn owner_ids_locations_and_every_portrait_are_checked_before_drawing() {
     view.exit.z = 240;
     assert!(view.valid());
     view.actors.push(view.actors[0].clone());
+    assert!(!view.valid());
+}
+
+#[test]
+fn private_offer_requires_a_different_member_in_the_same_region() {
+    let mut view = snapshot();
+    let other = Uuid::now_v7();
+    let trade = Trade {
+        id: Uuid::now_v7(),
+        other,
+        give: Item::Band,
+        receive: Item::Charm,
+        outgoing: false,
+    };
+    view.trade = Some(trade);
+    assert!(!view.valid());
+    view.party.push(Member {
+        id: other,
+        name: "Kai".into(),
+        zone: view.me.zone,
+        ready: false,
+    });
+    assert!(view.valid());
+    view.trade = Some(Trade {
+        other: view.me.id,
+        ..trade
+    });
+    assert!(!view.valid());
+    view.trade = Some(trade);
+    view.party[0].zone = Zone::Forest;
     assert!(!view.valid());
 }
 

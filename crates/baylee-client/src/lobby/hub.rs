@@ -197,6 +197,9 @@ fn short_id(id: &str) -> String {
 /// which of the two shows, signing out, re-reading, the pager.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum HubPress {
+    /// Enter the available Adventure realm at the current gateway.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    Adventure,
     /// Show one of the hub's two screens.
     Tab(Hub),
     /// Forget the account.
@@ -218,6 +221,10 @@ impl HubPress {
             settings,
         } = cx;
         match self {
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            HubPress::Adventure => {
+                state.adventure.requested = state.can_adventure() && !state.settings_open();
+            }
             HubPress::Tab(hub) => {
                 let hub =
                     if matches!(hub, Hub::Play | Hub::Tables) && state.central_without_gateway() {

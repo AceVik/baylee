@@ -1,0 +1,263 @@
+//! Desktop Adventure lives inside the existing authenticated lobby. The
+//! gateway remains the only network endpoint and the table remains a normal
+//! Baylee duel. Only the surface to which the player returns is different.
+
+mod audio;
+mod discovery;
+mod link;
+#[cfg(test)]
+mod tests;
+
+use crate::lobby::destination::{Destination, LobbyShown};
+use crate::{
+    DuelCommand, DuelPhase, InstalledHost, LobbyState, NetworkHost, OpeningFormat, SeatTicket,
+};
+use baylee_core::ids::PlayerId;
+use baylee_world_client_core::{Phase, WorldClient, WorldUiSet};
+use baylee_world_protocol::{Event, Notice};
+use bevy::prelude::*;
+use link::{Fault, Link};
+use std::time::Duration;
+
+/// Gateway epoch and login serial. A renewed bearer for the same account
+/// keeps its visit, a sign-out or gateway switch immediately invalidates it.
+type Session = (u64, u64);
+
+pub(super) fn install(app: &mut App) {
+    install_bridge(app);
+    app.add_plugins((
+        baylee_client_world::WorldScenePlugin,
+        baylee_client_world_ui::WorldUiPlugin,
+    ));
+    audio::install(app);
+}
+
+fn install_bridge(app: &mut App) {
+    app.init_resource::<WorldClient>()
+        .init_resource::<Visit>()
+        .init_resource::<discovery::Discovery>()
+        .add_systems(Last, discovery::discover.run_if(in_state(LobbyShown)))
+        .add_systems(OnEnter(Destination::Adventure), enter)
+        .add_systems(OnExit(Destination::Adventure), leave)
+        .add_systems(
+            OnEnter(DuelPhase::Closed),
+            return_from_table.run_if(in_state(Destination::Adventure)),
+        )
+        .add_systems(
+            Update,
+            receive
+                .before(WorldUiSet)
+                .run_if(in_state(Destination::Adventure)),
+        )
+        .add_systems(PostUpdate, send.run_if(in_state(Destination::Adventure)));
+}
+
+#[derive(Resource, Default)]
+struct Visit {
+    session: Option<Session>,
+    link: Option<Link>,
+    next: Duration,
+    attempts: u8,
+    /// Do not force the player back into a game they just left, even if a
+    /// reconnect to the realm and the game's settlement crossed in flight.
+    last_game: Option<String>,
+    /// Survives an interruption until the server confirms settlement.
+    battling: bool,
+}
+
+fn enter(
+    lobby: Res<LobbyState>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    mut visit: ResMut<Visit>,
+    mut client: ResMut<WorldClient>,
+) {
+    *visit = Visit {
+        session: lobby.adventure.available,
+        ..default()
+    };
+    *client = WorldClient {
+        phase: Phase::Connecting,
+        german: lobby.lobby.lang() == baylee_client_core::Lang::De,
+        reduce_motion: prefs.is_some_and(|p| p.all().reduce_motion),
+        ..default()
+    };
+    debug!("Adventure: connecting through the selected gateway");
+}
+
+fn leave(
+    mut lobby: ResMut<LobbyState>,
+    mut visit: ResMut<Visit>,
+    mut client: ResMut<WorldClient>,
+    mut discovery: ResMut<discovery::Discovery>,
+    mailbox: Res<crate::lobby::Mailbox>,
+) {
+    if visit.battling && visit.current(&lobby) {
+        lobby.check_adventure_seat(&mailbox);
+    }
+    *visit = Visit::default();
+    *client = WorldClient::default();
+    *discovery = discovery::Discovery::default();
+    lobby.adventure = crate::lobby::destination::Entry::default();
+    debug!("Adventure: returned to the lobby");
+}
+
+fn return_from_table(mut client: ResMut<WorldClient>) {
+    if client.phase == Phase::Duel {
+        client.phase = if client.view.is_some() {
+            Phase::Exploring
+        } else {
+            Phase::Failed
+        };
+        client.revision = client.revision.wrapping_add(1);
+        debug!("Adventure: table closed");
+    }
+}
+
+impl Visit {
+    fn current(&self, lobby: &LobbyState) -> bool {
+        self.session.is_some() && self.session == lobby.world_session()
+    }
+
+    fn interrupt(&mut self, client: &mut WorldClient, now: Duration, fault: Fault) {
+        self.link = None;
+        // A dropped request may already have taken effect on the server.
+        // Do not replay an old purchase, movement or invitation after reconnect.
+        client.outbox.clear();
+        client.dialogue = None;
+        client.view = None;
+        if client.phase != Phase::Duel {
+            client.phase = Phase::Failed;
+        }
+        client.apply(Event::Notice(Notice::Interrupted));
+        if matches!(fault, Fault::Expired(_)) {
+            self.session = None;
+            client.exit = true;
+            return;
+        }
+        let delay = 1_u64 << self.attempts.min(4);
+        self.next = now + Duration::from_secs(delay);
+        self.attempts = self.attempts.saturating_add(1);
+        warn!(
+            ?fault,
+            delay, "Adventure: disconnected, retrying in seconds"
+        );
+    }
+
+    fn project(
+        &mut self,
+        client: &mut WorldClient,
+        commands: &mut Commands,
+        gateway: &str,
+        event: Event,
+    ) {
+        match event {
+            Event::Seat { game, token, seat } => {
+                if client.phase != Phase::Exploring || self.last_game.as_ref() == Some(&game) {
+                    return;
+                }
+                self.battling = true;
+                let ticket = SeatTicket {
+                    gateway: gateway.to_owned(),
+                    game_id: game.clone(),
+                    seat: PlayerId::new(seat),
+                    seat_token: token,
+                    watch: false,
+                };
+                let Ok(host) = NetworkHost::connect(ticket) else {
+                    warn!("Adventure: could not start the table connection");
+                    client.apply(Event::Notice(Notice::Interrupted));
+                    return;
+                };
+                self.last_game = Some(game);
+                client.phase = Phase::Duel;
+                client.outbox.clear();
+                client.dialogue = None;
+                client.revision = client.revision.wrapping_add(1);
+                commands.queue(move |world: &mut World| {
+                    world.insert_resource(InstalledHost(Box::new(host)));
+                    world.write_message(OpeningFormat(None));
+                    world.write_message(DuelCommand::Open);
+                });
+                debug!("Adventure: opening an encounter");
+            }
+            Event::Create if client.phase == Phase::Duel => {}
+            Event::Create | Event::View(_) => {
+                self.attempts = 0;
+                client.apply(event);
+                self.battling = client.view.as_ref().is_some_and(|view| view.battling);
+            }
+            _ => client.apply(event),
+        }
+    }
+}
+
+fn receive(
+    mut commands: Commands,
+    lobby: Res<LobbyState>,
+    mailbox: Res<crate::lobby::Mailbox>,
+    time: Res<Time<Real>>,
+    mut visit: ResMut<Visit>,
+    mut client: ResMut<WorldClient>,
+) {
+    let now = time.elapsed();
+    if !visit.current(&lobby) || client.exit || now < visit.next {
+        return;
+    }
+    let Some(token) = lobby.lobby.token() else {
+        return;
+    };
+    let link = visit
+        .link
+        .take()
+        .map_or_else(|| Link::open(&lobby.gateway, token, now), Ok);
+    let result = link.and_then(|mut link| {
+        link.receive(now, |event| {
+            visit.project(&mut client, &mut commands, &lobby.gateway, event)
+        })?;
+        Ok(link)
+    });
+    match result {
+        Ok(link) => visit.link = Some(link),
+        Err(fault) => {
+            if let Fault::Expired(reason) = fault {
+                lobby.world_session_ended(&mailbox, reason);
+            }
+            visit.interrupt(&mut client, now, fault);
+        }
+    }
+}
+
+fn send(
+    lobby: Res<LobbyState>,
+    time: Res<Time<Real>>,
+    mut visit: ResMut<Visit>,
+    mut client: ResMut<WorldClient>,
+    mut destination: ResMut<NextState<Destination>>,
+    mut duel: MessageWriter<DuelCommand>,
+) {
+    // Re-check after lobby poll, where a sign-out or revoked bearer can land.
+    if client.exit || !visit.current(&lobby) {
+        if client.phase == Phase::Duel {
+            duel.write(DuelCommand::Close);
+        }
+        visit.link = None;
+        client.outbox.clear();
+        destination.set(Destination::Lobby);
+        return;
+    }
+    if !matches!(client.phase, Phase::Editor | Phase::Exploring) {
+        client.outbox.clear();
+        return;
+    }
+    while let Some(command) = client.outbox.pop_front() {
+        let sent = visit
+            .link
+            .as_mut()
+            .ok_or(Fault::Unreachable)
+            .and_then(|link| link.send(&command));
+        if let Err(fault) = sent {
+            visit.interrupt(&mut client, time.elapsed(), fault);
+            break;
+        }
+    }
+}

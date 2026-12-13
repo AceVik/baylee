@@ -231,6 +231,8 @@ pub fn run() {
             .add_systems(Startup, open_duel);
     } else {
         app.add_plugins((crate::links::LinksPlugin, LobbyPlugin));
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        crate::world::install(&mut app);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(config) = auto_login {
             app.insert_resource(crate::lobby::auto_login::AutoLogin::new(config));

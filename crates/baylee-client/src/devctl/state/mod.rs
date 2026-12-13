@@ -4,6 +4,8 @@
 #[allow(clippy::wildcard_imports)] // the harness's own vocabulary
 use super::*;
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod adventure;
 mod cards;
 mod hits;
 use cards::cards_json;
@@ -161,6 +163,8 @@ pub(super) struct Believed<'w, 's> {
     lists: Option<Res<'w, crate::buildui::virtual_rows::ListProbe>>,
     /// The lobby, for the builder's keyboard place.
     lobby: Option<Res<'w, crate::lobby::LobbyState>>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    adventure: adventure::Probe<'w, 's>,
     front_motion: Option<Res<'w, crate::lobby::front::FrontMotion>>,
     /// The friend-invite sheet: whether it stands and what it shows, never
     /// a link or a code.
@@ -1430,6 +1434,10 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
         "null".to_string()
     };
     let face_builds = believed.face_builds.as_deref().map_or(0, |b| b.0);
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let adventure = believed.adventure.read();
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let adventure = serde_json::Value::Null;
     let lang = settings.map_or_else(|| "null".to_string(), |s| quoted(&s.lang));
     let error = refusal_json(
         duel.last_error.as_ref(),
@@ -1445,7 +1453,7 @@ pub(super) fn state_dump(believed: &Believed, window: Vec2) -> String {
          \"last_cue\":{last_cue},\"last_count\":{last_count},\"cues_suppressed\":{cues_suppressed},\
          \"departing\":{departing},\"cards\":{cards},\"buttons\":{buttons},\"browser\":{browser},\"shelves\":{shelves},\
          \"presentation\":{presentation},\"phase\":{phase},\"loading\":{loading},\"account\":{account},\"lobby_controls\":{lobby_controls},\"update_buttons\":{update_buttons},\"exits\":{exits},\"face_builds\":{face_builds},\
-         \"ui_rebuilds\":{ui_rebuilds},\"shell_nodes\":{shell_nodes},\"ui_nodes\":{ui_nodes},\"desk_controls\":{desk_controls},\"report\":{report},\"chat\":{chat},\
+         \"adventure\":{adventure},\"ui_rebuilds\":{ui_rebuilds},\"shell_nodes\":{shell_nodes},\"ui_nodes\":{ui_nodes},\"desk_controls\":{desk_controls},\"report\":{report},\"chat\":{chat},\
          \"reveal\":{reveal},\"shell\":{shell},\"camera\":{camera},\"arrangement\":{arrangement},\"dial\":{dial},\"chips\":{chips},\"plates\":{plates},\"replay\":{replay},\"control\":{control},\"portraits\":{portraits}}}",
         portraits = portraits_json(believed),
         replay = replay_json(duel),

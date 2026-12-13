@@ -20,6 +20,7 @@ pub(in crate::lobby) fn stand_panel(
     mut commands: Commands,
     state: Res<LobbyState>,
     phase: Res<State<DuelPhase>>,
+    destination: Option<Res<State<crate::lobby::destination::Destination>>>,
     fonts: Option<Res<UiFonts>>,
     windows: Query<&Window>,
     (ui, input, settings): (
@@ -36,6 +37,7 @@ pub(in crate::lobby) fn stand_panel(
     let clicked = menu == Some(header::HeaderMenu::CardFill);
     let now = time.elapsed_secs_f64();
     let allowed = *phase.get() == DuelPhase::Closed
+        && !crate::lobby::destination::away(destination)
         && (header::wears_header(&state) || matches!(state.lobby.screen(), Screen::Build));
     let hover_allowed = allowed
         && menu.is_none()

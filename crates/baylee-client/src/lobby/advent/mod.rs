@@ -501,7 +501,7 @@ pub(super) fn install(app: &mut App) {
             // "flackert bei jedem Klick", the holder stood hidden for a frame).
             .after(super::ui)
             .run_if(resource_exists::<crate::hud::UiFonts>)
-            .run_if(in_state(crate::DuelPhase::Closed)),
+            .run_if(in_state(super::destination::LobbyShown)),
     );
 }
 

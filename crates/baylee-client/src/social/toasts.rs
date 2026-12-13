@@ -256,6 +256,7 @@ fn button_words(button: ToastButton, lang: Lang) -> &'static str {
 fn sync(
     mut commands: Commands,
     host: Res<SocialHost>,
+    destination: Option<Res<State<crate::lobby::destination::Destination>>>,
     mut toasts: ResMut<Toasts>,
     fonts: Res<UiFonts>,
     settings: Option<Res<crate::settings::ClientSettings>>,
@@ -268,11 +269,12 @@ fn sync(
 ) {
     let _zoom = super::zoom::Scope::new(zoom.0);
     let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
+    let hide = !at_table && crate::lobby::destination::away(destination);
     let shown: Vec<u64> = toasts
         .standing
         .iter()
         .rev()
-        .take(AT_ONCE)
+        .take(if hide { 0 } else { AT_ONCE })
         .map(|(n, _, _)| *n)
         .collect();
     let column = if let Some((column, mut node)) = columns.iter_mut().next() {

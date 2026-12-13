@@ -49,6 +49,7 @@ pub fn drain_socket(receiver: &WsReceiver) -> Vec<ewebsock::WsEvent> {
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
+    use bevy::log::tracing::dispatcher::{self, Dispatch};
     use ewebsock::{WsEvent, WsMessage};
     use std::ops::ControlFlow;
     use std::sync::mpsc::TryRecvError;
@@ -61,6 +62,14 @@ mod native {
     mod sender;
     pub use receiver::WsReceiver;
     pub use sender::WsSender;
+
+    // Tungstenite traces complete handshakes and received frames, including
+    // credentials. Bevy's LogTracer forwards the log facade to this thread's
+    // dispatcher. Silence just the raw I/O even under RUST_LOG=trace, leaving
+    // the caller's typed diagnostics and other threads alone.
+    fn private_io() -> dispatcher::DefaultGuard {
+        dispatcher::set_default(&Dispatch::none())
+    }
 
     fn check_address(uri: &ureq::http::Uri, clear: &str, secure: &str) -> Result<(), String> {
         let host = uri.host().ok_or("the URL names no host")?;
@@ -164,6 +173,7 @@ mod native {
         request: &ehttp::Request,
         limit: usize,
     ) -> ehttp::Result<ehttp::Response> {
+        let _private = private_io();
         let mut builder = ureq::http::Request::builder()
             .method(request.method.as_str())
             .uri(&request.url);
@@ -355,8 +365,9 @@ mod native {
             .into_client_request()
             .map_err(|err| format!("Failed to build WebSocket request: {err}"))?;
         if let Some(bearer) = bearer {
-            let value = tungstenite::http::HeaderValue::from_str(bearer.as_str())
+            let mut value = tungstenite::http::HeaderValue::from_str(bearer.as_str())
                 .map_err(|_| "Invalid Authorization header".to_owned())?;
+            value.set_sensitive(true);
             request
                 .headers_mut()
                 .insert(tungstenite::http::header::AUTHORIZATION, value);
@@ -372,6 +383,7 @@ mod native {
         rx: &sender::SocketQueue,
         budget: std::time::Duration,
     ) -> Result<(), String> {
+        let _private = private_io();
         let (uri, request) = build_ws_request(url, bearer)?;
         let stream = handshake::Stream::connect(&uri, budget)?;
         let read_timeout = options.read_timeout;

@@ -533,6 +533,7 @@ pub(crate) fn header_ask(host: &mut SocialHost, ui: &mut ChatUi, ask: crate::lob
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // a Bevy system: what it reads and writes
 fn lobby_side(
     mut lobby: ResMut<LobbyState>,
+    destination: Option<Res<State<crate::lobby::destination::Destination>>>,
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
     mut counts: Query<(&HeaderCount, &mut Text, Option<&ChildOf>)>,
@@ -544,7 +545,11 @@ fn lobby_side(
     phase: Option<Res<State<crate::DuelPhase>>>,
 ) {
     use baylee_client_core::shellkeys::ShellAction;
-    let can_contacts = lobby.can_use_contacts();
+    let exploring = crate::lobby::destination::away(destination)
+        && phase
+            .as_ref()
+            .is_some_and(|p| *p.get() == crate::DuelPhase::Closed);
+    let can_contacts = !exploring && lobby.can_use_contacts();
     let header = if !can_contacts {
         None
     } else if lobby.central_ready() {

@@ -4,6 +4,27 @@ use super::*;
 use crate::{challenge_art::Scene, hud::glyph};
 use baylee_client_core::challenges::{Action, api};
 
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+pub(super) fn adventure(commands: &mut Commands, parent: Entity, kit: Kit) {
+    let panel = pair(commands, parent, kit);
+    tile(
+        commands,
+        panel,
+        kit,
+        Tile {
+            stop: "adventure",
+            trailing: &[],
+            title: Phrase::AdventureEntry.text(kit.lang()),
+            description: Phrase::AdventureIntro.text(kit.lang()),
+            scene: Scene::Adventure,
+            icon: glyph::COMPASS,
+            action: Press::Hub(HubPress::Adventure),
+            live: Live::Yes,
+            accent: tokens::GOLD,
+        },
+    );
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn leaderboards(commands: &mut Commands, parent: Entity, kit: Kit) {
     let link = controls::button_compact(
@@ -309,7 +330,7 @@ fn tile(commands: &mut Commands, parent: Entity, kit: Kit, tile: Tile<'_>) -> (E
         kit,
         Some(tile.icon),
         tile.title,
-        if tile.stop == "tower" {
+        if matches!(tile.stop, "tower" | "adventure") {
             Weight::Gold
         } else {
             Weight::Secondary

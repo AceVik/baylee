@@ -9,7 +9,7 @@
 //! share one stereo room with CC0 acoustic recordings (`Studio48` or `Original441`), gliding seamlessly across beats.
 //!
 //! The default theme, [`MusicTheme::Saga`], plays the recorded soundtrack instead (`recorded`, native builds):
-//! nine embedded Ogg-Opus files mixed into the same [`Tune`], with leitmotif stingers chosen by [`direct`].
+//! embedded Ogg-Opus files mixed into the same [`Tune`], with leitmotif stingers chosen by [`direct`].
 
 #[allow(dead_code)] // Historical generated bank retains unused documented families.
 mod bank;

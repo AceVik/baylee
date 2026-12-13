@@ -68,6 +68,42 @@ of observations after warm-up. Inspect frame duration, allocation rates
 and live entity counts. A stable entity count alone cannot rule out a
 leak in a driver or native allocation.
 
+## A guest's first Adventure
+
+Start a private stack with the default Sonnenhain content. In the first
+terminal run
+
+```bash
+BAYLEE_TERMS_PATH=off cargo dev stack up --world --gate-profile --no-client --gateway-port 28776 --state-dir target/world-stack
+```
+
+After `STACK_READY`, run these in a second terminal at the same checkout.
+
+```bash
+BAYLEE_BUILD_STAMP=none cargo build --profile gate -p baylee-client --features dev-control
+BAYLEE_BUILD_STAMP=none cargo run --profile gate -p baylee-client-e2e --example adventure -- 28776
+cargo dev stack down --state-dir target/world-stack
+```
+
+Stop the stack with the last command even if the driver failed. The driver
+accepts a numeric port on `127.0.0.1` and verifies that the local guest
+gateway has no terms to accept and its realm is online. It uses a fresh,
+silent German client at 1920 × 1080. `BAYLEE_E2E_MONITOR` chooses the
+display. `BAYLEE_E2E_CLIENT` can supply another matching dev-control build.
+
+The driver clicks through the front door and the Adventure tile, edits a
+character and checks the appearance and starter the server returns. It
+accepts Mira's quest, buys and equips a ring, crosses the bridge, collects
+Juna's reward and travels to the forest. Pointer targets come from the
+HUD's focus stops and the camera projections in `/state.adventure`. Server
+responses confirm movement, gold, inventory, equipment and quest changes.
+Each screenshot is checked for size and contrast. The example runs separately
+from `cargo dev e2e` because it needs a live Adventure stack.
+
+Each `target/world-preview/run-*` holds the PNGs and client logs. On failure
+it can also hold a state reading and a final screenshot. The driver checks
+that its client and harness closed, then removes the disposable profile.
+
 ## Writing a test
 
 ```rust

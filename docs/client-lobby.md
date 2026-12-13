@@ -172,6 +172,30 @@ local-only notice. Those names stay in the host's session while they own
 that table. No rename request goes to the older gateway. The server
 contract and revision checks are in [the protocol](protocol.md).
 
+## Adventure
+
+On desktop, Play offers [Adventure](adventure.md) after a gateway confirms
+an online realm and a compatible protocol in `GET /world/status`. Guests and
+account holders use their current session. Offline play, a pending table
+seat and a ranked search keep the entry out of the way. A late discovery
+reply belongs only to its original gateway and login.
+
+The client uses the gateway's bearer header for both discovery and
+`/world/ws`. It keeps the world connection during a duel. The existing
+`NetworkHost` takes the private seat and the normal duel controls handle the
+game. Closing that table returns to the latest projection of the world.
+No duel result grants a local reward. The realm sends the updated character.
+
+On interruption the client discards queued actions and waits for a new
+projection before accepting further input. Retries start after one second
+and back off to sixteen seconds. If an encounter was assigned but its seat
+never arrived, returning to the lobby asks the gateway for resumable seats.
+Signing out or changing gateway drops the connection and clears the visit.
+
+For diagnosis, the desktop log records local connection failure categories
+and retry delays. A development client with `dev-control` also exposes its
+current phase and visible interaction targets under `/state.adventure`.
+
 ## The Advent calendar
 
 Signed-in players enter the calendar from the Play tab. Central selects the

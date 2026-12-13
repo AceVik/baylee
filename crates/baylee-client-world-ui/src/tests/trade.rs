@@ -1,0 +1,134 @@
+//! Both directions of the private, consent-based equipment swap.
+use baylee_world_protocol::{
+    Command as Intent, Event as UpdateEvent, Item, Member, Snapshot, Trade, Zone,
+};
+use uuid::Uuid;
+
+use super::{app, client, control, press, sent, show, snapshot};
+
+fn two_players() -> Box<Snapshot> {
+    let mut view = snapshot();
+    view.party = vec![
+        Member {
+            id: view.me.id,
+            name: "Sky".into(),
+            zone: Zone::Town,
+            ready: false,
+        },
+        Member {
+            id: view.actors[0].id,
+            name: "Rae".into(),
+            zone: Zone::Town,
+            ready: false,
+        },
+    ];
+    view.me.inventory = vec![Item::Band, Item::Boots];
+    view.me.equipped = vec![Item::Boots];
+    view
+}
+
+#[test]
+fn own_inventory_alone_determines_possible_offers_and_no_exchange_is_optimistic() {
+    let mut game = app();
+    let mut view = two_players();
+    let other = view.party[1].id;
+    show(&mut game, UpdateEvent::View(view.clone()));
+    press(&mut game, "party", 0);
+    assert!(control(&mut game, "trade", 0).is_none());
+    press(&mut game, "trade", 1);
+    assert!(
+        control(&mut game, "barter", 1).is_none(),
+        "boots are equipped"
+    );
+    assert!(client(&game).outbox.is_empty());
+    press(&mut game, "barter", 0);
+    assert_eq!(
+        sent(&mut game),
+        Intent::Barter {
+            with: other,
+            give: Item::Band,
+            receive: Item::Charm
+        }
+    );
+    assert_eq!(client(&game).view.as_ref().unwrap().me, view.me);
+    let id = Uuid::now_v7();
+    view.trade = Some(Trade {
+        id,
+        other,
+        give: Item::Band,
+        receive: Item::Charm,
+        outgoing: true,
+    });
+    show(&mut game, UpdateEvent::View(view.clone()));
+    assert!(
+        control(&mut game, "confirm", 0).is_none(),
+        "sender cannot accept"
+    );
+    press(&mut game, "reject", 0);
+    assert_eq!(
+        sent(&mut game),
+        Intent::Respond {
+            offer: id,
+            accept: false
+        }
+    );
+    view.trade = None;
+    view.party[1].zone = Zone::Forest;
+    show(&mut game, UpdateEvent::View(view));
+    assert!(control(&mut game, "trade", 1).is_none());
+    assert!(control(&mut game, "reject", 0).is_none());
+}
+
+#[test]
+fn recipient_can_only_accept_the_exact_live_offer_when_eligible() {
+    let mut game = app();
+    let mut view = two_players();
+    let other = view.party[1].id;
+    for (give, receive) in [
+        (Item::Boots, Item::Charm), // equipped
+        (Item::Band, Item::Boots),  // already owned
+        (Item::Charm, Item::Band),  // unowned
+    ] {
+        let id = Uuid::now_v7();
+        view.trade = Some(Trade {
+            id,
+            other,
+            give,
+            receive,
+            outgoing: false,
+        });
+        show(&mut game, UpdateEvent::View(view.clone()));
+        press(&mut game, "confirm", 0);
+        assert!(client(&game).outbox.is_empty());
+        press(&mut game, "reject", 0);
+        assert_eq!(
+            sent(&mut game),
+            Intent::Respond {
+                offer: id,
+                accept: false
+            }
+        );
+    }
+    let id = Uuid::now_v7();
+    view.trade = Some(Trade {
+        id,
+        other,
+        give: Item::Band,
+        receive: Item::Charm,
+        outgoing: false,
+    });
+    show(&mut game, UpdateEvent::View(view.clone()));
+    press(&mut game, "confirm", 0);
+    assert_eq!(
+        sent(&mut game),
+        Intent::Respond {
+            offer: id,
+            accept: true
+        }
+    );
+    assert_eq!(client(&game).view.as_ref().unwrap().me, view.me);
+    view.trade = None;
+    view.me.inventory = vec![Item::Boots, Item::Charm];
+    show(&mut game, UpdateEvent::View(view));
+    assert!(control(&mut game, "confirm", 0).is_none());
+}

@@ -34,6 +34,8 @@ pub enum Place {
     Build,
     /// A Tower run's screens outside a duel: its overview, shop and reward.
     Tower,
+    /// Creating a character or exploring the Adventure world.
+    Adventure,
     /// A table being prepared beneath its loading cover (hushed bridge; table music waits).
     Opening,
     /// A game on screen after the loading screen has cleared.
@@ -90,6 +92,8 @@ pub enum Scene {
     /// A Tower run outside a duel: its own recorded bed; the synthesised
     /// themes play the lobby's music here.
     Tower = 8,
+    /// Sonnenhain, with the lobby movement for synthesised themes.
+    Adventure = 9,
 }
 
 impl Scene {
@@ -103,6 +107,7 @@ impl Scene {
             6 => Self::Draw,
             7 => Self::Defeat,
             8 => Self::Tower,
+            9 => Self::Adventure,
             _ => Self::FrontDoor,
         }
     }
@@ -550,6 +555,7 @@ pub fn direct(
         Place::Lobby => Scene::Lobby,
         Place::Build => Scene::Build,
         Place::Tower => Scene::Tower,
+        Place::Adventure => Scene::Adventure,
         Place::Opening => Scene::Opening,
         Place::Table | Place::Finished => Scene::Table,
     };

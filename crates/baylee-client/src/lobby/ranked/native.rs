@@ -246,6 +246,15 @@ const POLL: Duration = Duration::from_secs(3);
 const MAX_DELAY: Duration = Duration::from_secs(30);
 
 impl Worker {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub(crate) fn free_to_explore(&self) -> bool {
+        matches!(
+            self.shown_queue(),
+            QueueState::Idle | QueueState::Finished { .. }
+        ) && self.switch.is_none()
+            && self.intent.is_none()
+    }
+
     fn changed(&mut self) {
         self.revision = self.revision.wrapping_add(1);
     }

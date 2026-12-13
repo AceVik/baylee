@@ -1,0 +1,249 @@
+//! A guest's first journey through the real desktop Adventure.
+//! See docs/dev/e2e.md for the dedicated loopback stack and dev-control build.
+
+#[path = "adventure/ui.rs"]
+mod ui;
+
+use anyhow::Context as _;
+use baylee_client_e2e::{Devctl, prelude::*};
+use serde_json::json;
+use std::{
+    env, fs,
+    panic::{AssertUnwindSafe, catch_unwind},
+    path::{Path, PathBuf},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use ui::{click, photograph, talk, walk};
+
+fn main() -> Result<()> {
+    let port: u16 = env::args()
+        .nth(1)
+        .context("pass the local stack's gateway port")?
+        .parse()?;
+    let gateway = Devctl::new(port);
+    let timeout = Duration::from_secs(5);
+    let info = gateway
+        .get("info", timeout)
+        .context("checking guest gateway")?;
+    ensure!(
+        info["name"] == "Baylee Local Dev"
+            && info["guests"] == true
+            && info["auth_mode"] == "guests",
+        "expected the private guest-only stack on 127.0.0.1:{port}"
+    );
+    ensure!(
+        info["terms"].is_null(),
+        "start the disposable stack with BAYLEE_TERMS_PATH=off"
+    );
+    let health = gateway.get("health", timeout)?;
+    ensure!(
+        health["world"]["online"] == true
+            && health["world"]["workers"].as_u64().is_some_and(|n| n > 0),
+        "the stack needs --world and a ready realm with a worker"
+    );
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()?;
+    let previews = root.join("target/world-preview");
+    fs::create_dir_all(&previews)?;
+    let run = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis();
+    let dir = previews.join(format!("run-{run}-{}", std::process::id()));
+    fs::create_dir(&dir)?;
+    eprintln!("Adventure artifacts in {}", dir.display());
+
+    let origin = format!("http://127.0.0.1:{port}");
+    let launch = Launch::new()
+        .viewport(Viewport::FULL_HD)
+        .lang("de")
+        .setting("gateways", json!([origin]))
+        .env("BAYLEE_GATEWAY", &origin)
+        .env("BAYLEE_CENTRAL_DEV_ENDPOINT", "http://127.0.0.1:9")
+        .env("BAYLEE_GAME", "")
+        .env("BAYLEE_SEAT_TOKEN", "")
+        .env("BAYLEE_REPLAY", "");
+    let binary = stage_client(&dir)?;
+    // Keep an unrelated checkout's .env out of the seat handover too.
+    env::set_current_dir(&dir)?;
+    let result = visit(&binary, &launch, &dir);
+    let removed = fs::remove_file(binary);
+    // A guest's normal profile remembers its session. Never keep it beside
+    // the screenshots after this run, even on an assertion failure.
+    for subdir in ["config", "cache", "data"] {
+        let path = dir.join(subdir);
+        if path.try_exists()? {
+            fs::remove_dir_all(&path).with_context(|| format!("removing {}", path.display()))?;
+        }
+    }
+    removed.context("removing the staged client")?;
+    result
+}
+
+/// Keep the executable stable if another Cargo build finishes mid-run.
+fn stage_client(dir: &Path) -> Result<PathBuf> {
+    let name = format!("baylee-client{}", env::consts::EXE_SUFFIX);
+    let source = if let Some(binary) = env::var_os("BAYLEE_E2E_CLIENT") {
+        PathBuf::from(binary)
+    } else {
+        env::current_exe()?
+            .ancestors()
+            .nth(2)
+            .context("could not find the example's build profile")?
+            .join(&name)
+    };
+    let staged = dir.join(name);
+    fs::copy(&source, &staged).with_context(|| {
+        format!(
+            "stage {} (build with --features dev-control)",
+            source.display()
+        )
+    })?;
+    Ok(staged)
+}
+
+fn visit(binary: &Path, launch: &Launch, dir: &Path) -> Result<()> {
+    let mut client = Client::start(binary, launch, dir)?;
+    let pid = client.pid().context("missing client PID")?;
+    eprintln!("Driving passive client {pid} on {}", client.devctl().port());
+    let outcome = catch_unwind(AssertUnwindSafe(|| journey(&mut client)));
+    if !matches!(outcome, Ok(Ok(()))) {
+        if let Ok(screen) = client.screen() {
+            client.keep("failure", &screen);
+        }
+        let _ = client.screenshot("failure");
+    }
+    client
+        .close()
+        .context("confirming client exit and closed harness port")?;
+    eprintln!("Client {pid} exited and its port is closed.");
+    outcome.map_err(|_| anyhow::anyhow!("the driver panicked"))?
+}
+
+fn guest(client: &mut Client) -> Result<()> {
+    // The isolated settings contain exactly one saved address. The framework
+    // also refuses clicks on gateway rows without their own delete button.
+    for action in [
+        "Front(WithoutAccount)",
+        "Front(SelectGateway(0))",
+        "Front(GuestFace)",
+    ] {
+        let screen = client.wait_until(action, |s| {
+            s.at_rest()
+                && s.control(action).is_some()
+                && (action != "Front(SelectGateway(0))" || s.shows("Baylee Local Dev"))
+        })?;
+        if action == "Front(SelectGateway(0))" {
+            ensure!(
+                screen.at("/account/saved_gateway_count") == 1,
+                "expected one local gateway"
+            );
+        }
+        client.click(press(action))?;
+    }
+    client.wait_until("guest form", |s| {
+        s.at_rest() && s.control("Shared(Focus(GuestName))").is_some()
+    })?;
+    client.type_text("Liora")?;
+    client.click(press("Front(Submit)"))?;
+    client.wait_until("guest authenticated and Adventure available", |s| {
+        s.flag("/account/gateway_authenticated")
+            && !s.flag("/account/offline")
+            && !s.flag("/account/entrance_active")
+            && !s.flag("/account/journey_active")
+            && s.control("Hub(Adventure)").is_some()
+    })?;
+    photograph(client, "abenteuer")?;
+    client.click(press("Hub(Adventure)"))
+}
+
+fn create(client: &mut Client) -> Result<()> {
+    client.wait_for("character creator", Duration::from_secs(60), |s| {
+        s.at("/adventure/phase") == "Editor" && ui::visible(s, "enter", 0)
+    })?;
+    photograph(client, "mensch")?;
+    for (name, index) in [
+        ("people", 1),
+        ("skin", 1),
+        ("hair", 1),
+        ("eyes", 3),
+        ("cloak", 2),
+        ("cut-after", 0),
+        ("deck-after", 0),
+    ] {
+        click(client, name, index)?;
+    }
+    let selected = json!({"people":"Catfolk", "skin":1, "hair":1, "eyes":3, "cloak":2, "style":1});
+    client.wait_until("all character choices applied", |s| {
+        s.at("/adventure/draft") == &selected && s.at("/adventure/starter") == 1
+    })?;
+    photograph(client, "katzenvolk")?;
+    click(client, "zoom", 0)?;
+    client.wait_until("portrait zoom", |s| s.at("/adventure/zoom") == 2.0)?;
+    photograph(client, "portraet")?;
+    click(client, "enter", 0)?;
+    let town = client.wait_for("Sonnenhain", Duration::from_secs(60), |s| {
+        s.at("/adventure/player/zone") == "Town" && ui::visible(s, "journal", 0)
+    })?;
+    ensure!(
+        town.at("/adventure/player/appearance") == &selected
+            && town.at("/adventure/player/starter") == 1,
+        "the created character differs from the preview"
+    );
+    photograph(client, "sonnenhain")
+}
+
+fn market(client: &mut Client) -> Result<()> {
+    talk(client, 1, "Mira")?;
+    photograph(client, "mira")?;
+    click(client, "quests", 0)?;
+    client.wait_until("Mira's bridge quest accepted", |s| {
+        s.at("/adventure/player/active") == 1
+    })?;
+    // Click a clear path to the west of the fountain before targeting Fen.
+    walk(client, -32, 18)?;
+    talk(client, 3, "Fen")?;
+    photograph(client, "markt")?;
+    click(client, "offers", 0)?;
+    client.wait_until("ring purchased", |s| {
+        s.at("/adventure/player/inventory/0") == "Band" && s.at("/adventure/player/gold") == 7
+    })?;
+    click(client, "close", 0)?;
+    click(client, "inventory", 0)?;
+    click(client, "equipment", 0)?;
+    client.wait_until("ring equipped", |s| {
+        s.at("/adventure/player/equipped/0") == "Band"
+    })?;
+    photograph(client, "ausruestung")?;
+    click(client, "close", 0)
+}
+
+fn journey(client: &mut Client) -> Result<()> {
+    guest(client).context("guest entry")?;
+    create(client).context("character creation")?;
+    market(client).context("first quest and purchase")?;
+    for z in [-55, -108] {
+        walk(client, 0, z)?;
+    }
+    photograph(client, "bruecke")?;
+    walk(client, 0, -160)?;
+    talk(client, 2, "Juna")?;
+    photograph(client, "juna")?;
+    click(client, "quests", 0)?;
+    client.wait_until("quest completed and reward received", |s| {
+        s.at("/adventure/player/completed/0") == 1 && s.at("/adventure/player/gold") == 12
+    })?;
+    walk(client, 0, -210)?;
+    client.wait_until("at the forest gate", |s| {
+        s.flag("/adventure/player/near_exit")
+    })?;
+    click(client, "interact", 0)?;
+    client.wait_until("Whisperwood", |s| {
+        s.at("/adventure/player/zone") == "Forest" && !s.flag("/adventure/player/paused")
+    })?;
+    photograph(client, "fluesterwald")?;
+    click(client, "exit", 0)?;
+    client.wait_until("back in the hub", |s| {
+        s.at("/adventure").is_null() && s.control("Hub(Adventure)").is_some()
+    })?;
+    Ok(())
+}

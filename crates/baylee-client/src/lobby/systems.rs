@@ -91,6 +91,7 @@ fn follow_session(state: &LobbyState, prefs: &mut crate::prefs::Prefs) {
 pub(super) fn poll(
     mut commands: Commands,
     mut state: ResMut<LobbyState>,
+    destination: Option<Res<State<super::destination::Destination>>>,
     mailbox: Res<Mailbox>,
     mut prefs: ResMut<crate::prefs::Prefs>,
     mut opens: MessageWriter<DuelCommand>,
@@ -496,6 +497,11 @@ pub(super) fn poll(
     // idempotent, which is why this can simply follow the token every frame
     // the mailbox delivers something.
     follow_session(&state, prefs.bypass_change_detection());
+    // The realm owns the handoff throughout a visit. Leave any pending
+    // ordinary lobby invitation for the shell to handle on return.
+    if super::destination::away(destination) {
+        return;
+    }
     let Screen::Seated(handover) = state.lobby.screen().clone() else {
         return;
     };

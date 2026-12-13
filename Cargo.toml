@@ -36,6 +36,8 @@ baylee-world-protocol = { path = "crates/baylee-world-protocol" }
 baylee-world-engine = { path = "crates/baylee-world-engine" }
 baylee-world-server = { path = "crates/baylee-world-server" }
 baylee-world-client-core = { path = "crates/baylee-world-client-core" }
+baylee-client-world = { path = "crates/baylee-client-world" }
+baylee-client-world-ui = { path = "crates/baylee-client-world-ui" }
 baylee-realm-store = { path = "crates/baylee-realm-store" }
 jni = "0.22.4"
 # The interface's phrases (`crates/baylee-client-core/locales`): Project

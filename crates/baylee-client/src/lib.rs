@@ -62,5 +62,7 @@ pub mod standalone;
 pub(crate) mod tablellm;
 pub(crate) mod tableseats;
 pub mod update;
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+pub(crate) mod world;
 
 pub use lobby::{LobbyPlugin, LobbyState};

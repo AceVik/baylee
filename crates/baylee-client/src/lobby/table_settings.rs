@@ -55,8 +55,11 @@ pub(crate) fn covers_the_table(state: Option<&LobbyState>) -> bool {
 pub(crate) fn lobby_or_over_table(
     state: Option<Res<LobbyState>>,
     phase: Option<Res<State<DuelPhase>>>,
+    destination: Option<Res<State<super::destination::Destination>>>,
 ) -> bool {
-    phase.is_some_and(|p| *p.get() == DuelPhase::Closed) || over_table(state)
+    (phase.is_some_and(|p| *p.get() == DuelPhase::Closed)
+        && destination.is_none_or(|d| *d.get() == super::destination::Destination::Lobby))
+        || over_table(state)
 }
 
 /// The game menu's row asked for the settings: open them over the table,

@@ -1,10 +1,13 @@
 //! Lobby system registration.
+use super::destination::{Destination, LobbyShown};
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
 impl Plugin for LobbyPlugin {
     #[allow(clippy::too_many_lines)] // one plugin: every system the lobby runs, in order
     fn build(&self, app: &mut App) {
+        app.init_state::<Destination>()
+            .add_computed_state::<LobbyShown>();
         // The keymap is the account's, and the account is signed into here —
         // shared with the duel, whichever of the two got there first.
         if !app.is_plugin_added::<bevy::ui_widgets::ScrollbarPlugin>() {
@@ -97,7 +100,7 @@ impl Plugin for LobbyPlugin {
             links::follow
                 .after(poll)
                 .before(ui)
-                .run_if(in_state(DuelPhase::Closed)),
+                .run_if(in_state(LobbyShown)),
         );
         // Restarting into an update, and coming back to where the player was.
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -132,46 +135,44 @@ impl Plugin for LobbyPlugin {
             .add_systems(
                 Update,
                 (
-                    (feed::feed, chat_joins).run_if(in_state(DuelPhase::Closed)),
+                    feed::feed.run_if(in_state(DuelPhase::Closed)),
+                    chat_joins.run_if(in_state(LobbyShown)),
                     (poll, auto_login::trigger, entrance::advance)
                         .chain()
                         .run_if(in_state(DuelPhase::Closed)),
-                    localization::update.run_if(in_state(DuelPhase::Closed)),
+                    localization::update.run_if(in_state(LobbyShown)),
                     (
                         watch,
                         play::discovery::animate_loading,
                         play::discovery::hover_cards.after(crate::ambience::feel),
                     )
-                        .run_if(in_state(DuelPhase::Closed)),
+                        .run_if(in_state(LobbyShown)),
                     softkeys.run_if(table_settings::lobby_or_over_table),
                     scrollbars::remember.run_if(table_settings::lobby_or_over_table),
                     (
-                        crate::seatpanel::poll.run_if(in_state(DuelPhase::Closed)),
+                        crate::seatpanel::poll.run_if(in_state(LobbyShown)),
                         // Before the kit's walker reads the same keys: an
                         // Enter that activates a focused control (which may
                         // put the caret in a field) is not also the field's.
                         keyboard
                             .before(crate::shellkit::focus::FocusSystems)
                             .run_if(table_settings::lobby_or_over_table),
-                        play::values::sync.run_if(in_state(DuelPhase::Closed)),
-                        crate::tableseats::reconcile.run_if(in_state(DuelPhase::Closed)),
+                        play::values::sync.run_if(in_state(LobbyShown)),
+                        crate::tableseats::reconcile.run_if(in_state(LobbyShown)),
                     )
                         .chain(),
                     // A press asks the clipboard or the disk; the ask is
                     // answered in the same frame.
                     (
                         clicks.run_if(table_settings::lobby_or_over_table),
-                        crate::buildui::transfer::act.run_if(in_state(DuelPhase::Closed)),
+                        crate::buildui::transfer::act.run_if(in_state(LobbyShown)),
                     )
                         .chain(),
                     (
                         remember_wheel.after(baylee_client_kit::scroll::scroll_lists),
-                        scroll_the_preview.run_if(in_state(DuelPhase::Closed)),
+                        scroll_the_preview.run_if(in_state(LobbyShown)),
                     ),
-                    (
-                        hovers.run_if(in_state(DuelPhase::Closed)),
-                        hint::hint_hovers,
-                    ),
+                    (hovers.run_if(in_state(LobbyShown)), hint::hint_hovers),
                     // The motion decides which panels are drawn, and the
                     // pose lands on the panels the rebuild just stood up.
                     (
@@ -203,7 +204,7 @@ impl Plugin for LobbyPlugin {
                         front::progress::paint_auth_progress,
                     )
                         .chain()
-                        .run_if(in_state(DuelPhase::Closed)),
+                        .run_if(in_state(LobbyShown)),
                     // The settings over a table, where the lobby's tree
                     // stands no more: drawn where `ui` draws the lobby's.
                     table_settings::draw.before(crate::shellkit::controls::animate_toggles),
@@ -241,7 +242,7 @@ impl Plugin for LobbyPlugin {
                         waiting,
                     )
                         .chain()
-                        .run_if(in_state(DuelPhase::Closed)),
+                        .run_if(in_state(LobbyShown)),
                 )
                     .chain(),
             )
@@ -249,7 +250,7 @@ impl Plugin for LobbyPlugin {
                 Update,
                 (menus::animate, crate::shellkit::states::animate_skeletons)
                     .after(ui)
-                    .run_if(in_state(DuelPhase::Closed)),
+                    .run_if(in_state(LobbyShown)),
             )
             // After `Update` and layout, so that newly built panels have their
             // computed width and whatever else wrote a colour this frame has
@@ -264,7 +265,7 @@ impl Plugin for LobbyPlugin {
                 )
                     .chain()
                     .after(bevy::ui::UiSystems::Layout)
-                    .run_if(in_state(DuelPhase::Closed)),
+                    .run_if(in_state(LobbyShown)),
             )
             // After layout, which is what says whether a page runs over, and
             // before the frame's visibility is passed down: a bar that stops
@@ -318,7 +319,7 @@ impl Plugin for LobbyPlugin {
                         front::terms::place_sheet_focus,
                     )
                         .chain()
-                        .run_if(in_state(DuelPhase::Closed)),
+                        .run_if(in_state(LobbyShown)),
                 )
                     .chain()
                     .after(crate::shellkit::focus::FocusSystems)
@@ -370,7 +371,7 @@ impl Plugin for LobbyPlugin {
                             .after(keyboard)
                             .before(ui),
                     )
-                        .run_if(in_state(DuelPhase::Closed)),
+                        .run_if(in_state(LobbyShown)),
                     shortcuts::focus_the_settings_search
                         .after(crate::shellkit::keys::KeySystems)
                         .after(crate::shellkit::focus::FocusSystems)
@@ -394,7 +395,7 @@ impl Plugin for LobbyPlugin {
                         .after(poll)
                         .before(ui),
                 )
-                    .run_if(in_state(DuelPhase::Closed)),
+                    .run_if(in_state(LobbyShown)),
             )
             .add_systems(
                 PostUpdate,
@@ -415,7 +416,7 @@ impl Plugin for LobbyPlugin {
                             .after(focusing::follow_focus)
                             .before(crate::shellkit::focus::FocusVisuals),
                     )
-                        .run_if(in_state(DuelPhase::Closed)),
+                        .run_if(in_state(LobbyShown)),
                     (
                         focusing::follow_focus,
                         crate::settingsui::keys::scroll_to_jump.after(bevy::ui::UiSystems::Layout),
@@ -434,7 +435,7 @@ impl Plugin for LobbyPlugin {
                         focusing::down_from_search,
                     )
                         .run_if(table_settings::lobby_or_over_table),
-                    focusing::tile_keys.run_if(in_state(DuelPhase::Closed)),
+                    focusing::tile_keys.run_if(in_state(LobbyShown)),
                 )
                     .after(crate::shellkit::focus::FocusSystems)
                     // Before the tree is drawn: a press a key made lands in
@@ -461,10 +462,11 @@ impl Plugin for LobbyPlugin {
                         card_fill::show_mark.after(card_fill::read).after(ui),
                         card_fill::update_panel.after(card_fill::stand_panel),
                     )
-                        .run_if(in_state(DuelPhase::Closed)),
+                        .run_if(in_state(LobbyShown)),
                 ),
             )
-            .add_systems(OnEnter(DuelPhase::Closed), (came_back, spawn_camera))
+            .add_systems(OnEnter(DuelPhase::Closed), came_back)
+            .add_systems(OnEnter(LobbyShown), spawn_camera)
             .init_resource::<Hovered>()
             .add_message::<PointerOver>()
             .add_message::<PointerOut>()
@@ -472,8 +474,13 @@ impl Plugin for LobbyPlugin {
             .add_message::<PointerRelease>()
             .add_message::<bevy::picking::pointer::PointerInput>()
             .add_systems(
-                OnExit(DuelPhase::Closed),
-                (teardown, despawn_preview, hint::despawn_hint),
+                OnExit(LobbyShown),
+                (
+                    teardown,
+                    despawn_preview,
+                    hint::despawn_hint,
+                    shortcuts::clear_stack,
+                ),
             )
             .add_systems(
                 Update,
@@ -525,14 +532,14 @@ fn install_builder(app: &mut App) {
                 .after(crate::shellkit::focus::FocusSystems)
                 .after(keyboard)
                 .before(ui)
-                .run_if(in_state(DuelPhase::Closed)),
+                .run_if(in_state(LobbyShown)),
         )
         // The printing picker's card, where its picture never comes: after
         // the frame's tree is drawn, and in a schedule of its own so that it
         // moves no system in `Update`.
         .add_systems(
             PostUpdate,
-            crate::buildui::print_picker::face_lost_art.run_if(in_state(DuelPhase::Closed)),
+            crate::buildui::print_picker::face_lost_art.run_if(in_state(LobbyShown)),
         );
 }
 

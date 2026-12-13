@@ -73,6 +73,14 @@ struct Playing {
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct Heard(pub ScoreRequest);
 
+/// Adventure uses the same stream and controls as the lobby and table.
+/// The desktop world supplies the relative level of audible speech (0 to 1).
+#[derive(Resource, Clone, Copy, Default, PartialEq)]
+pub(crate) struct AdventureMix {
+    pub active: bool,
+    pub speech: f32,
+}
+
 /// Temporary dev-control audition; removing it restores the game director.
 #[cfg(feature = "dev-control")]
 #[derive(Resource)]
@@ -245,6 +253,7 @@ fn perform(
     mut heard: ResMut<Heard>,
     mut duck: ResMut<Duck>,
     mut memory: Local<Option<Memory>>,
+    adventure: Option<Res<AdventureMix>>,
     #[cfg(feature = "dev-control")] audition: Option<Res<Audition>>,
 ) {
     let dt = time.delta_secs();
@@ -257,17 +266,26 @@ fn perform(
     let journey_active = journey
         .as_deref()
         .is_some_and(crate::arrival::Journey::active);
-    let mut request = direction(
-        phase.map_or(DuelPhase::Closed, |p| *p.get()),
-        lobby.as_deref().map(|lobby| lobby.lobby.screen()),
-        entered_lobby,
-        journey_active,
-        duel.as_deref(),
-        theme,
-        memory,
-        dt,
-        lobby.as_deref().is_some_and(LobbyState::in_tower_run),
-    );
+    let phase = phase.map_or(DuelPhase::Closed, |p| *p.get());
+    let screen = lobby.as_deref().map(|lobby| lobby.lobby.screen());
+    let adventure = adventure.filter(|mix| {
+        mix.active && phase == DuelPhase::Closed && !matches!(screen, Some(Screen::Seated(_)))
+    });
+    let mut request = if adventure.is_some() {
+        music::direct(Place::Adventure, None, None, theme, memory, dt)
+    } else {
+        direction(
+            phase,
+            screen,
+            entered_lobby,
+            journey_active,
+            duel.as_deref(),
+            theme,
+            memory,
+            dt,
+            lobby.as_deref().is_some_and(LobbyState::in_tower_run),
+        )
+    };
     request.samples = settings
         .as_ref()
         .map_or_else(music::SampleSet::default, |s| s.music.samples());
@@ -279,10 +297,13 @@ fn perform(
     }
     let duck = duck.advance(dt);
     let focused = crate::quality::focused(&windows);
-    let target = settings.map_or_else(
-        || music::MusicLevel::default().gain(),
-        |s| s.music.gain() * s.audio.master_gain(focused),
-    );
+    // Let the same gain envelope ease into and out of a spoken line.
+    let speech_gain = adventure.map_or(1.0, |mix| 1.0 - 0.55 * mix.speech);
+    let target = speech_gain
+        * settings.map_or_else(
+            || music::MusicLevel::default().gain(),
+            |s| s.music.gain() * s.audio.master_gain(focused),
+        );
     let mut any = false;
     for (mut playing, sink) in &mut players {
         any = true;
@@ -816,9 +837,7 @@ mod tests {
         assert_eq!(tune.position().movement, Movement::Lobby);
     }
 
-    #[test]
-    fn perform_switches_to_lobby_music_on_central_login_and_offline_mode() {
-        use baylee_client_core::music::Scene;
+    fn music_app() -> App {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_plugins(bevy::state::app::StatesPlugin)
@@ -835,6 +854,13 @@ mod tests {
                 Duration::from_millis(50),
             ))
             .add_systems(Update, perform);
+        app
+    }
+
+    #[test]
+    fn perform_switches_to_lobby_music_on_central_login_and_offline_mode() {
+        use baylee_client_core::music::Scene;
+        let mut app = music_app();
         app.update();
         assert_eq!(app.world().resource::<Heard>().0.scene, Scene::FrontDoor);
 
@@ -859,6 +885,38 @@ mod tests {
             .play_offline();
         app.update();
         assert_eq!(app.world().resource::<Heard>().0.scene, Scene::Lobby);
+    }
+
+    #[test]
+    fn adventure_hands_the_same_player_to_a_duel_and_back_to_the_lobby() {
+        use baylee_client_core::music::Scene;
+        let mut app = music_app();
+        app.world_mut()
+            .resource_mut::<LobbyState>()
+            .lobby
+            .play_offline();
+        app.insert_resource(AdventureMix {
+            active: true,
+            speech: 0.0,
+        });
+        app.update();
+        assert_eq!(app.world().resource::<Heard>().0.scene, Scene::Adventure);
+        for (phase, scene) in [
+            (DuelPhase::Opening, Scene::Opening),
+            (DuelPhase::Playing, Scene::Table),
+            (DuelPhase::Closed, Scene::Adventure),
+        ] {
+            app.world_mut()
+                .resource_mut::<NextState<DuelPhase>>()
+                .set(phase);
+            app.update();
+            assert_eq!(app.world().resource::<Heard>().0.scene, scene);
+        }
+        app.world_mut().remove_resource::<AdventureMix>();
+        app.update();
+        assert_eq!(app.world().resource::<Heard>().0.scene, Scene::Lobby);
+        let world = app.world_mut();
+        assert_eq!(world.query::<&Playing>().iter(world).count(), 1);
     }
 
     #[test]

@@ -2,6 +2,13 @@
 
 Bevy 2.5D duel client. Three crates, split by what can be tested without a GPU.
 
+On desktop the lobby also opens [Adventure](adventure.md). The native
+client owns the authenticated world socket. `baylee-world-client-core`
+holds shared state, `baylee-client-world` renders the town, forest and
+avatars, and `baylee-client-world-ui` produces player intents. A private
+encounter uses the ordinary duel client. Keep rules, prices, quest gates,
+movement authority and encounter settlement on the server.
+
 Current support is desktop: Windows, macOS and Linux. Android, iOS and
 browser/wasm are **coming soon** (owner, 24.10.2026). Platform-specific code
 and design notes below are experimental scaffolding, outside current CI and

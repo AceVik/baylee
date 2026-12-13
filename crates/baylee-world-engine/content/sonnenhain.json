@@ -49,7 +49,7 @@
       },
       {
         "id": 4, "role": "Merchant", "name": { "de": "Sol", "en": "Sol" },
-        "at": { "x": 40, "z": -57 },
+        "at": { "x": 36, "z": -57 },
         "appearance": { "people": "Human", "skin": 4, "hair": 3, "eyes": 1, "cloak": 1, "style": 1 },
         "dialogue": {
           "de": "Der Glanz in diesen Amuletten stammt aus dem alten Wald. Ein Funke reicht für einen ganzen Winter.",
@@ -59,7 +59,7 @@
       },
       {
         "id": 5, "role": "Villager", "name": { "de": "Arel", "en": "Arel" },
-        "at": { "x": 50, "z": 40 },
+        "at": { "x": 34, "z": 34 },
         "appearance": { "people": "Human", "skin": 0, "hair": 4, "eyes": 2, "cloak": 5, "style": 0 },
         "dialogue": {
           "de": "Dreimal läuten die Glocken zur Dämmerung. Beim dritten Schlag antwortete früher ein Licht zwischen den Bäumen.",

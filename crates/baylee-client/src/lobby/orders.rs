@@ -12,6 +12,7 @@ use bevy::prelude::*;
 pub(crate) const PLAY: TabOrder = TabOrder {
     name: "play",
     stops: &[
+        "adventure",
         "advent",
         "ranked",
         "ranked-board",

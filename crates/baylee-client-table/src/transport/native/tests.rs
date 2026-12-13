@@ -8,6 +8,24 @@ use tungstenite::{Message, WebSocket};
 
 const WAIT: Duration = Duration::from_secs(5);
 
+#[test]
+fn private_io_disables_raw_traces_and_restores_the_original_subscriber() {
+    use bevy::log::tracing::{dispatcher, subscriber::NoSubscriber};
+    use bevy::log::tracing_subscriber::Registry;
+    let outer = dispatcher::Dispatch::new(Registry::default());
+    dispatcher::with_default(&outer, || {
+        {
+            let _transport = super::private_io();
+            assert!(dispatcher::get_default(|s| s.is::<NoSubscriber>()));
+            let header = "Bearer fixture".to_owned();
+            let (_, request) =
+                super::build_ws_request("wss://example.test/world/ws", Some(&header)).unwrap();
+            assert!(request.headers()["authorization"].is_sensitive());
+        }
+        assert!(dispatcher::get_default(|s| s.is::<Registry>()));
+    });
+}
+
 // An owned, finite HTTP peer tests limits after transfer/content decoding,
 // not just a Vec length check on already-buffered response bytes.
 fn http_reply(wire: Vec<u8>, limit: usize) -> ehttp::Result<ehttp::Response> {

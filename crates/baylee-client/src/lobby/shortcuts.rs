@@ -167,6 +167,16 @@ fn builder_modal(state: &LobbyState) -> bool {
         || deck.list_editor().is_some()
 }
 
+/// The kit's focus walker is shared with Adventure. It must not continue
+/// to resolve lobby shortcuts while those controls are gone.
+pub(super) fn clear_stack(
+    mut shell: ResMut<ShellStack>,
+    mut yields: ResMut<crate::shellkit::focus::WalkerYields>,
+) {
+    *shell = ShellStack::default();
+    yields.0 = false;
+}
+
 /// Writes [`ShellStack`] from the lobby every frame, and stands it down
 /// while the arrival, the entrance or the report form holds the keyboard.
 #[allow(clippy::too_many_arguments)] // a Bevy system: the stack and everything that may hold the keys

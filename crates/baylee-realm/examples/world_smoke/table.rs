@@ -22,6 +22,19 @@ pub(super) struct Seat {
     pub number: u8,
 }
 
+pub(super) fn check_grants(seats: &[Seat]) -> Result<()> {
+    let first = seats.first().context("missing private seats")?;
+    for (i, seat) in seats.iter().enumerate() {
+        ensure!(
+            seat.game == first.game
+                && usize::from(seat.number) == i
+                && seats[..i].iter().all(|other| other.token != seat.token),
+            "private seats do not match the party"
+        );
+    }
+    Ok(())
+}
+
 async fn send(socket: &mut Socket, msg: Msg) -> Result<()> {
     socket
         .send(Message::Binary(
@@ -40,7 +53,7 @@ fn result(winner: Option<Victor>) -> Result<Notice> {
     }
 }
 
-fn agent_for(seat: &Seat, statics: &[u8]) -> Result<HeuristicAgent> {
+fn agent_for(seat: &Seat, statics: &[u8], size: usize) -> Result<HeuristicAgent> {
     let roster: GameStatic = wire::decode(statics)?;
     ensure!(
         roster.view_version == baylee_view::VIEW_VERSION,
@@ -51,14 +64,14 @@ fn agent_for(seat: &Seat, statics: &[u8]) -> Result<HeuristicAgent> {
         "wrong private seat"
     );
     ensure!(
-        roster.seats.len() == 4
+        roster.seats.len() == size * 2
             && roster
                 .seats
                 .iter()
                 .enumerate()
-                .all(|(i, identity)| identity.team == Some(u8::from(i >= 2))
-                    && identity.is_ai == (i >= 2)),
-        "expected two humans allied against two house seats"
+                .all(|(i, identity)| identity.team == Some(u8::from(i >= size))
+                    && identity.is_ai == (i >= size)),
+        "expected the party allied against an equal number of house seats"
     );
     Ok(HeuristicAgent::new(AIProfile::SHARP)
         .with_teams(roster.seats.iter().map(|s| s.team).collect())
@@ -106,7 +119,7 @@ fn declaration(concede: bool) -> Msg {
 }
 
 /// Verify both halves of the grant and the public terminal outcome.
-pub(super) async fn play(local: &Local, seat: &Seat, concede: bool) -> Result<Notice> {
+pub(super) async fn play(local: &Local, seat: &Seat, size: usize, concede: bool) -> Result<Notice> {
     let mut socket = local.table(&seat.game, &seat.token).await?;
     let mut reader = ViewReader::default();
     let mut agent = None;
@@ -123,7 +136,7 @@ pub(super) async fn play(local: &Local, seat: &Seat, concede: bool) -> Result<No
         match Envelope::decode(data)?.msg {
             Some(Msg::HelloAck(_)) => bail!("incompatible table protocol"),
             Some(Msg::GameStatic(msg)) if agent.is_none() => {
-                agent = Some(agent_for(seat, &msg.statics)?);
+                agent = Some(agent_for(seat, &msg.statics, size)?);
                 send(&mut socket, declaration(concede)).await?;
                 send(&mut socket, Msg::SeatReady(v1::SeatReady {})).await?;
             }
@@ -136,12 +149,18 @@ pub(super) async fn play(local: &Local, seat: &Seat, concede: bool) -> Result<No
                         view.seat.get() == seat.number,
                         "seat received a foreign view"
                     );
+                    let life: Vec<_> = view.seats.iter().map(|s| s.life).collect();
+                    let expected = (0..size * 2).map(|i| match i {
+                        0 => 13,
+                        ally if ally < size => 12,
+                        _ => 8,
+                    });
                     ensure!(
-                        view.seats.iter().map(|s| s.life).eq([13, 12, 8, 8]),
-                        "starting life does not reflect the equipped ring"
+                        life.iter().copied().eq(expected),
+                        "opening life does not reflect equipment"
                     );
                     println!(
-                        "Seat {} joined the 2v2 table, opening life 13/12 vs 8/8",
+                        "Seat {} joined the {size}v{size} table, opening life {life:?}",
                         seat.number
                     );
                 }
@@ -203,6 +222,26 @@ pub(super) async fn play(local: &Local, seat: &Seat, concede: bool) -> Result<No
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn grants_are_private_and_ordered_for_one_game() {
+        let mut seats: Vec<_> = (0..4)
+            .map(|number| Seat {
+                number,
+                game: "same".to_owned(),
+                token: format!("mock-{number}"),
+            })
+            .collect();
+        assert!(check_grants(&seats).is_ok());
+        seats[3].token = seats[1].token.clone();
+        assert!(check_grants(&seats).is_err());
+        seats.pop();
+        seats[2].number = 1;
+        assert!(check_grants(&seats).is_err());
+        seats.pop();
+        seats[1].game = "different".to_owned();
+        assert!(check_grants(&seats).is_err());
+    }
+
     #[test]
     fn only_a_team_or_a_draw_settles_this_encounter() {
         assert_eq!(result(Some(Victor::Team(0))).unwrap(), Notice::Victory);

@@ -2171,14 +2171,14 @@ pub(super) fn install(app: &mut App) {
                     super::front::faces::animate_status_banners,
                     super::feed::follow_the_feed.after(super::feed::feed),
                 )
-                    .run_if(in_state(DuelPhase::Closed)),
+                    .run_if(in_state(super::destination::LobbyShown)),
                 // Over a table too: the settings' Report a problem and Chat
                 // privacy rows ask through it (`table_settings`); the header's
                 // other asks have no control drawn there.
                 carry_out.run_if(super::table_settings::lobby_or_over_table),
             ),
         )
-        .add_systems(OnExit(DuelPhase::Closed), put_the_toasts_away)
+        .add_systems(OnExit(super::destination::LobbyShown), put_the_toasts_away)
         .add_systems(
             PostUpdate,
             (
@@ -2187,6 +2187,6 @@ pub(super) fn install(app: &mut App) {
                 stand_over_the_update_card.before(bevy::ui::UiSystems::PostLayout),
             )
                 .after(bevy::ui::UiSystems::Layout)
-                .run_if(in_state(DuelPhase::Closed)),
+                .run_if(in_state(super::destination::LobbyShown)),
         );
 }

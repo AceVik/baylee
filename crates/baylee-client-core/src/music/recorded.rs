@@ -1,4 +1,4 @@
-//! The recorded soundtrack (`MusicTheme::Saga`): nine Ogg-Opus files, cut
+//! The recorded soundtrack (`MusicTheme::Saga`): Ogg-Opus files, cut
 //! and levelled from the owner's AI-generated recordings (`docs/legal.md` §5,
 //! `art/baylee/README.md`), embedded so the music plays offline.
 //!
@@ -69,13 +69,14 @@ const DUCK_FLOOR: f32 = 0.446_683_6;
 const DUCK_DOWN: f32 = 0.08;
 const DUCK_BACK: f32 = 1.2;
 
-/// The nine recordings.
+/// The embedded recordings, in library order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Track {
     Title,
     Lobby,
     Combat,
     Tower,
+    Adventure,
     Victory,
     Defeat,
     Draw,
@@ -84,11 +85,12 @@ pub(crate) enum Track {
 }
 
 impl Track {
-    pub(crate) const ALL: [Self; 9] = [
+    pub(crate) const ALL: [Self; 10] = [
         Self::Title,
         Self::Lobby,
         Self::Combat,
         Self::Tower,
+        Self::Adventure,
         Self::Victory,
         Self::Defeat,
         Self::Draw,
@@ -102,6 +104,7 @@ impl Track {
             Self::Lobby => include_bytes!("../../../../art/baylee/score/out/lobby.opus"),
             Self::Combat => include_bytes!("../../../../art/baylee/score/out/combat.opus"),
             Self::Tower => include_bytes!("../../../../art/baylee/score/out/tower.opus"),
+            Self::Adventure => include_bytes!("../../../../art/baylee/world/audio/sonnenhain.opus"),
             Self::Victory => include_bytes!("../../../../art/baylee/score/out/victory.opus"),
             Self::Defeat => include_bytes!("../../../../art/baylee/score/out/defeat.opus"),
             Self::Draw => include_bytes!("../../../../art/baylee/score/out/draw.opus"),
@@ -121,6 +124,7 @@ impl Track {
             Self::Title => Some(6.0),
             Self::Lobby | Self::Combat => Some(4.0),
             Self::Tower => Some(5.0),
+            Self::Adventure => Some(3.5),
             _ => None,
         }
     }
@@ -131,6 +135,7 @@ impl Track {
             Scene::FrontDoor => Some(Self::Title),
             Scene::Lobby | Scene::Build => Some(Self::Lobby),
             Scene::Tower => Some(Self::Tower),
+            Scene::Adventure => Some(Self::Adventure),
             Scene::Table => Some(Self::Combat),
             Scene::Victory => Some(Self::Victory),
             Scene::Defeat => Some(Self::Defeat),

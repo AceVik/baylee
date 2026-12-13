@@ -210,6 +210,10 @@ sha2.workspace = true
 # replaces itself on exit. Not in a browser, whose page is the update, nor on
 # a phone, whose store is (`docs/client.md` §"Updating").
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))'.dependencies]
+baylee-client-world.workspace = true
+baylee-client-world-ui.workspace = true
+baylee-world-client-core.workspace = true
+baylee-world-protocol.workspace = true
 baylee-engine-local = { workspace = true, optional = true }
 baylee-local-host.workspace = true
 baylee-client-mcp.workspace = true
