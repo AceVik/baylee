@@ -431,7 +431,7 @@ pub(super) fn cast_rows_for(duel: &Duel, object: ObjectId) -> Option<crate::Cast
 
 /// Opens a chooser when there are competing plays or the sole route needs
 /// to be named before confirmation.
-pub(super) fn cast_menu_for(duel: &Duel, object: ObjectId) -> Option<crate::CastMenu> {
+pub(crate) fn cast_menu_for(duel: &Duel, object: ObjectId) -> Option<crate::CastMenu> {
     let menu = cast_rows_for(duel, object)?;
     (menu.row_count() > 1
         || menu.modes.first().is_some_and(|m| {

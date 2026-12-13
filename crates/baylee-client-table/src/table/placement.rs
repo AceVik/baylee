@@ -288,7 +288,7 @@ fn tuck(
             count: 1,
             badge: 0,
             art: card.art,
-            offer: crate::cardmat::Offer::on(duel.proposing(), &card.members, card.activatable)
+            offer: crate::cardmat::Offer::on(duel.lighting(), &card.members, card.activatable)
                 .reaching(
                     card.members
                         .iter()
@@ -434,7 +434,7 @@ pub(super) fn placements_into(duel: &Duel, out: &mut Vec<Placement>) {
                     // one particular Forest, and the card drawn for it may
                     // be standing for four.
                     offer: crate::cardmat::Offer::on(
-                        duel.proposing(),
+                        duel.lighting(),
                         &group.members,
                         group.activatable,
                     )
@@ -692,7 +692,7 @@ pub fn veil_of(duel: &Duel, group: &baylee_client_core::board::CardGroup) -> u32
 fn pile_offer(duel: &Duel, object: ObjectId) -> crate::cardmat::Offer {
     let reach = duel.reach_of(object);
     crate::cardmat::Offer::on(
-        duel.proposing(),
+        duel.lighting(),
         &[object],
         reach == Some(crate::Reach::Offered),
     )

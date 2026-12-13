@@ -4079,3 +4079,6 @@ RowManaPayment
 HelpManaPayment
 ManaPaymentNet
 ManaPaymentHeuristic
+ManaLeftSources
+ManaUnusedHint
+ManaPossibleFollow

@@ -639,6 +639,8 @@ pub struct Duel {
     /// by [`arrangement::choose`]). The other is computed beside it and the
     /// two are compared ([`mana_ai`]).
     pub mana_payment: baylee_ai::mana::Payment,
+    /// Read-only proposed taps for the hovered hand card, never a draft.
+    pub mana_preview: Option<mana_ai::Preview>,
     /// The format of the game at this table, `FormatId as u8`, where whoever
     /// opened the table knows it. The Mana-AI reads it as an input; without
     /// it the heuristic pays.
@@ -1854,7 +1856,7 @@ pub fn proposals_into<S: std::hash::BuildHasher>(
     // A struck source is no proposal: it lies with the idle ones of its
     // kind, so striking one of a pile of Forests takes one off the lit part
     // and puts it back on the dark (`Duel::suggest_around_struck`).
-    let (plan, staged): (_, &[baylee_client_core::manaplan::Step]) = match duel.proposing() {
+    let (plan, staged): (_, &[baylee_client_core::manaplan::Step]) = match duel.lighting() {
         Proposing::Paying { plan, staged, .. } => (plan, staged),
         Proposing::Armed(_) | Proposing::Nothing => (None, &[]),
     };

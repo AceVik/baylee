@@ -892,6 +892,7 @@ struct BrowserGate {
 /// Which snapshot the overlay currently shows.
 #[derive(Resource, Default)]
 pub struct HudRevision {
+    mana_preview: Option<crate::mana_ai::Preview>,
     lang: Option<Lang>,
     stack_selected: Option<ObjectId>,
     ability_orders: Vec<baylee_client_core::automation::AbilityOrder>,

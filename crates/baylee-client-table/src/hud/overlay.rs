@@ -31,6 +31,7 @@ pub(super) const ANSWER_PT: f32 = 13.0;
 const CAPTION_H: f32 = 13.0;
 
 mod answers;
+mod mana;
 mod pop;
 mod preview;
 mod surfaces;

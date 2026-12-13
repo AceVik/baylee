@@ -300,6 +300,25 @@ impl Engine {
         &mut self.ledger
     }
 
+    /// What a click would arm. A hover only uses the network's scratch
+    /// space. It never writes a payment, comparison or disagreement sample.
+    pub fn preview(
+        &mut self,
+        mode: Payment,
+        question: &Question<'_>,
+        heuristic: Plan,
+        replan: &mut Replan<'_>,
+    ) -> Plan {
+        if mode == Payment::Net
+            && self.assess(question, &heuristic).is_ok()
+            && self.work.disagrees()
+            && let Some(plan) = self.realise(replan)
+        {
+            return plan;
+        }
+        heuristic
+    }
+
     /// The payment to make for `question`.
     ///
     /// `heuristic` is the planner's own payment, as the caller has always

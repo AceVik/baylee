@@ -100,6 +100,46 @@ fn scene(hand: &[&str], board: &[&str], spell: &str) -> (Duel, ObjectId) {
     panic!("the main phase was not reached");
 }
 
+#[test]
+fn preview_and_click_agree_and_hover_never_records_a_payment() {
+    let mut engine = Engine::embedded();
+    for (name, mut duel, card) in scenes() {
+        for mode in [Payment::Net, Payment::Heuristic] {
+            duel.mana_payment = mode;
+            let before = *engine.ledger().counts();
+            let preview = mana_ai::plan_for(&mut engine, &duel, card, false);
+            assert_eq!(before, *engine.ledger().counts());
+            assert!(preview.is_some(), "{name}");
+            assert_eq!(preview, mana_ai::to_play_with(&mut engine, &duel, card));
+        }
+    }
+}
+
+#[test]
+fn hover_lights_sources_but_never_arms_a_card_or_outlives_the_hover() {
+    let _guard = engine_serial();
+    let (mut duel, card) = scene(
+        &["Wild Nacatl"],
+        &["Forest", "Snow-Covered Forest"],
+        "Wild Nacatl",
+    );
+    duel.hovered = Some(card);
+    duel.reachable.insert(card);
+    let mut app = App::new();
+    app.insert_resource(duel)
+        .add_systems(Update, mana_ai::refresh);
+    app.update();
+    let duel = app.world().resource::<Duel>();
+    assert!(matches!(duel.proposing(), Proposing::Nothing));
+    assert!(matches!(duel.lighting(), Proposing::Paying { .. }));
+    assert_eq!(duel.mana_preview.as_ref().unwrap().free, 1);
+    app.world_mut().resource_mut::<Duel>().hovered = None;
+    app.update();
+    let duel = app.world().resource::<Duel>();
+    assert!(duel.mana_preview.is_none());
+    assert!(matches!(duel.lighting(), Proposing::Nothing));
+}
+
 /// S0–S3 of the test plan, each with the spell it asks about.
 fn scenes() -> Vec<(&'static str, Duel, ObjectId)> {
     let s0 = scene(

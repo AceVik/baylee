@@ -17,6 +17,10 @@ use super::*;
 
 use baylee_ai::mana::{Engine, Outside, Question};
 
+mod preview;
+pub use preview::Preview;
+pub(crate) use preview::refresh;
+
 static ENGINE: std::sync::Mutex<Option<Engine>> = std::sync::Mutex::new(None);
 
 /// Runs `with` on the process's engine, making it on first use.
@@ -49,17 +53,30 @@ pub fn to_play_with(
     duel: &Duel,
     card: ObjectId,
 ) -> Option<baylee_client_core::manaplan::Plan> {
+    plan_for(engine, duel, card, true)
+}
+
+pub(super) fn plan_for(
+    engine: &mut Engine,
+    duel: &Duel,
+    card: ObjectId,
+    commit: bool,
+) -> Option<baylee_client_core::manaplan::Plan> {
     let heuristic = mana_for(duel, card)?;
     let mode = duel.mana_payment;
     let (Some(view), Some(legal)) = (
         duel.view.as_ref(),
         duel.interaction.as_ref().and_then(|i| i.legal_actions()),
     ) else {
-        engine.skip(mode, Outside::NotFromHand);
+        if commit {
+            engine.skip(mode, Outside::NotFromHand);
+        }
         return Some(heuristic);
     };
     let Some(seat) = view.seat(baylee_client_core::decision::resource_player(view)) else {
-        engine.skip(mode, Outside::NotFromHand);
+        if commit {
+            engine.skip(mode, Outside::NotFromHand);
+        }
         return Some(heuristic);
     };
     // The price the heuristic planned for; the engine takes the question only
@@ -67,28 +84,29 @@ pub fn to_play_with(
     let cost = heuristic.cost;
     let way = baylee_engine::choice::CastModeKind::Normal;
     let life = (!legal.castable.contains(&card)).then_some(seat.life);
-    engine.decide(
-        mode,
-        &Question {
+    let question = Question {
+        view,
+        legal,
+        spell: card,
+        way,
+        cost: &cost,
+        format: duel.mana_format,
+    };
+    let mut replan = |admit: &dyn Fn(ObjectId) -> bool| {
+        manasources::plan_for_spell_among(
+            &cost,
+            &seat.mana_pool,
             view,
             legal,
-            spell: card,
+            card,
             way,
-            cost: &cost,
-            format: duel.mana_format,
-        },
-        Some(heuristic),
-        &mut |admit| {
-            manasources::plan_for_spell_among(
-                &cost,
-                &seat.mana_pool,
-                view,
-                legal,
-                card,
-                way,
-                life,
-                admit,
-            )
-        },
-    )
+            life,
+            admit,
+        )
+    };
+    if commit {
+        engine.decide(mode, &question, Some(heuristic), &mut replan)
+    } else {
+        Some(engine.preview(mode, &question, heuristic, &mut replan))
+    }
 }

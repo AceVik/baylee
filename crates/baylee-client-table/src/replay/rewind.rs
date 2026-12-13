@@ -130,6 +130,7 @@ impl Duel {
             perspective_epoch: old.perspective_epoch.wrapping_add(1),
             control_follow_off: old.control_follow_off,
             mana_payment: old.mana_payment,
+            mana_preview: None,
             mana_format: old.mana_format,
             arrangement_menu_asked: old.arrangement_menu_asked,
             arrangement_latch: old.arrangement_latch,

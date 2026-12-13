@@ -157,6 +157,7 @@ pub fn sync_overlay(
         && revision.error == error
         && revision.link_note == link_note
         && revision.hovered == hovered
+        && revision.mana_preview == duel.mana_preview
         && revision.hovered_log == duel.hovered_log
         && revision.selected == selected
         && revision.orders.as_ref().is_some_and(|o| o.same_as(&orders))
@@ -191,6 +192,7 @@ pub fn sync_overlay(
     revision.error.clone_from(&error);
     revision.link_note = link_note;
     revision.hovered = hovered;
+    revision.mana_preview.clone_from(&duel.mana_preview);
     revision.hovered_log = duel.hovered_log;
     revision.selected.clone_from(&selected);
     revision.orders = Some(orders);
@@ -569,7 +571,13 @@ pub fn sync_overlay(
                 reading,
                 far_face(key, has_back_image(view, hovered)).is_some(),
             );
-            let keys_h = super::preview_keys::room(turn);
+            let payment = duel.mana_preview.as_ref().filter(|p| p.for_card(hovered));
+            let keys_h = super::preview_keys::room(turn)
+                + if payment.is_some() {
+                    super::mana::HEIGHT
+                } else {
+                    0.0
+                };
             let slip = super::slip::says(board, view, statics, lang, &faces, hovered);
             let runs = slip.as_ref().map_or_default(super::slip::runs);
             // Twice, at two widths, and the first one is the estimate that
@@ -1013,6 +1021,11 @@ pub fn sync_overlay(
                     surfaces.sheets.as_deref(),
                 );
                 commands.entity(bubble).add_child(sheet);
+            }
+            if let Some(preview) = payment {
+                let info =
+                    super::mana::spawn(&mut commands, &fonts, preview, view, lang, card_box.x);
+                commands.entity(bubble).add_child(info);
             }
             if let Some(turn) = turn {
                 let hint =
