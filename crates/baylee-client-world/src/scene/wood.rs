@@ -9,8 +9,13 @@ const COPSE_X: f32 = 14.0;
 const ROWS: [f32; 3] = [-13.0, 0.0, 13.0];
 const RUIN_ROWS: [f32; 4] = [-18.2, -15.7, -13.1, -10.6];
 
-pub(super) fn trail(x: f32) -> f32 {
-    1.6 * (0.32 * x).sin() + 0.61 * (0.68 * x).cos()
+/// The narrow cross trails reach the gaps between groves. Use the same
+/// margin to paint the track and to keep plants back from its centre.
+pub(super) fn trail_margin(p: Vec2) -> f32 {
+    let main = 1.6 * (0.32 * p.y).sin() + 0.61 * (0.68 * p.y).cos();
+    let crossing = (p.y + 0.51 * (p.x * 0.52).sin()).abs();
+    let detour = (crossing - 6.5).abs().min((crossing - 20.3).abs());
+    (main - p.x).abs().min(detour + 1.18)
 }
 
 /// Split slate catches the sun on the crown and darkens into the moss.
@@ -83,11 +88,17 @@ fn clearing(draw: &mut Painter, rng: &mut Scatter) {
         if x.hypot(z + 14.0) < 5.71 || x.hypot(z - 20.0) < 2.57 {
             continue;
         }
-        let distance = (x - trail(z)).abs();
+        let distance = trail_margin(Vec2::new(x, z));
         let at = Vec3::new(x, -0.011, z);
         if distance > rng.range(1.58, 2.29) {
             garden::tuft(&mut herbs, at, rng.range(0.61, 1.34), rng);
-        } else if distance > 1.16 {
+            if distance > 2.45 && rng.unit() < 0.043 {
+                let size = rng.range(0.35, 0.65);
+                slate(&mut herbs, at, Vec3::new(0.63, 0.27, 0.39) * size, rng);
+                garden::flowering_bush(&mut herbs, at + Vec3::X * 0.19, size, rng);
+                garden::shrub(&mut herbs, at - Vec3::Z * 0.31, size * 0.85, rng);
+            }
+        } else if distance > 1.35 {
             let extent = rng.range(0.035, 0.124);
             slate(&mut herbs, at, Vec3::new(1.0, 0.44, 0.63) * extent, rng);
         }

@@ -13,8 +13,13 @@ pub(super) fn tunic(p: &Palette, job: Option<NpcRole>, wear: Equipment) -> Sculp
     let linen = matches!(job, Some(NpcRole::Merchant | NpcRole::Villager));
     let coat = if linen { p.ivory } else { p.cloth };
     m.profile(
-        p.skin,
-        &[[41., 9., 9., 0.], [51., 8., 8., 0.], [60., 9., 9., 1.]],
+        p.skin.tone(0.78),
+        &[
+            [41., 8., 8., 0.],
+            [51., 5.6, 6., 0.],
+            [57., 5.8, 5.7, 1.6],
+            [60., 5., 5., 2.],
+        ],
     );
     tailoring::coat(&mut m, coat);
     for s in SIDES {
@@ -35,20 +40,7 @@ pub(super) fn tunic(p: &Palette, job: Option<NpcRole>, wear: Equipment) -> Sculp
     } else {
         satchel(&mut m, p);
     }
-    m.profile(
-        p.leather,
-        &[
-            [5., 18.9, 13.9, 0.],
-            [6., 19.7, 14.6, 0.],
-            [12., 18.5, 13.9, 0.],
-            [13., 17.4, 13., 0.],
-        ],
-    );
-    m.bead(p.gold, vec3(0., 8., 14.5), vec3(5., 4.7, 1.6));
-    m.bead(p.hem, vec3(0., 8., 15.6), vec3(3.35, 3.1, 1.));
-    for s in SIDES {
-        m.bead(p.gold, vec3(9. * s, 8.5, 12.25), Vec3::splat(1.));
-    }
+    tailoring::belt(&mut m, p);
     let scarf = if linen {
         p.cloth
     } else {
@@ -152,7 +144,7 @@ fn satchel(m: &mut Sculpt, p: &Palette) {
             (vec3(-10., 15., 10.8), 3.),
             (vec3(0., 27., 14.), 3.),
             (vec3(13., 37., 11.8), 3.),
-            (vec3(19., 44., 6.), 3.),
+            (vec3(15., 40., 4.5), 1.8),
         ],
     );
     let at = vec3(-18.9, 2., 5.);
@@ -162,6 +154,14 @@ fn satchel(m: &mut Sculpt, p: &Palette) {
         at + vec3(0., 3.7, 0.8),
         vec3(7.7, 6., 8.7),
     );
+    for side in SIDES {
+        m.cord(
+            p.leather.tone(0.52),
+            0.86,
+            at + vec3(3.3 * side, 7., 8.1),
+            at + vec3(3.3 * side, -5., 7.7),
+        );
+    }
     m.bead(p.gold, at + vec3(0., 1.2, 9.), Vec3::splat(1.6));
 }
 
@@ -241,28 +241,29 @@ pub(super) fn mantle(p: &Palette, job: Option<NpcRole>) -> Sculpt {
 
 pub(super) fn tail(p: &Palette) -> Sculpt {
     let mut m = Sculpt::default();
-    let path = [
-        (vec3(0., 0., 0.), 4.6),
-        (vec3(2., -7., -17.), 5.2),
-        (vec3(8., -14., -30.), 5.),
-        (vec3(18., -15., -41.), 5.3),
-        (vec3(28., -12., -46.), 5.6),
-        (vec3(36., -6., -48.), 5.8),
-        (vec3(41., 3., -49.), 5.2),
-        (vec3(42., 10., -50.), 4.5),
-        (vec3(41., 15., -50.), 1.),
-    ];
-    m.sweep(p.skin, 1., &path);
-    for &(a, b, paint) in &[
-        (2, 3, p.skin.tone(0.6)),
-        (4, 5, p.skin.tone(0.6)),
-        (6, 8, p.ivory),
-    ] {
-        let mut stripe = path;
-        for (_, r) in &mut stripe {
-            *r += 0.41;
-        }
-        m.sweep(paint, 1., &stripe[a..=b]);
-    }
+    // One uninterrupted centreline carries the stripes around the curl.
+    let path = |t: f32| {
+        vec3(
+            41. * (1.95 * t).sin().powi(2),
+            -14. * (4.15 * t).sin() + 8. * t.powi(4),
+            -49. * (1.45 * t).sin(),
+        )
+    };
+    m.painted_rings(10, 29, path(0.), path(1.02), p.skin, |i, angle| {
+        let t = i as f32 / 28.;
+        let tangent = (path(t + 0.001) - path(t - 0.001)).normalize();
+        let front = Vec3::X.cross(tangent).normalize();
+        let across = tangent.cross(front);
+        let radius = (4.4 - 0.9 * t) * (1. - 0.78 * t.powi(21));
+        let fur = 1. + 0.067 * (angle * 4. + t * 9.).cos();
+        let point = path(t) + (across * angle.sin() + front * angle.cos()) * radius * fur;
+        let stripe = (t * 29. + angle.sin()).cos().max(0.);
+        let tone = if i >= 25 {
+            p.ivory
+        } else {
+            p.skin.tone(1. - 0.62 * stripe)
+        };
+        (point, tone.tone(0.8 + 0.21 * angle.cos()))
+    });
     m
 }

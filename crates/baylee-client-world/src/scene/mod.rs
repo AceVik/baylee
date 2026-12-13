@@ -277,7 +277,7 @@ pub(super) fn paint(
             }
             draw.landmark(Landmark::Portal, crate::ground(exit), 0.0);
         }
-        View::Create => garden::portrait(&mut draw),
+        View::Create => garden::portrait(&mut draw, &mut terrain.images),
         View::Away => {}
     }
 }

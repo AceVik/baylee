@@ -22,9 +22,9 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
             6_200.0,
         )
     } else if woods {
-        (SUN, Color::srgb(1.0, 0.86, 0.67), 5_200.0)
+        (SUN, Color::srgb(1.0, 0.86, 0.67), 5_950.0)
     } else {
-        (SUN, Color::srgb(1.0, 0.83, 0.62), 7_500.0)
+        (SUN, Color::srgb(1.0, 0.835, 0.625), 8_350.0)
     };
     // With an orthographic lens the pixel footprint is constant. One map
     // covers the ground, including the far edge at maximum zoom out.
@@ -58,7 +58,7 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
         Name::new("Adventure · skylight"),
         DirectionalLight {
             color: Color::srgb(0.65, 0.815, 1.0),
-            illuminance: if portrait { 2_400.0 } else { 960.0 },
+            illuminance: if portrait { 2_750.0 } else { 1_140.0 },
             ..default()
         },
         if portrait {
@@ -111,7 +111,7 @@ fn traveller_fill(commands: &mut Commands, camera: Entity) {
         camera,
         local,
         Color::srgb(1.0, 0.91, 0.76),
-        21_000.0,
+        29_000.0,
         3.6,
     );
 }
@@ -146,8 +146,8 @@ pub(crate) fn lantern(commands: &mut Commands, parent: Entity, at: Vec3) {
         parent,
         at + Vec3::new(0.15, 0.08, 0.355),
         Color::srgb(1.0, 0.635, 0.245),
-        19_500.0,
-        3.85,
+        27_500.0,
+        4.2,
     );
 }
 
@@ -173,7 +173,7 @@ pub(crate) fn window_glow(
             parent,
             pose.transform_point(Vec3::new(x, y, z + 0.43)),
             Color::srgb(1.0, 0.64, 0.28),
-            9_200.0,
+            12_500.0,
             1.95,
         );
     }

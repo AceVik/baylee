@@ -24,6 +24,8 @@ pub(super) fn spawn(
     stage: &Stage,
     parent: Entity,
     images: &mut Assets<Image>,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
 ) {
     let camera = commands
         .spawn((
@@ -52,7 +54,9 @@ pub(super) fn spawn(
         ))
         .id();
     lighting::install(commands, parent, camera, stage.view);
-    atmosphere::install(commands, parent, camera, stage.view, images);
+    atmosphere::install(
+        commands, parent, camera, stage.view, images, meshes, materials,
+    );
 }
 
 fn field_camera(focus: Vec3) -> Transform {
@@ -156,6 +160,8 @@ mod tests {
             &stage,
             root,
             &mut Assets::<Image>::default(),
+            &mut Assets::<Mesh>::default(),
+            &mut Assets::<StandardMaterial>::default(),
         );
         world.flush();
         let (camera, lens) = world
@@ -187,7 +193,16 @@ mod tests {
             };
             let root = world.spawn_empty().id();
             let mut images = Assets::<Image>::default();
-            spawn(&mut world.commands(), &stage, root, &mut images);
+            let mut meshes = Assets::<Mesh>::default();
+            let mut materials = Assets::<StandardMaterial>::default();
+            spawn(
+                &mut world.commands(),
+                &stage,
+                root,
+                &mut images,
+                &mut meshes,
+                &mut materials,
+            );
             world.flush();
             let lens = *world
                 .query_filtered::<&Transform, (With<WorldCamera>, With<VolumetricFog>)>()
@@ -206,11 +221,13 @@ mod tests {
                 assert!((map.minimum_distance..map.bounds[0]).contains(&ground_depth));
             }
             assert_eq!(images.len(), 1);
-            let mut volumes = world.query::<(&Transform, &FogVolume)>();
+            let mut volumes = world.query::<(&Transform, &FogVolume, &Mesh3d)>();
             assert!(volumes.iter(&world).next().is_some());
-            for (pose, volume) in volumes.iter(&world) {
+            for (pose, volume, beam) in volumes.iter(&world) {
                 assert!(pose.up().dot(direction) > 0.999);
+                assert!(pose.back().dot(lens.back().as_vec3()) > 0.98);
                 assert!(images.contains(volume.density_texture.as_ref().unwrap().id()));
+                assert!(meshes.contains(beam.0.id()));
             }
             world.despawn(root);
             assert!(volumes.iter(&world).next().is_none());

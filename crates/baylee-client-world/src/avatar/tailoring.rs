@@ -8,6 +8,51 @@ use super::SIDES;
 use super::palette::{Paint, Palette};
 use super::sculpt::Sculpt;
 
+pub(super) fn belt(m: &mut Sculpt, p: &Palette) {
+    let rows = [
+        (4.7, 19.8, 14.6, 0.36),
+        (5.5, 20., 14.9, 1.96),
+        (6.2, 19.9, 14.8, 0.62),
+        (11.4, 18.8, 14.1, 1.22),
+        (12.2, 18.8, 14.1, 2.2),
+        (13., 17.9, 13.3, 0.36),
+    ];
+    m.painted_rings(
+        20,
+        rows.len(),
+        Vec3::Y * 5.,
+        Vec3::Y * 13.,
+        p.leather,
+        |i, angle| {
+            let (height, width, depth, shade) = rows[i];
+            let point = vec3(width * angle.sin(), height, depth * angle.cos());
+            (point, p.leather.tone(shade))
+        },
+    );
+    let buckle = vec3(0., 8.6, 15.4);
+    for side in SIDES {
+        let edge = buckle + Vec3::X * side * 4.3;
+        let rail = buckle + Vec3::Y * side * 3.25;
+        m.cord(p.gold, 0.84, edge - Vec3::Y * 3.44, edge + Vec3::Y * 3.44);
+        m.cord(p.gold, 0.84, rail - Vec3::X * 4.5, rail + Vec3::X * 4.5);
+        m.cord(
+            p.leather.tone(1.75),
+            1.15,
+            vec3(side * 7., 4.5, 13.9),
+            vec3(side * 7., 13., 13.),
+        );
+        for (x, z) in [(10., 12.25), (13., 10.74)] {
+            m.bead(p.gold, vec3(x * side, 8.5, z), Vec3::splat(0.93));
+        }
+    }
+    m.cord(
+        p.gold.tone(1.3),
+        0.61,
+        buckle - Vec3::X * 1.6,
+        buckle + Vec3::X * 4.65,
+    );
+}
+
 pub(super) fn coat(m: &mut Sculpt, dye: Paint) {
     // A close waist below a barrel-shaped rib cage.
     let rows = [
@@ -34,8 +79,8 @@ pub(super) fn coat(m: &mut Sculpt, dye: Paint) {
             let (u, v) = a.sin_cos();
             let pleat = (a * 9. + (y * 0.21_f32).sin()).cos();
             let pull = (y * 0.52 + u.abs() * 3.).sin();
-            let edge = 0.48 * pleat + 0.29 * pull;
-            let shade = 0.84 + 0.14 * pleat + 0.16 * pull;
+            let edge = 0.8 * pleat + 0.55 * pull;
+            let shade = 0.79 + 0.34 * pleat + 0.32 * pull;
             (
                 vec3(u * (width + edge), y + 0.3 * pull, v * (depth + edge)),
                 dye.tone(shade),
@@ -69,14 +114,14 @@ pub(super) fn skirt(m: &mut Sculpt, p: &Palette, dye: Paint) {
             let split = front.max(0.).powi(32) * 6.;
             let fall = (3. - y) / 20.;
             let hem = fall * (split - lateral * 2.4 + (a * 5.).sin() * 1.6);
-            let edge = fall * pleat;
+            let edge = 1.7 * fall * pleat;
             (
                 vec3(
                     lateral * (width + edge),
                     y + hem,
                     front * (depth + edge) + fall,
                 ),
-                colour.tone(0.82 + 0.25 * pleat),
+                colour.tone(0.87 + 0.48 * pleat),
             )
         },
     );
@@ -92,17 +137,19 @@ pub(super) fn scarf(m: &mut Sculpt, p: &Palette, dye: Paint) {
         (39., 21.1, 16., dye.tone(0.75)),
         (40.7, 21.9, 16.8, p.gold),
         (41.3, 21.8, 16.9, dye.tone(1.3)),
-        (44., 21.9, 16.3, dye),
-        (46., 18., 15., dye.tone(0.52)),
-        (48., 17., 15.2, dye.tone(0.99)),
-        (50., 15., 14.4, dye.tone(1.69)),
-        (52., 11., 11., dye),
+        (44., 23.6, 16.3, dye),
+        (46., 21.6, 14.5, dye.tone(0.32)),
+        (48., 20., 15.8, dye.tone(1.39)),
+        (50., 16., 14., dye.tone(0.54)),
+        (52., 14., 13.4, dye.tone(1.7)),
+        (54., 11., 10.6, dye.tone(0.37)),
+        (55., 10., 9., dye.tone(1.38)),
     ];
-    m.painted_rings(28, rows.len(), Vec3::Y * 32., Vec3::Y * 52., dye, |i, a| {
+    m.painted_rings(28, rows.len(), Vec3::Y * 32., Vec3::Y * 55., dye, |i, a| {
         let (y, width, depth, colour) = rows[i];
         let (lateral, facing) = a.sin_cos();
         let front = facing.max(0.).powi(2);
-        let drape = (i as f32 * 0.37).cos() * lateral * 2.6;
+        let drape = (i as f32 * 0.37).cos() * lateral * 1.7;
         let folds = (a * 6. + y * 0.29).cos();
         let line = y + drape - 3.8 * front + 1.4 * (3. * a).sin() + 0.38 * folds;
         let point = vec3(

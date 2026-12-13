@@ -1,8 +1,8 @@
-# Sonnenhain equipment and portraits
+# Sonnenhain equipment, portraits and vista
 
 The [client artwork](../../../../crates/baylee-client/assets/world/icons)
-comes from two text-only Higgsfield generations on 13 December 2026.
-Both produced 1024 × 1024 PNGs. No reference images, card data, real
+comes from three text-only Higgsfield generations on 13 December 2026.
+All produced 1024 × 1024 PNGs. No reference images, card data, real
 people or other games' artwork were supplied. The portraits illustrate
 ancestries. The 3D character preview shows the player's own choices.
 
@@ -31,7 +31,21 @@ The human has auburn hair and a teal cloak, the catfolk traveller has
 russet stripes and a violet cloak, the elf has silver hair and a moss
 cloak, and the dwarf has a braided beard and garnet cloth.
 
-## Client exports
+## Character selection vista
+
+Higgsfield GPT Image 2.6, high quality, job
+`490fe505-ce7c-430a-a786-107ec76e8108`. The client uses the
+[original PNG](../../../../crates/baylee-client/assets/world/icons/vista.png)
+unchanged. SHA-256
+`a0ed0448cbc5760c78681462c84b2d053b837a273aef70afb0d6cf07be0e6494`.
+
+The prompt asked for an oil painting of a misty river valley at dusk,
+with pine-covered slopes, warmly lit gables at either side and dappled
+gold on the moss and ferns below. The pale teal sky and distant ridges
+leave the centre clear for the avatar. The painting contains only the
+landscape. The client supplies the character and the portal.
+
+## Equipment and portrait exports
 
 Each tile was cropped with `sips -c SIDE SIDE --cropOffset Y X`, then
 resized separately with `sips -Z 256`. Coordinates are in source pixels

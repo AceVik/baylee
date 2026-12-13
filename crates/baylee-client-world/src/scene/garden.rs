@@ -1,5 +1,6 @@
 //! Planting along the walls of Sonnenhain and the editor's moon dial.
 
+mod dial;
 mod foliage;
 mod trees;
 mod understory;
@@ -213,9 +214,6 @@ fn backdrop(p: &mut Patch) {
             4,
             GOLD,
         );
-        if i % 5 == 0 {
-            p.bud(center + mark * 1.45, Vec3::splat(0.061), IVORY);
-        }
     }
 }
 
@@ -247,10 +245,11 @@ fn cloister(patch: &mut Patch, side: f32, seed: &mut Scatter) {
 
 /// A close-up of the garden cloister, built as its own compact scene.
 /// No walkable geometry or NPCs remain on screen while the editor is open.
-pub(super) fn portrait(draw: &mut Painter) {
+pub(super) fn portrait(draw: &mut Painter, images: &mut Assets<Image>) {
     let mut scene = Patch::default();
     let mut seed = Scatter(0x0062_8f3b);
     backdrop(&mut scene);
+    dial::window(draw, images);
     scene.floor(Vec3::new(0.0, -0.29, 0.0), Vec2::splat(24.0), INK);
     for (radius, bottom, height, paint) in [
         (1.52, -0.32, 0.14, 0x26_47_58),

@@ -1,11 +1,13 @@
 //! Wisps under the canopy. Only small pockets of air need to be ray marched.
-//! Bevy clips each one to the opaque scene and samples the actual sun shadow
-//! at each step, so a roof or a passing traveller interrupts the shafts.
+//! Bevy samples the sun shadow within each volume. An orthographic lens
+//! looks across the shafts, so their narrow cores also have depth-tested
+//! layers of luminous dust. Both use the same local coordinates and profile.
 
 use baylee_world_protocol::Zone;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
-use bevy::light::{FogVolume, VolumetricFog};
+use bevy::light::{FogVolume, NotShadowCaster, VolumetricFog};
+use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::post_process::{bloom::Bloom, effect_stack::Vignette};
 use bevy::prelude::*;
 use bevy::render::{
@@ -21,13 +23,15 @@ pub(super) fn install(
     camera: Entity,
     view: View,
     images: &mut Assets<Image>,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
 ) {
     let portrait = view == View::Create;
     commands.entity(camera).insert((
         // Restrict diffusion to bright reflections, glass and luminous flecks.
         Bloom {
-            intensity: if portrait { 0.055 } else { 0.115 },
-            low_frequency_boost: 0.38,
+            intensity: if portrait { 0.07 } else { 0.17 },
+            low_frequency_boost: 0.48,
             ..Bloom::OLD_SCHOOL
         },
         Vignette {
@@ -62,15 +66,15 @@ pub(super) fn install(
         },
         DistanceFog {
             color: if woods {
-                Color::srgb_u8(66, 102, 111)
+                Color::srgb_u8(63, 107, 116)
             } else {
-                Color::srgb_u8(96, 123, 143)
+                Color::srgb_u8(91, 125, 146)
             },
             // The camera is 29 m from its focus. Keep faces clear at every
             // magnification and let the next street fade into cooler air.
             falloff: FogFalloff::Linear {
                 start: 30.6,
-                end: if woods { 50.0 } else { 57.0 },
+                end: if woods { 48.0 } else { 55.0 },
             },
             ..default()
         },
@@ -80,23 +84,44 @@ pub(super) fn install(
             ..default()
         },
     ));
-    shafts(commands, parent, zone, images.add(mist()));
+    let dust = materials.add(StandardMaterial {
+        unlit: true,
+        fog_enabled: false,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
+    shafts(
+        commands,
+        parent,
+        zone,
+        images.add(mist()),
+        meshes.add(radiance()),
+        dust,
+    );
 }
 
 /// Locations on the ground, width across the sun and distance up to the
 /// canopy. Keep the volumes narrow along the line of sight so a short ray
 /// march resolves their edges without temporal jitter.
-fn shafts(commands: &mut Commands, parent: Entity, zone: Zone, mist: Handle<Image>) {
+fn shafts(
+    commands: &mut Commands,
+    parent: Entity,
+    zone: Zone,
+    mist: Handle<Image>,
+    beam: Handle<Mesh>,
+    dust: Handle<StandardMaterial>,
+) {
     let openings: &[(f32, f32, f32, f32)] = match zone {
         Zone::Town => &[
-            (-2.35, 5.85, 3.9, 9.2),
-            (1.42, 1.0, 3.25, 10.1),
-            (-2.9, -6.3, 2.45, 7.9),
-            (2.65, -12.1, 4.9, 9.4),
+            (-1.9, 5.7, 4.7, 9.8),
+            (2.85, 3.15, 3.4, 10.6),
+            (-1.3, -4.4, 2.85, 8.6),
+            (1.4, -10.8, 4.9, 9.4),
             (-1.6, -19.2, 3.6, 8.6),
         ],
         Zone::Forest => &[
-            (2.7, 18.4, 3.6, 10.2),
+            (3.4, 20.25, 4.2, 10.2),
+            (-2.1, 21.3, 3.1, 8.2),
             (-3.4, 12.2, 5.1, 11.8),
             (1.15, 5.3, 2.7, 9.6),
             (-3.7, -1.6, 3.4, 10.3),
@@ -111,6 +136,10 @@ fn shafts(commands: &mut Commands, parent: Entity, zone: Zone, mist: Handle<Imag
         commands.spawn((
             Name::new("Adventure · sunlit mist"),
             ChildOf(parent),
+            Mesh3d(beam.clone()),
+            MeshMaterial3d(dust.clone()),
+            NotShadowCaster,
+            Pickable::IGNORE,
             Transform {
                 translation: Vec3::new(x, 0.0, z) + up * (length * 0.5 - 0.7),
                 rotation,
@@ -135,6 +164,79 @@ fn falloff(x: f32) -> f32 {
     (1.0 - x * x).max(0.0).powi(2)
 }
 
+/// Sun through several gaps in a crown. The broader veil dissipates near
+/// the ground while the brightest, thinner rays run almost to the stones.
+fn profile(across: f32, height: f32) -> f32 {
+    let x = across * (1.0 + 0.32 * height);
+    let veil = 0.21 * falloff(x)
+        + 0.55 * falloff((x + 0.43) / 0.26)
+        + 0.25 * falloff((x + 0.08) / 0.07)
+        + 0.79 * falloff((x - 0.15) / 0.17)
+        + 0.32 * falloff((x - 0.48) / 0.09)
+        + 0.12 * falloff((x - 0.68) / 0.05);
+    veil * (4.0 * height * (1.0 - height)).sqrt()
+}
+
+/// Two thin layers at different depths let the near side of a beam
+/// remain visible where its far side disappears behind a wall or actor.
+/// The local positive Z normal faces the lens at all zoom levels.
+fn radiance() -> Mesh {
+    const COLS: u32 = 96;
+    const ROWS: u32 = 20;
+    let mut positions = Vec::new();
+    let mut colors = Vec::new();
+    let mut triangles = Vec::new();
+    for (depth, energy) in [(-0.15, 0.09), (0.15, 0.072)] {
+        for row in 0..=ROWS {
+            let t = row as f32 / ROWS as f32;
+            for col in 0..=COLS {
+                let u = col as f32 / COLS as f32;
+                let alpha = energy * profile(2.0 * u - 1.0, t);
+                let i = positions.len() as u32;
+                positions.push([u - 0.5, t - 0.5, depth]);
+                colors.push([1.45, 0.91, 0.37, alpha]);
+                if col < COLS && row < ROWS {
+                    let above = i + COLS + 1;
+                    triangles.extend([i, i + 1, above, above, i + 1, above + 1]);
+                }
+            }
+        }
+    }
+
+    // Fine pollen catches the light at different depths. Its size follows
+    // the opening, with no separate particles, clocks or draw calls.
+    for i in 1..96 {
+        let x = (i as f32 * 0.618_034).fract() - 0.5;
+        let t = (i as f32 * 0.414_214).fract();
+        let depth = (i as f32 * 0.732_051).fract() - 0.5;
+        let density = profile(2.0 * x, t);
+        if density < 0.15 {
+            continue;
+        }
+        let r = 0.002 + 0.003 * density;
+        let y = t - 0.5;
+        let n = positions.len() as u32;
+        positions.extend([
+            [x - r, y, depth],
+            [x, y - 0.54 * r, depth],
+            [x + r, y, depth],
+            [x, y + 0.54 * r, depth],
+        ]);
+        colors.extend([[2.8, 1.72, 0.65, 0.75 * density]; 4]);
+        triangles.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
+    }
+
+    let normals = vec![[0.0_f32, 0.0, 1.0]; positions.len()];
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
+    .with_inserted_indices(Indices::U32(triangles))
+}
+
 /// One shared 27 KiB volume. A wide veil and several thinner streaks of
 /// illuminated dust taper towards the canopy and dissipate near the ground.
 fn mist() -> Image {
@@ -149,16 +251,9 @@ fn mist() -> Image {
         let depth = 2.0 * slice as f32 / (SIZE.depth_or_array_layers - 1) as f32 - 1.0;
         for row in 0..SIZE.height {
             let t = row as f32 / (SIZE.height - 1) as f32;
-            let height = (4.0 * t * (1.0 - t)).sqrt();
             for col in 0..SIZE.width {
-                let x = (2.0 * col as f32 / (SIZE.width - 1) as f32 - 1.0) * (1.0 + 0.32 * t);
-                let veil = 0.18 * falloff(x)
-                    + 0.56 * falloff((x + 0.43) / 0.26)
-                    + 0.25 * falloff((x + 0.08) / 0.07)
-                    + 0.79 * falloff((x - 0.15) / 0.17)
-                    + 0.32 * falloff((x - 0.48) / 0.09)
-                    + 0.12 * falloff((x - 0.68) / 0.05);
-                density.push((255.0 * veil * height * falloff(depth)) as u8);
+                let x = 2.0 * col as f32 / (SIZE.width - 1) as f32 - 1.0;
+                density.push((255.0 * profile(x, t) * falloff(depth)) as u8);
             }
         }
     }
@@ -176,6 +271,35 @@ fn mist() -> Image {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::mesh::VertexAttributeValues::{Float32x3, Float32x4};
+
+    #[test]
+    fn both_scattering_layers_face_the_lens_and_fade_out_at_the_edges() {
+        let mesh = radiance();
+        let Some(Float32x3(positions)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+            panic!("missing shaft geometry")
+        };
+        let Some(Float32x4(colors)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR) else {
+            panic!("missing scattering colours")
+        };
+        let indices: Vec<_> = mesh.indices().unwrap().iter().collect();
+        for &[a, b, c] in indices.as_chunks::<3>().0 {
+            let [a, b, c] = [a, b, c].map(|i| Vec3::from(positions[i]));
+            assert!((b - a).cross(c - a).z > 0.0);
+        }
+        let mut peaks = [0.0_f32; 2];
+        for (&[x, y, z], &[red, _, _, alpha]) in positions.iter().zip(colors) {
+            if red > 2.0 {
+                continue; // pollen
+            }
+            if x.abs() >= 0.5 || y.abs() >= 0.5 {
+                assert!(alpha < f32::EPSILON);
+            }
+            let peak = &mut peaks[usize::from(z > 0.0)];
+            *peak = peak.max(red * alpha);
+        }
+        assert!(peaks.into_iter().all(|v| (0.08..0.15).contains(&v)));
+    }
 
     #[test]
     fn scattering_has_a_bright_core_but_dies_away_on_all_six_faces() {

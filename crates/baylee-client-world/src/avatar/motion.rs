@@ -94,7 +94,7 @@ impl Pose {
                     * Quat::from_rotation_z(-0.039 * sway + 0.02 * shift),
             )
             .with_scale(build.torso * vec3(1., 1. + breath * 0.008, 1. + breath * 0.023));
-        let head = Transform::from_translation(body.transform_point(vec3(0., 0.646, 0.024)))
+        let head = Transform::from_translation(body.transform_point(vec3(0., 0.637, 0.032)))
             .with_rotation(
                 Quat::from_rotation_y(
                     0.145 * (t * 0.93).sin() * idle + gesture.look - 0.044 * lead,
@@ -119,11 +119,11 @@ impl Pose {
             let swing = 0.078 + 0.19 * run + sign * (0.39 + 0.38 * run) - raise;
             let elbow = -0.28 - 0.23 * stride - 0.66 * run + 0.12 * sign - bend;
             let sleeve =
-                Transform::from_translation(body.transform_point(vec3(0.236 * s, 0.416, 0.)))
+                Transform::from_translation(body.transform_point(vec3(0.218 * s, 0.402, 0.)))
                     .with_rotation(
                         body.rotation
                             * Quat::from_rotation_y(s * turn)
-                            * Quat::from_rotation_z(s * (0.127 + 0.017 * breath + spread))
+                            * Quat::from_rotation_z(s * (0.182 + 0.017 * breath + spread))
                             * Quat::from_rotation_x(swing),
                     )
                     .with_scale(build.limb);
@@ -131,7 +131,8 @@ impl Pose {
                 .with_rotation(
                     sleeve.rotation
                         * Quat::from_rotation_x(elbow)
-                        * Quat::from_rotation_z(-s * (0.11 + 0.075 * run)),
+                        * Quat::from_rotation_z(-s * (0.178 + 0.075 * run))
+                        * Quat::from_rotation_y(s * (0.41 - 0.21 * run)),
                 )
                 .with_scale(build.limb);
             Arm { sleeve, wrist }

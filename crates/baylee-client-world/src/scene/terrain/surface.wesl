@@ -45,8 +45,8 @@ fn ground(base: PbrInput, w: vec4<f32>) -> PbrInput {
     let diffuse = mix(mix(meadow, trail, path), stone, joint);
     let stain = mix(vec3(1.0), vec3(0.63,0.73,0.82), damp);
     s.material.base_color = vec4(diffuse * stain * w.b, 1.0);
-    s.material.perceptual_roughness = mix(0.87, 0.72, joint) - damp * (0.25 + 0.11 * joint);
-    let height = mix(0.018 * diffuse.g, 0.008 * crown + 0.009 * flag.g, joint);
+    s.material.perceptual_roughness = mix(0.87, 0.72, joint) - damp * (0.22 + 0.025 * joint);
+    let height = mix(0.015 * diffuse.g, 0.005 * crown + 0.007 * flag.g, joint);
     s.N = relief(s.world_position.xyz, s.N, height);
     return s;
 }
@@ -57,17 +57,29 @@ fn river(base: PbrInput, t: f32) -> PbrInput {
     var s = base;
     let p = s.world_position.xz + vec2(0.0,11.0);
     let flow = p - vec2(t * 0.43, 0.0);
-    let swell = sin(flow.x * 2.27 + p.y * 6.14)
-        + sin(p.y * 11.46 - flow.x * 3.25 + t * 0.74);
-    let crest = sin(flow.x * 6.48 + p.y * 24.5 + swell * 1.2 - t * 1.4);
+    let a = vec2(2.27, 6.14);
+    let b = vec2(-3.25, 11.46);
+    let c = vec2(6.48, 24.5);
+    let first = dot(a, flow);
+    let second = dot(b, flow) + t * 0.74;
+    let swell = sin(first) + sin(second);
+    let third = dot(c, flow) + 1.2 * swell - t * 1.4;
+    let crest = sin(third);
     let small = textureSample(turf, repeating, flow * vec2(0.15,0.69) + swell * 0.043).g;
     let ripples = textureSample(loam, repeating, p * vec2(0.19,1.37) - vec2(0.133,0.01)*t).r;
     let basin = s.world_position.y > 0.0;
-    let r = length(s.world_position.xz);
-    let ring = sin(48.0 * r - 5.41 * t);
-    let wave = select(0.012 * swell + 0.0032 * crest, 0.0026 * ring, basin)
-        + small * 0.016 + ripples * 0.012;
-    s.N = relief(s.world_position.xyz, s.N, wave);
+    let r = max(0.001, length(s.world_position.xz));
+    let circle = 48.0 * r - 5.41 * t;
+    let ring = sin(circle);
+    let wave = select(0.009 * swell + 0.0025 * crest, 0.0026 * ring, basin);
+    // The starlike reflections expose 2×2 pixel steps in screen-space
+    // derivatives. Differentiate the wave trains analytically instead.
+    let current = a * cos(first) + b * cos(second);
+    let running = 0.009 * current + 0.0025 * (c + 1.2 * current) * cos(third);
+    let circular = 0.1248 * cos(circle) * s.world_position.xz / r;
+    let grain = vec2(small - 0.064, ripples - 0.176);
+    let slope = select(running, circular, basin) + grain * vec2(0.59, 0.72);
+    s.N = normalize(vec3(-slope.x, 1.0, -slope.y));
 
     let wall = 1.92 - abs(p.y);
     let pier = abs(p.x) - 2.75;
@@ -85,11 +97,11 @@ fn river(base: PbrInput, t: f32) -> PbrInput {
     // Break the reflected sky and the gold cast of the two pairs of bridge
     // lanterns into separate filaments. Recesses by the piers stay dark.
     let looking = reflect(-s.V, s.N);
-    let light = smoothstep(0.66,0.93,looking.y);
+    let light = smoothstep(0.62,0.99,looking.y - 0.05 + grain.x * 0.9);
     let sparkle = smoothstep(0.69,0.97,light + ripples * 0.54) * eddy;
-    let sky = vec3(0.11,0.29,0.35) * (light * 0.63 + sparkle) * (0.35 + depth);
-    let dx = pier - 0.43 + looking.x * 0.55 + swell * 0.13;
-    let glint = exp(-dx * dx * 2.8 - max(wall,0.0) * 0.94) * (0.15 + eddy * 1.15);
+    let sky = vec3(0.13,0.29,0.35) * (light * 0.53 + sparkle) * (0.35 + depth);
+    let dx = pier - 0.43 + looking.x * 0.55 + swell * 0.13 + slope.y * 2.6;
+    let glint = exp(-dx * dx * 2.8 - max(wall,0.0) * 0.94) * (0.17 + eddy * 1.45);
     let reflection = select(vec3(1.0,0.45,0.11) * glint, pool * (0.18 + 1.17 * eddy), basin);
     s.material.emissive = vec4(sky + reflection, 0.0);
     return s;

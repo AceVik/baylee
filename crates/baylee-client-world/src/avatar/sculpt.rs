@@ -19,11 +19,17 @@ pub(super) struct Sculpt {
 
 impl Sculpt {
     pub fn mesh(self) -> Mesh {
+        let grain = self
+            .positions
+            .iter()
+            .map(|&[x, y, z]| [3.8 * x + 1.9 * z, 3.8 * y - 1.32 * z + 0.33 * x])
+            .collect::<Vec<_>>();
         Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
         )
         .with_inserted_indices(Indices::U32(self.triangles))
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, grain)
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
         // Angle weighting discards corners below a size threshold. The
@@ -187,7 +193,13 @@ impl Sculpt {
             })
             .collect();
         self.painted_rings(
-            if hair { 12 } else { 8 },
+            if hair {
+                12
+            } else if points.len() == 2 {
+                5
+            } else {
+                8
+            },
             points.len(),
             points[0].0,
             points[last].0,

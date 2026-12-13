@@ -7,8 +7,9 @@ versioned local assets. The realm sends identifiers, never media URLs.
   and how to rebuild the client meshes.
 * [Score and voices](audio/README.md) records the ElevenLabs dialogue and
   the instrumental track generated through Higgsfield.
-* [Equipment and portraits](icons/README.md) covers the four ancestry
-  paintings and three item illustrations.
+* [Equipment, portraits and vista](icons/README.md) covers the four ancestry
+  paintings, the view through the character selection dial and three item
+  illustrations.
 * [Ground surfaces](terrain/README.md) records the painted grass, earth
   and worn paving shared by Sonnenhain and Whisperwood.
 * The earlier [limestone paving](../../../crates/baylee-client/assets/world/stone.png)

@@ -63,13 +63,7 @@ fn town(p: Vec2, grain: f32) -> (f32, f32, f32) {
 fn woods(p: Vec2, grain: f32) -> (f32, f32, f32) {
     let gate = p.distance(Vec2::new(0.0, 20.0));
     let altar = p.distance(Vec2::new(0.0, -14.0));
-    let path = (wood::trail(p.y) - p.x).abs();
-    let mut distance = path.min(gate - 1.1).min(altar - 5.6);
-    // Shaded deer tracks connect the openings between the groves.
-    for z in [-6.5, 6.5, 20.3, -20.3] {
-        let detour = (p.y - z + 0.51 * (p.x * 0.52).sin()).abs() + 1.18;
-        distance = distance.min(detour);
-    }
+    let distance = wood::trail_margin(p).min(gate - 1.1).min(altar - 5.6);
     let margin = distance + (grain - 0.5) * 1.14;
     let stone = fade(6.39 - altar + (grain - 0.5) * 0.92).max(fade(3.1 - gate));
     let dirt = fade((2.62 - margin) * 0.69);

@@ -5,6 +5,7 @@
 mod face;
 mod features;
 mod gait;
+mod grain;
 mod hair;
 mod headwear;
 mod limbs;
@@ -175,6 +176,7 @@ fn dress(
     mut wardrobe: Local<Wardrobe>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     for (actor, &avatar, current) in &characters {
         if let Some(rig) = current {
@@ -189,8 +191,9 @@ fn dress(
         let costume = wardrobe.outfit(avatar, &mut meshes);
         let material = wardrobe.material.get_or_insert_with(|| {
             materials.add(StandardMaterial {
-                perceptual_roughness: 0.79,
-                reflectance: 0.2,
+                base_color_texture: Some(images.add(grain::weave())),
+                perceptual_roughness: 0.72,
+                reflectance: 0.23,
                 ..default()
             })
         });

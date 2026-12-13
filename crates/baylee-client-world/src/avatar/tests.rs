@@ -243,6 +243,7 @@ fn editor_replaces_only_the_rig_and_releases_an_unworn_look() {
     app.init_resource::<Time>()
         .init_resource::<MotionSettings>()
         .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<Image>>()
         .init_resource::<Assets<StandardMaterial>>()
         .add_plugins(AvatarPlugin);
     let look = Avatar::player(Appearance::default());
@@ -250,6 +251,7 @@ fn editor_replaces_only_the_rig_and_releases_an_unworn_look() {
     let b = app.world_mut().spawn((look, ActorMotion::default())).id();
     let name = app.world_mut().spawn(ChildOf(a)).id();
     app.update();
+    assert_eq!(app.world().resource::<Assets<Image>>().len(), 1);
     let outfit = |actor| Arc::downgrade(&app.world().get::<Rig>(actor).unwrap().costume);
     let old = outfit(a);
     assert!(old.ptr_eq(&outfit(b)));

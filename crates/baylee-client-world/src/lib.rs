@@ -135,7 +135,14 @@ fn mount(
         ))
         .id();
     stage.root = Some(root);
-    camera::spawn(&mut commands, &stage, root, &mut terrain.images);
+    camera::spawn(
+        &mut commands,
+        &stage,
+        root,
+        &mut terrain.images,
+        &mut meshes,
+        &mut materials,
+    );
     scene::paint(
         view,
         root,

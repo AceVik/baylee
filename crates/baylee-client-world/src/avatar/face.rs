@@ -38,8 +38,9 @@ fn width(people: People, y: f32, radius: f32) -> f32 {
     let taper = ((-y - 4.) / 13.).clamp(0., 1.);
     radius
         * match people {
-            People::Elf => 1. - 0.17 * taper,
-            People::Dwarf | People::Catfolk => 1. + 0.18 * taper,
+            People::Elf => 1. - 0.22 * taper,
+            People::Dwarf => 1. + 0.22 * taper,
+            People::Catfolk => 1. + 0.13 * taper,
             People::Human => 1.,
         }
 }
@@ -62,7 +63,7 @@ fn relief(x: f32, y: f32) -> (f32, f32) {
 
 pub(super) fn head(p: &Palette) -> Sculpt {
     let mut m = Sculpt::default();
-    let shade = p.skin.mix(Paint::from([131, 43, 41]), 0.16);
+    let shade = p.skin.mix(Paint::from([144, 48, 36]), 0.28);
     m.painted_rings(
         40,
         SKULL.len(),
@@ -75,7 +76,9 @@ pub(super) fn head(p: &Palette) -> Sculpt {
             let x = width(p.people, y, radius) * lateral;
             let (carve, tone) = if front > 0. { relief(x, y) } else { (0., 0.86) };
             let flush = soft((x.abs() - 13.) / 8., (y + 5.8) / 5.);
-            let shadow = ((y + 23.) / 6.).clamp(0.52, 1.);
+            let jaw = ((y + 23.) / 6.).clamp(0.52, 1.);
+            let temple = if p.people == People::Elf { 0.3 } else { 0.17 };
+            let shadow = jaw * (1. - temple * lateral.abs().powi(3));
             (
                 vec3(x, y, offset + depth * front + carve),
                 p.skin.mix(shade, flush).tone(tone * shadow),
@@ -107,7 +110,11 @@ pub(super) fn head(p: &Palette) -> Sculpt {
 }
 
 fn features(m: &mut Sculpt, p: &Palette) {
-    let broad = if p.people == People::Dwarf { 1.27 } else { 1. };
+    let broad = match p.people {
+        People::Dwarf => 1.34,
+        People::Elf => 0.81,
+        People::Human | People::Catfolk => 1.,
+    };
     let warm = p.skin.mix(Paint::from([175, 57, 48]), 0.12);
     m.profile(
         warm,
