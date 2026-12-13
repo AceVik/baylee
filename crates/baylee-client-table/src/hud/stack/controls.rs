@@ -360,6 +360,7 @@ pub(in crate::hud) fn spawn_controls(
     }
     let controls = commands
         .spawn((
+            StackControls,
             Node {
                 flex_direction: FlexDirection::Column,
                 row_gap: px(4),
@@ -373,9 +374,7 @@ pub(in crate::hud) fn spawn_controls(
         ))
         .id();
     if phone {
-        commands
-            .entity(controls)
-            .insert((StackControls, Visibility::Hidden));
+        commands.entity(controls).insert(Visibility::Hidden);
     }
     commands.entity(panel).add_child(controls);
     if !phone {

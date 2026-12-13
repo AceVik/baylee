@@ -161,8 +161,8 @@ pub struct StackTargets;
 /// the anchor for links from a selected entry to the table.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StackEntryAnchor(pub ObjectId);
-/// On a phone, the standing answers under the list: shown only while they
-/// fit whole beside a top row ([`fold_the_stack`]), never cut in half.
+/// The panel's own controls. On a phone these are the standing answers
+/// under the list, shown only while they fit whole beside a top row.
 #[derive(Component)]
 pub struct StackControls;
 
@@ -555,7 +555,7 @@ fn set_px(slot: &mut Val, value: f32) -> bool {
     true
 }
 
-/// A phone's standing answers, as [`fold_the_stack`] stands or folds them.
+/// Stack controls folded together with the list.
 type StackControlsQuery<'w, 's> = Query<
     'w,
     's,
@@ -760,12 +760,21 @@ pub fn fold_the_stack(
     // hold, which a folded node still lays out.
     for (mut node, mut visibility, computed) in &mut controls {
         let wants = computed.content_size().y * computed.inverse_scale_factor();
-        // Nothing measured yet (a node spawned this frame) is not a fit.
-        let fits = wants > 0.0
-            && fold.open > 0.0
-            && room.body_cap() - STACK_PHONE_FULL_HEIGHT - STACK_PHONE_GAP >= wants;
+        // A phone waits until layout confirms the fit. Desktop transport
+        // and policies should move with the entries, leaving just the
+        // header when collapsed, even across a hover rebuild.
+        let fits = fold.open > 0.0
+            && (!room.phone
+                || (wants > 0.0
+                    && room.body_cap() - STACK_PHONE_FULL_HEIGHT - STACK_PHONE_GAP >= wants));
         let node_ref = node.bypass_change_detection();
-        let ceiling = if fits { Val::Auto } else { px(0) };
+        let ceiling = if !fits {
+            px(0)
+        } else if fold.open < 1.0 {
+            px(if wants > 0.0 { wants * fold.open } else { cap })
+        } else {
+            Val::Auto
+        };
         if node_ref.max_height != ceiling {
             node_ref.max_height = ceiling;
             node.set_changed();

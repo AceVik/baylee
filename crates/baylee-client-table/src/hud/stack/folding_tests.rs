@@ -7,6 +7,7 @@ fn folding_survives_rebuilds_and_reopens() {
         .init_resource::<StackFold>()
         .add_systems(Update, fold_the_stack);
     let body = app.world_mut().spawn((StackViewport, Node::default())).id();
+    let controls = app.world_mut().spawn((StackControls, Node::default())).id();
     app.world_mut().resource_mut::<StackFold>().collapsed = true;
     let frame = |app: &mut App| {
         app.world_mut()
@@ -28,10 +29,19 @@ fn folding_survives_rebuilds_and_reopens() {
         *app.world().get::<Visibility>(rebuilt).unwrap(),
         Visibility::Hidden
     );
+    assert_eq!(
+        *app.world().get::<Visibility>(controls).unwrap(),
+        Visibility::Hidden
+    );
+    assert_eq!(app.world().get::<Node>(controls).unwrap().max_height, px(0));
     app.world_mut().resource_mut::<StackFold>().collapsed = false;
     frame(&mut app);
     assert_eq!(
         *app.world().get::<Visibility>(rebuilt).unwrap(),
+        Visibility::Inherited
+    );
+    assert_eq!(
+        *app.world().get::<Visibility>(controls).unwrap(),
         Visibility::Inherited
     );
 }
