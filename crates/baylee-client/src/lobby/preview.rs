@@ -122,6 +122,7 @@ pub(super) fn hovers(
     state: Res<LobbyState>,
     ui: Option<Res<UiScale>>,
     chat_pin: Option<Res<crate::social::window::preview::Pinned>>,
+    chat_links: Query<(), With<crate::social::rows::ChatCardLink>>,
 ) {
     let house_tab_without_preview = !matches!(state.lobby.screen(), Screen::Build)
         && state.hub == Hub::Decks
@@ -167,9 +168,13 @@ pub(super) fn hovers(
         }
     }
     for over in overs.read() {
-        // A moving finger is scrolling the builder. The deliberate tap
-        // opens a stable inspector after release, never a floating preview.
-        if matches!(state.lobby.screen(), Screen::Build) && over.pointer.id.is_touch() {
+        // A moving finger may be scrolling. Open the inspector or pinned
+        // chat preview only after the release is recognised as a tap.
+        if over.pointer.id.is_touch()
+            && (matches!(state.lobby.screen(), Screen::Build)
+                || state.room_setup_seat.is_some()
+                || chat_links.contains(over.entity))
+        {
             under = Under::Nothing;
             continue;
         }
