@@ -17,6 +17,8 @@ use baylee_client_core::social::{Body, Social};
 use baylee_core::ids::ObjectId;
 use baylee_protocol::social::{Down, Friend, Person, Presence, Sender, Shown, Snapshot};
 
+mod chat;
+
 /// Where `portraits` go: the pictures' work (`crate::portraits`).
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(super) type Pictures = crate::portraits::PictureWork;
@@ -35,6 +37,8 @@ const SEEDED_AT_MS: u64 = 1_790_000_000_000;
 struct Seed {
     friends: usize,
     lines: usize,
+    /// A short, linked conversation in an offline, memory-only social session.
+    chat_preview: bool,
     stack: usize,
     /// Pictures by tag: `"still"` or `"moving"`.
     portraits: std::collections::BTreeMap<String, String>,
@@ -129,7 +133,16 @@ pub(super) fn answer(
         return "{\"error\":\"not a seed\"}".to_string();
     };
     let mut social = 0;
-    if seed.friends + seed.lines > 0 {
+    if seed.chat_preview
+        && !(lobby.as_deref().is_some_and(|lobby| lobby.lobby.offline())
+            && host.as_deref().is_some_and(|host| {
+                host.machine()
+                    .is_none_or(|machine| machine.me().gateway.is_empty())
+            }))
+    {
+        return "{\"error\":\"chat preview requires offline mode\"}".to_owned();
+    }
+    if seed.friends > 0 || seed.lines > 0 || seed.chat_preview {
         let mut host = host;
         if let (Some(host), Some(lobby)) = (host.as_deref_mut(), lobby)
             && host.machine.is_none()
@@ -222,7 +235,7 @@ fn still() -> Vec<u8> {
 
 fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
     let mut frames = Vec::with_capacity(seed.lines + 1);
-    if seed.friends > 0 {
+    if seed.friends > 0 || seed.chat_preview {
         // A guest has no search over its friends, and offline everyone is one.
         frames.push(Down::Welcome {
             tag: machine.me().tag.clone(),
@@ -231,11 +244,18 @@ fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
             guest: false,
         });
         frames.push(Down::Snapshot(Snapshot {
-            friends: (0..seed.friends).map(friend).collect(),
+            friends: if seed.chat_preview {
+                chat::friends()
+            } else {
+                (0..seed.friends).map(friend).collect()
+            },
             ..Snapshot::default()
         }));
     }
     frames.extend((0..seed.lines).map(line));
+    if seed.chat_preview {
+        frames.extend(chat::lines());
+    }
     let taken = frames.len();
     for frame in frames {
         let _ = machine.on_frame(frame, SEEDED_AT_MS, &mut crate::social::OsEntropy);
@@ -291,9 +311,7 @@ fn line(n: usize) -> Down {
         },
         body: serde_json::to_string(&Body {
             text,
-            links: Vec::new(),
-            mentions: Vec::new(),
-            emote: false,
+            ..Body::default()
         })
         .unwrap_or_default(),
     }
