@@ -181,6 +181,12 @@ impl Canvas<'_, '_, '_> {
     pub(crate) fn note(&mut self, parent: Entity, value: &str, ink: Color) {
         self.text(parent, value, tf(self.kit.fonts, self.kit.m.small), ink);
     }
+    /// Keep a compact statistic or label together. Give variable-length
+    /// prose in the same row a flexible column so it uses the remaining width.
+    pub(crate) fn badge(&mut self, parent: Entity, value: &str, ink: Color) {
+        let label = controls::label(self.cmd, self.kit, value, self.kit.m.small, ink);
+        self.cmd.entity(parent).add_child(label);
+    }
     pub(crate) fn title(&mut self, parent: Entity, value: &str) {
         self.text(
             parent,
@@ -203,7 +209,13 @@ impl Canvas<'_, '_, '_> {
         let row = self.row(parent, 12.);
         let m = self.kit.m;
         self.icon(row, icon, m.h1, tokens::GOLD);
-        self.text(row, text, tf_serif(self.kit.fonts, m.h1, 670), tokens::INK);
+        let heading = self.column(row, 0.);
+        self.text(
+            heading,
+            text,
+            tf_serif(self.kit.fonts, m.h1, 670),
+            tokens::INK,
+        );
     }
     pub(crate) fn compact(&mut self, parent: Entity, icon: char, label: &str, action: impl Bundle) {
         let entity = controls::button_compact_squared(

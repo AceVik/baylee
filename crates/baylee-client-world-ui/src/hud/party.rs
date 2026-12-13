@@ -20,9 +20,9 @@ impl Canvas<'_, '_, '_> {
             } else {
                 self.icon(row, glyph::PERSON, self.kit.m.text, tokens::MUTED);
             }
-            self.body(row, &member.name);
-            self.spacer(row);
-            self.note(row, self.tr(zone_name(member.zone)), tokens::MUTED);
+            let name = self.column(row, 0.);
+            self.body(name, &member.name);
+            self.badge(row, self.tr(zone_name(member.zone)), tokens::MUTED);
             if member.ready {
                 self.icon(row, glyph::CHECK, self.kit.m.text, tokens::GAIN);
             }
@@ -143,8 +143,8 @@ impl Canvas<'_, '_, '_> {
             alone = false;
             let row = self.row(body, 8.);
             self.icon(row, glyph::PERSON, self.kit.m.text, tokens::MUTED);
-            self.body(row, &actor.name);
-            self.spacer(row);
+            let name = self.column(row, 0.);
+            self.body(name, &actor.name);
             if actor.busy {
                 self.icon(row, glyph::HOURGLASS, self.kit.m.text, tokens::GOLD);
             } else if invite {

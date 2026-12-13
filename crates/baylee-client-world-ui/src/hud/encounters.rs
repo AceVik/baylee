@@ -20,14 +20,15 @@ impl Canvas<'_, '_, '_> {
     pub(super) fn rewards(&mut self, parent: Entity, view: &Snapshot, quest: &Quest) {
         let row = self.row(parent, 8.);
         self.icon(row, glyph::COINS, self.kit.m.text, tokens::GOLD);
+        let gold = self.column(row, 0.);
         self.bold(
-            row,
+            gold,
             &format!("+{} {}", quest.gold, self.tr(Phrase::EchoesGold)),
             tokens::GOLD,
         );
         if quest.card {
             self.icon(row, glyph::LIBRARY, self.kit.m.text, tokens::ACCENT);
-            self.note(row, starter(view.me.starter).reward, tokens::INK);
+            self.badge(row, starter(view.me.starter).reward, tokens::INK);
         }
     }
 
@@ -103,7 +104,7 @@ impl Canvas<'_, '_, '_> {
             let row = self.item(parent, offer.item, Phrase::WorldBonus);
             if view.me.inventory.contains(&offer.item) {
                 self.icon(row, glyph::CHECK, self.kit.m.text, tokens::GAIN);
-                self.note(row, self.tr(Phrase::WorldOwned), tokens::GAIN);
+                self.badge(row, self.tr(Phrase::WorldOwned), tokens::GAIN);
                 continue;
             }
             let live = if view.me.gold >= u32::from(offer.price) {
@@ -136,10 +137,10 @@ impl Canvas<'_, '_, '_> {
         let deck = starter(view.me.starter);
         let row = self.row(parent, 8.);
         self.icon(row, glyph::LIBRARY, self.kit.m.text, deck.color);
-        self.bold(row, self.tr(deck.title), deck.color);
-        self.spacer(row);
+        let name = self.column(row, 0.);
+        self.bold(name, self.tr(deck.title), deck.color);
         self.icon(row, glyph::HEART, self.kit.m.text, tokens::GAIN);
-        self.note(
+        self.badge(
             row,
             &format!(
                 "{}  {}",
@@ -151,7 +152,8 @@ impl Canvas<'_, '_, '_> {
         if view.me.earned {
             let row = self.row(parent, 8.);
             self.icon(row, glyph::MEDAL, self.kit.m.text, tokens::GOLD);
-            self.body(row, deck.reward);
+            let reward = self.column(row, 0.);
+            self.body(reward, deck.reward);
         }
     }
 
@@ -189,8 +191,9 @@ impl Canvas<'_, '_, '_> {
         self.rule(body);
         let row = self.row(body, 8.);
         self.icon(row, glyph::TROPHY, self.kit.m.text, tokens::GOLD);
+        let count = self.column(row, 0.);
         self.body(
-            row,
+            count,
             &format!(
                 "{}  {}",
                 self.tr(Phrase::EchoesVictories),

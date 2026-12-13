@@ -219,6 +219,7 @@ impl Canvas<'_, '_, '_> {
             self.root,
             Node {
                 top: m.px(88.),
+                width: m.px(284.),
                 max_width: Val::Percent(48.),
                 ..default()
             },
@@ -232,6 +233,7 @@ impl Canvas<'_, '_, '_> {
             _ => (glyph::INFO, tokens::GOLD),
         };
         self.icon(slot, icon, m.text, color);
-        self.body(slot, self.tr(notice(message)));
+        let text = self.column(slot, 0.);
+        self.body(text, self.tr(notice(message)));
     }
 }

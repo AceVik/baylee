@@ -223,11 +223,19 @@ pub(super) fn paint(draw: &mut Painter) {
             grove(draw, Vec3::new(COPSE_X * sign, 0.0, row), &mut rng);
         }
         let mut rim = Patch::default();
+        // The south and east borders are between the lens and the player.
+        // Leave the entire walkable square visible even at z=24: the tallest
+        // southern tree is 7.34 m, below the sight line at z=32.2 (7.99 m).
+        let (east, south, height) = if sign > 0.0 {
+            (3.75, 6.6, 0.64)
+        } else {
+            (0.0, 0.0, 1.0)
+        };
         for j in -13..14 {
-            let at = Vec3::new(sign * rng.range(25.5, 28.5), 0.0, j as f32 * 2.9);
+            let at = Vec3::new(sign * rng.range(25.5, 28.5) + east, 0.0, j as f32 * 2.9);
             pine(&mut rim, at, rng.range(0.95, 1.62), &mut rng);
-            let at = Vec3::new(j as f32 * 2.62, 0.0, sign * rng.range(25.6, 28.5));
-            pine(&mut rim, at, rng.range(1.15, 1.8), &mut rng);
+            let at = Vec3::new(j as f32 * 2.62, 0.0, sign * rng.range(25.6, 28.5) + south);
+            pine(&mut rim, at, rng.range(1.15, 1.8) * height, &mut rng);
         }
         draw.detail(rim, Vec3::ZERO);
     }

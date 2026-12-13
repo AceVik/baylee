@@ -11,10 +11,19 @@ use baylee_engine::{
 };
 use baylee_protocol::v1::{self, Envelope, envelope::Msg};
 use baylee_view::{GameStatic, ViewReader};
-use baylee_world_protocol::Notice;
+use baylee_world_protocol::{BASE_LIFE, Notice};
 use futures_util::{SinkExt, StreamExt};
 use prost::Message as _;
 use tokio_tungstenite::tungstenite::Message;
+
+// The built-in forest boss (NPC 9) fields a tier-two team. Only the
+// party leader wears gear, either the original ring or the traded boots.
+const BOSS_LIFE: i32 = 13;
+
+fn opening_life(size: usize) -> Vec<i32> {
+    let allies = (0..size).map(|i| i32::from(BASE_LIFE) + i32::from(i == 0));
+    allies.chain(std::iter::repeat_n(BOSS_LIFE, size)).collect()
+}
 
 pub(super) struct Seat {
     pub game: String,
@@ -150,14 +159,11 @@ pub(super) async fn play(local: &Local, seat: &Seat, size: usize, concede: bool)
                         "seat received a foreign view"
                     );
                     let life: Vec<_> = view.seats.iter().map(|s| s.life).collect();
-                    let expected = (0..size * 2).map(|i| match i {
-                        0 => 13,
-                        ally if ally < size => 12,
-                        _ => 8,
-                    });
+                    let expected = opening_life(size);
                     ensure!(
-                        life.iter().copied().eq(expected),
-                        "opening life does not reflect equipment"
+                        life == expected,
+                        "seat {} got opening life {life:?}, expected {expected:?}",
+                        seat.number
                     );
                     println!(
                         "Seat {} joined the {size}v{size} table, opening life {life:?}",
@@ -222,6 +228,12 @@ pub(super) async fn play(local: &Local, seat: &Seat, size: usize, concede: bool)
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_the_first_guest_has_equipment_against_the_forest_boss() {
+        assert_eq!(opening_life(2), [13, 12, 13, 13]);
+        assert_eq!(opening_life(4), [13, 12, 12, 12, 13, 13, 13, 13]);
+    }
+
     #[test]
     fn grants_are_private_and_ordered_for_one_game() {
         let mut seats: Vec<_> = (0..4)

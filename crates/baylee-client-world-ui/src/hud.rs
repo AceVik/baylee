@@ -33,12 +33,14 @@ impl Canvas<'_, '_, '_> {
             let dock = self.dock(
                 self.root,
                 Node {
-                    max_width: self.kit.m.px(460.),
+                    width: self.kit.m.px(460.),
+                    max_width: Val::Percent(70.),
                     ..default()
                 },
             );
             self.icon(dock, glyph::HOURGLASS, self.kit.m.text, tokens::GOLD);
-            self.body(dock, self.tr(status));
+            let text = self.column(dock, 0.);
+            self.body(text, self.tr(status));
         } else if let Some(target) = view.proposal {
             self.ready(view, target);
         } else if let Some(speaker) = dialogue.and_then(|id| npc(view, id)) {
@@ -125,29 +127,29 @@ impl Canvas<'_, '_, '_> {
                 position_type: PositionType::Absolute,
                 left: m.px(20.),
                 bottom: m.px(18.),
+                width: m.px(356.),
                 max_width: Val::Percent(32.),
                 padding: UiRect::axes(m.px(12.), m.px(6.)),
-                flex_direction: FlexDirection::Column,
-                row_gap: m.px(3.),
+                align_items: AlignItems::Center,
+                column_gap: m.px(10.),
                 ..default()
             },
         );
-        let row = self.row(dock, 8.);
+        let text = self.column(dock, 2.);
         let title = view.quest.as_ref().map_or_else(
             || self.tr(Phrase::WorldComplete),
             |quest| words(&quest.title, self.lang()),
         );
-        self.bold(row, title, tokens::GOLD);
-        self.spacer(row);
+        self.bold(text, title, tokens::GOLD);
         self.compact(
-            row,
+            dock,
             glyph::LOG,
             self.tr(Phrase::WorldQuest),
             button("journal", Action::Open(Panel::Journal)),
         );
         if let Some(quest) = &view.quest {
             let goal = Goal::for_quest(view, quest);
-            self.note(dock, &goal.instruction(view, self.lang()), tokens::INK);
+            self.note(text, &goal.instruction(view, self.lang()), tokens::INK);
         }
     }
 
@@ -175,12 +177,14 @@ impl Canvas<'_, '_, '_> {
                         self.root,
                         Node {
                             bottom: m.px(24.),
+                            width: m.px(350.),
                             max_width: Val::Percent(28.),
                             ..default()
                         },
                     );
                     self.icon(hint, glyph::HAND, m.small, tokens::ACCENT);
-                    self.note(hint, self.tr(Phrase::WorldWalk), tokens::INK);
+                    let text = self.column(hint, 0.);
+                    self.note(text, self.tr(Phrase::WorldWalk), tokens::INK);
                 }
                 return;
             }
