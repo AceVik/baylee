@@ -1,5 +1,26 @@
 use super::*;
 
+#[test]
+fn offline_team_names_are_bound_to_the_local_projection_only_for_its_handover() {
+    let room = GameSummary {
+        id: "offline".into(),
+        ..GameSummary::default()
+    };
+    let mut hand = baylee_client_core::lobby::SeatHandover {
+        game_id: room.id.clone(),
+        seat: 0,
+        seat_token: String::new(),
+        local: true,
+    };
+    assert_eq!(projected_game_id(&room, Some(&hand)), "local");
+    hand.local = false;
+    assert_eq!(projected_game_id(&room, Some(&hand)), "offline");
+    hand.local = true;
+    hand.game_id = "other".into();
+    assert_eq!(projected_game_id(&room, Some(&hand)), "offline");
+    assert_eq!(projected_game_id(&room, None), "offline");
+}
+
 fn test_seats(count: usize, teams: bool) -> Vec<Seat> {
     (0..count)
         .map(|i| {

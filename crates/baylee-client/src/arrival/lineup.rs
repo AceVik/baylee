@@ -351,13 +351,14 @@ pub(super) fn sync(
             &enrich,
         );
         if let Some(game) = room {
+            let game_id = projected_game_id(game, handover);
             if duel.replay.is_none()
                 && teams.as_deref().is_none_or(|current| {
-                    current.game_id != game.id || current.names.as_ref() != game.team_name_book()
+                    current.game_id != game_id || current.names.as_ref() != game.team_name_book()
                 })
             {
                 commands.insert_resource(crate::hud::hint::seat::TableTeams {
-                    game_id: game.id.clone(),
+                    game_id: game_id.to_owned(),
                     names: game.team_name_book().cloned(),
                     colours: [1, 2, 3, 4, 5, 6, 7, 8].map(crate::lobby::team_tint),
                 });
@@ -463,6 +464,21 @@ pub(super) fn sync(
     }
 
     visible.set_if_neq(Visibility::Inherited);
+}
+
+// Both embedded and worker hosts call LocalGame::with_detection, which
+// describes GameStatic as "local". Its lobby handover uses "offline".
+// The cover can paint before statics arrive, so bind the hover resource
+// to the actual projection at handover time. Never alias a network room.
+fn projected_game_id<'a>(
+    room: &'a GameSummary,
+    handover: Option<&baylee_client_core::lobby::SeatHandover>,
+) -> &'a str {
+    if handover.is_some_and(|hand| hand.local && hand.game_id == room.id) {
+        "local"
+    } else {
+        &room.id
+    }
 }
 
 fn format_display(raw: &str) -> String {

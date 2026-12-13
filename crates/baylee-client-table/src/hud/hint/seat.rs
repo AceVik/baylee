@@ -530,15 +530,34 @@ fn custom_team_labels_stay_on_their_own_table() {
 #[test]
 fn hovering_a_seat_shows_one_live_card_and_releases_it_on_leave() {
     use baylee_client_core::test_support::{ViewBuilder, statics};
+    use baylee_protocol::seating::{TeamNameCommand, TeamNames};
     use bevy::picking::hover::PickingInteraction;
 
     let mut identities = statics(0);
     identities.seats[0].display_name = "Laurel#1234".into();
+    identities.game_id = "local".into();
+    identities.seats[0].team = Some(1);
+    let mut names = TeamNames::default();
+    names
+        .rename(
+            &TeamNameCommand {
+                revision: 0,
+                team: 1,
+                name: "Sonnenkatzen".into(),
+            },
+            [1].into_iter(),
+        )
+        .unwrap();
     let mut app = App::new();
     app.init_resource::<UiFonts>()
         .init_resource::<Time>()
         .init_resource::<crate::settings::ClientSettings>()
         .init_resource::<Request>()
+        .insert_resource(TableTeams {
+            game_id: "local".into(),
+            names: Some(names),
+            colours: [palette::CANDLE; 8],
+        })
         .insert_resource(Duel {
             statics: Some(identities),
             view: Some(ViewBuilder::new(2).build()),
@@ -558,6 +577,11 @@ fn hovering_a_seat_shows_one_live_card_and_releases_it_on_leave() {
     let mut words = app.world_mut().query::<&Text>();
     app.update();
     let first = cards.single(app.world()).unwrap();
+    assert!(
+        words
+            .iter(app.world())
+            .any(|t| t.0.contains("Sonnenkatzen"))
+    );
     assert!(
         app.world_mut()
             .query::<&HintBubble>()
