@@ -1,0 +1,12 @@
+ProfileJourney = Elo history
+ProfileShowcase = Customize profile
+ProfileFavourite = Favourite deck
+ProfileBanner = Banner
+ProfilePins = Pin up to three earned badges
+ProfileBestElo = Peak Elo
+ProfileBiggestGain = Biggest gain
+ProfileSeasonRewards = Ranked rewards earned this season
+ProfileDeviceHistory = Only matches confirmed on this device. Times show when the result arrived in UTC.
+ProfileLeaguePosition = League position
+ProfileSaveFailed = Could not save your local profile.
+ProfileNoHistory = Your history starts with your first confirmed match here.

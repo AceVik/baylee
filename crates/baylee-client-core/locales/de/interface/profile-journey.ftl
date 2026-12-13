@@ -1,0 +1,12 @@
+ProfileJourney = Elo-Verlauf
+ProfileShowcase = Profil gestalten
+ProfileFavourite = Lieblingsdeck
+ProfileBanner = Banner
+ProfilePins = Bis zu drei verdiente Abzeichen anheften
+ProfileBestElo = Höchste Elo
+ProfileBiggestGain = Größter Gewinn
+ProfileSeasonRewards = Ranglisten-Belohnungen dieser Saison
+ProfileDeviceHistory = Nur Partien, die auf diesem Gerät bestätigt wurden. Die Uhrzeit zeigt den Eingang des Ergebnisses in UTC.
+ProfileLeaguePosition = Platz in der Liga
+ProfileSaveFailed = Das lokale Profil konnte nicht gespeichert werden.
+ProfileNoHistory = Nach der ersten bestätigten Partie siehst du hier deinen Verlauf.
