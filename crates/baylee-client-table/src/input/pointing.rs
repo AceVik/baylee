@@ -18,7 +18,7 @@ fn inspect_pile(duel: &mut Duel, object: ObjectId) {
             .board
             .as_ref()
             .and_then(|b| b.group(object))
-            .is_some_and(|g| g.is_stack()) =>
+            .is_some_and(baylee_client_core::CardGroup::is_stack) =>
         {
             Some(PermanentFan::first(object))
         }

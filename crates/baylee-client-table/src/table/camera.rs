@@ -1144,8 +1144,7 @@ pub fn track_proposals(mut duel: ResMut<Duel>, mut scratch: Local<ProposalScratc
 pub fn frame_table(
     mut duel: ResMut<Duel>,
     edges: Option<Res<crate::hud::scale::SafeEdges>>,
-    windows: Query<&Window>,
-    ui: Option<Res<UiScale>>,
+    (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
     settings: Option<Res<crate::settings::ClientSettings>>,
     mut rig: ResMut<CameraRig>,
     (mut pose, prefs): (ResMut<CameraPose>, Option<Res<crate::prefs::Prefs>>),
@@ -1194,7 +1193,8 @@ pub fn frame_table(
         (rig, None, binds)
     };
     let inspection = duel.inspection;
-    if let Some(close) = inspection.pose(&duel, canvas.window, next) {
+    let applies = inspection.applies(&duel, canvas.window, window.physical_size());
+    if applies && let Some(close) = inspection.pose(next) {
         next = close;
     }
     if let Some(tear) = duel.tear.as_ref()
@@ -1211,8 +1211,8 @@ pub fn frame_table(
     {
         duel.visiting = None;
     }
-    if !inspection.applies(&duel, canvas.window) {
-        duel.inspection.reset();
+    if !applies {
+        duel.inspection.clear_close_up();
     }
     if *rig != next {
         *rig = next;
@@ -1379,9 +1379,9 @@ fn between(from: CameraRig, to: CameraRig, t: f32) -> CameraRig {
 /// Two ways of following it. A **visit or a return** (the pose in
 /// [`Duel::visiting`] changed) is a timed orbit of [`ORBIT_SECS`], eased in
 /// and out, yaw the short way round, re-aimed every frame at the rig as it
-/// stands so a re-fit during the move is followed. Anything else — a resize,
-/// a seat joining — is the exponential settle at `CAMERA_SETTLE`, which is
-/// right for a few units of re-framing. Under reduced motion both are cuts.
+/// stands so a re-fit during the move is followed. Changes in table contents
+/// settle at `CAMERA_SETTLE`. Resizes, direct manipulation and reduced
+/// motion use the target immediately.
 pub fn apply_camera_rig(
     rig: Res<CameraRig>,
     time: Res<Time>,
@@ -1389,15 +1389,14 @@ pub fn apply_camera_rig(
     prefs: Res<crate::prefs::Prefs>,
     mut shown: ResMut<ShownRig>,
     mut cams: Query<(&mut Transform, Ref<TableCamera>)>,
-    windows: Query<&Window>,
-    mut size: Local<Option<Vec2>>,
+    (windows, mut size): (Query<&Window>, Local<Option<UVec2>>),
 ) {
     let target = *rig;
     // A previous aspect's target isn't a safe intermediate pose. In
     // particular an orbit begun on a desktop can move every card off a
     // landscape phone for most of a second after the surface changes.
     let resized = windows.single().is_ok_and(|window| {
-        let next = window.size();
+        let next = window.physical_size();
         size.replace(next).is_some_and(|old| old != next)
     });
     let still = resized

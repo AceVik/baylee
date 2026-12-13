@@ -144,6 +144,35 @@ fn gesture_owns_both_releases_and_a_return_to_the_table_restores_the_fit() {
 }
 
 #[test]
+fn proportional_resize_clears_the_close_up_but_keeps_the_automatic_overview() {
+    let mut app = app();
+    let active = PlayerId::new(4);
+    app.world_mut().resource_mut::<Duel>().follow_show(active);
+    app.update();
+    let overview = *app.world().resource::<CameraRig>();
+    touch(&mut app, 8, TouchPhase::Started, 200., 160.);
+    touch(&mut app, 7, TouchPhase::Started, 300., 160.);
+    touch(&mut app, 7, TouchPhase::Moved, 400., 160.);
+    assert!(app.world().resource::<Duel>().inspection.adjusted());
+    // The logical canvas stays at WINDOW while the backing surface doubles.
+    let world = app.world_mut();
+    world.resource_mut::<UiScale>().0 = 1.;
+    world
+        .query::<&mut Window>()
+        .single_mut(world)
+        .unwrap()
+        .resolution
+        .set(WINDOW.x, WINDOW.y);
+    for _ in 0..2 {
+        app.update();
+        let duel = app.world().resource::<Duel>();
+        assert!(duel.inspection.overview(duel));
+        assert!(!duel.inspection.adjusted());
+        assert_eq!(*app.world().resource::<CameraRig>(), overview);
+    }
+}
+
+#[test]
 fn a_finger_on_the_hand_or_an_open_menu_never_steers_the_camera() {
     for menu in [false, true] {
         let mut app = app();

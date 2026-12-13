@@ -26,6 +26,7 @@ struct Close {
     arrangement: Arrangement,
     visit: Option<PlayerId>,
     window: Vec2,
+    surface: UVec2,
     target: Vec2,
     height: f32,
     fit: f32,
@@ -34,6 +35,10 @@ struct Close {
 impl Inspection {
     pub(crate) fn reset(&mut self) {
         self.followed = None;
+        self.clear_close_up();
+    }
+
+    pub(super) fn clear_close_up(&mut self) {
         self.grip = None;
         self.close = None;
     }
@@ -66,18 +71,19 @@ impl Inspection {
         matches!(id, PointerId::Touch(id) if self.capture.is_some_and(|ids| ids.contains(&id)))
     }
 
-    pub(super) fn applies(self, duel: &Duel, window: Vec2) -> bool {
+    pub(super) fn applies(self, duel: &Duel, window: Vec2, surface: UVec2) -> bool {
         self.close.is_none_or(|close| {
             close.arrangement == duel.arrangement
                 && close.visit == duel.visiting
                 && close.window == window
+                && close.surface == surface
                 && duel.tear.is_none()
         })
     }
 
-    pub(super) fn pose(self, duel: &Duel, window: Vec2, fit: CameraRig) -> Option<CameraRig> {
+    pub(super) fn pose(self, fit: CameraRig) -> Option<CameraRig> {
         let close = self.close?;
-        self.applies(duel, window).then_some(CameraRig {
+        Some(CameraRig {
             target: close.target,
             distance: close.height.min(fit.distance),
             ..fit
@@ -226,6 +232,7 @@ pub(crate) fn inspect_table(
                 &duel,
                 from,
                 size,
+                window.physical_size(),
                 previous,
                 current,
                 state.capture.is_none(),
@@ -241,6 +248,7 @@ fn adjust(
     duel: &Duel,
     from: CameraRig,
     window: Vec2,
+    surface: UVec2,
     before: Grip,
     mut after: Grip,
     mouse: bool,
@@ -265,6 +273,7 @@ fn adjust(
         arrangement: duel.arrangement,
         visit: duel.visiting,
         window,
+        surface,
         target: next.target,
         height: next.distance,
         fit,
