@@ -5,8 +5,10 @@ use crate::{
     prefs::Prefs,
     shellkit::{controls::Kit, tokens},
 };
+use baylee_account::advent::AssetMeta;
 use baylee_client_core::lobby::shelf::labels::Banner;
 use bevy::prelude::*;
+use bevy::ui::CalculatedClip;
 
 #[derive(Clone, Copy)]
 pub(super) struct Framing {
@@ -111,8 +113,11 @@ fn crop(banner: Banner, size: Vec2, target: Vec2) -> Rect {
 #[derive(Component)]
 pub(in crate::lobby) struct Strip {
     banner: Banner,
-    /// Do not enqueue an unavailable asset every frame.
-    requested: bool,
+    /// Retry after the bounded media queue makes progress.
+    requested: Option<u64>,
+    /// The inventory cache only keeps the last four owned images. A visible
+    /// strip can continue showing its own handle after cache eviction.
+    displayed: Option<AssetMeta>,
 }
 
 pub(in crate::lobby) fn attach(c: &mut Commands, parent: Entity, kit: Kit, banner: Banner) {
@@ -120,7 +125,8 @@ pub(in crate::lobby) fn attach(c: &mut Commands, parent: Entity, kit: Kit, banne
         .spawn((
             Strip {
                 banner,
-                requested: false,
+                requested: None,
+                displayed: None,
             },
             Node {
                 width: percent(100),
@@ -141,53 +147,70 @@ pub(in crate::lobby) fn attach(c: &mut Commands, parent: Entity, kit: Kit, banne
 
 /// Crop only assets still owned by this exact signed-in account. A newly
 /// measured strip uses its actual size, including after a viewport resize.
+#[allow(clippy::type_complexity)] // The layout and clip of the same visible image.
 pub(super) fn paint(
     mut commands: Commands,
     lobby: Res<LobbyState>,
     book: Res<Book>,
     mut images: MessageWriter<LoadReward>,
-    mut strips: Query<(Entity, Ref<ComputedNode>, &mut Strip, Option<&ImageNode>)>,
+    mut strips: Query<(
+        Entity,
+        &ComputedNode,
+        &UiGlobalTransform,
+        Option<&CalculatedClip>,
+        &mut Strip,
+        Option<&ImageNode>,
+    )>,
 ) {
     if strips.is_empty() {
         return;
     }
     let active = lobby.central_handle().is_some_and(|h| book.belongs_to(&h));
-    for (entity, node, mut strip, current) in &mut strips {
-        if active && current.is_some() && !node.is_changed() && !book.is_changed() {
-            continue;
-        }
+    for (entity, node, place, clip, mut strip, current) in &mut strips {
+        let target = node.size();
+        let bounds = Rect::from_center_size(place.translation, target);
+        let visible = active
+            && target.min_element() > 0.0
+            && clip
+                .and_then(crate::shellkit::clip_bounds)
+                .is_none_or(|viewport| !bounds.intersect(viewport).is_empty());
         let id: Id = strip.banner.item;
-        let Some(item) = book
-            .inventory()
-            .iter()
-            .find(|r| r.id == id)
-            .filter(|_| active)
+        let Some(item) = visible
+            .then(|| book.inventory().iter().find(|r| r.id == id))
+            .flatten()
         else {
             if current.is_some() {
                 commands.entity(entity).try_remove::<ImageNode>();
             }
-            if strip.requested {
-                strip.requested = false;
+            if strip.displayed.is_some() || strip.requested.is_some() {
+                strip.displayed = None;
+                strip.requested = None;
             }
             continue;
         };
-        let Some(handle) = book.image(id) else {
-            if !strip.requested && book.image_error(id).is_none() {
+        let retained = current.filter(|_| strip.displayed == Some(item.asset));
+        let Some(handle) = retained
+            .map(|image| &image.image)
+            .or_else(|| book.image(id))
+        else {
+            if current.is_some() {
+                commands.entity(entity).try_remove::<ImageNode>();
+                strip.displayed = None;
+            }
+            let revision = book.presentation_revision();
+            if strip.requested != Some(revision) && book.image_error(id).is_none() {
                 images.write(LoadReward(id));
-                strip.requested = true;
+                strip.requested = Some(revision);
             }
             continue;
         };
-        let target = node.size();
-        if target.min_element() <= 0.0 {
-            continue;
-        }
         let size = Vec2::new(
             f32::from(item.asset.width.max(1)),
             f32::from(item.asset.height.max(1)),
         );
         let rect = crop(strip.banner, size, target);
         if current.is_none_or(|image| image.image != *handle || image.rect != Some(rect)) {
+            strip.displayed = Some(item.asset);
             commands
                 .entity(entity)
                 .try_insert(ImageNode::new(handle.clone()).with_rect(rect));
