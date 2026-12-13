@@ -334,13 +334,11 @@ pub(super) fn contents(c: &mut Commands, body: Entity, foot: Entity, kit: Kit, p
             if p.saved { tokens::GAIN } else { tokens::MUTED },
         );
         c.entity(foot).add_child(said);
-    } else if p.selected.is_none_or(|id| {
-        if p.framing.is_some() {
-            b.image(id).is_some()
-        } else {
-            b.inventory().iter().any(|r| r.id == id && r.kind == kind)
-        }
-    }) {
+    } else if p.can_apply_banner(b)
+        || (p.framing.is_none()
+            && p.selected
+                .is_none_or(|id| b.inventory().iter().any(|r| r.id == id && r.kind == kind)))
+    {
         reward::action(
             c,
             foot,

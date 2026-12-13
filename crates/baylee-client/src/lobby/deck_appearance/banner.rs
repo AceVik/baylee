@@ -71,12 +71,19 @@ impl Page {
         }
     }
 
+    /// The small image cache may have evicted a visible banner. Ownership
+    /// comes from the current inventory, independent of the cache contents.
+    pub(super) fn can_apply_banner(&self, book: &Book) -> bool {
+        self.editing()
+            && self.framing.is_some()
+            && self.selected.is_none_or(|id| {
+                book.image_error(id).is_none() && book.inventory().iter().any(|r| r.id == id)
+            })
+    }
+
     pub(super) fn save_banner(&mut self, book: &Book, prefs: &mut Prefs) {
         let Some(deck) = &self.deck else { return };
-        if !self.editing()
-            || self.framing.is_none()
-            || self.selected.is_some_and(|id| book.image(id).is_none())
-        {
+        if !self.can_apply_banner(book) {
             return;
         }
         let id = deck.id.to_string();

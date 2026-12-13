@@ -397,7 +397,9 @@ fn act(
             Action::Page(n) => page.list_index = n,
             Action::Retry => {
                 refresh.write(RefreshInventory);
-                if let Some(id) = page.reading {
+                if page.framing.is_some() && page.problem == Some(Error::Conflict) {
+                    page.begin_banner(&prefs, &mut images);
+                } else if let Some(id) = page.reading {
                     page.read(id);
                 } else {
                     page.request(Job::List);
