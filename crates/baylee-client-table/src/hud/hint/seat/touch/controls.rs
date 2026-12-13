@@ -74,7 +74,7 @@ pub(in super::super) fn navigation(
             Node {
                 width: percent(100),
                 align_items: AlignItems::Center,
-                column_gap: px(10),
+                column_gap: px(14),
                 ..default()
             },
             Pickable::IGNORE,
@@ -121,8 +121,8 @@ pub(in super::super) fn navigation(
                 Node {
                     flex_grow: if close { 1. } else { 0. },
                     flex_shrink: 0.,
-                    min_width: px(86),
-                    min_height: px(80),
+                    min_width: px(156),
+                    min_height: px(84),
                     border: UiRect::all(px(1)),
                     border_radius: BorderRadius::all(px(17)),
                     column_gap: px(9),
@@ -144,7 +144,7 @@ pub(in super::super) fn navigation(
         commands.spawn((
             ChildOf(button),
             Text::new(icon.to_string()),
-            table_icon_tf(fonts, icon, if close { 17. } else { 20. }),
+            table_icon_tf(fonts, icon, 25.),
             TextColor(ink),
             Pickable::IGNORE,
         ));
@@ -152,7 +152,7 @@ pub(in super::super) fn navigation(
             commands.spawn((
                 ChildOf(button),
                 Text::new(words),
-                tf_bold(fonts, 15.),
+                tf_bold(fonts, 21.),
                 TextColor(ink),
                 Pickable::IGNORE,
             ));

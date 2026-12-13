@@ -49,7 +49,7 @@ fn fit(owner: Rect, size: Vec2, area: Rect) -> Option<(Vec2, f32)> {
 /// leaving its close button in reach even with a tall, decorated profile.
 fn centered(size: Vec2, area: Rect) -> Option<(Vec2, f32)> {
     let room = area.size() - Vec2::splat(EDGE * 2.);
-    let scale = (room / size).min_element().min(1.35);
+    let scale = (room / size).min_element().min(1.);
     (scale > 0.).then_some((area.center(), scale))
 }
 
@@ -179,7 +179,7 @@ mod tests {
     #[test]
     fn a_pinned_card_and_its_buttons_fit_even_a_tall_profile_between_cutouts() {
         let safe = Rect::from_corners(Vec2::new(90., 10.), Vec2::new(1440., 700.));
-        for size in [Vec2::new(480., 415.), Vec2::new(480., 790.)] {
+        for size in [Vec2::new(792., 415.), Vec2::new(792., 790.)] {
             let (at, scale) = centered(size, safe).unwrap();
             let rect = Rect::from_center_size(at, size * scale);
             assert_eq!(at, safe.center());

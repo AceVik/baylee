@@ -2,7 +2,10 @@
 use super::{Book, Profile, model};
 use crate::hud::UiFonts;
 use crate::{
-    hud::{hint::seat::Ranks, palette, tf, tf_bold},
+    hud::{
+        hint::seat::{Ranks, ReadingScale},
+        palette, tf, tf_bold,
+    },
     lobby::ranked::native::RankedSocket,
     rank_art::{RankArt, table::Standing as Decoration},
 };
@@ -114,9 +117,9 @@ pub(in crate::lobby) fn mount(
     records: Res<Records>,
     fonts: Res<UiFonts>,
     settings: Res<crate::settings::ClientSettings>,
-    mut rows: Query<(Entity, Ref<Ranks>, &mut Node)>,
+    mut rows: Query<(Entity, Ref<Ranks>, &mut Node, Option<&ReadingScale>)>,
 ) {
-    for (entity, row, mut node) in &mut rows {
+    for (entity, row, mut node, reading) in &mut rows {
         if !row.is_added() && !records.is_changed() && !settings.is_changed() {
             continue;
         }
@@ -135,6 +138,7 @@ pub(in crate::lobby) fn mount(
             continue;
         }
         let lang = Lang::of(&settings.lang);
+        let scale = reading.map_or(1., |r| r.0);
         let deck_label = match info.source {
             None => Phrase::PlateBestDeck,
             Some(PreviewSource::Recorded) => Phrase::PlateDeckRank,
@@ -155,6 +159,7 @@ pub(in crate::lobby) fn mount(
                     entity,
                     &fonts,
                     lang,
+                    scale,
                     (title, r.rank, track, score),
                 );
             }
@@ -165,6 +170,7 @@ pub(in crate::lobby) fn mount(
                 entity,
                 &fonts,
                 lang,
+                scale,
                 (
                     Phrase::PlateTopAward,
                     rank,
@@ -181,6 +187,7 @@ fn tile(
     row: Entity,
     fonts: &UiFonts,
     lang: Lang,
+    scale: f32,
     data: (Phrase, Rank, Track, String),
 ) {
     let (label, rank, track, value) = data;
@@ -220,15 +227,15 @@ fn tile(
     text(
         commands,
         label.text(lang).into(),
-        tf(fonts, 9.5),
+        tf(fonts, 9.5 * scale),
         palette::DIALOG_INK.with_alpha(0.90),
     );
     if let Some(badge) = model::badge(rank, track) {
         commands.spawn((
             badge,
             Node {
-                width: px(46),
-                height: px(46),
+                width: px(46. * scale),
+                height: px(46. * scale),
                 flex_shrink: 0.,
                 ..default()
             },
@@ -239,13 +246,13 @@ fn tile(
     text(
         commands,
         model::rank_name(rank, lang),
-        tf_bold(fonts, 11.),
+        tf_bold(fonts, 11. * scale),
         metal.mix(&palette::DIALOG_INK, 0.56),
     );
     text(
         commands,
         value,
-        tf_bold(fonts, 10.),
+        tf_bold(fonts, 10. * scale),
         gem.mix(&palette::DIALOG_INK, 0.58),
     );
 }

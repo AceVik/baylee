@@ -215,7 +215,11 @@ pub(crate) fn install(app: &mut App) {
 /// inside the existing hint, so there is no second hover owner or clock.
 fn seat_profile(
     mut commands: Commands,
-    slots: Query<(Entity, Ref<crate::hud::hint::seat::Profile>)>,
+    slots: Query<(
+        Entity,
+        Ref<crate::hud::hint::seat::Profile>,
+        Option<&crate::hud::hint::seat::ReadingScale>,
+    )>,
     host: Res<SocialHost>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     settings: Option<Res<crate::settings::ClientSettings>>,
@@ -228,7 +232,7 @@ fn seat_profile(
     let lang = settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang));
     let now = super::now_ms();
     let revision = host.machine().map(|m| seen(m, now));
-    for (entity, slot) in &slots {
+    for (entity, slot, reading) in &slots {
         if !slot.is_added()
             && *previous == revision
             && !settings.as_ref().is_some_and(Res::is_changed)
@@ -253,7 +257,7 @@ fn seat_profile(
             {
                 commands.spawn((
                     Text::new(text),
-                    tf(&fonts, 11.5),
+                    tf(&fonts, 11.5 * reading.map_or(1., |r| r.0)),
                     TextColor(tokens::MUTED),
                     TextLayout::justify(Justify::Center),
                     Pickable::IGNORE,

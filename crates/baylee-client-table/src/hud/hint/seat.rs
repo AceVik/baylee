@@ -20,6 +20,11 @@ pub struct Profile(pub String);
 #[derive(Component)]
 pub struct Ranks(pub PlayerId);
 
+/// Glyph scale for externally populated rank and profile rows. Mobile
+/// text is laid out at reading size before rasterisation.
+#[derive(Component, Clone, Copy)]
+pub struct ReadingScale(pub f32);
+
 /// Display-only team names carried across the loading cover. These are
 /// private to this room and never become part of the rules or replay.
 #[derive(Resource)]
@@ -64,6 +69,10 @@ pub(crate) struct Panel {
 }
 
 impl Panel {
+    fn type_scale(&self) -> f32 {
+        if self.shade.is_some() { 1.8 } else { 1. }
+    }
+
     fn remove(&self, commands: &mut Commands, panel: Entity) {
         commands.entity(self.shade.unwrap_or(panel)).try_despawn();
     }
@@ -173,12 +182,13 @@ fn label(
     mark: char,
     text: String,
     ink: Color,
+    scale: f32,
 ) {
     commands.spawn((
         Node {
             max_width: percent(100),
             align_items: AlignItems::Center,
-            column_gap: px(6),
+            column_gap: px(6. * scale),
             padding: UiRect::axes(px(6), px(3)),
             ..default()
         },
@@ -187,13 +197,13 @@ fn label(
         children![
             (
                 Text::new(mark.to_string()),
-                table_icon_tf(fonts, mark, 12.),
+                table_icon_tf(fonts, mark, 12. * scale),
                 TextColor(ink),
                 Pickable::IGNORE
             ),
             (
                 Text::new(text),
-                tf(fonts, 11.5),
+                tf(fonts, 11.5 * scale),
                 TextColor(ink),
                 Pickable::IGNORE
             ),
@@ -211,19 +221,20 @@ fn build(
     let plate = &panel.plate;
     let player = plate.player;
     let lang = panel.lang;
+    let scale = panel.type_scale();
     let root = commands
         .spawn((
             crate::table::DuelStage,
             Node {
                 position_type: PositionType::Absolute,
-                width: px(if panel.shade.is_some() { 480 } else { 400 }),
+                width: px(if panel.shade.is_some() { 792 } else { 400 }),
                 max_width: percent(95),
-                padding: UiRect::axes(px(18), px(16)),
+                padding: UiRect::axes(px(18. * scale), px(16. * scale)),
                 border: UiRect::all(px(1)),
                 border_radius: BorderRadius::all(px(16)),
                 align_items: AlignItems::Center,
                 flex_direction: FlexDirection::Column,
-                row_gap: px(5),
+                row_gap: px(5. * scale),
                 ..default()
             },
             GlobalZIndex(super::G_HINT),
@@ -235,7 +246,7 @@ fn build(
         ))
         .id();
     crate::rank_art::table::detail_frame(commands, root, player);
-    header(commands, root, fonts, duel, plate, lang);
+    header(commands, root, fonts, duel, plate, lang, scale);
     if let Some(game) = duel.display_statics()
         && let Some(number) = game
             .seats
@@ -248,10 +259,11 @@ fn build(
             .filter(|_| duel.replay.is_none())
             .and_then(|labels| labels.label(&game.game_id, number, &numbered))
             .unwrap_or((numbered, palette::LEDGE_SOFT));
-        label(commands, root, fonts, glyph::SHIELD, text, tint);
+        label(commands, root, fonts, glyph::SHIELD, text, tint, scale);
     }
     commands.spawn((
         Ranks(player),
+        ReadingScale(scale),
         Node {
             width: percent(100),
             display: Display::None,
@@ -265,11 +277,11 @@ fn build(
     for pair in plate.details.chunks(2) {
         let line = row(commands, root);
         for detail in pair {
-            detail_cell(commands, line, fonts, lang, *detail);
+            detail_cell(commands, line, fonts, lang, *detail, scale);
         }
     }
-    show_pool(commands, root, fonts, plate, lang);
-    profile(commands, root, fonts, duel, player, lang);
+    show_pool(commands, root, fonts, plate, lang, scale);
+    profile(commands, root, fonts, duel, player, lang, scale);
     commands
         .entity(root)
         .insert_recursive::<Children>(Pickable::IGNORE);
@@ -313,7 +325,15 @@ fn statuses(commands: &mut Commands, root: Entity, fonts: &UiFonts, panel: &Pane
     if flags.iter().any(|f| f.0) {
         let group = row(commands, root);
         for (_, mark, phrase, ink) in flags.into_iter().filter(|f| f.0) {
-            label(commands, group, fonts, mark, phrase.text(lang).into(), ink);
+            label(
+                commands,
+                group,
+                fonts,
+                mark,
+                phrase.text(lang).into(),
+                ink,
+                panel.type_scale(),
+            );
         }
     }
 }
@@ -324,12 +344,13 @@ fn detail_cell(
     fonts: &UiFonts,
     lang: Lang,
     detail: baylee_client_core::seatplate::Detail,
+    scale: f32,
 ) {
     let cell = commands
         .spawn((
             Node {
                 width: percent(48.5),
-                min_height: px(26),
+                min_height: px(26. * scale),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border_radius: BorderRadius::all(px(7)),
@@ -351,6 +372,7 @@ fn detail_cell(
         } else {
             palette::DIALOG_INK
         },
+        scale,
     );
 }
 
@@ -360,18 +382,19 @@ fn show_pool(
     fonts: &UiFonts,
     plate: &SeatPlate,
     lang: Lang,
+    scale: f32,
 ) {
     if !plate.pool.is_empty() {
         let pool = row(commands, root);
         commands.spawn((
             Text::new(Phrase::ManaPool.text(lang)),
-            tf_bold(fonts, 11.),
+            tf_bold(fonts, 11. * scale),
             TextColor(palette::LEDGE_SOFT),
             Pickable::IGNORE,
             ChildOf(pool),
         ));
         for m in &plate.pool {
-            let pip = crate::manaui::spawn_pip(commands, fonts, m.pip, 16.);
+            let pip = crate::manaui::spawn_pip(commands, fonts, m.pip, 16. * scale);
             commands.entity(pool).add_child(pip);
             commands.spawn((
                 Text::new(format!(
@@ -379,7 +402,7 @@ fn show_pool(
                     if m.restricted { "*" } else { "" },
                     m.count
                 )),
-                tf_bold(fonts, 11.),
+                tf_bold(fonts, 11. * scale),
                 TextColor(palette::DIALOG_INK),
                 Pickable::IGNORE,
                 ChildOf(pool),
@@ -395,6 +418,7 @@ fn profile(
     duel: &Duel,
     player: PlayerId,
     lang: Lang,
+    scale: f32,
 ) {
     if let Some(ai) = duel.ai_badge(player) {
         label(
@@ -404,10 +428,12 @@ fn profile(
             crate::aibadge::glyph(ai.kind),
             baylee_client_core::aiplayers::spoken(ai, lang),
             palette::LEDGE_SOFT,
+            scale,
         );
     } else if let Some(handle) = ledge::players::portrait_of(duel.display_statics(), player) {
         commands.spawn((
             Profile(handle),
+            ReadingScale(scale),
             Node {
                 width: percent(100),
                 flex_direction: FlexDirection::Column,
@@ -428,6 +454,7 @@ fn header(
     duel: &Duel,
     plate: &SeatPlate,
     lang: Lang,
+    scale: f32,
 ) {
     let player = plate.player;
     let statics = duel.display_statics();
@@ -439,7 +466,7 @@ fn header(
         fonts,
         player,
         handle.as_deref(),
-        58.,
+        58. * scale,
         plate.lost,
         glyph::PERSON,
     );
@@ -463,7 +490,7 @@ fn header(
     let title = commands
         .spawn((
             Text::new(name),
-            tf_bold(fonts, 15.5),
+            tf_bold(fonts, 15.5 * scale),
             TextLayout::new(Justify::Center, bevy::text::LineBreak::WordOrCharacter),
             TextColor(palette::DIALOG_INK),
             Node {
@@ -477,17 +504,17 @@ fn header(
     if let Some(tag) = tag {
         commands.spawn((
             TextSpan::new(tag),
-            tf(fonts, 13.),
+            tf(fonts, 13. * scale),
             TextColor(Color::srgb(0.52, 0.76, 0.89)),
             Pickable::IGNORE,
             ChildOf(title),
         ));
     }
-    let life = life_disc(commands, fonts, plate);
+    let life = life_disc(commands, fonts, plate, scale);
     commands.entity(line).add_children(&[disc, title, life]);
 }
 
-fn life_disc(commands: &mut Commands, fonts: &UiFonts, plate: &SeatPlate) -> Entity {
+fn life_disc(commands: &mut Commands, fonts: &UiFonts, plate: &SeatPlate, scale: f32) -> Entity {
     let ink = if plate.life <= 5 {
         palette::DANGER
     } else {
@@ -496,8 +523,8 @@ fn life_disc(commands: &mut Commands, fonts: &UiFonts, plate: &SeatPlate) -> Ent
     let life = commands
         .spawn((
             Node {
-                width: px(58),
-                height: px(58),
+                width: px(58. * scale),
+                height: px(58. * scale),
                 flex_shrink: 0.,
                 flex_direction: FlexDirection::Column,
                 border_radius: BorderRadius::MAX,
@@ -510,22 +537,25 @@ fn life_disc(commands: &mut Commands, fonts: &UiFonts, plate: &SeatPlate) -> Ent
             children![
                 (
                     Text::new(glyph::HEART.to_string()),
-                    icon_tf(fonts, 9.),
-                    bevy::text::LineHeight::Px(10.),
+                    icon_tf(fonts, 9. * scale),
+                    bevy::text::LineHeight::Px(10. * scale),
                     TextColor(ink),
                     Pickable::IGNORE
                 ),
                 (
                     Text::new(plate.life.to_string()),
-                    tf_bold(fonts, seatbar::life_number_size(plate.life, 17., 36., 0.)),
-                    bevy::text::LineHeight::Px(20.),
+                    tf_bold(
+                        fonts,
+                        seatbar::life_number_size(plate.life, 17., 36., 0.) * scale
+                    ),
+                    bevy::text::LineHeight::Px(20. * scale),
                     TextColor(ink),
                     Pickable::IGNORE
                 )
             ],
         ))
         .id();
-    crate::rank_art::table::portrait_frame(commands, life, plate.player, 58.);
+    crate::rank_art::table::portrait_frame(commands, life, plate.player, 58. * scale);
     life
 }
 
