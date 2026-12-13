@@ -4082,6 +4082,14 @@ ManaPaymentHeuristic
 ManaLeftSources
 ManaUnusedHint
 ManaPossibleFollow
+ReplayBookmark
+ReplayNextBookmark
+ReplayNextMoment
+LogSearchHint
+LogFilterAll
+LogFilterMine
+LogFilterCards
+LogNoMatches
 SampleMulligan
 SampleKeep
 SampleDraw
@@ -4101,3 +4109,5 @@ BuildAnalysisVariant
 BuildAnalysisUnavailable
 ReplayCommanderMatchups
 ReplayMatchupRecord
+LogFilterHint
+LogSearchShortcut

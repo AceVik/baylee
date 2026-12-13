@@ -9,14 +9,16 @@ use baylee_client_core::cardsearch::Gesture;
 /// settings standing over the table), the arrangement menu, and the sentence
 /// of the stack entry the cursor is on.
 #[derive(bevy::ecs::system::SystemParam)]
-pub struct KeyClaims<'w> {
+pub struct KeyClaims<'w, 's> {
     outside: Option<Res<'w, crate::outside::OuterKeys>>,
     arrangements: Option<ResMut<'w, crate::arrangement::ArrangementFrame>>,
     stack_text: Option<ResMut<'w, crate::hud::StackTextScroll>>,
     focus: Option<Res<'w, crate::shellkit::focus::FocusReport>>,
+    log_search: Option<ResMut<'w, crate::hud::log_search::LogSearch>>,
+    log_panel: Query<'w, 's, &'static Visibility, With<crate::hud::LogPanel>>,
 }
 
-impl KeyClaims<'_> {
+impl KeyClaims<'_, '_> {
     /// The report form holds every key while it is up — on the frame it
     /// closes, the key is swallowed. The settings over the table hold them
     /// too: their search, their rebinding rows and their `Esc` are the lobby's
@@ -52,6 +54,34 @@ pub fn keyboard(
         return;
     }
     let fired = Fired::of_layout(&keys, logical.as_deref(), prefs.keymap()).for_table(&duel);
+    let log_visible = claims
+        .log_panel
+        .iter()
+        .any(|visibility| *visibility != Visibility::Hidden);
+    let search_key = duel.log_open
+        && log_visible
+        && keys.just_pressed(KeyCode::KeyF)
+        && (keys.pressed(KeyCode::ControlLeft)
+            || keys.pressed(KeyCode::ControlRight)
+            || keys.pressed(KeyCode::SuperLeft)
+            || keys.pressed(KeyCode::SuperRight));
+    if (search_key || !fired.quiet() || !typed.is_empty())
+        && claims
+            .log_search
+            .as_deref()
+            .is_some_and(|search| search.focused() || search_key)
+        && let Some(search) = claims.log_search.as_deref_mut()
+        && crate::hud::log_search::keyboard(
+            search,
+            &mut duel,
+            &keys,
+            fired,
+            &mut typed,
+            log_visible,
+        )
+    {
+        return;
+    }
     // A frame with no key at all is a frame for none of the handlers below,
     // and they take the duel and the settings mutably: borrowed here, both
     // read as changed on every frame of a table at rest, and so did

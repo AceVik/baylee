@@ -962,6 +962,7 @@ fn a_rebuilt_replay_hand_never_flashes_open() {
         .insert_resource(BarUi {
             hand: Some((perspective, false)),
             picker: false,
+            ..BarUi::default()
         })
         .insert_resource(duel)
         .add_systems(Update, rebuild_hand);

@@ -207,6 +207,7 @@ fn replay_bar_and_picker_mount_inside_hud_root_above_ledge() {
         .insert_resource(BarUi {
             hand: None,
             picker: true,
+            ..BarUi::default()
         })
         .init_resource::<ReplayBarRevision>()
         .add_systems(Update, sync_replay_bar);

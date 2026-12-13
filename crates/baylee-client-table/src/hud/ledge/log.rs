@@ -71,6 +71,7 @@ use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
 use std::collections::BTreeMap;
 
 pub mod items;
+pub mod search;
 pub mod virtual_list;
 
 /// How wide the panel is at least, where the window has the room.
@@ -230,6 +231,11 @@ pub struct LogRevision {
     run: PhaseRun,
     /// The bounded window of mounted rows.
     rows: virtual_list::VirtualLog,
+    query: String,
+    filter: search::LogFilter,
+    focused: bool,
+    caret: (usize, Option<std::ops::Range<usize>>),
+    empty_results: bool,
 }
 
 impl LogRevision {
@@ -243,6 +249,10 @@ impl LogRevision {
             && self.texts == next.texts
             && self.seat == next.seat
             && self.rewrites == next.rewrites
+            && self.query == next.query
+            && self.filter == next.filter
+            && self.focused == next.focused
+            && self.caret == next.caret
             // An empty book drew its empty line, which the first line
             // replaces rather than follows. Two empty frames still extend.
             && (self.drawn > 0 || len == 0)
@@ -426,6 +436,7 @@ pub fn sync_log(
     nodes: Query<&ComputedNode>,
     mut spacers: Query<&mut Node, With<virtual_list::LogSpacer>>,
     folds: Option<Res<LogFolds>>,
+    search: Res<search::LogSearch>,
 ) {
     let Ok((panel, standing, mut fold, mut node)) = panel.single_mut() else {
         return;
@@ -466,6 +477,11 @@ pub fn sync_log(
         drawn: revision.drawn,
         run: revision.run,
         rows: virtual_list::VirtualLog::default(),
+        query: search.query().to_owned(),
+        filter: search.filter(),
+        focused: search.focused(),
+        caret: search.caret(),
+        empty_results: revision.empty_results,
     };
     if next.open == fold.closing {
         fold.closing = !next.open;
@@ -481,7 +497,7 @@ pub fn sync_log(
     }
     let len = duel.log.len();
     let drawn = standing.is_some_and(|kids| !kids.is_empty());
-    if revision.extends(&next, len) && drawn {
+    if revision.extends(&next, len) && drawn && !(search.active() && len > revision.drawn) {
         let Some((list, mut follow, mut scroll)) = lists.iter_mut().next() else {
             return;
         };
@@ -503,10 +519,12 @@ pub fn sync_log(
             revision.run = run;
         }
         let rev = revision.bypass_change_detection();
-        if let Some(folds) = &folds {
+        if !search.active()
+            && let Some(folds) = &folds
+        {
             rev.rows.fold_with(folds, next_scroll.y);
         }
-        if len > 0 {
+        if len > 0 && !rev.empty_results {
             rev.rows.sync(
                 &mut commands,
                 list,
@@ -539,15 +557,32 @@ pub fn sync_log(
     let lookup = LogTexts(texts.as_deref());
     let wording = wording(&duel, lang, &lookup);
     let lines = duel.log.lines(&wording);
-    let (entries, run) = virtual_list::entries(&lines);
-    let (parts, list) = draw_all(&mut commands, &fonts, &wording, &lines);
+    let (all_entries, run) = virtual_list::entries(&lines);
+    let entries = if search.active() {
+        let needle = search.query().trim().to_lowercase();
+        lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| search.matches(line, duel.reader(), &needle))
+            .map(|(order, line)| virtual_list::Entry::Line {
+                order,
+                line: line.clone(),
+            })
+            .collect()
+    } else {
+        all_entries
+    };
+    let no_results = entries.is_empty();
+    let (parts, list) = draw_all(&mut commands, &fonts, &wording, &lines, &search, no_results);
     crate::hud::add_children_if_alive(&mut commands, panel, &parts);
     let mut rows = std::mem::take(&mut revision.rows);
     rows.replace(entries);
-    if let Some(folds) = &folds {
+    if !search.active()
+        && let Some(folds) = &folds
+    {
         rows.fold_with(folds, 0.0);
     }
-    if len > 0 {
+    if len > 0 && !no_results {
         let mut follow = LogFollow::default();
         let mut scroll = ScrollPosition::default();
         rows.sync(
@@ -568,6 +603,7 @@ pub fn sync_log(
     *revision = LogRevision {
         drawn: len,
         run,
+        empty_results: no_results,
         ..next
     };
     revision.rows = rows;
@@ -580,9 +616,12 @@ fn draw_all(
     fonts: &UiFonts,
     wording: &Wording,
     lines: &[LogLine],
-) -> ([Entity; 3], Entity) {
+    search: &search::LogSearch,
+    no_results: bool,
+) -> ([Entity; 4], Entity) {
     let lang = wording.lang;
     let head = head(commands, fonts, lang);
+    let controls = search::controls(commands, fonts, lang, search);
     let body = commands
         .spawn((
             Node {
@@ -613,10 +652,14 @@ fn draw_all(
             },
         ))
         .id();
-    if lines.is_empty() {
+    if lines.is_empty() || no_results {
         let empty = commands
             .spawn((
-                Text::new(Phrase::GameLogEmpty.text(lang)),
+                Text::new(if lines.is_empty() {
+                    Phrase::GameLogEmpty.text(lang)
+                } else {
+                    Phrase::LogNoMatches.text(lang)
+                }),
                 tf(fonts, LOG_LINE_PT),
                 TextColor(palette::LOG_SOFT),
                 Pickable::IGNORE,
@@ -644,7 +687,7 @@ fn draw_all(
             px(STRIP_R),
         ))
         .id();
-    ([head, body, rim], list)
+    ([head, controls, body, rim], list)
 }
 
 /// The catalog's text as the log reads it: card names, and the words of a

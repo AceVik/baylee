@@ -26,6 +26,7 @@
 #[allow(clippy::wildcard_imports)] // the ledge's shared vocabulary
 use super::*;
 use crate::ui_button::UiButton;
+mod moments;
 
 use crate::replay::{Loading, ReplayAsk, ReplayStatus};
 use baylee_client_core::automation::RailRow;
@@ -59,6 +60,12 @@ pub enum BarAsk {
     ToggleHand,
     /// Open the seat picker, or shut it.
     TogglePicker,
+    /// Toggle a local bookmark at the playhead.
+    Bookmark,
+    /// Seek to the next saved step, wrapping at the end.
+    NextBookmark,
+    /// Find a burst of activity in the public log.
+    NextMoment,
 }
 
 /// What the bar keeps that is the viewer's, not the replay's: whether the
@@ -70,6 +77,8 @@ pub struct BarUi {
     pub hand: Option<(Perspective, bool)>,
     /// Whether the seat picker stands open.
     pub picker: bool,
+    /// Viewer-local navigation for this replay.
+    pub(crate) marks: moments::Marks,
 }
 
 impl BarUi {
@@ -118,6 +127,7 @@ pub struct WhereLabel;
 #[derive(Clone, PartialEq, Debug)]
 #[allow(clippy::struct_excessive_bools)] // independent facts the tree is drawn from, compared whole
 pub struct BarLook {
+    marks: moments::Marks,
     steps: usize,
     timeline: Option<usize>,
     playing: bool,
@@ -165,6 +175,7 @@ impl BarLook {
             .map(|p| (p, status.words(p, lang), status.hand_hidden(p)))
             .collect();
         Self {
+            marks: ui.marks.clone(),
             steps: status.steps,
             timeline: status
                 .timeline
@@ -492,6 +503,7 @@ fn spawn_timeline(
             .id();
         commands.entity(track).add_child(mark);
     }
+    look.marks.paint(commands, track);
     // The needle: a brass knob over a brass line through the track.
     let head = commands
         .spawn((
@@ -661,6 +673,7 @@ fn spawn_controls(commands: &mut Commands, fonts: &UiFonts, look: &BarLook) -> E
         commands.entity(middle).add_child(button);
     }
 
+    look.marks.buttons(commands, fonts, lang, middle);
     // ---- right: whose table, and the hand
     let right = side(commands, JustifyContent::FlexEnd);
     if look.hidden && look.perspective != Perspective::Public {
@@ -1327,6 +1340,9 @@ pub fn drive(
         }
         return;
     };
+    if ui.marks.tape != status.timeline {
+        ui.marks = moments::Marks::for_tape(status.timeline.clone());
+    }
     if !asks.0.is_empty() {
         for ask in std::mem::take(&mut asks.0) {
             match ask {
@@ -1343,6 +1359,13 @@ pub fn drive(
                     ui.hand = Some((status.perspective, !open));
                 }
                 BarAsk::TogglePicker => ui.picker = !ui.picker,
+                BarAsk::Bookmark => ui.marks.toggle(status.step),
+                BarAsk::NextMoment | BarAsk::NextBookmark => {
+                    if let Some(step) = ui.marks.next(status.step, ask) {
+                        drag.pending = None;
+                        host.0.control(ReplayAsk::Transport(Command::Seek(step)));
+                    }
+                }
             }
         }
     }
@@ -1373,6 +1396,7 @@ pub fn replay_keys(
     duel: Res<Duel>,
     phase: Res<State<crate::DuelPhase>>,
     outside: Option<Res<crate::outside::OuterKeys>>,
+    search: Option<Res<crate::hud::log_search::LogSearch>>,
     ui: Res<BarUi>,
     mut asks: ResMut<ReplayAsks>,
 ) {
@@ -1382,7 +1406,13 @@ pub fn replay_keys(
     };
     // The report form and the settings over the replay have every key
     // (`lobby::table_settings`).
-    if outside.is_some_and(|o| o.report || o.settings_over_table) || duel.browser.is_typing() {
+    if outside.is_some_and(|o| o.report || o.settings_over_table)
+        || duel.browser.is_typing()
+        || (*phase.get() == crate::DuelPhase::Playing
+            && duel.log_open
+            && !duel.game_menu
+            && search.is_some_and(|s| s.focused()))
+    {
         return;
     }
     let fired = crate::keys::Fired::of(&keys, prefs.keymap());

@@ -60,6 +60,7 @@ pub(super) fn add_present_systems(app: &mut App) {
         .init_resource::<hud::TrayReveal>()
         .init_resource::<hud::MenuRevision>()
         .init_resource::<hud::LogRevision>()
+        .init_resource::<hud::log_search::LogSearch>()
         .init_resource::<hud::LogFolds>()
         .init_resource::<hud::StepPace>()
         .init_resource::<hud::WaitPace>()
@@ -400,6 +401,11 @@ pub(super) fn add_input_systems(app: &mut App) {
             // client must not also read raw keys, or a character is
             // entered twice.
             input::browser_softkeys,
+            hud::log_search::softkeys
+                .after(input::browser_softkeys)
+                .after(input::browser_takes_the_keyboard)
+                .after(crate::outside::TellTheTable)
+                .before(input::keyboard),
             // Before the key path, so the frame the sheet opens on is
             // already one the filter box owns. A letter that reached
             // `look_around` instead is a display toggle or an engine
