@@ -460,11 +460,10 @@ pub(crate) fn select_tab(host: &mut SocialHost, ui: &mut ChatUi, tab: ChatTab) {
     // conversation (`Intent::Panel` clears its count).
     ui.marker = host.machine().and_then(|m| first_unread(m, ui, tab));
     let conv = host.machine().and_then(|m| tab_conv(m, ui, tab));
-    if let Some(machine) = host.machine.as_mut()
-        && (ui.history_find.is_some()
-            || filter::hidden_channel(tab, &machine.prefs().filter(tab)).is_some())
-    {
-        machine.set_history_obscured(true);
+    if let Some(machine) = host.machine.as_mut() {
+        // The selected tab follows its end. A previously closed or
+        // scrolled-back viewport must not suppress the read on open.
+        machine.set_history_obscured(history_obscured(machine, ui));
     }
     host.act(panel_intent(tab, conv));
 }
@@ -644,6 +643,17 @@ pub(super) fn window_focused(windows: &Query<&Window>) -> bool {
     windows.iter().any(|w| w.focused)
 }
 
+fn history_obscured(machine: &Social, ui: &ChatUi) -> bool {
+    !ui.open
+        || ui.minimised
+        || ui.tab == ChatTab::Log
+        || ui.history_find.is_some()
+        || ui.sheet.is_some()
+        || ui.filters.is_some()
+        || ui.vault_open
+        || filter::hidden_channel(ui.tab, &machine.prefs().filter(ui.tab)).is_some()
+}
+
 /// Reading marks read (§3.3): while the panel shows a tab, the
 /// conversations its filter admits have nothing unread.
 fn mark_read(
@@ -683,14 +693,9 @@ fn mark_read(
     }) {
         ui.share = None;
     }
-    let obscured = !visible
+    let obscured = history_obscured(machine, &ui)
         || !window_focused(&windows)
-        || ui.history_find.is_some()
-        || ui.sheet.is_some()
-        || ui.filters.is_some()
-        || ui.vault_open
-        || (!ui.follow && lists.iter().any(|f| !f.stuck))
-        || filter::hidden_channel(ui.tab, &machine.prefs().filter(ui.tab)).is_some();
+        || (!ui.follow && lists.iter().any(|f| !f.stuck));
     machine.set_history_obscured(obscured);
     if obscured {
         return;
