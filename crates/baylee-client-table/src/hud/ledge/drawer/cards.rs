@@ -41,6 +41,7 @@ impl SelectedTarget {
             pt: object.power.zip(object.toughness),
             tapped: object.status.is_tapped(),
             combat,
+            endangered: false,
         })
     }
 }
@@ -160,7 +161,11 @@ pub(super) fn tile(
                 ..default()
             },
             BackgroundColor(fill),
-            BorderColor::all(edge),
+            BorderColor::all(if target.endangered {
+                palette::DANGER
+            } else {
+                edge
+            }),
             Pickable::default(),
         ))
         .id();
@@ -200,6 +205,17 @@ pub(super) fn tile(
     };
     let first = commands.spawn(icon(mark)).id();
     commands.entity(line).add_child(first);
+    if target.endangered {
+        let death = commands
+            .spawn((
+                Text::new(glyph::SKULL.to_string()),
+                icon_tf(fonts, 11.),
+                TextColor(palette::DANGER),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(line).add_child(death);
+    }
     if target.copies > 1 || ordinal.is_some() {
         let number = ordinal.map_or_else(|| format!("×{}", target.copies), |n| format!("#{n}"));
         let badge = words(commands, fonts, number, 13., palette::CANDLE);

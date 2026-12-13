@@ -44,6 +44,7 @@ mod cards;
 mod chooser;
 mod compact;
 mod damage;
+mod review;
 mod targets;
 
 use cards::selected_targets;
@@ -167,6 +168,7 @@ struct SelectedTarget {
     copies: usize,
     tapped: bool,
     combat: Option<char>,
+    endangered: bool,
     colors: baylee_core::color::ColorSet,
     pt: Option<(i16, i16)>,
 }
@@ -189,6 +191,7 @@ pub struct DrawerRevision {
     /// The value of the number being chosen, when one is.
     number: Option<u32>,
     damage: Option<damage::Share>,
+    review: Option<review::Review>,
     /// What has been typed into the creature-type filter, when it is open.
     /// `Some("")` is an open and empty box, which is not the same as no box.
     ///
@@ -274,6 +277,7 @@ impl DrawerRevision {
             && self.lines.is_empty()
             && self.number.is_none()
             && self.damage.is_none()
+            && self.review.is_none()
             && self.filter.is_none()
             // Rows are drawn even when the list is empty *if* a filter is
             // open — see the filter's own comment — but an empty list with no
@@ -526,7 +530,26 @@ fn fill_panel(
     // A phone's type chooser has no line to spare: the box says it is
     // where the typing goes.
     let spare = !(revision.phone && revision.group.is_some());
-    for line in revision.lines.iter().filter(|_| spare) {
+    let alongside = revision.review.as_ref().is_some_and(|r| !r.combat());
+    if let Some(review) = &revision.review {
+        let content = if alongside {
+            revision
+                .number
+                .map(|value| stepper(commands, fonts, value, revision.decision_id))
+                .or_else(|| {
+                    revision
+                        .lines
+                        .first()
+                        .map(|line| sentence(commands, fonts, &line.text, line.size, line.ink))
+                })
+        } else {
+            None
+        };
+        let strip = review.spawn(commands, fonts, revision, content);
+        crate::hud::add_child_if_alive(commands, panel, strip);
+    }
+    let used = usize::from(alongside && revision.number.is_none());
+    for line in revision.lines.iter().skip(used).filter(|_| spare) {
         let written = sentence(commands, fonts, &line.text, line.size, line.ink);
         // Centred as the panel's rows are, wrapped or not: a hint that ran
         // to two lines stood flush left under the centred ones (the block
@@ -545,7 +568,7 @@ fn fill_panel(
     if let Some(share) = &revision.damage {
         let body = damage::body(commands, fonts, lang, share, revision.decision_id);
         crate::hud::add_child_if_alive(commands, panel, body);
-    } else if let Some(value) = revision.number {
+    } else if !alongside && let Some(value) = revision.number {
         let row = stepper(commands, fonts, value, revision.decision_id);
         crate::hud::add_child_if_alive(commands, panel, row);
     }
@@ -1000,17 +1023,27 @@ fn reading(duel: &Duel, lang: Lang, texts: &crate::cardtext::CardTexts) -> Drawe
 
     damage_paging(duel, lang, &mut rows);
 
+    let review = duel
+        .interaction
+        .as_ref()
+        .filter(|i| !waiting && !elsewhere && i.has_draft_undo())
+        .map(|i| review::Review::read(duel, i, lang, texts));
     let faces = rows
         .iter()
         .filter_map(|row| {
             let picture = row.picture.as_ref()?;
-            SelectedTarget::of(
+            let mut face = SelectedTarget::of(
                 duel.view.as_ref()?,
                 picture.object,
                 picture.copies,
                 texts,
                 lang,
-            )
+            )?;
+            face.endangered = picture.copies == 1
+                && review
+                    .as_ref()
+                    .is_some_and(|r| r.endangered(picture.object));
+            Some(face)
         })
         .collect();
     // The draft already identified every card. Resolving each remaining
@@ -1046,6 +1079,7 @@ fn reading(duel: &Duel, lang: Lang, texts: &crate::cardtext::CardTexts) -> Drawe
         lines,
         number,
         damage,
+        review,
         filter,
         rows,
         seat_filters,
@@ -1119,6 +1153,11 @@ fn combat_lines(
             size: LINE_PT,
             ink: palette::DOCK_INK,
         });
+    }
+    // The local estimate already includes every defender. The raw power
+    // tally would disagree for e.g. double strike, trample or infect.
+    if !waiting && duel.interaction.as_ref().is_some_and(|i| i.is_combat()) {
+        return;
     }
     // Unlike the aim, this is not about a declaration this seat is making, so
     // it is not filtered on `waiting`: an attack aimed at you while the other

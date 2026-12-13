@@ -282,7 +282,14 @@ pub(super) fn target_reading(
                     }
                 }),
             };
-            let row = crate::choices::ChoiceOption::text(offer.index, label(target))
+            let mut title = label(target);
+            if matches!(target, Target::Player(_))
+                && let Some(targeting::preview::Impact::Damage { before, after, .. }) =
+                    targeting::preview::Impact::read(view, i, target)
+            {
+                title = format!("{title}  ·  {before} → {after}?");
+            }
+            let row = crate::choices::ChoiceOption::text(offer.index, title)
                 .marked(icon, None)
                 .chosen(selected(target));
             if let Target::Object(id) = target

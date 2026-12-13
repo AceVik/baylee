@@ -136,6 +136,7 @@ pub(super) fn pick_ability(duel: &mut Duel, index: usize) {
 pub fn pick_choice(duel: &mut Duel, index: usize) {
     if index == baylee_client_core::interaction::UNDO {
         if duel.cast_menu.is_none()
+            && !duel.outbox.iter().any(crate::answers_the_question)
             && let Some(i) = duel.interaction.as_mut().filter(|i| i.is_mine())
         {
             i.undo_last_edit();
