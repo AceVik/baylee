@@ -6,6 +6,10 @@ use crate::{
 use baylee_client_core::{combat::LineEnd, cue::Cue};
 use bevy::prelude::*;
 
+mod contact;
+mod hits;
+pub use hits::Hits;
+
 /// Added to the glide's goal, never accumulated into a card's resting pose.
 #[derive(Component)]
 pub struct Recoil {
@@ -22,7 +26,9 @@ impl Recoil {
             (std::f32::consts::PI * t).sin().powi(2)
         };
         let pulse = pulse_at(self.started, self.duration)
-            + self.earlier.map_or(0.0, |start| pulse_at(start, 0.30));
+            + self
+                .earlier
+                .map_or(0.0, |start| pulse_at(start, self.duration * (0.30 / 0.62)));
         self.direction * pulse * 0.30 + Vec3::Y * pulse * 0.075
     }
 }
@@ -33,7 +39,7 @@ pub struct Impact {
     duration: f32,
     first: bool,
     cue: bool,
-    slash: bool,
+    shape: contact::Shape,
 }
 
 /// Advance and retire effects; sound is emitted when the gesture begins.
@@ -67,11 +73,15 @@ pub fn age(
             continue;
         }
         if hit.cue {
-            duel.cues.push(if hit.first {
-                Cue::FirstStrike
-            } else {
-                Cue::CombatStrike
-            });
+            duel.cues.push_impact(
+                if hit.first {
+                    Cue::FirstStrike
+                } else {
+                    Cue::CombatStrike
+                },
+                at.translation.x,
+                at.translation.z,
+            );
             hit.cue = false;
         }
         let t = elapsed / hit.duration;
@@ -79,16 +89,10 @@ pub fn age(
             commands.entity(entity).despawn();
             continue;
         }
-        let alpha = (1.0 - t).powi(2) * 0.85;
+        let alpha = hit.shape.pose(&mut at, t, still);
         if let Some(mut mat) = materials.get_mut(&material.0) {
             mat.base_color.set_alpha(alpha);
         }
-        let grow = if still { 1.0 } else { 0.4 + t * 1.2 };
-        at.scale = if hit.slash {
-            Vec3::new(grow * 1.25, 0.045 * (1.0 - t), 1.0)
-        } else {
-            Vec3::splat(grow)
-        };
     }
 }
 
@@ -107,29 +111,47 @@ pub fn animate(
     mut materials: ResMut<Assets<StandardMaterial>>,
     cards: Query<(Entity, &CardVisual, &Transform), Without<Impact>>,
     impacts: Query<Entity, With<Impact>>,
-    mut geometry: Local<Option<(Handle<Mesh>, Handle<Mesh>)>>,
+    mut geometry: Local<Option<[Handle<Mesh>; 4]>>,
 ) {
     let now = time.elapsed_secs();
     let step = settings.as_ref().map_or(1.0, |s| s.text_size.factor());
     let still = prefs.all().reduce_motion;
     // Asked before it is taken: a `mem::take` through the `ResMut` marks the
     // whole duel changed, and this runs on every frame.
-    if duel.strikes.is_empty() {
+    if duel.strikes.is_empty() && duel.impacts.pending.is_empty() {
         return;
     }
     let strikes = std::mem::take(&mut duel.strikes);
+    let damage = std::mem::take(&mut duel.impacts.pending);
+    let speed = prefs.all().motion_speed.factor();
     let lens = shown
         .rig()
         .zip(windows.single().ok())
         .map(|(rig, w)| Lens::new(rig, Vec2::new(w.width(), w.height())));
-    let (ring, slash) = geometry
-        .get_or_insert_with(|| {
-            (
-                meshes.add(Annulus::new(0.30, 0.34)),
-                meshes.add(Rectangle::new(1.0, 1.0)),
-            )
-        })
-        .clone();
+    let mut paint = contact::Painter {
+        commands: &mut commands,
+        geometry: geometry.get_or_insert_with(|| contact::geometry(&mut meshes)),
+        materials: &mut materials,
+        room: 64usize.saturating_sub(impacts.iter().count()),
+        speed,
+    };
+    let locate = |target| match target {
+        LineEnd::Object(id) => {
+            let shown = duel
+                .board
+                .as_ref()
+                .map_or(id, |board| board.drawn_object(id));
+            cards
+                .iter()
+                .find(|(_, c, _)| c.object == id || c.object == shown)
+                .map(|(_, _, t)| t.translation)
+        }
+        LineEnd::Seat(id) => duel
+            .layout
+            .as_ref()
+            .and_then(|l| l.slot(id))
+            .map(|s| crate::combatlines::player_end(&duel, s, lens.as_ref(), step)),
+    };
     let mut voiced = [false; 2];
     let first_sources: Vec<_> = strikes
         .iter()
@@ -137,33 +159,22 @@ pub fn animate(
         .map(|s| s.source)
         .collect();
     let has_first = !first_sources.is_empty();
-    let capacity = 48usize.saturating_sub(impacts.iter().count()) / 2;
+    let capacity = paint.room / 2;
     for strike in strikes.into_iter().take(capacity.min(24)) {
         let Some((entity, _, source)) = cards.iter().find(|(_, c, _)| c.object == strike.source)
         else {
             continue;
         };
-        let target = match strike.target {
-            LineEnd::Object(id) => cards
-                .iter()
-                .find(|(_, c, _)| c.object == id)
-                .map(|(_, _, t)| t.translation),
-            LineEnd::Seat(id) => duel
-                .layout
-                .as_ref()
-                .and_then(|l| l.slot(id))
-                .map(|s| crate::combatlines::player_end(&duel, s, lens.as_ref(), step)),
-        };
-        let Some(target) = target else {
+        let Some(target) = locate(strike.target) else {
             continue;
         };
         let start = now
             + if !strike.first && has_first {
-                0.32
+                0.32 / speed
             } else {
                 0.0
             };
-        let duration = if strike.first { 0.40 } else { 0.62 };
+        let duration = if strike.first { 0.40 } else { 0.62 } / speed;
         let direction = Vec3::new(
             target.x - source.translation.x,
             0.0,
@@ -171,7 +182,7 @@ pub fn animate(
         )
         .normalize_or_zero();
         if !still {
-            commands.entity(entity).insert(Recoil {
+            paint.commands.entity(entity).insert(Recoil {
                 started: start,
                 direction,
                 duration,
@@ -179,37 +190,11 @@ pub fn animate(
             });
         }
         let index = usize::from(strike.first);
-        for is_slash in [false, true] {
-            let color = impact_color(strike.first);
-            commands.spawn((
-                DuelStage,
-                Impact {
-                    started: start,
-                    duration,
-                    first: strike.first,
-                    cue: !voiced[index] && !is_slash,
-                    slash: is_slash,
-                },
-                Mesh3d(if is_slash {
-                    slash.clone()
-                } else {
-                    ring.clone()
-                }),
-                MeshMaterial3d(materials.add(StandardMaterial {
-                    base_color: color.with_alpha(0.0),
-                    unlit: true,
-                    alpha_mode: AlphaMode::Blend,
-                    ..default()
-                })),
-                Transform {
-                    translation: Vec3::new(target.x, target.y.max(TABLE_Y) + 0.055, target.z),
-                    rotation: Quat::from_rotation_y(if strike.first { -0.65 } else { 0.65 })
-                        * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
-                    ..default()
-                },
-            ));
-        }
+        paint.strike(target, start, duration, strike.first, !voiced[index]);
         voiced[index] = true;
+    }
+    if !still {
+        paint.confirmed(damage, now, locate);
     }
 }
 
