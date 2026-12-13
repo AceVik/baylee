@@ -166,7 +166,10 @@ pub(super) fn spawn_portrait(
     } else {
         avatar::disc(commands, fonts, &seat.handle, size)
     };
-    commands.entity(disc).insert(Portrait);
+    commands.entity(disc).insert(Portrait {
+        seat: seat_idx,
+        size,
+    });
 
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -204,7 +207,38 @@ pub(super) fn spawn_portrait(
             });
         }
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = seat_idx;
     disc
+}
+
+/// Handles may arrive after the table handover. Only replace the face whose
+/// identity changed, preserving its card, neighbours and entrance animation.
+pub(super) fn refresh(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    portraits: &Query<(Entity, &Portrait, &ChildOf, Option<&avatar::Avatar>)>,
+    before: &[Seat],
+    seats: &[Seat],
+) {
+    for (disc, mark, parent, face) in portraits {
+        let Some((old, seat)) = before.get(mark.seat).zip(seats.get(mark.seat)) else {
+            continue;
+        };
+        if old.ai != seat.ai || (seat.ai.is_none() && old.handle != seat.handle) {
+            let next = spawn_portrait(commands, fonts, mark.seat, seat, mark.size);
+            commands.entity(disc).try_despawn();
+            commands.entity(parent.parent()).insert_children(0, &[next]);
+            continue;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if old.player_frame != seat.player_frame
+            && let Some(face) = face
+        {
+            let scale = seat.player_frame.map_or(1., RankArt::portrait_scale);
+            commands
+                .entity(face.plate)
+                .try_insert(UiTransform::from_scale(Vec2::splat(scale)));
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = face;
+    }
 }

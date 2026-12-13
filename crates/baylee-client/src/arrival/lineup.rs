@@ -43,7 +43,10 @@ pub(super) struct Lineup;
 
 /// This disc wears the frame of the format being played.
 #[derive(Component)]
-pub(crate) struct Portrait;
+pub(crate) struct Portrait {
+    seat: usize,
+    size: f32,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub(super) struct SeasonStats {
@@ -157,8 +160,6 @@ struct LayoutKey {
     inset: u16,
     teams: Vec<(Option<u8>, Option<String>)>,
     viewer: Option<usize>,
-    ai_kinds: Vec<Option<baylee_client_core::aiplayers::AiKind>>,
-    portrait_handles: Vec<String>,
 }
 
 #[derive(Default)]
@@ -246,6 +247,7 @@ pub(super) fn sync(
     >,
     mut roots: Query<(Entity, &mut Visibility), With<Lineup>>,
     mut slot_nodes: Query<SlotRow<'_>, SlotFilter>,
+    portraits: Query<(Entity, &Portrait, &ChildOf, Option<&avatar::Avatar>)>,
     mut painted: Local<Painted>,
     teams: Option<Res<crate::hud::hint::seat::TableTeams>>,
     #[cfg(not(target_arch = "wasm32"))] (socket, book, mut deck): ranked::Sources,
@@ -260,6 +262,7 @@ pub(super) fn sync(
             commands.entity(root).despawn_children();
             painted.layout = None;
             painted.seats.clear();
+            painted.deck_art.clear();
         }
         return;
     }
@@ -380,16 +383,23 @@ pub(super) fn sync(
     seats.sort_by_key(|seat| !seat.own);
     seats.truncate(8);
 
-    #[cfg(not(target_arch = "wasm32"))]
-    if let Some(assets) = assets.as_deref() {
-        ranked::warm_seat_art(&seats, assets);
+    if seats.is_empty() {
+        visible.set_if_neq(Visibility::Hidden);
+        return;
     }
 
-    // Preload and resolve local/bundled deck artwork handles ahead of layout so
-    // images render cleanly in place with zero blank flash.
-    if let Some(assets) = assets.as_deref() {
+    let changed = painted.seats != seats;
+    if changed && let Some(assets) = assets.as_deref() {
+        #[cfg(not(target_arch = "wasm32"))]
+        ranked::warm_seat_art(&seats, assets);
+        painted.deck_art.retain(|path, _| {
+            seats
+                .iter()
+                .any(|s| !s.deck_private && s.deck_art_path.as_ref() == Some(path))
+        });
         for seat in &seats {
-            if let Some(path) = seat.deck_art_path.as_deref()
+            if !seat.deck_private
+                && let Some(path) = seat.deck_art_path.as_deref()
                 && !painted.deck_art.contains_key(path)
             {
                 painted
@@ -397,11 +407,6 @@ pub(super) fn sync(
                     .insert(path.to_owned(), assets.load(path.to_owned()));
             }
         }
-    }
-
-    if seats.is_empty() {
-        visible.set_if_neq(Visibility::Hidden);
-        return;
     }
 
     #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -416,17 +421,6 @@ pub(super) fn sync(
             .map(|s| (s.team, s.team_name.clone()))
             .collect(),
         viewer: seats.iter().position(|s| s.own),
-        ai_kinds: seats.iter().map(|s| s.ai).collect(),
-        portrait_handles: seats
-            .iter()
-            .map(|s| {
-                if s.ai.is_some() {
-                    String::new()
-                } else {
-                    s.handle.clone()
-                }
-            })
-            .collect(),
     };
 
     if painted.layout.as_ref() != Some(&key) {
@@ -444,8 +438,7 @@ pub(super) fn sync(
         );
         painted.layout = Some(key);
         painted.seats = seats;
-    } else if painted.seats != seats {
-        // In-place update: ZERO despawns, ZERO layout rebuilds, ZERO flicker!
+    } else if changed {
         apply_slot_updates(
             &mut commands,
             &mut slot_nodes,
@@ -454,8 +447,9 @@ pub(super) fn sync(
             images.as_deref(),
             lang,
         );
+        portrait::refresh(&mut commands, &fonts, &portraits, &painted.seats, &seats);
         painted.seats = seats;
-    } else if images.is_some() {
+    } else if images.is_some() && !painted.deck_art.is_empty() {
         // Lightweight deck artwork readiness check: reveals decoded artwork in
         // place without rebuilding any nodes or mutating resting components.
         sync_ready_deck_art(

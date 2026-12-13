@@ -329,6 +329,19 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
     assert_eq!(original_cards.len(), 2);
 
     // Simulate async stats, rank, Elo, and deck arrival updating strictly in place:
+    let before = initial.clone();
+    let original_portraits: Vec<_> = app
+        .world_mut()
+        .query::<(Entity, &Portrait)>()
+        .iter(app.world())
+        .map(|(e, p)| (p.seat, e))
+        .collect();
+    assert_eq!(original_portraits.len(), 2);
+    initial[1].handle = "Baylee#8819".into();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        initial[0].player_frame = RankArt::frame("silver", Some(1), None);
+    }
     initial[0].player_rank = "Diamant II".into();
     initial[0].player_elo = "1942 Elo".into();
     initial[0].season_stats = Some(SeasonStats {
@@ -344,13 +357,43 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
     let mut system_state = bevy::ecs::system::SystemState::<(
         Commands,
         Query<SlotRow<'_>, SlotFilter>,
+        Query<(Entity, &Portrait, &ChildOf, Option<&avatar::Avatar>)>,
     )>::new(app.world_mut());
     {
-        let (mut cmds, mut q) = system_state.get_mut(app.world_mut()).expect("slot query");
+        let (mut cmds, mut q, portraits) =
+            system_state.get_mut(app.world_mut()).expect("slot query");
         apply_slot_updates(&mut cmds, &mut q, &initial, &deck_art, None, Lang::De);
+        portrait::refresh(&mut cmds, &fonts, &portraits, &before, &initial);
     }
     system_state.apply(app.world_mut());
 
+    for (index, disc) in original_portraits {
+        if index == 0 {
+            let own = app
+                .world()
+                .get::<avatar::Avatar>(disc)
+                .expect("same avatar");
+            assert_eq!(own.handle, "Viktor#4201");
+            #[cfg(not(target_arch = "wasm32"))]
+            assert_eq!(
+                app.world().get::<UiTransform>(own.plate).unwrap().scale,
+                Vec2::splat(
+                    initial[0]
+                        .player_frame
+                        .expect("silver frame")
+                        .portrait_scale()
+                )
+            );
+        } else {
+            assert!(app.world().get::<Portrait>(disc).is_none());
+            assert!(
+                app.world_mut()
+                    .query::<&avatar::Avatar>()
+                    .iter(app.world())
+                    .any(|face| face.handle == "Baylee#8819")
+            );
+        }
+    }
     let after_cards: Vec<Entity> = app
         .world_mut()
         .query::<(Entity, &SeatSlot)>()
