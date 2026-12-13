@@ -14,7 +14,7 @@ pub(crate) struct Navigation {
 }
 
 // Millimetres distinguish similarly shaped detours without floating point.
-fn cost(a: Point, b: Point) -> u32 {
+pub(crate) fn cost(a: Point, b: Point) -> u32 {
     (a.distance_squared(b) * 10_000).isqrt() as u32
 }
 

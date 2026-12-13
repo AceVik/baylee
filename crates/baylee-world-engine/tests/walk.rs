@@ -139,8 +139,63 @@ fn patrols_are_repeatable_bounded_and_actually_return_home() {
                 }
             }
         }
-        assert_eq!(last.len(), if zone == Zone::Town { 1 } else { 2 });
+        let patrols = spec.npcs.iter().filter(|n| spec.patrols(n.id)).count();
+        assert!(patrols > 0);
+        assert_eq!(last.len(), patrols);
         assert_eq!(last.len(), returned.len());
+    }
+}
+
+#[test]
+fn a_click_inside_scenery_approaches_the_near_edge_but_a_far_click_keeps_its_detour() {
+    let world = World::builtin().unwrap();
+    let zone = world.zone(Zone::Town);
+    let aim = |x, z| zone.approach(zone.spawn, Point { x, z });
+    assert_eq!(aim(0, 0), Some(Point { x: 0, z: 21 }));
+    assert_eq!(aim(0, -21), Some(Point { x: 0, z: -21 }));
+    assert_eq!(aim(i16::MIN, i16::MAX), None);
+    assert_eq!(aim(241, 0), None);
+}
+
+#[test]
+fn steering_every_tick_keeps_a_shallow_course_in_both_directions() {
+    let world = World::builtin().unwrap();
+    for sign in [-1, 1] {
+        let id = Uuid::now_v7();
+        let mut sim = Simulation::new(&world, Zone::Town);
+        let mut at = Point { x: -100, z: 145 };
+        assert!(sim.enter(id, at));
+        for _ in 0..40 {
+            // The pointer stays ten metres ahead and half a metre to the side
+            // as the camera moves. One tick of sideways progress rounds to 0.
+            let aim = Point {
+                x: at.x + 100,
+                z: at.z + 5 * sign,
+            };
+            assert!(sim.move_to(id, aim));
+            let next = sim.tick().actors[0].at;
+            assert!(next.x > at.x);
+            assert!(at.distance_squared(next) <= 25);
+            at = next;
+        }
+        assert!((8..=11).contains(&(sign * (at.z - 145))), "{at:?}");
+    }
+}
+
+#[test]
+fn diagonal_steps_share_rounding_and_keep_up_with_a_cardinal_run() {
+    let world = World::builtin().unwrap();
+    let zone = world.zone(Zone::Town);
+    let mut sim = Simulation::new(&world, Zone::Town);
+    let id = Uuid::now_v7();
+    let start = Point { x: -60, z: 100 };
+    let end = Point { x: 60, z: 220 };
+    assert!(sim.enter(id, start));
+    let trace = walk(zone, &mut sim, id, start, end);
+    // 16.97 metres in 35 ticks, with less than one decimetre of lateral error.
+    assert_eq!(trace.len(), 36);
+    for at in trace {
+        assert!((at.x - start.x).abs_diff(at.z - start.z) <= 1);
     }
 }
 

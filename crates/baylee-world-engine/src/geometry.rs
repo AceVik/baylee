@@ -112,6 +112,19 @@ fn side(a: Point, b: Point, p: Point) -> i64 {
 }
 
 impl ZoneSpec {
+    /// A click inside scenery aims at its near edge. Preserve an open goal on
+    /// the far side so the worker can still route around the obstacle. Only
+    /// in-bounds clicks are projected, with at most 480 one-decimetre probes.
+    pub fn approach(&self, from: Point, to: Point) -> Option<Point> {
+        if !from.in_bounds() || !to.in_bounds() {
+            return None;
+        }
+        let line = Line::new(to, from);
+        (0..=line.length)
+            .map(|sample| line.at(sample))
+            .find(|at| self.walkable(*at))
+    }
+
     /// Is this position legal for a character, including body clearance?
     pub fn walkable(&self, at: Point) -> bool {
         self.traversable(at, at)
@@ -145,7 +158,7 @@ impl ZoneSpec {
 #[derive(Clone, Copy)]
 pub(crate) struct Line {
     start: Point,
-    end: Point,
+    pub(crate) end: Point,
     pub(crate) length: u16,
 }
 

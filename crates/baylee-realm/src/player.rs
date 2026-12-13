@@ -215,9 +215,7 @@ impl Realm<'_> {
         let area = self.world.zone(zone);
         match command {
             Command::Move(to) => {
-                if !area.walkable(to) {
-                    return Err(Notice::Unavailable.into());
-                }
+                let to = area.approach(p.c.at, to).ok_or(Notice::Unavailable)?;
                 self.out.push(RealmOut::Worker {
                     worker,
                     message: WorkerDown::Move {

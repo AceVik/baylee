@@ -6,8 +6,11 @@ use baylee_world_protocol::{NpcPosition, Point, Position, ZONE_LIMIT, Zone};
 use uuid::Uuid;
 
 use crate::geometry::Line;
-use crate::navigation::Navigation;
+use crate::navigation::{Navigation, cost};
 use crate::{World, ZoneSpec};
+
+mod stride;
+use stride::Remainder;
 
 /// One fixed simulation step. A slow host never catches up by teleporting.
 pub const TICK_MILLIS: u64 = 100;
@@ -47,6 +50,7 @@ struct Walker {
     sample: u16,
     path: VecDeque<Point>,
     request: Option<Point>,
+    lateral: Remainder,
 }
 
 impl Walker {
@@ -56,6 +60,7 @@ impl Walker {
             sample: 0,
             path: VecDeque::new(),
             request: None,
+            lateral: Remainder::default(),
         }
     }
 
@@ -70,16 +75,39 @@ impl Walker {
     fn advance(&mut self, zone: &ZoneSpec, nav: &Navigation, speed: u16) -> Option<Point> {
         let last = self.at();
         if let Some(to) = self.request.take()
+            && to != self.path.back().copied().unwrap_or(self.line.end)
             && let Some(path) = nav.route(zone, last, to)
         {
             self.path = path;
             self.line = Line::new(last, last);
             self.sample = 0;
+            if to == last {
+                self.lateral = Remainder::default();
+            }
         }
         while self.sample == self.line.length {
             self.line = Line::new(last, self.path.pop_front()?);
             self.sample = 0;
         }
+        let goal = self.line.end;
+        if last.distance_squared(goal) <= i64::from(speed).pow(2) && zone.traversable(last, goal) {
+            self.sample = self.line.length;
+            self.lateral = Remainder::default();
+            return Some(self.around_corner(zone, last, speed));
+        }
+        // Keep sub-decimetre heading error across changes of destination. The
+        // new segment must still have a proven escape, even near a tangent.
+        let (next, remainder) = self.lateral.step(last, goal, speed);
+        if zone.traversable(last, next) && zone.visible(next, goal) {
+            self.line = Line::new(next, goal);
+            self.sample = 0;
+            self.lateral = remainder;
+            return Some(next);
+        }
+
+        // The visibility proof for the original line includes every one of
+        // these samples. Keep its origin until a new line is certified.
+        self.lateral = Remainder::default();
         let end = (self.sample + speed).min(self.line.length);
         for i in (self.sample + 1..=end).rev() {
             let next = self.line.at(i);
@@ -95,6 +123,31 @@ impl Walker {
         debug_assert!(false, "route contains an obstructed step");
         *self = Self::new(last);
         None
+    }
+
+    /// Spend the tail of this stride on the next leg. Check both the length
+    /// around the bend and the actual swept chord reported to the realm.
+    fn around_corner(&mut self, zone: &ZoneSpec, last: Point, speed: u16) -> Point {
+        let corner = self.line.end;
+        let Some(&next) = self.path.front() else {
+            return corner;
+        };
+        let remaining = u32::from(speed) * 100 - cost(last, corner);
+        let outgoing = Line::new(corner, next);
+        for sample in (1..=outgoing.length.min((remaining / 100) as u16)).rev() {
+            let at = outgoing.at(sample);
+            if at != last
+                && cost(corner, at) <= remaining
+                && last.distance_squared(at) <= i64::from(speed).pow(2)
+                && zone.traversable(last, at)
+            {
+                self.path.pop_front();
+                self.line = outgoing;
+                self.sample = sample;
+                return at;
+            }
+        }
+        corner
     }
 }
 
