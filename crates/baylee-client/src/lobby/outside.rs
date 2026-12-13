@@ -258,27 +258,21 @@ mod tests {
     /// leaves the table its keys.
     #[test]
     fn the_chat_holds_the_keys_only_with_its_caret() {
-        let holds = |ui: ChatUi| {
+        let holds = |setup: fn(&mut ChatUi)| {
             told(|app| {
-                app.insert_resource(ui);
+                app.init_resource::<ChatUi>();
+                setup(&mut app.world_mut().resource_mut::<ChatUi>());
             })
             .0
             .chat
         };
-        assert!(!holds(ChatUi::default()));
-        assert!(!holds(ChatUi {
-            open: true,
-            drawer: true,
-            ..Default::default()
+        assert!(!holds(|_| {}));
+        assert!(!holds(|ui| {
+            ui.open = true;
+            ui.drawer = true;
         }));
-        assert!(holds(ChatUi {
-            typing: true,
-            ..Default::default()
-        }));
-        assert!(holds(ChatUi {
-            swallow: true,
-            ..Default::default()
-        }));
+        assert!(holds(|ui| ui.typing = true));
+        assert!(holds(|ui| ui.swallow = true));
     }
 
     /// The settings stand over the table from `stand_over_table` until they
@@ -389,10 +383,8 @@ mod tests {
     #[test]
     fn no_social_session_tells_no_chat_door() {
         let (_, news, _) = told(|app| {
-            app.insert_resource(ChatUi {
-                open: true,
-                ..Default::default()
-            });
+            app.init_resource::<ChatUi>();
+            app.world_mut().resource_mut::<ChatUi>().open = true;
         });
         assert!(!news.door);
         assert_eq!(news.unread, 0);
