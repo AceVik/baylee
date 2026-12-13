@@ -64,6 +64,75 @@ fn sixty() -> (Vec<CardIndex>, PoolFacts) {
 }
 
 #[test]
+fn highlander_formats_share_the_paper_pool_but_have_different_limits_and_bans() {
+    let facts = table(
+        "vintage",
+        &[("Island", "legal"), ("Sol Ring", "restricted")],
+    );
+    let mut main = many("Island", 100);
+    let side = many("Sol Ring", 1);
+    let with_side = DeckCards {
+        main: &main,
+        side: &side,
+        leaders: &[],
+    };
+    let ranked = validate(with_side, rules(HIGHLANDER, &facts));
+    assert_eq!(ranked.standing(), Standing::Legal);
+    assert_eq!(validate_highlander(with_side, Some(&facts), None), ranked);
+    let european = validate(with_side, rules(EUROPEAN_HIGHLANDER, &facts));
+    assert_eq!(
+        european.problems,
+        [
+            Problem::SideboardTooBig { have: 1, limit: 0 },
+            Problem::Banned {
+                card: card("Sol Ring").get()
+            },
+        ]
+    );
+    main.push(card("Island"));
+    assert_eq!(
+        validate(deck(&main), rules(EUROPEAN_HIGHLANDER, &facts)).standing(),
+        Standing::Legal
+    );
+    assert_eq!(
+        validate(deck(&main), rules(HIGHLANDER, &facts)).standing(),
+        Standing::Illegal
+    );
+    assert_eq!(
+        validate(deck(&main[..99]), rules(EUROPEAN_HIGHLANDER, &facts)).problems,
+        [Problem::TooFew {
+            have: 99,
+            need: 100
+        },]
+    );
+}
+
+#[test]
+fn european_list_still_flags_known_bans_without_a_catalog_and_respects_trial_cards() {
+    use baylee_core::generated::index;
+    let mut main = many("Island", 99);
+    main.push(card("Sol Ring"));
+    let check = validate(
+        deck(&main),
+        Rules {
+            format: EUROPEAN_HIGHLANDER,
+            facts: None,
+            list: None,
+        },
+    );
+    assert_eq!(
+        check.problems,
+        [Problem::Banned {
+            card: index::SOL_RING.get()
+        }]
+    );
+    assert!(check.unchecked.statuses);
+    for card in [index::SKULLCLAMP, index::SENSEI_S_DIVINING_TOP] {
+        assert_eq!(card_legality(card, EUROPEAN_HIGHLANDER, None), None);
+    }
+}
+
+#[test]
 fn a_deck_the_format_has_nothing_against_is_legal() {
     let (main, facts) = sixty();
     let report = validate(deck(&main), rules("modern", &facts));

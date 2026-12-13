@@ -396,29 +396,23 @@ fn shape_legality_hint(
     side_copies: u32,
     commanders: usize,
 ) -> baylee_client_core::lobby::DeckLegality {
-    use baylee_cards::formats::{CONSTRUCTED_MIN, SIDEBOARD_MAX, SINGLETON_SIZE};
+    use baylee_cards::formats::{Shape, limits_of, shape_of};
 
     // Central only lists counts. A passing shape cannot confirm singleton
     // or catalog legality, so defer that verdict to the full check.
-    let bad = match format {
-        "standard" => {
-            (copies as usize) < CONSTRUCTED_MIN
-                || side_copies as usize > SIDEBOARD_MAX
-                || commanders > 0
+    let bad = limits_of(format).is_some_and(|limits| {
+        let main = copies as usize;
+        if side_copies as usize > limits.side {
+            return true;
         }
-        "highlander" => {
-            copies as usize != SINGLETON_SIZE
-                || side_copies as usize > SIDEBOARD_MAX
-                || commanders > 0
+        if shape_of(format) == Some(Shape::Commander) {
+            // A stored leader may already be included in the main rows.
+            return !(1..=2).contains(&commanders)
+                || main > limits.main
+                || main.saturating_add(commanders) < limits.main;
         }
-        "euhighlander" => (copies as usize) < SINGLETON_SIZE || side_copies > 0 || commanders > 0,
-        "commander" => {
-            let total = copies.saturating_add(u32::try_from(commanders).unwrap_or(0));
-            // Central `copies` may already include commanders; allow 99+1=100 or 100.
-            (copies != 100 && total != 100) || side_copies > 0 || commanders == 0 || commanders > 2
-        }
-        _ => false,
-    };
+        commanders > 0 || main < limits.main || (limits.exact && main != limits.main)
+    });
     if bad {
         baylee_client_core::lobby::DeckLegality {
             standing: "illegal".into(),

@@ -22,7 +22,9 @@ use baylee_cards_dsl::Coverage;
 use baylee_cardtext::{Legality, ListRules, ListStatus, PoolFacts, Problem, Report};
 use baylee_core::ids::CardIndex;
 
-use super::{FREEFORM, Shape, shape_of, shape_problems};
+use super::{
+    FREEFORM, HIGHLANDER, Shape, card_legality, catalog_key, shape_of, shape_problems_at_size,
+};
 use crate::decks::LoadedDeck;
 
 /// A deck as a check reads it: one entry per copy.
@@ -39,7 +41,7 @@ pub struct DeckCards<'a> {
 /// What a deck is checked against.
 #[derive(Clone, Copy, Debug)]
 pub struct Rules<'a> {
-    /// The format: Scryfall's key, or [`FREEFORM`] for none.
+    /// The stored format key, or [`FREEFORM`] for none.
     pub format: &'a str,
     /// What each format says about each card; `None` where there is no table
     /// to read, and the report then says so.
@@ -64,14 +66,13 @@ pub fn validate_highlander(
     facts: Option<&PoolFacts>,
     list: Option<&ListRules>,
 ) -> Report {
-    check_deck(
+    validate(
         deck,
         Rules {
-            format: "vintage",
+            format: HIGHLANDER,
             facts,
             list,
         },
-        Some(Shape::Highlander),
     )
 }
 
@@ -81,7 +82,13 @@ fn check_deck(deck: DeckCards<'_>, rules: Rules<'_>, shape: Option<Shape>) -> Re
     if !free {
         match shape {
             Some(shape) => {
-                report.problems = shape_problems(shape, deck.main, deck.side, deck.leaders);
+                report.problems = shape_problems_at_size(
+                    shape,
+                    deck.main,
+                    deck.side,
+                    deck.leaders,
+                    shape.limits_for(rules.format),
+                );
             }
             None => report.unchecked.shape = true,
         }
@@ -89,15 +96,15 @@ fn check_deck(deck: DeckCards<'_>, rules: Rules<'_>, shape: Option<Shape>) -> Re
     let copies = held(deck);
     // The format's table is needed for its pool whatever the list says, and
     // not at all where there is no format to ask about.
-    let table = rules
-        .facts
-        .filter(|table| !free && !table.is_empty() && table.knows_format(rules.format));
+    let table = rules.facts.filter(|table| {
+        !free && !table.is_empty() && table.knows_format(catalog_key(rules.format))
+    });
     report.unchecked.statuses = !free && table.is_none();
     for (&card, &have) in &copies {
         if let Some(list) = rules.list {
             list_problems(card, have, deck.leaders, list, &mut report);
         }
-        if let Some(table) = table {
+        if !free {
             status_problems(card, have, rules, table, &mut report);
         }
         if crate::by_index(card).is_some_and(|def| def.coverage == Coverage::Unimplemented) {
@@ -165,13 +172,11 @@ fn status_problems(
     card: CardIndex,
     have: u32,
     rules: Rules<'_>,
-    table: &PoolFacts,
+    table: Option<&PoolFacts>,
     report: &mut Report,
 ) {
     let card_number = card.get();
-    let verdict = table
-        .of(card_number)
-        .and_then(|facts| facts.legality(rules.format));
+    let verdict = card_legality(card, rules.format, table);
     match verdict {
         Some(Legality::NotLegal) => report
             .problems
@@ -186,6 +191,7 @@ fn status_problems(
             });
         }
         Some(Legality::Legal | Legality::Banned | Legality::Restricted) => {}
-        None => report.unchecked.cards.push(card_number),
+        None if table.is_some() => report.unchecked.cards.push(card_number),
+        None => {}
     }
 }
