@@ -104,6 +104,30 @@ fn a_misspelled_name_is_offered_the_card_that_was_meant() {
 }
 
 #[test]
+fn reading_an_import_preserves_print_finish_and_a_pending_name_replacement() {
+    let mut b = reading("2 Lightning Bolt (M11) 149 *F*\n1 Lightning Blast\n");
+    let before = review(&b).clone();
+    b.import_read(2, Some(0));
+    assert!(review(&b).reading().is_none(), "stale slot");
+    b.import_read(1, Some(0));
+    assert_eq!(review(&b).reading().unwrap().row, Some(0));
+    assert!(!b.import_confirm(Lang::En));
+    assert!(!b.import_take(Lang::En));
+    b.import_stop_reading();
+    assert_eq!(review(&b), &before);
+    b.import_row_replace(1);
+    typed(&mut b, BuildField::ImportSearch, "heli");
+    let searching = review(&b).clone();
+    b.import_read(1, None);
+    assert!(review(&b).reading().is_none(), "stale search");
+    b.import_read(2, None);
+    assert_eq!(review(&b).reading().unwrap().slot, 2);
+    b.import_stop_reading();
+    assert_eq!(review(&b), &searching);
+    assert!(names(&b, Zone::Main).is_empty());
+}
+
+#[test]
 fn an_unknown_name_is_replaced_through_the_search() {
     let mut b = reading("3 Lightning Blast (M11) 149 *F* # burn\n");
     assert_eq!(review(&b).rows()[0].guess, None, "three letters apart");

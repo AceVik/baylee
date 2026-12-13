@@ -22,7 +22,7 @@
 
 mod review;
 
-pub use review::{Asking, MOST_COPIES, Review, ReviewRow, Section, Shown, Totals};
+pub use review::{Asking, CardRead, MOST_COPIES, Review, ReviewRow, Section, Shown, Totals};
 
 use super::{DeckBuilder, Zone};
 use crate::i18n::{Lang, Phrase};
@@ -494,6 +494,9 @@ impl DeckBuilder {
     /// [`Review::asking`], and a second call (or [`Self::import_take`])
     /// answers it with yes. Returns whether a deck was taken.
     pub fn import_confirm(&mut self, lang: Lang) -> bool {
+        if self.import_review().is_some_and(|r| r.reading().is_some()) {
+            return false;
+        }
         if self
             .import_review()
             .is_some_and(|review| review.asking().is_none())
@@ -513,6 +516,9 @@ impl DeckBuilder {
     /// than replacing the one that happened to be open. Returns whether
     /// anything was taken; a review with no card to take is not.
     pub fn import_take(&mut self, lang: Lang) -> bool {
+        if self.import_review().is_some_and(|r| r.reading().is_some()) {
+            return false;
+        }
         let Some(Transfer::Import(importing)) = &self.transfer else {
             return false;
         };

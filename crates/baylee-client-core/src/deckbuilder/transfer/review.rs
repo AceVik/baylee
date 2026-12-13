@@ -106,6 +106,18 @@ pub struct Asking {
     pub unsaved: bool,
 }
 
+/// A read-only view of a review row or a search hit. It lives inside the
+/// review so closing the import cannot leave another card pinned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CardRead {
+    /// Pool slot the row resolved to at the time of the tap.
+    pub slot: usize,
+    /// Original import row, including its print and finish. None for search.
+    pub row: Option<usize>,
+    /// Show the reverse of a two-sided print.
+    pub back: bool,
+}
+
 /// The read deck, under the player's hands.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Review {
@@ -130,6 +142,7 @@ pub struct Review {
     edits: u32,
     /// The question standing between the player and the import.
     asking: Option<Asking>,
+    reading: Option<CardRead>,
 }
 
 impl Review {
@@ -217,6 +230,12 @@ impl Review {
     #[must_use]
     pub fn asking(&self) -> Option<Asking> {
         self.asking
+    }
+
+    /// A card opened for inspection. This does not edit the review.
+    #[must_use]
+    pub fn reading(&self) -> Option<CardRead> {
+        self.reading
     }
 
     /// Whether a row is one the pool was asked about and does not know.
@@ -423,6 +442,42 @@ impl DeckBuilder {
                 importing.review.as_deref_mut()
             }
             _ => None,
+        }
+    }
+
+    /// Inspect a resolved row or a current search hit without taking it.
+    /// Ignore stale taps after a query change or a row replacement.
+    pub fn import_read(&mut self, slot: usize, row: Option<usize>) {
+        let Some(review) = self.review_mut() else {
+            return;
+        };
+        let shown = match row {
+            Some(at) => {
+                !review.searching() && review.rows.get(at).and_then(|r| r.slot) == Some(slot)
+            }
+            None => review.searching() && review.results.contains(&slot),
+        };
+        if shown && review.asking.is_none() && review.reading.is_none() {
+            review.reading = Some(CardRead {
+                slot,
+                row,
+                back: false,
+            });
+            self.import_blur();
+        }
+    }
+
+    /// Turn over the card without touching the imported list.
+    pub fn import_flip(&mut self) {
+        if let Some(reading) = self.review_mut().and_then(|review| review.reading.as_mut()) {
+            reading.back = !reading.back;
+        }
+    }
+
+    /// Return to the review or its search, preserving an unresolved name.
+    pub fn import_stop_reading(&mut self) {
+        if let Some(review) = self.review_mut() {
+            review.reading = None;
         }
     }
 
