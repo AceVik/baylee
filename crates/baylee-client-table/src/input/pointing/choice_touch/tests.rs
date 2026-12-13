@@ -123,6 +123,49 @@ fn a_hold_uses_the_whole_tile_as_its_anchor_and_only_a_short_tap_selects() {
 }
 
 #[test]
+fn holding_a_battlefield_pile_inspects_and_pages_without_choosing_a_target() {
+    use baylee_client_core::test_support::{ViewBuilder, token};
+    let (mut app, _) = app_with_card();
+    let mut duel = app.world_mut().resource_mut::<Duel>();
+    duel.view = Some(
+        ViewBuilder::new(8)
+            .with_battlefield(0, (7..=19).map(|id| token(id, 0, "Soldier", 1, 1)))
+            .build(),
+    );
+    crate::rebuild_board(&mut duel);
+    let layout = duel.layout.clone();
+    let anchor = ObjectId::new(7, 0);
+    let tile = app
+        .world_mut()
+        .spawn(CardVisual {
+            object: anchor,
+            count: 13,
+        })
+        .id();
+    for (last, count) in [(Some(12), 8), (Some(17), 8), (Some(19), 11), (None, 13)] {
+        touch(&mut app, tile, TouchPhase::Started, 150.);
+        app.world_mut()
+            .resource_mut::<Time<Real>>()
+            .advance_by(HOLD);
+        app.update();
+        assert_eq!(app.world().resource::<Duel>().hovered, Some(anchor));
+        release(&mut app, tile, HOLD);
+        let duel = app.world().resource::<Duel>();
+        assert_eq!(
+            duel.permanent_fan.as_ref().and_then(|fan| fan.last()),
+            last.map(|id| ObjectId::new(id, 0))
+        );
+        assert_eq!(
+            duel.board.as_ref().unwrap().group(anchor).unwrap().count(),
+            count
+        );
+        assert_eq!(duel.layout, layout);
+        assert_eq!(duel.interaction.as_ref().unwrap().selected().count(), 0);
+        assert!(duel.outbox.is_empty() && duel.hovered.is_none());
+    }
+}
+
+#[test]
 fn swipes_and_stale_buttons_do_not_change_the_draft() {
     let (mut app, tile) = app_with_card();
     touch(&mut app, tile, TouchPhase::Started, 175.);
