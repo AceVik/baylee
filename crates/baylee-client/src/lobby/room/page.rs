@@ -542,7 +542,7 @@ pub(in crate::lobby) fn draw(
         presets::editor(commands, details, state, kit, m, game);
     }
     let anchors = seat::grid::draw(commands, seats, details, state, kit, m, index);
-    panes::draw(commands, root, details, state, kit, scroll, index);
+    panes::draw(commands, root, details, state, kit, m, scroll, index);
     // The open seat menu, hung from its `⋯` or caret.
     for (seat, anchor, ai) in anchors {
         if ai && state.menu == Some(ShellMenu::SeatAi(seat)) {

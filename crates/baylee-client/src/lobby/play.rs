@@ -965,6 +965,14 @@ pub(super) fn follow_the_room(mut state: ResMut<LobbyState>) {
     if state.starts.open() && !super::room::presets::here(&state) {
         super::room::presets::close(&mut state);
     }
+    if state
+        .room_target
+        .as_ref()
+        .is_some_and(|editor| !editor.current(&state))
+    {
+        state.room_target = None;
+        state.lobby.park_caret();
+    }
     if let Some(ticket) = state.lobby.awaiting() {
         if state.room_detail.as_ref().is_some_and(|(id, seat)| {
             *id != ticket.game_id

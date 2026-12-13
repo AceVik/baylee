@@ -54,7 +54,7 @@ pub(in crate::lobby::room) fn draw(
     };
     let middle = rows.len().div_ceil(2);
     let mut tracks = vec![GridTrack::fr(1.); rows.len()];
-    if game.yours {
+    if teams::drag::shown(game) {
         tracks.insert(middle, GridTrack::auto());
     }
     let grid = commands

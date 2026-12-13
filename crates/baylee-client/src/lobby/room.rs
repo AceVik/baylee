@@ -391,6 +391,7 @@ fn field(
     // The drawer's two boxes are the room's last stops.
     let id = match field {
         Field::RoomCounter => "counter",
+        Field::TeamName => "team-name",
         _ => "board",
     };
     super::orders::field(commands, e, &super::orders::ROOM, id);
@@ -404,6 +405,8 @@ pub(crate) enum RoomPress {
     Places(places::Action),
     Inspect(u8),
     TeamTarget(u8),
+    SaveTeamName,
+    ResetTeamName,
     Options,
     CloseDetail,
     Preset(presets::Action),
@@ -534,12 +537,10 @@ impl RoomPress {
                 scrolled.set(List::ChairSheet, 0.);
             }
             RoomPress::TeamTarget(team) => {
-                if host_game(state).is_some() {
-                    state.room_detail = None;
-                    state.room_target = Some(team);
-                    scrolled.set(List::ChairSheet, 0.);
-                }
+                teams::open(state, team, scrolled);
             }
+            RoomPress::SaveTeamName => teams::save(state, mailbox, false),
+            RoomPress::ResetTeamName => teams::save(state, mailbox, true),
             RoomPress::CloseDetail => panes::close(state),
             RoomPress::Options => {
                 state.room_options = !state.room_options;
@@ -690,23 +691,36 @@ impl RoomPress {
                 }
             }
             RoomPress::SeatTeam(index, seat, team) => {
-                state.room_target = None;
-                state.room_detail = None;
-                if state.team_batch.is_some() {
+                if state.team_batch.is_some()
+                    || state.lobby.busy()
+                    || state
+                        .room_target
+                        .as_ref()
+                        .is_some_and(|editor| editor.team != team || !editor.current(state))
+                {
                     return;
                 }
-                let game = state
+                let Some(game) = host_game(state) else { return };
+                if state
                     .lobby
                     .games()
                     .get(index)
-                    .filter(|g| {
-                        g.yours && g.state == "waiting" && usize::from(team) <= g.seats.len()
-                    })
-                    .map(|g| g.id.clone());
-                if let Some(game) = game {
-                    let request = state.lobby.seat_team(&game, seat, team);
-                    dispatch(state, mailbox, request);
+                    .is_none_or(|g| g.id != game.id)
+                    || !game
+                        .seats
+                        .iter()
+                        .any(|s| s.seat == seat && s.team.unwrap_or(0) != team)
+                    || (usize::from(team) > game.seats.len()
+                        && !(team <= 8 && game.seats.iter().any(|s| s.team == Some(team))))
+                {
+                    return;
                 }
+                let game = game.id.clone();
+                state.room_target = None;
+                state.room_detail = None;
+                state.lobby.park_caret();
+                let request = state.lobby.seat_team(&game, seat, team);
+                dispatch(state, mailbox, request);
             }
             RoomPress::StepAway => {
                 state.room_away = true;

@@ -286,7 +286,7 @@ pub(super) fn draw(
     let game = &state.lobby.games()[chair.index];
     let side = seat.team.map_or_else(
         || Phrase::RoomTeamFree.text(lang).to_owned(),
-        |t| Phrase::SeatSide.fill(lang, &[&t.to_string()]),
+        |t| teams::label(game, lang, t),
     );
     let setup = state
         .lobby
@@ -308,7 +308,7 @@ pub(super) fn draw(
         person.as_deref().unwrap_or(&name),
         Phrase::RoomSeatLife.fill(lang, &[&life.to_string()]),
         if game.yours {
-            Phrase::RoomTeamDrag
+            Phrase::RoomTeamMoveHint
         } else {
             Phrase::RoomPlayerDetails
         }

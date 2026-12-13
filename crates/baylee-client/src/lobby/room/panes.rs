@@ -71,6 +71,7 @@ pub(super) fn draw(
     body: Entity,
     state: &LobbyState,
     kit: Kit,
+    m: Metrics,
     scroll: &Scrolled,
     index: usize,
 ) {
@@ -117,17 +118,15 @@ pub(super) fn draw(
             ),
             '\u{f007}',
         )
-    } else if let Some(team) = state.room_target
-        && game.yours
+    } else if let Some(editor) = &state.room_target
+        && editor.current(state)
     {
+        let team = editor.team;
         width = surfaces::SheetWidth::Small;
-        let hint = parts::line(
-            c,
-            kit,
-            Phrase::RoomTeamDrag.text(lang),
-            kit.m.small,
-            tokens::MUTED,
-        );
+        if editor.existing {
+            editor.draw(c, body, state, kit, m, game);
+        }
+        let hint = parts::caption(c, kit, Phrase::RoomTeamAssign.text(lang));
         c.entity(body).add_child(hint);
         for (i, s) in game.seats.iter().take(8).enumerate() {
             let active = s.team.unwrap_or(0) == team;
@@ -153,12 +152,13 @@ pub(super) fn draw(
             if active {
                 c.entity(button).insert(controls::Disabled);
             }
+            orders::item(c, button, &orders::ROOM, "team-actions", 2 + i);
             c.entity(body).add_child(button);
         }
         let title = if team == 0 {
             Phrase::RoomTeamFree.text(lang).to_owned()
         } else {
-            Phrase::SeatSide.fill(lang, &[&team.to_string()])
+            teams::label(game, lang, team)
         };
         (title, '\u{f0c0}')
     } else {
@@ -265,7 +265,7 @@ fn detail(
         '\u{f0c0}',
         &s.team.map_or_else(
             || Phrase::RoomTeamFree.text(lang).to_owned(),
-            |t| Phrase::SeatSide.fill(lang, &[&t.to_string()]),
+            |t| teams::label(game, lang, t),
         ),
         teams::tint(s.team.unwrap_or(0)),
     );

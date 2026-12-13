@@ -4,6 +4,15 @@
 use super::*;
 use crate::lobby::parts;
 pub(in crate::lobby) mod drag;
+mod labels;
+pub(in crate::lobby) use labels::{Edit, editing, open, save};
+
+pub(super) fn label(game: &GameSummary, lang: Lang, team: u8) -> String {
+    game.team_name(team).map_or_else(
+        || Phrase::SeatSide.fill(lang, &[&team.to_string()]),
+        str::to_owned,
+    )
+}
 
 pub(in crate::lobby) struct Batch {
     game: String,
@@ -45,7 +54,7 @@ pub(super) fn same_side(game: &GameSummary) -> bool {
         .is_some_and(|t| t > 0 && game.seats.iter().all(|s| s.team == Some(t)))
 }
 
-pub(super) fn tint(side: u8) -> Color {
+pub(crate) fn tint(side: u8) -> Color {
     match side {
         1 => Color::srgb(0.35, 0.79, 1.0),
         2 => Color::srgb(1.0, 0.55, 0.41),
@@ -114,7 +123,7 @@ pub(super) fn roster(commands: &mut Commands, parent: Entity, kit: Kit, game: &G
     if !side.iter().any(|t| *t > 0) {
         return;
     }
-    badges(commands, parent, kit, &side);
+    badges(commands, parent, kit, game, &side);
 }
 
 pub(super) fn preview(
@@ -140,10 +149,10 @@ pub(super) fn preview(
         }
         _ => return,
     };
-    badges(commands, parent, kit, &sides);
+    badges(commands, parent, kit, game, &sides);
 }
 
-fn badges(commands: &mut Commands, parent: Entity, kit: Kit, sides: &[u8]) {
+fn badges(commands: &mut Commands, parent: Entity, kit: Kit, game: &GameSummary, sides: &[u8]) {
     let row = parts::row(commands, kit, true);
     for team in 0..=8 {
         let seats = sides
@@ -158,7 +167,7 @@ fn badges(commands: &mut Commands, parent: Entity, kit: Kit, sides: &[u8]) {
         let name = if team == 0 {
             Phrase::RoomSolo.text(kit.lang()).to_owned()
         } else {
-            Phrase::SeatSide.fill(kit.lang(), &[&team.to_string()])
+            label(game, kit.lang(), team)
         };
         let chip = parts::badge(
             commands,
@@ -195,7 +204,7 @@ pub(super) fn selector(
         } else if team == 0 {
             Phrase::RoomSolo.text(kit.lang()).to_owned()
         } else {
-            Phrase::SeatSide.fill(kit.lang(), &[&team.to_string()])
+            label(game, kit.lang(), team)
         };
         let label = if selected {
             format!("★ {name}")

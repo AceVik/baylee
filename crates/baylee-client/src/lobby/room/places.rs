@@ -626,7 +626,7 @@ fn row(c: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit, game: &Ga
     );
     let side = s.team.map_or_else(
         || Phrase::RoomTeamFree.text(kit.lang()).to_string(),
-        |t| Phrase::SeatSide.fill(kit.lang(), &[&t.to_string()]),
+        |t| teams::label(game, kit.lang(), t),
     );
     let info = parts::line(c, kit, &side, kit.m.small, teams::tint(s.team.unwrap_or(0)));
     let setup = parts::line(c, kit, &position(game, kit, i), kit.m.small, tokens::MUTED);

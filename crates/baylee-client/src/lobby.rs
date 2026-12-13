@@ -216,7 +216,7 @@ pub struct LobbyState {
     matching_decks: bool,
     place_picker: Option<room::places::Picker>,
     room_detail: Option<(String, client_core::lobby::GameSeat)>,
-    room_target: Option<u8>,
+    room_target: Option<room::teams::Edit>,
     room_options: bool,
     pub(crate) room_card_edit: Option<(u8, usize)>,
     /// Whether the room's starting-board card search syntax help is open.
@@ -1244,6 +1244,7 @@ mod resume;
 mod room;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(crate) use room::mcp::live_controls as live_mcp_controls;
+pub(crate) use room::teams::tint as team_tint;
 mod scrolling;
 pub(crate) use scrolling::WHEEL_LINE;
 pub(crate) mod settings_press;

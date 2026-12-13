@@ -78,7 +78,7 @@ pub(in crate::lobby::room) fn editor(
             chip(
                 commands,
                 picks,
-                &Phrase::SeatSide.fill(lang, &[&t.to_string()]),
+                &teams::label(game, lang, t),
                 ui.mask == members,
                 Action::Team(t),
             );
