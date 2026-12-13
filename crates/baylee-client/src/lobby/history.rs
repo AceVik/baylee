@@ -23,6 +23,8 @@ use baylee_core::deckrow::{self, PrintChoice};
 use baylee_core::preset::Finish;
 use client_core::lobby::library::{Compare, Page, Snapshot};
 
+mod visual;
+
 /// The compare bar's three choices, in their order.
 const COMPARE: [Compare; 3] = [Compare::Previous, Compare::Current, Compare::Pick(None)];
 
@@ -508,8 +510,7 @@ fn changes(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit
         if zone > 0 && empty_both {
             continue;
         }
-        let title = parts::caption(commands, kit, label.text(lang));
-        commands.entity(parent).add_child(title);
+        visual::heading(commands, parent, kit, label.text(lang), diff.delta(), lang);
         if diff.changes.is_empty() {
             let same = parts::line(
                 commands,
@@ -546,12 +547,18 @@ fn change_row(commands: &mut Commands, kit: Kit, state: &LobbyState, change: &Ch
                 column_gap: kit.m.px(10.0),
                 min_height: px_fixed(kit.m.row.min(56.0)),
                 width: Val::Percent(100.0),
+                padding: UiRect::axes(kit.m.px(7.0), kit.m.px(4.0)),
+                border: UiRect::left(kit.m.px(3.0)),
+                border_radius: BorderRadius::all(kit.m.px(6.0)),
                 ..default()
             },
+            BackgroundColor(ink.with_alpha(0.055)),
+            BorderColor::all(ink.with_alpha(0.62)),
             HistoryChange,
             Press::Decks(DecksPress::DiffRow),
         ))
         .id();
+    visual::before(commands, row, kit, state, change, &hover);
     let thumb = super::thumbnails::spawn(commands, &hover);
     let words = controls::label(commands, kit, &text, kit.m.text, ink);
     commands.entity(words).insert(Node {
@@ -652,9 +659,14 @@ fn hover_of(state: &LobbyState, name: &str, print: &PrintChoice) -> HoverCard {
     {
         return super::preview::hover_of_entry(card, print);
     }
-    let url = print.scryfall_id.as_ref().and_then(|id| {
+    let card = baylee_cards::decks::by_name(name).and_then(baylee_cards::by_index);
+    let printing = print
+        .scryfall_id
+        .as_deref()
+        .or_else(|| card.map(|d| d.scryfall_id));
+    let url = printing.and_then(|id| {
         let entry = baylee_view::PrintEntry {
-            scryfall_id: id.clone(),
+            scryfall_id: id.to_owned(),
             lang: print.lang_or_default().to_string(),
             finish: baylee_view::Finish::Normal,
         };
@@ -667,8 +679,8 @@ fn hover_of(state: &LobbyState, name: &str, print: &PrintChoice) -> HoverCard {
     HoverCard {
         url,
         back_url: None,
-        finish: client_core::images::FinishTreatment::Plain,
-        index: None,
+        finish: crate::buildui::treatment(print.finish_or_default()),
+        index: card.map(|d| d.index.get()),
     }
 }
 
