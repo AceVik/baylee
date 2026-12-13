@@ -145,8 +145,12 @@ pub(super) fn tile(
                 object: target.object,
             },
             Node {
+                // Four still fit per full row. Three can use the full line
+                // for their names, without stretching a lone card across it.
                 width: px(138),
-                max_width: percent(100),
+                flex_grow: 1.0,
+                min_width: px(0),
+                max_width: px(190),
                 height: px(68),
                 align_items: AlignItems::Center,
                 column_gap: px(6),
@@ -213,7 +217,7 @@ pub(super) fn tile(
         let tap = crate::manaui::spawn_rich(commands, fonts, "{T}", 11., palette::DOCK_INK);
         commands.entity(line).add_child(tap);
     }
-    let name = words(
+    let name = caption(
         commands,
         fonts,
         target.name.clone(),
@@ -222,7 +226,7 @@ pub(super) fn tile(
     );
     commands.entity(details).add_children(&[line, name]);
     if !detail.is_empty() {
-        let caption = words(
+        let caption = caption(
             commands,
             fonts,
             detail.to_owned(),
@@ -233,6 +237,21 @@ pub(super) fn tile(
     }
     commands.entity(tile).add_children(&[face, details]);
     tile
+}
+
+/// The parent is the clipped text column beside the picture. Keep the
+/// original string for remeasurement if wrapping changes the tile width.
+fn caption(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    label: String,
+    size: f32,
+    ink: Color,
+) -> Entity {
+    let full = baylee_client_kit::elide::ElideText::new(&label);
+    let text = words(commands, fonts, label, size, ink);
+    commands.entity(text).insert(full);
+    text
 }
 
 fn words(commands: &mut Commands, fonts: &UiFonts, label: String, size: f32, ink: Color) -> Entity {

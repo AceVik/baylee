@@ -503,6 +503,14 @@ impl Plugin for DuelPlugin {
             PostUpdate,
             depart::draw::begin.after(bevy::ui::UiSystems::PostLayout),
         );
+        // The lobby's elision pass only runs while the table is closed.
+        // Resolve names against their actual glyph widths at the table too.
+        app.add_systems(
+            PostUpdate,
+            baylee_client_kit::elide::elide_cells
+                .after(bevy::ui::UiSystems::PostLayout)
+                .run_if(not(in_state(DuelPhase::Closed))),
+        );
         app.add_plugins(cardmat::CardMaterialPlugin)
             .add_plugins(markatlas::MarkAtlasPlugin)
             .add_plugins(marksmat::MarksMaterialPlugin)

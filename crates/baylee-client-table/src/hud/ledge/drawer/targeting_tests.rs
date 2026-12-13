@@ -152,6 +152,89 @@ fn two_targets_of_one_name_say_what_tells_them_apart() {
     );
 }
 #[test]
+fn three_tiles_use_the_lane_and_elide_only_the_overlong_names_and_subtitles() {
+    use crate::shellkit::header::testing::{bounds, layout_app};
+    use baylee_client_kit::elide::{ElideText, elide_cells};
+    let duel = choices();
+    let texts = crate::cardtext::CardTexts::default();
+    let long = "Glutklauen-Räuber mit einem außerordentlich langen Namen";
+    let mut faces = Vec::new();
+    let mut rows = Vec::new();
+    for (index, (name, detail)) in [
+        ("Falke des Heilers", "Du"),
+        ("Hügelriese", "Glutklauen-Räuber"),
+        (long, long),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = duel.view.as_ref().unwrap().battlefield[index].id;
+        let mut face =
+            SelectedTarget::of(duel.view.as_ref().unwrap(), id, 1, &texts, Lang::De).unwrap();
+        face.name = name.to_string();
+        faces.push(face);
+        rows.push(
+            crate::choices::ChoiceOption::text(index, name.into()).pictured(id, 1, detail.into()),
+        );
+    }
+    let (mut app, fonts) = layout_app();
+    app.add_systems(
+        PostUpdate,
+        elide_cells.after(bevy::ui::UiSystems::PostLayout),
+    );
+    let mut commands = app.world_mut().commands();
+    let window = commands
+        .spawn(Node {
+            width: px(640),
+            height: px(360),
+            ..default()
+        })
+        .id();
+    let root = commands.spawn(root_node()).id();
+    commands.entity(window).add_child(root);
+    let panel = spawn_panel(&mut commands, root, None);
+    commands.entity(panel).insert(UiTransform::default());
+    let body = cards::bounded_body(&mut commands, panel, Some(142.), true);
+    let items = chooser(
+        &mut commands,
+        &fonts,
+        &rows,
+        None,
+        &[],
+        &faces,
+        (None, true),
+    );
+    commands.entity(body).add_child(items);
+    app.world_mut().flush();
+    for _ in 0..6 {
+        app.update();
+    }
+    let world = app.world_mut();
+    let sheet = bounds(world, panel);
+    let mut buttons = world.query_filtered::<Entity, With<ChoiceButton>>();
+    assert_eq!(buttons.iter(world).count(), 3);
+    for entity in buttons.iter(world) {
+        let rect = bounds(world, entity);
+        assert!(rect.width() >= 184. && rect.width() <= 191., "{rect:?}");
+        assert!(sheet.contains(rect.min) && sheet.contains(rect.max));
+    }
+    let mut labels = world.query::<(&Text, &ElideText, &bevy::text::TextLayoutInfo, &ChildOf)>();
+    assert_eq!(labels.iter(world).count(), 6);
+    for (shown, full, layout, parent) in labels.iter(world) {
+        if full.full() == long {
+            assert!(shown.0.ends_with('…'), "{}", shown.0);
+        } else {
+            assert_eq!(shown.0, full.full());
+        }
+        assert!(
+            layout.size.x <= bounds(world, parent.parent()).width() + 0.5,
+            "{}",
+            shown.0
+        );
+    }
+}
+
+#[test]
 fn mobile_cards_wrap_in_the_sheet_with_reachable_large_previews() {
     use crate::shellkit::header::testing::{bounds, layout_app};
     let duel = choices();
@@ -208,12 +291,16 @@ fn mobile_cards_wrap_in_the_sheet_with_reachable_large_previews() {
     );
     let mut buttons = world.query::<(Entity, &ChoiceButton, &Pickable, Option<&ChoicePreview>)>();
     let mut previews = 0;
+    let mut tile_lines = Vec::<f32>::new();
     for (entity, button, pickable, preview) in buttons.iter(world) {
         let rect = bounds(world, entity);
         assert!(pickable.is_hoverable && pickable.should_block_lower);
         assert!(rect.width() >= 44. && rect.height() >= 44.);
         assert!(rect.min.x >= sheet.min.x && rect.max.x <= sheet.max.x);
         if let Some(preview) = preview {
+            if tile_lines.iter().all(|y| (rect.min.y - y).abs() > 0.5) {
+                tile_lines.push(rect.min.y);
+            }
             previews += 1;
             assert_eq!(
                 crate::choices::preview_object(&duel, button.index),
@@ -223,6 +310,7 @@ fn mobile_cards_wrap_in_the_sheet_with_reachable_large_previews() {
     }
     assert_eq!(previews, faces.len());
     assert_eq!(previews, 6);
+    assert_eq!(tile_lines.len(), 2);
 }
 
 #[test]
