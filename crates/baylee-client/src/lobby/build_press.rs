@@ -306,6 +306,11 @@ impl BuildPress {
         } = cx;
         // A second finger can release a control beneath a newly opened
         // reader in the same frame. Only the reader can accept that press.
+        if crate::buildui::reader::room_slot(state).is_some()
+            && !matches!(self, Self::PickerClose | Self::WindowFlip)
+        {
+            return;
+        }
         if state
             .lobby
             .builder()

@@ -511,6 +511,11 @@ same list or search, including any pending name replacement. Only the
 explicit add and replacement controls take a result by touch. Scrolling
 through cards does not open a floating preview under the finger.
 
+The host can also inspect a permanent in the starting-position search.
+Tapping a result opens the same reader and keeps the query. The two
+plus buttons add a copy, with the second opening the edition and finish
+chooser for that copy. The reader does not alter the seat or an open deck.
+
 Every container wears one glass (owner, 26.11.2026: the look of the sign-in
 card and its dialogs, for the contacts, the chat, the list of tables and every
 other container; `shellkit::glass`, docs/client.md §"One glass for every

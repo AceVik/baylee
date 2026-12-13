@@ -838,6 +838,57 @@ fn bubbled_pointer_press_on_modal_button_preserves_deepest_press_across_rebuild(
     );
 }
 
+#[test]
+fn touch_reads_a_starting_card_without_editing_a_seat_or_the_deck() {
+    let mut app = headless();
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::ZERO,
+    ));
+    app.world_mut().resource_mut::<LobbyState>().offline =
+        Some(super::offline::Offline::without_a_file());
+    tap_control(&mut app, "play offline", |p| {
+        *p == Press::Front(FrontPress::PlayOffline)
+    });
+    open_a_table(&mut app);
+    press(
+        &mut app,
+        Press::Shared(SharedPress::OpenMenu(ShellMenu::Seat(0))),
+    );
+    app.update();
+    tap_control(&mut app, "starting position", |p| {
+        *p == Press::Room(RoomPress::RoomSetup(0))
+    });
+    sized(&mut app, 1400.);
+    app.insert_resource(crate::shellkit::InputClass::Touch);
+    let before = {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.builder_mut().set_pool(pool_cards(), false);
+        state.lobby.focus_on(Field::RoomBoard(0));
+        state.lobby.set_field(Field::RoomBoard(0), "Llanowar");
+        state.lobby.room_draft().expect("host draft").clone()
+    };
+    app.update();
+    press(&mut app, Press::Build(BuildPress::Inspect(0)));
+    let add = Press::Room(RoomPress::RoomCardAdd(0, 0, false));
+    {
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(crate::buildui::reader::room_slot(state), Some(0));
+    }
+    // A second finger can still release the now covered button.
+    press(&mut app, add);
+    press(&mut app, Press::Build(BuildPress::PickerClose));
+    {
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(state.lobby.room_draft(), Some(&before));
+        assert_eq!(state.lobby.field(Field::RoomBoard(0)), "Llanowar");
+        assert_eq!(state.lobby.builder().counts().main, 0);
+    }
+    press(&mut app, add);
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.room_card(0, 0).unwrap().name, "Llanowar Elves");
+    assert_eq!(state.lobby.builder().counts().main, 0);
+}
+
 /// The Room `printing_picker` overlay (`Screen::Table`) must support refresh,
 /// print selection, foil toggle, apply, and every close path (`X`, `Schließen`,
 /// backdrop, and `Esc`).

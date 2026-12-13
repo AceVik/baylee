@@ -505,6 +505,9 @@ impl RoomPress {
     /// What a click on this control does.
     #[allow(clippy::too_many_lines)] // one flat match, read top to bottom
     pub(super) fn handle(self, cx: Cx<'_, '_, '_, '_, '_>) {
+        if crate::buildui::reader::room_slot(cx.state).is_some() {
+            return;
+        }
         // A separate click resolves the reviewed proposal against the
         // current room before it can enter the normal control handler.
         let action = if self == Self::Preset(presets::Action::Confirm) {

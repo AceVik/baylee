@@ -423,9 +423,7 @@ fn seat_card(
             }
             commands.entity(drawer).add_child(values);
         }
-        cards::draw(
-            commands, drawer, state, kit.fonts, m, at, personal, game.yours,
-        );
+        cards::draw(commands, drawer, state, kit, m, at, personal, game.yours);
         if game.yours && lobby.room_dirty() {
             let apply = controls::button(
                 commands,

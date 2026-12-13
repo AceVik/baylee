@@ -64,6 +64,15 @@ pub(super) fn builder_keys(
     }
     let picking = state.lobby.builder().picker().is_some();
     if picking {
+        if crate::buildui::reader::room_slot(state).is_some() {
+            if codes.just_pressed(KeyCode::Escape) {
+                state.lobby.room_close_print();
+            } else if codes.just_pressed(KeyCode::KeyF) {
+                state.build.window_back = !state.build.window_back;
+            }
+            keys.clear();
+            return;
+        }
         let searching = state
             .lobby
             .builder()

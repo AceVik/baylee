@@ -810,7 +810,9 @@ pub(super) fn ui(
         // The persistent preparation cover takes over in the same frame.
         Screen::Seated(_) | Screen::Replay(_) => {}
     }
-    if state.lobby.screen() == &Screen::Table
+    if let Some(slot) = crate::buildui::reader::room_slot(&state) {
+        crate::buildui::reader::preset(&mut commands, root, &build_env, slot);
+    } else if state.lobby.screen() == &Screen::Table
         && let Some(picker) = state.lobby.builder().picker()
     {
         let dialog = crate::buildui::print_picker::printing_picker(
