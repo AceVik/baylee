@@ -892,7 +892,27 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
     }
     if valid && (!sim.hand.is_empty() || sim.kept) {
         let mut actions = Vec::new();
-        if !sim.kept {
+        if sim.kept {
+            sim_items.push(cell(
+                commands,
+                kit,
+                &Phrase::SampleKept.fill(lang, &[&sim.remaining().to_string()]),
+                m.small,
+                tokens::MUTED,
+                false,
+            ));
+            if sim.remaining() > 0 {
+                actions.push(controls::button(
+                    commands,
+                    kit,
+                    Phrase::SampleDraw.text(lang),
+                    Weight::Secondary,
+                    Live::Yes,
+                    None,
+                    (Press::Build(BuildPress::SampleDraw), stop("sample-draw")),
+                ));
+            }
+        } else {
             if sim.mulligans < sim.hand.len() {
                 actions.push(controls::button(
                     commands,
@@ -929,26 +949,6 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
                     m.small,
                     tokens::INK,
                     false,
-                ));
-            }
-        } else {
-            sim_items.push(cell(
-                commands,
-                kit,
-                &Phrase::SampleKept.fill(lang, &[&sim.remaining().to_string()]),
-                m.small,
-                tokens::MUTED,
-                false,
-            ));
-            if sim.remaining() > 0 {
-                actions.push(controls::button(
-                    commands,
-                    kit,
-                    Phrase::SampleDraw.text(lang),
-                    Weight::Secondary,
-                    Live::Yes,
-                    None,
-                    (Press::Build(BuildPress::SampleDraw), stop("sample-draw")),
                 ));
             }
         }

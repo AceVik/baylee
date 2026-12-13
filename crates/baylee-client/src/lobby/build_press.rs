@@ -943,7 +943,7 @@ impl BuildPress {
                 state.build.reveal_hand = true;
             }
             BuildPress::SampleBottom(index) => {
-                std::sync::Arc::make_mut(&mut state.build.hand_sim).toggle_bottom(index)
+                std::sync::Arc::make_mut(&mut state.build.hand_sim).toggle_bottom(index);
             }
             BuildPress::SampleKeep => std::sync::Arc::make_mut(&mut state.build.hand_sim).keep(),
             BuildPress::SampleDraw => std::sync::Arc::make_mut(&mut state.build.hand_sim).draw(),
