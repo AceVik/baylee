@@ -110,6 +110,48 @@ fn icon(c: &mut Commands, parent: Entity, kit: Kit, mark: char, ink: Color) {
     ));
 }
 
+/// Keep the glyph fixed and give the caption all remaining space. A
+/// wrapping flex row can otherwise measure it at the longest word's width.
+fn metadata(c: &mut Commands, parent: Entity, kit: Kit, mark: char, text: &str, primary: bool) {
+    let (font, ink) = if primary {
+        (
+            tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.text)),
+            tokens::GOLD,
+        )
+    } else {
+        (
+            tf(kit.fonts, surfaces::whole_pixels(kit.m.small)),
+            tokens::MUTED,
+        )
+    };
+    let line = c
+        .spawn((
+            Node {
+                width: percent(100),
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(8.),
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(parent),
+        ))
+        .id();
+    icon(c, line, kit, mark, ink);
+    c.spawn((
+        Text::new(text),
+        font,
+        TextColor(ink),
+        Node {
+            flex_grow: 1.,
+            flex_basis: px_fixed(0.),
+            min_width: px_fixed(0.),
+            ..default()
+        },
+        Pickable::IGNORE,
+        ChildOf(line),
+    ));
+}
+
 fn tag(c: &mut Commands, parent: Entity, kit: Kit, mark: char, phrase: Phrase, ink: Color) {
     let pill = c
         .spawn((
@@ -276,19 +318,15 @@ pub(super) fn draw(
         true,
     );
     if let Some(source) = collection::source_label(item.source, lang) {
-        let line = row(c, info, kit);
         let icon_id = if season(item.source).is_some() {
             glyph::CALENDAR
         } else {
             glyph::CROWN
         };
-        icon(c, line, kit, icon_id, tokens::GOLD);
-        words(c, line, kit, &source, kit.m.text, tokens::GOLD, true);
+        metadata(c, info, kit, icon_id, &source, true);
     }
     if let Some(label) = earned(lang, item.earned_at) {
-        let line = row(c, info, kit);
-        icon(c, line, kit, glyph::CLOCK, tokens::MUTED);
-        words(c, line, kit, &label, kit.m.small, tokens::MUTED, false);
+        metadata(c, info, kit, glyph::CLOCK, &label, false);
     }
     if let Some(items) = inventory {
         counters(c, info, kit, totals(items, item.source));

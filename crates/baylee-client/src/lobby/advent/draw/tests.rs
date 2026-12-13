@@ -934,6 +934,55 @@ fn off_season_gallery_hugs_content_without_tab_bar() {
 }
 
 #[test]
+fn reward_source_and_date_each_use_one_line_with_the_shipped_german_fonts() {
+    let item = sample_item(
+        8,
+        "Nordlicht-Spielmatte",
+        "Aurora Playmat",
+        Kind::Playmat,
+        Source::Advent {
+            year: 2026,
+            door: 8,
+        },
+    );
+    let mut book = Book {
+        screen: Screen::Item(item.id),
+        ..Book::default()
+    };
+    book.accept(
+        Request::Collection { after: None },
+        Ok(Response::Collection {
+            items: vec![item],
+            next: None,
+        }),
+    );
+    let mut app = advent_layout_app(1560., 918., Lang::De, book);
+    let world = app.world_mut();
+    let mut labels = world.query::<(&Text, &bevy::text::TextLayoutInfo, &ComputedNode)>();
+    for prefix in ["2026 · Tür", "Erhalten am"] {
+        let (_, layout, node) = labels
+            .iter(world)
+            .find(|(text, ..)| text.0.starts_with(prefix))
+            .expect("reward label");
+        let baseline = layout
+            .run_geometry
+            .first()
+            .expect("loaded font")
+            .bounds
+            .center()
+            .y;
+        assert!(
+            layout
+                .run_geometry
+                .iter()
+                .all(|run| (run.bounds.center().y - baseline).abs() <= 1.),
+            "wrapped {prefix}"
+        );
+        assert!(layout.size.x <= node.size().x + 1., "clipped {prefix}");
+    }
+}
+
+#[test]
 fn item_view_preserves_playmat_ratio_and_avoids_stretched_apply_button() {
     let playmat = sample_item(
         1,
@@ -1007,6 +1056,14 @@ fn item_view_preserves_playmat_ratio_and_avoids_stretched_apply_button() {
             .single(world)
             .expect("cosmetic preview");
         let preview_rect = rect_of(world, preview_e);
+        if item.kind == Kind::Playmat {
+            let frame = rect_of(world, world.get::<ChildOf>(preview_e).unwrap().parent());
+            let surround = frame.size() - preview_rect.size();
+            assert!(
+                (surround.x - surround.y).abs() <= 2.,
+                "uneven playmat frame {surround:?}"
+            );
+        }
         let expected_ratio = f32::from(item.asset.width) / f32::from(item.asset.height);
         let actual_ratio = preview_rect.width() / preview_rect.height();
         assert!(

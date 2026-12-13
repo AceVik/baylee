@@ -177,14 +177,15 @@ pub(crate) fn tier(finish: Finish) -> (Phrase, Color) {
     }
 }
 
-fn contained(item: &Item, height: f32) -> Node {
-    let aspect = f32::from(item.asset.width.max(1)) / f32::from(item.asset.height.max(1));
+fn contained(aspect: f32, height: f32) -> Node {
     Node {
         width: percent(100),
         max_width: px_fixed(height * aspect),
         max_height: px_fixed(height),
         aspect_ratio: Some(aspect),
         flex_shrink: 0.,
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
         ..default()
     }
 }
@@ -217,11 +218,24 @@ pub(crate) fn preview(
     } else {
         percent(51)
     };
+    let aspect = f32::from(item.asset.width.max(1)) / f32::from(item.asset.height.max(1));
+    let media_height = kit.m.scaled(height - 20.);
+    // Let a panoramic playmat set the frame's height instead of filling
+    // the unused space above and below it with broad bands of colour.
+    let (frame_height, max_width) = if item.kind == Kind::Playmat {
+        (
+            Val::Auto,
+            px_fixed(media_height * aspect + kit.m.scaled(16.) + 2.),
+        )
+    } else {
+        (kit.m.px(height), Val::Auto)
+    };
     let stage = c
         .spawn((
             Node {
                 width,
-                height: kit.m.px(height),
+                max_width,
+                height: frame_height,
                 flex_shrink: 0.,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -242,13 +256,17 @@ pub(crate) fn preview(
             ChildOf(parent),
         ))
         .id();
-    if let Some(image) = book.and_then(|b| b.image(item.id)) {
-        c.spawn((
-            contained(item, kit.m.scaled(height - 20.)),
-            crate::event_cosmetics::CosmeticPreview::new(image.clone(), item.kind, item.asset.tier),
-            Reveal(item.id),
+    let media = c
+        .spawn((
+            contained(aspect, media_height),
             Pickable::IGNORE,
             ChildOf(stage),
+        ))
+        .id();
+    if let Some(image) = book.and_then(|b| b.image(item.id)) {
+        c.entity(media).insert((
+            crate::event_cosmetics::CosmeticPreview::new(image.clone(), item.kind, item.asset.tier),
+            Reveal(item.id),
         ));
     } else {
         let message = if book.and_then(|b| b.image_error(item.id)).is_some() {
@@ -257,7 +275,7 @@ pub(crate) fn preview(
             Phrase::AdventImageLoading
         };
         let label = controls::label(c, kit, message.text(kit.lang()), kit.m.small, tokens::MUTED);
-        c.entity(stage).add_child(label);
+        c.entity(media).add_child(label);
     }
 }
 
