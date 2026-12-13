@@ -209,8 +209,8 @@ async fn run(args: &Args) -> Result<()> {
     let profiles = [
         ("Aster", 0, People::Human),
         ("Briar", 1, People::Catfolk),
-        ("Cedar", 2, People::Human),
-        ("Dahlia", 0, People::Catfolk),
+        ("Cedar", 2, People::Elf),
+        ("Dahlia", 0, People::Dwarf),
     ];
     let guests: Vec<_> = profiles
         .iter()

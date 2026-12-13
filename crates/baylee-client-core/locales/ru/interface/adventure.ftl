@@ -78,3 +78,57 @@ WorldExpires = Предложение действует одну минуту.
 WorldTradeRule = Отдайте предмет из инвентаря, который не надет, за предмет, которого у вас нет.
 WorldExchanged = Обмен завершён
 WorldSent = Предложение отправлено
+
+WorldElf = Эльф
+WorldDwarf = Гном
+WorldPeople = Народ
+WorldCharacter = Персонаж
+WorldEquipment = Снаряжение
+WorldEquipped = Надето
+WorldStock = Товары
+WorldSlotRing = Кольцо
+WorldSlotNeck = Шея
+WorldSlotFeet = Ступни
+WorldCompletedQuests = Выполнено заданий
+WorldMap = Карта
+WorldMapSelf = Вы
+WorldMapPlayer = Путник
+WorldMapTarget = Цель задания
+WorldMapMerchant = Торговец
+WorldMapEnemy = Враг
+WorldMapLocal = Житель
+WorldMapGate = Врата
+WorldChatZone = Регион
+WorldChatLog = Журнал
+WorldChatPrompt = Enter для чата
+WorldChatPartyOnly = Для этого чата нужна группа.
+WorldChatLatest = Новые
+# Arguments: zone
+WorldChatEntered = Вы в регионе { $zone }
+WorldChatEmpty = Сообщений пока нет
+WorldChatInvalid = Проверьте сообщение и повторите попытку.
+WorldChatLimited = Подождите немного перед отправкой.
+# Arguments: quest
+WorldLogAccepted = Задание принято · { $quest }
+# Arguments: quest
+WorldLogObjective = Цель достигнута · { $quest }
+# Arguments: quest
+WorldLogCompleted = Задание выполнено · { $quest }
+# Arguments: item, gold
+WorldLogPurchased = Покупка · { $item } за { $gold } зол.
+# Arguments: item
+WorldLogEquipped = Надето · { $item }
+# Arguments: item
+WorldLogUnequipped = Снято · { $item }
+# Arguments: give, receive
+WorldLogExchange = Обмен · { $give } на { $receive }
+# Arguments: gold
+WorldLogGold = +{ $gold } зол.
+WorldLogCard = Получена карта
+# Arguments: name
+WorldLogJoined = { $name } теперь в группе.
+# Arguments: name
+WorldLogLeft = { $name } покидает группу.
+WorldLogEnded = Группа распущена
+# Arguments: enemy
+WorldLogChallenge = Вызов · { $enemy }

@@ -78,3 +78,57 @@ WorldExpires = The offer expires after one minute.
 WorldTradeRule = Give an unequipped item you own for one you don’t have.
 WorldExchanged = Trade complete
 WorldSent = Offer sent
+
+WorldElf = Elf
+WorldDwarf = Dwarf
+WorldPeople = Ancestry
+WorldCharacter = Character
+WorldEquipment = Equipment
+WorldEquipped = Equipped
+WorldStock = Merchant’s wares
+WorldSlotRing = Ring
+WorldSlotNeck = Neck
+WorldSlotFeet = Feet
+WorldCompletedQuests = Quests completed
+WorldMap = Map
+WorldMapSelf = You
+WorldMapPlayer = Traveller
+WorldMapTarget = Quest objective
+WorldMapMerchant = Merchant
+WorldMapEnemy = Enemy
+WorldMapLocal = Local
+WorldMapGate = Gate
+WorldChatZone = Zone
+WorldChatLog = Log
+WorldChatPrompt = Press Enter to chat
+WorldChatPartyOnly = Join a party to chat here.
+WorldChatLatest = Latest
+# Arguments: zone
+WorldChatEntered = Entered { $zone }
+WorldChatEmpty = No messages yet
+WorldChatInvalid = Check your message and try again.
+WorldChatLimited = Wait a moment before sending another message.
+# Arguments: quest
+WorldLogAccepted = Accepted { $quest }
+# Arguments: quest
+WorldLogObjective = Objective met · { $quest }
+# Arguments: quest
+WorldLogCompleted = Completed { $quest }
+# Arguments: item, gold
+WorldLogPurchased = Bought { $item } for { $gold } gold
+# Arguments: item
+WorldLogEquipped = Equipped { $item }
+# Arguments: item
+WorldLogUnequipped = Unequipped { $item }
+# Arguments: give, receive
+WorldLogExchange = Traded { $give } for { $receive }
+# Arguments: gold
+WorldLogGold = +{ $gold } gold
+WorldLogCard = Received a card
+# Arguments: name
+WorldLogJoined = { $name } joined the party.
+# Arguments: name
+WorldLogLeft = { $name } left the party.
+WorldLogEnded = Party disbanded
+# Arguments: enemy
+WorldLogChallenge = Challenged { $enemy }

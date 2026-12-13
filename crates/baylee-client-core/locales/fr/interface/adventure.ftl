@@ -78,3 +78,57 @@ WorldExpires = Cette offre expire après une minute.
 WorldTradeRule = Échange un objet non équipé contre un objet que tu ne possèdes pas.
 WorldExchanged = Échange terminé
 WorldSent = Offre envoyée
+
+WorldElf = Elfe
+WorldDwarf = Nain
+WorldPeople = Origine
+WorldCharacter = Personnage
+WorldEquipment = Équipement
+WorldEquipped = Équipé
+WorldStock = Marchandises
+WorldSlotRing = Anneau
+WorldSlotNeck = Cou
+WorldSlotFeet = Pieds
+WorldCompletedQuests = Quêtes terminées
+WorldMap = Carte
+WorldMapSelf = Vous
+WorldMapPlayer = Voyageur
+WorldMapTarget = Objectif de quête
+WorldMapMerchant = Marchand
+WorldMapEnemy = Ennemi
+WorldMapLocal = Habitant
+WorldMapGate = Porte
+WorldChatZone = Zone
+WorldChatLog = Journal
+WorldChatPrompt = Entrée pour discuter
+WorldChatPartyOnly = Rejoignez un groupe pour discuter ici.
+WorldChatLatest = Derniers
+# Arguments: zone
+WorldChatEntered = Arrivée à { $zone }
+WorldChatEmpty = Aucun message
+WorldChatInvalid = Vérifiez votre message et réessayez.
+WorldChatLimited = Patientez avant d’envoyer un autre message.
+# Arguments: quest
+WorldLogAccepted = Quête acceptée · { $quest }
+# Arguments: quest
+WorldLogObjective = Objectif atteint · { $quest }
+# Arguments: quest
+WorldLogCompleted = Quête terminée · { $quest }
+# Arguments: item, gold
+WorldLogPurchased = Achat · { $item } pour { $gold } pièces d’or
+# Arguments: item
+WorldLogEquipped = Objet équipé · { $item }
+# Arguments: item
+WorldLogUnequipped = Objet retiré · { $item }
+# Arguments: give, receive
+WorldLogExchange = Échange de { $give } contre { $receive }
+# Arguments: gold
+WorldLogGold = +{ $gold } or
+WorldLogCard = Carte reçue
+# Arguments: name
+WorldLogJoined = { $name } a rejoint le groupe.
+# Arguments: name
+WorldLogLeft = { $name } a quitté le groupe.
+WorldLogEnded = Groupe dissous
+# Arguments: enemy
+WorldLogChallenge = Défi lancé · { $enemy }

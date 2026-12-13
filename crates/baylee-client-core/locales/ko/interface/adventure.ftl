@@ -78,3 +78,57 @@ WorldExpires = 제안은 1분 후에 만료됩니다.
 WorldTradeRule = 장착하지 않은 아이템을 아직 없는 아이템과 교환하세요.
 WorldExchanged = 교환 완료
 WorldSent = 제안을 보냈습니다
+
+WorldElf = 엘프
+WorldDwarf = 드워프
+WorldPeople = 종족
+WorldCharacter = 캐릭터
+WorldEquipment = 장비
+WorldEquipped = 장착 중
+WorldStock = 판매 물품
+WorldSlotRing = 반지
+WorldSlotNeck = 목
+WorldSlotFeet = 발
+WorldCompletedQuests = 완료한 퀘스트
+WorldMap = 지도
+WorldMapSelf = 나
+WorldMapPlayer = 여행자
+WorldMapTarget = 퀘스트 목표
+WorldMapMerchant = 상인
+WorldMapEnemy = 적
+WorldMapLocal = 주민
+WorldMapGate = 관문
+WorldChatZone = 지역
+WorldChatLog = 기록
+WorldChatPrompt = Enter로 채팅
+WorldChatPartyOnly = 파티에 가입하면 대화할 수 있습니다.
+WorldChatLatest = 최신
+# Arguments: zone
+WorldChatEntered = { $zone } 진입
+WorldChatEmpty = 아직 메시지가 없습니다
+WorldChatInvalid = 메시지를 확인하고 다시 보내세요.
+WorldChatLimited = 잠시 후에 다시 보내세요.
+# Arguments: quest
+WorldLogAccepted = 퀘스트 수락 · { $quest }
+# Arguments: quest
+WorldLogObjective = 목표 달성 · { $quest }
+# Arguments: quest
+WorldLogCompleted = 퀘스트 완료 · { $quest }
+# Arguments: item, gold
+WorldLogPurchased = { $item } 구매 · { $gold } 골드
+# Arguments: item
+WorldLogEquipped = { $item } 장착
+# Arguments: item
+WorldLogUnequipped = { $item } 해제
+# Arguments: give, receive
+WorldLogExchange = { $give } 대신 { $receive } 획득
+# Arguments: gold
+WorldLogGold = +{ $gold } 골드
+WorldLogCard = 카드 획득
+# Arguments: name
+WorldLogJoined = { $name } 님이 파티에 들어왔습니다.
+# Arguments: name
+WorldLogLeft = { $name } 님이 파티를 나갔습니다.
+WorldLogEnded = 파티 해산
+# Arguments: enemy
+WorldLogChallenge = { $enemy } 상대에게 도전

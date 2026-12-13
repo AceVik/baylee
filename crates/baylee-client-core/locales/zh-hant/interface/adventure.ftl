@@ -78,3 +78,57 @@ WorldExpires = 提議在一分鐘後失效。
 WorldTradeRule = 用背包中未裝備的物品交換你尚未擁有的物品。
 WorldExchanged = 交換成功
 WorldSent = 已發出提議
+
+WorldElf = 精靈
+WorldDwarf = 矮人
+WorldPeople = 種族
+WorldCharacter = 角色
+WorldEquipment = 裝備
+WorldEquipped = 已裝備
+WorldStock = 商品
+WorldSlotRing = 戒指
+WorldSlotNeck = 頸部
+WorldSlotFeet = 腳部
+WorldCompletedQuests = 已完成任務
+WorldMap = 地圖
+WorldMapSelf = 你
+WorldMapPlayer = 旅人
+WorldMapTarget = 任務目標
+WorldMapMerchant = 商人
+WorldMapEnemy = 敵人
+WorldMapLocal = 居民
+WorldMapGate = 大門
+WorldChatZone = 區域
+WorldChatLog = 日誌
+WorldChatPrompt = 按 Enter 聊天
+WorldChatPartyOnly = 加入隊伍後即可聊天。
+WorldChatLatest = 最新
+# Arguments: zone
+WorldChatEntered = 已進入{ $zone }
+WorldChatEmpty = 尚無訊息
+WorldChatInvalid = 請檢查訊息後重試。
+WorldChatLimited = 請稍後再傳送。
+# Arguments: quest
+WorldLogAccepted = 已接受任務 · { $quest }
+# Arguments: quest
+WorldLogObjective = 已達成目標 · { $quest }
+# Arguments: quest
+WorldLogCompleted = 任務完成 · { $quest }
+# Arguments: item, gold
+WorldLogPurchased = 花費{ $gold }金幣購買了{ $item }
+# Arguments: item
+WorldLogEquipped = 已裝備{ $item }
+# Arguments: item
+WorldLogUnequipped = 已卸下{ $item }
+# Arguments: give, receive
+WorldLogExchange = 用{ $give }換得{ $receive }
+# Arguments: gold
+WorldLogGold = +{ $gold }金幣
+WorldLogCard = 獲得一張牌
+# Arguments: name
+WorldLogJoined = { $name }加入了隊伍。
+# Arguments: name
+WorldLogLeft = { $name }離開了隊伍。
+WorldLogEnded = 隊伍已解散
+# Arguments: enemy
+WorldLogChallenge = 已挑戰{ $enemy }

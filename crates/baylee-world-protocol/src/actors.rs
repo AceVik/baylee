@@ -45,9 +45,13 @@ pub enum People {
     Human,
     /// Catfolk.
     Catfolk,
+    /// Elf.
+    Elf,
+    /// Dwarf.
+    Dwarf,
 }
 
-/// Version-one cosmetic palette and model selections.
+/// Cosmetic palette and model selections.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Appearance {
@@ -66,7 +70,7 @@ pub struct Appearance {
 }
 
 impl Appearance {
-    /// Every model and swatch must be available on a version-one client.
+    /// Every swatch must be available for every playable ancestry.
     pub fn valid(self) -> bool {
         self.style < 4
             && [self.skin, self.hair, self.eyes, self.cloak]

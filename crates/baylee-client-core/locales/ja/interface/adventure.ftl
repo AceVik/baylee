@@ -78,3 +78,57 @@ WorldExpires = 提案は1分後に期限切れになります。
 WorldTradeRule = 装備していない持ち物を、持っていない物と交換できます。
 WorldExchanged = 交換完了
 WorldSent = 提案を送信しました
+
+WorldElf = エルフ
+WorldDwarf = ドワーフ
+WorldPeople = 種族
+WorldCharacter = キャラクター
+WorldEquipment = 装備
+WorldEquipped = 装備中
+WorldStock = 商品一覧
+WorldSlotRing = 指輪
+WorldSlotNeck = 首
+WorldSlotFeet = 足
+WorldCompletedQuests = 達成した依頼
+WorldMap = 地図
+WorldMapSelf = 自分
+WorldMapPlayer = 旅人
+WorldMapTarget = 依頼の目標
+WorldMapMerchant = 商人
+WorldMapEnemy = 敵
+WorldMapLocal = 住民
+WorldMapGate = 門
+WorldChatZone = エリア
+WorldChatLog = ログ
+WorldChatPrompt = Enterでチャット
+WorldChatPartyOnly = パーティーに参加すると使えます。
+WorldChatLatest = 最新
+# Arguments: zone
+WorldChatEntered = { $zone }に入りました
+WorldChatEmpty = メッセージはありません
+WorldChatInvalid = 内容を確認して再送してください。
+WorldChatLimited = 少し待ってから送信してください。
+# Arguments: quest
+WorldLogAccepted = 依頼を受注 · { $quest }
+# Arguments: quest
+WorldLogObjective = 目標達成 · { $quest }
+# Arguments: quest
+WorldLogCompleted = 依頼達成 · { $quest }
+# Arguments: item, gold
+WorldLogPurchased = { $item }を{ $gold }ゴールドで購入
+# Arguments: item
+WorldLogEquipped = { $item }を装備
+# Arguments: item
+WorldLogUnequipped = { $item }を外した
+# Arguments: give, receive
+WorldLogExchange = { $give }を{ $receive }と交換
+# Arguments: gold
+WorldLogGold = +{ $gold }ゴールド
+WorldLogCard = カードを獲得
+# Arguments: name
+WorldLogJoined = { $name }がパーティーに参加しました。
+# Arguments: name
+WorldLogLeft = { $name }がパーティーを離れました。
+WorldLogEnded = パーティー解散
+# Arguments: enemy
+WorldLogChallenge = { $enemy }に挑戦
