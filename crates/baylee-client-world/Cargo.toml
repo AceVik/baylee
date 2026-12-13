@@ -14,8 +14,9 @@ workspace = true
 baylee-client-kit.workspace = true
 baylee-world-client-core.workspace = true
 baylee-world-protocol.workspace = true
-bevy.workspace = true
+bevy = { workspace = true, features = ["bevy_post_process", "experimental_pbr_pcss"] }
 uuid.workspace = true
 
 [dev-dependencies]
 baylee-world-engine.workspace = true
+naga.workspace = true

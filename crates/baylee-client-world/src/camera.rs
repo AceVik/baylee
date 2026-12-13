@@ -1,96 +1,58 @@
 //! An oblique world camera and a separate, screen-space framed portrait.
 //! Neither camera nor lights exist while the lobby or table owns the screen.
 
+mod atmosphere;
+mod lighting;
+
 use baylee_world_client_core::WorldClient;
-use baylee_world_protocol::Zone;
 use bevy::camera::{Hdr, ScalingMode};
-use bevy::light::CascadeShadowConfigBuilder;
+use bevy::core_pipeline::tonemapping::Tonemapping;
+use bevy::light::ShadowFilteringMethod;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use super::{Stage, View, WorldCamera, actors::Hero};
+pub(super) use lighting::{lantern, window_glow};
 
 const VIEW_DIRECTION: Vec3 = Vec3::new(8.7, 19.5, 20.0);
-pub(super) const DEFAULT_HEIGHT: f32 = 12.8;
+pub(super) const DEFAULT_HEIGHT: f32 = 10.8;
 pub(super) const NEAR: f32 = 7.0;
 pub(super) const FAR: f32 = 21.0;
 
-pub(super) fn spawn(commands: &mut Commands, stage: &Stage, parent: Entity) {
-    let woods = matches!(stage.view, View::Explore(Zone::Forest, _));
-    let editor = stage.view == View::Create;
-    let illumination = if woods { 4_580.0 } else { 6_200.0 };
-    commands.spawn((
-        Name::new("Adventure · sunlight"),
-        ChildOf(parent),
-        DirectionalLight {
-            color: Color::srgb(1.0, 0.905, 0.76),
-            illuminance: illumination,
-            shadow_maps_enabled: true,
-            shadow_depth_bias: 0.018,
-            shadow_normal_bias: 0.62,
-            ..default()
-        },
-        Transform::from_xyz(-11.0, 17.0, 8.0).looking_at(Vec3::ZERO, Vec3::Y),
-        CascadeShadowConfigBuilder {
-            num_cascades: 1,
-            minimum_distance: if editor { 14.0 } else { 6.0 },
-            maximum_distance: if editor { 22.0 } else { 52.0 },
-            ..default()
-        }
-        .build(),
-    ));
-    // A soft sky bounce keeps faces legible even in the shade of the market.
-    commands.spawn((
-        ChildOf(parent),
-        Name::new("Adventure · sky bounce"),
-        DirectionalLight {
-            color: Color::srgb(0.83, 0.93, 1.0),
-            illuminance: if editor { 1_350.0 } else { 790.0 },
-            shadow_maps_enabled: false,
-            ..default()
-        },
-        Transform::from_xyz(7.5, 3.8, 14.0).looking_at(Vec3::ZERO, Vec3::Y),
-    ));
-    let clear = if woods {
-        Color::srgb_u8(19, 43, 50)
-    } else {
-        Color::srgb_u8(49, 92, 102)
-    };
-    let brightness = if editor {
-        940.0
-    } else if woods {
-        715.0
-    } else {
-        955.0
-    };
-    let transform = field_camera(stage.focus);
-    commands.spawn((
-        WorldCamera,
-        ChildOf(parent),
-        Name::new("Adventure · camera"),
-        Camera3d::default(),
-        Camera {
-            order: 1,
-            clear_color: ClearColorConfig::Custom(clear),
-            ..default()
-        },
-        Hdr,
-        AmbientLight {
-            color: Color::srgb(0.74, 0.86, 1.0),
-            brightness,
-            ..default()
-        },
-        transform,
-        Projection::from(OrthographicProjection {
-            scaling_mode: ScalingMode::FixedVertical {
-                viewport_height: 1.0,
+pub(super) fn spawn(
+    commands: &mut Commands,
+    stage: &Stage,
+    parent: Entity,
+    images: &mut Assets<Image>,
+) {
+    let camera = commands
+        .spawn((
+            WorldCamera,
+            ChildOf(parent),
+            Name::new("Adventure · camera"),
+            Camera3d::default(),
+            Camera {
+                order: 1,
+                clear_color: ClearColorConfig::Custom(Color::srgb_u8(27, 46, 61)),
+                ..default()
             },
-            scale: stage.zoom,
-            near: 0.05,
-            far: 94.0,
-            ..OrthographicProjection::default_3d()
-        }),
-    ));
+            Hdr,
+            Tonemapping::TonyMcMapface,
+            ShadowFilteringMethod::Gaussian,
+            field_camera(stage.focus),
+            Projection::from(OrthographicProjection {
+                scaling_mode: ScalingMode::FixedVertical {
+                    viewport_height: 1.0,
+                },
+                scale: stage.zoom,
+                near: 0.05,
+                far: 94.0,
+                ..OrthographicProjection::default_3d()
+            }),
+        ))
+        .id();
+    lighting::install(commands, parent, camera, stage.view);
+    atmosphere::install(commands, parent, camera, stage.view, images);
 }
 
 fn field_camera(focus: Vec3) -> Transform {
@@ -146,16 +108,20 @@ pub(super) fn follow(
             let target = player.translation;
             let position = stage.focus.lerp(target, blend);
             let scale = stage.zoom + (stage.requested_zoom - stage.zoom) * blend;
-            stage.focus = if position.distance_squared(target) < 0.000_001 {
+            let focus = if position.distance_squared(target) < 0.000_001 {
                 target
             } else {
                 position
             };
-            stage.zoom = if (stage.requested_zoom - scale).abs() < 0.001 {
+            let zoom = if (stage.requested_zoom - scale).abs() < 0.001 {
                 stage.requested_zoom
             } else {
                 scale
             };
+            if stage.focus != focus || (stage.zoom - zoom).abs() > f32::EPSILON {
+                stage.focus = focus;
+                stage.zoom = zoom;
+            }
             (field_camera(stage.focus), stage.zoom)
         }
         View::Away => return,
@@ -172,6 +138,93 @@ pub(super) fn follow(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use baylee_world_protocol::Zone;
+    use bevy::light::{CascadeShadowConfig, FogVolume, VolumetricFog, VolumetricLight};
+
+    #[test]
+    fn fill_follows_the_traveller_and_stays_below_sunlight_at_face_height() {
+        let mut world = World::new();
+        let stage = Stage {
+            view: View::Explore(Zone::Town, default()),
+            focus: Vec3::new(1.0, 0.0, -12.0),
+            zoom: DEFAULT_HEIGHT,
+            ..default()
+        };
+        let root = world.spawn_empty().id();
+        spawn(
+            &mut world.commands(),
+            &stage,
+            root,
+            &mut Assets::<Image>::default(),
+        );
+        world.flush();
+        let (camera, lens) = world
+            .query_filtered::<(Entity, &Transform), With<WorldCamera>>()
+            .single(&world)
+            .unwrap();
+        let lens = *lens;
+        let mut lights = world.query::<(&ChildOf, &Transform, &PointLight)>();
+        let (_, pose, fill) = lights
+            .iter(&world)
+            .find(|(owner, ..)| owner.parent() == camera)
+            .expect("the camera carries a fill light");
+        let light = lens.transform_point(pose.translation);
+        let face = stage.focus + 1.6 * Vec3::Y;
+        let distance = face.distance(light);
+        assert!(distance < fill.range && light.y > face.y && light.z > face.z);
+        let lux = fill.intensity / (4.0 * std::f32::consts::PI * distance * distance);
+        assert!((450.0..1_350.0).contains(&lux));
+    }
+
+    #[test]
+    fn shafts_follow_the_shadow_casting_sun_and_leave_with_the_region() {
+        let mut world = World::new();
+        for zone in [Zone::Town, Zone::Forest] {
+            let stage = Stage {
+                view: View::Explore(zone, default()),
+                zoom: FAR,
+                ..default()
+            };
+            let root = world.spawn_empty().id();
+            let mut images = Assets::<Image>::default();
+            spawn(&mut world.commands(), &stage, root, &mut images);
+            world.flush();
+            let lens = *world
+                .query_filtered::<&Transform, (With<WorldCamera>, With<VolumetricFog>)>()
+                .single(&world)
+                .unwrap();
+            let mut shadows = world.query_filtered::<
+                (&Transform, &DirectionalLight, &CascadeShadowConfig),
+                With<VolumetricLight>,
+            >();
+            let (sun, light, map) = shadows.single(&world).unwrap();
+            assert!(light.shadow_maps_enabled && light.soft_shadow_size.is_some_and(|s| s > 0.0));
+            let direction = sun.back().as_vec3();
+            for offset in [-FAR / 2.0, FAR / 2.0] {
+                let origin = lens.translation + lens.up().as_vec3() * offset;
+                let ground_depth = -origin.y / lens.forward().y;
+                assert!((map.minimum_distance..map.bounds[0]).contains(&ground_depth));
+            }
+            assert_eq!(images.len(), 1);
+            let mut volumes = world.query::<(&Transform, &FogVolume)>();
+            assert!(volumes.iter(&world).next().is_some());
+            for (pose, volume) in volumes.iter(&world) {
+                assert!(pose.up().dot(direction) > 0.999);
+                assert!(images.contains(volume.density_texture.as_ref().unwrap().id()));
+            }
+            world.despawn(root);
+            assert!(volumes.iter(&world).next().is_none());
+            assert!(world.query::<&PointLight>().iter(&world).next().is_none());
+            assert!(
+                world
+                    .query::<&VolumetricLight>()
+                    .iter(&world)
+                    .next()
+                    .is_none()
+            );
+        }
+    }
+
     #[test]
     fn creator_frames_head_above_shoulders_and_keeps_feet_in_frame() {
         for size in [

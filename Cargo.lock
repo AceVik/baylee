@@ -2131,6 +2131,7 @@ dependencies = [
  "baylee-world-engine",
  "baylee-world-protocol",
  "bevy",
+ "naga",
  "uuid",
 ]
 

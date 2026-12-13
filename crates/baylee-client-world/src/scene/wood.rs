@@ -3,82 +3,39 @@
 
 use bevy::prelude::*;
 
-use super::{
-    Drift, GOLD, IVORY, JADE, LEAF, Landmark, MOSS, Painter, Patch, Scatter, TEAL, garden, radial,
-};
+use super::{Drift, IVORY, Landmark, Painter, Patch, Scatter, garden, geometry::rgb, radial};
 
 const COPSE_X: f32 = 14.0;
 const ROWS: [f32; 3] = [-13.0, 0.0, 13.0];
 const RUIN_ROWS: [f32; 4] = [-18.2, -15.7, -13.1, -10.6];
 
-fn trail(x: f32) -> f32 {
+pub(super) fn trail(x: f32) -> f32 {
     1.6 * (0.32 * x).sin() + 0.61 * (0.68 * x).cos()
 }
 
-fn earth(draw: &mut Painter, rng: &mut Scatter) {
-    let mut terrain = Patch::default();
-    terrain.floor(Vec3::Y * -0.048, Vec2::splat(127.0), 0x3e_76_60);
-    for j in -28..28 {
-        for k in -28..28 {
-            let at = Vec3::new(j as f32 * 1.3, -0.039, k as f32 * 1.3);
-            // Interlocking irregular patches avoid a visible tile grid under the trees.
-            let hue = rng.pick(&[0x52_76_46, 0x58_89_55, 0x56_87_50, 0x56_89_58]);
-            let p = at
-                + Vec3::new(
-                    rng.range(-0.4, 0.4),
-                    rng.range(0.0, 0.014),
-                    rng.range(-0.4, 0.4),
-                );
-            terrain.band(p, 0.0, rng.range(1.02, 1.87), 7, hue);
-        }
-    }
-    for i in -78..78 {
-        let z = i as f32 * 0.46;
-        for (dy, r, color) in [
-            (-0.018, 2.67, 0x83_88_56),
-            (-0.013, 1.89, 0xa5_84_58),
-            (-0.01, 1.23, 0xba_94_66),
-        ] {
-            let at = Vec3::new(trail(z), dy, z);
-            terrain.band(at, 0.0, r * rng.range(0.82, 1.19), 10, color);
-        }
-        for _ in 0..7 {
-            let at = Vec3::new(
-                trail(z) + rng.range(-2.2, 2.2),
-                -0.005,
-                z + rng.range(-0.23, 0.23),
-            );
-            terrain.band(
-                at,
-                0.0,
-                rng.range(0.025, 0.12),
-                5,
-                rng.pick(&[0x85_5b_49, 0x80_6a_51, 0xd4_b8_80]),
-            );
-        }
-    }
-    draw.detail(terrain, Vec3::ZERO);
-}
-
-fn pine(art: &mut Patch, at: Vec3, size: f32, rng: &mut Scatter) {
-    art.stem(
-        at - Vec3::Y * 0.13,
-        at + Vec3::Y * size * 4.1,
-        size * 0.27,
-        size * 0.045,
-        7,
-        0x59_40_34,
-    );
-    let shades = [
-        0x10_43_4b,
-        0x19_59_53,
-        0x20_70_65,
-        rng.pick(&[0x52_8f_64u32, 0x54_84_68, 0x3e_7d_63]),
-    ];
-    for (i, hue) in shades.into_iter().enumerate() {
-        let r = size * (1.45 - 0.22 * i as f32);
-        let b = at + Vec3::Y * (1.3 + i as f32 * 0.89) * size;
-        art.stem(b, b + Vec3::Y * 2.4 * size, r, 0.0, 9, hue);
+/// Split slate catches the sun on the crown and darkens into the moss.
+fn slate(art: &mut Patch, at: Vec3, radii: Vec3, rng: &mut Scatter) {
+    let twist = Quat::from_rotation_y(rng.range(0.0, std::f32::consts::TAU));
+    let top = at + Vec3::Y * radii.y;
+    let shoulder = Vec3::new(rng.range(-0.2, 0.2), 0.0, rng.range(-0.16, 0.16));
+    let edges: [_; 8] = std::array::from_fn(|i| {
+        let edge = radial(i as u32, 8) * rng.range(0.77, 1.15);
+        let foot = edge - Vec3::Y * 0.33;
+        let rim = edge * rng.range(0.79, 1.0) + shoulder + Vec3::Y * rng.range(0.38, 0.75);
+        let cap = edge * 0.63 + shoulder + Vec3::Y * rng.range(0.76, 1.0);
+        [foot, rim, cap].map(|v| at + twist * (v * radii))
+    });
+    let wet = rgb(0x15_23_23);
+    let rock = rgb(rng.pick(&[0x46_50_57, 0x55_55_51, 0x52_54_62, 0x42_51_4b]));
+    let moss = rng.pick(&[0x56_66_3b, 0x3d_5d_40, 0x49_67_43, 0x66_72_54]);
+    for (i, &[lo, edge, cap]) in edges.iter().enumerate() {
+        let [next, wall, lid] = edges[(i + 1) % edges.len()];
+        let fleck = rng.pick(&[0x67_6a_65, 0x70_78_7b, 0x5c_62_63, moss]);
+        art.tri_coloured(lo, next, edge, [wet, wet, rock]);
+        art.tri_coloured(edge, next, wall, [rock, wet, rock]);
+        art.tri_coloured(edge, wall, lid, [rock, rock, rgb(fleck)]);
+        art.tri_coloured(edge, lid, cap, [rock, rgb(fleck), rgb(fleck)]);
+        art.tri(cap, lid, top, if rng.unit() < 0.65 { moss } else { fleck });
     }
 }
 
@@ -98,60 +55,49 @@ fn grove(draw: &mut Painter, centre: Vec3, rng: &mut Scatter) {
                     &mut grove,
                     tree,
                     size,
-                    [0x2d_65_55, 0x34_74_57, 0x78_a3_3f],
+                    [0x12_30_2d, 0x28_54_41, 0x76_93_4d],
                     rng,
                 );
             } else {
-                pine(&mut grove, tree, size, rng);
+                garden::pine(&mut grove, tree, size, rng);
             }
-            floor.bud(
-                tree,
-                Vec3::new(1.67, rng.range(0.42, 1.33), 1.82),
-                rng.pick(&[0x59_71_58, 0x53_6e_66, 0x59_76_72]),
-            );
+            let size = rng.range(0.49, 1.12);
+            let rock = Vec3::new(1.17, rng.range(0.44, 1.29), 1.03) * size;
+            slate(&mut floor, tree, rock, rng);
         }
     }
     for _ in 0..52 {
         let p = Vec3::new(rng.range(-6.0, 6.0), 0.0, rng.range(-5.0, 5.0));
-        floor.bud(
-            p,
-            Vec3::splat(rng.range(0.49, 1.27)),
-            rng.pick(&[LEAF, 0x39_5c_4b, 0x22_53_42]),
-        );
+        garden::shrub(&mut floor, p, rng.range(0.85, 1.64), rng);
     }
     draw.detail(floor, centre);
     let mesh = draw.meshes.add(grove.mesh());
-    draw.building(mesh, Transform::from_translation(centre), 6.0, 6.1);
+    draw.building(mesh, Transform::from_translation(centre), 6.8, 8.3);
 }
 
 fn clearing(draw: &mut Painter, rng: &mut Scatter) {
     let mut herbs = Patch::default();
-    for _ in 0..2_700 {
+    for _ in 0..3_400 {
         let z = rng.range(-25.0, 25.0);
         let x = rng.range(-8.6, 8.6);
-        if (x - trail(z)).abs() < 1.85 {
+        if x.hypot(z + 14.0) < 5.71 || x.hypot(z - 20.0) < 2.57 {
             continue;
         }
-        let at = Vec3::new(x, -0.044, z);
-        let hue = rng.pick(&[MOSS, LEAF, JADE, 0x8d_b4_58]);
-        for i in 0..4 {
-            let lean = radial(i, 4) * 0.095;
-            let tangent = Vec3::Y.cross(lean) * 0.32;
-            let top = at + lean + Vec3::Y * rng.range(0.11, 0.31);
-            herbs.tri(at + tangent, at - tangent, top, hue);
-        }
-        if rng.unit() < 0.08 {
-            herbs.bud(
-                at + Vec3::Y * 0.24,
-                Vec3::new(0.083, 0.08, 0.091),
-                rng.pick(&[0x92_67_e1, 0xd7_9e_f0, 0xff_c0_54]),
-            );
+        let distance = (x - trail(z)).abs();
+        let at = Vec3::new(x, -0.011, z);
+        if distance > rng.range(1.58, 2.29) {
+            garden::tuft(&mut herbs, at, rng.range(0.61, 1.34), rng);
+        } else if distance > 1.16 {
+            let extent = rng.range(0.035, 0.124);
+            slate(&mut herbs, at, Vec3::new(1.0, 0.44, 0.63) * extent, rng);
         }
     }
     for s in [-1.0, 1.0] {
-        for i in 0..80 {
-            let p = Vec3::new(s * rng.range(7.92, 9.0), 0.0, i as f32 * 0.56 - 21.9);
-            garden::flowering_bush(&mut herbs, p, rng.range(0.54, 1.15), rng);
+        for row in ROWS {
+            for _ in 0..22 {
+                let p = Vec3::new(s * rng.range(7.98, 9.3), 0.0, row + rng.range(-4.83, 4.83));
+                garden::flowering_bush(&mut herbs, p, rng.range(0.62, 1.15), rng);
+            }
         }
     }
     draw.detail(herbs, Vec3::ZERO);
@@ -182,13 +128,14 @@ fn clearing(draw: &mut Painter, rng: &mut Scatter) {
 
 fn sanctuary(draw: &mut Painter, rng: &mut Scatter) {
     let mut stones = Patch::default();
-    stones.band(Vec3::ZERO, 0.0, 6.14, 16, 0x6a_6e_63);
     for i in 0..36 {
         let v = radial(i, 36);
         let next = radial((i + 1) % 36, 36);
-        for j in 0..5 {
-            let inside = 1.75 + j as f32 * 0.84;
-            let outside = inside + 0.81;
+        for inside in [1.71, 2.14, 4.62, 5.53] {
+            if rng.unit() < 0.11 {
+                continue;
+            }
+            let outside = inside + rng.range(0.18, 0.31);
             let c = Vec3::Y * 0.01;
             let a = v.lerp(next, 0.02);
             let b = next.lerp(v, 0.02);
@@ -197,15 +144,14 @@ fn sanctuary(draw: &mut Painter, rng: &mut Scatter) {
                 c + a * outside,
                 c + b * outside,
                 c + b * inside,
-                rng.pick(&[0x8a_96_94, 0x7d_90_90, 0x73_90_92]),
+                rng.pick(&[0x41_51_49, 0x3e_58_55, 0x43_54_56]),
             );
         }
     }
-    for r in [1.71, 2.44, 4.62, 4.83, 5.94] {
-        stones.band(Vec3::Y * 0.016, r, r + 0.066, 96, GOLD);
+    for r in [1.71, 2.44, 4.62, 4.83, 5.66] {
+        stones.band(Vec3::Y * 0.016, r, r + 0.042, 96, 0xac_83_46);
     }
-    stones.band(Vec3::Y * 0.013, 0.0, 1.7, 64, TEAL);
-    draw.detail(stones, Vec3::new(0.0, 0.0, -14.0));
+    draw.inlay(stones, Vec3::new(0.0, 0.0, -14.0));
 
     for s in [-1.0, 1.0] {
         for z in RUIN_ROWS {
@@ -217,15 +163,14 @@ fn sanctuary(draw: &mut Painter, rng: &mut Scatter) {
 
 pub(super) fn paint(draw: &mut Painter) {
     let mut rng = Scatter(0x5cf1_9537);
-    earth(draw, &mut rng);
     for sign in [-1.0, 1.0] {
         for row in ROWS {
             grove(draw, Vec3::new(COPSE_X * sign, 0.0, row), &mut rng);
         }
         let mut rim = Patch::default();
         // The south and east borders are between the lens and the player.
-        // Leave the entire walkable square visible even at z=24: the tallest
-        // southern tree is 7.34 m, below the sight line at z=32.2 (7.99 m).
+        // Leave the walkable square visible even at z=24. Scale the southern
+        // silhouettes so the tallest crowns sit below the hero's sight line.
         let (east, south, height) = if sign > 0.0 {
             (3.75, 6.6, 0.64)
         } else {
@@ -233,9 +178,9 @@ pub(super) fn paint(draw: &mut Painter) {
         };
         for j in -13..14 {
             let at = Vec3::new(sign * rng.range(25.5, 28.5) + east, 0.0, j as f32 * 2.9);
-            pine(&mut rim, at, rng.range(0.95, 1.62), &mut rng);
+            garden::pine(&mut rim, at, rng.range(0.95, 1.62), &mut rng);
             let at = Vec3::new(j as f32 * 2.62, 0.0, sign * rng.range(25.6, 28.5) + south);
-            pine(&mut rim, at, rng.range(1.15, 1.8) * height, &mut rng);
+            garden::pine(&mut rim, at, rng.range(1.15, 1.8) * height, &mut rng);
         }
         draw.detail(rim, Vec3::ZERO);
     }

@@ -5,17 +5,16 @@
 mod garden;
 mod geometry;
 mod market;
+mod terrain;
 mod town;
 mod wood;
 
 use baylee_world_protocol::Zone;
-use bevy::asset::RenderAssetUsages;
-use bevy::image::{
-    CompressedImageFormats, ImageAddressMode, ImageSampler, ImageSamplerDescriptor, ImageType,
-};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use geometry::{Patch, Scatter, radial};
+use terrain::Surface;
+pub(super) use terrain::{TerrainAssets, TerrainPlugin};
 
 use super::{MotionSettings, View};
 
@@ -23,11 +22,7 @@ const IVORY: u32 = 0xff_e6_bf;
 const TEAL: u32 = 0x1e_67_6e;
 const INK: u32 = 0x19_3b_4a;
 const GOLD: u32 = 0xe9_ad_52;
-const OAK: u32 = 0x95_57_34;
 const BRONZE: u32 = 0x76_50_34;
-const LEAF: u32 = 0x46_87_5d;
-const JADE: u32 = 0x79_b9_80;
-const MOSS: u32 = 0xaf_c6_69;
 
 const MODELS: [&[u8]; 8] = [
     include_bytes!("../../../baylee-client/assets/world/models/fountain.bin"),
@@ -41,7 +36,7 @@ const MODELS: [&[u8]; 8] = [
 ];
 
 #[derive(Clone, Copy)]
-enum Landmark {
+pub(crate) enum Landmark {
     Fountain,
     Lamp,
     House,
@@ -73,7 +68,7 @@ struct Painter<'a, 'w, 's> {
     parent: Entity,
     meshes: &'a mut Assets<Mesh>,
     materials: &'a mut Assets<StandardMaterial>,
-    images: &'a mut Assets<Image>,
+    inlay: Option<Handle<StandardMaterial>>,
     matte: Handle<StandardMaterial>,
     models: [Option<Handle<Mesh>>; MODELS.len()],
 }
@@ -101,33 +96,12 @@ impl Painter<'_, '_, '_> {
         self.prop(mesh, self.matte.clone(), Transform::from_translation(p))
     }
 
-    fn paving(&mut self, patch: Patch) {
-        let sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-            address_mode_u: ImageAddressMode::Repeat,
-            address_mode_v: ImageAddressMode::Repeat,
-            ..ImageSamplerDescriptor::linear()
-        });
-        let image = Image::from_buffer(
-            include_bytes!("../../../baylee-client/assets/world/stone.png"),
-            ImageType::Extension("png"),
-            CompressedImageFormats::NONE,
-            true,
-            sampler,
-            RenderAssetUsages::RENDER_WORLD,
-        );
-        let texture = match image {
-            Ok(image) => Some(self.images.add(image)),
-            Err(error) => {
-                error!("Sonnenhain's paving texture could not be decoded: {error}");
-                None
-            }
-        };
-        let mat = self.materials.add(StandardMaterial {
-            base_color_texture: texture,
-            ..matte()
-        });
-        let mesh = self.meshes.add(patch.paved(4.5));
-        self.prop(mesh, mat, Transform::IDENTITY);
+    /// Wear the stone's grain through every enamel and brass border.
+    fn inlay(&mut self, patch: Patch, at: Vec3) {
+        let mesh = self.meshes.add(patch.paved(at));
+        let mat = self.inlay.as_ref().unwrap_or(&self.matte).clone();
+        let id = self.prop(mesh, mat, Transform::from_translation(at));
+        self.commands.entity(id).insert(NotShadowCaster);
     }
 
     /// The small population of sight-line blockers gets independently
@@ -157,6 +131,7 @@ impl Painter<'_, '_, '_> {
         match landmark {
             Landmark::Lamp => {
                 self.prop(mesh, self.matte.clone(), pose);
+                crate::camera::lantern(self.commands, self.parent, at + Vec3::Y * 1.93);
             }
             Landmark::Fountain => self.building(mesh, pose, 1.15, 2.45),
             Landmark::Portal => {
@@ -164,9 +139,16 @@ impl Painter<'_, '_, '_> {
                 self.threshold(at);
             }
             Landmark::Ruin => self.building(mesh, pose, 0.79, 4.0),
-            Landmark::Clock => self.building(mesh, pose, 3.8, 8.5),
-            Landmark::House | Landmark::Tavern | Landmark::Townhouse => {
-                self.building(mesh, pose, 3.8, 6.25);
+            Landmark::Clock | Landmark::House | Landmark::Tavern | Landmark::Townhouse => {
+                let height = if matches!(landmark, Landmark::Clock) {
+                    8.5
+                } else {
+                    6.25
+                };
+                self.building(mesh, pose, 3.8, height);
+                if at.x.abs() < 12.0 && at.z > -22.0 {
+                    crate::camera::window_glow(self.commands, self.parent, pose, landmark);
+                }
             }
         }
     }
@@ -191,7 +173,7 @@ impl Painter<'_, '_, '_> {
             inlay.tri(mid + w, tip, mid - w, GOLD);
             inlay.band(dir * 1.744 + Vec3::Y * 0.003, 0.0, 0.053, 4, IVORY);
         }
-        self.detail(inlay, at + Vec3::Y * 0.016);
+        self.inlay(inlay, at + Vec3::Y * 0.016);
         let mut motes = Patch::default();
         let mut rng = Scatter(0xecef_3576);
         for _ in 0..48 {
@@ -274,7 +256,7 @@ pub(super) fn paint(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
-    images: &mut Assets<Image>,
+    terrain: &mut TerrainAssets,
 ) {
     let matte = materials.add(matte());
     let mut draw = Painter {
@@ -282,12 +264,13 @@ pub(super) fn paint(
         parent,
         meshes,
         materials,
-        images,
+        inlay: None,
         matte,
         models: default(),
     };
     match view {
         View::Explore(zone, exit) => {
+            terrain::paint(&mut draw, zone, terrain);
             match zone {
                 Zone::Town => town::paint(&mut draw),
                 Zone::Forest => wood::paint(&mut draw),
@@ -303,7 +286,12 @@ pub(super) fn animate(
     settings: Res<MotionSettings>,
     time: Res<Time>,
     mut motes: Query<(&Drift, &mut Transform)>,
+    current: Query<&MeshMaterial3d<Surface>, With<terrain::River>>,
+    surfaces: ResMut<Assets<Surface>>,
 ) {
+    if let Ok(material) = current.single() {
+        terrain::flow(surfaces, &material.0, settings.reduced);
+    }
     if settings.reduced {
         return;
     }

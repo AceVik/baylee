@@ -53,12 +53,15 @@ impl Patch {
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
     }
 
-    /// Repeat paving seamlessly across separate paving runs in world space.
-    pub fn paved(self, tile_metres: f32) -> Mesh {
+    pub fn paved(self, at: Vec3) -> Mesh {
         let uv: Vec<_> = self
             .positions
             .iter()
-            .map(|&[x, _, z]| [x / tile_metres, z / tile_metres])
+            .map(|&[x, _, z]| {
+                let p = Vec2::new(x + at.x, z + at.z);
+                let wave = (p * 0.79).sin() * 1.6;
+                (p * Vec2::new(0.267, 0.255) + (p.yx() * 1.23 + wave).sin() * 0.004).to_array()
+            })
             .collect();
         self.mesh()
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
@@ -73,9 +76,12 @@ impl Patch {
         if normal == Vec3::ZERO {
             return;
         }
-        self.positions
-            .extend([a.to_array(), b.to_array(), c.to_array()]);
-        self.normals.extend([normal.to_array(); 3]);
+        self.tri_smooth([a, b, c], [normal; 3], paint);
+    }
+
+    pub fn tri_smooth(&mut self, positions: [Vec3; 3], normals: [Vec3; 3], paint: [[f32; 4]; 3]) {
+        self.positions.extend(positions.map(|v| v.to_array()));
+        self.normals.extend(normals.map(|v| v.to_array()));
         self.colors.extend(paint);
     }
 

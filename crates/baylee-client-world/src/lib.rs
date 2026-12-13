@@ -44,7 +44,7 @@ impl Plugin for WorldScenePlugin {
         app.init_resource::<MotionSettings>()
             .init_resource::<Stage>()
             .init_resource::<actors::Cast>()
-            .add_plugins(avatar::AvatarPlugin)
+            .add_plugins((avatar::AvatarPlugin, scene::TerrainPlugin))
             .add_systems(
                 Update,
                 (
@@ -97,7 +97,7 @@ fn active(stage: Res<Stage>, client: Option<Res<WorldClient>>) -> bool {
     stage.root.is_some() || client.is_some_and(|c| View::of(&c) != View::Away)
 }
 
-#[allow(clippy::too_many_arguments)] // The active scene borrows the host's three asset stores.
+#[allow(clippy::too_many_arguments)] // The active scene borrows the host's asset stores.
 fn mount(
     mut commands: Commands,
     client: Option<Res<WorldClient>>,
@@ -106,7 +106,7 @@ fn mount(
     mut settings: ResMut<MotionSettings>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut images: ResMut<Assets<Image>>,
+    mut terrain: scene::TerrainAssets,
 ) {
     let view = client.as_deref().map_or(View::Away, View::of);
     settings.reduced = client.as_ref().is_some_and(|c| c.reduce_motion);
@@ -119,6 +119,7 @@ fn mount(
     }
     stage.view = view;
     if view == View::Away {
+        terrain.clear();
         return;
     }
     stage.focus = client
@@ -134,14 +135,14 @@ fn mount(
         ))
         .id();
     stage.root = Some(root);
-    camera::spawn(&mut commands, &stage, root);
+    camera::spawn(&mut commands, &stage, root, &mut terrain.images);
     scene::paint(
         view,
         root,
         &mut commands,
         &mut meshes,
         &mut materials,
-        &mut images,
+        &mut terrain,
     );
     input::marker(&mut commands, root, &mut meshes, &mut materials);
 }
