@@ -61,6 +61,7 @@ pub(super) fn spawn(
     lang: Lang,
     width: f32,
     turn: Phrase,
+    touch: bool,
 ) -> Entity {
     let row = commands
         .spawn((
@@ -99,7 +100,20 @@ pub(super) fn spawn(
             Pickable::IGNORE,
         ))
         .id();
-    let key = shift_keycap(commands, fonts, 10.0);
+    let key = if touch {
+        use super::glyph::{ARROW_LEFT, ARROW_RIGHT, HAND};
+        commands
+            .spawn((
+                Text::new(format!("{ARROW_LEFT} {HAND} {ARROW_RIGHT}")),
+                TextLayout::no_wrap(),
+                super::icon_tf(fonts, 11.),
+                TextColor(palette::DIALOG_INK),
+                Pickable::IGNORE,
+            ))
+            .id()
+    } else {
+        shift_keycap(commands, fonts, 10.0)
+    };
     let words = commands
         .spawn((
             Text::new(turn.text(lang)),

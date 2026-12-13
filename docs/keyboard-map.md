@@ -414,6 +414,13 @@ picture is shown and the picture where the text is. The tooltip names `Shift` in
 under a card that has another face or half, and wears no key hint otherwise
 (owner, 12.11.2026); this paragraph is where `Alt` is written down.
 
+On touch, hold a card in the hand, on the battlefield, in a stack row or
+in a choice tile for 380 ms to read it. Slide sideways while holding to see
+the other side, then slide back to return. A slide before the preview opens
+scrolls the hand. Release closes the preview without playing or choosing
+anything. On a battlefield pile, releasing a stationary hold also fans the
+pile or advances to its next page. Two fingers on the felt zoom and pan.
+
 Over a Tower relic's detail overlay, held **`Shift`** shows the item's level
 ladder instead (`docs/client.md` §"The Tower item overlay, and its levels");
 the overlay's foot names the key. While a ladder stands it claims Shift, so a

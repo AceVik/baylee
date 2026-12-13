@@ -586,7 +586,8 @@ pub fn sync_overlay(
                 None => has_back_image(view, hovered),
             };
             let reverse = far_face(key, has_back);
-            let turn = super::preview_keys::turn(reading, reverse.is_some());
+            let held = hovered.is_some_and(|id| motion.touch.reading.held(id));
+            let turn = super::preview_keys::turn(reading, reverse.is_some() || held);
             let guidance = hovered
                 .and_then(|id| super::mana::Guidance::for_hover(&duel, id, &texts, lang, window.y));
             let keys_h = super::preview_keys::room(turn)
@@ -840,6 +841,9 @@ pub fn sync_overlay(
                     Pickable::IGNORE,
                 ))
                 .id();
+            if let Some(id) = hovered {
+                commands.entity(frame).insert(crate::touch::ReadSide(id));
+            }
             commands.entity(visual).insert((
                 crate::flip::Side::Front,
                 Visibility::Inherited,
@@ -1029,7 +1033,7 @@ pub fn sync_overlay(
             }
             if let Some(turn) = turn {
                 let hint =
-                    super::preview_keys::spawn(&mut commands, &fonts, lang, card_box.x, turn);
+                    super::preview_keys::spawn(&mut commands, &fonts, lang, card_box.x, turn, held);
                 commands.entity(tooltip).add_child(hint);
             }
             crate::hud::add_child_if_alive(&mut commands, root, tooltip);

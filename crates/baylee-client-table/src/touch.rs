@@ -33,6 +33,15 @@ use bevy::picking::pointer::{PointerButton, PointerId};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
+pub(crate) mod reading;
+
+/// Only a table preview follows a held card's turn.
+#[derive(Component)]
+pub struct ReadSide(pub ObjectId);
+
+/// Hold to read. A larger displacement before this deadline starts a drag.
+pub(crate) use crate::ui_button::{TOUCH_HOLD as HOLD, TOUCH_SLOP as SLOP};
+
 /// Every card that is not lying flat in the row.
 ///
 /// Keyed by the card and not by the entity, because the hand is rebuilt on
@@ -42,6 +51,7 @@ use bevy::prelude::*;
 /// left to draw.
 #[derive(Resource, Default)]
 pub struct Touched {
+    pub(crate) reading: reading::Reading,
     /// The cards with something to draw.
     cards: HashMap<ObjectId, Touch>,
     /// The card the finger is currently down on, and whether that press is in
@@ -58,6 +68,9 @@ pub struct Touched {
     /// The press that owns the pending tap. Other fingers and mouse buttons
     /// cannot complete or cancel it.
     pointer: Option<(PointerId, PointerButton)>,
+    /// Also time the press independently of its hover. A rebuilt hand can
+    /// lose both the hover and the click, yet still receive the release.
+    since: Option<std::time::Duration>,
     /// The finger has come off the card it was on and nothing has answered.
     ///
     /// A release over the same card is left to the click that follows it,
@@ -78,6 +91,12 @@ pub struct Touched {
 }
 
 impl Touched {
+    pub(crate) fn cancel_press(&mut self, id: PointerId) {
+        if self.pointer.is_some_and(|(active, _)| active == id) {
+            self.lift_the_finger();
+        }
+    }
+
     /// Where `object` should be drawn, in pixels below the row.
     ///
     /// The fall-back is the pose the tree would have drawn anyway, so a card
@@ -105,6 +124,7 @@ impl Touched {
     fn release(&mut self, answer: Answer) {
         self.let_go = false;
         self.pointer = None;
+        self.since = None;
         if let Some((object, true)) = self.under_the_finger.take()
             && let Some(touch) = self.cards.get_mut(&object)
         {
@@ -136,6 +156,9 @@ impl Touched {
     /// on it first would play every land twice.
     #[must_use]
     pub fn swallowed_tap(&self) -> Option<ObjectId> {
+        if self.pointer.is_some_and(|(id, _)| self.reading.blocked(id)) {
+            return None;
+        }
         self.let_go
             .then_some(self.under_the_finger.map(|(object, _)| object))
             .flatten()
@@ -145,6 +168,7 @@ impl Touched {
     fn lift_the_finger(&mut self) {
         self.let_go = false;
         self.pointer = None;
+        self.since = None;
         if let Some((object, true)) = self.under_the_finger.take()
             && let Some(touch) = self.cards.get_mut(&object)
         {
@@ -208,8 +232,13 @@ pub fn watch_the_finger(
     ),
     parents: Query<&ChildOf>,
     mut touched: ResMut<Touched>,
-    touches: Option<Res<bevy::input::touch::Touches>>,
+    (touches, clock, help): (
+        Option<Res<Touches>>,
+        Option<Res<Time<Real>>>,
+        Option<Res<crate::ui_button::TouchHelp>>,
+    ),
 ) {
+    let now = clock.as_deref().map(Time::elapsed);
     for down in downs.read() {
         if down.button != PointerButton::Primary {
             continue;
@@ -226,6 +255,7 @@ pub fn watch_the_finger(
                     touched.press_stack(object);
                 }
                 touched.pointer = Some(pointer);
+                touched.since = now;
             }
             None => touched.lift_the_finger(),
         }
@@ -238,6 +268,20 @@ pub fn watch_the_finger(
             continue;
         }
         if touched.pointer != Some((up.pointer.id, up.button)) {
+            continue;
+        }
+        if let PointerId::Touch(id) = up.pointer.id
+            && (help.as_ref().is_some_and(|h| h.consumed(up.pointer.id))
+                || now
+                    .zip(touched.since)
+                    .is_some_and(|(end, start)| end.saturating_sub(start) >= HOLD)
+                || touches.as_ref().is_some_and(|f| {
+                    f.just_canceled(id)
+                        || f.get_released(id)
+                            .is_some_and(|t| t.distance().length_squared() > SLOP * SLOP)
+                }))
+        {
+            touched.lift_the_finger();
             continue;
         }
         let landed = find_finger_target(up.entity, &cards, &scrollbars, &group_toggles, &parents);

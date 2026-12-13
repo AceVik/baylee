@@ -3,15 +3,13 @@ use super::{
     CardVisual, ChoiceButton, Duel, HoverSource, HoverSpot, Interaction, find_in_lineage,
     lineage_bearer,
 };
-use crate::hud::ChoicePreview;
+use crate::hud::{ChoicePreview, HandCardVisual, StackRowCard};
+pub(super) use crate::touch::HOLD;
+use crate::touch::{SLOP, Touched, reading::Hit};
 use baylee_core::ids::ObjectId;
 use bevy::ecs::system::SystemParam;
 use bevy::picking::{hover::HoverMap, pointer::PointerId};
 use bevy::prelude::*;
-use std::time::Duration;
-
-pub(super) const HOLD: Duration = Duration::from_millis(380);
-const SLOP: f32 = 9.;
 
 /// Input that owns a press inside the choice drawer.
 #[derive(SystemParam)]
@@ -58,7 +56,13 @@ impl ChoicePresses<'_, '_> {
 pub struct ChoiceTouch<'w, 's> {
     touches: Option<Res<'w, Touches>>,
     clock: Option<Res<'w, Time<Real>>>,
-    started: Local<'s, Option<(u64, Entity, Duration)>>,
+    touched: Option<ResMut<'w, Touched>>,
+    hand: Query<'w, 's, &'static HandCardVisual>,
+    hand_rows: Query<'w, 's, (), With<crate::hud::HandRowCard>>,
+    stack: Query<'w, 's, (), With<StackRowCard>>,
+    rows: Query<'w, 's, Entity, Or<(With<HandCardVisual>, With<ChoicePreview>)>>,
+    toggles: Query<'w, 's, &'static crate::hud::stack::StackGroupToggle>,
+    scrollbars: Query<'w, 's, &'static bevy::ui_widgets::Scrollbar>,
 }
 
 impl ChoiceTouch<'_, '_> {
@@ -68,39 +72,79 @@ impl ChoiceTouch<'_, '_> {
         previews: &Query<&ChoicePreview>,
         cards: &Query<&CardVisual>,
         parents: &Query<&ChildOf>,
-        duel: &Duel,
+        duel: &mut Duel,
+        ui: Option<&UiScale>,
     ) -> Option<(Entity, ObjectId, Vec2, HoverSource)> {
         let touches = self.touches.as_deref()?;
         let now = self.clock.as_deref()?.elapsed();
-        let old = self.started.take();
-        for (&pointer, entities) in &hovers?.0 {
-            let PointerId::Touch(id) = pointer else {
-                continue;
-            };
-            let Some(touch) = touches.get_pressed(id) else {
-                continue;
-            };
-            if duel.inspection.consumed(pointer) || touch.distance().length_squared() > SLOP * SLOP
-            {
-                continue;
-            }
-            if let Some((row, object, source)) = entities.keys().find_map(|&e| {
-                lineage_bearer(e, previews, parents)
-                    .map(|(row, card)| (row, card.object, HoverSource::Choice))
-                    .or_else(|| {
-                        lineage_bearer(e, cards, parents)
-                            .map(|(row, card)| (row, card.object, HoverSource::HeldTable))
-                    })
-            }) {
-                let start = old
-                    .filter(|&(finger, entity, _)| id == finger && row == entity)
-                    .map_or(now, |(_, _, t)| t);
-                *self.started = Some((id, row, start));
-                return (now.saturating_sub(start) >= HOLD)
-                    .then(|| (row, object, touch.position(), source));
-            }
+        let touched = self.touched.as_mut()?;
+        if touched.reading.idle() && touches.iter().next().is_none() {
+            return None;
         }
-        None
+        let at = |e| {
+            if find_in_lineage(e, &self.toggles, parents).is_some()
+                || find_in_lineage(e, &self.scrollbars, parents).is_some()
+            {
+                return None;
+            }
+            let (row, object, source) = if let Some((row, p)) = lineage_bearer(e, previews, parents)
+            {
+                (row, p.object, HoverSource::HeldChoice)
+            } else if let Some((row, p)) = lineage_bearer(e, &self.hand, parents) {
+                let source = if self.stack.contains(row) {
+                    HoverSource::HeldStack
+                } else {
+                    HoverSource::HeldHand
+                };
+                (row, p.object, source)
+            } else {
+                let (row, p) = lineage_bearer(e, cards, parents)?;
+                (row, p.object, HoverSource::HeldTable)
+            };
+            let zone = duel
+                .view
+                .as_ref()
+                .and_then(|view| super::hover_zone(view, object));
+            Some(Hit {
+                row,
+                object,
+                source,
+                zone,
+                in_hand: self.hand_rows.contains(row),
+            })
+        };
+        let under = |pointer| {
+            if duel.inspection.consumed(pointer) || duel.tear.is_some() {
+                return None;
+            }
+            hovers?.get(&pointer)?.keys().copied().find_map(at)
+        };
+        let resolve = |hit: Hit| {
+            if duel.tear.is_some() {
+                return None;
+            }
+            if at(hit.row) == Some(hit) {
+                return Some(hit);
+            }
+            // Opening the preview rebuilds the UI, including the row the
+            // finger started on. A sideways slide may now be over another
+            // card. Follow only the original object, role and zone.
+            self.rows.iter().find_map(|row| {
+                let next = Hit { row, ..hit };
+                (at(row) == Some(next)).then_some(next)
+            })
+        };
+        let frame = touched
+            .bypass_change_detection()
+            .reading
+            .update(touches, now, under, resolve);
+        if frame.scroll.abs() > f32::EPSILON {
+            let scale = ui.map_or(1., |u| u.0.max(f32::EPSILON));
+            duel.hand_scroll = (duel.hand_scroll + frame.scroll / scale).max(0.);
+        }
+        frame
+            .held
+            .map(|(hit, at)| (hit.row, hit.object, at, hit.source))
     }
 }
 
