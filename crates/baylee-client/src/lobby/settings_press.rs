@@ -97,6 +97,8 @@ pub(crate) enum SettingsPress {
     MuteAudio,
     /// Audio: the priority cue's own switch (D22).
     PriorityCue,
+    /// Audio: make space for important events in the music.
+    LowerMusic,
     /// Graphics: the ring's lean (D20).
     TableLean(baylee_client_core::tableview::RingLean),
     /// Who proposes the lands a spell taps (a device row).
@@ -243,6 +245,10 @@ impl SettingsPress {
             }),
             SettingsPress::PriorityCue => device(settings, |s| {
                 s.audio.priority_cue = !s.audio.priority_cue;
+                true
+            }),
+            SettingsPress::LowerMusic => device(settings, |s| {
+                s.audio.lower_music = !s.audio.lower_music;
                 true
             }),
             SettingsPress::PickMusicSamples(samples) => {
@@ -548,6 +554,7 @@ impl SettingsPress {
             | SettingsPress::MuteAudio
             | SettingsPress::MuteUnfocused
             | SettingsPress::PriorityCue
+            | SettingsPress::LowerMusic
             | SettingsPress::PickMusicSamples(_)
             | SettingsPress::PickMusicTheme(_)
             | SettingsPress::TableLean(_)

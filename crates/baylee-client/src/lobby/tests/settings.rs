@@ -1226,7 +1226,7 @@ fn on_a_phone_a_volume_stands_beside_its_words() {
             .collect()
     };
     let wide = sliders(&mut app);
-    assert_eq!(wide.len(), 3, "the three volumes");
+    assert_eq!(wide.len(), 7, "master, music, effects and four groups");
     assert!(wide.iter().all(|n| n.width == Val::Percent(100.0)));
     {
         let mut windows = app.world_mut().query::<&mut Window>();
@@ -1236,7 +1236,7 @@ fn on_a_phone_a_volume_stands_beside_its_words() {
     app.update();
     app.update();
     let phone = sliders(&mut app);
-    assert_eq!(phone.len(), 3);
+    assert_eq!(phone.len(), 7);
     for node in &phone {
         assert_ne!(node.width, Val::Percent(100.0), "a line of its own");
         assert!(
@@ -1244,6 +1244,46 @@ fn on_a_phone_a_volume_stands_beside_its_words() {
             "{node:?}"
         );
     }
+}
+
+#[test]
+fn mixer_sliders_are_independent_device_controls_and_reset_together() {
+    use crate::settings::ClientSettings;
+    use crate::settingsui::rows::Volume;
+    use crate::shellkit::controls::Slider;
+    use baylee_client_core::{audiomix::Channel, settings_map::Section};
+    let mut app = settings_at(Section::Audio);
+    let mut sliders = app.world_mut().query::<(&Volume, &mut Slider)>();
+    let mut changed = 0;
+    for (volume, mut slider) in sliders.iter_mut(app.world_mut()) {
+        slider.value = match volume {
+            Volume::Channel(Channel::Interface) => 11,
+            Volume::Channel(Channel::Chat) => 32,
+            Volume::Channel(Channel::Battlefield) => 53,
+            Volume::Channel(Channel::Atmosphere) => 74,
+            _ => continue,
+        };
+        changed += 1;
+    }
+    assert_eq!(changed, 4);
+    app.update();
+    press(&mut app, Press::Settings(SettingsPress::LowerMusic));
+    let mix = app.world().resource::<ClientSettings>().audio;
+    assert!(!mix.lower_music);
+    assert!((mix.channel(Channel::Interface) - 0.11).abs() < 1e-6);
+    assert!((mix.channel(Channel::Chat) - 0.32).abs() < 1e-6);
+    assert!((mix.channel(Channel::Battlefield) - 0.53).abs() < 1e-6);
+    assert!((mix.channel(Channel::Atmosphere) - 0.74).abs() < 1e-6);
+    assert!((mix.effects() - 1.0).abs() < 1e-6);
+    press(
+        &mut app,
+        Press::Settings(SettingsPress::ResetSection(Section::Audio)),
+    );
+    press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+    assert_eq!(
+        app.world().resource::<ClientSettings>().audio,
+        baylee_client_core::audiomix::AudioMix::default()
+    );
 }
 
 /// A native button must not cut off the settings handler's Message path,

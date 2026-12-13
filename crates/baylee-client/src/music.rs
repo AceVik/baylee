@@ -104,7 +104,56 @@ pub fn install(app: &mut App) {
         .resource_mut::<Assets<LobbyTune>>()
         .add(LobbyTune(control.clone()));
     app.insert_resource(Conductor { handle, control })
-        .add_systems(Update, perform.after(crate::sound::play_the_cues));
+        .add_systems(Update, perform.after(crate::sound::play_the_cues))
+        .add_systems(
+            PostUpdate,
+            (navigation, crate::settingsui::keys::preview_channel),
+        );
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Page {
+    Hub(crate::lobby::Hub),
+    Editor,
+    Settings(baylee_client_core::settings_map::Section),
+    Other,
+}
+
+/// Follow real navigation, never hover, typing or rebuilding the UI. Ignore
+/// startup, connection changes, replays and entering or leaving a game.
+fn navigation(
+    state: Option<Res<LobbyState>>,
+    mut last: Local<Option<Page>>,
+    mut effects: crate::sound::Effects,
+) {
+    let Some(state) = state.filter(|s| s.is_changed()) else {
+        return;
+    };
+    let page = if state.settings_open() {
+        Page::Settings(state.settings_section())
+    } else {
+        match state.lobby.screen() {
+            Screen::Table => Page::Hub(state.hub),
+            Screen::Build => Page::Editor,
+            _ => Page::Other,
+        }
+    };
+    let Some(before) = last.replace(page) else {
+        return;
+    };
+    if before == page {
+        return;
+    }
+    match (before, page) {
+        (Page::Settings(_), Page::Settings(_)) | (Page::Hub(_), Page::Hub(_)) => {
+            effects.navigate(false)
+        }
+        (Page::Settings(_), _)
+        | (_, Page::Settings(_))
+        | (Page::Editor, Page::Hub(_))
+        | (Page::Hub(_), Page::Editor) => effects.navigate(true),
+        _ => {}
+    }
 }
 
 /// Whether the player has already stepped past the front-door sign-in into the

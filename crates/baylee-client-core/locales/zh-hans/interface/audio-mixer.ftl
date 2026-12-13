@@ -1,0 +1,11 @@
+SettingsChannels = 音效混音器
+RowInterfaceLevel = 界面
+HelpInterfaceLevel = 菜单、优先权、计时器和警告
+RowChatLevel = 聊天
+HelpChatLevel = 消息、提及和好友请求
+RowBattlefieldLevel = 战场
+HelpBattlefieldLevel = 牌张、咒语、战斗和生命值变化
+RowAtmosphereLevel = 氛围
+HelpAtmosphereLevel = 回合切换、对局结果和奖励
+RowLowerMusic = 自动降低音乐音量
+HelpLowerMusic = 播放重要游戏音效时，暂时调低音乐音量

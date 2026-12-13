@@ -3,6 +3,7 @@
 //! sliders, the sidebar's arrows and type-ahead, and the display mode's
 //! 15-s trial.
 
+use baylee_client_core::audiomix::Channel;
 use baylee_client_core::graphics::Graphics;
 use baylee_client_core::settings_map::Section;
 use bevy::input::ButtonState;
@@ -47,10 +48,15 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         // Audio
         "mute-audio",
         "master",
-        "effects",
         "mute-unfocused",
+        "effects",
+        "interface-level",
+        "chat-level",
+        "battlefield-level",
+        "atmosphere-level",
         "priority-cue",
         "music",
+        "lower-music",
         "music-theme",
         "music-samples",
         "table-sounds",
@@ -151,6 +157,7 @@ pub(crate) fn apply_sliders(
             Volume::Master => settings.audio.master(),
             Volume::Music => settings.music.volume(),
             Volume::Effects => settings.audio.effects(),
+            Volume::Channel(channel) => settings.audio.channel(*channel),
         };
         if (now - want).abs() < 0.004 {
             continue;
@@ -158,6 +165,7 @@ pub(crate) fn apply_sliders(
         match which {
             Volume::Master => settings.audio.set_master(want),
             Volume::Effects => settings.audio.set_effects(want),
+            Volume::Channel(channel) => settings.audio.set_channel(*channel, want),
             Volume::Music => {
                 settings.music.set_volume(want);
                 if want > 0.0 {
@@ -169,6 +177,38 @@ pub(crate) fn apply_sliders(
     }
     if wrote {
         settings.save();
+    }
+}
+
+/// Let a drag or repeated arrow keys settle before playing a single example.
+/// A newly mounted control is silent, including after resetting the section.
+pub(crate) fn preview_channel(
+    changes: Query<(Ref<Slider>, &Volume), Changed<Slider>>,
+    state: Option<Res<LobbyState>>,
+    time: Res<Time<Real>>,
+    mut effects: crate::sound::Effects,
+    mut pending: Local<Option<(Channel, f64)>>,
+) {
+    if !state.is_some_and(|s| s.settings_open() && s.settings_section() == Section::Audio) {
+        *pending = None;
+        return;
+    }
+    let now = time.elapsed_secs_f64();
+    for (slider, volume) in &changes {
+        if !slider.is_added() {
+            *pending = match volume {
+                Volume::Channel(channel) if slider.value > 0 => Some((*channel, now + 0.18)),
+                _ => None,
+            };
+        }
+    }
+    if let Some((channel, due)) = *pending
+        && now >= due
+    {
+        *pending = None;
+        if now - due < 0.5 {
+            effects.preview(channel);
+        }
     }
 }
 
@@ -443,6 +483,11 @@ mod tests {
             "music-theme",
             "music-samples",
             "effects",
+            "interface-level",
+            "chat-level",
+            "battlefield-level",
+            "atmosphere-level",
+            "lower-music",
             "mute-unfocused",
             "priority-cue",
             "table-sounds",

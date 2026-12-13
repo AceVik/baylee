@@ -377,6 +377,8 @@ pub(crate) enum Volume {
     Master,
     /// The music's own level.
     Music,
-    /// The table's cues, under the account's ceiling.
+    /// Master level for all four effects groups.
     Effects,
+    /// Independent trim for a single effects group.
+    Channel(baylee_client_core::audiomix::Channel),
 }

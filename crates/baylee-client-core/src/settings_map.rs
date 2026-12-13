@@ -259,9 +259,19 @@ pub enum Row {
     MusicTheme,
     /// Sample bank shared by every suite.
     MusicSamples,
-    /// The table's cues, under the account's ceiling.
+    /// Combined level under the account's sounds preference.
     Effects,
-    /// Silent behind other windows.
+    /// Menu and notification sounds.
+    InterfaceLevel,
+    /// Conversation and friend events.
+    ChatLevel,
+    /// Cards and combat.
+    BattlefieldLevel,
+    /// Transitions, results and rewards.
+    AtmosphereLevel,
+    /// Briefly lower the music under important gameplay cues.
+    LowerMusic,
+    /// Silence all channels.
     MuteAudio,
     /// Hide sounds while Baylee is not focused.
     MuteUnfocused,
@@ -503,7 +513,57 @@ pub const ROWS: &[RowDef] = &[
         P::HelpMuteAllAudio,
     ),
     def(Row::Master, S::Audio, D, P::MasterVolume, P::HelpMaster),
+    def(
+        Row::MuteUnfocused,
+        S::Audio,
+        D,
+        P::MuteInBackground,
+        P::HelpMuteUnfocused,
+    ),
+    def(Row::Effects, S::Audio, D, P::EffectsVolume, P::HelpEffects),
+    def(
+        Row::InterfaceLevel,
+        S::Audio,
+        D,
+        P::RowInterfaceLevel,
+        P::HelpInterfaceLevel,
+    ),
+    def(
+        Row::ChatLevel,
+        S::Audio,
+        D,
+        P::RowChatLevel,
+        P::HelpChatLevel,
+    ),
+    def(
+        Row::BattlefieldLevel,
+        S::Audio,
+        D,
+        P::RowBattlefieldLevel,
+        P::HelpBattlefieldLevel,
+    ),
+    def(
+        Row::AtmosphereLevel,
+        S::Audio,
+        D,
+        P::RowAtmosphereLevel,
+        P::HelpAtmosphereLevel,
+    ),
+    def(
+        Row::PriorityCue,
+        S::Audio,
+        D,
+        P::RowPriorityCue,
+        P::HelpPriorityCue,
+    ),
     def(Row::Music, S::Audio, D, P::RowMusic, P::HelpMusic),
+    def(
+        Row::LowerMusic,
+        S::Audio,
+        D,
+        P::RowLowerMusic,
+        P::HelpLowerMusic,
+    ),
     def(
         Row::MusicTheme,
         S::Audio,
@@ -517,21 +577,6 @@ pub const ROWS: &[RowDef] = &[
         D,
         P::RowMusicSamples,
         P::HelpMusicSamples,
-    ),
-    def(Row::Effects, S::Audio, D, P::EffectsVolume, P::HelpEffects),
-    def(
-        Row::MuteUnfocused,
-        S::Audio,
-        D,
-        P::MuteInBackground,
-        P::HelpMuteUnfocused,
-    ),
-    def(
-        Row::PriorityCue,
-        S::Audio,
-        D,
-        P::RowPriorityCue,
-        P::HelpPriorityCue,
     ),
     def(
         Row::TableSounds,
@@ -909,8 +954,6 @@ mod tests {
             assert!(offered(row, Builds::DESKTOP), "{row:?} on a desktop");
         }
         assert_eq!(rows_of(Section::Updates, Builds::WEB).count(), 0);
-        // One rule for sound, and no interface slider: no lobby cue exists
-        // (S4-4).
         let audio: Vec<Row> = rows_of(Section::Audio, Builds::DESKTOP)
             .map(|d| d.row)
             .collect();
@@ -919,12 +962,17 @@ mod tests {
             [
                 Row::MuteAudio,
                 Row::Master,
+                Row::MuteUnfocused,
+                Row::Effects,
+                Row::InterfaceLevel,
+                Row::ChatLevel,
+                Row::BattlefieldLevel,
+                Row::AtmosphereLevel,
+                Row::PriorityCue,
                 Row::Music,
+                Row::LowerMusic,
                 Row::MusicTheme,
                 Row::MusicSamples,
-                Row::Effects,
-                Row::MuteUnfocused,
-                Row::PriorityCue,
                 Row::TableSounds
             ]
         );

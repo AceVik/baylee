@@ -1,0 +1,11 @@
+SettingsChannels = Микшер эффектов
+RowInterfaceLevel = Интерфейс
+HelpInterfaceLevel = Меню, приоритет, таймер и предупреждения
+RowChatLevel = Чат
+HelpChatLevel = Сообщения, упоминания и заявки в друзья
+RowBattlefieldLevel = Поле битвы
+HelpBattlefieldLevel = Карты, заклинания, бой и изменение количества жизней
+RowAtmosphereLevel = Атмосфера
+HelpAtmosphereLevel = Смена хода, конец партии и награды
+RowLowerMusic = Автоматически приглушать музыку
+HelpLowerMusic = Во время важных игровых звуков музыка ненадолго становится тише

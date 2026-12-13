@@ -1,0 +1,11 @@
+SettingsChannels = 効果音ミキサー
+RowInterfaceLevel = 操作音
+HelpInterfaceLevel = メニュー、優先権、タイマー、警告
+RowChatLevel = チャット
+HelpChatLevel = メッセージ、メンション、フレンド申請
+RowBattlefieldLevel = 戦場
+HelpBattlefieldLevel = カード、呪文、戦闘、ライフの増減
+RowAtmosphereLevel = 雰囲気
+HelpAtmosphereLevel = ターン交代、対戦結果、報酬
+RowLowerMusic = 音楽の音量を自動調整
+HelpLowerMusic = 重要な効果音が鳴る間、音楽の音量を一時的に下げます

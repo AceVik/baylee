@@ -127,7 +127,7 @@ HelpMusicSamples = For game music, Studio prepares the CC0 recordings for 48 kHz
 HelpMusic = Music throughout the title screen, lobby and game
 
 # Audio: the table's sounds.
-HelpEffects = The table's sounds, under your account's Table sounds
+HelpEffects = Overall level for the four groups below
 
 # Audio: silence behind other windows.
 HelpMuteUnfocused = Silence while another window has the focus

@@ -7,6 +7,7 @@
 //! (`baylee_client_core::settings_map`) says which, and in what order.
 
 use baylee_client_core::atmosphere::Atmosphere;
+use baylee_client_core::audiomix::{AudioMix, Channel};
 use baylee_client_core::bugreport::{Category, CrashConsent};
 use baylee_client_core::cue::Loudness;
 use baylee_client_core::graphics::{
@@ -409,44 +410,61 @@ fn percent(volume: f32) -> u8 {
     (volume.clamp(0.0, 1.0) * 100.0).round() as u8
 }
 
-/// Audio: one loudness per cue, one rule (S4-4).
+/// Each event uses one fader under the combined effect level.
 pub(crate) fn audio(out: &mut Out, view: &View) {
     let lang = out.lang;
     out.caption_rule(Phrase::SettingsOutput.text(lang));
-    let (master, effects, music, mute) = view.settings.map_or((1.0, 1.0, 0.5, false), |s| {
-        (
-            s.audio.master(),
-            s.audio.effects(),
-            s.music.volume(),
-            s.audio.mute_in_background,
-        )
-    });
-    let priority = view.settings.is_none_or(|s| s.audio.priority_cue);
+    let mix = view.settings.map_or_else(AudioMix::default, |s| s.audio);
+    let music = view.settings.map_or(0.5, |s| s.music.volume());
     let control = out.toggle(
         "mute-audio",
-        view.settings.is_some_and(|s| s.audio.muted),
+        mix.muted,
         Press::Settings(SettingsPress::MuteAudio),
     );
     out.row(Row::MuteAudio, control);
-    let control = out.slider("master", percent(master), Volume::Master);
+    let control = out.slider("master", percent(mix.master()), Volume::Master);
     out.row(Row::Master, control);
-    let control = out.slider("effects", percent(effects), Volume::Effects);
-    out.row(Row::Effects, control);
     let control = out.toggle(
         "mute-unfocused",
-        mute,
+        mix.mute_in_background,
         Press::Settings(SettingsPress::MuteUnfocused),
     );
     out.row(Row::MuteUnfocused, control);
+    out.caption_rule(Phrase::SettingsChannels.text(lang));
+    let control = out.slider("effects", percent(mix.effects()), Volume::Effects);
+    out.row(Row::Effects, control);
+    for (row, id, channel) in [
+        (Row::InterfaceLevel, "interface-level", Channel::Interface),
+        (Row::ChatLevel, "chat-level", Channel::Chat),
+        (
+            Row::BattlefieldLevel,
+            "battlefield-level",
+            Channel::Battlefield,
+        ),
+        (
+            Row::AtmosphereLevel,
+            "atmosphere-level",
+            Channel::Atmosphere,
+        ),
+    ] {
+        let slider = out.slider(id, percent(mix.channel(channel)), Volume::Channel(channel));
+        out.row(row, slider);
+    }
     let control = out.toggle(
         "priority-cue",
-        priority,
+        mix.priority_cue,
         Press::Settings(SettingsPress::PriorityCue),
     );
     out.row(Row::PriorityCue, control);
     out.caption_rule(Phrase::SettingsSoundtrack.text(lang));
     let control = out.slider("music", percent(music), Volume::Music);
     out.row(Row::Music, control);
+    let control = out.toggle(
+        "lower-music",
+        mix.lower_music,
+        Press::Settings(SettingsPress::LowerMusic),
+    );
+    out.row(Row::LowerMusic, control);
     music_selection(out, view);
     out.caption_rule(Phrase::SettingsAccountRule.text(lang));
     let names = labels(

@@ -1,0 +1,11 @@
+SettingsChannels = Mezclador de efectos
+RowInterfaceLevel = Interfaz
+HelpInterfaceLevel = Menús, prioridad, reloj y avisos
+RowChatLevel = Chat
+HelpChatLevel = Mensajes, menciones y solicitudes de amistad
+RowBattlefieldLevel = Campo de batalla
+HelpBattlefieldLevel = Cartas, hechizos, combate y cambios de vida
+RowAtmosphereLevel = Ambiente
+HelpAtmosphereLevel = Cambios de turno, fin de partida y recompensas
+RowLowerMusic = Bajar la música automáticamente
+HelpLowerMusic = La música baja unos instantes para resaltar los sonidos importantes

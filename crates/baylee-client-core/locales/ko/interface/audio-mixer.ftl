@@ -1,0 +1,11 @@
+SettingsChannels = 효과음 설정
+RowInterfaceLevel = 인터페이스
+HelpInterfaceLevel = 메뉴, 우선권, 타이머 및 경고
+RowChatLevel = 채팅
+HelpChatLevel = 메시지, 멘션 및 친구 요청
+RowBattlefieldLevel = 전장
+HelpBattlefieldLevel = 카드, 주문, 전투 및 생명점 변화
+RowAtmosphereLevel = 분위기
+HelpAtmosphereLevel = 턴 전환, 게임 결과 및 보상
+RowLowerMusic = 음악 음량 자동 조절
+HelpLowerMusic = 중요한 효과음이 들릴 때 음악 음량을 잠시 낮춥니다
