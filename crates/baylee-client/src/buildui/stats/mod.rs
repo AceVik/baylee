@@ -12,12 +12,15 @@ use baylee_client_core::deckbuilder::statistics::LibraryStatistics;
 use baylee_client_core::deckbuilder::{Rarity, STAT_GROUPS};
 
 mod advisor;
+mod bars;
 mod curve;
 mod mana;
 mod overview;
 mod sample;
 mod turns;
 mod types;
+
+pub(crate) use bars::install;
 
 /// Wraps a statistics section in a styled elevated card.
 fn stat_card(commands: &mut Commands, kit: Kit, children: &[Entity]) -> Entity {

@@ -122,9 +122,10 @@ pub(super) fn draw(commands: &mut Commands, env: &Env) -> Entity {
                 .spawn((
                     Node {
                         width: Val::Percent(100.0),
-                        height: Val::Percent(share * 100.0),
+                        height: Val::Percent(100.0),
                         ..default()
                     },
+                    bars::Fill(bars::Series::Curve(bucket), share),
                     BackgroundColor(tokens::ACCENT.with_alpha(0.82)),
                     Pickable::IGNORE,
                 ))

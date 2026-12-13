@@ -12,6 +12,7 @@ impl Plugin for LobbyPlugin {
         }
         crate::prefs::install(app);
         languages::install(app);
+        crate::buildui::stats::install(app);
         app.add_systems(
             PostUpdate,
             shell::extend_scrims.before(bevy::ui::UiSystems::Prepare),

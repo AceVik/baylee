@@ -1,7 +1,6 @@
 #[allow(clippy::wildcard_imports)] // The builder's dashboard vocabulary.
 use super::*;
 
-#[allow(clippy::too_many_lines)] // Build the controls in display order.
 pub(super) fn draw(commands: &mut Commands, env: &Env, rarity_counts: [u32; 4]) -> Entity {
     let kit = env.kit;
     let m = kit.m;
@@ -25,35 +24,18 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, rarity_counts: [u32; 4]) 
             flex_shrink: 0.0,
             ..default()
         });
-        let track = commands
-            .spawn((
-                Node {
-                    flex_grow: 1.0,
-                    height: m.px(7.0),
-                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                    overflow: Overflow::clip(),
-                    ..default()
-                },
-                BackgroundColor(tokens::CONTROL),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let fill = commands
-            .spawn((
-                Node {
-                    width: Val::Percent(share as f32),
-                    height: Val::Percent(100.0),
-                    ..default()
-                },
-                BackgroundColor(if group == baylee_client_core::deckbuilder::Group::Land {
-                    tokens::GOLD
-                } else {
-                    tokens::ACCENT.with_alpha(0.8)
-                }),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(track).add_child(fill);
+        let tone = if group == Group::Land {
+            tokens::GOLD
+        } else {
+            tokens::ACCENT.with_alpha(0.8)
+        };
+        let track = bars::horizontal(
+            commands,
+            kit,
+            bars::Series::Kind(group),
+            (share / 100.0) as f32,
+            tone,
+        );
         let count_lbl = cell(
             commands,
             kit,

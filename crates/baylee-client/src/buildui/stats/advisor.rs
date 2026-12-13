@@ -30,7 +30,14 @@ pub(super) fn panel(commands: &mut Commands, env: &Env) -> Option<Entity> {
                 node.min_width = px_fixed(0.0);
                 node.flex_shrink = 1.0;
             });
-        let track = bar(commands, kit, count, roles.checked);
+        let share = count as f32 / roles.checked.max(1) as f32;
+        let track = bars::horizontal(
+            commands,
+            kit,
+            bars::Series::Role(goal as u8),
+            share,
+            tokens::ACCENT,
+        );
         let number = if roles.checked == 0 {
             "—".to_string()
         } else {
@@ -54,41 +61,6 @@ pub(super) fn panel(commands: &mut Commands, env: &Env) -> Option<Entity> {
     );
     items.push(wrapping(commands, kit, &sample, kit.m.small, tokens::MUTED));
     Some(stat_card(commands, kit, &items))
-}
-
-fn bar(commands: &mut Commands, kit: Kit, count: u32, checked: u32) -> Entity {
-    let radius = BorderRadius::all(kit.m.px(4.0));
-    let track = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                flex_basis: px_fixed(0.0),
-                height: kit.m.px(6.0),
-                border_radius: radius,
-                ..default()
-            },
-            BackgroundColor(tokens::BORDER.with_alpha(0.55)),
-            Pickable::IGNORE,
-        ))
-        .id();
-    if count > 0 {
-        // The entire deck holds at most 250 cards.
-        let percent = 100.0 * count as f32 / checked.max(1) as f32;
-        let fill = commands
-            .spawn((
-                Node {
-                    width: Val::Percent(percent),
-                    height: Val::Percent(100.0),
-                    border_radius: radius,
-                    ..default()
-                },
-                BackgroundColor(tokens::ACCENT),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(track).add_child(fill);
-    }
-    track
 }
 
 fn wand(commands: &mut Commands, env: &Env, goal: Goal) -> Entity {

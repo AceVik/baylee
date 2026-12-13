@@ -61,7 +61,26 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
         m.small,
         tokens::MUTED,
     );
-    let mut analysis_items = vec![title, turns, result, note];
+    let mut analysis_items = vec![title, turns, result];
+    if let Some(probability) = chance {
+        let track = bars::horizontal(
+            commands,
+            kit,
+            bars::Series::Turn,
+            probability as f32,
+            tokens::ACCENT,
+        );
+        commands
+            .entity(track)
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.flex_basis = Val::Auto;
+                node.flex_grow = 0.0;
+                node.width = Val::Percent(100.0);
+            });
+        analysis_items.push(track);
+    }
+    analysis_items.push(note);
     if chance.is_some_and(|p| p < 0.5) {
         analysis_items.push(wrapping(
             commands,

@@ -58,7 +58,7 @@ mod retained;
 mod rows;
 pub(crate) mod sample_hand;
 mod sheets;
-mod stats;
+pub(crate) mod stats;
 
 pub(crate) use baylee_client_kit::elide::ElideText;
 pub(crate) use deck::order as deck_order;
