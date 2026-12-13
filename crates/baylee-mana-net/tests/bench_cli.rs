@@ -36,7 +36,7 @@ fn the_sum_of_the_built_in_model_is_its_sidecar() {
         .output()
         .expect("the bench runs");
     assert!(out.status.success(), "{out:?}");
-    assert_eq!(String::from_utf8_lossy(&out.stdout), "41736a02615aed96\n");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "e533e3c377728309\n");
     let sidecar = include_str!("../models/mana-v2.bmn.sum");
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), sidecar.trim());
 }

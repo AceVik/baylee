@@ -195,8 +195,8 @@ fn the_rest_of_the_row_holds_its_floors() {
         ("runtime_same_candidates", 48),
         ("runtime_same_row", 48),
         ("runtime_same_pick", 48),
-        ("runtime_net_disagrees_with_planner", 9),
-        ("runtime_pick_realised", 8),
+        ("runtime_net_disagrees_with_planner", 7),
+        ("runtime_pick_realised", 6),
     ] {
         assert!(count(name) >= floor, "{name} {} under {floor}", count(name));
     }
@@ -240,7 +240,8 @@ fn census_of_run(directory: &Path, games: usize) -> Stats {
 }
 
 /// F5 on the 200-game slice of `a-cmd2` (756 situations): the floors are what
-/// the client's path agrees with the census's row on, 13.12.2026. What parts
+/// the client's path agrees with the census's row on, 13.12.2026
+/// (the net disagrees with the planner and realises its pick less often with the P6 model than with P5's: 192/188 against 208/204). What parts
 /// is the walk's own doing (the nodes it explores and the abilities the engine
 /// offers at them), which the client's static search cannot see; see
 /// `MANA-CLIENT-DESIGN.md` §4.
@@ -260,9 +261,9 @@ fn the_200_game_slice_holds_its_floors() {
         ("runtime_same_context", 707),
         ("runtime_same_candidates", 707),
         ("runtime_same_row", 707),
-        ("runtime_same_pick", 754),
-        ("runtime_net_disagrees_with_planner", 208),
-        ("runtime_pick_realised", 204),
+        ("runtime_same_pick", 753),
+        ("runtime_net_disagrees_with_planner", 192),
+        ("runtime_pick_realised", 188),
     ] {
         assert!(count(name) >= floor, "{name} {} under {floor}", count(name));
     }
