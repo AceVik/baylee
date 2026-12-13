@@ -355,6 +355,8 @@ pub struct ChatUi {
     pub compact: bool,
     /// Search only already decrypted messages on this tab.
     pub history_find: Option<baylee_client_core::textbuf::TextBuffer>,
+    /// Opt in per search. Private results never appear on other tabs by default.
+    pub search_all: bool,
     /// Explicit, account-bound preview before sending a deck or replay.
     share: Option<share::Selection>,
     /// The group the Group tab shows, by id.
@@ -413,6 +415,7 @@ impl Default for ChatUi {
             minimised: false,
             compact: false,
             history_find: None,
+            search_all: false,
             share: None,
             shown_group: None,
             drawer: false,

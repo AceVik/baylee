@@ -75,15 +75,16 @@ impl Mounted {
                 (false, excerpt)
             })
         };
-        if self.context.as_ref().map(|b| b.search) != context.as_ref().map(|b| b.0)
+        let all = ui.history_find.is_some() && ui.search_all;
+        if self.context.as_ref().map(|b| (b.search, b.all)) != context.as_ref().map(|b| (b.0, all))
             && let Some(old) = self.context.take()
         {
             commands.entity(old.root).despawn();
         }
         if let Some((search, text)) = context {
-            let bar = self
-                .context
-                .get_or_insert_with(|| ContextBar::mount(commands, parent, fonts, inks, search));
+            let bar = self.context.get_or_insert_with(|| {
+                ContextBar::mount(commands, parent, fonts, inks, search, all, lang)
+            });
             if bar.text != text {
                 commands.entity(bar.label).insert(Text::new(&text));
                 bar.text = text;
@@ -125,6 +126,7 @@ struct ContextBar {
     label: Entity,
     text: String,
     search: bool,
+    all: bool,
 }
 
 impl ContextBar {
@@ -134,6 +136,8 @@ impl ContextBar {
         fonts: &UiFonts,
         inks: Inks,
         search: bool,
+        all: bool,
+        lang: Lang,
     ) -> Self {
         let icon = if search {
             glyph::MAGNIFIER
@@ -218,12 +222,39 @@ impl ContextBar {
             ))
             .add_children(&[main, close])
             .id();
+        if search {
+            let ink = if all { inks.accent } else { inks.soft };
+            let bg = ink.with_alpha(if all { 0.16 } else { 0.06 });
+            let scope = commands
+                .spawn((
+                    UiButton,
+                    ChatPress::SearchAll,
+                    Node {
+                        flex_shrink: 0.,
+                        align_items: AlignItems::Center,
+                        padding: UiRect::horizontal(zpx(8.)),
+                        border_radius: BorderRadius::all(zpx(6.)),
+                        ..default()
+                    },
+                    BackgroundColor(bg),
+                    Feel::tinting_to(bg, ink.with_alpha(0.25)),
+                    children![(
+                        Text::new(ChatPhrase::TabAll.text(lang)),
+                        tf_bold(fonts, z(11.)),
+                        TextColor(ink),
+                        Pickable::IGNORE
+                    )],
+                ))
+                .id();
+            commands.entity(root).insert_child(1, scope);
+        }
         commands.entity(parent).insert_child(0, root);
         Self {
             root,
             label,
             text: String::new(),
             search,
+            all,
         }
     }
 }

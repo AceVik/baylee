@@ -121,6 +121,7 @@ pub(crate) enum ChatPress {
     Compact,
     Search,
     FocusSearch,
+    SearchAll,
     DismissQuote,
     Share,
     ShareNext(bool),
@@ -790,6 +791,7 @@ fn presses(
             ChatPress::Compact => ui.compact = !ui.compact,
             ChatPress::Search => {
                 if ui.history_find.take().is_none() {
+                    ui.search_all = false;
                     ui.history_find = Some(default());
                     ui.typing = true;
                     ui.field = Field::History;
@@ -797,6 +799,10 @@ fn presses(
                     ui.field = Field::Composer;
                     ui.typing = false;
                 }
+            }
+            ChatPress::SearchAll => {
+                ui.search_all = !ui.search_all;
+                ui.follow = true;
             }
             ChatPress::FocusSearch => {
                 ui.typing = true;

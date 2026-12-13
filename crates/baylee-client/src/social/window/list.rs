@@ -151,12 +151,19 @@ pub(super) fn fill_list(
     // A chat tab, or All: a line more on the same list is appended, and
     // anything else draws it whole.
     let query = ui.history_find.as_ref().map_or("", |q| q.text().trim());
+    // An empty query must never surface private messages on a public tab.
+    let all = ui.search_all && !query.is_empty();
+    let filter = if all {
+        TabFilter::standard(ChatTab::All)
+    } else {
+        filter
+    };
     let with_log = query.is_empty() && tab == ChatTab::All && filter.log && duel.is_some();
-    let hidden = filter::hidden_channel(tab, &machine.prefs().filter(tab)).is_some();
+    let hidden = !all && filter::hidden_channel(tab, &machine.prefs().filter(tab)).is_some();
     let marker = ui
         .marker
         .as_ref()
-        .filter(|(t, _)| *t == tab)
+        .filter(|(t, _)| *t == tab && query.is_empty())
         .map(|(_, k)| k);
     let base = key_of(&(
         &machine.me().gateway,
@@ -164,7 +171,7 @@ pub(super) fn fill_list(
         tab,
         &filter,
         hidden,
-        (ui.compact, query),
+        (ui.compact, query, all),
         with_log.then_some((log_len, log_identity)),
         lang as u8,
         (tab == ChatTab::Group).then(|| shown_group(machine, ui)),
@@ -212,7 +219,7 @@ pub(super) fn fill_list(
     };
     let style = RowStyle {
         compact: ui.compact,
-        prefix: tab == ChatTab::All,
+        prefix: all || tab == ChatTab::All,
         timestamps: filter.timestamps,
     };
     let can_patch = same_list
