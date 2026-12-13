@@ -441,8 +441,25 @@ offers personal decks and house decks. The builder gives the working deck the
 larger desktop pane, with the searchable card catalog beside it; narrow screens
 use tabs. Quantity-weighted mana value, distinct cards, land share and opening
 seven land probability complement the mana curve, colored pips and legality
-feedback. Opening-hand statistics exclude the sideboard and apply before
-mulligans.
+feedback. Opening-hand statistics exclude the sideboard and the commanders
+in the command zone. The turn selector estimates the probability of drawing
+at least as many lands as the chosen turn number. It starts with seven cards
+and draws one per subsequent turn. The same assumptions apply to saved
+variants. The estimate omits mulligans, extra draws, ramp and play legality.
+Unresolved cards or too few cards for the requested draw suppress the
+estimate. Source counts are estimates based on printed production text.
+Conditional sources and fetches can be missed.
+
+The sample hand has a private copy of the shuffled library. A London mulligan
+deals up to seven and increases the number to put on the bottom by one.
+Select those cards in order, keep the hand and draw from the remaining
+library. The histogram uses the same 1,000 seeds before mulligans, so a
+change in the list can be compared on the same samples. Editing the library
+invalidates the experiment. No action in this view edits a saved deck.
+
+The replay list groups completed two-player games with a single identifiable
+commander on either side by the pair of commanders. Only loaded results enter
+these counts. Different builds of the same commander therefore share a record.
 
 Personal collections follow a signed-in Central account across gateways.
 The account worker reads and writes encrypted deck snapshots, checks the
