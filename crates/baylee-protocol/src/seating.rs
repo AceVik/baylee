@@ -3,6 +3,9 @@
 //! deck, grant and arrival order) move only after the last required decision.
 use serde::{Deserialize, Serialize};
 
+mod teams;
+pub use teams::{TEAM_NAME_LIMIT, TeamNameCommand, TeamNameFault, TeamNames};
+
 /// @description The requested seating operation. Choose asks another person
 /// first. Place assigns a fixed position as host. Keep, follow and copy
 /// resolve setup choices. `swap_setup` exchanges just the two positions.
