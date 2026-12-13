@@ -19,7 +19,11 @@ impl Duck {
             Cue::YourMove | Cue::Refused | Cue::ClockLow => {
                 self.alert.trigger(strength, 0.21);
             }
-            Cue::FirstStrike | Cue::CombatStrike | Cue::MyLifeLost | Cue::MyLifeGained => {
+            Cue::FirstStrike
+            | Cue::CombatStrike
+            | Cue::MyLifeLost
+            | Cue::MyLifeGained
+            | Cue::Countered => {
                 self.impact.trigger(strength, 0.19);
             }
             Cue::GameWon | Cue::GameLost | Cue::GameDrawn => {

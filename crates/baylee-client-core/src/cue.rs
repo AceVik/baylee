@@ -104,13 +104,25 @@ pub enum Cue {
     SpellCast,
     /// A player activated an ability that went on the stack.
     Activated,
+    /// A spell was countered, distinct from leaving the stack without resolving.
+    Countered,
+    /// A player discarded a card. Several simultaneous discards share one cue.
+    Discarded,
+    /// The table switched to day.
+    Day,
+    /// The table switched to night.
+    Night,
+    /// A seat became the monarch.
+    Crowned,
+    /// A seat took the initiative.
+    Initiative,
 }
 
 impl Cue {
     /// Every cue, in no particular order but in *all* of them.
     ///
     /// Tests use this list to check every voice and each supported count.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 25] = [
         Self::FirstStrike,
         Self::CombatStrike,
         Self::MyLifeLost,
@@ -130,6 +142,12 @@ impl Cue {
         Self::LandPlayed,
         Self::SpellCast,
         Self::Activated,
+        Self::Countered,
+        Self::Discarded,
+        Self::Day,
+        Self::Night,
+        Self::Crowned,
+        Self::Initiative,
     ];
 
     /// Its own name, for `/state` and for whatever ends up playing it.
@@ -158,6 +176,12 @@ impl Cue {
             Self::LandPlayed => "LandPlayed",
             Self::SpellCast => "SpellCast",
             Self::Activated => "Activated",
+            Self::Countered => "Countered",
+            Self::Discarded => "Discarded",
+            Self::Day => "Day",
+            Self::Night => "Night",
+            Self::Crowned => "Crowned",
+            Self::Initiative => "Initiative",
         }
     }
 
@@ -472,6 +496,26 @@ impl Cues {
                     controller,
                     ..
                 } => self.enqueue(Beat::seated(Cue::Activated, controller)),
+                LogEvent::Countered { .. } => self.push(Cue::Countered),
+                LogEvent::Discarded { player, .. } => {
+                    self.enqueue(Beat::seated(Cue::Discarded, player))
+                }
+                LogEvent::DayNight { now } => {
+                    // A chain can move the dial more than once in one frame.
+                    // The player only sees its final designation.
+                    let (now, before) = match now {
+                        baylee_view::DayNight::Day => (Cue::Day, Cue::Night),
+                        baylee_view::DayNight::Night => (Cue::Night, Cue::Day),
+                    };
+                    self.retract(before);
+                    self.push(now);
+                }
+                LogEvent::BecameMonarch { player } => {
+                    self.enqueue(Beat::seated(Cue::Crowned, player))
+                }
+                LogEvent::TookInitiative { player } => {
+                    self.enqueue(Beat::seated(Cue::Initiative, player))
+                }
                 _ => {}
             }
         }
@@ -936,6 +980,62 @@ mod tests {
         assert_eq!(
             queue.take(),
             [Cue::LandPlayed, Cue::SpellCast, Cue::Activated].map(|cue| Beat::seated(cue, player)),
+        );
+    }
+
+    #[test]
+    fn public_context_cues_ignore_history_and_consolidate_a_busy_resolution() {
+        use baylee_view::{DayNight, LogEntry, LogEvent, LogObject, LogTail};
+        let player = who(2);
+        let discard = LogEvent::Discarded {
+            player,
+            card: LogObject::Hidden,
+        };
+        let events = [
+            LogEvent::DayNight { now: DayNight::Day },
+            discard.clone(),
+            discard,
+            LogEvent::DayNight {
+                now: DayNight::Night,
+            },
+            LogEvent::DidNotResolve {
+                object: LogObject::Hidden,
+                ability: true,
+            },
+            LogEvent::Countered {
+                spell: LogObject::Hidden,
+            },
+            LogEvent::BecameMonarch { player },
+            LogEvent::TookInitiative { player },
+        ];
+        let mut tail = LogTail {
+            from: 0,
+            entries: events
+                .into_iter()
+                .map(|event| LogEntry {
+                    event,
+                    turn: 3,
+                    repeat: 1,
+                    at: 0,
+                    phase: None,
+                    step: None,
+                })
+                .collect(),
+        };
+        let mut cues = Cues::new();
+        cues.note_plays(&tail, tail.entries.len(), 10);
+        assert!(cues.pending().is_empty());
+        tail.from = 8;
+        cues.note_plays(&tail, tail.entries.len(), 11);
+        assert_eq!(
+            cues.take(),
+            [
+                Beat::seated(Cue::Discarded, player),
+                Beat::once(Cue::Night),
+                Beat::once(Cue::Countered),
+                Beat::seated(Cue::Crowned, player),
+                Beat::seated(Cue::Initiative, player),
+            ]
         );
     }
 

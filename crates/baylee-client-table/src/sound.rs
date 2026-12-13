@@ -134,7 +134,14 @@ pub fn tell_the_cues_the_time(time: Res<Time>, mut duel: ResMut<Duel>) {
 fn group(cue: Cue) -> Channel {
     match cue {
         Cue::YourMove | Cue::Refused | Cue::ClockLow => Channel::Interface,
-        Cue::GameWon | Cue::GameLost | Cue::GameDrawn | Cue::TurnPassed => Channel::Atmosphere,
+        Cue::GameWon
+        | Cue::GameLost
+        | Cue::GameDrawn
+        | Cue::TurnPassed
+        | Cue::Day
+        | Cue::Night
+        | Cue::Crowned
+        | Cue::Initiative => Channel::Atmosphere,
         _ => Channel::Battlefield,
     }
 }
@@ -198,11 +205,11 @@ pub fn play_the_cues(
 fn rank(cue: Cue) -> u8 {
     match cue {
         Cue::Refused | Cue::FirstStrike | Cue::CombatStrike | Cue::ClockLow => 0,
-        Cue::MyLifeLost | Cue::MyLifeGained => 1,
+        Cue::MyLifeLost | Cue::MyLifeGained | Cue::Countered => 1,
         Cue::TheirLifeLost | Cue::TheirLifeGained => 2,
         Cue::CreatureShrank => 3,
-        Cue::CreatureGrew => 4,
-        Cue::CardDrawn => 5,
+        Cue::CreatureGrew | Cue::Crowned | Cue::Initiative => 4,
+        Cue::CardDrawn | Cue::Discarded => 5,
         Cue::LandPlayed | Cue::SpellCast | Cue::Activated => 6,
         _ => 7,
     }

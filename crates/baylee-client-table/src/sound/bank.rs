@@ -109,6 +109,12 @@ pub(super) fn duel(beat: Beat, cycle: usize) -> Voice {
         Cue::LandPlayed => Clip::Land.at(0.17, 1.0),
         Cue::SpellCast => Clip::Spell.at(0.21, 1.0),
         Cue::Activated => Clip::Clasp.at(0.15, 1.15),
+        Cue::Countered => Clip::Frost.at(0.23, 1.14),
+        Cue::Discarded => Clip::Land.at(0.14, 0.78),
+        Cue::Day => Clip::Gain.at(0.14, 1.23),
+        Cue::Night => Clip::Spell.at(0.13, 0.67),
+        Cue::Crowned => Clip::Reward.at(0.19, 0.88),
+        Cue::Initiative => Clip::Invite.at(0.17, 0.85),
     };
     // A one-point ping and a heavy swing should have different weight.
     // Pitch and gain fall within the original voice's peak budget.
