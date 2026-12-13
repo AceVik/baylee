@@ -76,6 +76,23 @@ All 64 patches from `4083ae3c3` and all 115 from `0db895b38` replayed into the t
 - **Deck variants.** Unknown cards, a missing commander row, unavailable lists and unreadable variants no longer let a partial deck pass. Row and copy limits apply before the preview allocates cards. The UI shares that parse for its totals. Two regression tests failed on the old loader. Clearing a deck before catalogue arrival could restore its old commander. Switching variants could retain warnings and row state. The fix also clears obsolete print pickers, recent cards and mismatched lists on variant changes. A matching list stays in place. The tests use isolated decks.
 - **Lion Sash.** The checked-in generated ability still uses `AddCounter` after exiling the target, as described in the [reader notes](../llm-learnings.md). The reader has a source-counter correction but this generated definition has not picked it up. Its condition also counts any exiled graveyard card. The rules follow-up should contrast a land with an instant, inspect the source's counter count before and after each resolution, and repeat with the Equipment attached. No engine, card generation, rules revision or view patch was made in this client pass.
 
+  A minimal follow-up fixture starts each case with Lion Sash on the battlefield,
+  no +1/+1 counters on it, one white mana available, and exactly one legal
+  graveyard target. Activate its white ability and resolve it. With a land as
+  the target, the land should be exiled and Lion Sash should have one +1/+1
+  counter. In a separate fresh game, use an instant instead: it should be
+  exiled and Lion Sash should still have zero counters. Repeat both cases with
+  Lion Sash reconfigured onto another creature; after the land case check the
+  attached creature's power and toughness as well as Lion Sash's counter.
+  Compare the authoritative state with the seat view before attributing any
+  mismatch to the client. The current definition tests
+  `ExiledFromGraveyard(&Filter::Any)` and uses `Effect::AddCounter`, whose
+  resolution follows named object targets; both differ from the card's stated
+  permanent-card condition and source-counter instruction. These are source
+  findings, not a claim that the fixture has been run or that the exact
+  displayed symptom has been reproduced. A fix needs the normal card-reader,
+  rules-revision and old-record compatibility work.
+
 ## Browser checks
 
 - The reference did not build for wasm. The first working build and the two successive art deferrals were served locally at `/play/` with the page's CSP and no HTTP compression. On a fresh Chrome origin the request body sizes of pre-login PNG and TTF files went from **91,890,121** to **42,513,917** to **16,281,919** bytes (82.3% below the first working build). The last sample consisted of 2,770,697 bytes of brand assets, 2,418,608 bytes of fonts and 11,092,614 bytes of scenes. The game module, scripts, stylesheet and HTML are separate. No live gateway, game downloads or device-cache assumptions are included.
