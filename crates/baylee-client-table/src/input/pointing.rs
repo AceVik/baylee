@@ -47,6 +47,7 @@ fn inspect_pile(duel: &mut Duel, object: ObjectId) {
 pub struct SeatPresses<'w, 's> {
     tabs: Query<'w, 's, &'static PlayerTab>,
     plates: Query<'w, 's, &'static crate::hud::PlateTab>,
+    touch: crate::hud::hint::seat::TouchInput<'w, 's>,
 }
 
 /// Pointer handling: clicking a card, a player tab, or a rail button.
@@ -60,7 +61,7 @@ pub fn pointer(
     mut clicks: MessageReader<PointerClick>,
     cards: Query<&CardVisual>,
     hand_cards: Query<&HandCardVisual>,
-    seats: SeatPresses,
+    mut seats: SeatPresses,
     (peek_chips, scrollbars, group_toggles): (
         Query<&crate::hud::peeks::PeekChip>,
         Query<&bevy::ui_widgets::Scrollbar>,
@@ -83,7 +84,7 @@ pub fn pointer(
 ) {
     let whole = shift_held(keys.as_deref());
     for click in clicks.read() {
-        if duel.inspection.consumed(click.pointer.id) {
+        if duel.inspection.consumed(click.pointer.id) || touched.reading.blocked(click.pointer.id) {
             continue;
         }
         let e = click.entity;
@@ -92,6 +93,7 @@ pub fn pointer(
                 continue;
             }
             if click.button == PointerButton::Secondary
+                || touched.reading.inspect_pile(click.pointer.id, card.object)
                 || (matches!(click.pointer.id, PointerId::Touch(_))
                     && click.duration >= choice_touch::HOLD)
             {
@@ -124,6 +126,13 @@ pub fn pointer(
         {
             continue;
         }
+        if matches!(click.pointer.id, PointerId::Touch(_))
+            && (choices.dragged(click) || click.duration >= choice_touch::HOLD)
+            && find_in_lineage(e, &hand_cards, &parents).is_some()
+        {
+            touched.cancel_press(click.pointer.id);
+            continue;
+        }
         if let Some(object) = find_in_lineage(e, &cards, &parents)
             .map(|v| v.object)
             .or_else(|| find_in_lineage(e, &hand_cards, &parents).map(|h| h.object))
@@ -145,16 +154,30 @@ pub fn pointer(
             crate::touch::answer_click(&mut touched, click.pointer.id, click.button, answer);
             continue;
         }
-        // A seat's plate on the table (the owner, 08.10.2026): a press
-        // chooses the seat while a question can target it, and is nothing
-        // otherwise — never the camera, which the players' strip moves.
+        // A stationary hold requests the same player card as a desktop
+        // hover. Only a short tap may aim at a player or move the camera.
+        if seats.touch.control(click, choices.dragged(click), &duel) {
+            continue;
+        }
         if let Some(plate) = find_in_lineage(e, &seats.plates, &parents) {
+            if seats
+                .touch
+                .consumes(click, choices.dragged(click), plate.player, true, &duel)
+            {
+                continue;
+            }
             if let Some(i) = duel.interaction.as_mut() {
                 i.toggle_player(plate.player);
             }
             continue;
         }
         if let Some(tab) = find_in_lineage(e, &seats.tabs, &parents) {
+            if seats
+                .touch
+                .consumes(click, choices.dragged(click), tab.player, false, &duel)
+            {
+                continue;
+            }
             // A seat is a legal target of what is being cast ("any target",
             // CR 115.4), so the tab is how a player points at a face. It only
             // stops being a camera control while that is true — and a click
@@ -516,8 +539,12 @@ pub fn pointer_hover(
     // that is the whole point.
     if let Some(object) = duel.hovered {
         let alive = match *source {
-            HoverSource::Hand => hand_cards.iter().any(|(h, s)| !s && h.object == object),
-            HoverSource::Stack => hand_cards.iter().any(|(h, s)| s && h.object == object),
+            HoverSource::Hand | HoverSource::HeldHand => {
+                hand_cards.iter().any(|(h, s)| !s && h.object == object)
+            }
+            HoverSource::Stack | HoverSource::HeldStack => {
+                hand_cards.iter().any(|(h, s)| s && h.object == object)
+            }
             // Drawn *and* still lying where the pointer found it. The second
             // half is [`HoverZone`]'s whole reason for existing: a permanent
             // that becomes the top of a graveyard keeps this very entity and
@@ -535,7 +562,9 @@ pub fn pointer_hover(
             // firing an `Out`. Held against the tray's own rows for exactly
             // the reason the two above are held against theirs.
             HoverSource::Tray => tray_cards.iter().any(|t| t.object == object),
-            HoverSource::Choice => choice_previews.iter().any(|t| t.object == object),
+            HoverSource::Choice | HoverSource::HeldChoice => {
+                choice_previews.iter().any(|t| t.object == object)
+            }
             // Somebody else's write — the keyboard cursor, most often, and
             // the union is that cursor's own invariant rather than a
             // weakening of the two above. The two kinds of hover are valid
@@ -622,6 +651,9 @@ pub fn pointer_hover(
             } else if let Some((h, stack)) =
                 find_hand_in_lineage(over.entity, &hand_cards, &parents)
             {
+                if over.pointer.id.is_touch() {
+                    continue;
+                }
                 duel.hovered = Some(h.object);
                 duel.hovered_at = Some(HoverSpot::Point(at));
                 *source = if stack {
@@ -723,9 +755,14 @@ pub fn pointer_hover(
         duel.hovered_pile = None;
     }
 
-    if let Some((row, object, at, held)) =
-        choice_touch.held(hovers.as_deref(), &choice_previews, &cards, &parents, &duel)
-    {
+    if let Some((row, object, at, held)) = choice_touch.held(
+        hovers.as_deref(),
+        &choice_previews,
+        &cards,
+        &parents,
+        &mut duel,
+        ui.as_deref(),
+    ) {
         if duel.hovered != Some(object) || *source != held {
             let spot = if held == HoverSource::HeldTable {
                 *zone = duel.view.as_ref().and_then(|view| hover_zone(view, object));
@@ -738,18 +775,23 @@ pub fn pointer_hover(
             duel.hovered_at = Some(spot);
             *source = held;
         }
-    } else if *source == HoverSource::HeldTable
-        || (*source == HoverSource::Choice
-            && hovers.is_some()
-            && !still_over(
-                hovers.as_deref(),
-                &cards,
-                &hand_cards,
-                &tray_cards,
-                &choice_previews,
-                &parents,
-                duel.hovered,
-            ))
+    } else if matches!(
+        *source,
+        HoverSource::HeldTable
+            | HoverSource::HeldHand
+            | HoverSource::HeldStack
+            | HoverSource::HeldChoice
+    ) || (*source == HoverSource::Choice
+        && hovers.is_some()
+        && !still_over(
+            hovers.as_deref(),
+            &cards,
+            &hand_cards,
+            &tray_cards,
+            &choice_previews,
+            &parents,
+            duel.hovered,
+        ))
     {
         // A release, or a card scrolled out from under a stationary mouse.
         duel.hovered = None;
@@ -782,6 +824,12 @@ pub enum HoverSource {
     Table,
     /// One stationary touch on a permanent, until the finger is lifted.
     HeldTable,
+    /// A hand or command card held to read, including during a sideways drag.
+    HeldHand,
+    /// A stack row held to read without selecting it.
+    HeldStack,
+    /// A choice tile held to read without answering the pending question.
+    HeldChoice,
     /// A row in the zone browser.
     Tray,
     /// A card named by a target or attacker choice row.
