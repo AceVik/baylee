@@ -935,6 +935,48 @@ fn a_win_played_with_a_priority_hold_verifies_with_its_hold() {
     );
 }
 
+/// The Forest drawn on turn three is optional. Verify the whole action
+/// trace, including the holds that can remove a player's priority stops.
+#[test]
+fn door_eight_accepts_either_pump_timing_with_or_without_the_last_forest() {
+    for late_pump in [false, true] {
+        for play_forest in [false, true] {
+            for hold in [PriorityHold::Always, PriorityHold::PassWhenNothingToDo] {
+                let mut d = Driver::new(8);
+                let hawk = d.find_bf(P0, "Healer's Hawk");
+                if late_pump {
+                    d.attack_ids(vec![hawk]);
+                    d.pass_until_step(Phase::Combat, Step::DeclareBlockers);
+                }
+                d.tap_mana("Forest");
+                d.cast_hand("Giant Growth");
+                d.target_objects(vec![hawk]);
+                d.resolve_stack();
+                if !late_pump {
+                    d.attack_ids(vec![hawk]);
+                }
+                d.submit(PlayerAction::SetPriorityHold(hold));
+                d.pass_until_step(Phase::FirstMain, Step::Main);
+                while d.session.state().turn.number < 3 && !d.is_over() {
+                    d.submit(PlayerAction::PassPriority);
+                    d.pass_until_step(Phase::FirstMain, Step::Main);
+                }
+                assert_eq!(d.session.state().turn.number, 3);
+                if play_forest {
+                    d.play_land("Forest");
+                }
+                d.attack_ids(vec![hawk]);
+                d.pass_until_over();
+                assert!(d.won());
+                assert!(
+                    verify_solution(8, &d.recorded).unwrap(),
+                    "pump after blockers: {late_pump}, land: {play_forest}, hold: {hold:?}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn naive_pass_idle_loses_on_all_24_doors() {
     for door in 1..=DOORS {
