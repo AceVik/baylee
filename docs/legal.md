@@ -1,5 +1,25 @@
 # Legal & Licensing Policy
 
+### Sonnenhain · 13 December 2026
+
+Adventure extends Baylee's existing non-commercial desktop client and
+uses the existing tables and decks under the 2 October owner decision.
+The [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy)
+limits reuse of Wizards IP in other games. Keep the world, characters,
+story, sound and models independent. No Wizards media, new card scripts,
+copied maps, commercial game assets or additional card image service are
+part of this change. Retain the project's unofficial fan notices.
+
+The [asset register](../art/baylee/world/README.md) records the inputs and
+providers. The review covers [Higgsfield](https://higgsfield.ai/terms-of-use-agreement)
+§§4.4 and 5.2(iv), [ElevenLabs EEA terms](https://elevenlabs.io/terms-of-use-eu)
+§4, the [Voice Library Addendum](https://elevenlabs.io/vlaeu) §2 and the
+[Music Terms](https://elevenlabs.io/music-terms) §4. Use is limited here to
+embedded non-commercial game media. Keep outputs out of training sets and
+do not redistribute as a music library. No claim of exclusivity or blanket
+rights clearance. The music provider's own agreement with Higgsfield was
+unavailable. Recheck account terms and distribution scope before release.
+
 Private, non-commercial fan project hosted as open source on GitHub.
 Not legal advice; for a public/commercial launch consult a Fachanwalt für
 Urheber- und Medienrecht.
