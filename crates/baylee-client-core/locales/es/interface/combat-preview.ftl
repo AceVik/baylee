@@ -13,3 +13,5 @@ ImpactTap = Girar
 ImpactLethal = Parece letal
 ImpactController = Controlador
 ImpactLeft = Queda
+ChoiceTap = Toca para elegir
+ChoiceHold = Mantén pulsada una carta para verla

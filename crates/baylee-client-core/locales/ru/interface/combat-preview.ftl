@@ -13,3 +13,5 @@ ImpactTap = Повернуть
 ImpactLethal = Вероятно смертельно
 ImpactController = Контролирующий игрок
 ImpactLeft = Остаток
+ChoiceTap = Нажмите для выбора
+ChoiceHold = Удерживайте карту для просмотра

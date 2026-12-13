@@ -13,3 +13,5 @@ ImpactTap = Tappen
 ImpactLethal = Wohl tödlich
 ImpactController = Beherrscher
 ImpactLeft = Übrig
+ChoiceTap = Zum Auswählen tippen
+ChoiceHold = Karte für Vorschau gedrückt halten

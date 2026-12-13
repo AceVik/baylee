@@ -13,3 +13,5 @@ ImpactTap = 탭
 ImpactLethal = 사망 예상
 ImpactController = 조종자
 ImpactLeft = 남음
+ChoiceTap = 탭하여 선택
+ChoiceHold = 카드를 길게 눌러 미리 보기

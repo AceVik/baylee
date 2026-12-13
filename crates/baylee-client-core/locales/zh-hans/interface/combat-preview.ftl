@@ -13,3 +13,5 @@ ImpactTap = 横置
 ImpactLethal = 预计致命
 ImpactController = 操控者
 ImpactLeft = 剩余
+ChoiceTap = 轻触选择
+ChoiceHold = 长按卡牌预览

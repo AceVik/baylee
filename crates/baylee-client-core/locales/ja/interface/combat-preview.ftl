@@ -13,3 +13,5 @@ ImpactTap = タップ
 ImpactLethal = 死亡の見込み
 ImpactController = コントローラー
 ImpactLeft = 残り
+ChoiceTap = タップで選択
+ChoiceHold = カードを長押しして拡大

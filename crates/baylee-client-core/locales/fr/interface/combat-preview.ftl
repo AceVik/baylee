@@ -13,3 +13,5 @@ ImpactTap = Engager
 ImpactLethal = Probablement fatal
 ImpactController = Contrôleur
 ImpactLeft = Reste
+ChoiceTap = Toucher pour choisir
+ChoiceHold = Appui long sur une carte pour l’agrandir

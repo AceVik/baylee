@@ -13,3 +13,5 @@ ImpactTap = Virar
 ImpactLethal = Provavelmente letal
 ImpactController = Controlador
 ImpactLeft = Restam
+ChoiceTap = Toque para escolher
+ChoiceHold = Segure a carta para ampliar

@@ -13,3 +13,5 @@ ImpactTap = Tap
 ImpactLethal = Likely lethal
 ImpactController = Controller
 ImpactLeft = Left
+ChoiceTap = Tap to choose
+ChoiceHold = Hold a card to preview

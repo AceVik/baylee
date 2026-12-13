@@ -13,3 +13,5 @@ ImpactTap = TAPpa
 ImpactLethal = Probabilmente letale
 ImpactController = Controllore
 ImpactLeft = Resta
+ChoiceTap = Tocca per scegliere
+ChoiceHold = Tieni premuta una carta per ingrandirla
