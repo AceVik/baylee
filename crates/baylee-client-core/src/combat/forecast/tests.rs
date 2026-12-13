@@ -157,3 +157,29 @@ fn a_missing_blocker_is_not_an_open_lane_or_a_license_to_guess() {
     });
     assert!(Forecast::read(&view, &Combat::read(&view, None)).is_none());
 }
+
+#[test]
+fn repeated_frames_reuse_the_result_but_a_revised_board_or_draft_does_not() {
+    let mut view = attacked(token(1, 1, "Cat", 5, 5), token(2, 0, "Dog", 1, 1));
+    let mut i = draft(&view);
+    let mut cache = ForecastCache::default();
+    let original = cache.read(&view, &i).expect("forecast").balances.as_ptr();
+    assert_eq!(
+        original,
+        cache.read(&view, &i).expect("forecast").balances.as_ptr()
+    );
+    view.battlefield[1].power = Some(6);
+    assert_eq!(
+        cache.read(&view, &i).expect("forecast").balances[0].after,
+        34
+    );
+    view.seats[0].life = 20;
+    assert_eq!(
+        cache.read(&view, &i).expect("forecast").balances[0].after,
+        14
+    );
+    i.toggle(id(2));
+    assert_eq!(cache.read(&view, &i).expect("forecast").deaths, [id(2)]);
+    view.battlefield[0].keywords = K::INDESTRUCTIBLE.bits();
+    assert!(cache.read(&view, &i).expect("forecast").deaths.is_empty());
+}

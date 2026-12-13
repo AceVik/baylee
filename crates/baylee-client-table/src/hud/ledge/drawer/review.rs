@@ -4,14 +4,7 @@
 
 #[allow(clippy::wildcard_imports)] // drawer inputs, typography and theme
 use super::*;
-use baylee_client_core::{
-    Interaction,
-    combat::{
-        Combat, LineEnd,
-        forecast::{Balance, Forecast},
-    },
-    interaction::UNDO,
-};
+use baylee_client_core::{Interaction, combat::LineEnd, interaction::UNDO};
 use baylee_client_kit::elide::ElideText;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -44,11 +37,14 @@ impl Review {
         i: &Interaction,
         lang: Lang,
         texts: &crate::cardtext::CardTexts,
+        cache: &mut ForecastCache,
     ) -> Self {
         Self {
             undo: Phrase::ShellUndo.text(lang).into(),
             available: i.can_undo() && !duel.outbox.iter().any(crate::answers_the_question),
-            estimate: i.is_combat().then(|| Estimate::of(duel, i, lang, texts)),
+            estimate: i
+                .is_combat()
+                .then(|| Estimate::of(duel, i, lang, texts, cache)),
         }
     }
 
@@ -172,7 +168,13 @@ impl Review {
 }
 
 impl Estimate {
-    fn of(duel: &Duel, i: &Interaction, lang: Lang, texts: &crate::cardtext::CardTexts) -> Self {
+    fn of(
+        duel: &Duel,
+        i: &Interaction,
+        lang: Lang,
+        texts: &crate::cardtext::CardTexts,
+        cache: &mut ForecastCache,
+    ) -> Self {
         let unknown = || Self {
             caveat: Phrase::ForecastUnknown.text(lang).into(),
             figures: Vec::new(),
@@ -182,25 +184,9 @@ impl Estimate {
         let Some(view) = &duel.view else {
             return unknown();
         };
-        let combat = Combat::read(view, Some(i));
-        let Some(mut forecast) = Forecast::read(view, &combat) else {
+        let Some(forecast) = cache.read(view, i) else {
             return unknown();
         };
-        // Even before the first attack show the aimed player's baseline.
-        if forecast.balances.is_empty()
-            && let Some(at @ LineEnd::Seat(player)) = combat.focus
-            && let Some(seat) = view.seat(player)
-        {
-            let life = i64::from(seat.life);
-            forecast.balances.push(Balance {
-                at,
-                before: life,
-                after: life,
-                damage: 0,
-                gain: 0,
-                poison: 0,
-            });
-        }
         let public = |id| view.battlefield.iter().find(|o| o.id == id);
         let name = |id| {
             public(id).map_or_else(
@@ -252,7 +238,7 @@ impl Estimate {
         Self {
             caveat: note.text(lang).into(),
             figures,
-            deaths: forecast.deaths,
+            deaths: forecast.deaths.clone(),
             losses,
         }
     }

@@ -35,6 +35,7 @@
 use super::*;
 
 use baylee_client_core::Prompt;
+use baylee_client_core::combat::forecast::ForecastCache;
 use baylee_client_core::decisionfold::{Asked, Fate, Hung, reconcile};
 use baylee_engine::choice::Pending;
 
@@ -344,13 +345,14 @@ pub fn sync_drawer(
         Option<Res<crate::hud::scale::SafeEdges>>,
     ),
     syntax: Option<Res<DrawerSyntax>>,
-    mut last_art: Local<Option<u64>>,
+    mut retained: Local<(Option<u64>, ForecastCache)>,
 ) {
     let Ok((root, standing)) = root.single() else {
         return;
     };
     let lang = Lang::of(&settings.lang);
-    let mut next = reading(&duel, lang, &texts);
+    let (last_art, cache) = &mut *retained;
+    let mut next = reading(&duel, lang, &texts, cache);
     let raw_syntax = syntax.is_some_and(|s| s.open);
     if let Some(naming) = next.naming.as_mut() {
         naming.syntax_open = raw_syntax && naming.panel.is_none();
@@ -882,7 +884,12 @@ fn resolving_lines(
 /// it is run on every frame and the drawing is not, so what it costs is what
 /// the comparison costs.
 #[allow(clippy::too_many_lines)] // every decision kind shares one revision calculation
-fn reading(duel: &Duel, lang: Lang, texts: &crate::cardtext::CardTexts) -> DrawerRevision {
+fn reading(
+    duel: &Duel,
+    lang: Lang,
+    texts: &crate::cardtext::CardTexts,
+    cache: &mut ForecastCache,
+) -> DrawerRevision {
     let over = duel.ending().is_some();
     if over {
         // A finished game asks nothing, and the panel that was open when the
@@ -1027,7 +1034,7 @@ fn reading(duel: &Duel, lang: Lang, texts: &crate::cardtext::CardTexts) -> Drawe
         .interaction
         .as_ref()
         .filter(|i| !waiting && !elsewhere && i.has_draft_undo())
-        .map(|i| review::Review::read(duel, i, lang, texts));
+        .map(|i| review::Review::read(duel, i, lang, texts, cache));
     let faces = rows
         .iter()
         .filter_map(|row| {

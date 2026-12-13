@@ -37,7 +37,8 @@ fn blocking() -> Duel {
 fn reviewing_a_block_and_undoing_it_never_sends_or_keeps_stale_marks() {
     let mut duel = blocking();
     let texts = crate::cardtext::CardTexts::default();
-    let show = |d: &Duel| reading(d, Lang::En, &texts);
+    let mut cache = ForecastCache::default();
+    let mut show = |d: &Duel| reading(d, Lang::En, &texts, &mut cache);
     let initial = show(&duel);
     let review = initial.review.as_ref().expect("active draft");
     assert!(!review.available);
@@ -82,7 +83,12 @@ fn a_phone_keeps_the_undo_target_and_the_forecast_inside_the_scroll_area() {
     use crate::shellkit::header::testing::{bounds, layout_app};
     let mut duel = blocking();
     crate::input::pick_choice(&mut duel, 1);
-    let mut shown = reading(&duel, Lang::De, &crate::cardtext::CardTexts::default());
+    let mut shown = reading(
+        &duel,
+        Lang::De,
+        &crate::cardtext::CardTexts::default(),
+        &mut ForecastCache::default(),
+    );
     shown.phone = true;
     let (mut app, fonts) = layout_app();
     let mut commands = app.world_mut().commands();

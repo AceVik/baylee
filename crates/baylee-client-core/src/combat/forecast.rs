@@ -10,6 +10,9 @@ use baylee_core::ids::ObjectId;
 use baylee_view::{CounterKind, PlayerView, PublicObject};
 use std::collections::BTreeMap;
 
+mod cache;
+pub use cache::ForecastCache;
+
 /// One defender or a seat gaining life. Damage and life loss differ for
 /// infect, and a planeswalker's controller does not lose its loyalty.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -131,6 +134,11 @@ impl Forecast {
             let id = line.to.object()?;
             field.get_mut(&id)?.opponents.push(line.from);
             field.get_mut(&line.from)?.opponents.push(id);
+        }
+        if out.balances.is_empty()
+            && let Some(at @ LineEnd::Seat(_)) = combat.focus
+        {
+            out.balance(view, at)?;
         }
         out.split = field.values().any(|f| f.opponents.len() > 1);
         // Collect the whole step before applying any hits. A creature dying
