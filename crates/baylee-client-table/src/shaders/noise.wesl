@@ -66,6 +66,20 @@ fn hash_cell(c: vec2<i32>) -> f32 {
     return f32(h >> 8u) * (1.0 / 16777216.0);
 }
 
+/// Cubic value noise shared by the sky and felt. Keep this separate from
+/// `noise2`: its quintic interpolation produces a different surface.
+fn vnoise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let c0 = vec2<i32>(i);
+    let a = hash_cell(c0);
+    let b = hash_cell(c0 + vec2<i32>(1, 0));
+    let c = hash_cell(c0 + vec2<i32>(0, 1));
+    let d = hash_cell(c0 + vec2<i32>(1, 1));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
 /// Value noise, smoothed with the usual quintic so the derivative is
 /// continuous and the field has no visible cell edges.
 fn noise2(p: vec2<f32>) -> f32 {

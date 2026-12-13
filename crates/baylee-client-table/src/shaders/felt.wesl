@@ -36,7 +36,7 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::{globals, view};
-import baylee_client_table::shaders::noise::{hash_cell};
+import baylee_client_table::shaders::noise::{hash_cell, vnoise};
 
 struct FeltParams {
     /// The phase lamp: `rgb` its colour, `a` how much of it there is.
@@ -435,18 +435,6 @@ fn to_linear(c: vec3<f32>) -> vec3<f32> {
     let hi = pow((c + 0.055) / 1.055, vec3<f32>(2.4));
     let lo = c / 12.92;
     return select(lo, hi, c > vec3<f32>(0.04045));
-}
-
-fn vnoise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let c0 = vec2<i32>(i);
-    let a = hash_cell(c0);
-    let b = hash_cell(c0 + vec2<i32>(1, 0));
-    let c = hash_cell(c0 + vec2<i32>(0, 1));
-    let d = hash_cell(c0 + vec2<i32>(1, 1));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
 /// Four octaves, normalised back to 0..1 so callers can centre it on a half.

@@ -408,6 +408,28 @@ mod transition_tests {
 #[cfg(test)]
 mod shader_tests {
     #[test]
+    fn sky_and_felt_share_cubic_noise_through_bevys_wesl_resolver() {
+        for shader in [
+            include_str!("shaders/sky.wesl"),
+            include_str!("shaders/felt.wesl"),
+        ] {
+            assert!(!shader.contains("fn vnoise("));
+            assert!(shader.lines().any(|line| {
+                line.starts_with("import baylee_client_table::shaders::noise::")
+                    && line.contains("vnoise")
+            }));
+        }
+        crate::cardmat::testing::check_wesl(
+            &[(
+                "baylee_client_table/shaders/noise.wesl",
+                include_str!("shaders/noise.wesl"),
+            )],
+            "baylee_client_table/shaders/noise_probe.wesl",
+            "import baylee_client_table::shaders::noise::{hash_cell, vnoise};\n@fragment fn fragment() -> @location(0) vec4<f32> { return vec4<f32>(vnoise(vec2<f32>(0.25, -0.5)), hash_cell(vec2<i32>(1, 2)), 0.0, 1.0); }",
+        );
+    }
+
+    #[test]
     fn sky_shader_compiles() {
         crate::cardmat::tests::check_wgsl(
             include_str!("shaders/sky.wesl"),
