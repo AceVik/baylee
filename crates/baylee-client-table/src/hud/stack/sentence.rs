@@ -126,7 +126,10 @@ fn spell_effect(
         return None;
     }
     let object = faces.view?.object(item.id)?;
-    if !object.types.intersects(TypeSet::INSTANT | TypeSet::SORCERY) {
+    if !object
+        .types
+        .intersects(TypeSet::INSTANT.union(TypeSet::SORCERY))
+    {
         return None;
     }
     let (card, face) = object
