@@ -247,7 +247,9 @@ impl Plugin for LobbyPlugin {
             )
             .add_systems(
                 Update,
-                menus::animate.after(ui).run_if(in_state(DuelPhase::Closed)),
+                (menus::animate, crate::shellkit::states::animate_skeletons)
+                    .after(ui)
+                    .run_if(in_state(DuelPhase::Closed)),
             )
             // After `Update` and layout, so that newly built panels have their
             // computed width and whatever else wrote a colour this frame has

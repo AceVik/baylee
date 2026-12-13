@@ -6,9 +6,12 @@ use super::controls::Kit;
 use super::metrics::px_fixed;
 use super::role::Role;
 use super::surfaces::prose;
-use super::tokens::{self, RADIUS_CONTROL};
+use super::tokens;
 use crate::fonts::icon_tf;
 use bevy::prelude::*;
+
+mod loading;
+pub use loading::{CardShape, Pulse, animate_skeletons, card_skeleton};
 
 /// One short hint over a painting. Let the text determine its height
 /// and leave the rest of the scene unobstructed.
@@ -140,19 +143,7 @@ pub fn skeleton(commands: &mut Commands, kit: Kit, rows: usize) -> Entity {
         // Bars of two lengths, so a list of them reads as rows of text.
         let long = if i % 2 == 0 { 46.0 } else { 38.0 };
         for (width, height) in [(long, 12.0), (long * 0.6, 9.0)] {
-            let bar = commands
-                .spawn((
-                    Role::Skeleton,
-                    Node {
-                        width: Val::Percent(width),
-                        height: kit.m.px(height),
-                        border_radius: BorderRadius::all(px_fixed(RADIUS_CONTROL / 2.0)),
-                        ..default()
-                    },
-                    BackgroundColor(tokens::SKELETON),
-                    Pickable::IGNORE,
-                ))
-                .id();
+            let bar = loading::bar(commands, i, percent(width), kit.m.px(height));
             commands.entity(line).add_child(bar);
         }
         commands.entity(column).add_child(line);
