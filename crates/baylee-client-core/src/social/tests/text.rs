@@ -25,6 +25,7 @@ fn body(text: &str, links: Vec<BodyLink>, mentions: Vec<BodyMention>) -> Body {
         links,
         mentions,
         emote: false,
+        attachment: None,
     }
 }
 

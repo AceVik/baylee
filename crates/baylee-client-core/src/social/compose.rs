@@ -162,6 +162,7 @@ pub struct Composer {
     /// Where `↑` stands in `sent`, and the text that was typed before.
     recall: Option<(usize, String)>,
     target: Target,
+    quoted: Option<super::LineKey>,
     suggest: Option<Suggest>,
     draft: BTreeMap<Draft, String>,
     own_card_hinted: bool,
@@ -204,7 +205,20 @@ impl Composer {
 
     /// Sets the target chip.
     pub fn set_target(&mut self, target: Target) {
+        if self.target != target {
+            self.quoted = None;
+        }
         self.target = target;
+    }
+
+    /// The live draft's reply, never transmitted to another conversation.
+    pub fn quoted(&self) -> Option<&super::LineKey> {
+        self.quoted.as_ref()
+    }
+
+    /// Select or dismiss a quote.
+    pub fn quote(&mut self, key: Option<super::LineKey>) {
+        self.quoted = key;
     }
 
     /// What `#` and `@` may name here.
@@ -269,6 +283,7 @@ impl Composer {
     }
 
     fn stash(&mut self, key: Draft) {
+        self.quoted = None;
         let text = self.buffer.text().to_string();
         if text.is_empty() {
             self.draft.remove(&key);
@@ -464,6 +479,7 @@ impl Composer {
             links: Vec::new(),
             mentions: Vec::new(),
             emote,
+            attachment: None,
         };
         for Span { at, target } in refs::parse(&text, &self.candidates, &self.picked) {
             let span = [chars(at.start), chars(at.end)];
@@ -504,6 +520,7 @@ impl Composer {
 
     /// The box after a send: empty, the line remembered for `↑`.
     pub fn sent(&mut self) {
+        self.quoted = None;
         let text = self.buffer.text().trim().to_string();
         if !text.is_empty() && self.sent.back() != Some(&text) {
             self.sent.push_back(text);
@@ -519,6 +536,7 @@ impl Composer {
 
     /// Empties the box without remembering it (a command that ran).
     pub fn clear(&mut self) {
+        self.quoted = None;
         self.buffer.clear();
         self.picked.clear();
         self.suggest = None;
@@ -743,7 +761,7 @@ impl Composer {
             (Some(i), true) => (i + 1) % n,
             (Some(i), false) => (i + n - 1) % n,
         };
-        self.target = ctx.targets[next].clone();
+        self.set_target(ctx.targets[next].clone());
         ComposerOutcome::Changed
     }
 

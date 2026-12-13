@@ -90,6 +90,43 @@ fn verify(client: &mut Client, gw: &mut Gateway, tag: &str) {
 // ---------------------------------------------------------------------------
 
 #[test]
+fn replies_and_reactions_survive_encrypted_delivery_without_copying_the_original() {
+    use crate::social::{Attachment, Reaction};
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.say(&mut gw, "/w Bob The first line");
+    bob.deliver(&mut gw);
+    let key = only_key(&bob, DM_AB);
+    bob.act(&mut gw, Intent::Quote(key.clone()));
+    bob.say(&mut gw, "reply");
+    assert!(bob.social.composer().quoted().is_none());
+    bob.act(&mut gw, Intent::React(key.clone(), Reaction::Heart));
+    alice.deliver(&mut gw);
+    let lines = alice.message_lines(DM_AB);
+    assert_eq!(lines.len(), 3);
+    let context = |text: &str| {
+        lines
+            .iter()
+            .filter_map(|line| line.body())
+            .find(|body| body.text == text)
+            .unwrap()
+            .attachment
+            .clone()
+            .unwrap()
+    };
+    let reply = context("reply");
+    assert_eq!(reply, Attachment::Reply { id: key.id.clone() });
+    assert_eq!(reply.original(&alice.social, &key.conv).unwrap().key, key);
+    assert!(reply.original(&alice.social, &Conv::Global).is_none());
+    assert_eq!(
+        context("♥"),
+        Attachment::Reaction {
+            id: key.id,
+            mark: Reaction::Heart
+        }
+    );
+}
+
+#[test]
 fn sent_cue_waits_for_acceptance_and_never_plays_for_a_self_echo_or_quiet_chat() {
     let (mut gw, mut alice, bob) = pair();
     let confirmations = |client: &Client| {

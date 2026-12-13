@@ -176,6 +176,7 @@ fn body(text: &str, links: &[[usize; 2]], mentions: &[[usize; 2]]) -> Body {
             })
             .collect(),
         emote: false,
+        attachment: None,
     }
 }
 

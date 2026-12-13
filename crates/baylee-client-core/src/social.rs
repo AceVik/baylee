@@ -14,6 +14,7 @@
 //! device's vault key, and the device's secrets leave only as
 //! [`Effect::StoreSecrets`] for the OS credential store.
 
+mod attachment;
 pub mod card;
 pub mod commands;
 pub mod compose;
@@ -37,6 +38,7 @@ mod table;
 #[cfg(test)]
 mod tests;
 
+pub use attachment::{Attachment, Reaction};
 pub use baylee_seal::Entropy;
 /// Baylee Central's status types: what a person chose, what the client is
 /// doing, and how a friend is shown (`docs/client.md` §"The contact status").
@@ -577,6 +579,10 @@ pub enum Intent {
     Panel(Option<ConvId>),
     /// The private or group tab is open but has no conversation yet.
     AwaitRecipient(ChatTab),
+    /// Compose a reply to this line in its original conversation.
+    Quote(LineKey),
+    /// React to a visible line, through the normal send path.
+    React(LineKey, Reaction),
 }
 
 /// A contact's safety number and devices (§4.4, §11.8).

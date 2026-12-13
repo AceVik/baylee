@@ -45,6 +45,13 @@ pub struct Body {
     /// `/me`: drawn as `* Name text`.
     #[serde(default)]
     pub emote: bool,
+    /// Optional context, kept inside the message's normal encryption boundary.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::attachment::decode"
+    )]
+    pub attachment: Option<super::Attachment>,
 }
 
 /// A card a body links: `[Name]` at `at`.
@@ -124,6 +131,7 @@ impl Body {
             links,
             mentions,
             emote: self.emote,
+            attachment: self.attachment,
         })
     }
 
@@ -150,6 +158,7 @@ impl Body {
                 .cloned()
                 .collect(),
             emote: self.emote,
+            attachment: None,
         }
     }
 
