@@ -518,9 +518,16 @@ pub(in crate::lobby) fn header_icon_btn(
 pub(super) fn top_right_controls(
     commands: &mut Commands,
     state: &LobbyState,
-    kit: Kit,
+    mut kit: Kit,
     music_on: bool,
 ) -> Entity {
+    if kit.m.touch() {
+        // Keep the five adjacent targets separate on the scaled landscape
+        // canvas and size the language badge to match its neighbours.
+        kit.m.hit = kit.m.hit.max(66.);
+        kit.m.control = kit.m.control.max(74.);
+        kit.m.small = kit.m.small.max(20.);
+    }
     let holder = commands
         .spawn((
             Node {

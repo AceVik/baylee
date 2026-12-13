@@ -9,6 +9,17 @@ use bevy::prelude::*;
 mod marks;
 pub(super) use marks::install;
 
+// Six rows, with space above for the header and below for the home indicator.
+// A raw phone layout (web) has no 720-unit canvas to spend on this expansion.
+fn reading_size(mut kit: Kit) -> Kit {
+    if kit.m.touch() && kit.m.frame != crate::shellkit::Frame::Phone {
+        kit.m.hit = kit.m.hit.max(76.);
+        kit.m.control = kit.m.control.max(82.);
+        kit.m.small = kit.m.small.max(22.);
+    }
+    kit
+}
+
 /// Central's compact two-letter chip. The mark distinguishes both ZH entries.
 pub(super) fn badge(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
     let mark = marks::mark(commands, kit, lang);
@@ -59,12 +70,14 @@ pub(super) fn front(
     lang: Lang,
     open: bool,
 ) -> Entity {
+    let offset = kit.m.hit + 4.;
+    let kit = reading_size(kit);
     let mut menu_cmd = commands.spawn((
         Role::Opaque,
         Node {
             display: if open { Display::Flex } else { Display::None },
             position_type: PositionType::Absolute,
-            top: px_fixed(kit.m.hit + 4.0),
+            top: px_fixed(offset),
             right: px_fixed(0.0),
             width: menu_width(kit),
             flex_direction: FlexDirection::Column,
@@ -269,11 +282,13 @@ fn lang_menu_item(
 // The cell must fit “Português (Brasil)” plus mark, code and check at the selected
 // text size. A fixed world-pixel width clips the code on a Retina screen.
 fn menu_width(kit: Kit) -> Val {
-    px_fixed(kit.m.scaled(482.0).max(kit.m.small * 32.0))
+    let floor = if kit.m.touch() { 35. } else { 32. };
+    px_fixed(kit.m.scaled(482.0).max(kit.m.small * floor))
 }
 
 /// Builds the language popover card for the Lobby header.
 pub(super) fn header(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
+    let kit = reading_size(kit);
     let lang = state.lobby.lang();
     let card = commands
         .spawn((
