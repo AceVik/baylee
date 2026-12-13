@@ -121,7 +121,7 @@ pub fn words_of(object: &baylee_view::PublicObject) -> Option<PlateWords> {
         baylee_client_core::board::printed_of(object, crate::cardart::registry()),
     );
     corner
-        .shows_plate(true, false)
+        .shows_plate(crate::event_cosmetics::concealed(object).is_none(), false)
         .then(|| PlateWords::of(corner, baylee_client_core::board::asleep(object)))
 }
 

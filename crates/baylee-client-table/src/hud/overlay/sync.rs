@@ -549,7 +549,16 @@ pub fn sync_overlay(
             // The face first: it only borrows the cache, and the image below
             // needs it mutably. Asked about `shown`, so the stopgap counts as
             // art having arrived and the text card stays off the screen.
-            let built = hovered.and_then(|id| preview_face(&faces, view, &textures, id, shown));
+            let object = hovered.and_then(|id| view.object(id));
+            let hidden = crate::event_cosmetics::shown_back(
+                object.and_then(crate::event_cosmetics::concealed),
+                shown,
+                &mode,
+                &settings,
+            );
+            let built = hovered
+                .filter(|_| hidden.is_none())
+                .and_then(|id| preview_face(&faces, view, &textures, id, shown));
             // How the picture is read (owner, 13.10.2026): a split card and a
             // battle lie across their box, and a flip card or an Aftermath
             // card rotates to its other half under shift. Only a scan is
@@ -607,7 +616,6 @@ pub fn sync_overlay(
                 surfaces.badge(count)
             };
             let shells = group.map_or_default(crate::shellmat::Shells::of);
-            let object = hovered.and_then(|id| view.object(id));
             let edge = object
                 .map(crate::marksmat::strip_of)
                 .filter(|strip| !strip.is_empty())
@@ -711,12 +719,7 @@ pub fn sync_overlay(
                 cards.as_mut(),
                 &faces.widths,
             );
-            if built.is_none()
-                && key.is_none()
-                && let Some(seat) = hovered
-                    .and_then(|id| view.object(id))
-                    .and_then(crate::event_cosmetics::concealed)
-            {
+            if let Some(seat) = hidden {
                 commands
                     .entity(visual)
                     .insert(crate::event_cosmetics::HiddenPreview(seat));

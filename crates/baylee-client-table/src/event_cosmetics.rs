@@ -147,6 +147,17 @@ pub fn concealed(object: &baylee_view::PublicObject) -> Option<PlayerId> {
         .then_some(object.owner)
 }
 
+/// A concealed card always has a drawable back, even when its owner has
+/// not equipped a special sleeve. Preserve explicit requests for text.
+pub(crate) fn shown_back(
+    owner: Option<PlayerId>,
+    art: Option<baylee_client_core::images::ImageKey>,
+    mode: &crate::face::FaceMode,
+    settings: &crate::settings::ClientSettings,
+) -> Option<PlayerId> {
+    owner.filter(|_| art.is_none() && !mode.held && !settings.prefer_text_view)
+}
+
 /// The reverse of a card already visible in a public zone or an expressly
 /// shown hand. No hidden zone is indexed or reconstructed.
 pub fn visible_owner(

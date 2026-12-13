@@ -231,11 +231,10 @@ pub fn sync_scene(
                     .filter(|(_, kind)| *kind == PileKind::Library)
                     .map(|_| placement.slot.player)
             });
-        let sleeve = owner
-            .and_then(|seat| cosmetics.as_ref()?.sleeve(seat))
-            .filter(|_| placement.art.is_none());
-        let show_face = face::wants_face(&mode, &settings, textures_ref, placement.art)
-            && (sleeve.is_none() || mode.held || settings.prefer_text_view);
+        let reverse = crate::event_cosmetics::shown_back(owner, placement.art, &mode, &settings);
+        let sleeve = reverse.and_then(|seat| cosmetics.as_ref()?.sleeve(seat));
+        let show_face =
+            reverse.is_none() && face::wants_face(&mode, &settings, textures_ref, placement.art);
 
         // What the card is physically: the finish is a property of the
         // printing, so it comes from the print table — which is per seat, and
@@ -281,7 +280,7 @@ pub fn sync_scene(
             fanned.insert(placement.object, (place, placement.slot.player, kind));
         }
         let input = CardInput {
-            reverse: owner.filter(|_| placement.art.is_none() && !show_face),
+            reverse,
             sleeve: sleeve.map(Handle::id),
             decorations,
             placement: *placement,
