@@ -511,6 +511,63 @@ fn ranked_page_searches_and_cancels_beside_the_public_ladder() {
     });
 }
 
+/// No Central URL: the isolated desk answers with a known deck rating.
+/// Inspect the real rendered text before opening the picker, after choosing
+/// another deck and while waiting. No step presses a rating control.
+#[test]
+#[ignore = "opens a passive client window: cargo dev e2e"]
+fn ranked_keeps_the_selected_deck_and_rating_visible_without_an_extra_click() {
+    let launch = Launch::new()
+        .viewport(Viewport::LAPTOP)
+        .lang("de")
+        .env("BAYLEE_E2E_RANKED_FIXTURE", "1");
+    e2e::run_with(launch, |client| {
+        let reply = client
+            .devctl()
+            .post("shell", &json!({ "ranked_lobby": true }))?;
+        anyhow::ensure!(reply["ranked_lobby"] == true, "isolated lobby unavailable");
+        client.wait_until("the desk is reachable", |s| {
+            s.control("Ranked(Open)").is_some()
+                && s.at_rest()
+                && !s.flag("/account/entrance_active")
+                && !s.flag("/account/journey_active")
+        })?;
+        capture(client, "ranked-play-tables")?;
+        client.click(press("Ranked(Open)"))?;
+        client.wait_until("the first deck already has a rating", |s| {
+            s.shows("Morgenrot") && s.shows("1463 Elo") && s.shows("Gold II")
+        })?;
+        client.settled()?;
+        capture(client, "initial-rating")?;
+        client.click(press("Ranked(ToggleDecks)"))?;
+        client.wait_until("only the two Standard decks", |s| {
+            s.shows("Morgenrot")
+                && s.shows("Waldwache")
+                && !s.shows("Sternenmeer")
+                && !s.shows("Solstice")
+        })?;
+        client.settled()?;
+        capture(client, "standard-picker")?;
+        client.click(text("Waldwache"))?;
+        client.wait_until("the new selection and its rating", |s| {
+            !s.shows("Morgenrot") && s.shows("Waldwache") && s.shows("1463 Elo")
+        })?;
+        client.click(press("Ranked(Join)"))?;
+        let waiting = client.wait_until("the registered deck, rating and cancel action", |s| {
+            s.control("Ranked(Cancel)").is_some() && s.shows("Waldwache") && s.shows("1463 Elo")
+        })?;
+        let cancel = waiting.locate(&press("Ranked(Cancel)"))?;
+        anyhow::ensure!(waiting.window().contains(&cancel, 1.0));
+        client.settled()?;
+        capture(client, "waiting-with-deck")?;
+        client.click(press("Ranked(Cancel)"))?;
+        client.wait_until("the selection survives cancellation", |s| {
+            s.control("Ranked(Join)").is_some() && s.shows("Waldwache") && s.shows("1463 Elo")
+        })?;
+        Ok(())
+    });
+}
+
 /// Records `duration_ms` of real frames while `act` runs, waits for the
 /// recording to finish and returns its directory, for `baylee-tools
 /// recording encode --diff` to compare neighbouring frames.
