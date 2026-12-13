@@ -135,7 +135,7 @@ pub(crate) fn window_size() -> Option<(f32, f32)> {
 #[cfg(not(target_arch = "wasm32"))]
 fn stage_advent(
     mut control: ResMut<DevControl>,
-    mut out: MessageWriter<crate::advent_duel::AdventCommand>,
+    mut out: Option<MessageWriter<crate::advent_duel::AdventCommand>>,
     mut advent: Option<ResMut<crate::advent_duel::AdventDuel>>,
     mut book: Option<ResMut<crate::lobby::advent::Book>>,
     mut images: Option<ResMut<Assets<Image>>>,
@@ -162,6 +162,14 @@ fn stage_advent(
         return;
     }
     for job in std::mem::take(&mut control.advent_jobs) {
+        // Direct snapshots and replay files open a table without LobbyPlugin.
+        // Complete the request even when this application has no calendar.
+        let Some(out) = out.as_mut() else {
+            let _ = job
+                .reply
+                .send(r#"{"error":"advent unavailable"}"#.to_owned());
+            continue;
+        };
         let answer = match serde_json::from_str::<Ask>(&job.body) {
             Ok(ask) => match ask.action.as_str() {
                 "calendar" => {

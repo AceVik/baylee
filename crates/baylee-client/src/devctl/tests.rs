@@ -355,6 +355,20 @@ pub(super) fn ask(tx: &Sender<Job>, path: &str, body: &str) -> Receiver<String> 
     answers
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn direct_replays_can_run_dev_control_without_the_advent_plugin() {
+    let (mut app, tx) = harness();
+    app.add_systems(Update, super::stage_advent.after(pump));
+    app.update();
+    let reply = ask(&tx, "/advent", r#"{"action":"launch","door":1}"#);
+    app.update();
+    assert_eq!(
+        reply.try_recv().unwrap(),
+        r#"{"error":"advent unavailable"}"#
+    );
+}
+
 /// A hundred milliseconds, which is what one frame of the clock harness
 /// is worth in raw time.
 const RAW: std::time::Duration = std::time::Duration::from_millis(100);
