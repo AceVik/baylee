@@ -44,7 +44,7 @@ const HINT_OFFSET: Vec2 = Vec2::new(14.0, 20.0);
 const HINT_MAX_W: f32 = 340.0;
 
 /// Keep all four corners of a rotated control clear, including when a
-/// scaled table is shown on a HiDPI monitor. Bevy's inverse factor already
+/// scaled table is shown on a high-density monitor. Bevy's inverse factor already
 /// includes both DPI and `UiScale`.
 fn hint_bounds(owner: &ComputedNode, position: &UiGlobalTransform) -> Rect {
     let axes = position.matrix2;
