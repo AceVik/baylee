@@ -139,6 +139,14 @@ pieces: AI rows and the ladder's filter, the first search's sheet, the
 countdown and People only, and a result against the house. The gateway integration test covers
 the separate network path through Central and the assigned game host.
 
+## Tables and teams
+
+Table discovery keeps its filters and exposes full rooms separately.
+In the waiting room a drag captures a stable seat identity on press.
+The pointer or touch can cross a redraw without losing the source tile.
+The release is checked against the current seat and destination before
+the host submits a team change. A tap still opens the seat controls.
+
 ## The Advent calendar
 
 Signed-in players enter the calendar from the Play tab. Central selects the
@@ -158,9 +166,12 @@ A door opens its puzzle on the festive 3D table (`advent_duel.rs`): a real
 engine match from the door's preset in `baylee-advent` (the catalogue as
 data; the renderer never links the game host for it), played on the local
 host so a restart takes under a second. The player can reveal two hints and
-restart. The client records every action the seat sends, seat automation
-included (a priority hold or an ability yield makes the engine pass for the
-seat, so the replay needs it). It never credits a door itself. A win sends
+restart. At victory the client takes the player's accepted inputs from
+the completed local record for the exact puzzle preset. This leaves out
+refused clicks and the house's answers. It keeps priority holds and ability
+yields because these can make the engine pass for the seat. A host without
+a complete record uses the in-memory event trace. The client never credits
+a door itself. A win sends
 that trace to the selected gateway (`POST /v1/advent/complete`), which
 replays it on the same engine; only the official gateway then has Central
 record the door and write its reward to the account inventory in one
@@ -174,6 +185,12 @@ solution does (the witnesses live in the crate's tests). Earned artwork
 stays in the collection after the event closes. The client fetches the
 campaign illustration and earned designs through authorized Central
 requests and keeps decoded images in memory only.
+
+The collection and calendar use the same reward sheet. A
+`reward::ShowReward` event names an inventory item and works independently
+of a season. The sheet reserves space while the preview loads. Applying
+a sleeve or playmat opens the shared deck picker and asks for confirmation
+on the selected private deck. Browsing the collection changes no deck.
 
 ## Tower Echoes run client
 
@@ -424,6 +441,15 @@ identity removes its cached frame. Replacing the body of an open profile
 preserves its scroll container, header and focus targets.
 
 ## Accounts and decks
+
+A save derives a portrait from the resolved deck. A commander takes
+precedence over a signature card. The same assessment estimates a game
+plan from main-deck spells and leaves ambiguous lists unlabelled. Format
+legality is separate. The private cache is tied to the deck revision,
+algorithm and rules data. A cosmetic edit can reuse an unchanged list.
+The gallery and pickers read the cached portrait and keep space for the
+image and credit while loading. Search covers artist, signature card and
+the localized strategy as well as the deck name.
 
 Every container wears one glass (owner, 26.11.2026: the look of the sign-in
 card and its dialogs, for the contacts, the chat, the list of tables and every

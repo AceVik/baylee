@@ -1820,7 +1820,36 @@ instead, and fanned to a quarter of a card (0.26) before that.
   `a_sideways_wheel_over_a_card_scrolls_its_row_and_an_upright_one_does_not`
   and `a_wheel_over_a_scrolled_rows_felt_scrolls_it_either_way`.
 
+### Reading the battlefield and choosing objects
+
+The opponent's plate, its clock and its target anchor use one eased offset
+when the stack opens or closes. Available mana floats on the battlefield
+side of the plate, outside its layout. A hover chooses a clear rectangle
+beside the anchor in logical UI coordinates, allowing for the pointer,
+the safe area and the whole strip of compact seats. The plate edge has
+separate hover, press and selection feedback.
+
+The three rows use a larger card footprint. The combat readout separates
+changes to power and toughness from damage marked on the creature. A free
+side gutter takes status icons when it fits. A pile's size follows it into
+the large preview. A sleeve in the reverse preview carries the deck's rank
+corners. A real second face keeps its own art.
+
+Combat and targeting drawers group interchangeable choices before paging.
+They retain the individual object IDs and consult the current legal offers
+for every gesture. Two visually identical creatures can have different
+legal attacks, blocks or targets. A thumbnail can open the same inspection
+as the battlefield card without submitting a choice.
+
 ## Which ability is on the stack (and how a client names it)
+
+Entries expand for effect text and keep short plays compact. The effect
+uses the face that supplied the spell or ability, even when the tile borrows
+its art from a different object. Instants and sorceries use the same
+Scryfall language fallback and symbol layout as ability text. Long entries
+keep their own scroll area. The stop controls can name a stack entry. A
+standing response can be kept for this game or remembered across games.
+The controls recheck the selected object and ability when activated.
 
 The engine is free of card text on purpose, but a client still has to be able
 to say *"Ondu Cleric's rally trigger is resolving"* rather than *"an ability
@@ -5830,13 +5859,19 @@ filter or prompt invalidates an incoming answer, and Undo only applies
 while the search still holds the answer. The player chooses any additions
 from the filtered pool and the normal format check still applies.
 
+The statistics panel shows the odds of drawing colour sources by the
+selected turn and the opening-hand effect of a proposed substitution.
+Source counts estimate draws, not whether all mana can be spent in that
+turn. The assistant can surface up to two matching cards from the local
+pool after the client checks their availability and format.
+
 **The Create-table form.** Starting life, decision time and free mulligans
 each have shortcuts, step buttons and a text box. The assistant updates the
 same fields. The loop rule is always visible.
 For a new table only, the prompt stands first in
 the form with a send mark at its end. The answer fills only the fields it
 decides (template, chairs, life, free mulligans, the clock by its wire
-name, spectators, the name), each marked with the wand after its caption
+name, spectators, loop policy, the name), each marked with the wand after its caption
 until the player changes it; a field the player changed while the job ran
 keeps the player's value. The password field never goes to the model.
 Editing the prompt cancels the request. The client supplies the check
@@ -5844,6 +5879,14 @@ message beside Undo because a model note can repeat instructions from
 pasted text. A response with no applicable fields leaves the prompt in
 place. Undo restores the previous draft. Opening the table is a separate
 player action. The form sends no levels for the house AI's chairs.
+
+Central advertises `TableLoops` before the client opts in to loop proposals.
+The three policies are off, break after one iteration and draw under the
+rules. Against a server without this capability, an exact standalone
+command such as “Schleifen unterbrechen” or the localized field and value
+can fill this field locally. Quoted fragments in longer prompts do not
+trigger that shortcut. Undo and protection for intervening edits apply
+to both paths.
 
 **The import dialog.** The player may ask for an AI reading of prose, a
 partial list or a clean export under the list (`Importing::can_ask`).
@@ -11242,6 +11285,15 @@ name a candidate become `client.refs` (`docs/feedback.md` §"References in
 the text").
 
 ## Friends and chat (beta.8)
+
+The saved filter list from before the global channel had six positions.
+Insert Global after All during loading so that a private tab still selects
+whispers. A tab that deliberately hides the selected channel offers to
+show it without resetting the other filters. A clock marks a pending send,
+a single check means server acceptance and makes no claim about the
+recipient's connection or whether they read it. Draft edits retain the
+input field, selection and scrollback. Private drafts stay with their
+recipient even if the contact disappears.
 
 `crates/baylee-client/src/social/` draws and carries out what
 `baylee_client_core::social::Social` decides (the beta.8 social design §11;
