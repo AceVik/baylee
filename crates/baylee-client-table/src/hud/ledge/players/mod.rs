@@ -359,6 +359,25 @@ pub(in crate::hud) struct SeatFacts {
 }
 
 impl SeatFacts {
+    /// Floating mana is in the hover detail and on the battlefield. It
+    /// should not remove a chip's portrait or restart a life flash.
+    fn same_writing(&self, next: &Self) -> bool {
+        self.player == next.player
+            && self.name == next.name
+            && self.portrait == next.portrait
+            && self.colour == next.colour
+            && self.team == next.team
+            && self.role == next.role
+            && self.ai == next.ai
+            && self.own == next.own
+            && self.turn == next.turn
+            && self.plate.life == next.plate.life
+            && self.plate.monarch == next.plate.monarch
+            && self.plate.initiative == next.plate.initiative
+            && self.plate.lost == next.plate.lost
+            && self.plate.details == next.plate.details
+    }
+
     fn short_name(&self, tier: Tier) -> String {
         let profile = glyph::mcp_roster_profile(&self.name);
         let (name, _) = crate::rank_art::table::name_parts(
@@ -736,7 +755,7 @@ pub fn sync_players(
         .filter_map(|kid| buttons.get(*kid).ok().map(|(b, _, _, _)| b.player))
         .collect();
     let wanted: Vec<PlayerId> = next.seats.iter().map(|s| s.player).collect();
-    if *revision == next && drawn == wanted {
+    if !resized && *revision == next && drawn == wanted {
         return;
     }
     let want_seen = if wanted.is_empty() {
@@ -762,8 +781,13 @@ pub fn sync_players(
     let tier = next.tier.unwrap_or(Tier::Full);
     let still = prefs.all().reduce_motion;
     let same_step = revision.step == next.step;
-    if drawn == wanted && same_step && revision.tier == next.tier {
-        // The same seats: keep each chip, write it again.
+    let same_teams = revision
+        .seats
+        .iter()
+        .map(|s| s.team)
+        .eq(next.seats.iter().map(|s| s.team));
+    if drawn == wanted && same_step && same_teams && revision.tier == next.tier {
+        // Keep the other players' portraits and ongoing life flashes.
         for kid in kids.into_iter().flatten() {
             let Ok((button, mut glow, mut hint, children)) = buttons.get_mut(*kid) else {
                 continue;
@@ -771,6 +795,13 @@ pub fn sync_players(
             let Some(facts) = next.seats.iter().find(|s| s.player == button.player) else {
                 continue;
             };
+            let previous = revision.seats.iter().find(|s| s.player == button.player);
+            if revision.lang == next.lang && previous.is_some_and(|s| s.same_writing(facts)) {
+                if previous.is_some_and(|s| s.plate.pool != facts.plate.pool) {
+                    hint.set_if_neq(Hint(facts.describe(lang)));
+                }
+                continue;
+            }
             for child in children {
                 if writing.contains(*child) {
                     commands.entity(*child).try_despawn();

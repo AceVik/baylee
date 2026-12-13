@@ -203,8 +203,8 @@ fn seat_facts(view: &mut PlayerView, at: u8, name: &str, busy: bool) -> SeatFact
 #[test]
 fn the_row_of_chips_fits_the_window_at_every_seat_count() {
     let (mut app, fonts) = crate::face::tests::layout_app();
-    for window in [844.0_f32, 1708.0] {
-        for seats in [2u8, 4, 6, 8] {
+    for window in [844.0_f32, 1280., 1708.0] {
+        for seats in 2u8..=8 {
             for step in [1.0, 1.125] {
                 // A phone at the largest step seats four busy chairs
                 // whole; more are cut at the strip's edge (below).
@@ -285,6 +285,84 @@ fn the_row_of_chips_fits_the_window_at_every_seat_count() {
                 app.world_mut().entity_mut(root).despawn();
             }
         }
+    }
+}
+
+#[test]
+fn eight_seat_strip_keeps_unaffected_portraits_and_updates_width_without_a_tier_change() {
+    use baylee_client_core::test_support::{ViewBuilder, statics};
+    let mut identities = statics(0);
+    identities.seats = (0..8)
+        .map(|p| baylee_view::SeatIdentity {
+            player: PlayerId::new(p),
+            display_name: if p == 3 {
+                String::new()
+            } else {
+                format!("Long Display Name {p}#100{p}")
+            },
+            team: (p < 6).then_some((p % 3) + 1),
+            is_ai: false,
+            away: false,
+            guest: false,
+        })
+        .collect();
+    let mut duel = Duel {
+        statics: Some(identities),
+        view: Some(ViewBuilder::new(8).build()),
+        ..default()
+    };
+    crate::rebuild_board(&mut duel);
+    let mut app = App::new();
+    app.insert_resource(duel)
+        .init_resource::<UiFonts>()
+        .init_resource::<crate::settings::ClientSettings>()
+        .init_resource::<crate::prefs::Prefs>()
+        .init_resource::<PlayersRevision>()
+        .add_systems(Update, sync_players);
+    let win = app.world_mut().spawn(Window::default()).id();
+    let strip = spawn_players_strip(&mut app.world_mut().commands());
+    app.world_mut().flush();
+    app.update();
+    let words = |app: &mut App| {
+        let mut query = app
+            .world_mut()
+            .query_filtered::<(Entity, &ChildOf), With<Writing>>();
+        let mut entries = query
+            .iter(app.world())
+            .map(|(e, owner)| {
+                let p = app.world().get::<PlayerButton>(owner.parent()).unwrap();
+                (p.player.get(), e)
+            })
+            .collect::<Vec<_>>();
+        entries.sort_by_key(|s| s.0);
+        entries
+    };
+    let before = words(&mut app);
+    assert_eq!(before.len(), 8);
+    let old = app.world().get::<Node>(strip).unwrap().max_width;
+    let mut window = app.world_mut().get_mut::<Window>(win).unwrap();
+    window.resolution.set(1281., 720.);
+    app.world_mut()
+        .resource_mut::<Duel>()
+        .view
+        .as_mut()
+        .unwrap()
+        .seats[1]
+        .mana_pool
+        .white = 2;
+    app.update();
+    assert_eq!(before, words(&mut app));
+    assert_ne!(old, app.world().get::<Node>(strip).unwrap().max_width);
+    app.world_mut()
+        .resource_mut::<Duel>()
+        .view
+        .as_mut()
+        .unwrap()
+        .seats[4]
+        .life -= 2;
+    app.update();
+    for ((id, was), (_, now)) in before.iter().zip(words(&mut app)) {
+        assert_eq!(*was != now, *id == 4);
     }
 }
 

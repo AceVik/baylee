@@ -1085,10 +1085,14 @@ pub fn called(
     player: PlayerId,
     role: SeatRole,
 ) -> String {
-    let printed = statics.map_or_else(
-        || Phrase::SeatNumbered.fill(lang, &[&player.to_string()]),
-        |s| s.seat_name(player).to_string(),
-    );
+    let printed = statics
+        .and_then(|s| s.seats.iter().find(|seat| seat.player == player))
+        .map(|seat| seat.display_name.trim())
+        .filter(|name| !name.is_empty() && *name != "…")
+        .map_or_else(
+            || Phrase::SeatNumbered.fill(lang, &[&player.to_string()]),
+            str::to_owned,
+        );
     // Generic house chairs are localized; named AI seats retain the roster's
     // name, just as targeting prompts and stack entries do. A temporarily
     // held human chair keeps its name regardless of who is driving it.
