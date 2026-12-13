@@ -50,7 +50,10 @@ pub(super) fn chooser(
     picked: Option<usize>,
     previews: &[(usize, ObjectId)],
     faces: &[SelectedTarget],
-    (decision_id, phone): (Option<baylee_client_core::interaction::DecisionId>, bool),
+    (decision_id, controls): (
+        Option<baylee_client_core::interaction::DecisionId>,
+        Controls,
+    ),
 ) -> Entity {
     let row = commands
         .spawn((
@@ -97,7 +100,7 @@ pub(super) fn chooser(
             let icon = commands
                 .spawn((
                     Text::new(heading.icon.to_string()),
-                    icon_tf(fonts, 12.0),
+                    icon_tf(fonts, controls.size(12.0)),
                     TextColor(palette::CANDLE),
                     Pickable::IGNORE,
                 ))
@@ -105,7 +108,7 @@ pub(super) fn chooser(
             let label = commands
                 .spawn((
                     Text::new(heading.label.clone()),
-                    tf_bold(fonts, HINT_PT),
+                    tf_bold(fonts, controls.size(HINT_PT)),
                     TextColor(palette::DOCK_INK),
                     Pickable::IGNORE,
                 ))
@@ -153,9 +156,9 @@ pub(super) fn chooser(
                 fonts,
                 face,
                 &spec.detail,
-                mark,
+                (mark, detailed.then_some(option.index + 1)),
                 (fill, edge),
-                detailed.then_some(option.index + 1),
+                controls,
             );
             commands.entity(button).insert((
                 action,
@@ -196,9 +199,8 @@ pub(super) fn chooser(
                 Pickable::default(),
                 Node {
                     padding: UiRect::axes(px(BUTTON_PAD_X), px(5)),
-                    // A finger's 44 px on a phone.
-                    min_height: if phone {
-                        px(44)
+                    min_height: if controls.hit > 0. {
+                        px(controls.hit)
                     } else if bulk {
                         px(35)
                     } else {
@@ -221,7 +223,8 @@ pub(super) fn chooser(
                     // the words into a column beside them. Nothing in the pool
                     // prints both today, so it says what happens when one does.
                     max_width: percent(100),
-                    min_width: px(if phone { 44 } else { 0 }),
+                    min_width: px(controls.hit),
+                    justify_content: JustifyContent::Center,
                     flex_wrap: FlexWrap::Wrap,
                     ..default()
                 },
@@ -251,7 +254,7 @@ pub(super) fn chooser(
             let icon = commands
                 .spawn((
                     Text::new(mark.glyph.to_string()),
-                    icon_tf(fonts, if bulk { 16.0 } else { 12.0 }),
+                    icon_tf(fonts, controls.size(if bulk { 16.0 } else { 12.0 })),
                     TextColor(palette::CANDLE),
                     Pickable::IGNORE,
                 ))
@@ -267,7 +270,7 @@ pub(super) fn chooser(
             let check = commands
                 .spawn((
                     Text::new(glyph::CHECK.to_string()),
-                    icon_tf(fonts, 11.0),
+                    icon_tf(fonts, controls.size(11.0)),
                     TextColor(palette::CANDLE),
                     Pickable::IGNORE,
                 ))
@@ -287,7 +290,8 @@ pub(super) fn chooser(
             // Rich, not plain: a label carries printed symbols in braces and
             // drawing them as letters is what made "Tap for WUBRG" a sentence
             // nobody could read.
-            let text = crate::manaui::spawn_rich(commands, fonts, label, LABEL_PT, ink);
+            let text =
+                crate::manaui::spawn_rich(commands, fonts, label, controls.size(LABEL_PT), ink);
             commands.entity(button).add_child(text);
         }
         if let Some(cost) = option.cost {

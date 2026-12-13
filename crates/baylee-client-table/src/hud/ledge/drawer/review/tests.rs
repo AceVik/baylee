@@ -107,6 +107,8 @@ fn a_phone_keeps_the_undo_target_and_the_forecast_inside_the_scroll_area() {
         &mut ForecastCache::default(),
     );
     shown.phone = true;
+    shown.controls = Controls::PHONE;
+    shown.room = Some(142.);
     let (mut app, fonts) = layout_app();
     let mut commands = app.world_mut().commands();
     let window = commands
@@ -120,7 +122,7 @@ fn a_phone_keeps_the_undo_target_and_the_forecast_inside_the_scroll_area() {
     commands.entity(window).add_child(root);
     let panel = spawn_panel(&mut commands, root, None);
     commands.entity(panel).insert(UiTransform::default());
-    let body = cards::bounded_body(&mut commands, panel, Some(142.), true);
+    let body = cards::bounded_body(&mut commands, panel, &shown, true);
     let strip = shown
         .review
         .as_ref()

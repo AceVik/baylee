@@ -79,15 +79,18 @@ pub(super) fn load(
 pub(super) fn bounded_body(
     commands: &mut Commands,
     panel: Entity,
-    room: Option<f32>,
+    revision: &DrawerRevision,
     reset: bool,
 ) -> Entity {
     use baylee_client_kit::scroll::WheelScrolls;
     use bevy::ui::ScrollPosition;
+    let room = revision.room;
+    let width = revision.controls.panel_width();
     commands
         .entity(panel)
         .entry::<Node>()
         .and_modify(move |mut node| {
+            node.width = px(width);
             node.max_height = room.map_or(Val::Auto, px);
             node.overflow = if room.is_some() {
                 Overflow::scroll_y()
@@ -136,9 +139,9 @@ pub(super) fn tile(
     fonts: &UiFonts,
     target: &SelectedTarget,
     detail: &str,
-    mark: char,
+    (mark, ordinal): (char, Option<usize>),
     (fill, edge): (Color, Color),
-    ordinal: Option<usize>,
+    controls: Controls,
 ) -> Entity {
     let tile = commands
         .spawn((
@@ -148,11 +151,11 @@ pub(super) fn tile(
             Node {
                 // Four still fit per full row. Three can use the full line
                 // for their names, without stretching a lone card across it.
-                width: px(138),
+                width: px(if controls.roomy() { 198 } else { 138 }),
                 flex_grow: 1.0,
                 min_width: px(0),
-                max_width: px(190),
-                height: px(68),
+                max_width: px(if controls.roomy() { 274 } else { 190 }),
+                height: px(controls.size(68.)),
                 align_items: AlignItems::Center,
                 column_gap: px(6),
                 padding: UiRect::all(px(4)),
@@ -169,7 +172,7 @@ pub(super) fn tile(
             Pickable::default(),
         ))
         .id();
-    let face = slot(commands, fonts, target);
+    let face = slot(commands, fonts, target, controls);
     let details = commands
         .spawn((
             Node {
@@ -185,12 +188,12 @@ pub(super) fn tile(
             Pickable::IGNORE,
         ))
         .id();
-    let line = marks(commands, fonts, target, mark, ordinal);
+    let line = marks(commands, fonts, target, mark, ordinal, controls);
     let name = caption(
         commands,
         fonts,
         target.name.clone(),
-        11.5,
+        controls.size(11.5),
         palette::DOCK_INK,
     );
     commands.entity(details).add_children(&[line, name]);
@@ -199,7 +202,7 @@ pub(super) fn tile(
             commands,
             fonts,
             detail.to_owned(),
-            11.,
+            controls.size(11.),
             palette::DOCK_INK.with_alpha(0.82),
         );
         commands.entity(details).add_child(caption);
@@ -214,6 +217,7 @@ fn marks(
     target: &SelectedTarget,
     mark: char,
     ordinal: Option<usize>,
+    controls: Controls,
 ) -> Entity {
     let line = commands
         .spawn((
@@ -228,7 +232,7 @@ fn marks(
     let icon = |glyph: char| {
         (
             Text::new(glyph.to_string()),
-            icon_tf(fonts, 11.0),
+            icon_tf(fonts, controls.size(11.0)),
             TextColor(palette::CANDLE),
             Pickable::IGNORE,
         )
@@ -239,7 +243,7 @@ fn marks(
         let death = commands
             .spawn((
                 Text::new(glyph::SKULL.to_string()),
-                icon_tf(fonts, 11.),
+                icon_tf(fonts, controls.size(11.)),
                 TextColor(palette::DANGER),
                 Pickable::IGNORE,
             ))
@@ -248,11 +252,17 @@ fn marks(
     }
     if target.copies > 1 || ordinal.is_some() {
         let number = ordinal.map_or_else(|| format!("×{}", target.copies), |n| format!("#{n}"));
-        let badge = words(commands, fonts, number, 13., palette::CANDLE);
+        let badge = words(commands, fonts, number, controls.size(13.), palette::CANDLE);
         commands.entity(line).add_child(badge);
     }
     if let Some((p, t)) = target.pt {
-        let pt = words(commands, fonts, format!("{p}/{t}"), 11., palette::DOCK_INK);
+        let pt = words(
+            commands,
+            fonts,
+            format!("{p}/{t}"),
+            controls.size(11.),
+            palette::DOCK_INK,
+        );
         commands.entity(line).add_child(pt);
     }
     if let Some(state) = target.combat.filter(|&s| s != mark) {
@@ -260,7 +270,13 @@ fn marks(
         commands.entity(line).add_child(status);
     }
     if target.tapped {
-        let tap = crate::manaui::spawn_rich(commands, fonts, "{T}", 11., palette::DOCK_INK);
+        let tap = crate::manaui::spawn_rich(
+            commands,
+            fonts,
+            "{T}",
+            controls.size(11.),
+            palette::DOCK_INK,
+        );
         commands.entity(line).add_child(tap);
     }
     line
@@ -298,12 +314,17 @@ fn words(commands: &mut Commands, fonts: &UiFonts, label: String, size: f32, ink
         .id()
 }
 
-fn slot(commands: &mut Commands, fonts: &UiFonts, target: &SelectedTarget) -> Entity {
+fn slot(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    target: &SelectedTarget,
+    controls: Controls,
+) -> Entity {
     let slot = commands
         .spawn((
             Node {
-                width: px(40),
-                height: px(40.0 * 88.0 / 63.0),
+                width: px(controls.size(40.)),
+                height: px(controls.size(40.) * 88.0 / 63.0),
                 flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -320,12 +341,18 @@ fn slot(commands: &mut Commands, fonts: &UiFonts, target: &SelectedTarget) -> En
     }
     // Keep an actual fallback for tokens without prints and network misses.
     let badge = if let Some((p, t)) = target.pt {
-        words(commands, fonts, format!("{p}/{t}"), 12., palette::DOCK_INK)
+        words(
+            commands,
+            fonts,
+            format!("{p}/{t}"),
+            controls.size(12.),
+            palette::DOCK_INK,
+        )
     } else {
         commands
             .spawn((
                 Text::new(glyph::DIAMOND.to_string()),
-                icon_tf(fonts, 15.0),
+                icon_tf(fonts, controls.size(15.0)),
                 TextColor(palette::CANDLE),
                 Pickable::IGNORE,
             ))
@@ -341,6 +368,7 @@ pub(super) fn selected_targets(
     fonts: &UiFonts,
     lang: Lang,
     targets: &[SelectedTarget],
+    controls: Controls,
 ) -> Entity {
     let root = commands
         .spawn((
@@ -359,7 +387,13 @@ pub(super) fn selected_targets(
         .id();
     let count: usize = targets.iter().map(|t| t.copies).sum();
     let caption_text = Phrase::TargetingSelected.fill(lang, &[&count.to_string()]);
-    let caption = sentence(commands, fonts, &caption_text, HINT_PT, palette::DOCK_INK);
+    let caption = sentence(
+        commands,
+        fonts,
+        &caption_text,
+        controls.size(HINT_PT),
+        palette::DOCK_INK,
+    );
     let row = commands
         .spawn((
             Node {
@@ -379,9 +413,9 @@ pub(super) fn selected_targets(
             fonts,
             target,
             "",
-            glyph::CHECK,
+            (glyph::CHECK, None),
             (palette::CANDLE.with_alpha(PICKED_WASH), palette::CANDLE),
-            None,
+            controls,
         );
         commands.entity(row).add_child(card);
     }

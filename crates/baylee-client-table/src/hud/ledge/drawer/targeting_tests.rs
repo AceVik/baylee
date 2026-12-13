@@ -194,7 +194,15 @@ fn three_tiles_use_the_lane_and_elide_only_the_overlong_names_and_subtitles() {
     commands.entity(window).add_child(root);
     let panel = spawn_panel(&mut commands, root, None);
     commands.entity(panel).insert(UiTransform::default());
-    let body = cards::bounded_body(&mut commands, panel, Some(142.), true);
+    let body = cards::bounded_body(
+        &mut commands,
+        panel,
+        &DrawerRevision {
+            room: Some(142.),
+            ..default()
+        },
+        true,
+    );
     let items = chooser(
         &mut commands,
         &fonts,
@@ -202,7 +210,7 @@ fn three_tiles_use_the_lane_and_elide_only_the_overlong_names_and_subtitles() {
         None,
         &[],
         &faces,
-        (None, true),
+        (None, Controls::PHONE),
     );
     commands.entity(body).add_child(items);
     app.world_mut().flush();
@@ -266,7 +274,15 @@ fn mobile_cards_wrap_in_the_sheet_with_reachable_large_previews() {
     commands.entity(window).add_child(root);
     let panel = spawn_panel(&mut commands, root, None);
     commands.entity(panel).insert(UiTransform::default());
-    let body = cards::bounded_body(&mut commands, panel, Some(142.), true);
+    let body = cards::bounded_body(
+        &mut commands,
+        panel,
+        &DrawerRevision {
+            room: Some(142.),
+            ..default()
+        },
+        true,
+    );
     let items = chooser(
         &mut commands,
         &fonts,
@@ -274,7 +290,7 @@ fn mobile_cards_wrap_in_the_sheet_with_reachable_large_previews() {
         None,
         &[],
         &faces,
-        (None, true),
+        (None, Controls::PHONE),
     );
     commands.entity(body).add_child(items);
     app.world_mut().flush();
@@ -750,7 +766,13 @@ fn target_chooser_localizes_tokens_in_german_and_never_draws_blank_selected_box(
     let mut queue = bevy::ecs::world::CommandQueue::default();
     {
         let mut commands = Commands::new(&mut queue, app.world());
-        let _ = selected_targets(&mut commands, &fonts, Lang::De, &chosen);
+        let _ = selected_targets(
+            &mut commands,
+            &fonts,
+            Lang::De,
+            &chosen,
+            Controls::default(),
+        );
     }
     queue.apply(app.world_mut());
     let labels: Vec<String> = app

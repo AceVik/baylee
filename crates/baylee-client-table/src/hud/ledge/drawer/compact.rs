@@ -55,7 +55,6 @@ pub(super) fn spawn(
                 max_width: px(520),
                 grid_row: GridPlacement::start(1),
                 grid_column: GridPlacement::start(1),
-                height: px(if words.phone { 44 } else { 31 }),
                 padding: UiRect::horizontal(px(11)),
                 align_items: AlignItems::Center,
                 column_gap: px(9),
@@ -82,11 +81,18 @@ pub(super) fn fill(
     let (Some(head), Some(summary)) = (&words.head, &words.compact) else {
         return;
     };
+    let height = words.controls.hit.max(31.);
+    commands
+        .entity(panel)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.height = px(height);
+        });
     let icon = |commands: &mut Commands, glyph: char| {
         commands
             .spawn((
                 Text::new(glyph.to_string()),
-                icon_tf(fonts, 12.0),
+                icon_tf(fonts, words.controls.size(12.0)),
                 TextColor(palette::CANDLE),
                 Pickable::IGNORE,
             ))
@@ -96,7 +102,7 @@ pub(super) fn fill(
     let title = commands
         .spawn((
             Text::new(head.title.clone()),
-            tf_bold(fonts, 13.0),
+            tf_bold(fonts, words.controls.size(13.0)),
             TextColor(palette::DOCK_INK),
             TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
             Node {
@@ -116,7 +122,7 @@ pub(super) fn fill(
         let stat = commands
             .spawn((
                 Text::new(label.to_owned()),
-                tf(fonts, 12.0),
+                tf(fonts, words.controls.size(12.0)),
                 TextColor(palette::DOCK_INK),
                 Pickable::IGNORE,
             ))

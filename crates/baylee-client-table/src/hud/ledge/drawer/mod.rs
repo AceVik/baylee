@@ -47,10 +47,12 @@ mod compact;
 mod damage;
 mod review;
 mod targets;
+mod touch;
 
 use cards::selected_targets;
 use chooser::chooser;
 use targets::{selected_target_cards, target_filters, target_reading};
+use touch::Controls;
 
 /// Combat's two named lists, the attack and the block declaration; at most
 /// one of them reads anything for a question.
@@ -226,9 +228,10 @@ pub struct DrawerRevision {
     /// The letter group the type chooser's full list shows, while it
     /// stands (`typechooser::GROUPS`).
     group: Option<usize>,
-    /// Whether the window is a phone's, where a chooser's cells are 44-px
-    /// targets.
+    /// The compact layout and the actual touch controls are independent on
+    /// desktop and in a browser with both mouse and touchscreen.
     phone: bool,
+    controls: Controls,
     /// The fold control's key cap, which a player may rebind.
     fold_cap: Option<String>,
     /// What the name chooser draws beside its box, while a name is asked.
@@ -355,7 +358,10 @@ pub fn sync_drawer(
         Option<Res<UiScale>>,
         Option<Res<crate::hud::scale::SafeEdges>>,
     ),
-    syntax: Option<Res<DrawerSyntax>>,
+    (syntax, input): (
+        Option<Res<DrawerSyntax>>,
+        Option<Res<crate::shellkit::InputClass>>,
+    ),
     mut retained: Local<(Option<u64>, ForecastCache)>,
 ) {
     let Ok((root, standing, mut node)) = root.single_mut() else {
@@ -376,34 +382,21 @@ pub fn sync_drawer(
         commands.insert_resource(DrawerSyntax { open: false });
     }
     if let Ok(w) = windows.single() {
-        let space = crate::hud::scale::desktop_space(w, ui.as_deref());
-        next.phone = baylee_client_core::tableview::TableFrame::of(space.x, space.y)
-            == baylee_client_core::tableview::TableFrame::Phone;
-        if !next.rows.is_empty()
-            && duel.interaction.as_ref().is_some_and(|i| {
-                i.is_combat() || matches!(i.pending(), Pending::ChooseTargets { .. })
-            })
-        {
-            // Native landscape phones use the same scaled canvas as desktop.
-            // Their controls still need the larger touch target.
-            next.phone |= w.height() < 500.0 || cfg!(any(target_os = "android", target_os = "ios"));
-            let margin = safe
-                .as_deref()
-                .copied()
-                .unwrap_or_default()
-                .margin(w, ui.as_deref().map_or(1.0, |s| s.0));
-            let usable = crate::hud::scale::SafeEdges::content_size(
-                crate::hud::scale::space(w, ui.as_deref()),
-                margin,
-            );
-            next.room = Some((usable.y - hand::HAND_ZONE_H - 12.0).max(64.0));
-        }
+        next.fit(
+            w,
+            ui.as_deref(),
+            safe.as_deref().copied().unwrap_or_default(),
+            input.as_deref().copied().unwrap_or_default(),
+            &duel,
+        );
     }
-    next.fold_cap = prefs
-        .keymap()
-        .chords(baylee_client_core::prefs::Action::FoldDecision)
-        .first()
-        .map(baylee_client_core::prefs::Chord::display);
+    if !next.controls.gestures {
+        next.fold_cap = prefs
+            .keymap()
+            .chords(baylee_client_core::prefs::Action::FoldDecision)
+            .first()
+            .map(baylee_client_core::prefs::Chord::display);
+    }
     let folded = next.head.as_ref().is_some_and(|h| h.folded);
     let asked = if next.empty() {
         Asked::Nothing
@@ -505,7 +498,7 @@ pub fn sync_drawer(
                         .and_then(|cloth| cloth.drawer(materials.as_deref_mut())),
                 )
             });
-            let body = cards::bounded_body(&mut commands, panel, revision.room, reset_scroll);
+            let body = cards::bounded_body(&mut commands, panel, &revision, reset_scroll);
             fill_panel(
                 &mut commands,
                 &fonts,
@@ -532,16 +525,20 @@ fn fill_panel(
     panel: Entity,
     picture: Option<Handle<Image>>,
 ) {
+    let gestures = revision.gestures(commands, fonts, lang);
     if let Some(head) = revision.head.as_ref() {
-        let written = sheet::spawn_head(
+        let written = sheet::spawn_choice_head(
             commands,
             fonts,
             head,
             picture,
             (MenuAction::FoldDecision, revision.fold_cap.as_deref()),
             None,
+            (revision.controls, gestures),
         );
         crate::hud::add_child_if_alive(commands, panel, written);
+    } else if let Some(gestures) = gestures {
+        crate::hud::add_child_if_alive(commands, panel, gestures);
     }
 
     // A phone's type chooser has no line to spare: the box says it is
@@ -554,10 +551,15 @@ fn fill_panel(
                 .number
                 .map(|value| stepper(commands, fonts, value, revision.decision_id))
                 .or_else(|| {
-                    revision
-                        .lines
-                        .first()
-                        .map(|line| sentence(commands, fonts, &line.text, line.size, line.ink))
+                    revision.lines.first().map(|line| {
+                        sentence(
+                            commands,
+                            fonts,
+                            &line.text,
+                            revision.controls.size(line.size),
+                            line.ink,
+                        )
+                    })
                 })
         } else {
             None
@@ -567,7 +569,13 @@ fn fill_panel(
     }
     let used = usize::from(alongside && revision.number.is_none());
     for line in revision.lines.iter().skip(used).filter(|_| spare) {
-        let written = sentence(commands, fonts, &line.text, line.size, line.ink);
+        let written = sentence(
+            commands,
+            fonts,
+            &line.text,
+            revision.controls.size(line.size),
+            line.ink,
+        );
         // Centred as the panel's rows are, wrapped or not: a hint that ran
         // to two lines stood flush left under the centred ones (the block
         // list's, played 30.10.2026).
@@ -626,7 +634,7 @@ fn fill_panel(
             )),
             &[],
             &[],
-            (None, revision.phone),
+            (None, revision.controls),
         );
         crate::hud::add_child_if_alive(commands, panel, filters);
     }
@@ -638,7 +646,7 @@ fn fill_panel(
             revision.picked,
             &revision.previews,
             &revision.faces,
-            (revision.decision_id, revision.phone),
+            (revision.decision_id, revision.controls),
         );
         if revision.group.is_some() {
             // The type chooser's full list is a letter's worth of types or
@@ -666,7 +674,13 @@ fn fill_panel(
         }
     }
     if !revision.selected_targets.is_empty() {
-        let selected = selected_targets(commands, fonts, lang, &revision.selected_targets);
+        let selected = selected_targets(
+            commands,
+            fonts,
+            lang,
+            &revision.selected_targets,
+            revision.controls,
+        );
         crate::hud::add_child_if_alive(commands, panel, selected);
     }
 }
@@ -703,7 +717,7 @@ fn quick_list(
         revision.picked,
         &[],
         &[],
-        (revision.decision_id, revision.phone),
+        (revision.decision_id, revision.controls),
     );
     [caption, quick]
 }
@@ -1116,6 +1130,7 @@ fn reading(
         quick,
         group,
         phone: false,
+        controls: Controls::default(),
         naming,
     }
 }
@@ -1873,7 +1888,15 @@ fn a_chooser_that_wraps_stays_inside_its_panel() {
         .collect();
     rows[0].heading = Some(heading("Players"));
     rows[3].heading = Some(heading("Creatures"));
-    let answers = chooser(&mut commands, &fonts, &rows, None, &[], &[], (None, false));
+    let answers = chooser(
+        &mut commands,
+        &fonts,
+        &rows,
+        None,
+        &[],
+        &[],
+        (None, Controls::default()),
+    );
     commands.entity(panel).add_child(answers);
     app.world_mut().flush();
     app.update();
@@ -1914,7 +1937,7 @@ fn a_chosen_row_is_drawn_taken_like_a_picked_one() {
         Some(2),
         &[],
         &[],
-        (None, false),
+        (None, Controls::default()),
     );
     world.flush();
     let edges: Vec<Color> = world

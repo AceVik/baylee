@@ -99,7 +99,7 @@ impl Review {
             ))
             .id();
         if let Some(estimate) = &self.estimate {
-            estimate.fill(commands, fonts, body);
+            estimate.fill(commands, fonts, body, revision.controls);
         } else if let Some(content) = content {
             commands.entity(body).add_child(content);
         }
@@ -124,11 +124,17 @@ impl Review {
         let control = commands
             .spawn((
                 Node {
-                    min_width: px(44),
-                    min_height: px(if revision.phone { 44 } else { 36 }),
+                    min_width: px(revision.controls.hit.max(44.)),
+                    min_height: px(revision.controls.hit.max(36.)),
+                    flex_direction: if revision.controls.roomy() {
+                        FlexDirection::Column
+                    } else {
+                        FlexDirection::Row
+                    },
                     flex_shrink: 0.,
                     padding: UiRect::horizontal(px(9)),
                     column_gap: px(6),
+                    row_gap: px(3),
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
                     border_radius: btn_radius(),
@@ -158,10 +164,17 @@ impl Review {
             fonts,
             glyph::HISTORY,
             palette::CANDLE.with_alpha(alpha),
+            revision.controls,
         );
         commands.entity(control).add_child(icon);
-        if !revision.phone {
-            let text = label(commands, fonts, &self.undo, ink.with_alpha(alpha));
+        if !revision.phone || revision.controls.gestures {
+            let text = label(
+                commands,
+                fonts,
+                &self.undo,
+                ink.with_alpha(alpha),
+                revision.controls,
+            );
             commands.entity(control).add_child(text);
         }
         control
@@ -279,7 +292,7 @@ impl Estimate {
         })
     }
 
-    fn fill(&self, commands: &mut Commands, fonts: &UiFonts, body: Entity) {
+    fn fill(&self, commands: &mut Commands, fonts: &UiFonts, body: Entity, controls: Controls) {
         let strip = commands
             .spawn((
                 Node {
@@ -295,20 +308,20 @@ impl Estimate {
             ))
             .id();
         for figure in &self.figures {
-            let node = figure.spawn(commands, fonts);
+            let node = figure.spawn(commands, fonts, controls);
             commands.entity(strip).add_child(node);
         }
         if let Some(losses) = &self.losses {
             let row = group(commands);
-            let icon = mark(commands, fonts, glyph::SKULL, palette::DANGER);
-            let text = caption(commands, fonts, losses, palette::DANGER, 179.);
+            let icon = mark(commands, fonts, glyph::SKULL, palette::DANGER, controls);
+            let text = caption(commands, fonts, losses, palette::DANGER, 179., controls);
             commands.entity(row).add_children(&[icon, text]);
             commands.entity(strip).add_child(row);
         }
         let note = commands
             .spawn((
                 Text::new(self.caveat.clone()),
-                tf(fonts, HINT_PT),
+                tf(fonts, controls.size(HINT_PT)),
                 TextColor(palette::DOCK_INK.with_alpha(0.88)),
                 TextLayout::justify(Justify::Center),
                 Node {
@@ -323,7 +336,7 @@ impl Estimate {
 }
 
 impl Figure {
-    fn spawn(&self, commands: &mut Commands, fonts: &UiFonts) -> Entity {
+    fn spawn(&self, commands: &mut Commands, fonts: &UiFonts, controls: Controls) -> Entity {
         let row = group(commands);
         let ink = if self.danger {
             palette::DANGER
@@ -332,15 +345,22 @@ impl Figure {
         } else {
             palette::DOCK_INK
         };
-        let who = caption(commands, fonts, &self.name, palette::DOCK_INK, 154.);
+        let who = caption(
+            commands,
+            fonts,
+            &self.name,
+            palette::DOCK_INK,
+            154.,
+            controls,
+        );
         commands.entity(row).add_child(who);
         if !self.hit.is_empty() {
-            let damage = mark(commands, fonts, glyph::ENERGY, palette::CANDLE);
-            let amount = label(commands, fonts, &self.hit, palette::CANDLE);
+            let damage = mark(commands, fonts, glyph::ENERGY, palette::CANDLE, controls);
+            let amount = label(commands, fonts, &self.hit, palette::CANDLE, controls);
             commands.entity(row).add_children(&[damage, amount]);
         }
-        let icon = mark(commands, fonts, self.icon, ink);
-        let totals = label(commands, fonts, &self.totals, ink);
+        let icon = mark(commands, fonts, self.icon, ink, controls);
+        let totals = label(commands, fonts, &self.totals, ink, controls);
         commands.entity(row).add_children(&[icon, totals]);
         row
     }
@@ -365,22 +385,34 @@ fn group(commands: &mut Commands) -> Entity {
         .id()
 }
 
-fn mark(commands: &mut Commands, fonts: &UiFonts, icon: char, ink: Color) -> Entity {
+fn mark(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    icon: char,
+    ink: Color,
+    controls: Controls,
+) -> Entity {
     commands
         .spawn((
             Text::new(icon.to_string()),
-            icon_tf(fonts, 12.),
+            icon_tf(fonts, controls.size(12.)),
             TextColor(ink),
             Pickable::IGNORE,
         ))
         .id()
 }
 
-fn label(commands: &mut Commands, fonts: &UiFonts, text: &str, ink: Color) -> Entity {
+fn label(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    text: &str,
+    ink: Color,
+    controls: Controls,
+) -> Entity {
     commands
         .spawn((
             Text::new(text),
-            tf_bold(fonts, LINE_PT),
+            tf_bold(fonts, controls.size(LINE_PT)),
             TextColor(ink),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
@@ -388,19 +420,26 @@ fn label(commands: &mut Commands, fonts: &UiFonts, text: &str, ink: Color) -> En
         .id()
 }
 
-fn caption(commands: &mut Commands, fonts: &UiFonts, text: &str, ink: Color, width: f32) -> Entity {
+fn caption(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    text: &str,
+    ink: Color,
+    width: f32,
+    controls: Controls,
+) -> Entity {
     let node = commands
         .spawn((
             Node {
                 min_width: px(0),
-                max_width: px(width),
+                max_width: px(controls.size(width)),
                 overflow: Overflow::clip_x(),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
-    let title = label(commands, fonts, text, ink);
+    let title = label(commands, fonts, text, ink, controls);
     commands.entity(title).insert(ElideText::new(text));
     commands.entity(node).add_child(title);
     node
