@@ -939,16 +939,28 @@ fn a_win_played_with_a_priority_hold_verifies_with_its_hold() {
 /// trace, including the holds that can remove a player's priority stops.
 #[test]
 fn door_eight_accepts_either_pump_timing_with_or_without_the_last_forest() {
+    let preset = preset(8).unwrap();
     for late_pump in [false, true] {
         for play_forest in [false, true] {
             for hold in [PriorityHold::Always, PriorityHold::PassWhenNothingToDo] {
-                let mut d = Driver::new(8);
+                let mut session = Session::new_recorded(&preset, "door-eight").unwrap();
+                session.discard_frames();
+                let _ = session.pump();
+                let mut d = Driver {
+                    door: 8,
+                    session,
+                    recorded: Vec::new(),
+                };
                 let hawk = d.find_bf(P0, "Healer's Hawk");
                 if late_pump {
                     d.attack_ids(vec![hawk]);
                     d.pass_until_step(Phase::Combat, Step::DeclareBlockers);
                 }
                 d.tap_mana("Forest");
+                // A second click on tapped mana must not poison the solution,
+                // even if the click follows the first one in the same frame.
+                let duplicate = d.recorded.last().unwrap().clone();
+                assert!(d.session.act(P0, duplicate).is_err());
                 d.cast_hand("Giant Growth");
                 d.target_objects(vec![hawk]);
                 d.resolve_stack();
@@ -972,6 +984,20 @@ fn door_eight_accepts_either_pump_timing_with_or_without_the_last_forest() {
                     verify_solution(8, &d.recorded).unwrap(),
                     "pump after blockers: {late_pump}, land: {play_forest}, hold: {hold:?}"
                 );
+                let record = d.session.take_record();
+                let inputs =
+                    baylee_record::winning_inputs(&record, &preset, 0, MAX_SOLUTION_ACTIONS)
+                        .expect("recorded puzzle win");
+                assert!(verify_solution(8, &inputs).unwrap());
+                assert!(baylee_record::winning_inputs(&record, &preset, 1, 256).is_none());
+                assert!(
+                    baylee_record::winning_inputs(&record, &preset, 0, inputs.len() - 1).is_none()
+                );
+                let partial = &record[..record.len() - 1];
+                assert!(baylee_record::winning_inputs(partial, &preset, 0, 256).is_none());
+                let mut other = preset.clone();
+                other.seed ^= 1;
+                assert!(baylee_record::winning_inputs(&record, &other, 0, 256).is_none());
             }
         }
     }

@@ -506,6 +506,7 @@ fn on_close_table(
 
 fn sync_outcome(
     duel: Option<Res<Duel>>,
+    host: Option<Res<InstalledHost>>,
     mut advent_duel: ResMut<AdventDuel>,
     lobby: Option<Res<LobbyState>>,
 ) {
@@ -536,6 +537,18 @@ fn sync_outcome(
         return;
     };
     active.outcome = Some(outcome);
+    // A view acknowledges no particular click. Multiple submissions can share
+    // one view, so prefer the actions the local engine actually applied. Keep
+    // the event trace for hosts without a complete record at this point.
+    if won
+        && let Some(bytes) = host.as_deref().and_then(|host| host.0.local_record())
+        && let Ok(preset) = baylee_advent::preset(active.door)
+        && let Some(actions) =
+            baylee_record::winning_inputs(bytes, &preset, 0, baylee_advent::MAX_SOLUTION_ACTIONS)
+    {
+        active.recorded_actions = actions;
+        active.last_action_pending = false;
+    }
     advent_duel.touch();
     if won {
         submit(&mut advent_duel, lobby.as_deref());
