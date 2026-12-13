@@ -16,6 +16,7 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) mod migration;
+pub(super) mod organizer;
 
 use super::menus::{self, ShellMenu};
 use super::orders;
@@ -68,6 +69,8 @@ pub(crate) struct DecksUi {
     pub(crate) colors: Vec<char>,
     /// Show only starred/favourite decks (`Meine Decks`).
     pub(crate) favourites_only: bool,
+    /// Personal folders, tags and adaptive collection filter.
+    pub(crate) filing: organizer::Filing,
     /// Show only decks with 0 unplayable/blocked cards.
     pub(crate) playable_only: bool,
     /// The house deck whose cards the preview sheet shows.
@@ -90,6 +93,7 @@ impl DecksUi {
         !self.colors.is_empty()
             || self.format.is_some()
             || (self.tab == DecksTab::Mine && self.favourites_only)
+            || (self.tab == DecksTab::Mine && self.filing.selected.is_some())
             || self.playable_only
     }
 
@@ -98,6 +102,7 @@ impl DecksUi {
         self.colors.clear();
         self.format = None;
         self.favourites_only = false;
+        self.filing.selected = None;
         self.playable_only = false;
     }
 }
@@ -126,6 +131,8 @@ pub(crate) const UNDO_SECS: f32 = 6.0;
 /// A control of the Decks screen.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum DecksPress {
+    /// Manage folders, tags and smart collections.
+    Filing(organizer::Action),
     /// Show a tab.
     Tab(DecksTab),
     /// Order the shelf.
@@ -327,6 +334,9 @@ pub(super) fn draw(
         scroll,
         kit.m.frame == ShellFrame::Phone,
     );
+    if ui.tab == DecksTab::Mine {
+        organizer::panel(commands, scroll, state, prefs, kit);
+    }
     let grid = grid(commands, kit, ui.view);
     commands.entity(scroll).add_child(grid);
 
@@ -678,6 +688,9 @@ fn toolbar(
     }
     let mut sort_anchor = None;
     let mut format_anchor = None;
+    if phone && ui.tab == DecksTab::Mine {
+        organizer::opener(commands, bar, kit, state);
+    }
     if phone {
         let (_, fmt_label) = format_filter_display(lang, ui.format);
         let fmt_btn = parts::menu_button_open(
@@ -909,6 +922,7 @@ fn filter_strip(
     commands.entity(strip).add_child(format_btn);
 
     if ui.tab == DecksTab::Mine {
+        organizer::opener(commands, strip, kit, state);
         let fav_label = Phrase::DecksFavouritesFilter.text(lang);
         let fav_chip = quick_filter_pill(
             commands,
@@ -932,11 +946,7 @@ fn filter_strip(
     );
     commands.entity(strip).add_child(playable_chip);
 
-    let has_filters = !lobby.field(Field::DeckSearch).trim().is_empty()
-        || !ui.colors.is_empty()
-        || ui.format.is_some()
-        || (ui.tab == DecksTab::Mine && ui.favourites_only)
-        || ui.playable_only;
+    let has_filters = !lobby.field(Field::DeckSearch).trim().is_empty() || ui.has_active_filters();
     if has_filters {
         let reset_label = Phrase::DecksResetFilters.text(lang);
         let reset = quick_filter_pill(
@@ -1188,38 +1198,49 @@ fn filtered_mine_indices(
         .format
         .and_then(|i| DECK_FORMATS.get(usize::from(i)))
         .map(|(f, ..)| *f);
-    shelf::order_in(
-        lobby.decks(),
-        lobby.field(Field::DeckSearch),
-        ui.sort,
-        lobby.staged_delete(),
-        lobby.lang(),
-    )
-    .into_iter()
-    .filter(|&index| {
-        let deck = &lobby.decks()[index];
-        if !matches_colors(&deck.identity, &ui.colors) {
-            return false;
-        }
-        if let Some(f) = format {
-            let matches_primary = deck.format.eq_ignore_ascii_case(f);
-            let matches_variant = prefs
-                .variants_for_deck(&deck.id)
-                .iter()
-                .any(|v| v.format.eq_ignore_ascii_case(f));
-            if !matches_primary && !matches_variant {
+    let query = shelf::fold(lobby.field(Field::DeckSearch).trim());
+    shelf::order(lobby.decks(), "", ui.sort, lobby.staged_delete())
+        .into_iter()
+        .filter(|&index| {
+            let deck = &lobby.decks()[index];
+            if ui
+                .filing
+                .selected
+                .as_ref()
+                .is_some_and(|group| !group.accepts(deck, prefs))
+            {
                 return false;
             }
-        }
-        if ui.favourites_only && !prefs.favourite(&deck.id) {
-            return false;
-        }
-        if ui.playable_only && (deck.unplayable > 0 || !deck.blocked.is_empty()) {
-            return false;
-        }
-        true
-    })
-    .collect()
+            if !shelf::matches(deck, &query, lobby.lang())
+                && !prefs
+                    .deck_labels
+                    .get(&deck.id)
+                    .is_some_and(|labels| labels.matches(&query))
+            {
+                return false;
+            }
+            if !matches_colors(&deck.identity, &ui.colors) {
+                return false;
+            }
+            if let Some(f) = format {
+                let matches_primary = deck.format.eq_ignore_ascii_case(f);
+                let matches_variant = prefs
+                    .variants_for_deck(&deck.id)
+                    .iter()
+                    .any(|v| v.format.eq_ignore_ascii_case(f));
+                if !matches_primary && !matches_variant {
+                    return false;
+                }
+            }
+            if ui.favourites_only && !prefs.favourite(&deck.id) {
+                return false;
+            }
+            if ui.playable_only && (deck.unplayable > 0 || !deck.blocked.is_empty()) {
+                return false;
+            }
+            true
+        })
+        .collect()
 }
 
 /// Computes the filtered indices for `Vorlagen` (`Haus-Decks`).
@@ -1354,6 +1375,19 @@ fn mine(
             let v_label = Phrase::DecksVariantsBadge.fill(lang, &[&variants.len().to_string()]);
             badges.push((v_label, tokens::ACCENT));
         }
+        if let Some(labels) = prefs.deck_labels.get(&deck.id) {
+            if !labels.folder.is_empty() {
+                badges.push((shortened(&labels.folder, 19), tokens::GOLD));
+            }
+            if let Some(first) = labels.tags.first() {
+                let mut label = format!("#{}", shortened(first, 17));
+                if labels.tags.len() > 1 {
+                    use std::fmt::Write as _;
+                    let _ = write!(label, " +{}", labels.tags.len() - 1);
+                }
+                badges.push((label, tokens::ACCENT));
+            }
+        }
         let stats = prefs.stats_for_deck(&deck.id);
         let rank = stats.rank_tier();
         let rank_tier = rank.level();
@@ -1447,6 +1481,10 @@ fn mine(
                 menus::item(
                     Phrase::DecksDuplicate.text(lang),
                     Press::Decks(DecksPress::Duplicate(index)),
+                ),
+                menus::item(
+                    Phrase::ShelfManage.text(lang),
+                    Press::Decks(DecksPress::Filing(organizer::Action::File(index))),
                 ),
             ];
             if state.can_use_deck_history() {
@@ -2790,8 +2828,13 @@ impl DecksPress {
             settings: _,
         } = cx;
         match self {
+            DecksPress::Filing(action) => {
+                action.handle(state, prefs);
+                scrolled.set(List::Library, 0.0);
+            }
             DecksPress::Tab(tab) => {
                 if state.decks.tab != tab {
+                    organizer::close(state);
                     state.decks.tab = tab;
                     state.decks.preview = None;
                     scrolled.set(List::Library, 0.0);

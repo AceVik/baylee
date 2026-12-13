@@ -593,10 +593,14 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
         Field::TableTime => state.can_play_online() && matches!(state.play.sheet, Some((_, false))),
         Field::TableAssist => matches!(state.play.sheet, Some((_, false))),
         Field::RoomAssist => super::room::presets::here(state),
+        Field::TeamName => room && super::room::teams::editing(state),
         Field::RoomPassword => sheet,
         Field::RoomBoard(seat) => room && state.room_setup_seat == Some(seat),
         Field::RoomCounter => room && state.room_setup_seat.is_some(),
         Field::DeckSearch => (!room && !sheet) || state.room_deck_seat.is_some(),
+        Field::DeckFolder | Field::DeckTags => {
+            !room && !sheet && state.hub == Hub::Decks && state.decks.filing.editing.is_some()
+        }
         Field::Search | Field::ReplaySearch => !room && !sheet,
         Field::Gateway | Field::GatewaySearch => state.showing_gateway_hub(),
         _ => true,
@@ -698,6 +702,13 @@ fn cycle_form_focus(state: &mut LobbyState, direction: Tab) {
     // The room draws no name or password box (Edit rules opens the sheet
     // for them, WP2): only an open drawer's board search and counter.
     let mut fields = Vec::new();
+    if state
+        .room_target
+        .as_ref()
+        .is_some_and(|editor| editor.existing)
+    {
+        fields.push(Field::TeamName);
+    }
     if state.starts.open() {
         fields.push(Field::RoomAssist);
     }
@@ -884,6 +895,17 @@ fn text_field_keys(
                     http::probe_gateway(url, mailbox);
                 }
             }
+            Key::Escape
+                if table && matches!(state.lobby.focus(), Field::DeckFolder | Field::DeckTags) =>
+            {
+                super::decks::organizer::close(state);
+            }
+            Key::Enter if table && state.lobby.focus() == Field::DeckFolder => {
+                state.lobby.focus_on(Field::DeckTags);
+            }
+            Key::Enter if table && state.lobby.focus() == Field::DeckTags => {
+                super::decks::organizer::save(state, prefs);
+            }
             Key::Enter if table && matches!(state.lobby.focus(), Field::RoomBoard(_)) => {
                 if let Field::RoomBoard(seat) = state.lobby.focus()
                     && let Some(slot) = state.lobby.room_matches(seat).first().copied()
@@ -916,6 +938,9 @@ fn text_field_keys(
                 }
             }
             // In an existing room only the explicit AI button shares text.
+            Key::Enter if table && state.lobby.focus() == Field::TeamName => {
+                super::room::teams::save(state, mailbox, false);
+            }
             Key::Enter if table && state.lobby.focus() == Field::RoomAssist => {
                 super::room::presets::local(state);
             }

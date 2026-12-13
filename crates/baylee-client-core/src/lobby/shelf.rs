@@ -107,7 +107,9 @@ pub fn fold(text: &str) -> String {
 }
 
 /// Search the words visible in the tile as well as the stable format key.
-fn matches(deck: &DeckSummary, query: &str, lang: Lang) -> bool {
+/// The caller folds the query once before filtering a shelf.
+#[must_use]
+pub fn matches(deck: &DeckSummary, query: &str, lang: Lang) -> bool {
     let label = |phrase: Phrase| {
         fold(phrase.text(lang)).contains(query)
             || (lang != Lang::En && fold(phrase.text(Lang::En)).contains(query))
