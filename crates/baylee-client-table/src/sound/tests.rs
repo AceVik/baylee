@@ -239,7 +239,7 @@ fn every_master_decodes_with_headroom_and_no_discontinuities() {
         let mut peak = 0.0_f32;
         let mut mono = 0.0_f32;
         let mut side = 0.0_f32;
-        for pair in bytes[44..].chunks_exact(4) {
+        for pair in bytes[44..].as_chunks::<4>().0 {
             let (left, right) = (sample(pair), sample(&pair[2..]));
             peak = peak.max(left.abs()).max(right.abs());
             mono = mono.max(f32::midpoint(left, right).abs());
@@ -268,8 +268,10 @@ fn counted_recordings_have_one_gesture_between_every_pair_of_stops() {
             assert!(end > previous && end <= pcm.len());
             assert_eq!(&pcm[end - 176..end], &[0; 176], "{cue:?} {count}");
             let signal = pcm[previous..end]
-                .chunks_exact(2)
-                .any(|p| i16::from_le_bytes([p[0], p[1]]).unsigned_abs() > 9000);
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .any(|&p| i16::from_le_bytes(p).unsigned_abs() > 9000);
             assert!(signal, "silent {cue:?} {count}");
             previous = end;
             app.world_mut()
@@ -385,7 +387,7 @@ fn chat_and_rewards_share_the_bank_and_drain_bursts_without_replaying() {
         .set_effects(0.0);
     app.world_mut().write_message(TowerSound::Equip);
     app.add_systems(Update, |mut effects: Effects| {
-        effects.chat(&[ChatCue::Sent])
+        effects.chat(&[ChatCue::Sent]);
     });
     app.update();
     assert_eq!(players(&mut app), 3, "both paths honour the device mix");
