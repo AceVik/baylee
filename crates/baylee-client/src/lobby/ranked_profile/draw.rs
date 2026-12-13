@@ -1,4 +1,5 @@
 //! Retain the shell, scroll offset and focused controls while the confirmed numbers change.
+use super::journal::Panel;
 use super::{Action, Book, Collection, ORDER, Page, Profile, Stop, model};
 use crate::hud::UiFonts;
 use crate::insignia::Insignia;
@@ -11,6 +12,8 @@ use crate::shellkit::{
 use baylee_account::ranked::{AwardKind, Format, League, Rank, Record, Standing, Track};
 use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::prelude::*;
+mod journey;
+mod showcase;
 
 #[derive(Component)]
 pub(super) struct Root;
@@ -22,6 +25,9 @@ pub(super) struct HeaderBadge;
 
 #[derive(Default)]
 pub(super) struct Paint {
+    journal: (u64, u64, usize, usize),
+    decks: Vec<baylee_client_core::lobby::DeckSummary>,
+    deleting: Option<String>,
     shell: Option<(
         String,
         Lang,
@@ -33,11 +39,12 @@ pub(super) struct Paint {
     against: Option<baylee_client_core::aiplayers::Record>,
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub(super) fn draw(
     mut commands: Commands,
     page: Res<Page>,
     book: Res<Book>,
+    inventory: Option<Res<crate::lobby::advent::Book>>,
     state: Res<super::LobbyState>,
     settings: Option<Res<crate::settings::ClientSettings>>,
     fonts: Res<UiFonts>,
@@ -53,6 +60,8 @@ pub(super) fn draw(
                 commands.entity(e).try_despawn();
             }
             last.version = None;
+            last.decks.clear();
+            last.deleting = None;
         }
         return;
     };
@@ -81,10 +90,46 @@ pub(super) fn draw(
     });
     let version = entry.map_or(0, |e| e.version);
     let private = own.then_some(&book.private);
+    let items = inventory.as_deref().filter(|items| {
+        own && book
+            .owner
+            .as_ref()
+            .is_some_and(|handle| items.belongs_to(handle))
+    });
+    let personal = own
+        && entry
+            .and_then(|e| e.profile.as_ref())
+            .is_some_and(|profile| {
+                book.owner.as_ref().and_then(|owner| owner.public_id) == Some(profile.account)
+            });
+    let j = &book.journal;
+    let needs_decks = personal && (j.panel == Panel::Showcase || j.data.favourite.is_some());
+    let decks = if needs_decks {
+        state.lobby.decks()
+    } else {
+        &[]
+    };
+    let deleting = if needs_decks {
+        state.lobby.staged_delete()
+    } else {
+        None
+    };
+    let journal = if personal {
+        (
+            j.revision,
+            items.map_or(0, crate::lobby::advent::Book::inventory_revision),
+            decks.len(),
+            state.replays.library.entries().len(),
+        )
+    } else {
+        (0, 0, 0, 0)
+    };
     let against = own
         .then(|| own_record(&state, settings.as_deref()))
         .flatten();
     if same
+        && last.journal == journal
+        && (!state.is_changed() || (last.decks == decks && last.deleting.as_deref() == deleting))
         && last.against.as_ref() == against
         && last.version.as_ref().is_some_and(|(v, o, awards)| {
             *v == version && *o == own && private.is_none_or(|p| p == awards)
@@ -113,7 +158,16 @@ pub(super) fn draw(
         }
     }
     if let Some(p) = entry.and_then(|e| e.profile.as_ref()) {
-        competitive(&mut commands, content, kit, p);
+        if personal {
+            showcase::header(&mut commands, content, kit, p, j, &state);
+            match j.panel {
+                Panel::Overview => competitive(&mut commands, content, kit, p),
+                Panel::Journey => journey::draw(&mut commands, content, kit, p, j, &state, items),
+                Panel::Showcase => showcase::editor(&mut commands, content, kit, p, j, &state),
+            }
+        } else {
+            competitive(&mut commands, content, kit, p);
+        }
     }
     if entry.is_some_and(|e| e.failed) {
         label(
@@ -132,13 +186,19 @@ pub(super) fn draw(
             tokens::MUTED,
         );
     }
-    if let Some(awards) = private {
+    let overview = !personal || j.panel == Panel::Overview;
+    if let Some(awards) = private.filter(|_| overview) {
         own_trophies(&mut commands, content, kit, awards);
     }
-    if let Some(record) = against {
+    if let Some(record) = against.filter(|_| overview) {
         against_ai(&mut commands, content, kit, record);
     }
     last.against = against.cloned();
+    if last.decks != decks || last.deleting.as_deref() != deleting {
+        last.decks = decks.to_vec();
+        last.deleting = deleting.map(str::to_owned);
+    }
+    last.journal = journal;
     last.version = Some((version, own, private.cloned().unwrap_or_default()));
 }
 

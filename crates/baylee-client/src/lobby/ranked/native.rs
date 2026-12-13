@@ -560,6 +560,13 @@ impl Worker {
         }
     }
 
+    /// Reject a receipt left in the ranked worker during an account switch.
+    pub(in crate::lobby) fn belongs_to(&self, owner: &central::Handle) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|active| active.same_session(owner))
+    }
+
     fn session(&mut self, handle: Option<central::Handle>) {
         let same = match (&self.session, &handle) {
             (Some(a), Some(b)) => a.same_session(b),
