@@ -14,7 +14,7 @@ pub(crate) struct Hit {
     pub object: ObjectId,
     pub source: HoverSource,
     pub zone: Option<crate::input::HoverZone>,
-    /// Stack target chips also use HandCardVisual but must never scroll the hand.
+    /// Stack target chips also use `HandCardVisual` but must never scroll the hand.
     pub in_hand: bool,
 }
 

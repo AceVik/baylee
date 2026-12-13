@@ -51,6 +51,8 @@ impl ChoicePresses<'_, '_> {
     }
 }
 
+type RebuiltRow = Or<(With<HandCardVisual>, With<ChoicePreview>)>;
+
 /// The clock of one stationary touch on a card, independent of mouse focus.
 #[derive(SystemParam)]
 pub struct ChoiceTouch<'w, 's> {
@@ -60,7 +62,7 @@ pub struct ChoiceTouch<'w, 's> {
     hand: Query<'w, 's, &'static HandCardVisual>,
     hand_rows: Query<'w, 's, (), With<crate::hud::HandRowCard>>,
     stack: Query<'w, 's, (), With<StackRowCard>>,
-    rows: Query<'w, 's, Entity, Or<(With<HandCardVisual>, With<ChoicePreview>)>>,
+    rows: Query<'w, 's, Entity, RebuiltRow>,
     toggles: Query<'w, 's, &'static crate::hud::stack::StackGroupToggle>,
     scrollbars: Query<'w, 's, &'static bevy::ui_widgets::Scrollbar>,
 }
