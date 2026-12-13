@@ -2,7 +2,7 @@
 # The inputs come over plain HTTPS from a private bucket through V4 signed URLs (a JSON map {"h2/kit/trainer-....tar.gz": "https://..."}, file on /dev/shm,
 # never printed); the layout under /content/drive-local is the one the kernels expect of "Drive" (H2_DRIVE), and the kernels run unchanged on it.
 #   fetch:  python m2_http_runner.py fetch URLS.json [--limit-rate 20M] [--only PREFIX ...]   curl with retry, sha256 where m2.sha256/kit.sha256 know it, atomic rename
-#   run:    python m2_http_runner.py run m2|deep [play]                                       fit (and optionally play) of one variant, error.txt on a crash
+#   run:    python m2_http_runner.py run m2|deep [play|playonly]                                       fit (and optionally play) of one variant, error.txt on a crash
 # The system python of the runtime is used (H2_PY): no venv, no multi-GB wheel install. Missing packages (onnx, onnxruntime, orjson) are small pip installs.
 import os, sys, json, hashlib, subprocess, time, traceback
 
@@ -56,7 +56,7 @@ def run_stage(variant, play):
     if play and not os.path.isdir(f"{ROOT}/h2/play/highlander"):   # terra11-main's reference chunks of the H2 play (read only)
         subprocess.run(["tar", "-xf", f"{ROOT}/h2/m2/ref-play.tar", "-C", ROOT], check=True)
     try:
-        g["fit_m2"]()
+        if play != "only": g["fit_m2"]()
         if play: g["play_m2"]()
         g["status"]("m2-http", "done"); return 0
     except g["StopPoint"] as e:
@@ -72,5 +72,5 @@ if __name__ == "__main__":
         rate = a[a.index("--limit-rate") + 1] if "--limit-rate" in a else "20M"
         only = tuple(a[i + 1] for i, x in enumerate(a) if x == "--only")
         fetch_all(a[1], rate, only)
-    elif a[:1] == ["run"]: sys.exit(run_stage(a[1], "play" in a[2:]))
+    elif a[:1] == ["run"]: sys.exit(run_stage(a[1], "only" if "playonly" in a[2:] else "play" in a[2:]))
     else: raise SystemExit(__doc__)
