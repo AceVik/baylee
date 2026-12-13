@@ -115,9 +115,10 @@ fn portrait(
 ) -> Option<Entity> {
     let seat = line.subject?;
     let roster = wording.statics?.seats.iter().find(|p| p.player == seat)?;
-    let name = &roster.display_name;
-    let handle = (!roster.is_ai && !roster.guest && crate::shellkit::avatar::valid_handle(name))
-        .then_some(name.as_str());
+    // The browser has the public monogram but no native Central profile client.
+    let handle = (!roster.is_ai && !roster.guest).then_some(roster.display_name.as_str());
+    #[cfg(not(target_arch = "wasm32"))]
+    let handle = handle.filter(|name| crate::shellkit::avatar::valid_handle(name));
     let fallback = if roster.is_ai {
         glyph::AI_OTHER
     } else {
