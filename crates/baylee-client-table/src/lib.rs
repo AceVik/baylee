@@ -1625,27 +1625,12 @@ fn keep_the_table_connected(
     let Some(mut host) = host else {
         return;
     };
-    // Read before the arms rather than inside them, because `duel` is written
-    // in every one of them and this is the one thing read off it. It is also
-    // the last payload that arrived and not a live one: `GameStatic` reaches a
-    // client once, at join, and nothing clears it — which is what makes the
-    // window readable at all, since this runs only while the socket is gone.
-    // A spectator has no chair: no table waits for them and no house plays for them,
-    // so what the window and the roster would say of "your seat" is not about them.
-    // With neither, the note stays the short one, that the connection is lost.
-    let (table, here) = if duel.watching {
-        (Window::Unknown, None)
+    // The last table settings can bound retries, but the last roster cannot
+    // establish whether another seat remains connected during this outage.
+    let table = if duel.watching {
+        Window::Unknown
     } else {
-        (
-            Window::of(duel.statics.as_ref()),
-            // Whether the engine waits for this seat (another player is here) or
-            // pauses the game: read off the last roster and view, like the window.
-            baylee_client_core::reconnect::others_here(
-                duel.statics.as_ref(),
-                duel.view.as_ref(),
-                host.0.seat(),
-            ),
-        )
+        Window::of(duel.statics.as_ref())
     };
     match host.0.link() {
         LinkState::RankedHold(phrase) => {
@@ -1680,7 +1665,7 @@ fn keep_the_table_connected(
             retry.schedule.hold_for(table);
             retry.schedule.refusals(host.0.ticket_refusals());
             retry.schedule.stayed_down(time.delta_secs());
-            duel.link_note = Some(link_note(&retry.schedule, table, here));
+            duel.link_note = Some(baylee_client_core::reconnect::link_note());
         }
         // The table said this client speaks another protocol (#271). Only an
         // update on one side changes that, so there is no schedule: the
@@ -1714,7 +1699,7 @@ fn keep_the_table_connected(
                     reports.write(DuelReport::Unreachable);
                 }
             } else {
-                duel.link_note = Some(link_note(&retry.schedule, table, here));
+                duel.link_note = Some(baylee_client_core::reconnect::link_note());
                 if retry.schedule.tick(time.delta_secs()) {
                     // A dial that could not even be started is not a reason
                     // to stop: the schedule has counted the attempt, and the
@@ -1739,30 +1724,6 @@ fn refusal_note(table: u32) -> Phrase {
     } else {
         Phrase::ClientOutdated
     }
-}
-
-/// Which of the two connection sentences the bar carries.
-///
-/// One function rather than a phrase written into each arm, because
-/// `Connecting` and `Down` alternate for as long as a drop lasts: a client
-/// that read the schedule only where it dials would fall back to the short
-/// sentence for the length of every dial — once every fifteen seconds, once
-/// the back-off is at its cap — and the bar would alternate between two
-/// accounts of one outage. That is not a hypothetical; the arm above said
-/// `LinkLost` outright.
-///
-/// `table` is what this client was told about the reconnect window, and the
-/// second sentence is only reachable when it names one: `LinkStandIn`
-/// promises the house will answer for the seat, and at a table that hands no
-/// chair over — or one this client has not been told about — that is not
-/// early, it is a fabrication.
-///
-/// `here` is whether another player was at the table: without one the
-/// engine pauses the game rather than handing the chair over, and the bar
-/// says so (`Phrase::LinkPaused`). The rule is
-/// [`baylee_client_core::reconnect::link_note`]'s.
-fn link_note(schedule: &Retry, table: Window, here: Option<bool>) -> LinkNote {
-    baylee_client_core::reconnect::link_note(schedule, table, here)
 }
 
 /// Whether sending `action` answers the question this seat holds, so that

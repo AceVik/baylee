@@ -475,11 +475,14 @@ impl NetworkHost {
         if self.ticket.watch {
             return Ok(());
         }
+        // A dial may fail before its queued handshake is sent. Keep the
+        // strongest pending resync request, but send each handshake only once.
+        let last_seq = remove_old_handshakes(&mut self.outbox, self.last_seq);
         let resume = Envelope {
             msg: Some(v1::envelope::Msg::Resume(v1::ResumeGame {
                 game_id: self.ticket.game_id.clone(),
                 seat_token: self.ticket.seat_token.clone(),
-                last_seq: self.last_seq,
+                last_seq,
             })),
         };
         // In front of whatever the player queued before the socket went, not
@@ -748,6 +751,19 @@ impl NetworkHost {
     }
 }
 
+/// Keep queued actions and settings intact while collapsing failed dials.
+fn remove_old_handshakes(outbox: &mut Vec<Envelope>, mut last_seq: u64) -> u64 {
+    outbox.retain(|envelope| match &envelope.msg {
+        Some(v1::envelope::Msg::Resume(resume)) => {
+            last_seq = last_seq.min(resume.last_seq);
+            false
+        }
+        Some(v1::envelope::Msg::SeatMind(_)) => false,
+        _ => true,
+    });
+    last_seq
+}
+
 /// Which socket a ticket buys: a seat's, or a spectator's.
 fn ticket_socket(ticket: &SeatTicket) -> TicketSocket<'_> {
     if ticket.watch {
@@ -975,6 +991,26 @@ impl DuelHost for NetworkHost {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_dials_collapse_handshakes_without_losing_queued_input() {
+        let resume = |last_seq| Envelope {
+            msg: Some(v1::envelope::Msg::Resume(v1::ResumeGame {
+                last_seq,
+                ..Default::default()
+            })),
+        };
+        let action = Envelope {
+            msg: Some(v1::envelope::Msg::PlayerAction(v1::PlayerActionMsg {
+                action: vec![1, 2, 3],
+                ..Default::default()
+            })),
+        };
+        let mut outbox = vec![resume(5), a_person_answers(), action.clone(), resume(0)];
+        assert_eq!(remove_old_handshakes(&mut outbox, 8), 0);
+        assert_eq!(outbox, vec![action]);
+        assert_eq!(remove_old_handshakes(&mut outbox, 8), 8);
+    }
 
     #[test]
     fn errors_without_closed_trigger_reconnection_on_every_dial() {

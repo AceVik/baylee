@@ -119,16 +119,14 @@ fn opponent(is_ai: bool) -> baylee_view::SeatIdentity {
     }
 }
 
-/// Alone with the house the engine pauses the game instead of handing the
-/// chair over (owner, 10.10.2026), and the bar says so; with another player
-/// it names the table's wait.
+/// A stale roster cannot confirm either a pause or a handover.
 #[test]
-fn a_player_alone_with_the_house_is_told_the_game_is_paused() {
+fn a_disconnected_player_is_not_promised_a_pause_or_handover() {
     let (mut app, _link, _dials) = app_with(LinkState::Down, ORDINARY);
     advance(&mut app, Retry::PATIENCE + 1.0);
     let note = app.world().resource::<Duel>().link_note.expect("a note");
-    assert_eq!(note.phrase, Phrase::LinkStandIn);
-    assert_eq!(note.wait_secs, Some(60), "the table's wait is named");
+    assert_eq!(note.phrase, Phrase::LinkLost);
+    assert_eq!(note.wait_secs, None);
 
     let (mut app, _link, _dials) = app_with(LinkState::Down, ORDINARY);
     app.world_mut()
@@ -146,7 +144,7 @@ fn a_player_alone_with_the_house_is_told_the_game_is_paused() {
     advance(&mut app, Retry::PATIENCE + 1.0);
     assert_eq!(
         app.world().resource::<Duel>().link_note.map(|n| n.phrase),
-        Some(Phrase::LinkPaused)
+        Some(Phrase::LinkLost)
     );
 }
 
@@ -195,17 +193,7 @@ fn a_local_host_is_never_dialled() {
     );
 }
 
-/// A dial in flight is not a reason to dial again. Without this the
-/// system would fire once per frame for as long as the socket took to
-/// open, which is every frame of the two seconds a bad network needs.
-///
-/// The second half of this test used to assert `LinkLost` after a full
-/// minute inside `Connecting`, and that assertion was the defect written
-/// down: the schedule does not advance during a dial, so a client that
-/// measured the outage by the schedule would have gone on saying the
-/// connection had just dropped for as long as one socket took to fail.
-/// `stayed_down` is what it is measured by now, and this is the case that
-/// separates the two.
+/// A dial in flight is not a reason to dial again or claim a table state.
 #[test]
 fn a_dial_in_flight_is_left_alone_but_still_counts() {
     let (mut app, _link, dials) = app_with(LinkState::Connecting, ORDINARY);
@@ -221,27 +209,20 @@ fn a_dial_in_flight_is_left_alone_but_still_counts() {
     assert_eq!(*dials.lock().unwrap(), 0, "it is already dialling");
     assert_eq!(
         app.world().resource::<Duel>().link_note.map(|n| n.phrase),
-        Some(Phrase::LinkStandIn),
-        "a minute inside one dial is not a hiccup, whatever the schedule did"
+        Some(Phrase::LinkLost),
+        "a long dial still cannot confirm the table's state"
     );
 }
 
-/// The sentence turns once and stays turned.
-///
-/// `Connecting` and `Down` alternate for the whole of a long outage — one
-/// arm for the dial, the other for the wait after it — so the two have to
-/// answer the question the same way. The `Connecting` arm named `LinkLost`
-/// outright, which on a capped schedule would have flipped the bar back to
-/// the short sentence once every fifteen seconds for as long as the drop
-/// lasted.
+/// Connecting and waiting between dials show the same known state.
 #[test]
 fn the_sentence_does_not_flicker_as_dials_come_and_go() {
     let (mut app, link, _dials) = app_with(LinkState::Down, ORDINARY);
     advance(&mut app, Retry::PATIENCE + 1.0);
     assert_eq!(
         app.world().resource::<Duel>().link_note.map(|n| n.phrase),
-        Some(Phrase::LinkStandIn),
-        "the drop has outlived its patience"
+        Some(Phrase::LinkLost),
+        "the last view cannot confirm the table's current state"
     );
 
     for _ in 0..3 {
@@ -249,14 +230,14 @@ fn the_sentence_does_not_flicker_as_dials_come_and_go() {
         advance(&mut app, 0.1);
         assert_eq!(
             app.world().resource::<Duel>().link_note.map(|n| n.phrase),
-            Some(Phrase::LinkStandIn),
+            Some(Phrase::LinkLost),
             "a dial going out took the bar back to the first sentence"
         );
         *link.lock().unwrap() = LinkState::Down;
         advance(&mut app, 0.1);
         assert_eq!(
             app.world().resource::<Duel>().link_note.map(|n| n.phrase),
-            Some(Phrase::LinkStandIn),
+            Some(Phrase::LinkLost),
             "and the wait after it took the bar back"
         );
     }
@@ -511,16 +492,9 @@ fn a_client_that_was_never_told_its_table_promises_nothing() {
     );
 }
 
-/// The other half of the same defect, and the one the ticket's title names: a
-/// window the gateway would refuse and the engine accepts.
-///
-/// `clock::MIN_RECONNECT_SECS` is ten and holds for a room; nothing holds for
-/// a table a harness seats, so five seconds is legal and the chair is gone at
-/// five. The old code compared the drop with `Retry::PATIENCE` alone and kept
-/// the first sentence until eight — three seconds of telling a player their
-/// seat was still waiting for them after the house had sat down in it.
+/// Even a short configured window does not confirm what happened remotely.
 #[test]
-fn a_five_second_table_turns_the_wording_at_five_and_not_at_eight() {
+fn a_five_second_window_does_not_confirm_a_handover() {
     let (mut app, _link, _dials) = app_with(LinkState::Down, Window::secs(5));
     advance(&mut app, 4.0);
     assert_eq!(
@@ -531,8 +505,8 @@ fn a_five_second_table_turns_the_wording_at_five_and_not_at_eight() {
     advance(&mut app, 2.0);
     assert_eq!(
         app.world().resource::<Duel>().link_note.map(|n| n.phrase),
-        Some(Phrase::LinkStandIn),
-        "six seconds is past it, whatever PATIENCE says"
+        Some(Phrase::LinkLost),
+        "the local timer cannot confirm the handover"
     );
 }
 
