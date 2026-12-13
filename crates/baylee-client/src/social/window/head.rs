@@ -4,6 +4,98 @@
 #[allow(clippy::wildcard_imports)] // the window's own vocabulary
 use super::*;
 
+#[derive(Clone, Copy, Hash, Debug, PartialEq, Eq)]
+enum Labels {
+    Full,
+    Names,
+    Active,
+    Icons,
+}
+
+/// Keep every channel reachable at minimum width. Layout only changes
+/// when crossing a threshold, not on each pixel of a resize.
+#[derive(Clone, Copy, Hash)]
+pub(super) struct Style {
+    labels: Labels,
+    guest: bool,
+    lobby: bool,
+    filter: Filter,
+}
+
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
+enum Filter {
+    Default,
+    Custom,
+    Hidden,
+}
+
+impl Style {
+    pub(super) fn new(
+        width: f32,
+        frame: Frame,
+        guest: bool,
+        counts: &[(ChatTab, u32, bool)],
+        active: ChatTab,
+        lang: Lang,
+        filter: &TabFilter,
+    ) -> Self {
+        let lobby = frame == Frame::Lobby;
+        let tools = 2.0 + f32::from(!guest) + f32::from(lobby);
+        let available = width - resize::HANDLE - 12.0 - tools * (HEAD_BTN + 4.0);
+        let mut icons = 0.0;
+        let mut names = 0.0;
+        let mut full = 0.0;
+        let mut current = 0.0;
+        for &(tab, count, _) in counts {
+            let name = tab_name(tab, lang)
+                .chars()
+                .map(|ch| if ch.is_ascii() { 7.4 } else { 13.0 })
+                .sum::<f32>();
+            let badge = if count > 0 { 30.0 } else { 0.0 };
+            icons += 32.0;
+            names += name + 15.0 + badge;
+            full += name + 33.0 + badge;
+            if active == tab {
+                current = name + 6.0;
+            }
+        }
+        let labels = if available >= full {
+            Labels::Full
+        } else if available >= names {
+            Labels::Names
+        } else if available >= icons + current {
+            Labels::Active
+        } else {
+            Labels::Icons
+        };
+        let filter = if filter::hidden_channel(active, filter).is_some() {
+            Filter::Hidden
+        } else if *filter == TabFilter::standard(active) {
+            Filter::Default
+        } else {
+            Filter::Custom
+        };
+        Self {
+            labels,
+            guest,
+            lobby,
+            filter,
+        }
+    }
+}
+
+fn channel(tab: ChatTab, inks: &Inks) -> (char, Color) {
+    match tab {
+        ChatTab::Global => (glyph::CHAT, rows::GLOBAL_INK),
+        ChatTab::Table => (glyph::CHAIR, inks.accent),
+        ChatTab::Team => (glyph::SHIELD, rows::TEAM_INK),
+        ChatTab::Private => (glyph::ENVELOPE, rows::WHISPER_INK),
+        ChatTab::Group => (glyph::FRIENDS, rows::GROUP_INK),
+        ChatTab::Log => (glyph::LOG, inks.accent),
+        ChatTab::All => (glyph::BARS, inks.accent),
+    }
+}
+
 fn tab_chip(
     commands: &mut Commands,
     fonts: &UiFonts,
@@ -11,20 +103,23 @@ fn tab_chip(
     (tab, unread, urgent): (ChatTab, u32, bool),
     on: bool,
     inks: &Inks,
+    labels: Labels,
 ) -> Entity {
-    let ink = if on || unread > 0 {
+    let (mark, accent) = channel(tab, inks);
+    let ink = if on {
+        accent
+    } else if unread > 0 {
         inks.ink
     } else {
         inks.soft
     };
-    let label = commands
-        .spawn((
-            Text::new(tab_name(tab, lang)),
-            tf(fonts, z(12.5)),
-            TextColor(ink),
-            Pickable::IGNORE,
-        ))
-        .id();
+    let bg = if on {
+        accent.with_alpha(0.105)
+    } else {
+        Color::NONE
+    };
+    let caption = tab_name(tab, lang);
+    let compact = matches!(labels, Labels::Active | Labels::Icons);
     let button = commands
         .spawn((
             UiButton,
@@ -34,18 +129,62 @@ fn tab_chip(
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 column_gap: zpx(4.0),
-                padding: UiRect::new(zpx(8.0), zpx(8.0), zpx(2.0), zpx(0.0)),
+                min_width: zpx(0.0),
+                padding: UiRect::new(zpx(6.0), zpx(6.0), zpx(2.0), zpx(0.0)),
                 border: UiRect::bottom(zpx(2.0)),
+                border_radius: BorderRadius::top(zpx(5.0)),
                 ..default()
             },
-            BackgroundColor(Color::NONE),
-            BorderColor::all(if on { inks.accent } else { Color::NONE }),
-            Feel::new(Color::NONE),
+            BackgroundColor(bg),
+            BorderColor::all(if on { accent } else { Color::NONE }),
+            Feel::new(bg),
+            super::super::hint_bundle(caption),
         ))
-        .add_child(label)
         .id();
+    if labels != Labels::Names {
+        let icon = commands
+            .spawn((
+                Text::new(mark.to_string()),
+                icon_tf(fonts, z(if compact { 13.0 } else { 10.5 })),
+                TextColor(if on { accent } else { ink }),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(button).add_child(icon);
+    }
+    if !compact || (on && labels == Labels::Active) {
+        let label = commands
+            .spawn((
+                Text::new(caption),
+                if on {
+                    tf_bold(fonts, z(12.5))
+                } else {
+                    tf(fonts, z(12.5))
+                },
+                TextColor(ink),
+                TextLayout::no_wrap(),
+                Node {
+                    min_width: zpx(0.0),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(button).add_child(label);
+    }
     if unread > 0 {
         let pill = count_pill(commands, fonts, unread, urgent, inks);
+        if compact {
+            commands
+                .entity(pill)
+                .entry::<Node>()
+                .and_modify(|mut node| {
+                    node.position_type = PositionType::Absolute;
+                    node.top = zpx(0.0);
+                    node.right = zpx(-3.0);
+                });
+        }
         commands.entity(button).add_child(pill);
     }
     button
@@ -58,10 +197,9 @@ pub(super) fn head_parts(
     lang: Lang,
     counts: &[(ChatTab, u32, bool)],
     active: ChatTab,
-    frame: Frame,
-    guest: bool,
+    style: Style,
 ) -> Vec<Entity> {
-    let inks = frame.inks();
+    let inks = if style.lobby { LOBBY_INKS } else { TABLE_INKS };
     let mut out = Vec::new();
     for &entry in counts {
         out.push(tab_chip(
@@ -71,6 +209,7 @@ pub(super) fn head_parts(
             entry,
             entry.0 == active,
             &inks,
+            style.labels,
         ));
     }
     let spacer = commands
@@ -83,7 +222,26 @@ pub(super) fn head_parts(
         ))
         .id();
     out.push(spacer);
+    append_tools(commands, fonts, lang, active, style, &inks, &mut out);
+    out
+}
+
+fn append_tools(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    active: ChatTab,
+    style: Style,
+    inks: &Inks,
+    out: &mut Vec<Entity>,
+) {
     let tool = |commands: &mut Commands, glyph: char, press: ChatPress, tip: String| {
+        let marked = press == ChatPress::Gear && style.filter != Filter::Default;
+        let bg = if marked {
+            inks.accent.with_alpha(0.14)
+        } else {
+            Color::NONE
+        };
         commands
             .spawn((
                 UiButton,
@@ -95,25 +253,26 @@ pub(super) fn head_parts(
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     margin: UiRect::left(zpx(4.0)),
+                    flex_shrink: 0.0,
                     border_radius: BorderRadius::all(Val::Px(
                         crate::shellkit::tokens::RADIUS_CONTROL,
                     )),
                     ..default()
                 },
-                BackgroundColor(Color::NONE),
-                Feel::new(Color::NONE),
+                BackgroundColor(bg),
+                Feel::new(bg),
                 super::super::hint_bundle(tip),
                 children![(
                     Text::new(glyph.to_string()),
-                    icon_tf(fonts, z(10.0)),
-                    TextColor(inks.soft),
+                    icon_tf(fonts, z(11.5)),
+                    TextColor(if marked { inks.accent } else { inks.soft }),
                     Pickable::IGNORE,
                 )],
             ))
             .id()
     };
     // The lock is the line under the tabs (owner, 13.10.), not a tool here.
-    if !guest {
+    if !style.guest {
         out.push(tool(
             commands,
             glyph::FRIENDS,
@@ -123,13 +282,19 @@ pub(super) fn head_parts(
     }
     out.push(tool(
         commands,
-        glyph::GEAR,
+        if style.filter == Filter::Hidden {
+            glyph::EYE_SLASH
+        } else {
+            glyph::GEAR
+        },
         ChatPress::Gear,
-        baylee_client_core::i18n::Phrase::ShowFilters
-            .text(lang)
-            .to_string(),
+        if style.filter == Filter::Hidden {
+            ChatPhrase::ChannelHidden.text(lang).to_owned()
+        } else {
+            ChatPhrase::FilterTitle.fill(lang, &[tab_name(active, lang)])
+        },
     ));
-    if frame == Frame::Lobby {
+    if style.lobby {
         out.push(tool(
             commands,
             glyph::MINUS,
@@ -145,7 +310,6 @@ pub(super) fn head_parts(
             .text(lang)
             .to_string(),
     ));
-    out
 }
 
 /// An unread count's pill: `CANDLE` ground, rose for a whisper or a

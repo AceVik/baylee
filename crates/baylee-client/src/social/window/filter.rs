@@ -7,6 +7,76 @@ use super::*;
 #[derive(Component)]
 pub(crate) struct FilterDialog;
 
+/// A custom filter may deliberately hide the tab's own channel. Explain
+/// that state instead of claiming the player has never received messages.
+pub(super) fn hidden_channel(tab: ChatTab, filter: &TabFilter) -> Option<FilterKind> {
+    match tab {
+        ChatTab::Global if !filter.global => Some(FilterKind::Global),
+        ChatTab::Table if !filter.table => Some(FilterKind::Table),
+        ChatTab::Team if !filter.team => Some(FilterKind::Team),
+        ChatTab::Private if !filter.whispers => Some(FilterKind::Whispers),
+        ChatTab::Group if filter.groups == baylee_client_core::social::GroupPick::None => {
+            Some(FilterKind::Groups)
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn hidden_notice(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    tab: ChatTab,
+    inks: Inks,
+) -> Entity {
+    let bg = inks.accent.with_alpha(0.09);
+    commands
+        .spawn((
+            UiButton,
+            ChatPress::RevealChannel(tab),
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: zpx(8.0),
+                flex_shrink: 0.0,
+                padding: UiRect::axes(zpx(9.0), zpx(7.0)),
+                border_radius: BorderRadius::all(zpx(crate::shellkit::tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(bg),
+            Feel::new(bg),
+            children![
+                (
+                    Text::new(glyph::EYE_SLASH.to_string()),
+                    icon_tf(fonts, z(11.0)),
+                    TextColor(inks.accent),
+                    Pickable::IGNORE
+                ),
+                (
+                    Text::new(ChatPhrase::ChannelHidden.text(lang)),
+                    tf(fonts, z(11.5)),
+                    TextColor(inks.ink),
+                    Node {
+                        min_width: zpx(0.0),
+                        flex_grow: 1.0,
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ),
+                (
+                    Text::new(ChatPhrase::RevealMessages.text(lang)),
+                    tf_bold(fonts, z(11.5)),
+                    TextColor(inks.accent),
+                    Node {
+                        min_width: zpx(0.0),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                )
+            ],
+        ))
+        .id()
+}
+
 /// The tab's filter dialog (§3.5): a small sheet over the panel, a box per
 /// kind of line and the timestamps, Reset and Done.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one part, top to bottom

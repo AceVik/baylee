@@ -15,6 +15,7 @@ pub(super) fn fill(
     duel: Option<&Duel>,
     texts: Option<&crate::cardtext::CardTexts>,
     frame: Frame,
+    width: f32,
     drawn: &mut Drawn,
     lists: &mut Query<(&mut LogFollow, &mut ScrollPosition), With<LogList>>,
     nodes: &Query<&ComputedNode>,
@@ -38,11 +39,20 @@ pub(super) fn fill(
             })
             .collect();
         let guest = machine.me().guest;
-        let key = key_of(&(&counts, ui.tab, lang as u8, ui.filters.is_some(), guest));
+        let style = head::Style::new(
+            width,
+            frame,
+            guest,
+            &counts,
+            ui.tab,
+            lang,
+            &machine.prefs().filter(ui.tab),
+        );
+        let key = key_of(&(&counts, ui.tab, lang as u8, style));
         if key != drawn.head_key {
             drawn.head_key = key;
             commands.entity(head).despawn_children();
-            let kids = head_parts(commands, fonts, lang, &counts, ui.tab, frame, guest);
+            let kids = head_parts(commands, fonts, lang, &counts, ui.tab, style);
             commands.entity(head).add_children(&kids);
         }
     }

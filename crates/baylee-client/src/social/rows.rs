@@ -12,7 +12,7 @@ use baylee_protocol::social::Conv;
 use bevy::prelude::*;
 
 use crate::hud::logpanel::{SWATCH_GAP, SWATCH_W, TEXT_OWN_HEIGHT};
-use crate::hud::{UiFonts, palette, tf, tf_bold, tf_italic};
+use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold, tf_italic};
 
 /// Sky cyan: the public Lobby chat for everyone online.
 pub(crate) const GLOBAL_INK: Color = Color::srgb(0.52, 0.82, 0.96);
@@ -191,6 +191,9 @@ fn notice_text(phrase: ChatPhrase, args: &[String], lang: Lang) -> String {
 pub(crate) fn plain_text(machine: &Social, conv: &ConvId, line: &ChatLine) -> String {
     let lang = Lang::En;
     let time = clock(line.at);
+    if line.hidden {
+        return format!("{time} {}", ChatPhrase::HiddenLine.text(lang));
+    }
     match &line.kind {
         LineKind::Message { from, body, .. } => {
             let name = machine.shown_name(from);
@@ -255,8 +258,8 @@ pub(crate) fn spawn_row(
                 flex_direction: FlexDirection::Row,
                 column_gap: zpx(SWATCH_GAP),
                 flex_shrink: 0.0,
-                padding: UiRect::axes(zpx(3.0), zpx(1.5)),
-                border_radius: BorderRadius::all(zpx(3.0)),
+                padding: UiRect::axes(zpx(5.0), zpx(2.5)),
+                border_radius: BorderRadius::all(zpx(5.0)),
                 ..default()
             },
             ChatRow {
@@ -268,6 +271,15 @@ pub(crate) fn spawn_row(
             },
         ))
         .id();
+    if line.mentions_me {
+        commands
+            .entity(row)
+            .insert(BackgroundColor(palette::ACTIVE.with_alpha(0.12)));
+    } else if matches!(line.kind, LineKind::Message { mine: true, .. }) {
+        commands
+            .entity(row)
+            .insert(BackgroundColor(inks.accent.with_alpha(0.065)));
+    }
     fill_row(
         commands, row, fonts, lang, machine, conv, line, inks, style, swatch,
     );
@@ -291,11 +303,6 @@ pub(crate) fn fill_row(
     swatch: Option<Color>,
 ) {
     let ink = channel_ink(conv, inks);
-    if line.mentions_me {
-        commands
-            .entity(row)
-            .insert(BackgroundColor(palette::ACTIVE.with_alpha(0.12)));
-    }
     let bar_col = match &line.kind {
         LineKind::Message { from, mine, .. } => Some(sender_colour(&from.tag, *mine, swatch, inks)),
         _ => swatch,
@@ -488,32 +495,59 @@ pub(crate) fn fill_row(
                     }
                 }
             }
-            match line.state {
-                LineState::Pending => {
-                    span(
-                        commands,
-                        " \u{25cc}".into(),
-                        tf(fonts, z(inks.pt)),
-                        inks.soft,
-                    );
-                }
-                LineState::Failed => {
-                    let why = line
-                        .failure
-                        .unwrap_or(ChatPhrase::SendFailed)
-                        .text(lang)
-                        .to_string();
-                    span(
-                        commands,
-                        format!(" ! {why}"),
-                        tf_bold(fonts, z(inks.pt)),
-                        palette::DANGER,
-                    );
-                }
-                LineState::Final => {}
+            if line.state == LineState::Failed {
+                let why = line.failure.unwrap_or(ChatPhrase::SendFailed).text(lang);
+                span(
+                    commands,
+                    format!(" · {why}"),
+                    tf_bold(fonts, z(inks.pt)),
+                    palette::DANGER,
+                );
+            }
+            if *mine {
+                let status = send_status(commands, fonts, lang, line, inks);
+                commands.entity(row).add_child(status);
             }
         }
     }
+}
+
+/// A fixed-width slot keeps the text wrap stable across acknowledgements.
+/// A single check means server acceptance only, including for offline peers.
+fn send_status(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    line: &ChatLine,
+    inks: &Inks,
+) -> Entity {
+    let (mark, color, hint) = match line.state {
+        LineState::Pending => (glyph::CLOCK, inks.soft, ChatPhrase::MessagePending),
+        LineState::Final => (glyph::CHECK, TEAM_INK, ChatPhrase::MessageAccepted),
+        LineState::Failed => (
+            glyph::CLOSE,
+            palette::DANGER,
+            line.failure.unwrap_or(ChatPhrase::SendFailed),
+        ),
+    };
+    commands
+        .spawn((
+            Node {
+                width: zpx(16.0),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            super::hint_bundle(hint.text(lang)),
+            children![(
+                Text::new(mark.to_string()),
+                icon_tf(fonts, z(10.0)),
+                TextColor(color),
+                Pickable::IGNORE,
+            )],
+        ))
+        .id()
 }
 
 /// A notice that is a refusal or an error, drawn in `DANGER` (§5).

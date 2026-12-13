@@ -142,6 +142,8 @@ pub(crate) enum ChatPress {
     NewGroup,
     /// A filter box.
     Filter(FilterKind),
+    /// Restore the tab's own message type while preserving custom filters.
+    RevealChannel(ChatTab),
     /// The filter dialog's Reset.
     FilterReset,
     /// The filter dialog's Done.
@@ -793,6 +795,20 @@ fn presses(
                 chat.set_filter(tab, filter);
                 save_prefs(&mut host, prefs.as_deref_mut(), chat);
             }
+            ChatPress::RevealChannel(tab) => {
+                let Some(machine) = host.machine().filter(|_| ui.tab == tab) else {
+                    continue;
+                };
+                let mut chat = machine.prefs().clone();
+                let mut filter = chat.filter(tab);
+                let Some(kind) = filter::hidden_channel(tab, &filter) else {
+                    continue;
+                };
+                toggle(&mut filter, kind);
+                chat.set_filter(tab, filter);
+                save_prefs(&mut host, prefs.as_deref_mut(), chat);
+                ui.follow = true;
+            }
             ChatPress::FilterReset => {
                 let Some(tab) = ui.filters else { continue };
                 let Some(machine) = host.machine() else {
@@ -1247,6 +1263,7 @@ fn sync_lobby_window(
         duel.as_deref(),
         texts.as_deref(),
         frame,
+        size.width,
         drawn,
         &mut lists,
         &nodes,

@@ -347,3 +347,7 @@ InviteRefusedBusy
 InviteRefusedTerms
 InviteRefused
 InviteUnreachable
+MessagePending
+MessageAccepted
+ChannelHidden
+RevealMessages

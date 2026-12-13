@@ -148,6 +148,7 @@ pub(super) fn fill_list(
     // A chat tab, or All: a line more on the same list is appended, and
     // anything else draws it whole.
     let with_log = tab == ChatTab::All && filter.log && duel.is_some();
+    let hidden = filter::hidden_channel(tab, &machine.prefs().filter(tab)).is_some();
     let marker = ui
         .marker
         .as_ref()
@@ -158,6 +159,7 @@ pub(super) fn fill_list(
         &machine.me().tag,
         tab,
         &filter,
+        hidden,
         with_log.then_some((log_len, log_identity)),
         lang as u8,
         (tab == ChatTab::Group).then(|| shown_group(machine, ui)),
@@ -215,6 +217,11 @@ pub(super) fn fill_list(
             if next_sig != prev_sig {
                 let row = drawn.chat_rows[i];
                 let swatch = swatch_of(duel, line.from_tag());
+                let text = rows::plain_text(machine, conv, line);
+                commands
+                    .entity(row)
+                    .entry::<super::super::menu::Copyable>()
+                    .and_modify(move |mut copy| copy.text = text);
                 commands.entity(row).despawn_children();
                 rows::fill_row(
                     commands, row, fonts, lang, machine, conv, line, &inks, style, swatch,
@@ -297,7 +304,7 @@ pub(super) fn fill_list(
         }
     }
     entries.sort_by_key(|(stamp, kind, index, _)| (*stamp, *kind, *index));
-    if entries.is_empty() {
+    if entries.is_empty() && !hidden {
         let sentence = empty_sentence(machine, ui, tab, &filter, lang);
         let empty = empty_line(commands, fonts, &sentence, &inks);
         commands.entity(list).add_child(empty);
@@ -324,6 +331,9 @@ pub(super) fn fill_list(
         && at > 0
     {
         kids.insert(at, unread_divider(commands, fonts, lang, &inks));
+    }
+    if hidden {
+        kids.insert(0, filter::hidden_notice(commands, fonts, lang, tab, inks));
     }
     commands.entity(list).add_children(&kids);
     if let Ok((mut follow, _)) = lists.get_mut(list) {

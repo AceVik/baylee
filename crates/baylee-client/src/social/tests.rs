@@ -419,6 +419,68 @@ fn a_team_line_carries_the_team_prefix() {
 }
 
 #[test]
+fn only_my_visible_messages_show_a_send_status_and_the_clipboard_omits_it() {
+    let social = machine(false);
+    let conv = Conv::dm(ME, BOB).unwrap();
+    for (mine, hidden, state, hint) in [
+        (
+            true,
+            false,
+            LineState::Pending,
+            Some(ChatPhrase::MessagePending),
+        ),
+        (
+            true,
+            false,
+            LineState::Final,
+            Some(ChatPhrase::MessageAccepted),
+        ),
+        (true, false, LineState::Failed, Some(ChatPhrase::SendFailed)),
+        (false, false, LineState::Final, None),
+        (true, true, LineState::Final, None),
+    ] {
+        let mut app = App::new();
+        let mut message = line(&conv, "m1", AT, said("hello", mine));
+        message.state = state;
+        message.hidden = hidden;
+        rows::spawn_row(
+            &mut app.world_mut().commands(),
+            &crate::hud::UiFonts::default(),
+            Lang::De,
+            &social,
+            &conv,
+            &message,
+            &rows::LOBBY_INKS,
+            rows::RowStyle {
+                prefix: false,
+                timestamps: false,
+            },
+            None,
+        );
+        app.world_mut().flush();
+        let mut q = app
+            .world_mut()
+            .query::<(&crate::lobby::HoverHint, &crate::hud::Hint)>();
+        let shown = q
+            .iter(app.world())
+            .map(|(lobby, hud)| {
+                assert_eq!(lobby.0, hud.0);
+                lobby.0.as_str()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(shown, hint.map(|phrase| phrase.text(Lang::De)).as_slice());
+        if mine && !hidden {
+            assert_eq!(
+                rows::plain_text(&social, &conv, &message),
+                format!("{} To Bob: hello", rows::clock(AT))
+            );
+        } else if hidden {
+            assert!(!rows::plain_text(&social, &conv, &message).contains("hello"));
+        }
+    }
+}
+
+#[test]
 fn a_received_whisper_names_its_sender_and_no_colon() {
     let social = machine(false);
     let conv = Conv::dm(ME, BOB).expect("two tags");

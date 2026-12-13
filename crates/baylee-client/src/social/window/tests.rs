@@ -515,14 +515,59 @@ fn head_parts_omits_friends_button_for_guest_sessions() {
             Lang::En,
             &[(ChatTab::Table, 0, false)],
             ChatTab::Table,
-            Frame::Lobby,
-            guest,
+            head::Style::new(
+                LOBBY_W,
+                Frame::Lobby,
+                guest,
+                &[(ChatTab::Table, 0, false)],
+                ChatTab::Table,
+                Lang::En,
+                &TabFilter::standard(ChatTab::Table),
+            ),
         );
         app.world_mut().flush();
         let mut q = app.world_mut().query::<&ChatPress>();
         let has_friends = q.iter(app.world()).any(|p| *p == ChatPress::Friends);
         assert_eq!(has_friends, !guest, "guest={guest}");
     }
+}
+
+#[test]
+fn revealing_an_intentionally_hidden_channel_only_enables_that_kind() {
+    use baylee_client_core::social::{ChatPrefs, Me};
+    let mut prefs = ChatPrefs::default();
+    let mut filter = TabFilter::standard(ChatTab::Global);
+    filter.timestamps = false;
+    prefs.set_filter(ChatTab::Private, filter.clone());
+    let (machine, _) = Social::start(
+        Me {
+            tag: "AB12".into(),
+            handle: "Alice#AB12".into(),
+            guest: false,
+            gateway: "https://example.test".into(),
+        },
+        None,
+        None,
+        prefs,
+        1_000,
+        &mut crate::social::OsEntropy,
+    );
+    let mut app = app();
+    app.world_mut().resource_mut::<SocialHost>().machine = Some(machine);
+    app.world_mut().resource_mut::<ChatUi>().tab = ChatTab::Private;
+    let button = filter::hidden_notice(
+        &mut app.world_mut().commands(),
+        &UiFonts::default(),
+        Lang::En,
+        ChatTab::Private,
+        LOBBY_INKS,
+    );
+    app.world_mut().flush();
+    testing::click(&mut app, button);
+    testing::click(&mut app, button);
+    let machine = app.world().resource::<SocialHost>().machine().unwrap();
+    filter.whispers = true;
+    assert_eq!(machine.prefs().filter(ChatTab::Private), filter);
 }
 
 #[test]
