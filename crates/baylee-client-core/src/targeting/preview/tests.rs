@@ -49,6 +49,32 @@ fn growth_is_measured_from_current_values_and_does_not_make_a_pick() {
 }
 
 #[test]
+fn an_activated_ability_requires_the_right_public_face_and_sentence() {
+    let (mut view, i, target) = offer(index::PRODIGAL_SORCERER);
+    let context = view.targeting.as_mut().expect("offer");
+    context.whole_spell = false;
+    context.text = Some(baylee_view::StackText {
+        face: 0,
+        line: 0,
+        of: 1,
+    });
+    assert_eq!(
+        Impact::read(&view, &i, target),
+        Some(Impact::Damage {
+            amount: 1,
+            before: 4,
+            after: 3,
+            lethal: false,
+        })
+    );
+    for (face, line, of) in [(1, 0, 1), (0, 1, 1), (0, 0, 2)] {
+        view.targeting.as_mut().expect("offer").text =
+            Some(baylee_view::StackText { face, line, of });
+        assert_eq!(Impact::read(&view, &i, target), Some(Impact::Unknown));
+    }
+}
+
+#[test]
 fn a_bolt_accounts_for_existing_damage_and_different_target_kinds() {
     let (mut view, i, target) = offer(index::LIGHTNING_BOLT);
     assert_eq!(
