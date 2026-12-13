@@ -28,6 +28,30 @@ fn duel_with_stack() -> Duel {
 }
 
 #[test]
+fn priority_stop_vetoes_only_a_matching_automatic_pass() {
+    use baylee_client_core::automation::stops::Stop;
+    let mut duel = duel_with_stack();
+    duel.priority_stops.set(Stop::Spell, true);
+    let mut prefs = prefs::Prefs::default();
+    prefs.edit().auto.pass_when_nothing_to_do = true;
+    let mut app = App::new();
+    app.insert_resource(duel)
+        .insert_resource(prefs)
+        .add_systems(Update, run_autopilot);
+    app.update();
+    assert!(app.world().resource::<Duel>().outbox().is_empty());
+    app.world_mut()
+        .resource_mut::<Duel>()
+        .priority_stops
+        .set(Stop::Spell, false);
+    app.update();
+    assert_eq!(
+        app.world().resource::<Duel>().outbox(),
+        &[PlayerAction::PassPriority]
+    );
+}
+
+#[test]
 fn selecting_a_stack_row_marks_a_stop_without_sending_an_action() {
     let mut duel = duel_with_stack();
     let mark = duel.view.as_ref().unwrap().stack[3].id;
