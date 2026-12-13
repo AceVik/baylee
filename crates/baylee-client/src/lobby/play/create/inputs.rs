@@ -72,15 +72,20 @@ impl Input {
                 tail: None,
             },
         );
+        let width = kit.m.px(if kit.m.touch() && !stacked(kit) {
+            106.
+        } else {
+            94.
+        });
         commands
             .entity(editor)
             .entry::<Node>()
             .and_modify(move |mut node| {
-                node.width = kit.m.px(94.);
+                node.width = width;
                 node.flex_shrink = 0.;
             });
         let step = |commands: &mut Commands, text: &str, action: PlayPress| {
-            controls::button(
+            let button = controls::button(
                 commands,
                 kit,
                 text,
@@ -88,23 +93,35 @@ impl Input {
                 Live::Yes,
                 None,
                 Press::Play(action),
-            )
+            );
+            if kit.m.touch() {
+                let min = px_fixed(kit.m.hit.max(kit.m.scaled(52.)));
+                commands
+                    .entity(button)
+                    .entry::<Node>()
+                    .and_modify(move |mut n| {
+                        n.min_width = min;
+                    });
+            }
+            button
         };
         let minus = step(commands, "−", self.steps[0]);
         let plus = step(commands, "+", self.steps[1]);
         orders::stop(commands, minus, &orders::CREATE, self.stops[1]);
         orders::field(commands, editor, &orders::CREATE, self.stops[2]);
-        let hint = self.range.text(kit.lang());
-        commands.queue(move |world: &mut World| {
-            if let Some(boxed) = world
-                .get::<Children>(editor)
-                .and_then(|c| c.last().copied())
-            {
-                world
-                    .entity_mut(boxed)
-                    .insert(crate::lobby::hint::HoverHint(hint.to_owned()));
-            }
-        });
+        if !kit.m.touch() {
+            let hint = self.range.text(kit.lang());
+            commands.queue(move |world: &mut World| {
+                if let Some(boxed) = world
+                    .get::<Children>(editor)
+                    .and_then(|c| c.last().copied())
+                {
+                    world
+                        .entity_mut(boxed)
+                        .insert(crate::lobby::hint::HoverHint(hint.to_owned()));
+                }
+            });
+        }
         orders::stop(commands, plus, &orders::CREATE, self.stops[3]);
         let row = form::beside(commands, kit, &[minus, editor, plus]);
         commands.entity(row).entry::<Node>().and_modify(|mut n| {
@@ -131,14 +148,14 @@ impl Input {
             self.label.text(lang),
             create_assist::marked(state, self.filled),
         );
-        if self.field == Field::TableTime {
-            let unit = controls::label(
-                commands,
-                kit,
-                Phrase::TablePerDecision.text(lang),
-                kit.m.small,
-                tokens::MUTED,
-            );
+        let detail = match self.field {
+            Field::TableTime => Some(Phrase::TablePerDecision.text(lang)),
+            Field::TableLife if kit.m.touch() => Some("1–999"),
+            Field::TableMulligans if kit.m.touch() => Some("0–7"),
+            _ => None,
+        };
+        if let Some(detail) = detail {
+            let unit = controls::label(commands, kit, detail, kit.m.small, tokens::MUTED);
             form::fit_label(commands, unit, Justify::Left);
             let column = commands
                 .spawn((
@@ -181,6 +198,13 @@ impl Input {
                 self.range
             };
             content.push(form::status(commands, kit, Tone::Warn, help.text(lang)));
+        } else if kit.m.touch() && self.field == Field::TableTime {
+            content.push(form::status(
+                commands,
+                kit,
+                Tone::Plain,
+                self.range.text(lang),
+            ));
         }
         form::row_with(commands, kit, &caption, &content)
     }

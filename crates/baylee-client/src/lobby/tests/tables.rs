@@ -7,6 +7,44 @@ use baylee_client_core::lobby::play::ClockChoice;
 mod drag;
 
 #[test]
+fn touch_create_explains_the_selected_template_and_rules_without_hover() {
+    use baylee_client_core::lobby::play::Template;
+    let mut app = headless();
+    stocked(&mut app);
+    let mut phone = Window::default();
+    phone.resolution.set(844., 390.);
+    app.world_mut().spawn(phone);
+    app.insert_resource(crate::shellkit::InputClass::Touch)
+        .insert_resource(UiScale(390. / 720.));
+    app.update();
+    press(&mut app, Press::Play(PlayPress::CreateTable));
+    let lang = app.world().resource::<LobbyState>().lobby.lang();
+    let text = labels(&mut app);
+    for wanted in [
+        Phrase::TableWatchOn.text(lang),
+        Phrase::TableTimeFormat.text(lang),
+        "1–999",
+        "0–7",
+    ] {
+        assert!(text.iter().any(|label| label == wanted), "{wanted}");
+    }
+    press(&mut app, Press::Play(PlayPress::Spectators));
+    press(
+        &mut app,
+        Press::Play(PlayPress::Template(Template::FiveLand)),
+    );
+    let text = labels(&mut app);
+    for wanted in [Phrase::TableWatchOff, Phrase::CreateTemplateFiveLand] {
+        assert!(text.iter().any(|label| label == wanted.text(lang)));
+    }
+    assert!(
+        !text
+            .iter()
+            .any(|label| label == Phrase::TableWatchOn.text(lang))
+    );
+}
+
+#[test]
 fn create_shortcuts_use_the_gateways_order_and_keep_single_steps() {
     let mut app = headless();
     {

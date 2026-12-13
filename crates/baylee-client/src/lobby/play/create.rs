@@ -181,6 +181,7 @@ fn template_tile(
         face,
         Press::Play(PlayPress::Template(template)),
     );
+    // Holding another tile can preview it without changing the draft.
     commands
         .entity(hit)
         .insert(super::super::hint::HoverHint(about.to_string()))
@@ -231,7 +232,21 @@ fn spectator_toggle(commands: &mut Commands, kit: Kit, state: &LobbyState, on: b
             node.column_gap = kit.m.px(8.);
             node.margin.left = Val::Auto;
         });
-    controls::attach_tooltip(commands, hit, kit, tip.text(kit.lang()));
+    if kit.m.touch() {
+        // Keep the text, eye and switch in one target. Both states reserve
+        // the same space so toggling never moves the player count buttons.
+        let label = controls::label(commands, kit, tip.text(kit.lang()), kit.m.small, color);
+        form::fit_label(commands, label, Justify::Left);
+        commands
+            .entity(label)
+            .entry::<Node>()
+            .and_modify(move |mut n| {
+                n.width = kit.m.px(160.);
+            });
+        commands.entity(hit).insert_children(1, &[label]);
+    } else {
+        controls::attach_tooltip(commands, hit, kit, tip.text(kit.lang()));
+    }
     orders::stop(commands, hit, &orders::CREATE, "spectators");
     create_assist::mark_after(
         commands,
@@ -276,13 +291,14 @@ fn loops(commands: &mut Commands, kit: Kit, policy: LoopPolicy, caption: &[Entit
 
 /// Keep the table and game settings visually separate.
 fn section(commands: &mut Commands, kit: Kit, rows: &[Entity], accent: Color) -> Entity {
+    let compact = stacked(kit) || kit.m.touch();
     commands
         .spawn((
             Node {
                 width: percent(100),
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(if stacked(kit) { 10. } else { 14. }),
-                padding: UiRect::all(kit.m.px(if stacked(kit) { 12. } else { 17. })),
+                row_gap: kit.m.px(if compact { 10. } else { 14. }),
+                padding: UiRect::all(kit.m.px(if compact { 12. } else { 17. })),
                 border: UiRect::all(px_fixed(1.)),
                 border_radius: BorderRadius::all(px_fixed(10.)),
                 flex_shrink: 0.,
@@ -397,11 +413,16 @@ pub(super) fn create_sheet(
                 node.flex_grow = 1.;
                 node.min_width = px(0);
             });
-        form::beside(commands, kit, &[players, watch])
+        if stacked && kit.m.touch() {
+            form::row_with(commands, kit, &caption, &[players, watch])
+        } else {
+            let line = form::beside(commands, kit, &[players, watch]);
+            form::row_with(commands, kit, &caption, &[line])
+        }
     } else {
-        players
+        form::row_with(commands, kit, &caption, &[players])
     };
-    group.push(form::row_with(commands, kit, &caption, &[player_row]));
+    group.push(player_row);
 
     if state.can_play_online() {
         let password = text_field(
@@ -455,7 +476,12 @@ pub(super) fn create_sheet(
         commands.entity(tiles).add_child(tile);
     }
     let caption = marked(commands, Phrase::SheetTemplate.text(lang), Filled::Template);
-    group.push(form::row_with(commands, kit, &caption, &[tiles]));
+    let (_, accent, description) = template_visuals(draft.template, lang);
+    let mut choices = vec![tiles];
+    if kit.m.touch() {
+        choices.push(form::status(commands, kit, Tone::Plain, description));
+    }
+    group.push(form::row_with(commands, kit, &caption, &choices));
 
     group.push(inputs::life(commands, kit, metrics, state, draft));
     if state.can_play_online() && !editing {
@@ -464,7 +490,6 @@ pub(super) fn create_sheet(
     group.push(inputs::mulligans(commands, kit, metrics, state, draft));
     let caption = marked(commands, Phrase::CreateLoops.text(lang), Filled::Loops);
     group.push(loops(commands, kit, draft.loop_policy, &caption));
-    let accent = template_visuals(draft.template, lang).1;
     body.push(section(commands, kit, &group, accent));
 
     let cancel = controls::button(
@@ -545,7 +570,7 @@ pub(super) fn create_sheet(
         .entry::<Node>()
         .and_modify(move |mut n| {
             if !stacked {
-                n.width = kit.m.px(834.);
+                n.width = kit.m.px(if kit.m.touch() { 944. } else { 834. });
             }
         });
     let scrim = surfaces::sheet(commands, surface);
