@@ -14,7 +14,9 @@ use baylee_client_core::deckbuilder::{Rarity, STAT_GROUPS};
 mod advisor;
 mod bars;
 mod curve;
+mod lab;
 mod mana;
+mod observed;
 mod overview;
 mod sample;
 mod turns;
@@ -120,16 +122,21 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
     if let Some(roles) = advisor::panel(commands, env, library) {
         commands.entity(column).add_child(roles);
     }
+    if let Some(experiment) = lab::draw(commands, env, library) {
+        commands.entity(column).add_child(experiment);
+    }
     let curve = curve::draw(commands, env);
     commands.entity(column).add_child(curve);
     if let Some(mana) = mana::draw(commands, env, library.sources) {
         commands.entity(column).add_child(mana);
     }
     let odds = turns::draw(commands, env, library);
+    commands.entity(column).add_child(odds);
+    if let Some(report) = observed::draw(commands, env) {
+        commands.entity(column).add_child(report);
+    }
     let groups = types::draw(commands, env, rarities);
     let sample = sample::draw(commands, env, library);
-    commands
-        .entity(column)
-        .add_children(&[odds, groups, sample]);
+    commands.entity(column).add_children(&[groups, sample]);
     column
 }

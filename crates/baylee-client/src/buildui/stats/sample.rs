@@ -56,19 +56,21 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
     let sim = &ui.hand_sim;
     let valid = sim.valid(deck);
     if odds.is_some() && (7..=1_000).contains(&pop) {
-        let run = controls::button(
-            commands,
-            kit,
-            Phrase::SampleRunStats.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            None,
-            (
-                Press::Build(BuildPress::SampleStatistics),
-                stop("sample-statistics"),
-            ),
-        );
-        sim_items.push(run);
+        if !(10..=baylee_client_core::deckbuilder::MAX_DECK_CARDS).contains(&pop) {
+            let run = controls::button(
+                commands,
+                kit,
+                Phrase::SampleRunStats.text(lang),
+                Weight::Secondary,
+                Live::Yes,
+                None,
+                (
+                    Press::Build(BuildPress::SampleStatistics),
+                    stop("sample-statistics"),
+                ),
+            );
+            sim_items.push(run);
+        }
         if valid && let Some(counts) = sim.measured {
             let values = counts
                 .iter()

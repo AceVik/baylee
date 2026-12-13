@@ -112,9 +112,13 @@ pub(crate) const BUILDER_ORDER: TabOrder = TabOrder {
         "collapse",
         "deck",
         "advisor",
+        "goldfish",
+        "lab-card",
         "lit",
         "curve-bucket",
         "stats-turn",
+        "observed-page",
+        "observed-card",
         "draw",
         "sample-statistics",
         "sample-mulligan",
@@ -146,9 +150,13 @@ pub(crate) const BUILDER_SHEET_ORDER: TabOrder = TabOrder {
         "item",
         "format",
         "advisor",
+        "goldfish",
+        "lab-card",
         "lit",
         "curve-bucket",
         "stats-turn",
+        "observed-page",
+        "observed-card",
         "draw",
         "sample-statistics",
         "sample-mulligan",
@@ -307,6 +315,8 @@ pub(crate) struct BuildUi {
     pub(crate) lit: Option<Group>,
     /// Turn selected in the statistics view (zero means the first turn).
     pub(crate) stats_turn: u8,
+    /// Zero-based page of this deck's confirmed card plays.
+    pub(crate) observed_page: usize,
     /// One requested scroll after Draw seven, consumed once geometry is ready.
     pub(crate) reveal_hand: bool,
     /// State of the opening-hand experiment.

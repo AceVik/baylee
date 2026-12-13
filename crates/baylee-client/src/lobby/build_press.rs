@@ -156,6 +156,8 @@ pub(crate) enum BuildPress {
     SetLit(Option<baylee_client_core::deckbuilder::Group>),
     /// Select the turn shown by the statistics tab.
     StatsTurn(u8),
+    /// Page through confirmed card plays from this session.
+    ObservedPage(usize),
     /// Draw a sample hand of seven.
     DrawSeven,
     /// Mulligan the current sample hand.
@@ -930,6 +932,7 @@ impl BuildPress {
                 }
             }
             BuildPress::StatsTurn(turn) => state.build.stats_turn = turn.clamp(1, 10),
+            BuildPress::ObservedPage(page) => state.build.observed_page = page,
             BuildPress::DrawSeven => {
                 let state = &mut **state;
                 std::sync::Arc::make_mut(&mut state.build.hand_sim)

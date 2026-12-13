@@ -18,6 +18,9 @@ pub(super) enum Series {
     Turn,
     Opening(usize),
     Source(usize),
+    Drop(usize),
+    Paid(usize),
+    Keep(usize),
 }
 
 #[derive(Component)]

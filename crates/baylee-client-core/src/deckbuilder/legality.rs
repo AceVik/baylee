@@ -373,7 +373,8 @@ impl DeckBuilder {
     }
 
     /// The pool slot of the card with this registry index.
-    fn slot_of_index(&self, index: u32) -> Option<usize> {
+    #[must_use]
+    pub fn slot_of_index(&self, index: u32) -> Option<usize> {
         self.slots.get(&index).copied()
     }
 
