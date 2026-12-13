@@ -1,6 +1,6 @@
 //! Optional metadata in the existing authenticated message body. Older
 //! clients still get ordinary text. No quoted text, sender, key material,
-//! private identifiers, file paths or gateway addresses cross this boundary.
+//! account credentials, file paths or gateway addresses cross this boundary.
 
 use super::{ChatLine, ConvId, LineState, Social, sealing};
 use serde::{Deserialize, Serialize};
@@ -35,6 +35,22 @@ impl Reaction {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Attachment {
+    /// Only card identities and quantities. No owner, deck ID, private notes
+    /// or URLs can appear in the deck payload.
+    Deck {
+        /// Main deck, including commanders.
+        main: Vec<(u32, u16)>,
+        /// Sideboard cards.
+        side: Vec<(u32, u16)>,
+        /// Commanders within the main deck.
+        commanders: Vec<u32>,
+    },
+    /// A reference, not a capability. A viewer still needs the game in
+    /// their own authenticated library on the active gateway.
+    Replay {
+        /// Hosted game ID.
+        game: String,
+    },
     /// The original message's id. Its sender and text always come from local history.
     Reply {
         /// A message id.
@@ -54,6 +70,7 @@ impl Attachment {
     /// a sender or excerpt from the referring message's untrusted body.
     pub fn original<'a>(&self, machine: &'a Social, conv: &ConvId) -> Option<&'a ChatLine> {
         let id = match self {
+            Self::Deck { .. } | Self::Replay { .. } => return None,
             Self::Reply { id } | Self::Reaction { id, .. } => id,
         };
         machine
@@ -62,8 +79,23 @@ impl Attachment {
             .filter(|line| !line.hidden && line.body().is_some() && line.state == LineState::Final)
     }
 
-    fn valid(&self) -> bool {
+    pub(super) fn valid(&self) -> bool {
         match self {
+            Self::Replay { game } => baylee_protocol::social::valid_uuid(game),
+            Self::Deck {
+                main,
+                side,
+                commanders,
+            } => {
+                !main.is_empty()
+                    && main.len() + side.len() <= 240
+                    && main.iter().chain(side).all(|(_, n)| (1..=999).contains(n))
+                    && commanders.len() <= 2
+                    && (commanders.len() < 2 || commanders[0] != commanders[1])
+                    && commanders
+                        .iter()
+                        .all(|commander| main.iter().any(|(id, _)| id == commander))
+            }
             Self::Reply { id } | Self::Reaction { id, .. } => sealing::uuid_ms(id).is_some(),
         }
     }
@@ -83,6 +115,21 @@ pub(super) fn decode<'de, D: serde::Deserializer<'de>>(
 mod tests {
     use super::*;
     use crate::social::Body;
+
+    #[test]
+    fn invalid_shares_never_reach_the_presenter() {
+        for value in [
+            serde_json::json!({"kind":"replay","game":"https://example.invalid"}),
+            serde_json::json!({"kind":"replay","game":"../record"}),
+            serde_json::json!({"kind":"deck","main":[[17,0]],"side":[],"commanders":[]}),
+            serde_json::json!({"kind":"deck","main":[[17,1]],"side":[],"commanders":[22]}),
+        ] {
+            let body: Body =
+                serde_json::from_value(serde_json::json!({"text":"test","attachment":value}))
+                    .expect("text still readable");
+            assert!(body.attachment.is_none());
+        }
+    }
 
     #[test]
     fn unrecognised_or_malformed_context_is_plain_text() {

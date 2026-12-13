@@ -8,3 +8,5 @@ NoChatMatches = 일치하는 메시지가 없습니다
 ShareInChat = 덱 또는 리플레이 공유
 CopyChatDeck = 덱 목록 복사
 CopyChatReplay = 리플레이 ID 복사
+ShareHint = 편집기에서 덱을 열거나 리플레이에서 함께 플레이한 게임을 불러온 후 개인 채팅으로 전환하세요.
+DeckContents = 카드 목록만 전송하며 판본과 메모는 제외됩니다

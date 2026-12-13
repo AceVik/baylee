@@ -5,6 +5,7 @@ use super::*;
 
 mod draft;
 mod mounted;
+mod sharing;
 pub(super) use mounted::Mounted;
 
 /// What the chip says for a target.
@@ -220,6 +221,33 @@ fn mount(
     commands
         .entity(frame)
         .add_children(&[chip, sep, field, send, light]);
+    if !machine.me().guest {
+        let add = commands
+            .spawn((
+                UiButton,
+                ChatPress::Share,
+                Node {
+                    width: zpx(control),
+                    height: zpx(control),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border_radius: BorderRadius::all(zpx(7.)),
+                    flex_shrink: 0.,
+                    ..default()
+                },
+                BackgroundColor(Color::NONE),
+                Feel::tinting_to(Color::NONE, inks.accent.with_alpha(0.13)),
+                super::super::hint_bundle(ChatPhrase::ShareInChat.text(lang)),
+                children![(
+                    Text::new(glyph::PLUS.to_string()),
+                    icon_tf(fonts, z(12.)),
+                    TextColor(inks.soft),
+                    Pickable::IGNORE
+                )],
+            ))
+            .id();
+        commands.entity(frame).insert_child(3, add);
+    }
     commands.entity(row).add_child(frame);
     (row, Some(mounted::Editor::new(frame, field, send, icon)))
 }

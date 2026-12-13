@@ -8,3 +8,5 @@ NoChatMatches = 一致するメッセージはありません
 ShareInChat = デッキやリプレイを共有
 CopyChatDeck = デッキリストをコピー
 CopyChatReplay = リプレイIDをコピー
+ShareHint = エディターでデッキを開くか、一緒に遊んだ対戦をリプレイで読み込んでから個人チャットに切り替えてください。
+DeckContents = カードリストのみ（版やメモは含みません）

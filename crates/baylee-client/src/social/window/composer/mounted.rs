@@ -10,6 +10,7 @@ pub(in crate::social::window) struct Mounted {
     editor: Option<Editor>,
     menu: Option<(u64, Entity)>,
     context: Option<ContextBar>,
+    sharing: Option<(u64, Entity)>,
 }
 
 impl Mounted {
@@ -42,9 +43,19 @@ impl Mounted {
                 editor,
                 menu: None,
                 context: None,
+                sharing: None,
             };
         }
         let inks = frame.inks();
+        sharing::sync(
+            &mut self.sharing,
+            commands,
+            parent,
+            fonts,
+            lang,
+            machine,
+            ui,
+        );
         let context = if let Some(buffer) = &ui.history_find {
             let mut query = buffer.text().to_owned();
             if ui.typing && ui.field == Field::History {

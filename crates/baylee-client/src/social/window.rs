@@ -122,6 +122,9 @@ pub(crate) enum ChatPress {
     Search,
     FocusSearch,
     DismissQuote,
+    Share,
+    ShareNext(bool),
+    ShareConfirm,
     /// The encryption line under the tabs: the encryption sheet.
     Lock,
     /// The head's cross.
@@ -652,6 +655,12 @@ fn mark_read(
     let Some(machine) = host.bypass_change_detection().machine.as_mut() else {
         return;
     };
+    if ui.share.as_ref().is_some_and(|s| {
+        !visible
+            || machine.target_conv(machine.composer().target()).as_ref() != Some(s.destination())
+    }) {
+        ui.share = None;
+    }
     let obscured = !visible
         || !window_focused(&windows)
         || ui.history_find.is_some()
@@ -719,12 +728,40 @@ fn presses(
     mut ui: ResMut<ChatUi>,
     mut duel: Option<ResMut<Duel>>,
     mut prefs: Option<ResMut<crate::prefs::Prefs>>,
+    lobby: Option<Res<crate::lobby::LobbyState>>,
 ) {
     let mut clicked: Vec<ChatPress> = clicks.read();
     clicked.dedup();
     let ui = &mut *ui;
     for press in clicked {
+        if !matches!(
+            press,
+            ChatPress::Share | ChatPress::ShareNext(_) | ChatPress::ShareConfirm
+        ) {
+            ui.share = None;
+        }
         match press {
+            ChatPress::Share => {
+                if ui.share.take().is_none()
+                    && let (Some(machine), Some(lobby)) = (host.machine(), lobby.as_deref())
+                {
+                    ui.share = super::share::Selection::open(machine, lobby);
+                    if ui.share.is_none() {
+                        ui.hint = Some((ChatPhrase::SendNotAllowed, 4.));
+                    }
+                    ui.typing = false;
+                }
+            }
+            ChatPress::ShareNext(forward) => {
+                if let Some(selected) = ui.share.as_mut() {
+                    selected.step(forward);
+                }
+            }
+            ChatPress::ShareConfirm => {
+                if let (Some(selected), Some(lobby)) = (ui.share.take(), lobby.as_deref()) {
+                    selected.confirm(&mut host, lobby, ui);
+                }
+            }
             ChatPress::Tab(tab) => {
                 select_tab(&mut host, ui, tab);
                 ui.filters = None;

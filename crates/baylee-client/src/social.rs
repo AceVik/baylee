@@ -43,6 +43,7 @@ pub(crate) use crate::chatglass as glass;
 pub(crate) mod keys;
 pub(crate) mod menu;
 pub(crate) mod rows;
+mod share;
 pub(crate) mod sheet;
 pub(crate) mod toasts;
 mod transport;
@@ -354,6 +355,8 @@ pub struct ChatUi {
     pub compact: bool,
     /// Search only already decrypted messages on this tab.
     pub history_find: Option<baylee_client_core::textbuf::TextBuffer>,
+    /// Explicit, account-bound preview before sending a deck or replay.
+    share: Option<share::Selection>,
     /// The group the Group tab shows, by id.
     pub shown_group: Option<String>,
     /// The friends drawer stands.
@@ -410,6 +413,7 @@ impl Default for ChatUi {
             minimised: false,
             compact: false,
             history_find: None,
+            share: None,
             shown_group: None,
             drawer: false,
             sheet: None,

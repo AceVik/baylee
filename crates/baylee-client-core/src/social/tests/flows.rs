@@ -109,6 +109,39 @@ fn history_search_applies_before_the_limit_on_the_visible_tab() {
 }
 
 #[test]
+fn share_requires_a_stable_recipient_and_round_trips_as_encrypted_metadata() {
+    use crate::social::{Attachment, Body};
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.say(&mut gw, "/w Bob deck?");
+    bob.deliver(&mut gw);
+    let conv = only_key(&bob, DM_AB).conv;
+    let deck = Body {
+        text: "deck".to_owned(),
+        attachment: Some(Attachment::Deck {
+            main: vec![(20, 1), (29, 10)],
+            side: vec![(35, 1)],
+            commanders: vec![20],
+        }),
+        ..Body::default()
+    };
+    bob.act(&mut gw, Intent::Panel(Some(conv.clone())));
+    bob.act(&mut gw, Intent::Share(conv.clone(), deck.clone()));
+    alice.deliver(&mut gw);
+    assert_eq!(
+        alice.message_lines(DM_AB).last().expect("received").body(),
+        Some(&deck)
+    );
+    bob.act(&mut gw, Intent::Panel(Some(crate::social::ConvId::Global)));
+    bob.act(&mut gw, Intent::Share(conv, deck));
+    alice.deliver(&mut gw);
+    assert_eq!(
+        alice.message_lines(DM_AB).len(),
+        2,
+        "a stale confirmation cannot send"
+    );
+}
+
+#[test]
 fn replies_and_reactions_survive_encrypted_delivery_without_copying_the_original() {
     use crate::social::{Attachment, Reaction};
     let (mut gw, mut alice, mut bob) = pair();

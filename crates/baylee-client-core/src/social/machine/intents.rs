@@ -384,6 +384,31 @@ impl Social {
                 }
             }
             Intent::NoticeSeen => self.prefs.notice_seen = true,
+            Intent::Share(conv, body) => {
+                if guest_refused(self) {
+                    return;
+                }
+                let approved = self.target_conv(self.composer.target()).as_ref() == Some(&conv)
+                    && body.attachment.as_ref().is_some_and(|a| {
+                        a.valid()
+                            && match a {
+                                Attachment::Deck { .. } => true,
+                                Attachment::Replay { .. } => matches!(conv, Conv::Dm { .. }),
+                                _ => false,
+                            }
+                    });
+                let Some(body) = body.checked().filter(|_| approved) else {
+                    self.answer(ChatPhrase::SendNotAllowed, Vec::new(), now_ms);
+                    return;
+                };
+                if !serde_json::to_vec(&body)
+                    .is_ok_and(|data| data.len() <= baylee_protocol::social::MAX_BODY_BYTES)
+                {
+                    self.answer(ChatPhrase::SendTooLarge, Vec::new(), now_ms);
+                    return;
+                }
+                self.send(&conv, body, now_ms, rng, out);
+            }
             Intent::Quote(key) => {
                 let context = Attachment::Reply { id: key.id.clone() };
                 if context.original(self, &key.conv).is_some()

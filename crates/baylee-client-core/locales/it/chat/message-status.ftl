@@ -8,3 +8,5 @@ NoChatMatches = Nessun messaggio trovato
 ShareInChat = Condividi un mazzo o un replay
 CopyChatDeck = Copia lista del mazzo
 CopyChatReplay = Copia ID replay
+ShareHint = Apri un mazzo nell’editor o carica le partite in comune nei replay e passa alla chat privata.
+DeckContents = Solo lista di carte, senza edizioni o note

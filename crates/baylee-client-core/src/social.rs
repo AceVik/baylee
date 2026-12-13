@@ -583,6 +583,8 @@ pub enum Intent {
     Quote(LineKey),
     /// React to a visible line, through the normal send path.
     React(LineKey, Reaction),
+    /// Share a decklist or a replay with the destination the player reviewed.
+    Share(ConvId, Body),
 }
 
 /// A contact's safety number and devices (§4.4, §11.8).

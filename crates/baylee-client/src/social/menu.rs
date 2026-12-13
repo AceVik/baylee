@@ -25,6 +25,8 @@ pub(crate) struct RowMenu;
 /// A press in the row menu.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RowPress {
+    CopyShare,
+    Watch,
     Options(LineKey),
     Quote,
     React(Reaction),
@@ -342,6 +344,7 @@ fn presses(
     mut ui: ResMut<ChatUi>,
     selected: Option<Res<Selected>>,
     rows: Query<(&Copyable, &ChildOf)>,
+    mut lobby: Option<ResMut<crate::lobby::LobbyState>>,
 ) {
     let clicked: Vec<RowPress> = clicks.read();
     if let Some(RowPress::Options(key)) = clicked.iter().find(|p| matches!(p, RowPress::Options(_)))
@@ -354,6 +357,32 @@ fn presses(
     };
     for press in clicked {
         match press {
+            RowPress::CopyShare | RowPress::Watch => {
+                if let Some(attachment) = host
+                    .machine()
+                    .and_then(|m| m.conversation(&key.conv))
+                    .and_then(|conv| conv.line(&key.id))
+                    .filter(|l| !l.hidden)
+                    .and_then(|l| l.body())
+                    .and_then(|body| body.attachment.as_ref())
+                {
+                    use baylee_client_core::social::Attachment;
+                    if press == RowPress::CopyShare {
+                        host.copy = match attachment {
+                            Attachment::Deck { .. } => super::share::decklist(attachment),
+                            Attachment::Replay { game } => Some(game.clone()),
+                            _ => None,
+                        };
+                    } else if let Attachment::Replay { game } = attachment
+                        && let Some(lobby) = lobby.as_deref_mut()
+                        && let Some(i) = super::share::playable(lobby, &key.conv, game)
+                    {
+                        crate::lobby::replays::watch(lobby, i, None);
+                        ui.open = false;
+                        ui.typing = false;
+                    }
+                }
+            }
             RowPress::Options(_) => {}
             RowPress::Quote => {
                 host.act(Intent::Quote(key.clone()));
@@ -449,6 +478,7 @@ fn sync(
     scale: Option<Res<UiScale>>,
     roots: Query<Entity, With<RowMenu>>,
     windows: Query<&Window>,
+    lobby: Option<Res<crate::lobby::LobbyState>>,
     mut drawn: Local<Option<baylee_client_core::social::LineKey>>,
     zoom: Res<super::zoom::Zoom>,
 ) {
@@ -489,6 +519,27 @@ fn sync(
         && !(machine.me().guest && matches!(line.key.conv, baylee_protocol::social::Conv::Global));
     if can_reply {
         items.insert(0, (ChatPhrase::ReplyButton, RowPress::Quote));
+    }
+    if !line.hidden
+        && let Some(attachment) = line.body().and_then(|b| b.attachment.as_ref())
+    {
+        use baylee_client_core::social::Attachment;
+        match attachment {
+            Attachment::Deck { .. } if super::share::decklist(attachment).is_some() => {
+                items.insert(0, (ChatPhrase::CopyChatDeck, RowPress::CopyShare));
+            }
+            Attachment::Replay { game } => {
+                items.insert(0, (ChatPhrase::CopyChatReplay, RowPress::CopyShare));
+                if lobby
+                    .as_deref()
+                    .and_then(|l| super::share::playable(l, &line.key.conv, game))
+                    .is_some()
+                {
+                    items.insert(0, (ChatPhrase::WatchButton, RowPress::Watch));
+                }
+            }
+            _ => {}
+        }
     }
     if let LineKind::Message { from, mine, .. } = &line.kind {
         #[cfg(not(target_arch = "wasm32"))]
@@ -642,7 +693,8 @@ fn spawn_row_menu_item(
         RowPress::Quote => (glyph::QUOTE, false),
         RowPress::Invite(_) => (glyph::FRIENDS, false),
         RowPress::Options(_) | RowPress::React(_) => (glyph::MORE, false),
-        RowPress::Copy => (glyph::LOG, false),
+        RowPress::Copy | RowPress::CopyShare => (glyph::LOG, false),
+        RowPress::Watch => (glyph::PLAY, false),
         #[cfg(not(target_arch = "wasm32"))]
         RowPress::Profile(_) => (glyph::INFO, false),
         RowPress::Whisper(_) => (glyph::CHAT, false),

@@ -8,3 +8,5 @@ NoChatMatches = 未找到匹配的消息
 ShareInChat = 分享套牌或回放
 CopyChatDeck = 复制套牌列表
 CopyChatReplay = 复制回放 ID
+ShareHint = 在编辑器中打开套牌，或先在回放中加载一起玩过的对局，再切换到私聊。
+DeckContents = 仅分享牌表，不含版本或备注
