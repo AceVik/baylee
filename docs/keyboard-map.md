@@ -47,7 +47,8 @@ Two consequences worth knowing before changing anything here:
 | Minimise the zone browser into the tray (the same three doors, and the button on its own head) | `G` / `Esc` / the button | implemented |
 | Open the game log, or shut it (#262) | `L`, the tray's scroll, or the cross on its head; `Esc` shuts it | implemented |
 | Move the zone browser / resize it (remembered per client; a sheet a *question* opened is centred, stays put, and draws neither corner nor minimise button) | drag its title row / its bottom-right corner | implemented |
-| Battlefield camera: pan / zoom / rotate / tilt | — (deliberately none) | removed |
+| Inspect the battlefield and pan the view | Pinch or drag with two fingers on the table. On desktop drag with the middle button, holding `Ctrl` to zoom vertically. `H` restores the automatic view. | implemented |
+| Fan out identical permanents | Right-click or hold on the pile. Repeat on the pile to page through it, or on an individual card to close it. | implemented |
 | Select a step tile (the seat bars' keyboard cursor) | `⇧W` / `⇧S` | implemented |
 | Fast-forward to next phase (decisions still yours) | `Tab` | implemented |
 | Fast-forward to the next turn | `⇧Tab` | implemented |
@@ -76,14 +77,10 @@ Two consequences worth knowing before changing anything here:
 | Tower shop/overview/rankings: Tab walks the page's controls; arrows select within offer, item and leaderboard groups. Enter/Space activates the focused control. Confirmations begin on Cancel and contain Tab; Escape dismisses the confirmation first. | Tab, Shift+Tab, arrows, Enter, Space, Escape | implemented |
 | Tower item overlay (any run item's detail, hovered or focused, in the shop, the bag or at the table): hold `Shift` to compare a relic's four levels, what each changes and adds; release to return. Not a keymap action (a bare modifier, like the preview's turn); walking back with `Shift+Tab` shows each focused relic's ladder while Shift stays down. | `Shift` (held) | implemented |
 
-There are **no camera controls left**, and the rows above are the whole of the
-keyboard. The camera has one job — framing the table against the part of the
-window the table is seen through — and `table::frame_table` does it on every
-seat count, visit and resize. The viewpoints that remain are in the table
-above and in the keymap like everything else: `F` and `⇧F` visit the seats in
-ring order (the camera orbits behind a teammate's seat and across from an
-opponent's, `VisitCamera::Auto`; no card moves) and
-`H` comes home.
+The keyboard controls the viewpoint via the keymap. `F` and `⇧F` visit seats
+in ring order. With `VisitCamera::Auto`, a visit looks from behind a teammate
+or across from an opponent. `H` returns to the whole table, closing any fan
+and clearing a manual close-up. The arrow keys never move the camera.
 
 That is also why the arrows have no exception written into them any more. They
 are `NumberUp`/`NumberDown` and nothing else — the stack entry's sentence
@@ -445,7 +442,23 @@ whatever is pending, including combat's "Attack"/"Block", "Aim next" and
 next" only where there are two or more defenders or attackers to aim at. The hand bar scrolls horizontally
 with the mouse wheel.
 
-### Nothing a hand does moves the camera
+### Inspecting the table without playing a card
+
+Start a two-finger gesture on the table, clear of the HUD. The point
+between the fingers follows the gesture during a pinch or a drag. Neither
+release plays a card. A middle-button drag on the table pans on desktop
+and a `Ctrl` middle-button drag up or down changes magnification. Neither
+the wheel nor a left drag steers. Changing seat, arrangement or window size
+restores automatic framing.
+
+To inspect a group, hold on it or right-click. Up to five members move out
+of the pile at once, each with its own print and target. The remaining pile
+keeps its count. Repeat on the pile for the next page, then to close. A
+right-click or hold on an individual member closes it immediately. `Esc`
+closes a fan once higher-priority overlays are dismissed. When composing
+chat, the chat's right-click card link takes precedence.
+
+### Why the arrows and wheel stay with the interface
 
 It went in three removals, each one an owner report, and they are worth
 reading together because the last only makes sense as the end of the series.
@@ -475,14 +488,9 @@ directly, so it was the one route around that guard, and shift-arrow in the
 zone dialog's filter panned the board instead of extending a selection. The
 system is deleted.
 
-What is left needs no arbitration at all. `CameraRig::home` frames the table
-against the part of the window the table is seen through, `frame_table`
-reapplies it on every seat count, focus and resize, and the only thing that
-suspends it is a player asking to look at **one seat** (`F` walks them, `H`
-comes home) — which is a viewpoint rather than a camera control, and is in
-the keymap like every other action. A wheel is the interface's whenever there
-is a UI node under the pointer, scrolling or not; over bare felt it is now
-nobody's.
+The new inspection gesture keeps these boundaries. `frame_table` still fits
+the table or the chosen seat into the space left by the hand and panels.
+The close-up applies after that fit and never becomes a saved preference.
 
 ## The end screen
 

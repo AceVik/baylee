@@ -76,7 +76,10 @@ pub fn pointer(
     mut duel: ResMut<Duel>,
     mut prefs: ResMut<crate::prefs::Prefs>,
     mut touched: ResMut<crate::touch::Touched>,
-    keys: Option<Res<ButtonInput<KeyCode>>>,
+    (keys, outer): (
+        Option<Res<ButtonInput<KeyCode>>>,
+        Option<Res<crate::outside::OuterKeys>>,
+    ),
 ) {
     let whole = shift_held(keys.as_deref());
     for click in clicks.read() {
@@ -92,7 +95,14 @@ pub fn pointer(
                 || (matches!(click.pointer.id, PointerId::Touch(_))
                     && click.duration >= choice_touch::HOLD)
             {
-                inspect_pile(&mut duel, card.object);
+                // Right-clicking a card with the chat composer focused
+                // inserts a link. Leave the layout under that click alone.
+                if !outer
+                    .as_ref()
+                    .is_some_and(|o| o.hold_the_table() || o.account)
+                {
+                    inspect_pile(&mut duel, card.object);
+                }
                 continue;
             }
         }
