@@ -85,7 +85,7 @@ pub struct Watch {
 /// Let the video supply all the moving pixels when the device is struggling.
 /// The UI, card artwork, picking and layout remain at native resolution.
 #[derive(Resource, Default, PartialEq, Eq)]
-pub(crate) struct FilmOnly(pub bool);
+pub struct FilmOnly(pub(crate) bool);
 
 impl Watch {
     /// Whether the window is minimised or completely occluded.
