@@ -53,6 +53,7 @@ fn reward_picker_rejects_stale_clicks_and_restores_filters_after_returning() {
     assert_eq!(page.reading, Some(commander));
     page.navigate(Action::Back);
     assert!(page.reading.is_none());
+    assert_eq!(page.last_viewed, Some(commander));
     assert_eq!(
         page.picker.sort,
         baylee_client_core::lobby::shelf::Sort::Name

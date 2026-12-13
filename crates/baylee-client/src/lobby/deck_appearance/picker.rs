@@ -38,8 +38,8 @@ impl Page {
     pub(super) fn navigate(&mut self, action: Action) {
         if self.reading.is_some() {
             if action == Action::Back {
+                self.last_viewed = self.reading.take();
                 self.deck = None;
-                self.reading = None;
                 self.saved = false;
                 self.problem = None;
             }
@@ -138,7 +138,7 @@ pub(super) fn draw(c: &mut Commands, kit: Kit, body: Entity, foot: Entity, page:
                 c,
                 kit,
                 &page.decks[i],
-                false,
+                page.last_viewed == Some(id),
                 (Action::Deck(id), choice(index)),
             )
         })

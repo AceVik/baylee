@@ -182,6 +182,7 @@ fn contained(item: &Item, height: f32) -> Node {
     Node {
         width: percent(100),
         max_width: px_fixed(height * aspect),
+        max_height: px_fixed(height),
         aspect_ratio: Some(aspect),
         flex_shrink: 0.,
         ..default()

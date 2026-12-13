@@ -42,7 +42,7 @@ struct Drawn {
     book_revision: u64,
     lang: Option<Lang>,
     size: IVec2,
-    text: Option<shellkit::TextSize>,
+    metrics: Option<shellkit::ShellMetrics>,
 }
 
 pub(crate) fn install(app: &mut App) {
@@ -126,6 +126,19 @@ fn sync_hud(
     let text_size = settings.as_deref().map_or_default(|s| s.text_size);
     let (win_w, win_h) = crate::hud::scale::window_space(&windows, ui.as_deref())
         .map_or((1280.0, 720.0), |s| (s.x, s.y));
+    // Measure against the real viewport. Bevy already applies the HUD's
+    // scale, including the minimum canvas fit on a small landscape screen.
+    let scale = ui.as_ref().map_or(1., |s| s.0.max(f32::EPSILON));
+    let metrics = shellkit::ShellMetrics::under(
+        shellkit::Viewport {
+            width: win_w * scale,
+            height: win_h * scale,
+            platform: shellkit::Platform::current(),
+            input: input.as_deref().copied().unwrap_or_default(),
+        },
+        text_size,
+        scale,
+    );
     #[expect(
         clippy::cast_possible_truncation,
         reason = "viewport dimensions fit comfortably inside i32"
@@ -143,7 +156,7 @@ fn sync_hud(
         && drawn.book_revision == book_revision
         && drawn.lang == Some(lang)
         && drawn.size == size
-        && drawn.text == Some(text_size);
+        && drawn.metrics == Some(metrics);
     if same {
         return;
     }
@@ -155,7 +168,7 @@ fn sync_hud(
         book_revision,
         lang: Some(lang),
         size,
-        text: Some(text_size),
+        metrics: Some(metrics),
     };
 
     for entity in &pills {
@@ -169,15 +182,6 @@ fn sync_hud(
         return;
     };
 
-    let metrics = shellkit::ShellMetrics::of(
-        shellkit::Viewport {
-            width: win_w,
-            height: win_h,
-            platform: shellkit::Platform::current(),
-            input: input.as_deref().copied().unwrap_or_default(),
-        },
-        text_size,
-    );
     let kit = Kit {
         fonts: &fonts,
         m: metrics,

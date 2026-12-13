@@ -38,4 +38,11 @@ fn an_inventory_refresh_does_not_restart_the_opening_motion() {
     app.update();
     assert!(offset(&app, other) > 0.);
     assert!(offset(&app, next).abs() < f32::EPSILON);
+    let mut prefs = crate::prefs::Prefs::default();
+    prefs.edit().reduce_motion = true;
+    app.insert_resource(prefs);
+    let reduced = mount(&mut app, 3);
+    app.update();
+    assert!(offset(&app, other).abs() < f32::EPSILON);
+    assert!(offset(&app, reduced).abs() < f32::EPSILON);
 }

@@ -76,6 +76,7 @@ pub(crate) struct Page {
     format: Option<String>,
     deck: Option<Deck>,
     reading: Option<Uuid>,
+    last_viewed: Option<Uuid>,
     kind: Option<Kind>,
     selected: Option<Id>,
     pending: Option<Mutex<Receiver<Result<Reply, Error>>>>,

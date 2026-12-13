@@ -956,7 +956,12 @@ fn item_view_preserves_playmat_ratio_and_avoids_stretched_apply_button() {
         },
     );
 
-    for item in [playmat.clone(), sleeve.clone()] {
+    for (item, width, height) in [
+        (&playmat, 1920., 1080.),
+        (&sleeve, 1920., 1080.),
+        (&playmat, 844., 390.),
+        (&sleeve, 844., 390.),
+    ] {
         let mut book = Book::default();
         book.accept(Request::CurrentCalendar {}, Ok(sample_calendar()));
         book.accept(
@@ -967,7 +972,7 @@ fn item_view_preserves_playmat_ratio_and_avoids_stretched_apply_button() {
             }),
         );
         book.screen = Screen::Item(item.id);
-        let mut app = advent_layout_app(1920.0, 1080.0, Lang::De, book);
+        let mut app = advent_layout_app(width, height, Lang::De, book);
 
         // Inject a dummy loaded image so CosmeticPreview renders with true aspect_ratio.
         let handle = app
@@ -991,8 +996,8 @@ fn item_view_preserves_playmat_ratio_and_avoids_stretched_apply_button() {
             .unwrap();
         let sheet_rect = rect_of(world, surface);
         assert!(
-            sheet_rect.height() < 600.0,
-            "{:?} item sheet should hug content at 1080p, got {}",
+            sheet_rect.height() < 600.0 && sheet_rect.height() <= height,
+            "{:?} item sheet should hug content at {height}p, got {}",
             item.kind,
             sheet_rect.height()
         );
@@ -1017,6 +1022,7 @@ fn item_view_preserves_playmat_ratio_and_avoids_stretched_apply_button() {
             .expect("apply-to-deck button")
             .0;
         let deck_rect = rect_of(world, deck_btn);
+        assert!(deck_rect.max.y <= height && deck_rect.min.y >= 0.);
         assert!(
             deck_rect.width() < sheet_rect.width() * 0.5,
             "{:?} apply button stretched too wide: {} inside {}",
@@ -1024,6 +1030,36 @@ fn item_view_preserves_playmat_ratio_and_avoids_stretched_apply_button() {
             deck_rect.width(),
             sheet_rect.width()
         );
+    }
+}
+
+#[test]
+fn reward_replay_only_appears_for_a_confirmed_door_in_the_active_calendar() {
+    for (year, door, replay) in [(2026, 3, true), (2025, 3, false), (2026, 8, false)] {
+        let item = sample_item(
+            5,
+            "Licht",
+            "Light",
+            Kind::Sleeve,
+            Source::Advent { year, door },
+        );
+        let mut book = Book::default();
+        book.accept(Request::CurrentCalendar {}, Ok(sample_calendar()));
+        book.screen = Screen::Item(item.id);
+        book.accept(
+            Request::Collection { after: None },
+            Ok(Response::Collection {
+                items: vec![item],
+                next: None,
+            }),
+        );
+        let mut app = advent_layout_app(844., 390., Lang::De, book);
+        let world = app.world_mut();
+        let offered = world
+            .query::<&Action>()
+            .iter(world)
+            .any(|a| matches!(a, Action::PlayDoor { door: n, replay: true } if *n == door));
+        assert_eq!(offered, replay, "{year} / {door}");
     }
 }
 

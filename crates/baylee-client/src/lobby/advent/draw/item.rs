@@ -74,6 +74,9 @@ pub(super) fn footer(c: &mut Commands, foot: Entity, kit: Kit, book: &Book, id: 
         && (1..=24).contains(&door)
         && book.year() == year
         && book.released()
+        && book
+            .door(door)
+            .is_some_and(|d| d.state == api::DoorState::Claimed)
     {
         add(
             '\u{f2ea}',

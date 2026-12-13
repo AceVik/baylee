@@ -139,6 +139,32 @@ fn preview(c: &mut Commands, body: Entity, kit: Kit, item: &Item, book: &Book, e
     }
 }
 
+fn deck_title(c: &mut Commands, body: Entity, kit: Kit, name: &str) {
+    let deck =
+        crate::lobby::parts::marked_line(c, kit, glyph::LIBRARY, name, kit.m.head, tokens::INK);
+    c.entity(body).add_child(deck);
+}
+
+fn loading(c: &mut Commands, kit: Kit, body: Entity, foot: Entity, page: &Page, book: &Book) {
+    // The local summary already supplies the title. Keep the dialog at
+    // preview size until the private deck arrives with its current look.
+    let title = page.reading.and_then(|id| {
+        page.decks
+            .iter()
+            .find(|row| uuid::Uuid::parse_str(&row.id).ok() == Some(id))
+    });
+    let item = page
+        .selected
+        .and_then(|id| book.inventory().iter().find(|item| item.id == id));
+    if let (Some(deck), Some(item)) = (title, item) {
+        deck_title(c, body, kit, &deck.name);
+        reward::show(c, body, kit, item, Some(book));
+        line(c, foot, kit, Phrase::ChallengeLoading.text(kit.lang()));
+    } else {
+        line(c, body, kit, Phrase::ChallengeLoading.text(kit.lang()));
+    }
+}
+
 fn slots(c: &mut Commands, body: Entity, kit: Kit, kind: Kind) {
     let tabs = c
         .spawn(Node {
@@ -199,7 +225,7 @@ pub(super) fn contents(c: &mut Commands, body: Entity, foot: Entity, kit: Kit, p
         }
     }
     if (p.pending.is_some() && p.deck.is_none()) || !b.inventory_loaded() {
-        line(c, body, kit, Phrase::ChallengeLoading.text(lang));
+        loading(c, kit, body, foot, p, b);
         return;
     }
     let Some(d) = &p.deck else {
@@ -207,16 +233,7 @@ pub(super) fn contents(c: &mut Commands, body: Entity, foot: Entity, kit: Kit, p
         return;
     };
     let kind = p.kind.unwrap_or(Kind::Sleeve);
-    // The deck the look is for, as a heading behind the library's glyph.
-    let deck = crate::lobby::parts::marked_line(
-        c,
-        kit,
-        crate::hud::glyph::LIBRARY,
-        &d.name,
-        kit.m.head,
-        tokens::INK,
-    );
-    c.entity(body).add_child(deck);
+    deck_title(c, body, kit, &d.name);
     if editor {
         slots(c, body, kit, kind);
     }
@@ -357,7 +374,7 @@ pub(super) fn render(
         failed: book.inventory_error().is_some(),
         preview: page
             .selected
-            .filter(|_| page.deck.is_some())
+            .filter(|_| page.reading.is_some())
             .map(|id| (book.image(id).is_some(), book.image_error(id).is_some())),
     };
     if same_shell && !page.is_changed() && paint.inventory.as_ref() == Some(&inventory) {
