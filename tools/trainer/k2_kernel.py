@@ -185,6 +185,17 @@ def fetch_verified(src, dst, sha):
         if sha_of(dst) != sha: raise RuntimeError(f"sha256 of {src} differs from the kit's")
 
 
+def gpu_gib():
+    """The card's memory in GiB, None without one."""
+    if not shutil.which("nvidia-smi"): return None
+    try: return float(sh("nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1")) / 1024
+    except ValueError: return None
+
+
+def gpu_name():
+    return sh("nvidia-smi --query-gpu=name,memory.total --format=csv,noheader") if shutil.which("nvidia-smi") else "none"
+
+
 def venv_ok():
     return os.path.exists(PY) and subprocess.run([PY, "-c", "import torch, numpy"], capture_output=True).returncode == 0
 
@@ -211,7 +222,7 @@ def setup_kit(kit):
         if not venv_ok(): raise RuntimeError("venv install failed: " + out)
     if not TEST.get("init"):
         for name, sha in kit["init"]["files"].items(): fetch_verified(f"{kit['init']['src']}/{name}", f"{INIT}/{name}", sha)
-    gpu = sh("nvidia-smi --query-gpu=name,memory.total --format=csv,noheader") or "none"
+    gpu = gpu_name()
     tv = sh(f"{PY} -c 'import torch; print(torch.__version__, torch.cuda.is_available())'")
     if shutil.which("nvidia-smi") and not TEST.get("cpu") and not tv.endswith("True"): raise RuntimeError("torch sees no CUDA: " + tv)
     say(f"setup ok | gpu {gpu} | vCPU {len(os.sched_getaffinity(0))} | disk free {shutil.disk_usage(W).free >> 30} GiB | torch {tv}")
@@ -313,7 +324,7 @@ def phase_gate(base, init, packs):
     rec = dict(chosen="tf32" if r["passed"] else "fp32", candidate="tf32", passed=r["passed"], tolerance=r["tolerance"], steps=r["steps"],
                worst_grad_norm_difference=r["worst_relative_difference"], mean_grad_norm_difference=r["mean_relative_difference"],
                min_cosine=r["min_cosine"], worst_loss_difference=r["worst_loss_relative_difference"], detail=r["steps_detail"],
-               gpu=sh("nvidia-smi --query-gpu=name --format=csv,noheader") or "cpu", utc=utc())
+               gpu=gpu_name(), utc=utc())
     write_json(f"{W}/precision.json", rec); rc("copyto", f"{W}/precision.json", f"{REMOTE}/precision.json")
     return rec
 
@@ -332,7 +343,7 @@ def phase_bench(base, init, precision, packs_total_frames):
         if r or not os.path.exists(report): rows.append(dict(lanes=lanes, checkpointing=checkpointing, failed=True, tail=read_tail(f"{W}/bench.log", 400))); continue
         b = pick(report); b["lanes"] = lanes; b["checkpointing"] = checkpointing; b.pop("steps_detail", None); rows.append(b)
         rc("copyto", report, f"{REMOTE}/{os.path.basename(report)}", check=False)
-    total = float(sh("nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1") or 0) / 1024 or 1e9
+    total = gpu_gib() or 1e9
     ok = [r for r in rows if not r.get("failed") and r.get("peak_reserved_bytes", 0) / 2**30 <= 0.9 * total]
     if not ok: stop(2, "no lane count ran in the benchmark", rows=rows)
     best = max(ok, key=lambda r: r["frames_per_s"])
