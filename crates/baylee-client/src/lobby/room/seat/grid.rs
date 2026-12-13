@@ -72,7 +72,7 @@ pub(in crate::lobby::room) fn draw(
                 )],
                 grid_template_rows: tracks,
                 column_gap: kit.m.px(10.),
-                row_gap: kit.m.px(8.),
+                row_gap: kit.m.px(if two_touch_rows(kit, game) { 4. } else { 8. }),
                 ..default()
             },
             Pickable::IGNORE,

@@ -16,6 +16,13 @@ struct Chair<'a> {
     seat: &'a client_core::lobby::GameSeat,
     at: u8,
     compact: bool,
+    two_rows: bool,
+}
+
+pub(super) fn two_touch_rows(kit: Kit, game: &GameSummary) -> bool {
+    kit.m.touch()
+        && game.seats.len() > 4
+        && matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast)
 }
 
 /// One seat's card: number, who, deck, the fit or the warning, Ready on the
@@ -73,6 +80,7 @@ fn seat_card(
         seat,
         at,
         compact,
+        two_rows: two_touch_rows(kit, game),
     };
     let card = frame::card(commands, parent, chair, accent);
     let header = parts::row(commands, kit, false);
@@ -81,7 +89,7 @@ fn seat_card(
     let (empty, name) = identity::draw(commands, left, header, chair, accent, online_status);
     teams::drag::source(commands, card, state, game, seat, &name);
     commands.entity(header).add_children(&[left, tools]);
-    let line = frame::deck_row(commands, kit, accent);
+    let line = frame::deck_row(commands, chair, accent);
     commands.entity(card).add_children(&[header, line]);
     if game.places.is_some() {
         let map = places::map_button(commands, kit, game, at);
@@ -218,14 +226,20 @@ fn seat_card(
     let offer_online = mcp::online::can_offer(state, game, seat) && online_status.is_none();
     #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
     let offer_online = false;
+    // The local AI's pairing action is also the first item of its menu.
+    // Two rows need the height of that duplicate shortcut for the decks.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    if offer_online
-        || (game.yours
+    let pair_shortcut = offer_online
+        || (!chair.two_rows
+            && game.yours
             && state.offline.is_some()
             && at != 0
             && !seat.you
-            && seat.kind == SeatKind::Ai)
-    {
+            && seat.kind == SeatKind::Ai);
+    #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+    let pair_shortcut = false;
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    if pair_shortcut {
         let link = parts::icon_button(
             commands,
             kit,
@@ -236,14 +250,7 @@ fn seat_card(
         walk(commands, link);
         commands.entity(agents).add_child(link);
     }
-    if (game.yours && empty && !lobby.offline())
-        || offer_online
-        || (game.yours
-            && state.offline.is_some()
-            && at != 0
-            && !seat.you
-            && seat.kind == SeatKind::Ai)
-    {
+    if (game.yours && empty && !lobby.offline()) || pair_shortcut {
         commands.entity(card).add_child(agents);
     } else {
         commands.entity(agents).despawn();

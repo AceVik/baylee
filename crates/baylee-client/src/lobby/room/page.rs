@@ -92,6 +92,11 @@ pub(in crate::lobby) fn draw(
     };
 
     // ---- the title row, on a plate of its own
+    let edge = kit.m.px(if seat::two_touch_rows(kit, game) {
+        3.
+    } else {
+        8.
+    });
     let title = commands
         .spawn((
             Role::Panel,
@@ -105,8 +110,8 @@ pub(in crate::lobby) fn draw(
                     FlexWrap::Wrap
                 },
                 flex_shrink: 0.0,
-                padding: UiRect::axes(px_fixed(kit.m.pad), kit.m.px(8.0)),
-                margin: UiRect::axes(px_fixed(kit.m.body), kit.m.px(8.0)),
+                padding: UiRect::axes(px_fixed(kit.m.pad), edge),
+                margin: UiRect::axes(px_fixed(kit.m.body), edge),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
                 ..default()

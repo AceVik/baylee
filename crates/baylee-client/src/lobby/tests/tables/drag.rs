@@ -267,6 +267,38 @@ fn touch_portrait_explains_tapping_and_assigns_a_team_without_dragging() {
 }
 
 #[test]
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+fn touch_two_row_table_keeps_pairing_in_each_ai_seat_menu() {
+    let mut app = headless();
+    app.world_mut().resource_mut::<LobbyState>().offline =
+        Some(crate::lobby::offline::Offline::without_a_file());
+    let mut phone = Window::default();
+    phone.resolution.set(844., 390.);
+    app.world_mut().spawn(phone);
+    app.insert_resource(crate::shellkit::InputClass::Touch)
+        .insert_resource(UiScale(390. / 720.));
+    app.update();
+    tap_control(&mut app, "play offline", |p| {
+        *p == Press::Front(FrontPress::PlayOffline)
+    });
+    press(&mut app, Press::Play(PlayPress::CreateTable));
+    press(&mut app, Press::Play(PlayPress::Players(8)));
+    tap_control(&mut app, "open table", |p| {
+        *p == Press::Play(PlayPress::Open)
+    });
+    let pair = |i| Press::Room(RoomPress::Mcp(crate::lobby::room::mcp::Press::Pair(i)));
+    for seat in 1..8 {
+        assert!(!presses(&mut app).contains(&pair(seat)));
+        let more = Press::Shared(SharedPress::OpenMenu(ShellMenu::Seat(seat)));
+        press(&mut app, more);
+        app.update();
+        assert!(presses(&mut app).contains(&pair(seat)));
+        press(&mut app, more);
+        app.update();
+    }
+}
+
+#[test]
 fn cancelled_touch_short_tap_and_nested_controls_never_assign_a_team() {
     let mut app = seated_in_a_room();
     let finger = PointerId::Touch(8);

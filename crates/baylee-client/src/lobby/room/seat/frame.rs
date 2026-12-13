@@ -12,6 +12,13 @@ pub(super) fn card(commands: &mut Commands, parent: Entity, chair: Chair, accent
         compact,
         ..
     } = chair;
+    let (gap, padding) = if chair.two_rows {
+        (2., 2.)
+    } else if compact {
+        (4., 6.)
+    } else {
+        (8., 10.)
+    };
     let highlighted = state.room_setup_seat == Some(at) || state.room_deck_seat == Some(seat.seat);
     let edge = if highlighted { tokens::GOLD } else { accent };
     let card = commands
@@ -21,11 +28,8 @@ pub(super) fn card(commands: &mut Commands, parent: Entity, chair: Chair, accent
                 min_width: px_fixed(0.),
                 flex_grow: 1.,
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(if compact { 4. } else { 8. }),
-                padding: UiRect::axes(
-                    kit.m.px(if compact { 6. } else { 12. }),
-                    kit.m.px(if compact { 6. } else { 10. }),
-                ),
+                row_gap: kit.m.px(gap),
+                padding: UiRect::axes(kit.m.px(if compact { 6. } else { 12. }), kit.m.px(padding)),
                 border: UiRect::all(px_fixed(1.)),
                 border_radius: BorderRadius::all(kit.m.px(18.)),
                 ..default()
@@ -152,10 +156,11 @@ pub(super) fn affordance(commands: &mut Commands, holder: Entity, kit: Kit, host
     }
 }
 
-pub(super) fn deck_row(commands: &mut Commands, kit: Kit, accent: Color) -> Entity {
+pub(super) fn deck_row(commands: &mut Commands, chair: Chair, accent: Color) -> Entity {
+    let kit = chair.kit;
     let line = parts::row(commands, kit, true);
     let height = kit.m.hit;
-    let gap = kit.m.px(4.);
+    let gap = kit.m.px(if chair.two_rows { 1. } else { 4. });
     commands
         .entity(line)
         .insert(BorderColor::all(accent.with_alpha(0.22)))

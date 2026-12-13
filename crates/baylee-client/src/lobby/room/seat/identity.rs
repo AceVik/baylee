@@ -100,7 +100,7 @@ pub(super) fn draw(
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 max_width: percent(100),
-                min_height: kit.m.px(52.),
+                min_height: kit.m.px(if chair.two_rows { 36. } else { 52. }),
                 flex_shrink: 1.0,
                 min_width: px(0),
                 overflow: Overflow::clip_x(),

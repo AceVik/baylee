@@ -157,8 +157,11 @@ info symbol opens seat details and the host's grip also starts a team drag.
 Tapping a team instead opens its roster, so the host can assign or remove
 players without dragging. The create-table form shows the selected template's
 description, spectator access, numeric ranges and clock examples inline.
-Controls use at least 60 canvas units and the close target uses 72, giving
-32.5 and 39 logical points respectively at 844 × 390 in landscape.
+Table buttons use at least 60 canvas units and the close target uses 72,
+giving 32.5 and 39 logical points respectively at 844 × 390 in landscape.
+With five to eight seats the wide touch layout tightens vertical spacing.
+On desktop touch the local AI's MCP pairing action remains in its seat
+menu without taking up a separate row under the deck.
 
 The central team strip shows members to all participants. The host can
 select a team's pencil, name it and press Enter or Save. Reset restores

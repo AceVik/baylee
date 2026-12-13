@@ -103,6 +103,21 @@ pub(in crate::lobby::room) fn shown(game: &GameSummary) -> bool {
     game.yours || game.seats.iter().any(|s| matches!(s.team, Some(1..=8)))
 }
 
+fn target_hint(game: &GameSummary, lang: Lang, team: u8, new: bool) -> String {
+    if new {
+        Phrase::RoomTeamDrop.text(lang).to_owned()
+    } else if team == 0 || game.rematch {
+        Phrase::RoomTeamDrag.text(lang).to_owned()
+    } else {
+        format!(
+            "{}\n{}  ·  {}",
+            super::label(game, lang, team),
+            Phrase::RoomTeamName.text(lang),
+            Phrase::RoomTeamAssign.text(lang)
+        )
+    }
+}
+
 pub(in crate::lobby::room) fn bar(
     c: &mut Commands,
     parent: Entity,
@@ -115,7 +130,12 @@ pub(in crate::lobby::room) fn bar(
     }
     let lang = kit.lang();
     let row = parts::row(c, kit, true);
-    let padding = kit.m.px(10.);
+    let vertical = if seat::two_touch_rows(kit, game) {
+        2.
+    } else {
+        6.
+    };
+    let padding = UiRect::axes(kit.m.px(10.), px_fixed(vertical));
     c.entity(row)
         .insert((
             BackgroundColor(tokens::PANEL.with_alpha(0.94)),
@@ -130,7 +150,7 @@ pub(in crate::lobby::room) fn bar(
             n.align_self = AlignSelf::Center;
             n.max_width = percent(100);
             n.flex_shrink = 0.;
-            n.padding = UiRect::axes(padding, px(6));
+            n.padding = padding;
             n.border_radius = BorderRadius::all(px(28));
             n.border = UiRect::all(px_fixed(1.));
             n.column_gap = px(8);
@@ -186,19 +206,7 @@ pub(in crate::lobby::room) fn bar(
         if state.team_batch.is_some() || state.lobby.busy() && !state.lobby.refreshing() {
             c.entity(hit).insert(controls::Disabled);
         }
-        let hint = if new {
-            Phrase::RoomTeamDrop.text(lang).to_owned()
-        } else if team == 0 || game.rematch {
-            Phrase::RoomTeamDrag.text(lang).to_owned()
-        } else {
-            format!(
-                "{}\n{}  ·  {}",
-                super::label(game, lang, team),
-                Phrase::RoomTeamName.text(lang),
-                Phrase::RoomTeamAssign.text(lang)
-            )
-        };
-        controls::attach_tooltip(c, hit, kit, &hint);
+        controls::attach_tooltip(c, hit, kit, &target_hint(game, lang, team, new));
         c.entity(row).add_child(hit);
     }
     c.entity(parent).add_child(row);

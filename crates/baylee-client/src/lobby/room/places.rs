@@ -704,7 +704,7 @@ pub(super) fn map_button(c: &mut Commands, kit: Kit, game: &GameSummary, at: u8)
         let swap = c
             .spawn((
                 Text::new("\u{f362}"),
-                crate::hud::icon_tf(kit.fonts, kit.m.scaled(10.)),
+                crate::hud::icon_tf(kit.fonts, kit.m.hit * 0.24),
                 TextColor(tokens::INK),
                 Pickable::IGNORE,
             ))
