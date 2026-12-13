@@ -238,15 +238,18 @@ pub(super) fn check_requests(state_dir: &Path, children: &mut Vec<ManagedChild>)
 
 fn requested_worker(
     state_dir: &Path,
-    children: impl Iterator<Item = &'static str> + Clone,
+    children: impl Iterator<Item = &'static str>,
 ) -> Result<Option<usize>> {
-    if WORKERS
-        .iter()
-        .all(|worker| children.clone().any(|name| name == *worker))
-    {
-        for (slot, worker) in (1_u8..).zip(WORKERS) {
+    let mut positions = [None; WORKERS.len()];
+    for (index, child) in children.enumerate() {
+        if let Some(slot) = WORKERS.iter().position(|name| *name == child) {
+            positions[slot] = Some(index);
+        }
+    }
+    if positions.iter().all(Option::is_some) {
+        for (slot, position) in (1_u8..).zip(positions) {
             if take_request(state_dir, slot)? {
-                return Ok(children.clone().position(|name| name == worker));
+                return Ok(position);
             }
         }
     }

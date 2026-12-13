@@ -97,6 +97,9 @@ accepts Mira's quest, buys and equips a ring, crosses the bridge, collects
 Juna's reward and travels to the forest. Pointer targets come from the
 HUD's focus stops and the camera projections in `/state.adventure`. Server
 responses confirm movement, gold, inventory, equipment and quest changes.
+Append `--duel` after the port to challenge the forest scout. This also
+checks the ring's bonus life at a real two-seat table, concedes through
+the game menu and verifies the return to the forest with progress intact.
 Each screenshot is checked for size and contrast. The example runs separately
 from `cargo dev e2e` because it needs a live Adventure stack.
 

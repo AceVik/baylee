@@ -109,7 +109,8 @@ fn discovered_gateway_handles_editor_then_logout_revokes_the_socket() {
     let mut peer = tungstenite::accept_hdr(
         accept(&listener),
         |request: &tungstenite::handshake::server::Request, reply| {
-            assert!(request.uri().to_string() == format!("/world/ws?version={VERSION}"));
+            let expected = format!("/world/ws?version={VERSION}");
+            assert!(request.uri() == expected.as_str());
             assert!(request.headers()["Authorization"] == "Bearer fixture");
             Ok(reply)
         },
@@ -150,7 +151,7 @@ fn discovered_gateway_handles_editor_then_logout_revokes_the_socket() {
     let client = app.world().resource::<WorldClient>();
     assert_eq!(client.phase, Phase::Off);
     assert!(client.outbox.is_empty() && client.view.is_none());
-    assert!(matches!(peer.read(), Ok(Message::Close(_)) | Err(_)));
+    assert!(matches!(peer.read(), Ok(Message::Close(_))));
 }
 
 #[test]

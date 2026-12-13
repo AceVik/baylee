@@ -60,7 +60,6 @@ impl super::LobbyState {
     pub(crate) fn world_session(&self) -> Option<(u64, u64)> {
         (self.can_play_online()
             && !self.gateway.is_empty()
-            && self.lobby.token().is_some()
             && !self.terms.up()
             && !self.central_terms_pending())
         .then_some((self.gateway_epoch, self.lobby.session_serial()))

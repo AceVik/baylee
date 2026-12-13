@@ -16,10 +16,16 @@ use std::{
 use ui::{click, photograph, talk, walk};
 
 fn main() -> Result<()> {
-    let port: u16 = env::args()
-        .nth(1)
+    let mut args = env::args().skip(1);
+    let port: u16 = args
+        .next()
         .context("pass the local stack's gateway port")?
         .parse()?;
+    let duel = match (args.next().as_deref(), args.next()) {
+        (None, None) => false,
+        (Some("--duel"), None) => true,
+        _ => bail!("expected the loopback port followed by optional --duel"),
+    };
     let gateway = Devctl::new(port);
     let timeout = Duration::from_secs(5);
     let info = gateway
@@ -65,7 +71,7 @@ fn main() -> Result<()> {
     let binary = stage_client(&dir)?;
     // Keep an unrelated checkout's .env out of the seat handover too.
     env::set_current_dir(&dir)?;
-    let result = visit(&binary, &launch, &dir);
+    let result = visit(&binary, &launch, &dir, duel);
     let removed = fs::remove_file(binary);
     // A guest's normal profile remembers its session. Never keep it beside
     // the screenshots after this run, even on an assertion failure.
@@ -101,11 +107,11 @@ fn stage_client(dir: &Path) -> Result<PathBuf> {
     Ok(staged)
 }
 
-fn visit(binary: &Path, launch: &Launch, dir: &Path) -> Result<()> {
+fn visit(binary: &Path, launch: &Launch, dir: &Path, duel: bool) -> Result<()> {
     let mut client = Client::start(binary, launch, dir)?;
     let pid = client.pid().context("missing client PID")?;
     eprintln!("Driving passive client {pid} on {}", client.devctl().port());
-    let outcome = catch_unwind(AssertUnwindSafe(|| journey(&mut client)));
+    let outcome = catch_unwind(AssertUnwindSafe(|| journey(&mut client, duel)));
     if !matches!(outcome, Ok(Ok(()))) {
         if let Ok(screen) = client.screen() {
             client.keep("failure", &screen);
@@ -217,7 +223,7 @@ fn market(client: &mut Client) -> Result<()> {
     click(client, "close", 0)
 }
 
-fn journey(client: &mut Client) -> Result<()> {
+fn journey(client: &mut Client, duel: bool) -> Result<()> {
     guest(client).context("guest entry")?;
     create(client).context("character creation")?;
     market(client).context("first quest and purchase")?;
@@ -241,9 +247,72 @@ fn journey(client: &mut Client) -> Result<()> {
         s.at("/adventure/player/zone") == "Forest" && !s.flag("/adventure/player/paused")
     })?;
     photograph(client, "fluesterwald")?;
+    if duel {
+        encounter(client).context("solo forest encounter")?;
+    }
     click(client, "exit", 0)?;
     client.wait_until("back in the hub", |s| {
         s.at("/adventure").is_null() && s.control("Hub(Adventure)").is_some()
     })?;
     Ok(())
+}
+
+fn encounter(client: &mut Client) -> Result<()> {
+    // Both endpoints of the scout's patrol are within interaction range
+    // here, even if it moves while the player studies the dialogue.
+    walk(client, 0, 160)?;
+    walk(client, 2, 121)?;
+    click(client, "interact", 0)?;
+    client.wait_until("challenge the shadow scout", |s| {
+        s.at("/adventure/dialogue") == 7 && s.shows("Duell beginnen")
+    })?;
+    photograph(client, "schattenspaeher")?;
+    click(client, "interact", 0)?;
+    let table = client.wait_for("hosted opening hand", Duration::from_secs(90), |s| {
+        s.at("/adventure/phase") == "Duel"
+            && s.at("/phase") == "Playing"
+            && s.at_rest()
+            && s.control("Keep").is_some()
+            && s.cards_in("hand").next().is_some()
+    })?;
+    ensure!(
+        table.at("/view/seat") == 0
+            && table
+                .at("/view/seats")
+                .as_array()
+                .is_some_and(|seats| seats.len() == 2)
+            && table.at("/view/seats/0/life") == 13,
+        "expected the ring to give the human player 13 life at a two-seat table"
+    );
+    photograph(client, "duell")?;
+    client.click(press("ToggleGameMenu"))?;
+    client.wait_until("concede in the table menu", |s| {
+        s.control("Concede").is_some()
+    })?;
+    client.click(press("Concede"))?;
+    client.wait_until("concession confirmation", |s| s.shows("Nochmal drücken"))?;
+    client.click(press("Concede"))?;
+    client.wait_for(
+        "return to Adventure after concession",
+        Duration::from_secs(45),
+        |s| {
+            s.at("/phase") == "Finished"
+                && s.shows("Zurück in die Welt")
+                && s.control("End(Leave)").is_some()
+        },
+    )?;
+    photograph(client, "duellende")?;
+    client.click(press("End(Leave)"))?;
+    client.wait_for(
+        "the same character back in the forest",
+        Duration::from_secs(45),
+        |s| {
+            s.at("/adventure/player/zone") == "Forest"
+                && s.at("/adventure/player/equipped/0") == "Band"
+                && s.at("/adventure/player/completed/0") == 1
+                && s.at("/adventure/player/gold") == 12
+                && ui::visible(s, "journal", 0)
+        },
+    )?;
+    photograph(client, "rueckkehr")
 }

@@ -122,7 +122,7 @@ pub(super) fn spawn_leave_button(
             ));
         }
         ways.push((
-            if destination.is_some_and(|d| *d.get() != super::destination::Destination::Lobby) {
+            if super::destination::away(destination) {
                 Phrase::AdventureReturn
             } else if super::echoes::current(&state) {
                 Phrase::EchoesReturnShop

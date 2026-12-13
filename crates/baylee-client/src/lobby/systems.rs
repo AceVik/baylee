@@ -87,7 +87,7 @@ fn follow_session(state: &LobbyState, prefs: &mut crate::prefs::Prefs) {
 }
 
 /// Drains the mailbox, advances the lobby, and takes the seat it is granted.
-#[allow(clippy::too_many_lines)] // request outcomes and seat handover share the mailbox
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)] // request outcomes and seat handover share the mailbox
 pub(super) fn poll(
     mut commands: Commands,
     mut state: ResMut<LobbyState>,

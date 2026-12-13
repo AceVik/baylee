@@ -212,7 +212,7 @@ fn receive(
         .map_or_else(|| Link::open(&lobby.gateway, token, now), Ok);
     let result = link.and_then(|mut link| {
         link.receive(now, |event| {
-            visit.project(&mut client, &mut commands, &lobby.gateway, event)
+            visit.project(&mut client, &mut commands, &lobby.gateway, event);
         })?;
         Ok(link)
     });

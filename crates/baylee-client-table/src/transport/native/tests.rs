@@ -16,13 +16,17 @@ fn private_io_disables_raw_traces_and_restores_the_original_subscriber() {
     dispatcher::with_default(&outer, || {
         {
             let _transport = super::private_io();
-            assert!(dispatcher::get_default(|s| s.is::<NoSubscriber>()));
+            assert!(dispatcher::get_default(
+                dispatcher::Dispatch::is::<NoSubscriber>
+            ));
             let header = "Bearer fixture".to_owned();
             let (_, request) =
                 super::build_ws_request("wss://example.test/world/ws", Some(&header)).unwrap();
             assert!(request.headers()["authorization"].is_sensitive());
         }
-        assert!(dispatcher::get_default(|s| s.is::<Registry>()));
+        assert!(dispatcher::get_default(
+            dispatcher::Dispatch::is::<Registry>
+        ));
     });
 }
 

@@ -43,12 +43,11 @@ async fn concede_after_opening(socket: &mut Socket) {
                 question = true;
             }
             Msg::StateDelta(delta) => {
-                if views
-                    .read(&delta.view_frame)
-                    .unwrap()
-                    .is_some_and(|view| view.turn > 0)
-                {
-                    assert!(kept);
+                // The opening preview can already show a turn number.
+                // Decode every delta to keep the reader in sync, but only
+                // respond to a view after our opening answer.
+                let view = views.read(&delta.view_frame).unwrap();
+                if kept && view.is_some_and(|view| view.turn > 0) {
                     play(socket, &PlayerAction::Concede).await;
                     return;
                 }

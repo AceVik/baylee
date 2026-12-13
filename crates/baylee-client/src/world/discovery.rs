@@ -46,7 +46,8 @@ impl Discovery {
                 available = None;
             }
             let gateway = state.gateway.trim_end_matches('/');
-            let mut request = ehttp::Request::get(format!("{gateway}/world/status"));
+            let mut request = ehttp::Request::get(format!("{gateway}/world/status"))
+                .with_timeout(Some(Duration::from_secs(8)));
             let token = state.lobby.token()?;
             request
                 .headers
