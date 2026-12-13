@@ -120,7 +120,7 @@ impl CameraRig {
     ///
     /// A ring (three seats or more) stands closer and steeper than it did
     /// before v7: the device's [`RingLean`] (0.62 by default, D20) and
-    /// [`ring_air`] (1.0 on a desktop) instead of [`CAMERA_LEAN`] and
+    /// [`ring_air`] (tighter for a small ring) instead of [`CAMERA_LEAN`] and
     /// [`AIR`]. Every seat stays whole in the frame; mine, nearest the eye,
     /// collects most of what the steeper angle saves. On a phone the frame is
     /// my own pod and the dial's near half (DESIGN-v7 §1.4): a 266-px band
@@ -187,11 +187,13 @@ impl CameraRig {
         let class = canvas.class();
         // Seats on the felt: a pair with every other seat parked is shot as
         // the duel it is (Spotlight, DESIGN-v8 §1 row 6).
-        let ring = layout.on_felt().count() >= 3;
+        let seats = layout.on_felt().count();
+        let ring = seats >= 3;
         // A wide duel can show the table's depth without foreshortening side
         // seats. Blend in as the window grows; small windows keep the
         // readable plan view and its breathing room.
-        let framing = if layout.on_felt().count() == 2 && canvas.aspect() >= 1.4 {
+        let landscape_duel = seats == 2 && canvas.aspect() >= 1.4;
+        let framing = if landscape_duel {
             ((canvas.window.x - 800.0) / 480.0).clamp(0.0, 1.0)
         } else {
             0.0
@@ -199,11 +201,25 @@ impl CameraRig {
         let (tilt, air) = if class == Frame::Phone && ring {
             (PHONE_LEAN, ring_air(class))
         } else if ring {
-            (shot.lean.tangent(), ring_air(class))
+            let mut margin = ring_air(class);
+            if seats <= 4 {
+                // The larger rows would otherwise push the far library's
+                // digits below their readable size. Keep the extra clearance
+                // for the report button on narrow windows, then use the same
+                // clear border as the duel. Larger rings need the strip below.
+                let room = ((canvas.window.x - 800.0) / 160.0).clamp(0.0, 1.0);
+                margin -= (margin - DUEL_AIR) * room;
+            }
+            (shot.lean.tangent(), margin)
         } else {
+            let outer = if landscape_duel {
+                COMPACT_DUEL_AIR
+            } else {
+                AIR
+            };
             (
                 CAMERA_LEAN + (DUEL_LEAN - CAMERA_LEAN) * framing,
-                AIR - (AIR - DUEL_AIR) * framing,
+                outer - (outer - DUEL_AIR) * framing,
             )
         };
         if class == Frame::Phone
@@ -258,7 +274,7 @@ impl CameraRig {
         // each, so it runs out under the near edge's middle; at three and
         // four it ends short of my board (a three-seat strip at 1708 stops
         // at 448 px, my mat begins at 457) and a ring stays as v7 framed it.
-        let strips = layout.on_felt().count() >= 5 && reaches_the_strips(layout, rig, canvas);
+        let strips = seats >= 5 && reaches_the_strips(layout, rig, canvas);
         if top || strips {
             let mut clear = if top { canvas.below_the_pill() } else { canvas };
             if strips {
@@ -825,10 +841,12 @@ pub(super) fn fit(min: Vec2, max: Vec2, corners: &[Vec2], tilt: f32, canvas: Can
 /// being displayed. It is also roughly where [`GLOW_SPREAD`] fades out, so the
 /// halo under an active seat's mat stays in frame with it.
 ///
-/// Wide duels use [`DUEL_AIR`] to spend more of the viewport on cards.
-/// Smaller windows and rings retain the full margin
-/// to preserve their readability. Everything past [`SLAB_MARGIN`] is sky.
+/// Landscape duels interpolate between [`COMPACT_DUEL_AIR`] and
+/// [`DUEL_AIR`]. Everything past [`SLAB_MARGIN`] is sky.
 pub(super) const AIR: f32 = 3.5;
+/// At 800 and 1024 logical pixels the shallow camera has to keep room for
+/// the 16 and 28 px identity bars despite the three deeper battlefield rows.
+const COMPACT_DUEL_AIR: f32 = 2.2;
 /// A wide duel keeps its mat borders plus a small gutter in frame; the
 /// decorative outer rail may extend beyond the viewport. Cards use the
 /// recovered space without changing their lane geometry or hit regions.
