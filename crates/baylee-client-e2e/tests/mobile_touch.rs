@@ -127,7 +127,17 @@ fn help_is_readable_without_pressing_or_swiping_the_button() {
 #[test]
 #[ignore = "opens an offline room to exercise tap and drag team assignment"]
 fn teams_by_tap_and_by_drag() {
-    e2e::run_with(phone_launch(), |client| {
+    team_gestures(Viewport::PHONE, 366.);
+}
+
+#[test]
+#[ignore = "checks the eight-seat board at 2404 × 1080 with a density of 390 dpi"]
+fn teams_on_a_wide_phone() {
+    team_gestures(Viewport::new("wide-phone", 986, 443), 416.);
+}
+
+fn team_gestures(view: Viewport, footer_top: f32) {
+    e2e::run_with(phone_launch().viewport(view), |client| {
         phone(client)?;
         client.tap(press("Front(PlayOffline)"))?;
         client.wait_until("offline", |s| s.flag("/account/offline"))?;
@@ -158,7 +168,7 @@ fn teams_by_tap_and_by_drag() {
         // scroll the room without opening the seat swap dialog.
         let last = press("Room(Position(7))");
         let (x, y) = client.settled()?.locate(&last)?.centre();
-        ensure!(y < 365., "seat dot starts offscreen at {y}");
+        ensure!(y < footer_top, "seat dot starts offscreen at {y}");
         client.touch_start(1, x, y)?;
         client.touch_move(1, x, y - 25.)?;
         client.touch_move(1, x, y - 160.)?;
@@ -167,9 +177,22 @@ fn teams_by_tap_and_by_drag() {
         // Wide touch tables can already fit both rows. On a taller list,
         // the swipe must have brought the last deck control into view.
         let deck = lower.locate(&press("Room(RoomDeckPicker(7))"))?;
-        ensure!(deck.bottom() <= 366., "last deck still clipped at {deck:?}");
+        ensure!(
+            deck.bottom() <= footer_top,
+            "last deck still clipped at {deck:?}"
+        );
         ensure!(lower.control("Room(CloseDetail)").is_none());
         client.screenshot("lower-row")?;
+        // A scroll must relinquish the contact so the next tap reaches
+        // the picker belonging to this seat, including at the screen edge.
+        let (x, y) = deck.centre();
+        client.tap(at(x, y))?;
+        client.wait_until("deck options for seat eight", |s| {
+            s.controls()
+                .iter()
+                .any(|c| c.press.starts_with("Room(RoomDeck(0, 7,"))
+        })?;
+        client.screenshot("seat-eight-deck")?;
         Ok(())
     });
 }
