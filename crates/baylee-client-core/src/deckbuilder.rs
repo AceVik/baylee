@@ -1190,6 +1190,7 @@ pub struct DeckBuilder {
     visit: u64,
 }
 
+pub mod advisor;
 mod builder;
 pub mod legality;
 pub mod limited;

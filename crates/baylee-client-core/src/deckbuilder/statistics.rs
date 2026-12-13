@@ -116,22 +116,27 @@ impl DeckBuilder {
     /// The actual library represented by the resolved main deck.
     #[must_use]
     pub fn library_statistics(&self) -> LibraryStatistics {
+        let mut out = LibraryStatistics::default();
+        for (card, count) in self.library_rows() {
+            add_card(&mut out, card, count);
+        }
+        out
+    }
+
+    /// Omit just one copy per commander, even across different printings.
+    pub(super) fn library_rows(&self) -> impl Iterator<Item = (&PoolCard, u32)> {
         let mut commanders: BTreeMap<usize, u32> =
             self.commanders().iter().map(|&slot| (slot, 1)).collect();
-        let mut out = LibraryStatistics::default();
-        for entry in self.entries(Zone::Main) {
-            let Some(card) = self.card(entry.slot) else {
-                continue;
-            };
+        self.entries(Zone::Main).iter().filter_map(move |entry| {
+            let card = self.card(entry.slot)?;
             let count = u32::from(entry.count);
             let skip = commanders.get_mut(&entry.slot).map_or(0, |left| {
                 let n = (*left).min(count);
                 *left -= n;
                 n
             });
-            add_card(&mut out, card, count - skip);
-        }
-        out
+            (count > skip).then_some((card, count - skip))
+        })
     }
 
     /// Comparable saved variant, only when every main row and commander resolves.
