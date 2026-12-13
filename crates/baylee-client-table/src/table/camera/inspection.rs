@@ -65,6 +65,40 @@ impl Inspection {
             ..fit
         })
     }
+
+    fn pinch(
+        &mut self,
+        touches: &Touches,
+        scale: f32,
+        available: impl Fn(PointerId, Vec2) -> bool,
+    ) -> Option<Grip> {
+        if self.capture.is_some_and(|ids| {
+            ids.iter().all(|&id| {
+                touches.get_pressed(id).is_none()
+                    && !touches.just_released(id)
+                    && !touches.just_canceled(id)
+            })
+        }) {
+            self.capture = None;
+        }
+        if self.capture.is_none() && touches.any_just_pressed() {
+            let mut active = touches.iter();
+            if let (Some(a), Some(b), None) = (active.next(), active.next(), active.next())
+                && [a, b]
+                    .iter()
+                    .all(|t| available(PointerId::Touch(t.id()), t.start_position()))
+            {
+                self.capture = Some([a.id(), b.id()]);
+            }
+        }
+        let [a, b] = self.capture?;
+        let a = touches.get_pressed(a)?.position();
+        let b = touches.get_pressed(b)?.position();
+        Some(Grip {
+            centre: a.midpoint(b) / scale,
+            span: a.distance(b) / scale,
+        })
+    }
 }
 
 /// Anchor the same point on the felt under the centroid through both a
@@ -145,36 +179,9 @@ pub(crate) fn inspect_table(
         || duel.tower_inventory
         || outer.is_some_and(|outer| outer.hold_the_table() || outer.account);
     let old = state.grip.take();
-    let mut here = None;
-    if let Some(touches) = touches.as_deref() {
-        if state.capture.is_some_and(|ids| {
-            ids.iter().all(|&id| {
-                touches.get_pressed(id).is_none()
-                    && !touches.just_released(id)
-                    && !touches.just_canceled(id)
-            })
-        }) {
-            state.capture = None;
-        }
-        if !blocked && state.capture.is_none() && touches.any_just_pressed() {
-            let mut active = touches.iter();
-            if let (Some(a), Some(b), None) = (active.next(), active.next(), active.next())
-                && [a, b]
-                    .iter()
-                    .all(|t| available(PointerId::Touch(t.id()), t.start_position()))
-            {
-                state.capture = Some([a.id(), b.id()]);
-            }
-        }
-        if let Some([a, b]) = state.capture
-            && let (Some(a), Some(b)) = (touches.get_pressed(a), touches.get_pressed(b))
-        {
-            here = Some(Grip {
-                centre: a.position().midpoint(b.position()) / u,
-                span: a.position().distance(b.position()) / u,
-            });
-        }
-    }
+    let mut here = touches
+        .as_deref()
+        .and_then(|t| state.pinch(t, u, |id, p| !blocked && available(id, p)));
     if middle
         && state.capture.is_none()
         && let Some(p) = window.cursor_position()
@@ -245,3 +252,6 @@ fn adjust(
         fit,
     })
 }
+
+#[cfg(test)]
+mod tests;
