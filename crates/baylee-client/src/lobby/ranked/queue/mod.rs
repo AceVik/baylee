@@ -395,7 +395,34 @@ fn own_rank(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
             Pickable::IGNORE,
         ));
     }
-    commands.entity(top).add_child(badge);
+    // Keep the 44px emblem as the target even on the narrow desk. A separate
+    // button here would take width away from long localized rank names.
+    commands.entity(badge).with_child((
+        Node {
+            position_type: PositionType::Absolute,
+            right: px_fixed(0.0),
+            bottom: px_fixed(0.0),
+            padding: UiRect::all(px_fixed(3.0)),
+            border_radius: BorderRadius::all(px_fixed(10.0)),
+            ..default()
+        },
+        Text::new(glyph::HISTORY.to_string()),
+        icon_tf(kit.fonts, kit.m.small * 0.78),
+        TextColor(theme.gem),
+        BackgroundColor(tokens::PANEL),
+        Pickable::IGNORE,
+    ));
+    let history = controls::hit(
+        commands,
+        kit,
+        badge,
+        crate::lobby::ranked_profile::open_history(look.format),
+    );
+    commands
+        .entity(history)
+        .insert(HoverHint(Phrase::ProfileJourney.text(lang).to_owned()));
+    orders::stop(commands, history, &super::ORDER, "rank-format");
+    commands.entity(top).add_child(history);
 
     let words = commands
         .spawn((
