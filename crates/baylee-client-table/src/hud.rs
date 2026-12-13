@@ -904,6 +904,9 @@ pub struct HudRevision {
     /// Cursor position and choice selection — they change without a new
     /// snapshot (hover is per-frame, selection never leaves the client).
     hovered: Option<ObjectId>,
+    /// A touch hold can take over the same card from a keyboard or mouse.
+    /// Only the input mode changes layout. Sliding to turn is a transform.
+    reading_by_touch: bool,
     /// A card a log line names, under the pointer (#300).
     hovered_log: Option<LogHover>,
     selected: Vec<ObjectId>,

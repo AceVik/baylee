@@ -97,6 +97,8 @@ pub fn sync_overlay(
     // that cannot hear you makes every other line on the bar moot.
     let link_note = duel.link_note.filter(|_| !over);
     let hovered = duel.hovered.filter(|_| !over);
+    let held =
+        duel.hovered_log.is_none() && hovered.is_some_and(|id| motion.touch.reading.held(id));
     let selected: Vec<ObjectId> = duel
         .interaction
         .as_ref()
@@ -158,6 +160,7 @@ pub fn sync_overlay(
         && revision.error == error
         && revision.link_note == link_note
         && revision.hovered == hovered
+        && revision.reading_by_touch == held
         && revision.mana_preview == duel.mana_preview
         && revision.hovered_log == duel.hovered_log
         && revision.selected == selected
@@ -194,6 +197,7 @@ pub fn sync_overlay(
     revision.error.clone_from(&error);
     revision.link_note = link_note;
     revision.hovered = hovered;
+    revision.reading_by_touch = held;
     revision.mana_preview.clone_from(&duel.mana_preview);
     revision.hovered_log = duel.hovered_log;
     revision.selected.clone_from(&selected);
@@ -504,7 +508,6 @@ pub fn sync_overlay(
                 duel.hovered_at,
             ),
         };
-        let held = hovered.is_some_and(|id| motion.touch.reading.held(id));
         let anchor = anchor.map(|(art, at)| {
             // A finger covers part of the screen above its contact. Even a
             // hand card opens beside that finger, leaving its swipe free.
