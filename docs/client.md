@@ -4197,6 +4197,14 @@ the interruption. Administrative closure remains separately identified.
 
 ## Replays
 
+The bar stores bookmarks locally for the displayed timeline. A star toggles
+the current step. The bookmark button seeks to the next saved step, wrapping
+at the end. The bolt visits up to twelve busy steps, taking the step with
+the most new log lines per turn and requiring at least three. They describe
+log activity only. Seeking and changing perspective leave the index in
+place while it still refers to the same timeline. Opening another recording
+clears the marks. Scrubbing stays accurate when dots visually merge.
+
 `.claude/b8/REPLAY-DESIGN.md` is the design. A replay is a spectator's table
 driven by a tape instead of a socket.
 
@@ -6346,6 +6354,15 @@ inside the same `PayWindow`; one that costs mana would spend the pool being
 counted, and is still taken at once.
 
 ## One payment draft: correct the taps, then Pay (09.12.2026)
+
+For a reachable hand spell with one unambiguous cost, inspecting the card can
+light the proposed sources before the first click. The preview calls the
+same planner without writing a payment comparison or submitting a decision.
+An active draft owns the lighting as soon as the player arms a payment.
+The spare-source row shows colour alternatives on untapped simple sources.
+Follow-up names are estimates under current permissions, excluding the
+original floating pool and sources that require a price, conversion or
+sacrifice. Choices with multiple modes still open their own UI.
 
 The owner (09.12.2026): after the automatic tapping there should be a step
 where the player sees the proposed taps, deselects single ones, taps other
@@ -10797,6 +10814,13 @@ green throughout — a reminder that a test's title is not one of its
 assertions.
 
 ## The game log (#262)
+
+Open the log, then press Ctrl/Cmd+F or tap the search field. Tab cycles
+between all events, the reading seat and card links. Escape clears a query
+before releasing focus. Search only reads the sentences visible to the
+current seat, with the same virtualized list as the unfiltered log. Filtered
+lines stay visible even when their turn was folded. Reset the search when
+the game or reading perspective changes.
 
 The host sends a seat its log beside the view, never inside it. Every
 `StateDelta` carries a `LogTail`, the lines this socket has not been sent
