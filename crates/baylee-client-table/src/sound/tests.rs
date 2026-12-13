@@ -197,7 +197,7 @@ fn silent_priority_and_refusals_never_load_or_duck() {
 }
 
 #[test]
-fn simultaneous_priority_uses_the_same_recording_and_changes_pitch() {
+fn consecutive_priority_cues_share_one_recording_and_change_pitch() {
     let mut app = sink(ClientSettings::default());
     assert!(app.world().resource::<Voices>().handles.is_empty());
     for _ in 0..7 {
@@ -347,4 +347,47 @@ fn chat_has_five_distinct_voices_and_catchup_plays_one() {
         bank::chat(&[ChatCue::Sent]).unwrap().gain
             < bank::chat(&[ChatCue::GroupLine]).unwrap().gain
     );
+}
+
+#[test]
+fn chat_and_rewards_share_the_bank_and_drain_bursts_without_replaying() {
+    use super::tower::TowerSound;
+
+    let mut app = sink(ClientSettings::default());
+    tower::install(&mut app);
+    tower::install(&mut app);
+    app.add_systems(Update, |mut effects: Effects, mut sent: Local<bool>| {
+        if !*sent {
+            effects.chat(&[ChatCue::FriendRequest, ChatCue::GroupLine, ChatCue::Sent]);
+            *sent = true;
+        }
+    });
+    for event in [
+        TowerSound::RewardClaim,
+        TowerSound::RewardClaim,
+        TowerSound::RewardReveal,
+        TowerSound::ItemUse,
+    ] {
+        app.world_mut().write_message(event);
+    }
+    app.update();
+    assert_eq!(players(&mut app), 3, "one notification and two reward cues");
+    let bank = &app.world().resource::<Voices>().handles;
+    assert_eq!(bank.len(), 2, "the friend and claim cues share a recording");
+    assert!(bank.contains_key(&Clip::Invite));
+    assert!(bank.contains_key(&Clip::Reward));
+    app.update();
+    assert_eq!(players(&mut app), 3, "no queued overflow");
+
+    app.world_mut()
+        .resource_mut::<ClientSettings>()
+        .audio
+        .set_effects(0.0);
+    app.world_mut().write_message(TowerSound::Equip);
+    app.add_systems(Update, |mut effects: Effects| {
+        effects.chat(&[ChatCue::Sent])
+    });
+    app.update();
+    assert_eq!(players(&mut app), 3, "both paths honour the device mix");
+    assert_eq!(app.world().resource::<Voices>().handles.len(), 2);
 }
