@@ -800,7 +800,7 @@ fn printing(commands: &mut Commands, env: &Env, picker: &Picker) -> Entity {
 
         let mut meta_words = Vec::new();
         if !current.artist.is_empty() {
-            meta_words.push(format!("\u{f1fc} {}", current.artist));
+            meta_words.push(current.artist.clone());
         }
         if !current.released_at.is_empty() {
             meta_words.push(current.released_at.clone());
@@ -814,7 +814,19 @@ fn printing(commands: &mut Commands, env: &Env, picker: &Picker) -> Entity {
                 tokens::MUTED,
                 false,
             );
-            commands.entity(section).add_child(said);
+            let credit = if current.artist.is_empty() {
+                said
+            } else {
+                let brush = glyph(
+                    commands,
+                    kit,
+                    crate::hud::glyph::ARTIST,
+                    m.small * 0.8,
+                    tokens::GOLD,
+                );
+                line(commands, kit, &[brush, said])
+            };
+            commands.entity(section).add_child(credit);
         }
     } else {
         let head_row = line(commands, kit, &head_items);

@@ -3,8 +3,8 @@
 //! history of a deck in a sheet over it, a house deck's cards in another.
 //!
 //! - A tile pictures its deck with Scryfall's `art_crop` and credits the
-//!   artist under it; without a known artist it shows the identity gradient
-//!   alone (`shelf::DeckArt`).
+//!   artist under it. A placeholder reserves the same space until the
+//!   artist is known (`shelf::DeckArt`).
 //! - Its primary is **Use for next game** (S-5); the next game's own tile
 //!   has none and offers Edit. `⋯` holds Duplicate · History… · Favourite ·
 //!   Delete. Delete takes the deck off the shelf at once and sends nothing
@@ -199,9 +199,9 @@ pub(crate) enum DecksPress {
 
 /// All play modes / formats selectable in the Decks format dropdown:
 /// `(wire_id, icon, label)`.
-pub(crate) const DECK_FORMATS: [(&str, char, Phrase); 9] = [
+pub(crate) const DECK_FORMATS: [(&str, char, Phrase); 10] = [
     ("commander", '\u{f521}', Phrase::PlayFormatCommander),
-    ("highlander", '\u{f3ed}', Phrase::PlayFormatHighlander),
+    ("highlander", '\u{f3ed}', Phrase::PlayFormatBayleeHighlander),
     ("standard", '\u{f005}', Phrase::PlayFormatStandard),
     ("pioneer", '\u{f14e}', Phrase::PlayFormatPioneer),
     ("modern", '\u{f0e7}', Phrase::PlayFormatModern),
@@ -209,6 +209,11 @@ pub(crate) const DECK_FORMATS: [(&str, char, Phrase); 9] = [
     ("vintage", '\u{f51f}', Phrase::PlayFormatVintage),
     ("pauper", '\u{f51e}', Phrase::PlayFormatPauper),
     ("freeform", '\u{f534}', Phrase::FormatFreeform),
+    (
+        "euhighlander",
+        '\u{f3ed}',
+        Phrase::PlayFormatEuropeanHighlander,
+    ),
 ];
 
 /// Returns the localized name and icon for a format index (`None` = Alle Formate).
@@ -395,24 +400,6 @@ const CROWN: char = '\u{f521}';
 /// The cup before a deck's record, in the icon face.
 const CUP: char = '\u{f091}';
 
-/// A tile's subtitle: the commanders behind their crown, or the signature
-/// card's name alone.
-fn subtitle_line(
-    commands: &mut Commands,
-    kit: Kit,
-    look: &TileLook,
-    most: usize,
-    size: f32,
-) -> Option<Entity> {
-    let sub = shortened(look.subtitle.as_deref()?, most);
-    let ink = tokens::INK.with_alpha(0.82);
-    Some(if look.crowned {
-        parts::marked_line(commands, kit, CROWN, &sub, size, ink)
-    } else {
-        parts::line(commands, kit, &sub, size, ink)
-    })
-}
-
 /// A tile's record: "3 W / 5 G (60 %)" behind the cup, or "no games yet".
 fn stats_label(
     commands: &mut Commands,
@@ -438,12 +425,55 @@ fn tile_art(
     lang: Lang,
     look: &TileLook,
     width: f32,
-) -> Option<(Entity, Entity)> {
-    let art = look.art.as_ref()?;
-    Some((
-        parts::art_picture(commands, kit, art, width),
-        parts::art_credit(commands, kit, lang, art),
-    ))
+) -> (Entity, Entity) {
+    let credit = commands
+        .spawn((
+            Node {
+                min_width: px_fixed(0.0),
+                min_height: px_fixed(kit.m.small * 1.48 + 2.0),
+                max_width: percent(100),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let picture = if let Some(art) = &look.art {
+        let label = parts::art_credit(commands, kit, lang, art);
+        commands.entity(credit).add_child(label);
+        parts::art_picture(commands, kit, art, width)
+    } else {
+        // The illustration and credit arrive together. Reserving the exact
+        // crop ahead of time keeps adjacent tiles and the scroll offset still.
+        let blank = commands
+            .spawn((
+                Node {
+                    width: kit.m.px(width),
+                    height: kit.m.px(width * 457.0 / 626.0),
+                    border: UiRect::all(px_fixed(1.0)),
+                    border_radius: BorderRadius::all(px_fixed(6.0)),
+                    flex_shrink: 0.0,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                BackgroundColor(tokens::OPAQUE),
+                BorderColor::all(tokens::BORDER),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let icon = commands
+            .spawn((
+                Text::new(crate::hud::glyph::LIBRARY.to_string()),
+                crate::hud::icon_tf(kit.fonts, kit.m.text * 1.30),
+                TextColor(tokens::MUTED),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(blank).add_child(icon);
+        blank
+    };
+    (picture, credit)
 }
 
 /// A deck tile's minimum width at the default step, before the big-screen scale.
@@ -1379,6 +1409,7 @@ fn mine(
             identity: &deck.identity,
             art: deck.art(),
             meta: shelf::meta_line(lang, deck, now),
+            style: deck.style.and_then(shelf::portrait::Style::label),
             badges,
             star: favourite,
             star_action: Some(Press::Decks(DecksPress::Favourite(index))),
@@ -1806,6 +1837,7 @@ fn house(
             identity: &deck.identity,
             art: deck.art(),
             meta: Phrase::DeckMeta.fill(lang, &[&copies, &deck.sideboard.to_string()]),
+            style: None,
             badges,
             star: false,
             star_action: None,
@@ -1855,6 +1887,7 @@ pub(super) struct TileLook<'a> {
     pub(super) crowned: bool,
     pub(super) identity: &'a str,
     pub(super) art: Option<shelf::DeckArt>,
+    pub(super) style: Option<Phrase>,
     pub(super) meta: String,
     pub(super) badges: Vec<(String, Color)>,
     pub(super) star: bool,
@@ -1873,6 +1906,11 @@ pub(super) struct TileLook<'a> {
 /// or a static star glyph when `star` is true.
 fn spawn_star(commands: &mut Commands, kit: Kit, lang: Lang, look: &TileLook) -> Option<Entity> {
     if let Some(press) = look.star_action {
+        let edge = if kit.m.touch() {
+            px_fixed(44.0)
+        } else {
+            kit.m.px(28.0)
+        };
         let tip = if look.star {
             Phrase::DecksUnfavourite.text(lang)
         } else {
@@ -1882,8 +1920,8 @@ fn spawn_star(commands: &mut Commands, kit: Kit, lang: Lang, look: &TileLook) ->
             .spawn((
                 Role::Button,
                 Node {
-                    width: kit.m.px(28.0),
-                    height: kit.m.px(28.0),
+                    width: edge,
+                    height: edge,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
@@ -1945,13 +1983,18 @@ fn spawn_star(commands: &mut Commands, kit: Kit, lang: Lang, look: &TileLook) ->
 /// Spawns a compact 28×28 vertical `⋮` menu button placed right beside the
 /// favourite star in the top-right header of a deck or template tile.
 fn spawn_vertical_more(commands: &mut Commands, kit: Kit, lang: Lang, press: Press) -> Entity {
+    let edge = if kit.m.touch() {
+        px_fixed(44.0)
+    } else {
+        kit.m.px(28.0)
+    };
     let tip = Phrase::MoreActions.text(lang);
     let btn = commands
         .spawn((
             Role::Button,
             Node {
-                width: kit.m.px(28.0),
-                height: kit.m.px(28.0),
+                width: edge,
+                height: edge,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
@@ -2903,6 +2946,10 @@ impl DecksPress {
             DecksPress::AddAndUse(index) => {
                 state.decks.preview = None;
                 let request = state.lobby.copy_house_then(index, AfterCopy::Use);
+                if request.is_some() && state.play.picker {
+                    super::deck_picker::finish(state);
+                    state.play.picker = false;
+                }
                 dispatch(state, mailbox, request);
             }
             DecksPress::Format(at) => {
@@ -3198,6 +3245,70 @@ pub(super) fn flush_on_exit(mut exits: MessageReader<AppExit>, mut state: ResMut
 mod tests {
     use super::*;
     use crate::shellkit::{ShellMetrics, TextSize, Viewport};
+
+    #[test]
+    fn late_art_uses_the_reserved_area_and_credits_the_artist_once() {
+        let (mut app, fonts) = crate::face::testing::layout_app();
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(Viewport::desktop(1440.0, 900.0), TextSize::M),
+            language: Lang::En,
+        };
+        let mut look = TileLook {
+            name: "Cats",
+            subtitle: None,
+            crowned: false,
+            identity: "GW",
+            art: None,
+            style: None,
+            meta: String::new(),
+            badges: Vec::new(),
+            star: false,
+            star_action: None,
+            blurb: None,
+            rank_tier: 0,
+            rank_badge: None,
+            stats_line: None,
+        };
+        let mut commands = app.world_mut().commands();
+        let first = tile_art(&mut commands, kit, Lang::En, &look, 103.0);
+        look.art = Some(shelf::DeckArt {
+            artist: "Example Artist".into(),
+            url: "test/portrait".into(),
+        });
+        let ready = tile_art(&mut commands, kit, Lang::En, &look, 103.0);
+        for (picture, credit) in [first, ready] {
+            commands
+                .spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    width: px_fixed(304.0),
+                    ..default()
+                })
+                .add_children(&[picture, credit]);
+        }
+        app.world_mut().flush();
+        for _ in 0..4 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let measured = |id| world.get::<ComputedNode>(id).unwrap().size();
+        assert!(measured(first.0).x > 0.0);
+        assert_eq!(measured(first.0), measured(ready.0));
+        assert!((measured(first.1).y - measured(ready.1).y).abs() < 0.1);
+        let credits: Vec<_> = world
+            .query::<(&Role, &Text)>()
+            .iter(world)
+            .filter_map(|(role, text)| (*role == Role::Credit).then_some(text.0.as_str()))
+            .collect();
+        assert_eq!(credits, ["Example Artist"]);
+        let brush = crate::hud::glyph::ARTIST.to_string();
+        assert!(
+            world
+                .query::<&Text>()
+                .iter(world)
+                .any(|text| text.0 == brush)
+        );
+    }
 
     #[test]
     fn decks_toolbar_places_new_and_import_right_of_search_with_short_label() {

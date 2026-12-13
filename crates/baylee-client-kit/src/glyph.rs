@@ -61,6 +61,8 @@ pub const HEART: char = '\u{f004}';
 pub const HAND: char = '\u{f256}';
 /// Layer group (library).
 pub const LIBRARY: char = '\u{f5fd}';
+/// Paintbrush beside a printing's illustration credit.
+pub const ARTIST: char = '\u{f1fc}';
 /// Skull (graveyard).
 pub const SKULL: char = '\u{f54c}';
 /// Ban (exile).
