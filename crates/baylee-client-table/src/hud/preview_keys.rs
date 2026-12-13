@@ -119,16 +119,7 @@ pub(super) fn spawn(
         ))
         .id();
     let key = if touch {
-        use super::glyph::{ARROW_LEFT, ARROW_RIGHT, HAND};
-        commands
-            .spawn((
-                Text::new(format!("{ARROW_LEFT} {HAND} {ARROW_RIGHT}")),
-                TextLayout::no_wrap(),
-                super::icon_tf(fonts, 16.),
-                TextColor(palette::ACTIVE),
-                Pickable::IGNORE,
-            ))
-            .id()
+        swipe_hint(commands, fonts)
     } else {
         shift_keycap(commands, fonts, 10.0)
     };
@@ -156,6 +147,30 @@ pub(super) fn spawn(
     commands.entity(pill).add_children(&[key, words]);
     commands.entity(row).add_child(pill);
     row
+}
+
+// Spaces are missing glyphs in the icon font. Space the icons with layout.
+fn swipe_hint(commands: &mut Commands, fonts: &UiFonts) -> Entity {
+    use super::glyph::{ARROW_LEFT, ARROW_RIGHT, HAND};
+    let icon = |glyph: char| {
+        (
+            Text::new(glyph.to_string()),
+            super::icon_tf(fonts, 16.),
+            TextColor(palette::ACTIVE),
+            Pickable::IGNORE,
+        )
+    };
+    commands
+        .spawn((
+            Node {
+                column_gap: px(5.),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+            children![icon(ARROW_LEFT), icon(HAND), icon(ARROW_RIGHT)],
+        ))
+        .id()
 }
 
 /// The Shift key as this keyboard prints it, in muted ink: the arrow mark on
