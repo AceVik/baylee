@@ -34,7 +34,7 @@ pub(crate) fn order(state: &LobbyState) -> Vec<usize> {
 }
 
 /// Whether the body shows the numbers rather than a list.
-fn stats_shown(env: &Env) -> bool {
+pub(super) fn stats_shown(env: &Env) -> bool {
     if env.layout == Layout::Single {
         env.ui().pane == Pane::Stats
     } else {

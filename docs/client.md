@@ -5813,6 +5813,23 @@ model said of it with Undo, which puts back exactly what the box held when
 the player asked. The line goes when the box is edited or the builder is
 left. `Enter` sends, `Esc` cancels a running job and otherwise closes.
 
+**Deck roles.** The Stats tab counts nonland copies in the library after
+setting aside the commanders. It compares each definition and Oracle ID
+with the local registry. Only Implemented and Generated cards with complete
+definitions count towards the sample. The bars show the fraction of that
+sample tagged by deck generation for ramp, interaction (including burn)
+or card draw. Roles can overlap. A dash means no eligible sample.
+
+Each wand opens a draft for that role in the regular search assistant.
+The draft uses the commanders' colour identity when present, otherwise the
+colours in the main deck. Only the five colour letters can enter the preset
+from the pool. Preparing it works locally. The player can edit the words
+before sending them and the current search filter to Central. No card list
+or deck name accompanies them. A pending manual draft is preserved, a changed
+filter or prompt invalidates an incoming answer, and Undo only applies
+while the search still holds the answer. The player chooses any additions
+from the filtered pool and the normal format check still applies.
+
 **The Create-table form.** Starting life, decision time and free mulligans
 each have shortcuts, step buttons and a text box. The assistant updates the
 same fields. The loop rule is always visible.

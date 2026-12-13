@@ -224,6 +224,7 @@ struct HeadKey {
 /// The deck body's key: the shown list, or the numbers.
 #[derive(Clone, PartialEq)]
 struct BodyKey {
+    advisor_off: Option<baylee_client_core::i18n::Phrase>,
     tab: DeckTab,
     entries: Vec<Entry>,
     main: Vec<Entry>,
@@ -304,6 +305,8 @@ struct MenuKey {
 #[derive(Clone, PartialEq)]
 #[allow(clippy::struct_excessive_bools)] // one sheet at a time, each its own fact
 struct SheetKey {
+    advisor_off: Option<baylee_client_core::i18n::Phrase>,
+    stats_commanders: Vec<usize>,
     check: Option<CheckKey>,
     leaving: bool,
     confirm_sell: Option<(usize, super::TowerSellStatus)>,
@@ -764,6 +767,11 @@ fn body_key(env: &Env) -> BodyKey {
     let shown = super::deck::shown_zone(env);
     let deck_key = deck.editing().unwrap_or("new");
     BodyKey {
+        advisor_off: if super::deck::stats_shown(env) {
+            crate::lobby::assistant::search::advisor_off(env.state)
+        } else {
+            None
+        },
         tab: if env.layout.one_pane() && ui.pane == Pane::Stats {
             DeckTab::Stats
         } else {
@@ -874,6 +882,16 @@ fn sheet_key(env: &Env) -> SheetKey {
             )
         }),
         stats: ui.stats_sheet,
+        advisor_off: if ui.stats_sheet {
+            crate::lobby::assistant::search::advisor_off(env.state)
+        } else {
+            None
+        },
+        stats_commanders: if ui.stats_sheet {
+            deck.commanders().to_vec()
+        } else {
+            Vec::new()
+        },
         filters: phone_filters,
         tab: ui.tab,
         main: if ui.stats_sheet {

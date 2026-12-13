@@ -7,11 +7,14 @@
 use super::super::LobbyState;
 use baylee_client_core::BuildField;
 use baylee_client_core::assistant::{self as core, SearchPlan, Task};
+use baylee_client_core::deckbuilder::advisor::Goal;
 use baylee_client_core::i18n::Phrase;
 
 /// The search's side of the assistant.
 #[derive(Default)]
 pub(crate) struct Surface {
+    /// An untouched preset can be discarded on close, unlike user input.
+    prepared: Option<String>,
     /// Whether the popover is up.
     pub(crate) open: bool,
     /// The box's filter when the job was asked: what Undo puts back.
@@ -36,6 +39,46 @@ pub(crate) struct Landed {
     pub(crate) filter: String,
 }
 
+/// The same gate at paint and press time. Closing the wand can leave a
+/// half-written prompt, which belongs to the player.
+pub(crate) fn advisor_off(state: &LobbyState) -> Option<Phrase> {
+    state
+        .assist
+        .off(Task::Search)
+        .or_else(|| state.assist.core.hold(Task::Search))
+        .or_else(|| {
+            (!state
+                .lobby
+                .builder()
+                .buffer(BuildField::Assist)
+                .text()
+                .trim()
+                .is_empty())
+            .then_some(Phrase::AdvisorDraft)
+        })
+}
+
+/// Open the ordinary filter editor, including on a phone where the pool
+/// was hidden behind the statistics sheet. No provider request yet.
+pub(super) fn prepare(state: &mut LobbyState, goal: Goal) -> bool {
+    let deck = state.lobby.builder();
+    if state.assist.search.open || advisor_off(state).is_some() || deck.limited().is_some() {
+        return false;
+    }
+    let draft = deck.advisor_prompt(goal, state.lobby.lang());
+    state.build.stats_sheet = false;
+    state.build.pane = crate::buildui::Pane::Pool;
+    toggle(state);
+    state
+        .lobby
+        .builder_mut()
+        .edit_buffer(BuildField::Assist, |buffer| {
+            buffer.set(&draft, draft.len(), None);
+        });
+    state.assist.search.prepared = Some(draft);
+    true
+}
+
 /// Opens or closes the popover; the caret goes to its prompt.
 pub(crate) fn toggle(state: &mut LobbyState) {
     let open = !state.assist.search.open;
@@ -55,6 +98,14 @@ pub(crate) fn toggle(state: &mut LobbyState) {
         deck.close_panel();
         deck.focus_on(BuildField::Assist);
     } else {
+        if let Some(preset) = state.assist.search.prepared.take()
+            && deck.buffer(BuildField::Assist).text() == preset
+        {
+            deck.edit_buffer(
+                BuildField::Assist,
+                baylee_client_core::textbuf::TextBuffer::clear,
+            );
+        }
         deck.focus_on(BuildField::Search);
     }
 }
@@ -92,7 +143,17 @@ pub(crate) fn cancel(state: &mut LobbyState) {
 /// The answer came: its filter replaces the box's, or, when this client
 /// cannot read it, the box keeps its own and one sentence says so.
 pub(super) fn land(state: &mut LobbyState, plan: &SearchPlan) {
-    let before = state.assist.search.asked.take().unwrap_or_default();
+    let Some(before) = state.assist.search.asked.take() else {
+        return;
+    };
+    let deck = state.lobby.builder();
+    if deck.text() != before
+        || state.assist.search.words.as_deref()
+            != Some(deck.buffer(BuildField::Assist).text().trim())
+    {
+        state.assist.core.said = Some((Task::Search, Phrase::AdvisorChanged));
+        return;
+    }
     let Some(filter) = core::filter(plan).map(str::to_string) else {
         state.assist.core.said = Some((Task::Search, Phrase::AssistUnreadable));
         return;
@@ -110,6 +171,7 @@ pub(super) fn land(state: &mut LobbyState, plan: &SearchPlan) {
         baylee_client_core::textbuf::TextBuffer::clear,
     );
     state.assist.search.open = false;
+    state.assist.search.prepared = None;
     state.assist.search.landed = Some(Landed {
         note,
         before,
@@ -120,7 +182,9 @@ pub(super) fn land(state: &mut LobbyState, plan: &SearchPlan) {
 
 /// "Undo": the box holds what it held when the player asked.
 pub(crate) fn undo(state: &mut LobbyState) {
-    if let Some(landed) = state.assist.search.landed.take() {
+    if let Some(landed) = state.assist.search.landed.take()
+        && state.lobby.builder().text() == landed.filter
+    {
         let deck = state.lobby.builder_mut();
         deck.set_text(&landed.before);
         deck.focus_on(BuildField::Search);
@@ -152,5 +216,6 @@ pub(crate) fn settle(state: &mut LobbyState, in_builder: bool) {
     if !in_builder && state.assist.search.open {
         state.assist.call_off(Task::Search);
         state.assist.search.open = false;
+        state.assist.search.prepared = None;
     }
 }

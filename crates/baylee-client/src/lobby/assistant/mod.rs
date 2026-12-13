@@ -244,6 +244,8 @@ pub(crate) enum Action {
     /// The wand beside the search (and `Ctrl/Cmd+J`): the popover up, or
     /// away.
     Toggle,
+    /// Prepare a role search for review. Only Send starts a job.
+    Advise(baylee_client_core::deckbuilder::advisor::Goal),
     /// The popover's close mark and a tap beside it: away, unless a job
     /// runs.
     Close,
@@ -271,6 +273,11 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
         Action::Toggle => {
             search::toggle(state);
             if state.assist.search.open {
+                crate::buildui::move_nav(state, Nav::Field);
+            }
+        }
+        Action::Advise(goal) => {
+            if search::prepare(state, goal) {
                 crate::buildui::move_nav(state, Nav::Field);
             }
         }

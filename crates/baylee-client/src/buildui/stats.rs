@@ -10,6 +10,8 @@ use crate::shellkit::focus::Current;
 use crate::shellkit::{surfaces, text::wrapping};
 use baylee_client_core::deckbuilder::{Rarity, STAT_GROUPS};
 
+mod advisor;
+
 /// The tallest a curve bar gets, before the text step.
 const CURVE_HEIGHT: f32 = 82.0;
 
@@ -286,6 +288,9 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
         .entity(kpi_row)
         .add_children(&[kpi_mv, kpi_lands, kpi_tempo, kpi_record]);
     commands.entity(column).add_child(kpi_row);
+    if let Some(roles) = advisor::panel(commands, env) {
+        commands.entity(column).add_child(roles);
+    }
 
     // ---- 2. Mana Curve Card
     let mut heading = format!(

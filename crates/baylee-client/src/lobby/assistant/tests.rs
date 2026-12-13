@@ -5,6 +5,8 @@ use super::Assist;
 use baylee_client_core::assistant::{Offer, Task, Tier, TierOffer};
 use baylee_client_core::i18n::Phrase;
 
+mod advisor;
+
 #[cfg(not(target_arch = "wasm32"))]
 mod untrusted {
     use super::super::{LobbyState, deck, io, table};
