@@ -3,7 +3,67 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
-pub(super) fn draw(
+#[derive(Debug, Default)]
+pub(super) struct Spans {
+    key: Option<u64>,
+    plain: Option<(Entity, Entity)>,
+}
+
+impl Spans {
+    /// Plain input keeps its two spans and the caret between them. The caret
+    /// is a UTF-8 byte boundary maintained by the core's text buffer. Rich
+    /// links and selections need variable runs but only replace text children.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn sync(
+        &mut self,
+        commands: &mut Commands,
+        field: Entity,
+        fonts: &UiFonts,
+        machine: &Social,
+        lang: Lang,
+        focused: bool,
+        inks: Inks,
+    ) {
+        let c = machine.composer();
+        let text = c.text();
+        let cursor = c.buffer().cursor();
+        let selection = c.buffer().selection();
+        let key = key_of(&(text, cursor, &selection, focused));
+        if self.key == Some(key) {
+            return;
+        }
+        self.key = Some(key);
+        if focused && selection.is_none() && !text.contains('[') {
+            let (before, after) = text.split_at(cursor);
+            if let Some((left, right)) = self.plain {
+                commands.entity(left).insert(TextSpan::new(before));
+                commands.entity(right).insert(TextSpan::new(after));
+                return;
+            }
+            let span = |content: &str, color| {
+                (
+                    TextSpan::new(content),
+                    tf(fonts, z(inks.pt)),
+                    TextColor(color),
+                )
+            };
+            let left = commands.spawn(span(before, inks.ink)).id();
+            let bar = commands.spawn(span("|", inks.accent)).id();
+            let right = commands.spawn(span(after, inks.ink)).id();
+            commands
+                .entity(field)
+                .despawn_children()
+                .add_children(&[left, bar, right]);
+            self.plain = Some((left, right));
+            return;
+        }
+        self.plain = None;
+        commands.entity(field).despawn_children();
+        draw(commands, field, fonts, machine, lang, focused, inks);
+    }
+}
+
+fn draw(
     commands: &mut Commands,
     field: Entity,
     fonts: &UiFonts,

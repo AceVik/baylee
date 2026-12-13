@@ -26,7 +26,6 @@ use crate::ambience::Feel;
 use crate::hud::logpanel::{self, LogFollow, LogList, PhaseRun};
 use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold, tf_italic};
 use crate::{ChatDoor, Duel, DuelPhase};
-use composer::composer_parts;
 pub(crate) use filter::FilterDialog;
 use filter::filter_dialog;
 pub(crate) use head::count_pill;
@@ -208,7 +207,7 @@ pub(crate) struct Drawn {
     sub_key: u64,
     note_key: u64,
     list_key: u64,
-    composer_key: u64,
+    editor: composer::Mounted,
     /// On the Log tab: how many of the book's lines are drawn, and where
     /// they left the phase headings.
     log_lines: usize,
@@ -732,6 +731,7 @@ fn presses(
                     let (_, effects) =
                         machine.key(ComposerKey::Enter, super::now_ms(), &mut super::OsEntropy);
                     host.carry_out(effects);
+                    ui.follow = true;
                 }
             }
             ChatPress::Suggestion(index) => {

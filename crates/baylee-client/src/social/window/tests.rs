@@ -222,17 +222,18 @@ fn the_composer_puts_the_card_and_player_hint_in_its_placeholder() {
         &mut crate::social::OsEntropy,
     );
     let mut app = App::new();
-    let kids = composer::composer_parts(
+    let parent = app.world_mut().spawn_empty().id();
+    composer::Mounted::default().sync(
         &mut app.world_mut().commands(),
+        parent,
         &UiFonts::default(),
         Lang::De,
         &machine,
         &ChatUi::default(),
-        &[],
-        0,
         Frame::Lobby,
     );
     app.world_mut().flush();
+    let kids = app.world().get::<Children>(parent).unwrap();
     let row = app.world().get::<Children>(kids[0]).expect("composer row");
     for entity in row {
         if let Some(text) = app.world().get::<Text>(*entity) {
@@ -592,55 +593,71 @@ fn empty_composer_disables_send_with_hover_tooltip() {
         1_000,
         &mut crate::social::OsEntropy,
     );
-    let mut empty_app = app();
-    let fonts = UiFonts::default();
-    let ui = ChatUi::default();
-    let _ = composer::composer_parts(
-        &mut empty_app.world_mut().commands(),
-        &fonts,
-        Lang::En,
-        &machine,
-        &ui,
-        &[],
-        0,
-        Frame::Lobby,
-    );
-    empty_app.world_mut().flush();
-    let has_send_press = empty_app
+    let mut client = app();
+    let mut mounted = composer::Mounted::default();
+    let parent = client.world_mut().spawn_empty().id();
+    let mut repaint = |client: &mut App, machine: &Social| {
+        mounted.sync(
+            &mut client.world_mut().commands(),
+            parent,
+            &UiFonts::default(),
+            Lang::En,
+            machine,
+            &ChatUi {
+                typing: true,
+                ..default()
+            },
+            Frame::Lobby,
+        );
+        client.world_mut().flush();
+    };
+    repaint(&mut client, &machine);
+    let has_send_press = client
         .world_mut()
         .query::<&ChatPress>()
-        .iter(empty_app.world())
+        .iter(client.world())
         .any(|p| *p == ChatPress::Send);
     assert!(
         !has_send_press,
         "empty composer does not offer clickable Send"
     );
-    let has_hint = empty_app
+    let send = client
         .world_mut()
-        .query::<(&crate::lobby::HoverHint, &crate::hud::Hint)>()
-        .iter(empty_app.world())
-        .any(|(lobby_h, hud_h)| !lobby_h.0.is_empty() && lobby_h.0 == hud_h.0);
-    assert!(has_hint, "disabled Send exposes a hover tooltip");
-
-    machine.composer_mut().typed("gg");
-    let mut ready_app = app();
-    let _ = composer::composer_parts(
-        &mut ready_app.world_mut().commands(),
-        &fonts,
-        Lang::En,
-        &machine,
-        &ui,
-        &[],
-        0,
-        Frame::Lobby,
-    );
-    ready_app.world_mut().flush();
-    let has_send_press = ready_app
+        .query_filtered::<(Entity, &crate::lobby::HoverHint, &crate::hud::Hint), With<InteractionDisabled>>()
+        .iter(client.world())
+        .find_map(|(id, lobby, hud)| (!lobby.0.is_empty() && lobby.0 == hud.0).then_some(id))
+        .expect("disabled Send exposes a hover tooltip");
+    let field = client
         .world_mut()
-        .query::<(&ChatPress, &UiButton)>()
-        .iter(ready_app.world())
-        .any(|(p, _)| *p == ChatPress::Send);
-    assert!(has_send_press, "non-empty composer offers clickable Send");
+        .query_filtered::<Entity, With<composer::ComposerTextBox>>()
+        .single(client.world())
+        .unwrap();
+    let children = |world: &World| world.get::<Children>(field).unwrap().to_vec();
+    let spans = children(client.world());
+    let visible = |world: &World| {
+        children(world)
+            .iter()
+            .map(|&id| world.get::<TextSpan>(id).unwrap().0.as_str())
+            .collect::<String>()
+    };
+    for next in ["g", "ü", "🌿"] {
+        machine.composer_mut().typed(next);
+        repaint(&mut client, &machine);
+        let world = client.world();
+        assert_eq!(children(world), spans, "typing keeps the same spans");
+        assert_eq!(world.get::<ChatPress>(send), Some(&ChatPress::Send));
+        assert!(world.get::<InteractionDisabled>(send).is_none());
+    }
+    assert_eq!(visible(client.world()), "gü🌿|");
+    machine.composer_mut().place("gü".len(), None);
+    repaint(&mut client, &machine);
+    assert_eq!(visible(client.world()), "gü|🌿");
+    machine.composer_mut().place(0, Some("gü".len()));
+    repaint(&mut client, &machine);
+    assert_eq!(visible(client.world()), "gü🌿");
+    machine.composer_mut().typed("hi ");
+    repaint(&mut client, &machine);
+    assert_eq!(visible(client.world()), "hi |🌿");
 }
 
 #[test]

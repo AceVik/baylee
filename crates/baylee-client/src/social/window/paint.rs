@@ -38,13 +38,7 @@ pub(super) fn fill(
             })
             .collect();
         let guest = machine.me().guest;
-        let key = key_of(&(
-            counts.clone(),
-            ui.tab,
-            lang as u8,
-            ui.filters.is_some(),
-            guest,
-        ));
+        let key = key_of(&(&counts, ui.tab, lang as u8, ui.filters.is_some(), guest));
         if key != drawn.head_key {
             drawn.head_key = key;
             commands.entity(head).despawn_children();
@@ -67,8 +61,8 @@ pub(super) fn fill(
         let shown = shown_group(machine, ui);
         let key = key_of(&(
             ui.tab == ChatTab::Group,
-            groups.clone(),
-            shown.clone(),
+            &groups,
+            &shown,
             ui.group_menu,
             lang as u8,
         ));
@@ -210,35 +204,8 @@ pub(super) fn fill(
     }
     // The composer.
     if let Some(composer) = drawn.composer {
-        let c = machine.composer();
-        let suggest: Vec<String> = c.suggestions().map_or_default(|s| {
-            s.items
-                .iter()
-                .filter_map(|i| c.suggestion_label(i).map(str::to_string))
-                .collect()
-        });
-        let highlight = c.suggestions().map_or(0, |s| s.highlight);
-        let caret = c.buffer().cursor();
-        let selection = c.buffer().selection();
-        let key = key_of(&(
-            c.text().to_string(),
-            caret,
-            selection,
-            format!("{:?}", c.target()),
-            ui.typing && ui.field == Field::Composer,
-            suggest.clone(),
-            highlight,
-            lang as u8,
-            ui.hint.map(|(p, _)| p as u8),
-            ui.tab,
-        ));
-        if key != drawn.composer_key {
-            drawn.composer_key = key;
-            commands.entity(composer).despawn_children();
-            let kids = composer_parts(
-                commands, fonts, lang, machine, ui, &suggest, highlight, frame,
-            );
-            commands.entity(composer).add_children(&kids);
-        }
+        drawn
+            .editor
+            .sync(commands, composer, fonts, lang, machine, ui, frame);
     }
 }
