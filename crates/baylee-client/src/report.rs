@@ -123,6 +123,9 @@ pub struct ReportDesk {
     /// down, and a form that jumped back to its top on each would hide the
     /// box just ticked.
     panel_scroll: f32,
+    /// Reveal the outcome once, even when the last action was at the
+    /// bottom of the attachment list. Later edits keep the chosen offset.
+    reveal_outcome: bool,
     /// Whether the form's scrollbar stood in the layout when it was last
     /// rebuilt, so the next tree starts with it there too
     /// (`scrollbars::BarWasUp`).
@@ -439,6 +442,7 @@ fn open_when_asked(
     desk.form.preview = false;
     desk.form.opened();
     desk.panel_scroll = 0.0;
+    desk.reveal_outcome = false;
     desk.panel_bar = false;
     desk.hover = None;
     desk.copied = None;
@@ -921,6 +925,7 @@ fn send(
     }
     let keyring = holders.keyring(settings);
     let gathered = desk.gathered.clone();
+    desk.reveal_outcome = true;
     match route(holders.lobby.as_deref(), settings) {
         Route::Gateway(_) => {
             let Some((gateway, token)) = session(holders.lobby.as_deref()) else {
@@ -999,7 +1004,10 @@ fn answers(answers: Res<Answers>, mut desk: ResMut<ReportDesk>) {
         .map_or_default(|mut slot| slot.drain(..).collect());
     for answer in drained {
         match answer {
-            Answer::Form(status, body) => desk.form.answered(status, &body),
+            Answer::Form(status, body) => {
+                desk.form.answered(status, &body);
+                desk.reveal_outcome = true;
+            }
             Answer::Crash(status) => {
                 // Received, or refused for good: either way this crash is
                 // done. Anything else keeps the file for the next start.

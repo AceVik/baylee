@@ -11287,6 +11287,11 @@ never rebuilds the form. Signed in, a line says where it goes ("Goes to
 exact body. None of this touches the payload: the builder and its tests
 in client-core are unchanged.
 
+The sheet shows the delivery result before the kind selector. Sending and
+receiving a reply each return the sheet to the top once, so a player who
+last reviewed the final attachment can see the receipt or the retry message.
+Editing a draft keeps the scroll position. A refusal keeps the draft intact.
+
 ### The report sheet on the kit, and its references (window B)
 
 The form is a kit sheet now (`report/form.rs`, `windows-b6/DESIGN.md`

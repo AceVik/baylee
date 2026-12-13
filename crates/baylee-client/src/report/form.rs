@@ -400,6 +400,9 @@ pub(super) fn draw(
             .iter()
             .any(|(bar, node)| bar.target == list && node.display != Display::None);
     }
+    if std::mem::take(&mut desk.reveal_outcome) {
+        desk.panel_scroll = 0.0;
+    }
     let foot_now = footer_signature(&settings, &route, window, input, ui_scale);
     let keep_foot =
         desk.drawn_form && desk.open && !desk.form.confirming && *last_foot == Some(foot_now);
@@ -764,7 +767,7 @@ fn form(
     lang: Lang,
     retained: bool,
 ) -> Entity {
-    let mut body = Vec::new();
+    let mut body = status_lines(commands, desk, kit, lang);
     let selected = Kind::OFFERED
         .iter()
         .position(|k| *k == desk.form.kind)
@@ -789,7 +792,6 @@ fn form(
     }
     body.push(report_meta(commands, kit, lang, desk, route));
     body.push(attachments(commands, desk, settings, kit, lang));
-    body.extend(status_lines(commands, desk, kit, lang));
     if desk.form.preview {
         body.push(preview_pane(commands, desk, settings, route, kit, lang));
     }
