@@ -171,6 +171,7 @@ pub struct MenuZoom {
     t: f32,
     closing: bool,
     stops: bool,
+    pair: Option<usize>,
 }
 
 impl Default for MenuZoom {
@@ -179,6 +180,7 @@ impl Default for MenuZoom {
             t: 1.0,
             closing: true,
             stops: false,
+            pair: None,
         }
     }
 }
@@ -343,6 +345,7 @@ pub fn sync_menu(
     mut commands: Commands,
     duel: Res<Duel>,
     prefs: Option<Res<crate::prefs::Prefs>>,
+    texts: Option<Res<crate::cardtext::CardTexts>>,
     fonts: Res<UiFonts>,
     settings: Res<crate::settings::ClientSettings>,
     mut revision: ResMut<MenuRevision>,
@@ -365,11 +368,12 @@ pub fn sync_menu(
     let over = duel.ending().is_some();
     if fold.stops && (!duel.game_menu || !priority::available(&duel)) {
         fold.stops = false;
+        fold.pair = None;
     }
     let next = MenuRevision {
         guidance: fold
             .stops
-            .then(|| priority::Page::read(&duel, prefs.as_deref())),
+            .then(|| priority::Page::read(&duel, prefs.as_deref(), fold.pair, texts.as_deref())),
         open: duel.game_menu && !over,
         over,
         armed: duel.concede_armed,
@@ -420,7 +424,7 @@ pub fn sync_menu(
         return;
     }
     if let Some(page) = &next.guidance {
-        priority::show(&mut commands, panel, &fonts, lang, page);
+        priority::show(&mut commands, panel, &fonts, lang, page, texts.as_deref());
         return;
     }
 

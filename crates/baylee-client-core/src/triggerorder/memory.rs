@@ -107,6 +107,25 @@ impl TriggerMemory {
         }
     }
 
+    /// Forget exactly the order the player was shown. A stale press cannot
+    /// erase its replacement after another device has reversed the pair.
+    pub fn forget_pair(&mut self, first: TriggerKey, then: TriggerKey) -> bool {
+        let before = self.pairs.len();
+        self.pairs
+            .retain(|pair| pair.first != first || pair.then != then);
+        self.pairs.len() < before
+    }
+
+    /// A deliberate correction is the newest teaching. Reject duplicates
+    /// and stale requests without creating a previously unknown pair.
+    pub fn reverse_pair(&mut self, first: TriggerKey, then: TriggerKey) -> bool {
+        if self.knows(first, then) != Some(true) {
+            return false;
+        }
+        self.teach(then, first);
+        true
+    }
+
     /// Forgets everything taught, and keeps what the player allowed.
     pub fn forget(&mut self) {
         self.pairs.clear();
@@ -266,6 +285,21 @@ mod tests {
         }
         assert_eq!(memory.len(), MAX_PAIRS);
         assert_eq!(memory.knows(key(1), key(2)), None);
+        assert_eq!(memory.knows(key(3), key(4)), Some(true));
+    }
+
+    #[test]
+    fn editing_one_pair_is_guarded_by_its_direction_and_keeps_other_teaching() {
+        let mut memory = TriggerMemory::default();
+        memory.teach(key(1), key(2));
+        memory.teach(key(3), key(4));
+        assert!(memory.reverse_pair(key(1), key(2)));
+        assert_eq!(memory.pairs_newest_first().next(), Some((key(2), key(1))));
+        assert!(!memory.reverse_pair(key(1), key(2)));
+        assert!(!memory.forget_pair(key(1), key(2)));
+        assert!(memory.forget_pair(key(2), key(1)));
+        assert!(!memory.reverse_pair(key(2), key(1)));
+        assert_eq!(memory.len(), 1);
         assert_eq!(memory.knows(key(3), key(4)), Some(true));
     }
 

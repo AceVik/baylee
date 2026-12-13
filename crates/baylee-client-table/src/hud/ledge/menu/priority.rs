@@ -10,11 +10,14 @@ use baylee_core::ids::PlayerId;
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
 
+mod memory;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Page {
     stops: Stops,
     opponents: Vec<(PlayerId, String)>,
     memory: Option<(usize, bool)>,
+    pair: Option<memory::Pair>,
 }
 
 pub(super) fn available(duel: &Duel) -> bool {
@@ -26,7 +29,12 @@ pub(super) fn available(duel: &Duel) -> bool {
 }
 
 impl Page {
-    pub(super) fn read(duel: &Duel, prefs: Option<&crate::prefs::Prefs>) -> Self {
+    pub(super) fn read(
+        duel: &Duel,
+        prefs: Option<&crate::prefs::Prefs>,
+        selected: Option<usize>,
+        texts: Option<&crate::cardtext::CardTexts>,
+    ) -> Self {
         let mut opponents = Vec::new();
         if let (Some(view), Some(table)) = (&duel.view, &duel.statics) {
             let deciding = baylee_client_core::decision::resource_player(view);
@@ -39,6 +47,13 @@ impl Page {
         Self {
             opponents,
             stops: duel.priority_stops.clone(),
+            pair: selected.and_then(|at| {
+                memory::Pair::read(
+                    &prefs?.all().trigger_order,
+                    at,
+                    texts.map_or(0, crate::cardtext::CardTexts::generation),
+                )
+            }),
             memory: prefs.map(|prefs| {
                 let memory = &prefs.all().trigger_order;
                 (memory.len(), memory.accept_known)
@@ -53,6 +68,35 @@ enum Action {
     Set(Stop, bool),
     Reset,
     AcceptKnown(bool),
+    Browse(Option<usize>),
+    Reverse(memory::Pair),
+    Forget(memory::Pair),
+}
+
+impl Action {
+    fn apply(self, duel: &mut Duel, panel: &mut MenuZoom, prefs: Option<&mut crate::prefs::Prefs>) {
+        match self {
+            Self::Page(open) => {
+                panel.stops = open;
+                panel.pair = None;
+            }
+            _ if !panel.stops => (),
+            Self::Browse(at) => panel.pair = at,
+            Self::Reverse(pair) | Self::Forget(pair) => {
+                let reverse = matches!(self, Self::Reverse(_));
+                if panel.pair.is_some() && prefs.is_some_and(|p| pair.apply(p, reverse)) {
+                    panel.pair = reverse.then_some(0);
+                }
+            }
+            Self::Set(stop, value) => duel.priority_stops.set(stop, value),
+            Self::Reset => duel.priority_stops = Stops::default(),
+            Self::AcceptKnown(accept) => {
+                if let Some(prefs) = prefs {
+                    prefs.edit().trigger_order.accept_known = accept;
+                }
+            }
+        }
+    }
 }
 
 fn chip(
@@ -124,17 +168,7 @@ fn chip(
                 let Ok(mut panel) = panels.single_mut() else {
                     return;
                 };
-                match action {
-                    Action::Page(open) => panel.stops = open,
-                    _ if !panel.stops => (),
-                    Action::Set(stop, value) => duel.priority_stops.set(stop, value),
-                    Action::Reset => duel.priority_stops = Stops::default(),
-                    Action::AcceptKnown(accept) => {
-                        if let Some(prefs) = prefs.as_mut() {
-                            prefs.edit().trigger_order.accept_known = accept;
-                        }
-                    }
-                }
+                action.apply(&mut duel, &mut panel, prefs.as_deref_mut());
             },
         )
         .id();
@@ -198,13 +232,37 @@ fn caption(commands: &mut Commands, parent: Entity, fonts: &UiFonts, text: &str)
     commands.entity(parent).add_child(label);
 }
 
+fn scroll(commands: &mut Commands, panel: Entity) -> Entity {
+    let body = commands
+        .spawn((
+            Scrolls,
+            ScrollPosition::default(),
+            Node {
+                max_height: Val::Vh(48.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(5),
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+            Pickable::default(),
+        ))
+        .id();
+    add_child_if_alive(commands, panel, body);
+    body
+}
+
 pub(super) fn show(
     commands: &mut Commands,
     panel: Entity,
     fonts: &UiFonts,
     lang: Lang,
     page: &Page,
+    texts: Option<&crate::cardtext::CardTexts>,
 ) {
+    if let Some(pair) = page.pair {
+        pair.show(commands, panel, fonts, lang, texts);
+        return;
+    }
     let top = row(commands, panel);
     chip(
         commands,
@@ -222,21 +280,7 @@ pub(super) fn show(
         false,
         Action::Reset,
     );
-    let body = commands
-        .spawn((
-            Scrolls,
-            ScrollPosition::default(),
-            Node {
-                max_height: Val::Vh(48.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(5),
-                overflow: Overflow::scroll_y(),
-                ..default()
-            },
-            Pickable::default(),
-        ))
-        .id();
-    add_child_if_alive(commands, panel, body);
+    let body = scroll(commands, panel);
     caption(commands, body, fonts, Phrase::GuideStopNote.text(lang));
     let stop = |commands: &mut Commands, row, action, words: &str| {
         let enabled = page.stops.has(action);
@@ -282,13 +326,20 @@ pub(super) fn show(
     }
     if let Some((count, accept)) = page.memory {
         let total = Phrase::TriggerOrderKept.fill(lang, &[&count.to_string()]);
-        caption(
-            commands,
-            body,
-            fonts,
-            &format!("{} · {total}", Phrase::RowTriggerOrder.text(lang)),
-        );
-        let accept = chip(
+        let account = Phrase::SectionAccount.text(lang);
+        let heading = format!("{account} · {}", Phrase::RowTriggerOrder.text(lang));
+        caption(commands, body, fonts, &heading);
+        if count > 0 {
+            chip(
+                commands,
+                body,
+                fonts,
+                &total,
+                false,
+                Action::Browse(Some(0)),
+            );
+        }
+        chip(
             commands,
             body,
             fonts,
@@ -296,8 +347,11 @@ pub(super) fn show(
             accept,
             Action::AcceptKnown(!accept),
         );
-        commands
-            .entity(accept)
-            .insert(Hint(Phrase::TriggerOrderAcceptDetail.text(lang).into()));
+        caption(
+            commands,
+            body,
+            fonts,
+            Phrase::TriggerOrderAcceptDetail.text(lang),
+        );
     }
 }
