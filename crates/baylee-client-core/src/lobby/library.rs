@@ -298,6 +298,13 @@ pub enum Reply {
 }
 
 impl Lobby {
+    // A private Central library can read and restore while its owner is still
+    // in the gateway chooser. Never mistake a missing gateway bearer for
+    // a signed-out state or allow the offline performer to send requests.
+    fn account_history(&self) -> bool {
+        self.token().is_some() || matches!(self.performer, super::Performer::Central)
+    }
+
     /// Read-only library model.
     #[must_use]
     pub const fn library(&self) -> &Library {
@@ -325,7 +332,7 @@ impl Lobby {
 
     /// Open history directly from an account deck in the collection.
     pub fn browse_deck_history(&mut self, id: &str) -> Option<LobbyRequest> {
-        if self.token().is_none() || self.library.loading || self.busy {
+        if !self.account_history() || self.library.loading || self.busy {
             return None;
         }
         let id = id.to_string();
@@ -335,7 +342,7 @@ impl Lobby {
         let house = self.library.house.iter().any(|deck| deck.id == id);
         let own = self.decks.iter().any(|deck| deck.id == id)
             || self.builder.editing() == Some(id.as_str());
-        if !house && !own {
+        if !own && (!house || self.token().is_none()) {
             return None;
         }
         self.library = Library {
@@ -559,7 +566,7 @@ impl Lobby {
     /// restored deck is loaded into it (the builder asks its own "Discard
     /// changes?" first when it has unsaved edits).
     pub fn restore_version(&mut self) -> Option<LobbyRequest> {
-        if self.library.loading || self.busy || self.token().is_none() {
+        if self.library.loading || self.busy || !self.account_history() {
             return None;
         }
         let Some(Page::History(id)) = &self.library.page else {
@@ -591,7 +598,7 @@ impl Lobby {
     /// Undoes the last restore made from the history sheet: the head before
     /// it is restored in turn — a new version again, as every restore is.
     pub fn undo_restore(&mut self) -> Option<LobbyRequest> {
-        if self.token().is_none() || self.library.loading {
+        if !self.account_history() || self.library.loading {
             return None;
         }
         // Taken: the restore this sends is not itself offered for Undo.

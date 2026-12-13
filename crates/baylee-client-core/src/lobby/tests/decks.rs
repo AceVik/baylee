@@ -724,8 +724,20 @@ fn a_duplicate_is_a_copy_that_stays_on_the_shelf() {
 /// the head it replaced for Undo.
 #[test]
 fn a_restore_from_the_shelf_stays_there_and_can_be_undone() {
-    use crate::lobby::library::{History, Reply, Request, Revision, Snapshot};
+    assert_shelf_restore(seated_lobby());
+}
+
+#[test]
+fn private_history_is_reachable_before_choosing_a_gateway() {
     let mut lobby = seated_lobby();
+    lobby.performer = crate::lobby::Performer::Central;
+    assert!(lobby.token().is_none());
+    assert_shelf_restore(lobby);
+    assert!(offline_lobby().browse_deck_history("d1").is_none());
+}
+
+fn assert_shelf_restore(mut lobby: Lobby) {
+    use crate::lobby::library::{History, Reply, Request, Revision, Snapshot};
     assert!(lobby.browse_deck_history("d1").is_some());
     let snapshot = |version| Snapshot {
         version,
