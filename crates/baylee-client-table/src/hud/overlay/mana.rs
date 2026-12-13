@@ -78,14 +78,7 @@ impl Row {
         } else {
             tf_bold(fonts, scale)
         };
-        let words = if self.lines == 1 && em * scale > space {
-            crate::hud::stack::sentence::cut(
-                &self.text,
-                (0.92 * space * self.text.chars().count() as f32 / (em * scale)) as usize,
-            )
-        } else {
-            self.text
-        };
+        let words = fit_caption(self.text, self.lines, space, em * scale);
         let text = commands
             .spawn((
                 Text::default(),
@@ -111,6 +104,24 @@ impl Row {
         }
         row
     }
+}
+
+/// Keep the start of a long cost visible. Centering an overflowing paragraph
+/// would otherwise hide both its beginning and its end on a narrow phone.
+fn fit_caption(text: String, lines: u8, space: f32, advance: f32) -> String {
+    let room = if lines == 1 { space } else { space * 1.8 };
+    if advance <= room {
+        return text;
+    }
+    let budget = (0.92 * room * text.chars().count() as f32 / advance) as usize;
+    let mut result = crate::hud::stack::sentence::cut_words(&text, budget);
+    if let Some(at) = result.rfind('{')
+        && !result[at..].contains('}')
+    {
+        result.truncate(at);
+        result.push('…');
+    }
+    result
 }
 
 impl Guidance {

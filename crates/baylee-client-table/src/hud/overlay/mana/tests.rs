@@ -36,6 +36,15 @@ fn guide(duel: &Duel) -> Option<Guidance> {
 }
 
 #[test]
+fn narrow_cost_captions_keep_the_start_and_never_cut_a_mana_symbol_in_half() {
+    let long = "Zusatzkosten · Eine Kreatur opfern oder {3}{B} bezahlen";
+    let caption = super::fit_caption(long.to_owned(), 2, 105.0, 360.0);
+    assert!(caption.starts_with("Zusatzkosten") && caption.ends_with('…'));
+    let caption = super::fit_caption("{T}{W/U}{W/U}{W/U}".to_owned(), 1, 40.0, 105.0);
+    assert_eq!(caption, "{T}…");
+}
+
+#[test]
 fn refusing_is_conservative_and_never_masks_a_selection() {
     let mut duel = at_priority("Wild Nacatl", LegalActions::default());
     assert_eq!(
