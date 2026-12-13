@@ -99,18 +99,19 @@ fn team_tiles(client: &mut Client) -> Result<()> {
     room.expect_shows("Zum Team hinzufügen")?;
     let map = |i| room.locate(&press(format!("Room(Places(Inspect({i})))")));
     let first = map(0)?;
-    let next = map(1)?;
-    let right = map(3)?;
     let opposite = map(7)?;
-    anyhow::ensure!(
-        first.y > next.y
-            && next.x > first.x + first.w
-            && right.x > next.x
-            && (right.y - first.y).abs() <= 1.
-            && (first.x - opposite.x).abs() <= 1.
-            && opposite.y > first.y + first.h,
-        "the eight places should follow two clockwise arcs"
-    );
+    anyhow::ensure!(opposite.y > first.y + first.h, "two distinct seat rows");
+    for column in 0..4 {
+        let upper = map(column)?;
+        let lower = map(7 - column)?;
+        anyhow::ensure!(
+            (upper.y - first.y).abs() <= 1.
+                && (lower.y - opposite.y).abs() <= 1.
+                && (upper.x - lower.x).abs() <= 1.
+                && (column == 0 || map(column - 1)?.right() < upper.x),
+            "seat column {column} must be aligned with the opposite clockwise seat"
+        );
+    }
     client.screenshot("room-teams")?;
     client.click(press("Room(Inspect(0))"))?;
     client.settled()?.expect_shows("TEAM AUSWÄHLEN")?;
