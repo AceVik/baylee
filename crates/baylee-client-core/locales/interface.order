@@ -4128,3 +4128,7 @@ RewardEarned
 RewardTierStandard
 RewardTierSpecial
 RewardTierFinale
+StackSourceRules
+StackForGame
+StackRemember
+StackStopAt
