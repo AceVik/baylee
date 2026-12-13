@@ -1,6 +1,6 @@
 //! Exercise the same native Bevy tree and focus-activation path as the
 //! desktop. No gateway, GPU or running shell is required here.
-mod layout;
+pub(crate) mod layout;
 mod trade;
 use baylee_client_kit::{InputClass, fonts::UiFonts};
 use baylee_client_table::{

@@ -150,6 +150,14 @@ impl Brush {
     }
 
     fn forest(&mut self) {
+        for row in [-20.3, -6.5, 6.5, 20.3] {
+            for i in -90..90_i16 {
+                let x = f32::from(i) * 0.3;
+                let z = row - 0.51 * (x * 0.52).sin();
+                let r = 0.48 + self.jitter(0.13);
+                self.pool(x, z, r, 0x6a_60_44);
+            }
+        }
         for (width, color) in [(2.6, 0x67_60_44), (1.9, 0x91_73_4e), (1.22, 0xbc_92_60)] {
             for i in -90..90_i16 {
                 let z = f32::from(i) * 0.3;
@@ -166,6 +174,7 @@ impl Brush {
             self.pool(x, z, size, color);
         }
         self.rose(-14., 6.14);
+        self.rose(20., 2.85);
         for side in [-1., 1.] {
             for row in [-13., 0., 13.] {
                 for j in 0..6_i16 {
@@ -339,4 +348,29 @@ pub(super) fn landscape(forest: bool) -> Vec<u8> {
     }
     brush.finish();
     brush.pixels.into_flattened()
+}
+
+// Two-by-two reduction keeps the tiles and fine ink from shimmering during
+// travel. Outside the walkable square the ink dissolves into the panel. The
+// frame in the margin belongs only to the full chart.
+pub(super) fn miniature(full: &[u8]) -> Vec<u8> {
+    let pixels = full.as_chunks::<4>().0;
+    let side = SIZE / 2;
+    let mut art = Vec::with_capacity(side * side * 4);
+    for row in 0..side {
+        for col in 0..side {
+            let i = (row * SIZE + col) * 2;
+            for channel in 0..3 {
+                let sum = u16::from(pixels[i][channel])
+                    + u16::from(pixels[i + 1][channel])
+                    + u16::from(pixels[i + SIZE][channel])
+                    + u16::from(pixels[i + SIZE + 1][channel]);
+                art.push(((sum + 2) / 4) as u8);
+            }
+            let distance = row.min(col).min(side - 1 - row.max(col));
+            let t = f32::from(distance.saturating_sub(10).min(30) as u16) / 30.;
+            art.push((255. * t * t * (3. - 2. * t)) as u8);
+        }
+    }
+    art
 }

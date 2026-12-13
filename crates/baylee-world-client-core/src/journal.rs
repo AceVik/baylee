@@ -80,15 +80,21 @@ impl WorldClient {
 
     pub(super) fn record_message(&mut self, message: ChatMessage) {
         let Some(view) = &self.view else { return };
+        if view.battling {
+            return;
+        }
         let visible = match message.channel {
             ChatChannel::Zone => view
                 .actors
                 .iter()
                 .any(|a| a.id == message.author && a.name == message.name),
-            ChatChannel::Party => view
-                .party
-                .iter()
-                .any(|m| m.id == message.author && m.name == message.name),
+            ChatChannel::Party => {
+                view.party.iter().any(|m| m.id == view.me.id)
+                    && view
+                        .party
+                        .iter()
+                        .any(|m| m.id == message.author && m.name == message.name)
+            }
         };
         if visible && message.valid() {
             append(&mut self.chat, message);

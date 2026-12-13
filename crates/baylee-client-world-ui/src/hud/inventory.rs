@@ -2,7 +2,7 @@
 //! still belongs to the pack, with its one action switched to unequip.
 
 use baylee_client_core::Phrase;
-use baylee_client_kit::{Role, glyph, px_fixed, tokens};
+use baylee_client_kit::{Role, fonts::tf, glyph, px_fixed, tokens};
 use baylee_world_protocol::{Command as Intent, Item, Snapshot};
 use bevy::prelude::*;
 
@@ -94,20 +94,19 @@ impl Canvas<'_, '_, '_> {
             96.
         };
         self.item_art(tile, item, size, owned);
-        let ink = if owned { tokens::INK } else { tokens::MUTED };
-        self.note(tile, self.tr(item_name(item)), ink);
+        self.pack_label(tile, self.tr(item_name(item)), tokens::INK);
+        let bonus = if owned { tokens::GAIN } else { tokens::MUTED };
+        self.pack_label(tile, self.tr(Phrase::WorldBonus), bonus);
         if !owned {
-            let row = self.row(tile, 6.);
-            self.icon(row, glyph::LOCK, self.kit.m.small, tokens::MUTED);
-            self.note(row, self.tr(Phrase::WorldEmpty), tokens::MUTED);
             if let Some((merchant, price)) = local_offer(view, item) {
-                self.note(tile, words(&merchant.name, self.lang()), tokens::INK);
+                self.pack_label(tile, words(&merchant.name, self.lang()), tokens::INK);
                 let price = format!("{price} {}", self.tr(Phrase::EchoesGold));
-                self.note(tile, &price, tokens::GOLD);
+                self.pack_label(tile, &price, tokens::GOLD);
+            } else {
+                self.pack_label(tile, self.tr(Phrase::WorldEmpty), tokens::MUTED);
             }
             return;
         }
-        self.note(tile, self.tr(Phrase::WorldBonus), tokens::GAIN);
         let (label, icon) = if equipped {
             (Phrase::WorldUnequip, glyph::MINUS)
         } else {
@@ -123,6 +122,25 @@ impl Canvas<'_, '_, '_> {
             self.tr(label),
             choice("equipment", index, false, Action::Send(intent)),
         );
+    }
+
+    // Let each line use the whole inner width of its cell. Centred labels
+    // with an intrinsic width could collapse to zero under the artwork.
+    fn pack_label(&mut self, tile: Entity, text: &str, ink: Color) {
+        self.cmd.spawn((
+            Text::new(text),
+            tf(self.kit.fonts, self.kit.m.small),
+            TextColor(ink),
+            TextLayout::new(Justify::Center, bevy::text::LineBreak::WordOrCharacter),
+            Node {
+                align_self: AlignSelf::Stretch,
+                flex_shrink: 0.,
+                min_width: px_fixed(0.),
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(tile),
+        ));
     }
 
     fn cell(&mut self, parent: Entity, direction: FlexDirection, equipped: bool) -> Entity {

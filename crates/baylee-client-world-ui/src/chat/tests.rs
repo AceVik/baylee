@@ -26,6 +26,85 @@ fn control(game: &mut App, id: &str) -> Option<Entity> {
     })
 }
 
+/// A glyph's presence in a text node says nothing about whether it sits
+/// inside the visible part of a transcript. Measure the actual camera space.
+fn assert_readable(game: &mut App, label: &str) {
+    use crate::tests::layout::bounds;
+    use bevy::text::TextLayoutInfo;
+    game.update();
+    game.update();
+    let world = game.world_mut();
+    let list = world
+        .query_filtered::<Entity, With<List>>()
+        .single(world)
+        .unwrap();
+    let clip = bounds(world, list);
+    let (id, _, info) = world
+        .query::<(Entity, &Text, &TextLayoutInfo)>()
+        .iter(world)
+        .find(|(_, text, _)| text.0.starts_with(label))
+        .unwrap_or_else(|| panic!("missing visible transcript line {label}"));
+    let rect = bounds(world, id);
+    let viewport = world.get::<ComputedNode>(list).unwrap();
+    assert!(
+        !info.glyphs.is_empty()
+            && info.size.x > 25.
+            && info.size.y > 8.
+            && info.size.y < 35.
+            && rect.height() < 35.
+            && rect.min.cmpge(clip.min).all()
+            && rect.max.cmple(clip.max).all(),
+        "{label} glyphs {:?}, rect {rect:?}, clip {clip:?}, content {:?}, scroll {:?}",
+        info.size,
+        viewport.content_size(),
+        viewport.scroll_position
+    );
+}
+
+#[test]
+fn log_zone_and_party_text_fit_the_scroll_view_in_camera_space() {
+    for size in [UVec2::new(1280, 720), UVec2::new(1920, 1080)] {
+        let mut game = crate::tests::layout::layout(size);
+        let mut view = snapshot();
+        let author = view.actors[0].id;
+        view.party = vec![
+            Member {
+                id: author,
+                name: "Rae".into(),
+                zone: Zone::Town,
+                ready: true,
+            },
+            Member {
+                id: view.me.id,
+                name: "Mika".into(),
+                zone: Zone::Town,
+                ready: true,
+            },
+        ];
+        show(&mut game, UpdateEvent::View(view.clone()));
+        assert_readable(&mut game, "Sonnenhain betreten");
+        assert_readable(&mut game, "Noch keine Nachrichten");
+        let message = |channel| {
+            UpdateEvent::Chat(ChatMessage {
+                channel,
+                author,
+                name: "Rae".into(),
+                tag: "00a1".into(),
+                text: "Hallo Welt".into(),
+            })
+        };
+        show(&mut game, message(ChatChannel::Zone));
+        assert_readable(&mut game, "Rae#00a1");
+        press(&mut game, "chat-party");
+        show(&mut game, message(ChatChannel::Party));
+        assert_readable(&mut game, "Rae#00a1");
+        view.me.equipped.push(Item::Band);
+        show(&mut game, UpdateEvent::View(view));
+        press(&mut game, "chat-log");
+        assert_readable(&mut game, "Tauring angelegt");
+    }
+}
+
 fn press(game: &mut App, id: &'static str) {
     let entity = control(game, id).unwrap_or_else(|| panic!("missing {id}"));
     game.world_mut().write_message(Activated {

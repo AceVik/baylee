@@ -44,11 +44,13 @@ impl Line<'_> {
                 ChildOf(list),
             ))
             .id();
+        // A zero flex basis makes the scroll area measure a paragraph at
+        // zero width. The resulting tall rows leave all glyphs above the
+        // bottom of the transcript. Measure the allocated row width first.
         let layout = (
             Node {
                 min_width: px_fixed(0.),
-                flex_grow: 1.,
-                flex_basis: px_fixed(0.),
+                width: Val::Percent(100.),
                 ..default()
             },
             TextLayout::linebreak(LineBreak::WordOrCharacter),
@@ -82,6 +84,7 @@ impl Line<'_> {
                     TextColor(ink),
                     Node {
                         width: m.px(17.),
+                        flex_shrink: 0.,
                         margin: UiRect::top(m.px(2.)),
                         ..default()
                     },

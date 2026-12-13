@@ -173,7 +173,7 @@ impl Canvas<'_, '_, '_> {
     ) {
         let m = self.kit.m;
         let diameter = match symbol {
-            Symbol::Hero => 16.,
+            Symbol::Hero => 19.,
             Symbol::Player => 14.,
             Symbol::Objective(_) | Symbol::Travel => 22.,
             _ => 20.,
@@ -238,7 +238,6 @@ impl Canvas<'_, '_, '_> {
             },
         );
         let fill = match symbol {
-            Symbol::Hero => SEA,
             Symbol::Objective(_) | Symbol::Travel => GOLD,
             _ => tokens::OPAQUE,
         };
@@ -256,11 +255,22 @@ impl Canvas<'_, '_, '_> {
                 .insert(UiTransform::from_rotation(Rot2::degrees(45.)));
         }
         let color = match symbol {
-            Symbol::Hero => Color::WHITE,
             Symbol::Objective(_) | Symbol::Travel => tokens::INK_ON_LIGHT,
             _ => ink,
         };
-        if glyph == '!' {
+        if symbol == Symbol::Hero {
+            let core = self.node(
+                parent,
+                Node {
+                    border_radius: BorderRadius::all(px_fixed(size)),
+                    border: UiRect::all(px_fixed(1.)),
+                    ..centred(size * 0.66)
+                },
+            );
+            self.cmd
+                .entity(core)
+                .insert((BackgroundColor(SEA), BorderColor::all(Color::WHITE)));
+        } else if glyph == '!' {
             self.cmd.spawn((
                 Text::new("!"),
                 tf_bold(self.kit.fonts, size * 0.93),

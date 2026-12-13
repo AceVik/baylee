@@ -13,6 +13,7 @@ use baylee_world_client_core::{Phase, WorldClient, WorldUiSet};
 use baylee_world_protocol::{Snapshot, Zone};
 use bevy::{
     asset::RenderAssetUsages,
+    image::ImageSampler,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
     tasks::{AsyncComputeTaskPool, Task, block_on, futures_lite::future::poll_once},
@@ -47,32 +48,42 @@ impl Plugin for MapPlugin {
 
 #[derive(Resource)]
 pub(crate) struct MapArt {
-    town: Handle<Image>,
-    forest: Handle<Image>,
+    town: [Handle<Image>; 2],
+    forest: [Handle<Image>; 2],
 }
 
-fn texture(forest: bool) -> Image {
-    Image::new(
+type Plates = [Image; 2];
+
+fn region(forest: bool) -> Plates {
+    let full = ink::landscape(forest);
+    let mini = ink::miniature(&full);
+    [texture(ink::SIZE, full), texture(ink::SIZE / 2, mini)]
+}
+
+fn texture(side: usize, pixels: Vec<u8>) -> Image {
+    let mut image = Image::new(
         Extent3d {
-            width: ink::SIZE as u32,
-            height: ink::SIZE as u32,
+            width: side as u32,
+            height: side as u32,
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
-        ink::landscape(forest),
+        pixels,
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
-    )
+    );
+    image.sampler = ImageSampler::linear();
+    image
 }
 
-// Begin during connection. A visit costs two texture uploads, even if a
-// traveller crosses the gate many times. Drop them on return to the lobby.
+// Begin during connection. Upload each chart once, even if a traveller
+// crosses the gate many times. Drop them on return to the lobby.
 fn prepare(
     mut commands: Commands,
     client: Option<Res<WorldClient>>,
     art: Option<Res<MapArt>>,
     images: Option<ResMut<Assets<Image>>>,
-    mut work: Local<Option<Task<[Image; 2]>>>,
+    mut work: Local<Option<Task<[Plates; 2]>>>,
 ) {
     if client.is_none_or(|c| c.phase == Phase::Off) {
         if art.is_some() {
@@ -87,12 +98,12 @@ fn prepare(
     let (Some(mut images), Some(pool)) = (images, AsyncComputeTaskPool::try_get()) else {
         return;
     };
-    let task = work.get_or_insert_with(|| pool.spawn(async { [texture(false), texture(true)] }));
+    let task = work.get_or_insert_with(|| pool.spawn(async { [region(false), region(true)] }));
     if let Some([town, forest]) = block_on(poll_once(task)) {
         *work = None;
         commands.insert_resource(MapArt {
-            town: images.add(town),
-            forest: images.add(forest),
+            town: town.map(|image| images.add(image)),
+            forest: forest.map(|image| images.add(image)),
         });
     }
 }
@@ -233,10 +244,11 @@ impl Canvas<'_, '_, '_> {
             .entity(plot)
             .insert(BackgroundColor(tokens::OPAQUE));
         if let Some(art) = self.map_art {
-            let image = match view.me.zone {
-                Zone::Town => art.town.clone(),
-                Zone::Forest => art.forest.clone(),
+            let plates = match view.me.zone {
+                Zone::Town => &art.town,
+                Zone::Forest => &art.forest,
             };
+            let image = plates[usize::from(chart.mini)].clone();
             let root = chart.terrain(self.cmd, plot);
             self.cmd.entity(root).insert(ImageNode::new(image));
         }

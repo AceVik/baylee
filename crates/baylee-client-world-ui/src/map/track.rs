@@ -4,7 +4,7 @@
 use baylee_client_kit::px_fixed;
 use baylee_client_world::{WorldCamera, ground};
 use baylee_world_client_core::WorldClient;
-use baylee_world_protocol::Point;
+use baylee_world_protocol::{NpcRole, Point};
 use bevy::prelude::*;
 
 use super::ink;
@@ -119,7 +119,13 @@ impl Bearings {
 }
 
 impl Anchor {
-    fn pose(&self, camera: Bearings, here: Point, at: Point) -> UiTransform {
+    fn pose(
+        &self,
+        camera: Bearings,
+        here: Point,
+        at: Point,
+        pin_to_edge: bool,
+    ) -> Option<UiTransform> {
         let chart = self.chart;
         let (orientation, centre) = if chart.mini {
             (camera, ground(here).xz())
@@ -127,36 +133,52 @@ impl Anchor {
             (Bearings::NORTH_UP, Vec2::ZERO)
         };
         if self.subject == Subject::Slope {
-            return UiTransform::from_scale(Vec2::new(1., camera.vertical));
+            return Some(UiTransform::from_scale(Vec2::new(1., camera.vertical)));
         }
         if self.subject == Subject::North {
             let north = orientation.screen(Vec2::NEG_Y);
-            return UiTransform::from_rotation(Rot2::radians(north.x.atan2(-north.y)));
+            return Some(UiTransform::from_rotation(Rot2::radians(
+                north.x.atan2(-north.y),
+            )));
         }
         let offset = (ground(at).xz() - centre) * chart.pixels;
         if self.subject == Subject::Ground {
             let origin = orientation.yaw * offset;
-            return UiTransform {
+            return Some(UiTransform {
                 rotation: orientation.yaw,
                 translation: Val2::px(origin.x, origin.y),
                 ..default()
-            };
+            });
         }
-        let mut delta = orientation.screen(offset);
+        let delta = orientation.screen(offset);
         if self.objective && chart.mini {
             // Intersect the ray with the inset frame. Clamping x and y
             // independently would send distant objectives into the corners.
-            let rim = chart.size * 0.5 - Vec2::splat(chart.pixels * 1.6);
-            delta /= (delta.abs() / rim).max_element().max(1.);
+            let rim = chart.size * 0.5 - Vec2::splat(chart.pixels * 1.9);
+            let outside = (delta.abs() / rim).max_element();
+            if outside > 1. {
+                let edge = delta / outside;
+                return pin_to_edge.then(|| UiTransform {
+                    translation: Val2::px(edge.x, edge.y),
+                    scale: Vec2::splat(1.23),
+                    ..default()
+                });
+            }
+        } else if chart.mini
+            && (delta.abs() + Vec2::splat(chart.pixels))
+                .cmpgt(chart.size * 0.5)
+                .any()
+        {
+            return None;
         }
-        UiTransform::from_translation(Val2::px(delta.x, delta.y))
+        Some(UiTransform::from_translation(Val2::px(delta.x, delta.y)))
     }
 }
 
 pub(super) fn follow(
     client: Option<Res<WorldClient>>,
     cameras: Query<&Transform, With<WorldCamera>>,
-    mut anchors: Query<(&Anchor, &mut UiTransform)>,
+    mut anchors: Query<(&Anchor, &mut UiTransform, &mut Visibility)>,
 ) {
     if anchors.is_empty() {
         return;
@@ -167,7 +189,15 @@ pub(super) fn follow(
     let bearings = cameras
         .single()
         .map_or(Bearings::NORTH_UP, Bearings::camera);
-    for (anchor, mut transform) in &mut anchors {
+    // All eligible patrols on the chart keep their gold marks. If they
+    // are beyond its edge one pointer to the nearest opponent is enough.
+    let closest = view
+        .npcs
+        .iter()
+        .filter(|n| n.role == NpcRole::Enemy)
+        .min_by_key(|n| (n.at.distance_squared(view.me.at), n.id));
+    for (anchor, mut transform, mut visible) in &mut anchors {
+        let mut pin_to_edge = true;
         let at = match anchor.subject {
             Subject::Me => view.me.at,
             Subject::Exit => view.exit,
@@ -181,11 +211,17 @@ pub(super) fn follow(
                 let Some(npc) = view.npcs.get(index) else {
                     continue;
                 };
+                pin_to_edge = npc.role != NpcRole::Enemy || closest.is_some_and(|n| n.id == npc.id);
                 npc.at
             }
             Subject::Slope | Subject::Ground | Subject::North => Point::default(),
         };
-        transform.set_if_neq(anchor.pose(bearings, view.me.at, at));
+        if let Some(pose) = anchor.pose(bearings, view.me.at, at, pin_to_edge) {
+            visible.set_if_neq(Visibility::Inherited);
+            transform.set_if_neq(pose);
+        } else {
+            visible.set_if_neq(Visibility::Hidden);
+        }
     }
 }
 
@@ -214,16 +250,24 @@ mod tests {
         let offset = pose.rotation.inverse() * (ground(landmark) - ground(here));
         let expected = Vec2::new(offset.x, -offset.y) * chart.pixels;
         let actor = chart.anchor(Subject::Player(0), false);
-        assert!(translation(actor.pose(bearings, here, landmark)).distance(expected) < 0.001);
+        assert!(
+            translation(actor.pose(bearings, here, landmark, true).unwrap()).distance(expected)
+                < 0.001
+        );
         let map = chart
             .anchor(Subject::Ground, false)
-            .pose(bearings, here, Point::default());
+            .pose(bearings, here, Point::default(), true)
+            .unwrap();
         let tilt = chart
             .anchor(Subject::Slope, false)
-            .pose(bearings, here, Point::default());
+            .pose(bearings, here, Point::default(), true)
+            .unwrap();
         let feature = map.rotation * ground(landmark).xz() * chart.pixels + translation(map);
         assert!((feature * tilt.scale).distance(expected) < 0.001);
-        assert_eq!(translation(actor.pose(bearings, here, here)), Vec2::ZERO);
+        assert_eq!(
+            translation(actor.pose(bearings, here, here, true).unwrap()),
+            Vec2::ZERO
+        );
     }
 
     #[test]
@@ -232,7 +276,10 @@ mod tests {
         let edge = chart.anchor(Subject::Exit, true);
         let here = Point { x: 240, z: 240 };
         let gate = Point { x: 0, z: -210 };
-        let position = translation(edge.pose(Bearings::NORTH_UP, here, gate));
+        let marker = edge.pose(Bearings::NORTH_UP, here, gate, true).unwrap();
+        assert!(marker.scale.x > 1.);
+        assert!(edge.pose(Bearings::NORTH_UP, here, gate, false).is_none());
+        let position = translation(marker);
         assert!(position.x.abs() < chart.size.x / 2.);
         assert!(position.y.abs() < chart.size.y / 2.);
         assert!(
@@ -247,7 +294,7 @@ mod tests {
             vertical: 0.5,
         };
         assert_eq!(
-            translation(atlas.pose(rotated, here, gate)),
+            translation(atlas.pose(rotated, here, gate, true).unwrap()),
             Vec2::new(0., -210.)
         );
     }

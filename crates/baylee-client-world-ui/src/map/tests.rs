@@ -108,6 +108,10 @@ fn opening_and_closing_consume_input_and_motion_moves_the_same_pins() {
 fn crossing_the_canal_on_the_chart_matches_the_only_bridge() {
     let art = ink::landscape(false);
     assert_eq!(art.len(), ink::SIZE * ink::SIZE * 4);
+    let mini = ink::miniature(&art);
+    assert_eq!(mini.len(), art.len() / 4);
+    assert_eq!(mini[3], 0);
+    assert_eq!(mini[mini.len() / 2 + ink::SIZE + 3], 255);
     let stride = ink::SIZE / ink::METRES as usize;
     let bank = ink::SIZE / 2 - 11 * stride;
     let sample = |x| {

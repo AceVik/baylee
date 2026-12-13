@@ -76,12 +76,34 @@ impl Canvas<'_, '_, '_> {
         self.mount(parent, side, 10., image);
     }
 
-    pub(crate) fn item_art(&mut self, parent: Entity, item: Item, side: f32, bright: bool) {
+    pub(crate) fn item_art(&mut self, parent: Entity, item: Item, side: f32, available: bool) {
         let mut image = ImageNode::new(self.art.item(item));
-        if !bright {
-            image.color = Color::srgba(0.76, 0.79, 0.83, 0.48);
+        if !available {
+            image.color = Color::srgba(0.81, 0.84, 0.88, 0.62);
         }
-        self.mount(parent, side, 5., image);
+        let frame = self.mount(parent, side, 5., image);
+        if !available {
+            let m = self.kit.m;
+            let seal = self.node(
+                frame,
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: m.px(-4.),
+                    top: m.px(-4.),
+                    width: m.px(22.),
+                    height: m.px(22.),
+                    border_radius: BorderRadius::MAX,
+                    border: UiRect::all(px_fixed(1.)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+            );
+            self.cmd
+                .entity(seal)
+                .insert((BackgroundColor(tokens::OPAQUE), rim()));
+            self.icon(seal, glyph::LOCK, m.small * 0.88, tokens::SILVER);
+        }
     }
 
     pub(crate) fn empty_slot(&mut self, parent: Entity, item: Item, side: f32) {
@@ -94,7 +116,7 @@ impl Canvas<'_, '_, '_> {
         self.icon(frame, symbol, self.kit.m.scaled(side * 0.37), BRASS);
     }
 
-    fn mount(&mut self, parent: Entity, side: f32, curve: f32, image: ImageNode) {
+    fn mount(&mut self, parent: Entity, side: f32, curve: f32, image: ImageNode) -> Entity {
         let radius = BorderRadius::all(self.kit.m.px(curve));
         let frame = self.setting(parent, side, radius);
         self.cmd.spawn((
@@ -108,6 +130,7 @@ impl Canvas<'_, '_, '_> {
             Pickable::IGNORE,
             ChildOf(frame),
         ));
+        frame
     }
 
     fn setting(&mut self, parent: Entity, side: f32, radius: BorderRadius) -> Entity {

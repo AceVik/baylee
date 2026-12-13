@@ -9,17 +9,17 @@ use baylee_client_table::{
     ui_button::UiButtonPlugin,
 };
 use baylee_world_client_core::WorldClient;
-use baylee_world_protocol::{Event as UpdateEvent, Item, Notice};
+use baylee_world_protocol::{Event as UpdateEvent, Item, Notice, Offer, People};
 use bevy::{
     camera::{ComputedCameraValues, RenderTargetInfo},
     prelude::*,
     window::{PrimaryWindow, WindowResolution},
 };
 
-use super::{control, press, show, snapshot};
+use super::{control, press, show, snapshot, words};
 use crate::WorldUiPlugin;
 
-fn layout(size: UVec2) -> App {
+pub(crate) fn layout(size: UVec2) -> App {
     let mut game = App::new();
     game.add_plugins((
         MinimalPlugins,
@@ -87,7 +87,7 @@ fn layout(size: UVec2) -> App {
     game
 }
 
-fn bounds(world: &World, entity: Entity) -> Rect {
+pub(crate) fn bounds(world: &World, entity: Entity) -> Rect {
     let node = world.get::<ComputedNode>(entity).expect("layout");
     let (_, _, center) = world
         .get::<UiGlobalTransform>(entity)
@@ -154,7 +154,9 @@ fn one_line(game: &mut App, label: &str) {
     );
     assert!(
         layout.size.x <= node.size().x + 1.,
-        "{label} overflows its node"
+        "{label} overflows its node ({:?} in {:?})",
+        layout.size,
+        node.size()
     );
 }
 
@@ -225,4 +227,74 @@ fn check_layout(size: UVec2) {
     let charm = control(&mut game, "equipment", 1).unwrap();
     assert!(bounds(game.world(), band).max.x < bounds(game.world(), charm).min.x);
     assert!(control(&mut game, "equipment", 2).is_none());
+    check_first_purchase(&mut game);
+}
+
+// The first purchase leaves one equipped item beside two local offers.
+// Check the labels in their own tiles, not copies in the log or a tooltip.
+fn check_first_purchase(game: &mut App) {
+    let mut view = snapshot();
+    view.me.appearance.people = People::Catfolk;
+    view.me.gold = 7;
+    view.me.starter = 1;
+    view.me.inventory = vec![Item::Band];
+    view.me.equipped = vec![Item::Band];
+    view.actors[0].id = view.me.id;
+    view.actors[0].name = "Liora".into();
+    view.npcs[0].name = words("Fen");
+    view.npcs[0].offers[1].price = 12;
+    for (id, name, item, price) in [
+        (4, "Sol", Item::Charm, 9),
+        (13, "Schuster Jan", Item::Boots, 8),
+    ] {
+        let mut merchant = view.npcs[0].clone();
+        merchant.id = id;
+        merchant.name = words(name);
+        merchant.offers = vec![Offer { item, price }];
+        view.npcs.push(merchant);
+    }
+    show(game, UpdateEvent::View(view));
+    check_bounds(game);
+    for label in [
+        "Tauring",
+        "Laternenamulett",
+        "Pfadstiefel",
+        "+1 Startleben",
+        "Sol",
+        "9 Gold",
+        "Schuster Jan",
+        "8 Gold",
+    ] {
+        one_line(game, label);
+        let world = game.world_mut();
+        let mut labels = world.query::<(Entity, &Text, &ChildOf)>();
+        let mut count = 0;
+        for (entity, text, parent) in labels.iter(world) {
+            if text.0 != label || world.get::<Role>(parent.parent()) != Some(&Role::Tile) {
+                continue;
+            }
+            count += 1;
+            let rect = bounds(world, entity);
+            assert!(
+                rect.width() > 100. && rect.height() > 12.,
+                "{label} collapsed to {rect:?}"
+            );
+            let mut cursor = entity;
+            while let Some(ancestor) = world.get::<ChildOf>(cursor) {
+                cursor = ancestor.parent();
+                if matches!(world.get::<Role>(cursor), Some(Role::Scroll | Role::Tile)) {
+                    let clip = bounds(world, cursor);
+                    assert!(
+                        clip.contains(rect.min + Vec2::ONE) && clip.contains(rect.max - Vec2::ONE),
+                        "{label} is clipped at {rect:?} in {clip:?}"
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            count,
+            if label == "+1 Startleben" { 3 } else { 1 },
+            "pack label {label}"
+        );
+    }
 }
