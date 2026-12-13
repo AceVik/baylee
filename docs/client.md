@@ -8437,12 +8437,21 @@ The owner's six requests for the table, and what each became:
   phone's window.
 - **One control**: every node on the plate is `Pickable::IGNORE`, so the
   plate takes the hover and the press (`nothing_on_a_plate_takes_the_pointer_from_it`).
-  It is a `PlateTab`, not a `PlayerTab`: a press chooses the seat while a
-  question can target it (`Interaction::toggle_player`) and does nothing
-  otherwise — never the camera, which the chips move. Its light
+  A short press on the field's `PlateTab` or the strip's `PlayerTab`
+  chooses a legal seat while targeting (`Interaction::toggle_player`).
+  Outside targeting, the strip moves the camera and a finger tap on the
+  field plate opens the seat's details. Its light
   (`PlateLight`): offered, aimed (pointer or the keyboard's `Pick::Seat`
-  aim), chosen. Its `Hint` is the plate in words, shown by the hint bubble
-  and reported as `/state.plates[].hint`.
+  aim), chosen. Its `Hint` is the plate in words, reported as
+  `/state.plates[].hint`.
+- **Touch inspection** (`hud::hint::seat::touch`): hold either control for
+  380 ms to pin the same player card the desktop shows on hover. The
+  release leaves the card open, including while aiming. Swiping, pinching
+  or changing the game view during a press cancels its action. The card
+  fits between camera cutouts. Its arrows cycle through seats, the dots
+  show the current position, and Close or a tap on the full-window shade
+  dismisses the card without activating the table beneath. The display
+  follows the player across widget rebuilds and clears on leaving play.
 - **∞**: no maximum hand size is the ∞ mark alone beside the hand, on plate
   and chip (`glyph::INFINITY`); never "7/∞", never the phrase.
 - **The monarch** wears a crown before the name on plate and chip

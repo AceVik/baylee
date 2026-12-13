@@ -45,6 +45,27 @@ fn fit(owner: Rect, size: Vec2, area: Rect) -> Option<(Vec2, f32)> {
     best
 }
 
+/// A pinned card has no cursor to avoid. Use the center of the safe area,
+/// leaving its close button in reach even with a tall, decorated profile.
+fn centered(size: Vec2, area: Rect) -> Option<(Vec2, f32)> {
+    let room = area.size() - Vec2::splat(EDGE * 2.);
+    let scale = (room / size).min_element().min(1.35);
+    (scale > 0.).then_some((area.center(), scale))
+}
+
+fn fade_shade(panel: &Panel, shades: &mut Query<&mut BackgroundColor>, amount: f32) {
+    if let Some(shade) = panel.shade
+        && let Ok(mut color) = shades.get_mut(shade)
+    {
+        color.set_if_neq(BackgroundColor(Color::srgba(
+            0.005,
+            0.012,
+            0.025,
+            0.56 * amount,
+        )));
+    }
+}
+
 /// The panel starts hidden and layout has already run. Move its actual
 /// pixels and all its descendants to the final anchor on the first frame.
 fn move_tree(
@@ -79,6 +100,7 @@ pub(crate) fn place(
     edges: Option<Res<scale::SafeEdges>>,
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
+    mut shades: Query<&mut BackgroundColor>,
     children: Query<&Children>,
     mut transforms: Query<(&ComputedNode, &mut UiGlobalTransform)>,
     mut panels: Query<(
@@ -98,27 +120,36 @@ pub(crate) fn place(
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
     if let Some((t, from)) = panel.closing {
         let next = motion::step(t, motion::ZOOM_OUT, time.delta_secs(), still);
+        fade_shade(&panel, &mut shades, panel.progress * (1. - next));
         transform.scale = Vec2::splat(from * motion::shutting(next));
         if next >= 1. {
-            commands.entity(entity).try_despawn();
+            panel.remove(&mut commands, entity);
         } else {
             panel.closing = Some((next, from));
         }
         return;
     }
-    let (Ok(window), Ok((owner, position))) = (windows.single(), transforms.get(panel.source))
-    else {
+    let Ok(window) = windows.single() else {
         visibility.set_if_neq(Visibility::Hidden);
         return;
     };
     let factor = measured.inverse_scale_factor();
     let safe = area(window, ui.as_deref(), edges.as_deref());
     let size = measured.unrounded_size() * factor;
-    if size.min_element() <= 0. || owner.size().min_element() <= 0. {
+    if size.min_element() <= 0. {
         visibility.set_if_neq(Visibility::Hidden);
         return;
     }
-    let Some((center, fit)) = fit(hint_bounds(owner, position), size, safe) else {
+    let anchor = if panel.shade.is_some() {
+        centered(size, safe)
+    } else {
+        transforms
+            .get(panel.source)
+            .ok()
+            .filter(|(owner, _)| owner.size().min_element() > 0.)
+            .and_then(|(owner, position)| fit(hint_bounds(owner, position), size, safe))
+    };
+    let Some((center, fit)) = anchor else {
         visibility.set_if_neq(Visibility::Hidden);
         return;
     };
@@ -126,6 +157,7 @@ pub(crate) fn place(
     if panel.progress < 1. {
         panel.progress = motion::step(panel.progress, motion::ZOOM_IN, time.delta_secs(), still);
     }
+    fade_shade(&panel, &mut shades, panel.progress);
     let scale = fit * motion::opening(panel.progress).min(1.);
     if node.left != px(at.x) || node.top != px(at.y) {
         node.left = px(at.x);
@@ -143,6 +175,19 @@ mod tests {
     use super::*;
     use baylee_client_core::{seatplate::SeatPlate, test_support::ViewBuilder};
     use baylee_core::ids::PlayerId;
+
+    #[test]
+    fn a_pinned_card_and_its_buttons_fit_even_a_tall_profile_between_cutouts() {
+        let safe = Rect::from_corners(Vec2::new(90., 10.), Vec2::new(1440., 700.));
+        for size in [Vec2::new(480., 415.), Vec2::new(480., 790.)] {
+            let (at, scale) = centered(size, safe).unwrap();
+            let rect = Rect::from_center_size(at, size * scale);
+            assert_eq!(at, safe.center());
+            assert!(rect.min.cmpge(safe.min + Vec2::splat(EDGE - 0.1)).all());
+            assert!(rect.max.cmple(safe.max - Vec2::splat(EDGE - 0.1)).all());
+            assert!(scale * 80. >= 44.);
+        }
+    }
 
     #[test]
     fn a_tall_card_uses_the_side_of_a_rotated_plate_instead_of_covering_it() {
@@ -217,6 +262,7 @@ mod tests {
                 .spawn((
                     Panel {
                         source,
+                        shade: None,
                         plate: SeatPlate::of(&view, PlayerId::new(0)).unwrap(),
                         words: String::new(),
                         turn: false,

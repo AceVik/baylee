@@ -1,8 +1,12 @@
-//! A single pointer-transparent detail card for table plates and roster chips.
+//! A single detail card for table plates and roster chips. Hover is
+//! pointer-transparent. A touch pins the card above a dismissal shield.
 //! The lobby supplies social information in the reserved profile slot.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use baylee_client_core::seatplate::SeatPlate;
+
+mod touch;
+pub(crate) use touch::{TouchCard, TouchInput, release};
 
 /// The one seat under the pointer or keyboard focus, if any.
 #[derive(Resource, Default, PartialEq, Eq)]
@@ -48,6 +52,8 @@ impl TableTeams {
 #[derive(Component)]
 pub(crate) struct Panel {
     source: Entity,
+    /// Only a pinned card owns a full-window input shield.
+    shade: Option<Entity>,
     plate: SeatPlate,
     words: String,
     turn: bool,
@@ -55,6 +61,12 @@ pub(crate) struct Panel {
     lang: Lang,
     progress: f32,
     closing: Option<(f32, f32)>,
+}
+
+impl Panel {
+    fn remove(&self, commands: &mut Commands, panel: Entity) {
+        commands.entity(self.shade.unwrap_or(panel)).try_despawn();
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -66,17 +78,24 @@ pub(crate) fn sync(
     settings: Res<crate::settings::ClientSettings>,
     fonts: Res<UiFonts>,
     teams: Option<Res<TableTeams>>,
-    hints: Query<&Hint>,
+    hints: touch::Sources,
+    mut clock: touch::TouchClock,
     mut panels: Query<(Entity, &mut Panel, &UiTransform)>,
 ) {
     let current = panels.single_mut().ok();
-    let subject = request
-        .0
-        .and_then(|(source, player)| Some((source, player, hints.get(source).ok()?)));
+    let pinned = clock.selected(&hints, &duel);
+    // A seat survives a chip rebuild, a change of focus and a zoom.
+    // The particular widget that was pressed need not survive with it.
+    let subject = if let Some(player) = pinned {
+        hints.iter().find(|(_, _, seat)| seat.0 == player)
+    } else {
+        request.0.and_then(|(source, _)| hints.get(source).ok())
+    }
+    .map(|(source, hint, seat)| (source, seat.0, hint));
     let Some(((source, player, hint), view)) = subject.zip(duel.view.as_ref()) else {
         if let Some((entity, mut panel, transform)) = current {
             if panel.progress == 0. {
-                commands.entity(entity).try_despawn();
+                panel.remove(&mut commands, entity);
             } else if panel.closing.is_none() {
                 panel.closing = Some((0., transform.scale.x));
             }
@@ -88,7 +107,7 @@ pub(crate) fn sync(
     let waiting = rail::shows_awaited(view, wait.as_deref(), player);
     let mut progress = 0.;
     if let Some((entity, mut old, _)) = current {
-        if old.plate.player == player {
+        if old.plate.player == player && old.shade.is_some() == pinned.is_some() {
             if old.closing.is_some() {
                 old.closing = None;
                 old.progress = 0.25;
@@ -105,13 +124,19 @@ pub(crate) fn sync(
             }
             progress = old.progress;
         }
-        commands.entity(entity).try_despawn();
+        // Moving through the strip is one inspection. Never pulse the
+        // entire sheet in and out as the reader moves to the next seat.
+        if old.shade.is_some() && pinned.is_some() {
+            progress = old.progress;
+        }
+        old.remove(&mut commands, entity);
     }
     let Some(plate) = SeatPlate::of(view, player) else {
         return;
     };
     let panel = Panel {
         source,
+        shade: pinned.map(|_| touch::backdrop(&mut commands)),
         plate,
         words: hint.0.clone(),
         turn,
@@ -191,7 +216,7 @@ fn build(
             crate::table::DuelStage,
             Node {
                 position_type: PositionType::Absolute,
-                width: px(400),
+                width: px(if panel.shade.is_some() { 480 } else { 400 }),
                 max_width: percent(95),
                 padding: UiRect::axes(px(18), px(16)),
                 border: UiRect::all(px(1)),
@@ -247,8 +272,17 @@ fn build(
     profile(commands, root, fonts, duel, player, lang);
     commands
         .entity(root)
-        .insert(panel)
         .insert_recursive::<Children>(Pickable::IGNORE);
+    if let Some(shade) = panel.shade {
+        commands.entity(root).insert((
+            Name::new("SeatDetails"),
+            ChildOf(shade),
+            GlobalZIndex(super::G_HINT + 1),
+            Pickable::default(),
+        ));
+        touch::navigation(commands, root, fonts, lang, duel, player);
+    }
+    commands.entity(root).insert(panel);
 }
 
 fn statuses(commands: &mut Commands, root: Entity, fonts: &UiFonts, panel: &Panel) {
