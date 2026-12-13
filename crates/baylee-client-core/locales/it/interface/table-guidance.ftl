@@ -1,0 +1,15 @@
+GuideReverse = Inverti ordine
+GuidePriority = Stop di priorità
+GuideStopNote = Solo per questa partita. Ferma il passaggio automatico quando hai priorità. I salti manuali restano attivi.
+GuideTurns = Nel loro turno
+GuideTargeted = Sei un bersaglio
+GuideReset = Cancella stop
+GuideNoPriority = Attendi la priorità
+GuidePayFirst = Completa prima il pagamento in corso
+GuideMain = La tua fase principale · pila vuota
+GuideNoLand = Non puoi giocare terre ora
+GuideNoPlay = Nessuna giocata legale al momento
+GuideExtra = Costi addizionali
+GuideOther = Vedi la carta per altri costi
+GuideModes = Altri costi
+GuideAdjust = Scegli la magia per cambiare le fonti prima di pagare

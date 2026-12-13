@@ -1,0 +1,15 @@
+GuideReverse = Inverser l’ordre
+GuidePriority = Arrêts de priorité
+GuideStopNote = Pour cette partie. Suspend la passe auto quand vous avez la priorité. Les sauts manuels restent actifs.
+GuideTurns = Pendant leur tour
+GuideTargeted = Vous êtes ciblé
+GuideReset = Effacer les arrêts
+GuideNoPriority = Attendez la priorité
+GuidePayFirst = Terminez d’abord le paiement en cours
+GuideMain = Votre phase principale · pile vide
+GuideNoLand = Aucun terrain à jouer
+GuideNoPlay = Aucune action légale disponible
+GuideExtra = Coûts supplémentaires
+GuideOther = Autres coûts sur la carte
+GuideModes = Autres coûts
+GuideAdjust = Choisissez le sort pour ajuster les sources avant de payer

@@ -58,6 +58,9 @@ pub(super) fn spawn_sheet(
     commands.entity(list).add_child(head);
     let pile = arrangement.cards(Row::Pile(0));
     let runs = sheet.runs(pile, &grid.view.trigger_order);
+    if runs.len() > 1 {
+        add_tools(commands, head, lang, grid.fonts, grid.view.seq);
+    }
     // "About you" on every row says nothing the question did not.
     let told = &grid.view.trigger_order;
     let tells = told.iter().any(|t| t.about_name.is_some())
@@ -95,6 +98,54 @@ pub(super) fn spawn_sheet(
             commands.entity(list).add_child(drawn);
         }
     }
+}
+
+fn add_tools(commands: &mut Commands, head: Entity, lang: Lang, fonts: &UiFonts, seq: u64) {
+    let row = commands
+        .spawn((
+            Node {
+                column_gap: px(6),
+                row_gap: px(4),
+                flex_wrap: FlexWrap::Wrap,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for (reverse, phrase) in [(true, Phrase::GuideReverse), (false, Phrase::PayResetHint)] {
+        let text = dialog_text(
+            commands,
+            fonts,
+            phrase.text(lang),
+            11.5,
+            palette::DIALOG_INK,
+        );
+        let button = commands
+            .spawn((
+                UiButton,
+                Node {
+                    min_height: px(28),
+                    padding: UiRect::axes(px(8), px(4)),
+                    border_radius: btn_radius(),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    flex_grow: 1.0,
+                    ..default()
+                },
+                BackgroundColor(palette::DIALOG_LIT),
+                Feel::tinting_to(palette::DIALOG_LIT, palette::CANDLE_WASH_LIT),
+            ))
+            .add_child(text)
+            .observe(
+                move |mut click: On<PointerClick>, mut duel: ResMut<crate::Duel>| {
+                    click.propagate(false);
+                    crate::triggersheet::arrange_all(&mut duel, seq, reverse);
+                },
+            )
+            .id();
+        commands.entity(row).add_child(button);
+    }
+    commands.entity(head).add_child(row);
 }
 
 /// Why the order is what it is, and what the list means.

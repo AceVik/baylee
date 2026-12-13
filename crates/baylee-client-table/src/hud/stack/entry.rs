@@ -337,6 +337,10 @@ pub(in crate::hud) fn spawn_stack_entry(
     // whole queue line. The subtitle retains the spell name and seat,
     // just as it does for an ability and the source it came from.
     let mut title = heading(item, full, title, faces);
+    let ordinal = resolution_number(item.depth, group_info.map_or(1, |(_, count)| count));
+    if compact {
+        title = format!("{ordinal} · {title}");
+    }
     let spell_name = if !full && let Some(words) = effect.as_deref().and_then(ability_line) {
         Some(std::mem::replace(&mut title, words))
     } else {
@@ -502,6 +506,21 @@ pub(in crate::hud) fn spawn_stack_entry(
                 Pickable::IGNORE,
             ))
             .id();
+        let order = if full {
+            format!("{} · ", Phrase::TriggerOrderResolvesFirst.text(lang))
+        } else {
+            format!("{ordinal} · ")
+        };
+        let rank = commands
+            .spawn((
+                TextSpan::new(order),
+                tf_bold(fonts, sub_size - 1.0),
+                TextColor(palette::CANDLE),
+                Arriving::ink(key, palette::CANDLE.alpha()),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(subtitle).add_child(rank);
         if let Some(kind) = kind {
             let span = commands
                 .spawn((
@@ -559,6 +578,16 @@ pub(in crate::hud) fn spawn_stack_entry(
     }
 
     row
+}
+
+/// Count real objects, including grouped copies, in resolution order.
+pub(super) fn resolution_number(depth: usize, count: usize) -> String {
+    let first = depth.saturating_add(1);
+    if count > 1 {
+        format!("{first}–{}", depth.saturating_add(count))
+    } else {
+        first.to_string()
+    }
 }
 
 fn spawn_group_badge(

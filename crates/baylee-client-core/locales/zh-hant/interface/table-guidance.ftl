@@ -1,0 +1,15 @@
+GuideReverse = 反轉順序
+GuidePriority = 優先權停頓
+GuideStopNote = 僅本盤有效。獲得優先權時暫停自動讓過，手動跳過仍然有效。
+GuideTurns = 對手的回合中
+GuideTargeted = 你成為目標
+GuideReset = 清除停頓
+GuideNoPriority = 請等待優先權
+GuidePayFirst = 請先完成目前支付
+GuideMain = 你的行動階段 · 堆疊為空
+GuideNoLand = 現在無法使用地
+GuideNoPlay = 目前無合法行動
+GuideExtra = 額外費用
+GuideOther = 其他費用見牌面
+GuideModes = 其他費用
+GuideAdjust = 選擇咒語後，可在支付前調整魔法力來源

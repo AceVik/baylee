@@ -4,6 +4,13 @@ use baylee_client_core::board::Openings;
 use baylee_client_core::test_support::{ViewBuilder, printed};
 use baylee_core::types::TypeSet;
 
+#[test]
+fn stack_order_counts_grouped_copies_before_the_following_spell() {
+    assert_eq!(entry::resolution_number(0, 1), "1");
+    assert_eq!(entry::resolution_number(1, 4), "2–5");
+    assert_eq!(entry::resolution_number(5, 1), "6");
+}
+
 fn spell_words(texts: &CardTexts, name: &str, types: TypeSet, hidden: bool) -> Option<String> {
     let mut spell = fixture::showing(printed(77, 0, name, 1), fixture::card(name));
     spell.stack_item = Some(baylee_view::StackItem::Spell);

@@ -1,0 +1,15 @@
+GuideReverse = Invertir orden
+GuidePriority = Paradas de prioridad
+GuideStopNote = Solo en esta partida. Detiene el pase automático al recibir prioridad. Los saltos manuales siguen activos.
+GuideTurns = Durante su turno
+GuideTargeted = Eres objetivo
+GuideReset = Borrar paradas
+GuideNoPriority = Espera a tener prioridad
+GuidePayFirst = Termina primero el pago actual
+GuideMain = Tu fase principal · pila vacía
+GuideNoLand = No puedes jugar tierra ahora
+GuideNoPlay = Ahora no hay jugadas legales
+GuideExtra = Costes adicionales
+GuideOther = Otros costes en la carta
+GuideModes = Otros costes
+GuideAdjust = Elige el hechizo para ajustar las fuentes antes de pagar

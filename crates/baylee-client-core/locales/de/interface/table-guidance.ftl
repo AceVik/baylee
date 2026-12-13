@@ -1,0 +1,15 @@
+GuideReverse = Reihenfolge umkehren
+GuidePriority = Prioritätsstopps
+GuideStopNote = Nur diese Partie. Stoppt automatisches Passen bei deiner Priorität. Manuelles Überspringen bleibt aktiv.
+GuideTurns = In ihrem Zug
+GuideTargeted = Du wirst zum Ziel
+GuideReset = Stopps löschen
+GuideNoPriority = Warte auf Priorität
+GuidePayFirst = Erst die aktuelle Zahlung abschließen
+GuideMain = Deine Hauptphase · leerer Stapel
+GuideNoLand = Kein Landspiel verfügbar
+GuideNoPlay = Aktuell keine legale Spielmöglichkeit
+GuideExtra = Zusatzkosten
+GuideOther = Weitere Kosten siehe Karte
+GuideModes = Andere Kosten
+GuideAdjust = Zauber wählen, dann vor dem Bezahlen die Manaquellen ändern
