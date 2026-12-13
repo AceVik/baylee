@@ -450,7 +450,12 @@ class Mixture:
         if self._long is None or self._long[0] != key:
             long = set()
             for number, part in enumerate(self.parts):
-                rows = long_menu_rows(part.dataset, self.long_cache, str(part.spec.path))
+                cache = self.long_cache
+                if part.dataset.store.packed:
+                    # A packed set keeps its long-menu rows in its own pack (`DIR/cache`); a scan of it would open frames it does not hold.
+                    own = Path(part.spec.path).parent.parent / 'cache'
+                    cache = own if own.is_dir() else cache
+                rows = long_menu_rows(part.dataset, cache, str(part.spec.path))
                 if len(rows):
                     wanted = np.zeros(len(part.dataset.store.index), dtype=bool)
                     wanted[rows] = True
