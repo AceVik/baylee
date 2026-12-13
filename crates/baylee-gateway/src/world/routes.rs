@@ -97,8 +97,8 @@ async fn world_status(
 /// player and worker link in that generation.
 /// @ws-header Authorization: String required "Bearer `BAYLEE_REALM_TOKEN`"
 /// @ws-query version: u16 required "World protocol version"
-/// @receive `RealmOut`: `{ type: object, minProperties: 1, maxProperties: 1, propertyNames: { enum: [Ready, Player, Disconnect, Worker, Launch, Reconcile] } }` application/json "Only the gateway can issue a Seat. Launch requests carry an encounter ID, one to four entrants and the encounter tier."
-/// @send `GatewayIn`: `{ type: object, minProperties: 1, maxProperties: 1, propertyNames: { enum: [Join, Input, Leave, Worker, Lost, Outcome] } }` application/json "Routed by opaque link IDs or encounter ID."
+/// @receive `RealmOut`: `{ type: object, minProperties: 1, maxProperties: 1, propertyNames: { enum: [Ready, Player, Disconnect, Worker, Launch, Reconcile, Chat] } }` application/json "Only the gateway can issue a Seat or Chat event. Chat resolves a one-use request to live recipients. Launch requests carry an encounter ID, one to four entrants and the encounter tier."
+/// @send `GatewayIn`: `{ type: object, minProperties: 1, maxProperties: 1, propertyNames: { enum: [Join, Input, Leave, Worker, Lost, Outcome, Chat] } }` application/json "Routed by opaque link IDs or encounter ID. Chat requests carry only session, channel and request ID."
 async fn world_realm(
     State(state): State<Shared>,
     headers: HeaderMap,
@@ -138,7 +138,7 @@ async fn world_worker(
     Ok(ws
         .max_message_size(MAX_FRAME)
         .max_frame_size(MAX_FRAME)
-        .on_upgrade(move |socket| socket::serve(socket, link, Principal::Worker)))
+        .on_upgrade(move |socket| socket::serve(socket, link, Principal::Worker, state)))
 }
 
 /// @channel worldPlayer /world/ws
@@ -152,8 +152,8 @@ async fn world_worker(
 /// pseudonym and fresh link ID accompany admission to the coordinator.
 /// @ws-header Authorization: String required "Bearer gateway session"
 /// @ws-query version: u16 required "World protocol version"
-/// @receive `WorldCommand`: `{ oneOf: [ { type: string, enum: [Travel, LeaveParty] }, { type: object, minProperties: 1, maxProperties: 1, propertyNames: { enum: [Create, Move, Talk, Accept, Complete, Buy, Equip, Invite, Answer, Challenge, Ready, Barter, Respond] } } ] }` application/json "No owner, session, reward, seat or outcome can be supplied."
-/// @send `WorldEvent`: `{ oneOf: [ { type: string, enum: [Create] }, { type: object, minProperties: 1, maxProperties: 1, propertyNames: { enum: [View, Motion, Dialogue, Notice, Seat] } } ] }` application/json "Updates for this player. Keep private seat credentials out of logs."
+/// @receive `WorldCommand`: `{ oneOf: [ { type: string, enum: [Travel, LeaveParty] }, { type: object, minProperties: 1, maxProperties: 1, propertyNames: { enum: [Create, Move, Talk, Accept, Complete, Buy, Equip, Invite, Answer, Challenge, Ready, Barter, Respond, Chat] } } ] }` application/json "No owner, session, reward, seat or outcome can be supplied. Chat takes a Zone or Party channel and up to 240 characters of plain text."
+/// @send `WorldEvent`: `{ oneOf: [ { type: string, enum: [Create] }, { type: object, minProperties: 1, maxProperties: 1, propertyNames: { enum: [View, Motion, Dialogue, Notice, Seat, Chat] } } ] }` application/json "Updates for this player. Keep private seat credentials and chat out of logs."
 async fn world_player(
     State(state): State<Shared>,
     headers: HeaderMap,
@@ -186,12 +186,14 @@ async fn world_player(
     let principal = Principal::Player {
         live,
         name: account.display_name,
+        tag: crate::handle::tag_text(account.tag),
+        guest: account.guest,
     };
     Ok(ws
         .max_message_size(MAX_CLIENT)
         .max_frame_size(MAX_CLIENT)
         .on_upgrade(move |socket| async move {
             let _place = place;
-            socket::serve(socket, link, principal).await;
+            socket::serve(socket, link, principal, state).await;
         }))
 }

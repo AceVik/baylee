@@ -73,7 +73,7 @@ async fn outcome(realm: &mut Socket, encounter: Uuid) -> Outcome {
     result
 }
 
-async fn wait_for_status(world: &World, bearer: &str, online: bool) {
+pub(super) async fn wait_for_status(world: &World, bearer: &str, online: bool) {
     timeout(WAIT_BUDGET, async {
         while world.status(bearer).online != online {
             sleep(common::WAIT_STEP).await;

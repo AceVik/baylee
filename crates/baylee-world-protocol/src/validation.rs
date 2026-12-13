@@ -124,6 +124,7 @@ impl Event {
             Self::Create | Self::Notice(_) => true,
             Self::Dialogue(id) => *id != 0,
             Self::View(snapshot) => snapshot.valid(),
+            Self::Chat(message) => message.valid(),
             Self::Motion { actors, npcs, .. } => {
                 actors.len() <= ZONE_LIMIT
                     && npcs.len() <= NPC_LIMIT

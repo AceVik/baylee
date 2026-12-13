@@ -6,7 +6,7 @@ use crate::{
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use baylee_world_protocol::{
-    Appearance, Command, Event, Item, Notice, People, Point, Snapshot, Zone, near,
+    Appearance, ChatChannel, Command, Event, Item, Notice, People, Point, Snapshot, Zone, near,
 };
 use futures_util::{SinkExt, StreamExt};
 use std::time::Duration;
@@ -144,6 +144,25 @@ impl Player {
             _ => {}
         }
         Ok(event)
+    }
+
+    pub async fn expect_chat(
+        &mut self,
+        author: Uuid,
+        channel: ChatChannel,
+        text: &str,
+    ) -> Result<()> {
+        let line = self
+            .wait("chat delivery", |_, event| match event {
+                Event::Chat(line) => Some(line),
+                _ => None,
+            })
+            .await?;
+        ensure!(
+            line.valid() && line.author == author && line.channel == channel && line.text == text,
+            "incorrect chat attribution, audience or content"
+        );
+        Ok(())
     }
 
     async fn wait<T>(

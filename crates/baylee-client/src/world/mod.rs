@@ -14,7 +14,7 @@ use crate::{
 };
 use baylee_core::ids::PlayerId;
 use baylee_world_client_core::{Phase, WorldClient, WorldUiSet};
-use baylee_world_protocol::{Event, Notice};
+use baylee_world_protocol::{ChatMessage, Command as Intent, Event, Notice};
 use bevy::prelude::*;
 use link::{Fault, Link};
 use std::time::Duration;
@@ -57,6 +57,8 @@ struct Visit {
     session: Option<Session>,
     link: Option<Link>,
     next: Duration,
+    /// Also discard previously shown lines after a Central contact update.
+    prune_at: Duration,
     attempts: u8,
     /// Do not force the player back into a game they just left, even if a
     /// reconnect to the realm and the game's settlement crossed in flight.
@@ -132,6 +134,7 @@ impl Visit {
         // A dropped request may already have taken effect on the server.
         // Do not replay an old purchase, movement or invitation after reconnect.
         client.outbox.clear();
+        client.retain_chat(|_| false);
         client.dialogue = None;
         client.view = None;
         if client.phase != Phase::Duel {
@@ -200,10 +203,19 @@ impl Visit {
     }
 }
 
+fn chat_available(lobby: &LobbyState, social: Option<&crate::social::SocialHost>) -> bool {
+    lobby.lobby.guest()
+        || !lobby.central_ready()
+        || social.is_some_and(|host| {
+            host.central_contacts_loaded() && host.machine().is_some_and(|m| m.online())
+        })
+}
+
 fn receive(
     mut commands: Commands,
     lobby: Res<LobbyState>,
     mailbox: Res<crate::lobby::Mailbox>,
+    social: Option<Res<crate::social::SocialHost>>,
     time: Res<Time<Real>>,
     mut visit: ResMut<Visit>,
     mut client: ResMut<WorldClient>,
@@ -215,12 +227,33 @@ fn receive(
     let Some(token) = lobby.lobby.token() else {
         return;
     };
+    // Gateway-local blocks are enforced on the wire. Central's block list
+    // and personal ignores stay on this device. While Central chat is locked
+    // or reconnecting, do not show incoming lines without a contact list.
+    let machine = social
+        .as_deref()
+        .and_then(crate::social::SocialHost::machine);
+    let chat_ready = chat_available(&lobby, social.as_deref());
+    let visible = |line: &ChatMessage| {
+        chat_ready
+            && machine
+                .is_none_or(|m| !m.contacts().is_blocked(&line.tag) && !m.is_ignored(&line.tag))
+    };
+    if now >= visit.prune_at {
+        client.retain_chat(visible);
+        visit.prune_at = now + Duration::from_secs(1);
+    }
     let link = visit
         .link
         .take()
         .map_or_else(|| Link::open(&lobby.gateway, token, now), Ok);
     let result = link.and_then(|mut link| {
         link.receive(now, |event| {
+            if let Event::Chat(line) = &event
+                && !visible(line)
+            {
+                return;
+            }
             visit.project(&mut client, &mut commands, &lobby.gateway, event);
         })?;
         Ok(link)
@@ -238,6 +271,7 @@ fn receive(
 
 fn send(
     lobby: Res<LobbyState>,
+    social: Option<Res<crate::social::SocialHost>>,
     time: Res<Time<Real>>,
     mut visit: ResMut<Visit>,
     mut client: ResMut<WorldClient>,
@@ -259,6 +293,10 @@ fn send(
         return;
     }
     while let Some(command) = client.outbox.pop_front() {
+        if matches!(command, Intent::Chat { .. }) && !chat_available(&lobby, social.as_deref()) {
+            client.apply(Event::Notice(Notice::Unavailable));
+            continue;
+        }
         let sent = visit
             .link
             .as_mut()

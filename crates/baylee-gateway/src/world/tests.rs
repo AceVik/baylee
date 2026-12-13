@@ -15,7 +15,14 @@ fn player() -> Principal {
     Principal::Player {
         live,
         name: "Nia".to_owned(),
+        tag: "0001".to_owned(),
+        guest: false,
     }
+}
+
+fn forward(peer: &super::relay::Peer, text: &str) -> bool {
+    peer.parse(text)
+        .is_some_and(|message| peer.forward(&message))
 }
 
 fn next(inbox: &mut Inbox) -> GatewayIn {
@@ -42,21 +49,24 @@ fn gateway_binds_identity_and_rejects_role_confusion() {
             if session == peer.id && owner == access::owner(live).unwrap() && name == "Nia"));
     assert_eq!(hub.player(peer.id).unwrap().0, live.account());
     assert!(hub.player(worker.id).is_none());
-    assert!(!peer.forward(r#""Heartbeat""#));
-    assert!(!peer.forward(&format!(r#""Travel"{}"#, " ".repeat(MAX_CLIENT))));
-    assert!(!worker.forward(r#""Travel""#));
+    assert!(!forward(&peer, r#""Heartbeat""#));
+    assert!(!forward(
+        &peer,
+        &format!(r#""Travel"{}"#, " ".repeat(MAX_CLIENT))
+    ));
+    assert!(!forward(&worker, r#""Travel""#));
     let forged = GatewayIn::Outcome {
         encounter: Uuid::now_v7(),
         result: Outcome::Victory,
     };
     let text = serde_json::to_string(&forged).unwrap();
-    assert!(!worker.forward(&text));
-    assert!(!peer.forward(&text));
+    assert!(!forward(&worker, &text));
+    assert!(!forward(&peer, &text));
 
-    assert!(peer.forward(r#""Travel""#));
+    assert!(forward(&peer, r#""Travel""#));
     assert!(matches!(next(&mut upstream),
         GatewayIn::Input { session, command: Command::Travel } if session == peer.id));
-    assert!(worker.forward(r#""Heartbeat""#));
+    assert!(forward(&worker, r#""Heartbeat""#));
     assert!(matches!(next(&mut upstream),
         GatewayIn::Worker { worker: id, message: WorkerUp::Heartbeat } if id == worker.id));
     assert!(!hub.send_player(worker.id, &Event::Create));
@@ -85,13 +95,39 @@ fn gateway_binds_identity_and_rejects_role_confusion() {
 }
 
 #[test]
+fn chat_body_cannot_cross_the_relay_in_either_direction() {
+    use baylee_world_protocol::{ChatChannel, ChatMessage};
+    let (hub, link, mut upstream) = setup();
+    let (peer, mut inbox, _) = link.attach(player()).unwrap();
+    assert!(matches!(next(&mut upstream), GatewayIn::Join { .. }));
+    let text = r#"{"Chat":{"channel":"Zone","text":"Hi"}}"#;
+    assert!(!forward(&peer, text));
+    assert!(upstream.try_recv().is_err());
+    let event = Event::Chat(ChatMessage {
+        channel: ChatChannel::Zone,
+        author: Uuid::now_v7(),
+        name: "Nia".into(),
+        tag: "0001".into(),
+        text: "Hi".into(),
+    });
+    assert!(!hub.dispatch(
+        &link,
+        RealmOut::Player {
+            session: peer.id,
+            event
+        }
+    ));
+    assert!(inbox.try_recv().is_err());
+}
+
+#[test]
 fn signout_fences_both_directions_and_emits_one_leave() {
     let (hub, link, mut upstream) = setup();
     let (peer, mut inbox, mut cancelled) = link.attach(player()).unwrap();
     let id = peer.id;
     assert!(matches!(next(&mut upstream), GatewayIn::Join { .. }));
     peer.live.as_ref().unwrap().end(sessions::Ended::SignedOut);
-    assert!(!peer.forward(r#""Travel""#));
+    assert!(!forward(&peer, r#""Travel""#));
     assert!(hub.player(id).is_none());
     assert!(!hub.send_player(id, &Event::Create));
     assert!(inbox.try_recv().is_err());
@@ -116,7 +152,7 @@ fn coordinator_replacement_does_not_inherit_connections() {
     let (worker, _orders, _) = replacement.attach(Principal::Worker).unwrap();
     assert_eq!(replacement.workers(), 1);
     assert!(hub.player(peer.id).is_none());
-    assert!(!peer.forward(r#""Travel""#));
+    assert!(!forward(&peer, r#""Travel""#));
     assert!(!hub.send_player(peer.id, &Event::Create));
     drop(peer);
     assert!(incoming.try_recv().is_err());
@@ -181,7 +217,7 @@ fn slow_downstream_closes_only_its_peer() {
         assert!(hub.send_player(slow.id, &Event::Create));
     }
     assert!(!hub.send_player(slow.id, &Event::Create));
-    assert!(!slow.forward(r#""Travel""#));
+    assert!(!forward(&slow, r#""Travel""#));
     assert!(matches!(next(&mut upstream), GatewayIn::Leave { session } if session == slow.id));
     assert!(hub.send_player(fast.id, &Event::Create));
     assert_eq!(inbox.try_recv().unwrap().text.as_str(), r#""Create""#);
@@ -211,9 +247,9 @@ fn full_upstream_preserves_accepted_input_order_and_departure() {
     let (peer, _inbox, _) = link.attach(player()).unwrap();
     assert!(matches!(next(&mut upstream), GatewayIn::Join { .. }));
     for _ in 0..1023 {
-        assert!(peer.forward(r#""Travel""#));
+        assert!(forward(&peer, r#""Travel""#));
     }
-    assert!(!peer.forward(r#""Travel""#));
+    assert!(!forward(&peer, r#""Travel""#));
     drop(peer);
     for _ in 0..1023 {
         assert!(matches!(next(&mut upstream), GatewayIn::Input { .. }));

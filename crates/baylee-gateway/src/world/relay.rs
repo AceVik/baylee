@@ -1,11 +1,12 @@
 //! One routing table per authenticated realm socket. Peers hold an Arc to
 //! their original table; even a late callback cannot reach its replacement.
+mod chat;
 use super::{
     access,
     queue::{Departure, Inbox, Queue},
 };
 use crate::sessions::{self, Live};
-use baylee_world_protocol::{Event, GatewayIn, WorkerDown};
+use baylee_world_protocol::{Command, Event, GatewayIn, WorkerDown};
 use parking_lot::Mutex;
 use std::{
     collections::BTreeMap,
@@ -21,7 +22,12 @@ const PLAYER_LINKS: usize = 160;
 const WORKER_LINKS: usize = 16;
 
 pub(super) enum Principal {
-    Player { live: Arc<Live>, name: String },
+    Player {
+        live: Arc<Live>,
+        name: String,
+        tag: String,
+        guest: bool,
+    },
     Worker,
 }
 
@@ -32,12 +38,14 @@ struct Route {
     queue: Queue,
     _cancel: oneshot::Sender<()>,
     departure: Departure,
+    audience: Option<chat::Request>,
 }
 
 pub(super) struct Relay {
     pub upstream: Queue,
     pub ready: AtomicBool,
     routes: Mutex<BTreeMap<Uuid, Route>>,
+    chat_rate: Mutex<crate::seatrate::Allowance>,
 }
 
 impl Relay {
@@ -48,6 +56,11 @@ impl Relay {
                 upstream,
                 ready: AtomicBool::new(false),
                 routes: Mutex::default(),
+                chat_rate: Mutex::new(crate::seatrate::Allowance::new(
+                    std::time::Instant::now(),
+                    8,
+                    12,
+                )),
             }),
             inbox,
         )
@@ -69,8 +82,13 @@ impl Relay {
     ) -> Option<(Peer, Inbox, oneshot::Receiver<()>)> {
         let mut routes = self.routes.lock();
         let id = Uuid::now_v7();
-        let (live, departure) = match principal {
-            Principal::Player { live, name } => {
+        let (live, profile, departure) = match principal {
+            Principal::Player {
+                live,
+                name,
+                tag,
+                guest,
+            } => {
                 if !self.ready.load(Ordering::Acquire)
                     || !live.stands(sessions::now())
                     || routes.values().filter(|route| route.live.is_some()).count() >= PLAYER_LINKS
@@ -81,18 +99,23 @@ impl Relay {
                 let join = GatewayIn::Join {
                     session: id,
                     owner: access::owner(&live)?,
-                    name,
+                    name: name.clone(),
                 };
                 if !self.upstream.send(&join) {
                     return None;
                 }
-                (Some(live), departure)
+                (
+                    Some(live),
+                    Some(chat::Profile { name, tag, guest }),
+                    departure,
+                )
             }
             Principal::Worker => {
                 if routes.values().filter(|route| route.live.is_none()).count() >= WORKER_LINKS {
                     return None;
                 }
                 (
+                    None,
                     None,
                     self.upstream.departure(&GatewayIn::Lost { worker: id })?,
                 )
@@ -107,6 +130,7 @@ impl Relay {
                 queue,
                 _cancel: cancel,
                 departure,
+                audience: None,
             },
         );
         Some((
@@ -114,6 +138,7 @@ impl Relay {
                 id,
                 relay: self.clone(),
                 live,
+                profile,
             },
             inbox,
             cancelled,
@@ -171,36 +196,43 @@ pub(super) struct Peer {
     pub id: Uuid,
     pub relay: Arc<Relay>,
     pub live: Option<Arc<Live>>,
+    profile: Option<chat::Profile>,
 }
 
 impl Peer {
     /// Identity is attached here, never read from the body. A client/worker
     /// cannot speak the envelope protocol of the trusted realm connection.
-    pub fn forward(&self, text: &str) -> bool {
-        let message = if let Some(live) = &self.live {
+    pub fn parse(&self, text: &str) -> Option<GatewayIn> {
+        Some(if let Some(live) = &self.live {
             if !live.stands(sessions::now()) || text.len() > baylee_world_protocol::MAX_CLIENT {
-                return false;
+                return None;
             }
-            let Ok(command) = serde_json::from_str(text) else {
-                return false;
-            };
             GatewayIn::Input {
                 session: self.id,
-                command,
+                command: serde_json::from_str(text).ok()?,
             }
         } else {
-            let Ok(message) = serde_json::from_str(text) else {
-                return false;
-            };
             GatewayIn::Worker {
                 worker: self.id,
-                message,
+                message: serde_json::from_str(text).ok()?,
             }
-        };
+        })
+    }
+
+    pub fn forward(&self, message: &GatewayIn) -> bool {
+        if matches!(
+            message,
+            GatewayIn::Input {
+                command: Command::Chat { .. },
+                ..
+            }
+        ) {
+            return false;
+        }
         // Departures and inputs are ordered even if the realm concurrently
         // removes this route after a slow downstream write.
         let routes = self.relay.routes.lock();
-        routes.contains_key(&self.id) && self.relay.upstream.send(&message)
+        routes.contains_key(&self.id) && self.relay.upstream.send(message)
     }
 }
 

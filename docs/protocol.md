@@ -2639,7 +2639,7 @@ a region. Give access only to trusted operators. Account deletion currently
 requires [a separate realm erasure](privacy.md).
 
 `GET /world/status` expects the regular session bearer, including a guest's
-where enabled. It answers `{"version":1,"online":false}` with `no-store`
+where enabled. It answers `{"version":2,"online":false}` with `no-store`
 when the relay is disabled, absent or recovering. `Ready(true)` opens player
 admission and `Ready(false)` pauses it. New sessions and connections remain
 subject to bans, terms and the ordinary account authorization checks.
@@ -2653,9 +2653,9 @@ messages, invalid envelopes and excess input close the offending socket.
 
 | Upgrade (GET) | Credential | To gateway → from gateway | Input rate/s and burst |
 |---|---|---|---|
-| `/world/realm?version=1` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
-| `/world/worker?version=1` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
-| `/world/ws?version=1` | player session | `Command` → `Event` | 30, 60 |
+| `/world/realm?version=2` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
+| `/world/worker?version=2` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
+| `/world/ws?version=2` | player session | `Command` → `Event` | 30, 60 |
 
 - Operator credentials are disjoint, with no default or fallback to an agent
   token. A missing or wrong credential returns 401. A second coordinator gets
@@ -2683,6 +2683,20 @@ messages, invalid envelopes and excess input close the offending socket.
   `Launch` and `Reconcile` share a serial queue across reconnects. A full
   queue reports `Active` to trigger a later check. Only a confirmed result
   can settle a pending encounter.
+
+**World version 2.** Update the gateway, coordinator, workers and clients
+together. The public appearance gains `Elf` and `Dwarf`. Existing `Human` and
+`Catfolk` records keep their serialized names. No table rules change.
+
+**Adventure chat.** A player sends `Chat {channel, text}` for `Zone` or
+`Party`. A message is a single trimmed line of 1–240 Unicode scalars.
+The gateway keeps the text while asking the coordinator for the current
+recipients of a single-use request. The coordinator receives the channel
+and connection identifier. It resolves the speaker's public character and
+the active sessions in the same zone or party. The gateway applies blocks
+and supplies the authenticated display name and tag. Only players receive
+`Event::Chat`. The client checks the sender against its current roster.
+See [privacy](privacy.md#adventure-development-realm) for retention.
 
 **Party challenges.** The leader's `Challenge(enemy)` starts a 30-second
 ready check. The leader counts as ready. Only the party sees

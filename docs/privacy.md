@@ -241,6 +241,14 @@ This identifier persists across sessions. Anyone who knows the source UUID
 and domain can recompute it. Treat it as personal data.
 
 Other players can see a character ID, display name, appearance and position.
+With social features enabled, a traveller can send a line of text with
+their public name and tag to their current zone or party. Adventure chat
+does not use the store-and-forward mailbox. The gateway holds pending
+messages in memory and requests an audience from the coordinator without
+sending it the message body. World workers receive no chat. The desktop
+keeps up to 100 chat lines and 100 personal events in memory. It clears
+zone messages on travel, party messages on leaving the group, and chat on
+disconnect. Leaving Adventure discards both histories.
 Only the two participants see a pending trade and its terms. The coordinator
 holds the one-use offer in memory for up to 60 seconds. A completed exchange
 updates the characters' inventories together.

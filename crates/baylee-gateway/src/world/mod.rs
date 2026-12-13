@@ -98,13 +98,21 @@ impl Hub {
     /// No relay lock spans a network write, game launch or database query.
     fn dispatch(&self, link: &Relay, message: RealmOut) -> bool {
         match message {
+            RealmOut::Chat {
+                session,
+                request,
+                author,
+                recipients,
+            } => {
+                link.audience(session, request, author, recipients);
+            }
             RealmOut::Ready(ready) => {
                 if ready != link.ready.swap(ready, Ordering::AcqRel) {
                     tracing::info!(ready, "world readiness changed");
                 }
             }
             RealmOut::Player { session, event } => {
-                if matches!(event, Event::Seat { .. }) {
+                if matches!(event, Event::Seat { .. } | Event::Chat(_)) {
                     return false;
                 }
                 link.send_player(session, &event);

@@ -1,8 +1,10 @@
 //! Adventure seam between the native connection, the HUD and 3D presentation.
 //! Dropping the resource on logout also drops every outstanding intent.
 #![forbid(unsafe_code)]
-use baylee_world_protocol::{Appearance, Command, Event, Notice, Snapshot};
+mod journal;
+use baylee_world_protocol::{Appearance, ChatMessage, Command, Event, Notice, Snapshot};
 use bevy::prelude::*;
+pub use journal::LogEntry;
 use std::collections::VecDeque;
 
 /// Run HUD input before any world picking.
@@ -61,6 +63,16 @@ pub struct WorldClient {
     pub revision: u64,
     /// Pending commands for the native transport.
     pub outbox: VecDeque<Command>,
+    /// Recent live messages, oldest first. Never part of saved state.
+    pub chat: VecDeque<ChatMessage>,
+    /// Confirmed personal events for this visit, oldest first.
+    pub log: VecDeque<LogEntry>,
+    /// Separate invalidation for either feed, including pruned messages.
+    pub chat_revision: u64,
+    /// Total received messages this visit, including evicted ones.
+    pub chat_received: u64,
+    /// Total personal events this visit, including evicted ones.
+    pub log_received: u64,
 }
 
 impl WorldClient {
@@ -83,11 +95,13 @@ impl WorldClient {
     pub fn apply(&mut self, event: Event) {
         match event {
             Event::Create => {
+                self.clear_history();
                 self.view = None;
                 self.dialogue = None;
                 self.phase = Phase::Editor;
             }
             Event::View(view) => {
+                self.record_view(&view);
                 if self.phase != Phase::Duel {
                     self.phase = Phase::Exploring;
                 }
@@ -100,7 +114,14 @@ impl WorldClient {
                 self.dialogue = Some(id);
                 self.conversation = self.conversation.wrapping_add(1);
             }
-            Event::Notice(notice) => self.notice = Some(notice),
+            Event::Notice(notice) => {
+                self.record_notice(notice);
+                self.notice = Some(notice);
+            }
+            Event::Chat(message) => {
+                self.record_message(message);
+                return;
+            }
             Event::Seat { .. } => return,
             Event::Motion { zone, actors, npcs } => {
                 let Some(view) = self.view.as_mut().filter(|v| v.me.zone == zone) else {

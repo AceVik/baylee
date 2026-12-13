@@ -1,5 +1,7 @@
 use super::*;
-use baylee_world_protocol::{Actor, Character, Point, Position, Zone};
+use baylee_world_protocol::{
+    Actor, Character, ChatChannel, Item, Member, Point, Position, Quest, Words, Zone,
+};
 use uuid::Uuid;
 
 fn projection(zone: Zone) -> Box<Snapshot> {
@@ -94,4 +96,134 @@ fn repeated_moves_collapse_without_reordering_interactions() {
     }
     assert_eq!(c.outbox.len(), 32);
     assert_eq!(c.notice, Some(Notice::Interrupted));
+}
+
+#[test]
+fn log_counts_only_confirmed_changes_and_survives_the_table() {
+    let mut c = WorldClient::default();
+    let mut view = projection(Zone::Town);
+    let title = Words {
+        de: "Auf der Jagd".into(),
+        en: "On the hunt".into(),
+    };
+    view.quest = Some(Quest {
+        id: 2,
+        from: 1,
+        to: 2,
+        win: true,
+        card: true,
+        gold: 3,
+        title: title.clone(),
+        description: title.clone(),
+    });
+    c.apply(Event::View(view.clone()));
+    c.send(Command::Accept(2));
+    c.apply(Event::View(view.clone()));
+    assert_eq!(c.log_received, 1);
+    view.me.active = Some(2);
+    c.apply(Event::View(view.clone()));
+    c.apply(Event::Notice(Notice::Purchased));
+    view.me.gold -= 4;
+    view.me.inventory.push(Item::Band);
+    c.apply(Event::View(view.clone()));
+    view.me.equipped.push(Item::Band);
+    c.apply(Event::View(view.clone()));
+    c.phase = Phase::Duel;
+    view.me.won = true;
+    view.me.gold += 6;
+    c.apply(Event::Notice(Notice::Victory));
+    c.apply(Event::View(view.clone()));
+    assert_eq!(c.phase, Phase::Duel);
+    c.phase = Phase::Exploring;
+    view.me.active = None;
+    view.me.won = false;
+    view.me.completed.push(2);
+    view.me.gold += 3;
+    view.me.earned = true;
+    view.quest = None;
+    c.apply(Event::Notice(Notice::Completed));
+    c.apply(Event::View(view.clone()));
+    c.apply(Event::View(view));
+    assert_eq!(
+        c.log,
+        VecDeque::from([
+            LogEntry::Entered(Zone::Town),
+            LogEntry::QuestAccepted(title.clone()),
+            LogEntry::Purchased {
+                item: Item::Band,
+                gold: 4
+            },
+            LogEntry::Equipped(Item::Band),
+            LogEntry::Notice(Notice::Victory),
+            LogEntry::QuestObjective(title.clone()),
+            LogEntry::Gold(6),
+            LogEntry::QuestCompleted(title),
+            LogEntry::Gold(3),
+            LogEntry::Card,
+        ])
+    );
+}
+
+#[test]
+fn chat_is_scoped_bounded_and_separate_from_confirmed_activity() {
+    let mut c = WorldClient::default();
+    let mut view = projection(Zone::Town);
+    let id = Uuid::now_v7();
+    let name = "Elo".to_string();
+    let member = Member {
+        id,
+        name: name.clone(),
+        zone: Zone::Forest,
+        ready: false,
+    };
+    view.invitation = Some(member.clone());
+    c.apply(Event::View(view.clone()));
+    let line = |channel, author, name: &str| {
+        Event::Chat(ChatMessage {
+            channel,
+            author,
+            name: name.into(),
+            tag: "000f".into(),
+            text: "hello".into(),
+        })
+    };
+    c.apply(line(ChatChannel::Party, id, &name));
+    c.apply(line(ChatChannel::Zone, view.me.id, &name));
+    assert!(c.chat.is_empty());
+    view.invitation = None;
+    view.party = vec![
+        member,
+        Member {
+            id: view.me.id,
+            name: "Lina".into(),
+            zone: view.me.zone,
+            ready: false,
+        },
+    ];
+    c.apply(Event::View(view.clone()));
+    assert_eq!(c.log.back(), Some(&LogEntry::Joined(name.clone())));
+    let revision = c.revision;
+    c.apply(line(ChatChannel::Zone, id, &name));
+    c.apply(line(ChatChannel::Zone, view.me.id, "Lina"));
+    c.apply(line(ChatChannel::Party, id, &name));
+    assert_eq!(c.chat_received, 2);
+    assert_eq!(c.revision, revision);
+    view.me.zone = Zone::Forest;
+    c.apply(Event::View(view.clone()));
+    assert_eq!(c.chat.len(), 1);
+    assert_eq!(c.chat[0].channel, ChatChannel::Party);
+    view.party.clear();
+    c.apply(Event::View(view.clone()));
+    assert!(c.chat.is_empty());
+    assert_eq!(c.log.back(), Some(&LogEntry::PartyEnded));
+    for _ in 0..110 {
+        c.apply(line(ChatChannel::Zone, view.me.id, "Lina"));
+        c.apply(Event::Notice(Notice::TooFar));
+    }
+    assert_eq!(c.chat_received, 112);
+    assert_eq!((c.chat.len(), c.log.len()), (100, 100));
+    c.retain_chat(|m| m.tag != "000f");
+    assert!(c.chat.is_empty());
+    c.apply(Event::View(projection(Zone::Forest)));
+    assert_eq!(c.log.len(), 1);
 }

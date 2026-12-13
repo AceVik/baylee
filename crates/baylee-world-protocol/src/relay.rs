@@ -1,5 +1,5 @@
 //! Private links. Only the gateway authenticates owners and assigns connections.
-use crate::{Command, Event, NpcPosition, Point, Position, Zone};
+use crate::{ChatChannel, Command, Event, NpcPosition, Point, Position, Zone};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -50,6 +50,15 @@ pub enum GatewayIn {
         /// Player intent.
         command: Command,
     },
+    /// Resolve a live audience. The text and block lists stay at the gateway.
+    Chat {
+        /// Authenticated sender's link.
+        session: Uuid,
+        /// One-use key to the pending message.
+        request: Uuid,
+        /// Audience to resolve.
+        channel: ChatChannel,
+    },
     /// Player disconnected.
     Leave {
         /// Closing link.
@@ -79,6 +88,17 @@ pub enum GatewayIn {
 /// Private realm responses. May contain credentials via an event.
 #[derive(Serialize, Deserialize)]
 pub enum RealmOut {
+    /// The sender's current audience, including their own echo.
+    Chat {
+        /// Sending link.
+        session: Uuid,
+        /// Exact gateway request.
+        request: Uuid,
+        /// Sender's public avatar ID.
+        author: Uuid,
+        /// Live links in the current zone or party.
+        recipients: Vec<Uuid>,
+    },
     /// Single-recipient message.
     Player {
         /// Exact destination.

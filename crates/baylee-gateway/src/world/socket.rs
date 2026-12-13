@@ -50,7 +50,12 @@ impl Drop for Realm {
     }
 }
 
-pub(super) async fn serve(socket: WebSocket, link: Arc<Relay>, principal: Principal) {
+pub(super) async fn serve(
+    socket: WebSocket,
+    link: Arc<Relay>,
+    principal: Principal,
+    state: Shared,
+) {
     let Some((peer, inbox, cancelled)) = link.attach(principal) else {
         close(socket, close_code::AGAIN, "world admission unavailable").await;
         return;
@@ -69,18 +74,32 @@ pub(super) async fn serve(socket: WebSocket, link: Arc<Relay>, principal: Princi
             () = session_ended => (),
         }
     };
-    pump(socket, inbox, Endpoint::Peer(&peer), until_departure).await;
+    pump(
+        socket,
+        inbox,
+        Endpoint::Peer(&peer, &state),
+        until_departure,
+    )
+    .await;
 }
 
 enum Endpoint<'a> {
     Realm(&'a Realm),
-    Peer(&'a Peer),
+    Peer(&'a Peer, &'a Shared),
 }
 
 impl Endpoint<'_> {
-    fn receive(&self, text: &str) -> bool {
+    async fn receive(&self, text: &str) -> bool {
+        use baylee_world_protocol::{Command, GatewayIn};
         match self {
-            Self::Peer(peer) => peer.forward(text),
+            Self::Peer(peer, state) => match peer.parse(text) {
+                Some(GatewayIn::Input {
+                    command: Command::Chat { channel, text },
+                    ..
+                }) => peer.chat(state, channel, text).await,
+                Some(message) => peer.forward(&message),
+                None => false,
+            },
             Self::Realm(realm) => serde_json::from_str(text)
                 .is_ok_and(|msg| realm.state.world.dispatch(&realm.link, msg)),
         }
@@ -88,7 +107,7 @@ impl Endpoint<'_> {
 
     fn session(&self) -> Option<&sessions::Live> {
         match self {
-            Self::Peer(peer) => peer.live.as_deref(),
+            Self::Peer(peer, _) => peer.live.as_deref(),
             Self::Realm(_) => None,
         }
     }
@@ -96,8 +115,8 @@ impl Endpoint<'_> {
     fn allowance(&self) -> (&'static str, Allowance) {
         let (role, rate, burst) = match self {
             Self::Realm(_) => ("realm", 4096, 8192),
-            Self::Peer(peer) if peer.live.is_some() => ("player", 30, 60),
-            Self::Peer(_) => ("worker", 128, 256),
+            Self::Peer(peer, _) if peer.live.is_some() => ("player", 30, 60),
+            Self::Peer(..) => ("worker", 128, 256),
         };
         (role, Allowance::new(std::time::Instant::now(), rate, burst))
     }
@@ -174,7 +193,7 @@ async fn pump(
                     return;
                 }
                 match frame {
-                    Message::Text(text) if endpoint.receive(&text) => {}
+                    Message::Text(text) if endpoint.receive(&text).await => {}
                     Message::Ping(_) | Message::Pong(_) => {}
                     Message::Close(_) => return,
                     _ => {

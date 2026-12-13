@@ -1,5 +1,6 @@
 //! Exercise the public listener, session book and upgrade boundary. A
 //! simulated realm and worker make every relay frame observable here.
+mod chat;
 mod encounter;
 
 use crate::common::{Gateway, Socket, WAIT_BUDGET, http, json_field, spawn_gateway_with};

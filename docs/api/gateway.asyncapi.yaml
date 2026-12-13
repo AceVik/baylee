@@ -23629,7 +23629,10 @@ components:
           - Worker
           - Lost
           - Outcome
-      description: Routed by opaque link IDs or encounter ID.
+          - Chat
+      description: >-
+        Routed by opaque link IDs or encounter ID. Chat requests carry only session,
+        channel and request ID.
     GuardedAction:
       name: GuardedAction
       contentType: application/x-protobuf
@@ -32351,9 +32354,11 @@ components:
           - Worker
           - Launch
           - Reconcile
+          - Chat
       description: >-
-        Only the gateway can issue a Seat. Launch requests carry an encounter ID, one
-        to four entrants and the encounter tier.
+        Only the gateway can issue a Seat or Chat event. Chat resolves a one-use
+        request to live recipients. Launch requests carry an encounter ID, one to four entrants
+        and the encounter tier.
     RecordFlushed:
       name: RecordFlushed
       contentType: application/x-protobuf
@@ -47212,7 +47217,10 @@ components:
             - Ready
             - Barter
             - Respond
-      description: No owner, session, reward, seat or outcome can be supplied.
+            - Chat
+      description: >-
+        No owner, session, reward, seat or outcome can be supplied. Chat takes a Zone
+        or Party channel and up to 240 characters of plain text.
     WorldEvent:
       name: WorldEvent
       contentType: application/json
@@ -47231,7 +47239,8 @@ components:
             - Dialogue
             - Notice
             - Seat
-      description: Updates for this player. Keep private seat credentials out of logs.
+            - Chat
+      description: Updates for this player. Keep private seat credentials and chat out of logs.
   schemas:
     Activity:
       type: string

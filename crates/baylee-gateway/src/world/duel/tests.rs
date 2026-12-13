@@ -167,6 +167,8 @@ fn each_grant_matches_one_live_player_and_only_its_hash_enters_the_lobby() {
             .attach(Principal::Player {
                 live,
                 name: "same name".to_owned(),
+                tag: format!("{byte:04x}"),
+                guest: false,
             })
             .unwrap()
     };

@@ -1,5 +1,5 @@
 //! Player traffic. Commands are intents. They carry neither author nor outcome.
-use crate::{Appearance, Character, Item, Npc, Point, Quest, Zone};
+use crate::{Appearance, Character, ChatChannel, ChatMessage, Item, Npc, Point, Quest, Zone};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -82,6 +82,13 @@ pub enum Command {
         offer: Uuid,
         /// Only the recipient can accept.
         accept: bool,
+    },
+    /// Only the gateway can bind the public sender and the realm the audience.
+    Chat {
+        /// Local area or current group.
+        channel: ChatChannel,
+        /// Plain text. Never send this field to a worker or put it in a log.
+        text: String,
     },
 }
 
@@ -198,6 +205,10 @@ pub enum Notice {
     Invited,
     /// Both inventories committed.
     Exchanged,
+    /// Empty, excessively long or unsafe text.
+    ChatInvalid,
+    /// Wait for the next send allowance.
+    ChatLimited,
 }
 
 /// Public movement delta for a single avatar.
@@ -238,6 +249,8 @@ pub enum Event {
     Dialogue(u16),
     /// Display-safe status.
     Notice(Notice),
+    /// Live text for an authenticated member of the audience.
+    Chat(ChatMessage),
     /// Only the assigned player receives this ticket over their session.
     Seat {
         /// Gateway table ID.

@@ -35,6 +35,8 @@ pub(super) struct Bridge {
     flight: Option<Flight>,
     retries: worker::Retries,
     personal: wire::Snapshot,
+    /// An empty contact list is authoritative only after the first read.
+    contacts_loaded: bool,
     game: wire::Snapshot,
     hello: Option<Up>,
     game_requests: BTreeSet<u32>,
@@ -79,6 +81,7 @@ impl Bridge {
             flight: None,
             retries: worker::Retries::default(),
             personal: wire::Snapshot::default(),
+            contacts_loaded: false,
             game: wire::Snapshot::default(),
             hello: None,
             game_requests: BTreeSet::new(),
@@ -218,6 +221,17 @@ impl Bridge {
                 }),
             _ => None,
         }
+    }
+}
+
+#[cfg(any(test, not(any(target_os = "android", target_os = "ios"))))]
+impl SocialHost {
+    /// The welcome and a gateway snapshot can both precede the first list
+    /// of Central blocks. A locked session also stops showing live chat.
+    pub(crate) fn central_contacts_loaded(&self) -> bool {
+        self.central
+            .as_ref()
+            .is_some_and(|bridge| bridge.wanted && bridge.contacts_loaded)
     }
 }
 

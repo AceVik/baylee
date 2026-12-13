@@ -2,16 +2,18 @@
 //! inventory, seat credential, party invitation or personal progress.
 #![forbid(unsafe_code)]
 mod actors;
+mod chat;
 mod messages;
 pub mod owner;
 mod relay;
 mod validation;
 pub use actors::*;
+pub use chat::*;
 pub use messages::*;
 pub use relay::*;
 
 /// The three gateway links negotiate this version independently of table rules.
-pub const VERSION: u16 = 1;
+pub const VERSION: u16 = 2;
 /// Maximum encoded player intent in bytes.
 pub const MAX_CLIENT: usize = 4096;
 /// Maximum encoded relay packet in bytes, including routing.

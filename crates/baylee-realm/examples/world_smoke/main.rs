@@ -10,7 +10,7 @@ mod table;
 mod town;
 
 use anyhow::{Context, Result, ensure};
-use baylee_world_protocol::{Command, Notice, People, Point, Zone};
+use baylee_world_protocol::{ChatChannel, Command, Notice, People, Point, Zone};
 use clap::Parser;
 use futures_util::future::try_join_all;
 use local::Local;
@@ -33,6 +33,9 @@ struct Args {
     /// Exchange gear between two members before leaving town.
     #[arg(long)]
     trade: bool,
+    /// Check chat delivery across the region boundary with social features enabled.
+    #[arg(long)]
+    chat: bool,
     /// Wait with guests in each region while the operator removes one of two workers.
     #[arg(long)]
     wait_for_failover: bool,
@@ -95,7 +98,7 @@ async fn await_failover(local: &Local, players: &mut [Player]) -> Result<()> {
     Ok(())
 }
 
-async fn explore(local: &Local, players: &mut [Player], failover: bool) -> Result<()> {
+async fn explore(local: &Local, players: &mut [Player], args: &Args) -> Result<()> {
     try_join_all(players.iter_mut().map(at_gate)).await?;
     let (leader, others) = players.split_first_mut().context("missing leader")?;
     leader.travel(Zone::Forest).await?;
@@ -107,7 +110,10 @@ async fn explore(local: &Local, players: &mut [Player], failover: bool) -> Resul
         "saw an avatar from another zone"
     );
     println!("Party earned the first quest reward. Both regions now occupied.");
-    if failover {
+    if args.chat {
+        cross_zone_chat(leader, others).await?;
+    }
+    if args.wait_for_failover {
         await_failover(local, players).await?;
     }
 
@@ -121,6 +127,30 @@ async fn explore(local: &Local, players: &mut [Player], failover: bool) -> Resul
     check_party(players).await?;
     try_join_all(players.iter_mut().map(|p| p.approach(9))).await?;
     println!("Both regions accepted movement and the party regrouped at the forest boss.");
+    Ok(())
+}
+
+/// Wait for the first message in each recipient's queue. The second send
+/// follows confirmation of the first, so a leaked local message would be
+/// visible before the expected party message without a timing assumption.
+async fn cross_zone_chat(leader: &mut Player, others: &mut [Player]) -> Result<()> {
+    let id = leader.view.me.id;
+    for (channel, line) in [
+        (ChatChannel::Zone, "Who else is in Whisperwood?"),
+        (ChatChannel::Party, "We meet at the gate."),
+    ] {
+        leader
+            .command(Command::Chat {
+                channel,
+                text: line.into(),
+            })
+            .await?;
+        leader.expect_chat(id, channel, line).await?;
+        if channel == ChatChannel::Party {
+            try_join_all(others.iter_mut().map(|p| p.expect_chat(id, channel, line))).await?;
+        }
+    }
+    println!("Only the party message crossed the gate.");
     Ok(())
 }
 
@@ -232,7 +262,7 @@ async fn run(args: &Args) -> Result<()> {
             .await
             .context("gear exchange")?;
     }
-    explore(&local, &mut players, args.wait_for_failover)
+    explore(&local, &mut players, args)
         .await
         .context("crossing the gate")?;
     if !args.table.exploration_only {

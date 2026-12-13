@@ -86,6 +86,19 @@ impl<'a> Realm<'a> {
                 name,
             } => self.join(session, Identity { owner, name }, now).await?,
             GatewayIn::Input { session, command } => self.input(session, command, now).await?,
+            GatewayIn::Chat {
+                session,
+                request,
+                channel,
+            } => {
+                self.out.push(crate::chat::audience(
+                    &self.players,
+                    &self.groups,
+                    session,
+                    request,
+                    channel,
+                ));
+            }
             GatewayIn::Leave { session } => self.leave(session, now).await?,
             GatewayIn::Worker { worker, message } => self.worker(worker, message, now),
             GatewayIn::Lost { worker } => {
