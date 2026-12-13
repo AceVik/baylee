@@ -71,6 +71,23 @@ const CLEARANCE: f32 = 4.0;
 /// whose life change is hardest to notice.
 const SIZE: f32 = 19.0;
 
+/// One complete badge. Its frame, shadow and number age together.
+type FlashRows<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static mut Flashing,
+        &'static mut Node,
+        &'static mut UiTransform,
+        &'static mut Text,
+        &'static mut TextColor,
+        &'static mut BackgroundColor,
+        &'static mut BorderColor,
+        &'static mut BoxShadow,
+    ),
+>;
+
 /// Ages every flash, draws the ones that are still alive, and takes down the
 /// ones that are not.
 ///
@@ -87,17 +104,7 @@ pub fn flash_life_changes(
     roots: Query<Entity, With<FlashRoot>>,
     cells: Query<(&crate::hud::LifeCell, &ComputedNode, &UiGlobalTransform)>,
     bars: Query<(&crate::hud::SeatBar, &ComputedNode, &UiGlobalTransform)>,
-    mut drawn: Query<(
-        Entity,
-        &mut Flashing,
-        &mut Node,
-        &mut UiTransform,
-        &mut Text,
-        &mut TextColor,
-        &mut BackgroundColor,
-        &mut BorderColor,
-        &mut BoxShadow,
-    )>,
+    mut drawn: FlashRows,
 ) {
     // Only while something flashes: ticking nothing is no change, and the
     // mutable borrow alone marked the whole duel changed on every frame.
