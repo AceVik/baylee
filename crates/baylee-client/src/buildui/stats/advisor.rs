@@ -82,14 +82,6 @@ pub(super) fn panel(
     Some(stat_card(commands, kit, &items))
 }
 
-fn scope(env: &Env) -> &'static str {
-    if env.ui().stats_sheet {
-        BUILDER_SHEET
-    } else {
-        BUILDER
-    }
-}
-
 fn scenario(commands: &mut Commands, env: &Env, swap: Swap) -> Entity {
     let kit = env.kit;
     let lang = env.lang();

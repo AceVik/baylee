@@ -45,7 +45,7 @@ pub(super) fn draw(commands: &mut Commands, env: &Env) -> Entity {
             on,
             (
                 Press::Build(BuildPress::SetLit(if on { None } else { Some(*group) })),
-                Stop::item(BUILDER, "lit", u8::try_from(i).unwrap_or(0)),
+                Stop::item(scope(env), "lit", u8::try_from(i).unwrap_or(0)),
                 Current(on),
             ),
         );
@@ -82,6 +82,11 @@ pub(super) fn draw(commands: &mut Commands, env: &Env) -> Entity {
                     ..default()
                 },
                 Press::Build(BuildPress::SetCmc(cmc)),
+                Stop::item(
+                    scope(env),
+                    "curve-bucket",
+                    u8::try_from(bucket).unwrap_or(0),
+                ),
             ))
             .id();
         let n = words(

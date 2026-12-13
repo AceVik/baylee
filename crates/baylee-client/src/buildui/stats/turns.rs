@@ -39,7 +39,7 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
             false,
             (
                 Press::Build(BuildPress::StatsTurn(selected)),
-                Stop::item(BUILDER, "stats-turn", selected - 1),
+                Stop::item(scope(env), "stats-turn", selected - 1),
                 Current(on),
             ),
         );

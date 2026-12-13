@@ -22,6 +22,15 @@ mod types;
 
 pub(crate) use bars::install;
 
+/// On a phone the same controls live in the modal sheet's focus order.
+fn scope(env: &Env) -> &'static str {
+    if env.ui().stats_sheet {
+        BUILDER_SHEET
+    } else {
+        BUILDER
+    }
+}
+
 /// Wraps a statistics section in a styled elevated card.
 fn stat_card(commands: &mut Commands, kit: Kit, children: &[Entity]) -> Entity {
     let m = kit.m;

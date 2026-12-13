@@ -113,6 +113,7 @@ pub(crate) const BUILDER_ORDER: TabOrder = TabOrder {
         "deck",
         "advisor",
         "lit",
+        "curve-bucket",
         "stats-turn",
         "draw",
         "sample-statistics",
@@ -145,6 +146,15 @@ pub(crate) const BUILDER_SHEET_ORDER: TabOrder = TabOrder {
         "item",
         "format",
         "advisor",
+        "lit",
+        "curve-bucket",
+        "stats-turn",
+        "draw",
+        "sample-statistics",
+        "sample-mulligan",
+        "sample-card",
+        "sample-keep",
+        "sample-draw",
         "save-variant",
         "list",
         "sheet-problem",
@@ -1152,5 +1162,19 @@ mod tests {
                 assert!(seen.insert(*id), "{id} twice in {}", order.name);
             }
         }
+    }
+
+    #[test]
+    fn the_phone_stats_sheet_keeps_the_same_controls_in_tab_order() {
+        let stats = |order: &TabOrder| {
+            let first = order.stops.iter().position(|&id| id == "advisor").unwrap();
+            let last = order
+                .stops
+                .iter()
+                .position(|&id| id == "sample-draw")
+                .unwrap();
+            &order.stops[first..=last]
+        };
+        assert_eq!(stats(&BUILDER_ORDER), stats(&BUILDER_SHEET_ORDER));
     }
 }

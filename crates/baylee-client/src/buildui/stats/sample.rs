@@ -8,6 +8,7 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
     let lang = env.lang();
     let deck = env.deck();
     let ui = env.ui();
+    let stop = |id| Stop::new(scope(env), id);
     let pop = library.cards;
     let odds = library.opening_odds().filter(|_| deck.missing().is_empty());
     let shown =
@@ -203,7 +204,7 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
                 hover,
                 Pickable::default(),
                 Stop::item(
-                    BUILDER,
+                    scope(env),
                     "sample-card",
                     u8::try_from(index).unwrap_or(u8::MAX),
                 ),
