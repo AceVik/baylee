@@ -252,14 +252,17 @@ pub(super) fn sync(
     let Ok((root, mut visible)) = roots.single_mut() else {
         return;
     };
-    if journey.destination != Destination::Table || journey.progress(time.elapsed_secs_f64()) > 0.0
-    {
+    let progress = journey.progress(time.elapsed_secs_f64());
+    if journey.destination != Destination::Table || progress >= motion::EXIT {
         visible.set_if_neq(Visibility::Hidden);
         if journey.destination != Destination::Table && painted.layout.is_some() {
             commands.entity(root).despawn_children();
             painted.layout = None;
             painted.seats.clear();
         }
+        return;
+    }
+    if progress > 0. && painted.layout.is_some() {
         return;
     }
     let Some(fonts) = fonts else { return };
@@ -749,6 +752,7 @@ fn identity_tint(seat: &Seat) -> Color {
 }
 
 mod layout;
+pub(super) mod motion;
 mod seating;
 use layout::{LayoutPlan, PlateScale, SeatPlacement, TeamWingHeader, compute_layout};
 

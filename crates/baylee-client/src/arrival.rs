@@ -162,7 +162,7 @@ pub(crate) fn install(app: &mut App) {
     #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(
         PostUpdate,
-        (cover_requests, paint, lineup::sync)
+        (cover_requests, paint, lineup::sync, lineup::motion::animate)
             .chain()
             .before(crate::rank_art::Dress)
             .before(bevy::ui::UiSystems::Prepare),
@@ -170,7 +170,7 @@ pub(crate) fn install(app: &mut App) {
     #[cfg(target_arch = "wasm32")]
     app.add_systems(
         PostUpdate,
-        (cover_requests, paint, lineup::sync)
+        (cover_requests, paint, lineup::sync, lineup::motion::animate)
             .chain()
             .before(bevy::ui::UiSystems::Prepare),
     );

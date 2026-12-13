@@ -1,5 +1,6 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use motion::Passage;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_layout(
@@ -36,6 +37,14 @@ pub(super) fn draw_layout(
     for hdr in &plan.team_headers {
         let wing_hdr = spawn_team_wing_header(commands, fonts, *hdr, seats, lang);
         let wing_rail = spawn_team_wing_rail(commands, *hdr);
+        for part in [wing_hdr, wing_rail] {
+            commands.entity(part).insert(Passage::wing(
+                hdr.left + 0.5 * hdr.width,
+                hdr.width,
+                plan.canvas,
+                hdr.top,
+            ));
+        }
         commands.entity(root).add_children(&[wing_hdr, wing_rail]);
     }
 
@@ -58,6 +67,12 @@ pub(super) fn draw_layout(
             images,
             lang,
         );
+        commands.entity(assembly).insert(Passage::wing(
+            place.left + 0.5 * place.width,
+            place.width,
+            plan.canvas,
+            place.top,
+        ));
         commands.entity(root).add_child(assembly);
     }
 
@@ -65,6 +80,7 @@ pub(super) fn draw_layout(
         let ranked = seats.first().is_some_and(|s| s.is_ranked);
         let label = matchup(seats, plan.mode);
         let crest = spawn_center_crest(commands, fonts, &label, ranked, vs_top);
+        commands.entity(crest).insert(Passage::CREST);
         commands.entity(root).add_child(crest);
     }
 }
