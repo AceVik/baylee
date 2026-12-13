@@ -26,6 +26,18 @@ impl LibraryStatistics {
         self.hits_at_least(self.lands, draws, wanted)
     }
 
+    /// Chance of drawing a detected source of each colour, in WUBRG order.
+    /// Each colour is evaluated separately, since the same source can count
+    /// towards several colours. This does not predict mana available in play.
+    #[must_use]
+    pub fn source_odds(self, draws: u32) -> Option<[f64; 5]> {
+        let mut odds = [0.0; 5];
+        for (probability, copies) in odds.iter_mut().zip(self.sources) {
+            *probability = self.hits_at_least(copies, draws, 1)?;
+        }
+        Some(odds)
+    }
+
     /// The same draw without replacement, for any set of matching cards.
     pub(super) fn hits_at_least(self, matching: u32, draws: u32, wanted: u32) -> Option<f64> {
         if draws > self.cards || matching > self.cards || draws > super::MAX_DECK_CARDS {
@@ -292,6 +304,22 @@ mod tests {
         deck.set_pool(stale, true);
         assert_eq!(deck.statistics().legendary, None);
         assert_eq!(deck.statistics().instant_speed, None);
+    }
+
+    #[test]
+    fn colours_are_marginal_draw_chances_and_can_overlap() {
+        let mut library = LibraryStatistics {
+            cards: 8,
+            sources: [2, 1, 0, 7, 1],
+            ..Default::default()
+        };
+        let odds = library.source_odds(7).unwrap();
+        for (estimate, expected) in odds.into_iter().zip([1.0, 0.875, 0.0, 1.0, 0.875]) {
+            assert!((estimate - expected).abs() < 1e-10);
+        }
+        assert_eq!(library.source_odds(9), None);
+        library.sources[4] = 9;
+        assert_eq!(library.source_odds(7), None);
     }
 
     #[test]

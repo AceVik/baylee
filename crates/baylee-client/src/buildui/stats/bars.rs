@@ -17,6 +17,7 @@ pub(super) enum Series {
     Kind(Group),
     Turn,
     Opening(usize),
+    Source(usize),
 }
 
 #[derive(Component)]

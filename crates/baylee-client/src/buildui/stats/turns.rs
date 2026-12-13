@@ -45,15 +45,14 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
         );
         commands.entity(turns).add_child(chip);
     }
-    let shown = chance.map_or_else(|| "—".to_owned(), |p| format!("{:.0}", p * 100.0));
-    let result = cell(
-        commands,
-        kit,
-        &Phrase::BuildAnalysisChance.fill(lang, &[&turn.to_string(), &shown]),
-        m.small,
-        tokens::ACCENT,
-        true,
+    let shown = chance.map_or_else(
+        || "—".to_owned(),
+        |p| {
+            Phrase::BuildAnalysisChance
+                .fill(lang, &[&turn.to_string(), &format!("{:.1}", p * 100.0)])
+        },
     );
+    let result = wrapping(commands, kit, &shown, m.text, tokens::ACCENT);
     let note = wrapping(
         commands,
         kit,
@@ -71,6 +70,7 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
             tokens::ACCENT,
         );
         analysis_items.push(track);
+        analysis_items.extend(source_odds(commands, env, library, draws));
     }
     analysis_items.push(note);
     if chance.is_some_and(|p| p < 0.5) {
@@ -109,4 +109,64 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
         }
     }
     stat_card(commands, kit, &analysis_items)
+}
+
+fn source_odds(
+    commands: &mut Commands,
+    env: &Env,
+    library: LibraryStatistics,
+    draws: u32,
+) -> Vec<Entity> {
+    let Some(odds) = library.source_odds(draws) else {
+        return Vec::new();
+    };
+    let kit = env.kit;
+    let pips = env.deck().pips();
+    let mut items = Vec::new();
+    for (at, colour) in "WUBRG".chars().enumerate() {
+        if library.sources[at] == 0 && pips[at] == 0 {
+            continue;
+        }
+        if items.is_empty() {
+            items.push(wrapping(
+                commands,
+                kit,
+                Phrase::AdvisorSourceOdds.text(env.lang()),
+                kit.m.small,
+                tokens::MUTED,
+            ));
+        }
+        let symbol = crate::manaui::spawn_identity(
+            commands,
+            kit.fonts,
+            &colour.to_string(),
+            kit.m.scaled(16.0),
+            px_fixed(0.0),
+        );
+        let chart = bars::horizontal(
+            commands,
+            kit,
+            bars::Series::Source(at),
+            odds[at] as f32,
+            mana_tone(colour),
+        );
+        let number = cell(
+            commands,
+            kit,
+            &format!("{:.1}%", odds[at] * 100.0),
+            kit.m.small,
+            tokens::INK,
+            true,
+        );
+        commands
+            .entity(number)
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.width = kit.m.px(66.0);
+                node.flex_shrink = 0.0;
+                node.justify_content = JustifyContent::FlexEnd;
+            });
+        items.push(line(commands, kit, &[symbol, chart, number]));
+    }
+    items
 }
