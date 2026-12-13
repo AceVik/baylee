@@ -4226,6 +4226,21 @@ the interruption. Administrative closure remains separately identified.
 
 ## Replays
 
+The scroll button in the transport pauses playback and toggles the event
+history. Its adjacent arrows move between phases. Selecting a history topic
+changes both arrows to the previous and next matching step and adds ticks
+in the topic's colour. Stops wrap around, include each step once and end
+before the first unverified frame. The counts in the panel describe only
+the events through the playhead. The arrows can also reach later recorded
+events in the same perspective.
+
+Press a row's portrait or card to pause at the first frame containing it.
+Press the smaller earlier-damage button to revisit that hit. The lookup
+uses the recorded log length at each frame, so empty frames and batches
+of multiple entries keep their exact position. A changed tape or perspective
+invalidates the old controls. The speed buttons cover 0.5× through 8×.
+Pressing the active rate restores 1×. On narrower windows use − or +.
+
 The bar stores bookmarks locally for the displayed timeline. A star toggles
 the current step. The bookmark button seeks to the next saved step, wrapping
 at the end. The bolt visits up to twelve busy steps, taking the step with
@@ -10761,6 +10776,24 @@ green throughout — a reminder that a test's title is not one of its
 assertions.
 
 ## The game log (#262)
+
+Four controls above the list filter damage, life changes, battlefield to
+graveyard moves and triggered abilities. Pressing the selected control
+clears that filter. Whole-game counts come from the reading seat's projected
+log. The heart shows net life change, with separate gains and losses in
+the detail. Damage includes every recipient, with combat damage broken out
+in the detail. A turn heading gives that turn's figures. Folded life changes
+use their endpoints once. Other repeated events count each occurrence.
+Trigger detail uses the stack's translated text and English fallback only
+when the projected source is known.
+
+Only mounted rows request thumbnails. Each row shows up to two distinct
+visible printings or tokens and a portrait for its subject. Hovering a row
+lights its referenced cards still present on the battlefield, including the
+representative of a grouped stack. A hidden object has no link or art.
+The history icon beside a life loss or graveyard move points to an earlier
+hit on the same recipient within the previous 32 lines of the same step.
+It gives context without guessing whether damage caused a permanent to leave.
 
 Open the log, then press Ctrl/Cmd+F or tap the search field. Tab cycles
 between all events, the reading seat and card links. Escape clears a query
