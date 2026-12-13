@@ -12,7 +12,6 @@
 //! the read deck, in [`import`].
 
 mod import;
-mod reader;
 pub(super) use import::import_dialog;
 
 #[allow(clippy::wildcard_imports)]

@@ -70,7 +70,7 @@ pub(in crate::buildui) fn import_dialog(
     let lang = env.lang();
     let deck = env.deck();
     if let Some(reading) = deck.import_review().and_then(Review::reading) {
-        super::reader::show(commands, at, env, reading);
+        crate::buildui::reader::show(commands, at, env, reading);
         return;
     }
     let lines = deck.import_lines(lang);

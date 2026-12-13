@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use crate::lobby::{preview::editions, print_mark, thumbnails};
+use crate::shellkit::surfaces::{self, SheetHeader, SheetWidth};
 use baylee_client_core::deckbuilder::transfer::CardRead;
 
 pub(super) fn show(c: &mut Commands, parent: Entity, env: &Env, reading: CardRead) {

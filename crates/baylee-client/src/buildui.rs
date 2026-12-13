@@ -43,6 +43,7 @@ use bevy::prelude::*;
 
 pub(crate) mod cardwindow;
 pub(crate) mod print_picker;
+pub(crate) mod reader;
 pub(crate) mod transfer;
 pub(crate) mod virtual_rows;
 
