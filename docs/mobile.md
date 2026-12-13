@@ -438,5 +438,10 @@ The same PID and dialog survived an unfold and refold on 37.3.10.
 
 Software rendering is much slower and does not provide useful timing
 measurements. The API 35 ranchu bridge crashed while naming a Vulkan
-object with lavapipe on 37.1.11. The Android software-adapter path
-therefore omits the wgpu DEBUG flag while retaining validation.
+object with lavapipe on 37.1.11. On 37.3.10 with `-gpu host`, the Pixel
+9 Pro XL AVD reported the Apple M1 Max as an integrated Vulkan GPU.
+After 323 seconds with the deck picker open, the same bridge faulted in
+`vk_common_SetDebugUtilsObjectNameEXT` while wgpu named a swapchain
+image view. The client omits the wgpu DEBUG flag on Android software
+adapters and on Vulkan when `ro.hardware.vulkan` is `ranchu`. Validation
+stays enabled independently of debug names.

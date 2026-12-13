@@ -140,23 +140,36 @@ pub fn render_settings() -> (WgpuSettings, Option<AdapterProbe>) {
         return (settings, None);
     }
     let probe = AdapterProbe::ask(&settings);
-    // Pixel 11 Pro XL: PowerVR's SPIR-V compiler aborts on the WGSL OpSource
-    // emitted by wgpu's DEBUG flag. Android 15's ranchu Vulkan bridge can
-    // also crash in vk_common_SetDebugUtilsObjectNameEXT with lavapipe.
-    // DEBUG enables that extension. Preserve the separate validation flags.
-    if cfg!(target_os = "android")
-        && probe
-            .as_ref()
-            .is_some_and(|p| p.software || p.name.starts_with("PowerVR"))
-    {
-        settings
-            .instance_flags
-            .remove(bevy::render::settings::InstanceFlags::DEBUG);
+    #[cfg(target_os = "android")]
+    if let Some(adapter) = &probe {
+        let driver =
+            android_system_properties::AndroidSystemProperties::new().get("ro.hardware.vulkan");
+        settings.instance_flags =
+            android_instance_flags(settings.instance_flags, adapter, driver.as_deref());
     }
     if !explicit_priority && probe.as_ref().is_some_and(|probe| probe.software) {
         settings.priority = WgpuSettingsPriority::WebGPU;
     }
     (settings, probe)
+}
+
+// PowerVR's compiler aborts on the WGSL OpSource emitted by DEBUG on the
+// Pixel 11 Pro XL. The ranchu Vulkan bridge faults when DEBUG names a swap
+// chain image view through VK_EXT_debug_utils, including with a host GPU.
+// The emulator advertises the host's adapter name, so check the driver.
+#[cfg(any(target_os = "android", test))]
+fn android_instance_flags(
+    mut flags: wgpu::InstanceFlags,
+    adapter: &AdapterProbe,
+    vulkan_driver: Option<&str>,
+) -> wgpu::InstanceFlags {
+    if adapter.software
+        || adapter.name.starts_with("PowerVR")
+        || (adapter.backend == "Vulkan" && vulkan_driver == Some("ranchu"))
+    {
+        flags.remove(wgpu::InstanceFlags::DEBUG);
+    }
+    flags
 }
 
 /// What [`render_settings`] found when it asked for the adapter.
@@ -286,6 +299,27 @@ async fn pick_adapter(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ranchu_host_vulkan_omits_debug_names_and_keeps_validation() {
+        use wgpu::InstanceFlags as Flags;
+        let flags = Flags::DEBUG | Flags::VALIDATION;
+        let mut gpu = AdapterProbe {
+            name: "Apple M1 Max".into(),
+            backend: "Vulkan".into(),
+            software: false,
+            took: Duration::ZERO,
+        };
+        let ranchu = Some("ranchu");
+        assert_eq!(
+            android_instance_flags(flags, &gpu, ranchu),
+            Flags::VALIDATION
+        );
+        assert_eq!(android_instance_flags(flags, &gpu, None), flags);
+        assert_eq!(android_instance_flags(flags, &gpu, Some("adreno")), flags);
+        gpu.backend = "Gl".into();
+        assert_eq!(android_instance_flags(flags, &gpu, ranchu), flags);
+    }
 
     #[test]
     fn only_a_cpu_adapter_is_asked_for_webgpu_s_set() {

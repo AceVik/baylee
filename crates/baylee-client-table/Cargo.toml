@@ -159,6 +159,8 @@ sysinfo = { workspace = true, features = ["disk"] }
 # should not carry it to find that out.
 [target.'cfg(target_os = "android")'.dependencies]
 bevy = { workspace = true, features = ["android-native-activity"] }
+# Identify the emulator's Vulkan bridge even when it reports the host GPU.
+android_system_properties = "0.1.7"
 jni.workspace = true
 
 # The system clipboard, for `Ctrl`/`Cmd`+`V` into the report form and the

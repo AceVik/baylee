@@ -2056,6 +2056,7 @@ name = "baylee-client-table"
 version = "0.3.4-beta.o2"
 dependencies = [
  "accesskit",
+ "android_system_properties",
  "baylee-account",
  "baylee-ai",
  "baylee-avif",
