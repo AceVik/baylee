@@ -19,6 +19,12 @@ it never moves. Opening or leaving the page never enters or leaves the queue.
 Without a legal deck in the format, the desk shows an empty state that leads to
 the deck library.
 
+The deck button opens the common selection sheet with Ranked's format locked
+and only legal lists initially visible. The sheet has search, colour and eligibility filters,
+sorting and a paged grid. Closing it returns to the desk without disturbing
+the public standings or the library's separate search. Play uses the same
+sheet with house decks, and room and reward selection reuse its deck cards.
+
 The ladder is the same public seasonal ladder the front door opens; its first
 three places wear gold, silver and bronze medals, an empty group shows the
 shell kit's empty state, and the pager offers its arrows only when there is a
@@ -101,13 +107,16 @@ first simply goes. The countdown counts on Central's clock, learnt from the
 second near the time, since fill-in happens inside the account's own status
 poll. Leave stays in its place, greyed while its answer comes.
 
-Opening the optional deck-Elo preview sends Central the selected deck and
-sideboard's hashed card identities with copy counts. The returned projection
+The signed-in Ranked desk automatically requests the selected deck's Elo,
+sending Central hashed card identities and copy counts from the main deck
+and sideboard. Filtering and paging never request other decks. The returned projection
 names its source, edit deduction and placement progress. The worker binds
 the result to the account, format, deck and saved revision. Looking at a
 projection does not reserve a seat or change either rating.
 
-The selected deck is frozen before a queue entry is sent. Central selects the
+The selected deck is frozen before a queue entry is sent. The waiting card
+keeps that version's illustration, artist, identity, counts and rating even
+if its owner subsequently edits the shelf copy. Central selects the
 verified game host and the client opens a separate seat connection to it. The
 home gateway and chat session continue on their original connections. The
 queue card displays elapsed time, cancellation while waiting, deck recovery

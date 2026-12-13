@@ -127,6 +127,11 @@ pub(crate) fn modal_by(state: &LobbyState, screen: Context) -> Vec<&'static str>
             state.play.sheet.is_some() || state.play.password_for.is_some(),
         ),
         ("deck_picker", state.play.picker),
+        #[cfg(not(target_arch = "wasm32"))]
+        (
+            "ranked_deck_picker",
+            state.hub == Hub::Ranked && state.ranked.show_decks,
+        ),
         ("chair_sheet", state.chair_sheet.is_some()),
         (
             "room_sheet",
@@ -216,6 +221,10 @@ pub(super) fn write_stack(
 /// The press a shell action means on the lobby's current screen, if it has
 /// a door there yet.
 pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if state.hub == Hub::Ranked && state.ranked.show_decks {
+        return None;
+    }
     let table = matches!(state.lobby.screen(), Screen::Table) && !state.settings.is_open();
     let in_room = table
         && !state.room_away

@@ -20,6 +20,7 @@ pub(crate) mod draw;
 mod inline;
 pub(crate) mod native;
 mod participants;
+mod picker;
 mod preview;
 pub(crate) mod queue;
 mod receipt;
@@ -55,7 +56,6 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "back",
         "rank-format",
         "deck",
-        "deck-choice",
         "preview",
         "opponents",
         "queue",
@@ -386,6 +386,7 @@ pub(super) fn install(app: &mut App) {
             draw::patch,
             draw::animate_refresh_button,
             inline::patch,
+            picker::patch,
             queue::animate,
             aidesk::animate,
             receipt::promotion,
@@ -752,6 +753,18 @@ fn toggle_seasons(state: &mut LobbyState) {
 
 #[allow(clippy::too_many_lines)]
 pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
+    if cx.state.hub == Hub::Ranked && cx.state.ranked.show_decks {
+        if action == Action::Back {
+            inline::escape(cx.state.bypass_change_detection());
+            return;
+        }
+        if !matches!(
+            action,
+            Action::ToggleDecks | Action::DeckPage(_) | Action::Deck(_)
+        ) {
+            return;
+        }
+    }
     if action == Action::Open {
         open(cx);
         return;

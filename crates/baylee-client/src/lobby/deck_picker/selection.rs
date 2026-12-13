@@ -52,7 +52,7 @@ pub(crate) fn trigger_card(
         .id();
 
     if let Some(deck) = deck {
-        let thumb = deck_thumbnail(commands, kit, deck, 52.0);
+        let thumb = deck_thumbnail(commands, kit, deck, 76.0);
         commands.entity(card).add_child(thumb);
 
         let info = commands
@@ -140,6 +140,10 @@ pub(crate) fn trigger_card(
             commands.entity(info).add_child(cmd_line);
         }
 
+        if let Some(art) = deck.art() {
+            let credit = parts::art_credit(commands, kit, lang, &art);
+            commands.entity(info).add_child(credit);
+        }
         commands.entity(card).add_child(info);
     } else {
         let placeholder = parts::line(commands, kit, fallback_title, kit.m.text, tokens::MUTED);

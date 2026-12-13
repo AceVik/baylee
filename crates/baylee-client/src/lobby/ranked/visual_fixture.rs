@@ -25,6 +25,37 @@ pub(crate) fn fixture_session(state: &LobbyState) -> bool {
             .is_some_and(|h| h.public_id == Some([0; 16]))
 }
 
+/// The isolated QA desk has no account worker. Exercise the same projection
+/// and attribution layout without sending even synthetic cards to Central.
+pub(super) fn deck_rating(state: &LobbyState) -> Option<(Format, Uuid, api::DeckPreview)> {
+    if !enabled()
+        || !fixture_session(state)
+        || std::env::var_os("BAYLEE_CENTRAL_DEV_ENDPOINT").is_some()
+    {
+        return None;
+    }
+    let format = queue::effective_format(state);
+    let (id, _) = queue::selected(state)?;
+    Some((
+        format,
+        id,
+        api::DeckPreview {
+            format,
+            elo: 1463,
+            source: api::PreviewSource::Inherited,
+            edit_loss: 7,
+            changed_copies: 2,
+            compared_copies: 60,
+            rank: Rank {
+                league: League::Gold,
+                division: Some(2),
+                champion_place: None,
+            },
+            placement_games: 10,
+        },
+    ))
+}
+
 /// Exercise a real import dialog without borrowing the user's clipboard.
 pub(crate) fn deck_sample(state: &mut LobbyState, sample: &str) -> bool {
     if !enabled() || !fixture_session(state) {
@@ -335,20 +366,32 @@ pub(crate) fn populate(state: &mut LobbyState) -> bool {
         username: Some("Laurel".into()),
     });
     let decks = [
-        ("Morgenrot", Format::Standard),
-        ("Waldwache", Format::Standard),
-        ("Sternenmeer", Format::Highlander),
-        ("Solstice", Format::Commander),
+        ("Morgenrot", Format::Standard, "Lightning Strike"),
+        ("Waldwache", Format::Standard, "Llanowar Elves"),
+        ("Sternenmeer", Format::Highlander, "Counterspell"),
+        ("Solstice", Format::Commander, "Giada, Font of Hope"),
     ];
     state.lobby.apply(LobbyEvent::Decks(
         decks
             .into_iter()
-            .map(|(name, format)| DeckSummary {
-                id: Uuid::now_v7().to_string(),
-                name: name.into(),
-                format: format.as_str().into(),
-                copies: if format == Format::Standard { 60 } else { 100 },
-                ..default()
+            .map(|(name, format, lead)| {
+                let commanders: Vec<String> = (format == Format::Commander)
+                    .then(|| lead.to_owned())
+                    .into_iter()
+                    .collect();
+                let digest = baylee_cards::digest::digest(&[format!("1 {lead}")], &[], &commanders);
+                DeckSummary {
+                    id: Uuid::now_v7().to_string(),
+                    name: name.into(),
+                    format: format.as_str().into(),
+                    copies: if format == Format::Standard { 60 } else { 100 },
+                    side_copies: if format == Format::Standard { 15 } else { 0 },
+                    identity: digest.identity,
+                    commanders,
+                    leaders: digest.leaders,
+                    signature: digest.signature,
+                    ..default()
+                }
             })
             .collect(),
     ));

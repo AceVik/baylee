@@ -3,11 +3,14 @@ use super::{Account, Error, Format, LobbyState};
 use baylee_account::RankedDeck;
 use baylee_account::decks::DeckSnapshot;
 use baylee_client_core::cardquery::PoolFacts;
+use baylee_client_core::lobby::DeckSummary;
 use std::sync::Arc;
 use uuid::Uuid;
 
 pub(super) struct Frozen {
-    pub(super) name: String,
+    /// The desk must describe exactly the version registered with Central,
+    /// even if the player edits, renames or deletes the shelf copy while waiting.
+    pub(super) summary: Box<DeckSummary>,
     pub(super) version: (Uuid, u64),
     pub(super) look: baylee_account::advent::Equipment,
     pub(super) deck: RankedDeck,
@@ -90,7 +93,7 @@ pub(super) fn validate_ranked_deck(
     Ok(())
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Source {
     id: Uuid,
     revision: u64,
@@ -133,11 +136,25 @@ impl Source {
         format: Format,
         facts: Option<Arc<PoolFacts>>,
     ) -> Result<Frozen, FreezeError> {
-        let snapshot = self.read(account, format)?;
+        let version = account.deck_version(self.id, self.revision)?;
+        let draft = &version.draft;
+        let mut summary = DeckSummary {
+            id: self.id.to_string(),
+            format: draft.format.clone(),
+            cards: draft.cards.len(),
+            sideboard: draft.sideboard.len(),
+            commanders: draft.commanders.clone(),
+            ..DeckSummary::default()
+        };
+        // Keep the selected printing and artist before projecting playable rows.
+        // This runs once on the worker, never in the animation/paint path.
+        crate::lobby::central::decks::portraits::from_draft(draft).apply(&mut summary);
+        let snapshot = self.project(version, format)?;
         validate_ranked_deck(format, &snapshot.registration.deck, facts.as_deref())
             .map_err(FreezeError::InvalidDeck)?;
+        summary.name = snapshot.name;
         Ok(Frozen {
-            name: snapshot.name,
+            summary: Box::new(summary),
             version: (self.id, snapshot.revision),
             look: snapshot.look,
             deck: snapshot.deck,
@@ -151,6 +168,10 @@ impl Source {
 
     pub(super) const fn id(self) -> Uuid {
         self.id
+    }
+
+    pub(super) const fn version(self) -> (Uuid, u64) {
+        (self.id, self.revision)
     }
 
     pub(super) fn read(self, account: &mut Account, format: Format) -> Result<Snapshot, Error> {

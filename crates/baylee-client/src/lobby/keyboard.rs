@@ -340,6 +340,11 @@ pub(super) fn keyboard(
     #[cfg(not(target_arch = "wasm32"))]
     if state.hub == Hub::Ranked
         && matches!(state.lobby.screen(), Screen::Table | Screen::SignIn { .. })
+        && (codes.just_pressed(KeyCode::Escape)
+            || !state.has_central_account()
+            || !state.central_ready()
+            || !state.ranked.show_decks
+            || state.lobby.focus() != Field::DeckSearch)
     {
         keys.clear();
         if codes.just_pressed(KeyCode::Escape) {

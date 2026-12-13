@@ -163,10 +163,12 @@ pub(crate) struct Opponent {
 }
 
 /// A search being moved to another choice ([`Worker::switch`]).
-#[derive(Clone, Debug)]
 struct Switch {
     /// The waiting search the desk shows meanwhile.
     shown: QueueState,
+    /// Keep its illustration, credit and rating stable between cancellation
+    /// and admission. Only the original matching ticket can provide these.
+    snapshot: Option<Arc<deck::Frozen>>,
     /// The format and deck to search again with.
     format: Format,
     deck: String,
@@ -256,6 +258,26 @@ impl Worker {
     /// choice, the search it was, so nothing on the desk blinks through Idle.
     pub(super) fn shown_queue(&self) -> &QueueState {
         self.switch.as_ref().map_or(&self.queue, |s| &s.shown)
+    }
+
+    /// Only expose an immutable snapshot owned by this exact ticket.
+    pub(super) fn registered_deck(
+        &self,
+    ) -> Option<(Uuid, &baylee_client_core::lobby::DeckSummary)> {
+        let frozen = self.registered()?;
+        Some((frozen.version.0, &frozen.summary))
+    }
+
+    fn registered(&self) -> Option<&deck::Frozen> {
+        if let Some(switch) = &self.switch {
+            return switch.snapshot.as_deref();
+        }
+        let key = match self.shown_queue() {
+            QueueState::Waiting { key, .. } | QueueState::Assigned { key, .. } => key,
+            _ => return None,
+        };
+        let (ticket, frozen) = self.frozen.as_ref()?;
+        (ticket == key).then_some(frozen.as_ref())
     }
 
     /// Whether a search is moving to another choice.
@@ -501,6 +523,10 @@ impl Worker {
             self.frozen = None;
         }
         let old_needs = self.needs_deck;
+        if matches!(&queue, QueueState::Finished { .. }) && self.queue != queue {
+            // A settlement changes the rating even when the list is unchanged.
+            preview::clear(self);
+        }
         self.needs_deck = match &queue {
             QueueState::Waiting { .. } => self.frozen.is_none(),
             QueueState::Assigned { assignment, .. } => {
@@ -773,6 +799,11 @@ pub(crate) fn switch(state: &mut LobbyState, ai: AiOpponents, deck: &str) -> boo
     worker.ai = ai;
     worker.switch = Some(Switch {
         shown: worker.queue.clone(),
+        snapshot: worker
+            .frozen
+            .as_ref()
+            .filter(|(ticket, _)| *ticket == key)
+            .map(|(_, f)| Arc::clone(f)),
         format,
         deck: deck.to_owned(),
     });
@@ -859,6 +890,9 @@ pub(crate) fn poll(
         return;
     }
     let desk_open = closed && state.hub == crate::lobby::Hub::Ranked;
+    if desk_open {
+        preview::follow(state);
+    }
     preview::poll(&mut state.ranked_net, desk_open);
     let live = socket.as_deref().filter(|_| {
         !closed

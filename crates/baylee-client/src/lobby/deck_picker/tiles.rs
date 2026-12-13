@@ -61,13 +61,49 @@ pub(crate) fn choice_card(
 /// Renders one rich animated deck tile: artwork / commander image, identity
 /// gradient + color pips, format pill, card/sideboard stats, legality/rank
 /// badges, and hover sheen/elevation feedback.
-#[allow(clippy::too_many_lines)]
 pub(crate) fn deck_tile(
     commands: &mut Commands,
     kit: Kit,
     lang: Lang,
     deck: &DeckSummary,
     cfg: TileConfig<'_, impl Bundle>,
+) -> Entity {
+    paint_tile(commands, kit, lang, deck, cfg, true)
+}
+
+/// Passive presentation of the exact snapshot registered for matchmaking.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn locked_card(commands: &mut Commands, kit: Kit, deck: &DeckSummary) -> Entity {
+    paint_tile(
+        commands,
+        kit,
+        kit.lang(),
+        deck,
+        TileConfig {
+            selected: false,
+            enabled: true,
+            press: (),
+            disabled_hint: None,
+            rank_badge: None,
+            extra_badge: Some(StatusBadge {
+                icon: Some(glyph::LOCK),
+                text: Phrase::RankedChosenDeck.text(kit.lang()).to_owned(),
+                color: tokens::GOLD,
+            }),
+            compact: false,
+        },
+        false,
+    )
+}
+
+#[allow(clippy::too_many_lines)]
+fn paint_tile(
+    commands: &mut Commands,
+    kit: Kit,
+    lang: Lang,
+    deck: &DeckSummary,
+    cfg: TileConfig<'_, impl Bundle>,
+    interactive: bool,
 ) -> Entity {
     let extra = if cfg.selected { 1.0 } else { 0.0 };
     let rest_border = if cfg.selected {
@@ -102,7 +138,9 @@ pub(crate) fn deck_tile(
         ))
         .id();
 
-    if cfg.enabled {
+    if !interactive {
+        commands.entity(tile).insert(Pickable::IGNORE);
+    } else if cfg.enabled {
         commands.entity(tile).insert((
             cfg.press,
             Feel::rising_to(Color::NONE, tokens::HOVER),
@@ -139,7 +177,13 @@ pub(crate) fn deck_tile(
         ))
         .id();
 
-    let art_size = if cfg.compact { 70.0 } else { 88.0 };
+    let art_size = if !interactive {
+        112.0
+    } else if cfg.compact {
+        70.0
+    } else {
+        88.0
+    };
     let thumb = deck_thumbnail(commands, kit, deck, art_size);
     commands.entity(top).add_child(thumb);
 
@@ -211,6 +255,10 @@ pub(crate) fn deck_tile(
     let format_label = shelf::format_label(lang, &deck.format);
     let format_pill = parts::badge(commands, kit, &format_label, tokens::ACCENT);
     commands.entity(meta).add_child(format_pill);
+    if let Some(style) = deck.style.and_then(|s| s.label()) {
+        let badge = parts::badge(commands, kit, style.text(lang), tokens::INK);
+        commands.entity(meta).add_child(badge);
+    }
 
     if !deck.identity.is_empty() {
         let discs = parts::identity_discs(commands, kit, &deck.identity);
@@ -246,8 +294,15 @@ pub(crate) fn deck_tile(
     commands.entity(top).add_child(words);
     commands.entity(tile).add_child(top);
 
-    if !deck.commanders.is_empty() {
-        let cmd = deck.commanders.join(" · ");
+    if !deck.commanders.is_empty() || (!interactive && deck.signature.is_some()) {
+        let cmd = if deck.commanders.is_empty() {
+            deck.signature
+                .as_ref()
+                .map(|lead| lead.name.clone())
+                .unwrap_or_default()
+        } else {
+            deck.commanders.join(" · ")
+        };
         let line = commands
             .spawn((
                 Text::new(&cmd),
