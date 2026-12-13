@@ -20,6 +20,7 @@ pub(crate) fn toolbar(
             Node {
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
+                flex_shrink: 0.0,
                 row_gap: kit.m.px(6.0),
                 padding: UiRect::all(kit.m.px(8.0)),
                 border: UiRect::all(px_fixed(1.0)),

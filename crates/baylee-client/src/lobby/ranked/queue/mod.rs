@@ -250,6 +250,11 @@ pub(super) fn draw(
     }
     error(commands, parent, kit, look);
     if !show_status(commands, parent, kit, look) {
+        if matches!(look.queue, QueueState::Waiting { .. }) {
+            // A tall deck or a small screen must never bury cancellation.
+            leave_button(commands, footer, kit, look.busy);
+            return true;
+        }
         return false;
     }
     if look.recover {
@@ -754,11 +759,11 @@ fn show_status(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) -
         QueueState::Idle => {}
         QueueState::Waiting { format, .. } => {
             waiting(commands, parent, kit, *format, look);
-            leave_button(commands, parent, kit, look.busy);
             super::aidesk::opponents(commands, parent, kit, look.opponents);
             if !look.recover {
                 return false;
             }
+            leave_button(commands, parent, kit, look.busy);
         }
         QueueState::Assigned { assignment, .. } => {
             let theme = LeagueTheme::for_league(league);
@@ -1222,11 +1227,7 @@ fn deck_trigger(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) 
     let trigger = crate::lobby::deck_picker::trigger_card(
         commands,
         kit,
-        kit.lang(),
-        Some(deck),
-        Phrase::RankedChosenDeck.text(kit.lang()),
-        None,
-        false,
+        deck,
         Press::Ranked(Action::ToggleDecks),
     );
     orders::stop(commands, trigger, &super::ORDER, "deck");

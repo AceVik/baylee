@@ -258,17 +258,13 @@ pub(crate) struct TileConfig<'a, A = Press> {
     pub(crate) compact: bool,
 }
 
-mod selection;
-pub(crate) use selection::trigger_card;
-
 mod toolbar;
 pub(crate) use toolbar::toolbar;
 
 mod tiles;
-use tiles::deck_thumbnail;
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) use tiles::locked_card;
 pub(crate) use tiles::{choice_card, choice_grid, deck_tile};
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) use tiles::{locked_card, trigger_card};
 
 mod dialog;
 pub(super) use dialog::{Dialog, dialog};

@@ -5,7 +5,10 @@ use super::*;
 /// A selection grid can live inside a sheet that owns its own actions (e.g.
 /// applying a reward). Each row stretches evenly, including long names.
 pub(crate) fn choice_grid(commands: &mut Commands, kit: Kit, tiles: &[Entity]) -> Entity {
-    let columns = if kit.m.frame == crate::shellkit::Frame::Compact {
+    let columns = if matches!(
+        kit.m.frame,
+        crate::shellkit::Frame::Compact | crate::shellkit::Frame::Phone
+    ) {
         vec![RepeatedGridTrack::fr(1, 1.0)]
     } else {
         vec![RepeatedGridTrack::minmax(
@@ -68,7 +71,41 @@ pub(crate) fn deck_tile(
     deck: &DeckSummary,
     cfg: TileConfig<'_, impl Bundle>,
 ) -> Entity {
-    paint_tile(commands, kit, lang, deck, cfg, true)
+    paint_tile(commands, kit, lang, deck, cfg, Mode::Choice)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Choice,
+    Trigger,
+    Locked,
+}
+
+/// Opening the picker and reading a locked deck use the same picture and
+/// typographic hierarchy as the options inside.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn trigger_card(
+    commands: &mut Commands,
+    kit: Kit,
+    deck: &DeckSummary,
+    press: Press,
+) -> Entity {
+    paint_tile(
+        commands,
+        kit,
+        kit.lang(),
+        deck,
+        TileConfig {
+            selected: false,
+            enabled: true,
+            press,
+            disabled_hint: None,
+            rank_badge: None,
+            extra_badge: None,
+            compact: true,
+        },
+        Mode::Trigger,
+    )
 }
 
 /// Passive presentation of the exact snapshot registered for matchmaking.
@@ -92,7 +129,7 @@ pub(crate) fn locked_card(commands: &mut Commands, kit: Kit, deck: &DeckSummary)
             }),
             compact: false,
         },
-        false,
+        Mode::Locked,
     )
 }
 
@@ -103,7 +140,7 @@ fn paint_tile(
     lang: Lang,
     deck: &DeckSummary,
     cfg: TileConfig<'_, impl Bundle>,
-    interactive: bool,
+    mode: Mode,
 ) -> Entity {
     let extra = if cfg.selected { 1.0 } else { 0.0 };
     let rest_border = if cfg.selected {
@@ -115,7 +152,11 @@ fn paint_tile(
     };
     let tile = commands
         .spawn((
-            Role::Tile,
+            if mode == Mode::Trigger {
+                Role::Button
+            } else {
+                Role::Tile
+            },
             Node {
                 width: Val::Percent(100.0),
                 min_width: px_fixed(0.0),
@@ -138,7 +179,7 @@ fn paint_tile(
         ))
         .id();
 
-    if !interactive {
+    if mode == Mode::Locked {
         commands.entity(tile).insert(Pickable::IGNORE);
     } else if cfg.enabled {
         commands.entity(tile).insert((
@@ -177,7 +218,7 @@ fn paint_tile(
         ))
         .id();
 
-    let art_size = if !interactive {
+    let art_size = if mode == Mode::Locked && !kit.m.touch() {
         112.0
     } else if cfg.compact {
         70.0
@@ -203,7 +244,7 @@ fn paint_tile(
         ))
         .id();
 
-    // Line 1: Deck name + color identity pips + selected check
+    // Keep the entire name line available to the deck, even in five colours.
     let head = commands
         .spawn((
             Node {
@@ -236,11 +277,18 @@ fn paint_tile(
         ))
         .id();
     commands.entity(head).add_child(name_node);
-    if cfg.selected {
+    if cfg.selected || mode == Mode::Trigger {
         let grow = parts::grow(commands);
         let check = commands
             .spawn((
-                Text::new(glyph::CHECK.to_string()),
+                Text::new(
+                    if cfg.selected {
+                        glyph::CHECK
+                    } else {
+                        glyph::CHEVRON_DOWN
+                    }
+                    .to_string(),
+                ),
                 icon_tf(kit.fonts, kit.m.small),
                 TextColor(tokens::ACCENT),
                 Pickable::IGNORE,
@@ -250,7 +298,6 @@ fn paint_tile(
     }
     commands.entity(words).add_child(head);
 
-    // Keep the entire name line available to the deck, even in five colours.
     let meta = parts::row(commands, kit, true);
     let format_label = shelf::format_label(lang, &deck.format);
     let format_pill = parts::badge(commands, kit, &format_label, tokens::ACCENT);
@@ -275,26 +322,22 @@ fn paint_tile(
         let rb = parts::badge_with(commands, kit, glyph::TROPHY, rank, tokens::GOLD);
         commands.entity(meta).add_child(rb);
     }
-    if let Some(status) = default_status_badge(deck, lang) {
+    for status in default_status_badge(deck, lang)
+        .into_iter()
+        .chain(cfg.extra_badge)
+    {
         let sb = match status.icon {
             Some(ic) => parts::badge_with(commands, kit, ic, &status.text, status.color),
             None => parts::badge(commands, kit, &status.text, status.color),
         };
         commands.entity(meta).add_child(sb);
     }
-    if let Some(extra) = cfg.extra_badge {
-        let eb = match extra.icon {
-            Some(ic) => parts::badge_with(commands, kit, ic, &extra.text, extra.color),
-            None => parts::badge(commands, kit, &extra.text, extra.color),
-        };
-        commands.entity(meta).add_child(eb);
-    }
     commands.entity(words).add_child(meta);
 
     commands.entity(top).add_child(words);
     commands.entity(tile).add_child(top);
 
-    if !deck.commanders.is_empty() || (!interactive && deck.signature.is_some()) {
+    if !deck.commanders.is_empty() || (mode == Mode::Locked && deck.signature.is_some()) {
         let cmd = if deck.commanders.is_empty() {
             deck.signature
                 .as_ref()
