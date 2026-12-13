@@ -156,10 +156,64 @@ pub fn cost_choice_labels(pending: &Pending, lang: Lang) -> Option<[String; 2]> 
     Some(labels(pending)?.map(|label| label.text(lang)))
 }
 
+/// A reminder of a printed price, using the same filter names as the
+/// decision itself. Never turn a restricted sacrifice into “any permanent”
+/// or show an unknown component as a free payment.
+#[must_use]
+pub fn nonmana_price(lang: Lang, parts: &'static [CostPart]) -> String {
+    let label = |parts| {
+        Label::of(&Cost {
+            mana: ManaCost::ZERO,
+            parts,
+        })
+    };
+    if let Some(full) = label(parts) {
+        return full.text(lang);
+    }
+    let mut lines = Vec::new();
+    let mut incomplete = false;
+    for part in parts {
+        let line = match part {
+            CostPart::Either(left, right) => Label::of(left)
+                .zip(Label::of(right))
+                .map(|(a, b)| format!("{} / {}", a.text(lang), b.text(lang))),
+            CostPart::DiscardRandom => Some(Phrase::BuybackPriceDiscardRandom.text_count(lang, 1)),
+            _ => label(std::slice::from_ref(part)).map(|label| label.text(lang)),
+        };
+        if let Some(line) = line {
+            lines.push(line);
+        } else {
+            incomplete = true;
+        }
+    }
+    if incomplete {
+        lines.push(Phrase::GuideOther.text(lang).to_owned());
+    }
+    lines.join(" · ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use baylee_core::ids::PlayerId;
+
+    #[test]
+    fn preview_preserves_filtered_sacrifices_discards_and_unknown_components() {
+        let line = nonmana_price(
+            Lang::De,
+            &[
+                CostPart::Sacrifice(&Filter::YOUR_CREATURE),
+                CostPart::Discard(&Filter::Any),
+                CostPart::PayLife(2),
+                CostPart::PayEnergy(1),
+            ],
+        );
+        assert!(line.starts_with("Eine Kreatur opfern"));
+        assert!(line.contains(&Phrase::BuybackPriceDiscard.text_count(Lang::De, 1)));
+        assert!(line.contains(&Phrase::BuybackPriceLife.fill(Lang::De, &["2"])));
+        assert!(line.ends_with(Phrase::GuideOther.text(Lang::De)));
+        assert!(nonmana_price(Lang::De, &[]).is_empty());
+    }
 
     fn pending(source: Option<AbilityRef>, index: u8) -> Pending {
         Pending::YesNo {
@@ -186,6 +240,10 @@ mod tests {
         assert_eq!(en, ["Sacrifice a creature", "Pay {3}{B}"]);
         let de = cost_choice_labels(&p, Lang::De).unwrap();
         assert_eq!(de, ["Eine Kreatur opfern", "{3}{B} bezahlen"]);
+        assert_eq!(
+            nonmana_price(Lang::De, card.faces[0].mandatory_additional_costs),
+            de.join(" / ")
+        );
         let unknown = pending(None, 0);
         assert!(!recognised(&unknown));
         let fallback = crate::Interaction::new(unknown, PlayerId::new(0));

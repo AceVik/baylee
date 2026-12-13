@@ -46,7 +46,7 @@ pub use attack::AttackOption;
 mod block;
 pub use block::BlockRow;
 mod cost_choice;
-pub use cost_choice::{cost_choice_labels, either_cost_branch};
+pub use cost_choice::{cost_choice_labels, either_cost_branch, nonmana_price};
 mod ending;
 pub use ending::{
     Outcome, ending_reason, loss_lines, loss_phrases, outcome, table_losses, verdict,
