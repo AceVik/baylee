@@ -92,12 +92,16 @@ pub const MARK_GAP: f32 = 0.012;
 
 /// How long a row of the strip may run, inside its margin, in card widths.
 ///
-/// Seven marks, or the chip with six beside it. A cell that
+/// Seven marks fit on the first row. A cell that
 /// would run past it opens a row **above** the first: the row a creature
 /// already wears never moves, and the strip's bottom edge stays on the seam.
 /// Seven tenths of a card and not all of it, so the strip reads as a label
 /// lying on the art rather than a band across it.
 pub const ROW_MAX: f32 = 0.70;
+
+/// Upper rows fit eight symbols. Even with both numeric cells, seventeen
+/// marks and crests then stay below the cost line on a text face.
+pub const UPPER_ROW_MAX: f32 = 0.77;
 
 /// How far the strip's contact shadow spreads past it, in card widths.
 ///
@@ -238,6 +242,10 @@ pub mod label {
     pub const CREST_SHIFT: u32 = 1;
     /// How wide one crest's field is.
     pub const CREST_BITS: u32 = 2;
+    /// Ten bits each above the two crests. A zero total hides the meter.
+    pub const UNMARKED_SHIFT: u32 = CREST_SHIFT + 2 * CREST_BITS;
+    /// Projected toughness, independent of damage.
+    pub const TOTAL_SHIFT: u32 = UNMARKED_SHIFT + crate::cardplate::SLOT_BITS;
 }
 
 /// Everything the strip says about one card, as the three words its shader
@@ -250,18 +258,19 @@ pub mod label {
 pub struct Strip {
     /// The marks, [`mark_bits`].
     pub marks: u32,
-    /// The chip: the swing half of [`crate::cardplate::Corner::packed`]
-    /// without the plate's tone, zero with no ±1/±1 counter swing.
+    /// The chip, [`crate::cardplate::Corner::chip`].
     pub swing: u32,
-    /// The crests, [`label`].
+    /// The crests and optional damage meter, [`label`].
     pub label: u32,
 }
 
 /// One thing the strip carries, in the order they are packed from the left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
-    /// The chip: what a permanent's ±1/±1 counters add.
+    /// Net power and toughness changes.
     Chip,
+    /// Remaining and total toughness when damage is marked.
+    Damage,
     /// A keyword, by its slot in [`MARK_ORDER`].
     Mark(usize),
     /// An identity crest, by its [`crate::cardcrest`] glyph.
@@ -289,6 +298,14 @@ impl Strip {
     ) -> Self {
         let swing = corner.map_or(0, crate::cardplate::Corner::chip);
         let mut label = 0;
+        // Never invent a fraction by clamping either number separately.
+        // The large values still have their original plate and damage fill.
+        if let Some((left, total)) = corner.and_then(crate::cardplate::Corner::unmarked)
+            && u32::from(total) <= crate::cardplate::COUNT_MAX
+        {
+            label |= (u32::from(left) << label::UNMARKED_SHIFT)
+                | (u32::from(total) << label::TOTAL_SHIFT);
+        }
         for (n, glyph) in crests.iter().enumerate() {
             if let Some(glyph) = glyph {
                 let at = label::CREST_SHIFT + label::CREST_BITS * n as u32;
@@ -311,10 +328,13 @@ impl Strip {
     /// The items this strip carries, in packing order, each with its width
     /// and height in card widths.
     fn items(self) -> Vec<(Item, f32, f32)> {
-        use crate::cardplate::{CHIP_W, PLATE_H, SWING_SET};
+        use crate::cardplate::{HEALTH_W, PLATE_H, SWING_SET, chip_width};
         let mut out = Vec::new();
         if self.swing & SWING_SET != 0 {
-            out.push((Item::Chip, CHIP_W, PLATE_H));
+            out.push((Item::Chip, chip_width(self.swing), PLATE_H));
+        }
+        if self.label >> label::TOTAL_SHIFT != 0 {
+            out.push((Item::Damage, HEALTH_W, PLATE_H));
         }
         for slot in 0..MARK_ORDER.len() {
             if self.marks & (1 << slot) != 0 {
@@ -345,16 +365,13 @@ impl Strip {
     /// [`Self::cells`], and the top edge of the highest row.
     fn layout(self) -> (Vec<Cell>, f32) {
         let items = self.items();
-        let first = if matches!(items.first(), Some((Item::Chip, ..))) {
-            crate::cardplate::PLATE_H
-        } else {
-            MARK
-        };
+        let first = items.first().map_or(MARK, |item| item.2);
         let mut out = Vec::with_capacity(items.len());
         let (mut x, mut row) = (0.0_f32, 0_u32);
         let mut top = strip_bottom() - STRIP_PAD;
         for (item, w, h) in items {
-            if x > 0.0 && x + w > ROW_MAX {
+            let limit = if row == 0 { ROW_MAX } else { UPPER_ROW_MAX };
+            if x > 0.0 && x + w > limit {
                 row += 1;
                 x = 0.0;
             }
@@ -384,15 +401,17 @@ impl Strip {
         [STRIP_X0, top - STRIP_PAD, x1 + STRIP_PAD, y1]
     }
 
-    /// The widest and tallest strip there is: every mark, both crests and
-    /// the chip.
+    /// The tallest strip there is: every mark, both crests, the split
+    /// delta and the remaining damage allowance.
     #[must_use]
     pub fn largest() -> Self {
         use crate::cardplate::SWING_SET;
         Self {
             marks: (1 << MARK_ORDER.len()) - 1,
-            swing: SWING_SET,
-            label: (1 << label::CREST_SHIFT) | (3 << (label::CREST_SHIFT + label::CREST_BITS)),
+            swing: SWING_SET | 1,
+            label: (1 << label::CREST_SHIFT)
+                | (3 << (label::CREST_SHIFT + label::CREST_BITS))
+                | (1 << label::TOTAL_SHIFT),
         }
     }
 
@@ -435,11 +454,11 @@ pub const fn strip_bottom() -> f32 {
 /// the strip inside it from its words, so there is one mesh.
 #[must_use]
 pub fn quad_rect() -> [f32; 4] {
-    let [x0, y0, x1, y1] = Strip::largest().rect();
+    let [x0, y0, _, y1] = Strip::largest().rect();
     [
         x0 - SHADOW_MARGIN,
         y0 - SHADOW_MARGIN,
-        x1 + SHADOW_MARGIN,
+        x0 + UPPER_ROW_MAX + 2.0 * STRIP_PAD + SHADOW_MARGIN,
         y1,
     ]
 }
@@ -530,6 +549,10 @@ mod tests {
             Some(fight),
             Some(swung),
             Some(Corner {
+                printed: Some((13, 9)),
+                ..fight
+            }),
+            Some(Corner {
                 plate: Plate::Lore(3),
                 ..Corner::default()
             }),
@@ -616,6 +639,7 @@ mod tests {
             let cells = strip.cells();
             let rank = |item: Item| match item {
                 Item::Chip => (0, 0),
+                Item::Damage => (1, 0),
                 Item::Mark(slot) => (2, slot),
                 Item::Crest(_) => (3, 0),
             };
@@ -636,8 +660,13 @@ mod tests {
                     assert!(apart, "{strip:?}: {a:?} overlaps {b:?}");
                 }
                 let [x0, y0, x1, y1] = a.rect;
+                let width = if y1 > strip_bottom() - MARK {
+                    ROW_MAX
+                } else {
+                    UPPER_ROW_MAX
+                };
                 assert!(
-                    x1 - STRIP_X0 - STRIP_PAD <= ROW_MAX + 1e-6,
+                    x1 - STRIP_X0 - STRIP_PAD <= width + 1e-6,
                     "{strip:?}: {a:?} runs past the row"
                 );
                 assert!(
@@ -682,6 +711,64 @@ mod tests {
         assert!(chip < edge, "the chip ends at {chip}");
         let mark = STRIP_X0 + STRIP_PAD + MARK;
         assert!(mark < edge, "the first mark ends at {mark}");
+        let both = STRIP_X0
+            + STRIP_PAD
+            + crate::cardplate::SPLIT_W
+            + MARK_GAP
+            + crate::cardplate::HEALTH_W;
+        assert!(both < edge, "a damaged, modified body ends at {both}");
+    }
+
+    #[test]
+    fn the_body_delta_and_unmarked_points_are_independent_of_each_other_and_of_crests() {
+        use crate::cardplate::{BIAS, SLOT_BITS, SLOT_MASK};
+        let body = Corner {
+            plate: Plate::Fight {
+                power: 5,
+                toughness: 3,
+                damage: 2,
+            },
+            swing: Some((1, 1)),
+            printed: Some((3, 4)),
+            ..Corner::default()
+        };
+        assert_eq!(body.body_delta(), Some((2, -1)));
+        assert_eq!(body.unmarked(), Some((1, 3)));
+        let strip = Strip::new(0, Some(body), [Some(0), Some(1)]);
+        assert_eq!(i32::try_from(strip.swing & SLOT_MASK).unwrap() - BIAS, 2);
+        assert_eq!(
+            i32::try_from((strip.swing >> SLOT_BITS) & SLOT_MASK).unwrap() - BIAS,
+            -1
+        );
+        assert_eq!((strip.label >> label::UNMARKED_SHIFT) & SLOT_MASK, 1);
+        assert_eq!(strip.label >> label::TOTAL_SHIFT, 3);
+        assert_eq!(
+            strip.cells().iter().map(|c| c.item).collect::<Vec<_>>(),
+            [Item::Chip, Item::Damage, Item::Crest(0), Item::Crest(1)]
+        );
+        assert_eq!(body.over_print(Some((5, 3))).chip(), 0);
+    }
+
+    #[test]
+    fn a_damage_meter_never_underflows_or_displays_a_false_denominator() {
+        let strip = |toughness, damage| {
+            let body = Corner {
+                plate: Plate::Fight {
+                    power: 1,
+                    toughness,
+                    damage,
+                },
+                ..Corner::default()
+            };
+            Strip::new(0, Some(body), [None, None])
+        };
+        assert!(strip(4, 0).is_empty());
+        assert!(strip(-1, 7).is_empty());
+        assert!(strip(0, 7).is_empty());
+        assert!(strip(1000, 7).is_empty());
+        let lethal = strip(4, u16::MAX);
+        assert_eq!(lethal.cells()[0].item, Item::Damage);
+        assert_eq!(lethal.label, 4 << label::TOTAL_SHIFT);
     }
 
     /// The word is the badge list's order, and nothing but the marks.

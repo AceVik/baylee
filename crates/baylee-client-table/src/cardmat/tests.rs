@@ -361,6 +361,7 @@ fn the_strip_is_in_the_same_place_in_both_languages() {
         ("STRIP_PAD", cardrail::STRIP_PAD),
         ("MARK", cardrail::MARK),
         ("MARK_GAP", cardrail::MARK_GAP),
+        ("UPPER_ROW_MAX", cardrail::UPPER_ROW_MAX),
         ("SHADOW_MARGIN", cardrail::SHADOW_MARGIN),
         ("CARD_ASPECT", cardrail::CARD_ASPECT),
     ] {
@@ -382,6 +383,8 @@ fn the_strip_is_in_the_same_place_in_both_languages() {
     for (name, ours) in [
         ("LABEL_CREST_SHIFT", cardrail::label::CREST_SHIFT),
         ("LABEL_CREST_BITS", cardrail::label::CREST_BITS),
+        ("LABEL_UNMARKED_SHIFT", cardrail::label::UNMARKED_SHIFT),
+        ("LABEL_TOTAL_SHIFT", cardrail::label::TOTAL_SHIFT),
     ] {
         assert_eq!(
             wgsl_const(src, name) as u32,
@@ -392,7 +395,7 @@ fn the_strip_is_in_the_same_place_in_both_languages() {
     assert_eq!(
         wgsl_const(src, "LABEL_ITEMS") as usize,
         2 + cardrail::MARK_ORDER.len() + baylee_client_core::cardcrest::MAX_CRESTS,
-        "the chip, the moon's empty place, every mark and the crests"
+        "the delta, damage, every mark and the crests"
     );
 }
 
@@ -1356,6 +1359,8 @@ fn the_plate_is_the_same_plate_in_both_languages() {
         ("PLATE_CAP", plate::PLATE_CAP),
         ("CHIP_GAP", plate::CHIP_GAP),
         ("CHIP_W", plate::CHIP_W),
+        ("SPLIT_W", plate::SPLIT_W),
+        ("HEALTH_W", plate::HEALTH_W),
         ("BADGE_H", plate::BADGE_H),
         ("BADGE_CORNER", plate::BADGE_CORNER),
         ("BADGE_DROP_X", plate::BADGE_DROP[0]),
