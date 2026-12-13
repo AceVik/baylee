@@ -5,11 +5,16 @@ use super::{
 };
 use crate::hud::{ChoicePreview, HandCardVisual, StackRowCard};
 pub(super) use crate::touch::HOLD;
-use crate::touch::{SLOP, Touched, reading::Hit};
+use crate::touch::{
+    SLOP, Touched,
+    reading::{Area, Hit},
+};
 use baylee_core::ids::ObjectId;
 use bevy::ecs::system::SystemParam;
 use bevy::picking::{hover::HoverMap, pointer::PointerId};
 use bevy::prelude::*;
+
+mod stack;
 
 /// Input that owns a press inside the choice drawer.
 #[derive(SystemParam)]
@@ -61,7 +66,7 @@ pub struct ChoiceTouch<'w, 's> {
     touched: Option<ResMut<'w, Touched>>,
     hand: Query<'w, 's, &'static HandCardVisual>,
     hand_rows: Query<'w, 's, (), With<crate::hud::HandRowCard>>,
-    stack: Query<'w, 's, (), With<StackRowCard>>,
+    stack: stack::StackSwipe<'w, 's>,
     rows: Query<'w, 's, Entity, RebuiltRow>,
     toggles: Query<'w, 's, &'static crate::hud::stack::StackGroupToggle>,
     scrollbars: Query<'w, 's, &'static bevy::ui_widgets::Scrollbar>,
@@ -93,7 +98,7 @@ impl ChoiceTouch<'_, '_> {
             {
                 (row, p.object, HoverSource::HeldChoice)
             } else if let Some((row, p)) = lineage_bearer(e, &self.hand, parents) {
-                let source = if self.stack.contains(row) {
+                let source = if self.stack.rows.contains(row) {
                     HoverSource::HeldStack
                 } else {
                     HoverSource::HeldHand
@@ -112,7 +117,18 @@ impl ChoiceTouch<'_, '_> {
                 object,
                 source,
                 zone,
-                in_hand: self.hand_rows.contains(row),
+                area: if self.hand_rows.contains(row) {
+                    Area::Hand
+                } else if source == HoverSource::HeldStack
+                    || (source == HoverSource::HeldHand
+                        && parents
+                            .iter_ancestors(row)
+                            .any(|e| self.stack.rows.contains(e)))
+                {
+                    Area::Stack
+                } else {
+                    Area::Other
+                },
             })
         };
         let under = |pointer| {
@@ -140,9 +156,12 @@ impl ChoiceTouch<'_, '_> {
             .bypass_change_detection()
             .reading
             .update(touches, now, under, resolve);
-        if frame.scroll.abs() > f32::EPSILON {
-            let scale = ui.map_or(1., |u| u.0.max(f32::EPSILON));
-            duel.hand_scroll = (duel.hand_scroll + frame.scroll / scale).max(0.);
+        let scale = ui.map_or(1., |u| u.0.max(f32::EPSILON));
+        if frame.hand_scroll.abs() > f32::EPSILON {
+            duel.hand_scroll = (duel.hand_scroll + frame.hand_scroll / scale).max(0.);
+        }
+        if let Some((row, by)) = frame.stack_scroll {
+            self.stack.drag(row, by / scale, parents);
         }
         frame
             .held

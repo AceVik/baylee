@@ -15,13 +15,20 @@ pub(crate) struct Hit {
     pub source: HoverSource,
     pub zone: Option<crate::input::HoverZone>,
     /// Stack target chips also use `HandCardVisual` but must never scroll the hand.
-    pub in_hand: bool,
+    pub area: Area,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Area {
+    Hand,
+    Stack,
+    Other,
 }
 
 #[derive(Clone, Copy)]
 enum Mode {
     Waiting,
-    Scroll,
+    Scroll { horizontal: bool },
     Read { back: bool },
 }
 
@@ -45,7 +52,8 @@ pub(crate) struct Reading {
 #[derive(Default)]
 pub(crate) struct Frame {
     pub held: Option<(Hit, Vec2)>,
-    pub scroll: f32,
+    pub hand_scroll: f32,
+    pub stack_scroll: Option<(Entity, f32)>,
 }
 
 impl Reading {
@@ -140,17 +148,24 @@ impl Reading {
         let offset = finger.position() - press.start;
         if matches!(press.mode, Mode::Waiting) {
             if offset.length_squared() > SLOP * SLOP {
-                press.mode = Mode::Scroll;
+                press.mode = Mode::Scroll {
+                    horizontal: offset.x.abs() > offset.y.abs(),
+                };
             } else if now.saturating_sub(press.since) >= HOLD {
                 press.mode = Mode::Read { back: false };
             }
         }
         let mut result = Frame::default();
         match &mut press.mode {
-            Mode::Scroll => {
+            Mode::Scroll { horizontal } => {
                 self.ignore(id);
-                if press.hit.in_hand && offset.x.abs() > offset.y.abs() {
-                    result.scroll = press.last.x - finger.position().x;
+                let delta = press.last - finger.position();
+                match (press.hit.area, *horizontal) {
+                    (Area::Hand, true) => result.hand_scroll = delta.x,
+                    (Area::Stack, false) if delta.y.abs() > f32::EPSILON => {
+                        result.stack_scroll = Some((press.hit.row, delta.y));
+                    }
+                    _ => {}
                 }
             }
             Mode::Waiting | Mode::Read { .. } => {

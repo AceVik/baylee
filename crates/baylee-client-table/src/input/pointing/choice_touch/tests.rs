@@ -216,6 +216,59 @@ fn dragging_before_the_hold_scrolls_only_the_hand_and_never_taps_on_return() {
 }
 
 #[test]
+fn a_stack_swipe_spends_only_the_remaining_distance_on_the_list() {
+    use crate::hud::{
+        Scrolls,
+        stack::{StackTextBox, StackTextRow},
+    };
+    let (mut app, _) = app_with_card();
+    let card = row(&mut app, true);
+    let surface = |height| {
+        (
+            ScrollPosition::default(),
+            ComputedNode {
+                size: Vec2::new(200., 100.),
+                content_size: Vec2::new(200., height),
+                inverse_scale_factor: 1.,
+                ..default()
+            },
+        )
+    };
+    let body = app.world_mut().spawn((Scrolls, surface(230.))).id();
+    let text_box = app
+        .world_mut()
+        .spawn((
+            StackTextBox {
+                object: ObjectId::new(7, 0),
+            },
+            surface(124.),
+        ))
+        .id();
+    app.world_mut()
+        .entity_mut(card)
+        .insert((ChildOf(body), StackTextRow { text_box }));
+    touch(&mut app, card, TouchPhase::Started, 210.);
+    touch(&mut app, card, TouchPhase::Moved, 150.);
+    release(&mut app, card, Duration::from_millis(70));
+    untouched(&app);
+    let offset = |app: &App, e| app.world().get::<ScrollPosition>(e).unwrap().y;
+    assert!((offset(&app, text_box) - 24.).abs() < 0.01);
+    assert!((offset(&app, body) - 16.).abs() < 0.01);
+
+    // Once reading, even a vertical movement cannot move the panel.
+    touch(&mut app, card, TouchPhase::Started, 210.);
+    app.world_mut()
+        .resource_mut::<Time<Real>>()
+        .advance_by(HOLD);
+    app.update();
+    touch(&mut app, card, TouchPhase::Moved, 150.);
+    assert!(app.world().resource::<Duel>().hovered.is_some());
+    assert!((offset(&app, body) - 16.).abs() < 0.01);
+    release(&mut app, card, HOLD);
+    untouched(&app);
+}
+
+#[test]
 fn a_second_finger_cancels_the_preview_and_both_releases_are_consumed() {
     let (mut app, tile) = app_with_card();
     touch(&mut app, tile, TouchPhase::Started, 150.);
