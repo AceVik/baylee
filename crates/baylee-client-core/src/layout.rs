@@ -1259,7 +1259,11 @@ impl TableLayout {
         let width = standard_board(seats.len(), aspect).min(needed.max(MIN_POD_WIDTH));
         let ring = Self::ring_at_width(seats, aspect, None, duel_depth(aspect), width);
         let table = Self::frame_at_width(ring, seats, aspect, width);
-        if seats.len() >= 6
+        // Two opposing runs fill a very wide canvas. On a laptop the
+        // far side alone binds the fit, leaving sky above and below the
+        // table and shrinking the local team's boards.
+        if aspect >= 2.4
+            && seats.len() >= 6
             && let Some(rows) =
                 frame::opposite_teams(seats, Vec2::new(width, POD_DEPTH) * 0.5, aspect)
             && let Some((lo, hi)) = table.extent()

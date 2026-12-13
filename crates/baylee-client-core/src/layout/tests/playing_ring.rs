@@ -40,6 +40,8 @@ fn landscape_keeps_three_teams_in_distinct_runs_without_empty_flanks() {
         let seats = (0..n)
             .map(|i| Seat::on(PlayerId::new(i), Some(i % 3)))
             .collect::<Vec<_>>();
+        let laptop = TableLayout::playing_ring(&seats, 2.06, 1);
+        assert!(laptop.slots.iter().any(|s| s.facing.sin().abs() > 0.25));
         let table = TableLayout::playing_ring(&seats, 3., 1);
         assert!(table.keeps_clear());
         let player = |index: usize| table.slots[index];
