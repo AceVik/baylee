@@ -498,7 +498,7 @@ impl Cues {
                 } => self.enqueue(Beat::seated(Cue::Activated, controller)),
                 LogEvent::Countered { .. } => self.push(Cue::Countered),
                 LogEvent::Discarded { player, .. } => {
-                    self.enqueue(Beat::seated(Cue::Discarded, player))
+                    self.enqueue(Beat::seated(Cue::Discarded, player));
                 }
                 LogEvent::DayNight { now } => {
                     // A chain can move the dial more than once in one frame.
@@ -511,10 +511,10 @@ impl Cues {
                     self.push(now);
                 }
                 LogEvent::BecameMonarch { player } => {
-                    self.enqueue(Beat::seated(Cue::Crowned, player))
+                    self.enqueue(Beat::seated(Cue::Crowned, player));
                 }
                 LogEvent::TookInitiative { player } => {
-                    self.enqueue(Beat::seated(Cue::Initiative, player))
+                    self.enqueue(Beat::seated(Cue::Initiative, player));
                 }
                 _ => {}
             }
