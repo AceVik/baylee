@@ -603,6 +603,7 @@ fn panel_with(entries: &LogTail, statics: Option<GameStatic>) -> (App, Entity) {
         .insert_resource(fonts())
         .insert_resource(crate::settings::ClientSettings::default())
         .init_resource::<LogRevision>()
+        .init_resource::<search::LogSearch>()
         .add_systems(Update, sync_log);
     let mut queue = bevy::ecs::world::CommandQueue::default();
     let panel = {

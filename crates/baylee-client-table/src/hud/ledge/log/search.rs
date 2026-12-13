@@ -437,8 +437,10 @@ mod tests {
 
     #[test]
     fn pasted_unicode_is_bounded_at_a_character_boundary() {
-        let mut search = LogSearch::default();
-        search.field = TextBuffer::new(&"ä".repeat(80));
+        let mut search = LogSearch {
+            field: TextBuffer::new(&"ä".repeat(80)),
+            ..default()
+        };
         search.limit();
         assert_eq!(search.query().chars().count(), 64);
         assert_eq!(search.field.cursor(), search.query().len());
