@@ -3,10 +3,11 @@
 use super::{
     LobbyState,
     advent::{Book, LoadReward, RefreshInventory},
-    central,
+    central, deck_picker,
 };
 use crate::{
     shellkit::focus::{Activated, TabOrder},
+    sound::tower::TowerSound,
     ui_button::Clicks,
 };
 use baylee_account::{
@@ -20,6 +21,7 @@ use std::sync::{
 };
 use uuid::Uuid;
 mod draw;
+mod picker;
 #[cfg(test)]
 mod tests;
 mod worker;
@@ -28,7 +30,8 @@ use worker::{Deck, Job, Reply};
 pub(crate) const ORDER: TabOrder = TabOrder {
     name: "deck-appearance",
     stops: &[
-        "close", "sleeve", "mat", "default", "item", "previous", "next", "apply", "retry",
+        "close", "sleeve", "mat", "default", "format", "sort", "item", "previous", "next", "back",
+        "apply", "retry",
     ],
     modal: true,
 };
@@ -46,6 +49,9 @@ pub(crate) struct OpenEditor;
 #[require(crate::ui_button::UiButton)]
 enum Action {
     Close,
+    Back,
+    Format,
+    Sort,
     Deck(Uuid),
     Slot(Kind),
     Select(Option<Id>),
@@ -55,7 +61,7 @@ enum Action {
     Page(usize),
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Origin {
     Editor(Uuid),
     Reward(Id, Kind),
@@ -65,7 +71,9 @@ enum Origin {
 pub(crate) struct Page {
     origin: Option<Origin>,
     owner: Option<central::Handle>,
-    decks: Vec<(Uuid, String)>,
+    decks: Vec<baylee_client_core::lobby::DeckSummary>,
+    picker: deck_picker::State,
+    format: Option<String>,
     deck: Option<Deck>,
     reading: Option<Uuid>,
     kind: Option<Kind>,
@@ -95,7 +103,9 @@ impl Page {
     fn read(&mut self, id: Uuid) {
         self.reading = Some(id);
         self.deck = None;
-        self.list_index = 0;
+        if matches!(self.origin, Some(Origin::Editor(_))) {
+            self.list_index = 0;
+        }
         self.request(Job::Read(id));
     }
 
@@ -132,7 +142,11 @@ impl Page {
         };
         match origin {
             Origin::Editor(id) => self.read(id),
-            Origin::Reward(..) => self.request(Job::List),
+            Origin::Reward(id, kind) => {
+                self.kind = Some(kind);
+                self.selected = Some(id);
+                self.request(Job::List);
+            }
         }
     }
 
@@ -236,7 +250,11 @@ fn open(
     }
 }
 
-fn poll(mut page: ResMut<Page>, mut images: MessageWriter<LoadReward>) {
+fn poll(
+    mut page: ResMut<Page>,
+    mut images: MessageWriter<LoadReward>,
+    mut sounds: Option<MessageWriter<TowerSound>>,
+) {
     let Some(recv) = &page.pending else {
         return;
     };
@@ -249,7 +267,12 @@ fn poll(mut page: ResMut<Page>, mut images: MessageWriter<LoadReward>) {
     match answer {
         Ok(Reply::Decks(decks)) => page.decks = decks,
         Ok(Reply::Loaded(deck)) => page.loaded(deck, false, &mut images),
-        Ok(Reply::Saved(deck)) => page.loaded(deck, true, &mut images),
+        Ok(Reply::Saved(deck)) => {
+            page.loaded(deck, true, &mut images);
+            if let Some(sounds) = &mut sounds {
+                sounds.write(TowerSound::RewardClaim);
+            }
+        }
         Err(e) => page.problem = Some(e),
     }
 }
@@ -291,7 +314,11 @@ fn act(
             continue;
         }
         match action {
-            Action::Deck(id) if page.decks.iter().any(|(d, _)| *d == id) => page.read(id),
+            Action::Deck(_) | Action::Back | Action::Sort | Action::Format | Action::Page(_)
+                if matches!(page.origin, Some(Origin::Reward(..))) =>
+            {
+                page.navigate(action)
+            }
             Action::Slot(kind) if matches!(page.origin, Some(Origin::Editor(_))) => {
                 page.kind = Some(kind);
                 page.list_index = 0;

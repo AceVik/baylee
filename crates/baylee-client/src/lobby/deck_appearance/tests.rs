@@ -11,6 +11,121 @@ use baylee_account::advent::Kind;
 use bevy::prelude::*;
 use uuid::Uuid;
 
+fn reward_page() -> super::Page {
+    let reward = [2; 16];
+    super::Page {
+        origin: Some(super::Origin::Reward(reward, Kind::Sleeve)),
+        kind: Some(Kind::Sleeve),
+        selected: Some(reward),
+        decks: (0..8)
+            .map(|n| baylee_client_core::lobby::DeckSummary {
+                id: Uuid::now_v7().to_string(),
+                name: format!("Orion {n}"),
+                format: if n == 7 { "commander" } else { "standard" }.into(),
+                ..default()
+            })
+            .collect(),
+        ..default()
+    }
+}
+
+#[test]
+fn reward_picker_rejects_stale_clicks_and_restores_filters_after_returning() {
+    let mut page = reward_page();
+    let standard = Uuid::parse_str(&page.decks[0].id).unwrap();
+    let commander = Uuid::parse_str(&page.decks[7].id).unwrap();
+    page.navigate(Action::Page(1));
+    assert_eq!(page.list_index, 1);
+    page.navigate(Action::Page(usize::MAX));
+    page.navigate(Action::Deck(standard));
+    assert_eq!(page.list_index, 1);
+    assert!(page.reading.is_none());
+    page.navigate(Action::Sort);
+    assert_eq!(page.list_index, 0);
+    page.navigate(Action::Format);
+    assert_eq!(page.format.as_deref(), Some("commander"));
+    page.navigate(Action::Deck(standard));
+    assert!(page.reading.is_none());
+    page.navigate(Action::Deck(commander));
+    assert_eq!(page.reading, Some(commander));
+    page.navigate(Action::Deck(standard));
+    page.navigate(Action::Format);
+    assert_eq!(page.reading, Some(commander));
+    page.navigate(Action::Back);
+    assert!(page.reading.is_none());
+    assert_eq!(
+        page.picker.sort,
+        baylee_client_core::lobby::shelf::Sort::Name
+    );
+    assert_eq!(page.format.as_deref(), Some("commander"));
+    page.navigate(Action::Format);
+    assert_eq!(page.format.as_deref(), Some("standard"));
+    page.navigate(Action::Page(1));
+    page.navigate(Action::Deck(Uuid::parse_str(&page.decks[6].id).unwrap()));
+    assert!(page.reading.is_some());
+    page.navigate(Action::Back);
+    assert_eq!(page.list_index, 1);
+    assert_eq!(page.selected, Some([2; 16]));
+    page.navigate(Action::Format);
+    assert!(page.format.is_none());
+}
+
+fn reward_actions(page: &super::Page) -> Vec<Action> {
+    use crate::lobby::advent::collection::tests::{collection, kit};
+    let mut world = World::new();
+    let mut c = world.commands();
+    let body = c.spawn(Node::default()).id();
+    let foot = c.spawn(Node::default()).id();
+    super::draw::contents(
+        &mut c,
+        body,
+        foot,
+        kit(&UiFonts::default(), true),
+        page,
+        &collection(),
+    );
+    world.flush();
+    world.query::<&Action>().iter(&world).copied().collect()
+}
+
+#[test]
+fn reward_picker_tiles_only_preview_and_applying_is_explicit_and_idempotent() {
+    let mut page = reward_page();
+    let actions = reward_actions(&page);
+    assert!(actions.contains(&Action::Sort));
+    assert!(actions.contains(&Action::Format));
+    assert!(actions.contains(&Action::Page(1)));
+    assert_eq!(
+        actions
+            .iter()
+            .filter(|a| matches!(a, Action::Deck(_)))
+            .count(),
+        6
+    );
+    assert!(!actions.contains(&Action::Apply));
+
+    let id = Uuid::parse_str(&page.decks[0].id).unwrap();
+    page.navigate(Action::Deck(id));
+    page.deck = Some(super::Deck {
+        id,
+        name: "Orion 0".into(),
+        look: default(),
+    });
+    let actions = reward_actions(&page);
+    assert!(actions.contains(&Action::Apply));
+    assert!(actions.contains(&Action::Back));
+    assert!(!actions.iter().any(|a| matches!(a, Action::Deck(_))));
+
+    page.deck.as_mut().unwrap().look.sleeve = page.selected;
+    page.saved = true;
+    let actions = reward_actions(&page);
+    assert!(actions.contains(&Action::Back));
+    assert!(!actions.contains(&Action::Apply));
+    page.navigate(Action::Back);
+    assert!(page.deck.is_none());
+    assert!(!page.saved);
+}
+
 #[test]
 fn collection_deck_picker_labels_ranked_designs_and_keeps_unknown_items_selectable() {
     use super::{Deck, Origin, Page, draw};
