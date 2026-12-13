@@ -25,6 +25,73 @@ fn control(app: &mut App, press: ChatPress) -> Entity {
 }
 
 #[test]
+fn the_first_tab_press_after_opening_with_a_focused_composer_works_on_mouse_and_touch() {
+    use baylee_client_core::social::{ChatPrefs, Me};
+    for pointer in [PointerId::Mouse, PointerId::Touch(1)] {
+        let mut app = app();
+        let (machine, _) = Social::start(
+            Me {
+                tag: "AB12".to_owned(),
+                handle: "Alice#AB12".to_owned(),
+                guest: false,
+                gateway: "https://example.test".to_owned(),
+            },
+            None,
+            None,
+            ChatPrefs::default(),
+            1_000,
+            &mut crate::social::OsEntropy,
+        );
+        let mut ui = ChatUi::default();
+        let mut host = app.world_mut().resource_mut::<SocialHost>();
+        host.machine = Some(machine);
+        crate::social::header_ask(&mut host, &mut ui, crate::lobby::ShellAsk::Chat);
+        assert!(ui.typing);
+        assert_eq!(ui.tab, ChatTab::Private);
+        app.insert_resource(ui);
+        let counts = [
+            (ChatTab::Global, 8, false),
+            (ChatTab::Private, 0, false),
+            (ChatTab::Group, 0, false),
+        ];
+        let style = head::Style::new(
+            560.,
+            Frame::Lobby,
+            false,
+            &counts,
+            ChatTab::Private,
+            Lang::De,
+            &TabFilter::standard(ChatTab::Private),
+        );
+        let controls = head::head_parts(
+            &mut app.world_mut().commands(),
+            &UiFonts::default(),
+            Lang::De,
+            &counts,
+            ChatTab::Private,
+            style,
+        );
+        app.world_mut().flush();
+        for action in [
+            PointerAction::Press(PointerButton::Primary),
+            PointerAction::Release(PointerButton::Primary),
+        ] {
+            testing::frame(&mut app, pointer, Some(controls[0]), &[action]);
+        }
+        assert_eq!(app.world().resource::<ChatUi>().tab, ChatTab::Global);
+        assert_eq!(
+            app.world()
+                .resource::<SocialHost>()
+                .machine()
+                .unwrap()
+                .composer()
+                .target(),
+            &Target::Global
+        );
+    }
+}
+
+#[test]
 fn nested_window_buttons_only_toggle_the_inner_action_once() {
     let mut app = app();
     let outer = control(&mut app, ChatPress::Friends);
