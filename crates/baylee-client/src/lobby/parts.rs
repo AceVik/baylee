@@ -590,7 +590,7 @@ pub(super) fn identity_gradient(identity: &str) -> BackgroundGradient {
 /// tile's own dark, mixed here rather than blended, so the name and the
 /// credit on it keep their contrast (ink 7 : 1, muted 4.5 : 1) under a white
 /// identity too.
-fn tinted(colour: Color, share: f32) -> Color {
+pub(super) fn tinted(colour: Color, share: f32) -> Color {
     let ground = tokens::OPAQUE.to_srgba();
     let colour = colour.to_srgba();
     let mix = |a: f32, b: f32| a + (b - a) * share;

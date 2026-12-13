@@ -200,6 +200,7 @@ fn tile_gallery(
             Pickable::IGNORE,
         ))
         .id();
+    crate::lobby::thumbnails::palette::request(commands, band, look.art.as_ref());
     let title = gallery_title(commands, kit, lang, look, more);
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(banner) = look.banner {
@@ -304,6 +305,7 @@ fn tile_list(
         ))
         .id();
     decorate_tile_card(commands, card, look, open, kit.m.scaled(8.0));
+    crate::lobby::thumbnails::palette::request(commands, card, look.art.as_ref());
 
     let lead = commands
         .spawn((
@@ -456,7 +458,7 @@ fn tile_compact(
         ))
         .id();
     decorate_tile_card(commands, card, look, open, kit.m.scaled(8.0));
-
+    crate::lobby::thumbnails::palette::request(commands, card, look.art.as_ref());
     let head = commands
         .spawn((
             Node {

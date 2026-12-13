@@ -233,7 +233,7 @@ impl Plugin for LobbyPlugin {
                         (
                             (preview::editions::resolve, thumbnails::load).chain(),
                             thumbnails::prefetch_art,
-                            thumbnails::load_art,
+                            (thumbnails::load_art, thumbnails::palette::paint).chain(),
                             thumbnails::fade_art,
                             deck_frame::animate_deck_frames,
                         ),

@@ -390,6 +390,7 @@ pub(super) fn fade_art(
 const ARTISTS_FILE: &str = "artists.json";
 
 mod artists;
+pub(super) mod palette;
 
 /// Reads cached `scryfall_id -> artist` credits from disk.
 pub(crate) fn cached_artists() -> BTreeMap<String, String> {
