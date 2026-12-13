@@ -7,7 +7,7 @@
 #[allow(clippy::wildcard_imports)] // the builder's own vocabulary
 use super::*;
 use crate::shellkit::focus::Current;
-use crate::shellkit::surfaces;
+use crate::shellkit::{surfaces, text::wrapping};
 use baylee_client_core::deckbuilder::{Rarity, STAT_GROUPS};
 
 /// The tallest a curve bar gets, before the text step.
@@ -445,7 +445,7 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
                 .spawn((
                     Node {
                         width: Val::Percent(100.0),
-                        height: m.px(26.0),
+                        height: m.px(10.0),
                         flex_shrink: 0.0,
                         border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                         overflow: Overflow::clip(),
@@ -474,48 +474,6 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
                         Pickable::IGNORE,
                     ))
                     .id();
-                let font = tf_bold(kit.fonts, m.small * 0.9);
-                let mark_size = match font.font_size {
-                    bevy::text::FontSize::Px(size) => size,
-                    _ => m.small,
-                };
-                let glyph_opt = crate::manaui::glyph_of(letter);
-                let said = commands
-                    .spawn((
-                        Text::new(if glyph_opt.is_some() {
-                            String::new()
-                        } else {
-                            letter.to_string()
-                        }),
-                        font.clone(),
-                        TextColor(crate::shellkit::tokens::INK_ON_LIGHT),
-                        TextLayout::no_wrap(),
-                        Node {
-                            min_width: px_fixed(0.0),
-                            flex_shrink: 1.0,
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ))
-                    .id();
-                if let Some(g) = glyph_opt {
-                    let mark = commands
-                        .spawn((
-                            TextSpan::new(g.to_string()),
-                            crate::manaui::mana_tf(kit.fonts, mark_size),
-                            TextColor(crate::shellkit::tokens::INK_ON_LIGHT),
-                            ChildOf(said),
-                        ))
-                        .id();
-                    crate::manaui::ink_span(commands, mark, &g.to_string(), mark_size);
-                }
-                commands.spawn((
-                    TextSpan::new(format!(" {:.0}%", share * 100.0)),
-                    font,
-                    TextColor(crate::shellkit::tokens::INK_ON_LIGHT),
-                    ChildOf(said),
-                ));
-                commands.entity(part).add_child(said);
                 commands.entity(strip).add_child(part);
             }
             pip_items.push(strip);
@@ -561,36 +519,35 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
                 m.scaled(16.0),
                 px_fixed(0.0),
             );
-            let detail = cell(
-                commands,
-                kit,
-                &Phrase::BuildPipsDetail.fill(lang, &[&p_cnt.to_string(), &s_cnt.to_string()]),
-                m.small * 0.88,
-                tokens::INK,
-                false,
-            );
+            // Even a single pip gets a readable share. An in-bar label
+            // could be narrower than a single glyph in a five-colour deck.
+            let mut words =
+                Phrase::BuildPipsDetail.fill(lang, &[&p_cnt.to_string(), &s_cnt.to_string()]);
+            if total_pips > 0 {
+                let pct = (u32::from(p_cnt) * 100 + total_pips / 2) / total_pips;
+                words = format!("{pct}% · {words}");
+            }
+            let detail = wrapping(commands, kit, &words, m.small * 0.88, tokens::INK);
             commands.entity(badge).add_children(&[disc, detail]);
             commands.entity(balance_row).add_child(badge);
         }
         pip_items.push(balance_row);
-        pip_items.push(cell(
+        pip_items.push(wrapping(
             commands,
             kit,
             Phrase::BuildAnalysisSources.text(lang),
             m.small,
             tokens::MUTED,
-            false,
         ));
         if deck.missing().is_empty() {
             for (at, colour) in ["W", "U", "B", "R", "G"].iter().enumerate() {
                 if pips[at] > 0 && mana_sources[at] == 0 {
-                    pip_items.push(cell(
+                    pip_items.push(wrapping(
                         commands,
                         kit,
                         &Phrase::BuildAnalysisNoSource.fill(lang, &[colour]),
                         m.small,
                         tokens::GOLD,
-                        false,
                     ));
                 }
             }
@@ -647,23 +604,21 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
         tokens::ACCENT,
         true,
     );
-    let note = cell(
+    let note = wrapping(
         commands,
         kit,
         Phrase::BuildAnalysisAssumption.text(lang),
         m.small,
         tokens::MUTED,
-        false,
     );
     let mut analysis_items = vec![title, turns, result, note];
     if chance.is_some_and(|p| p < 0.5) {
-        analysis_items.push(cell(
+        analysis_items.push(wrapping(
             commands,
             kit,
             Phrase::BuildAnalysisLowOdds.text(lang),
             m.small,
             tokens::GOLD,
-            false,
         ));
     }
     let variants = env.prefs.variants_for_deck(deck.editing().unwrap_or("new"));
@@ -689,7 +644,7 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
                     ))
                 })
                 .unwrap_or_else(|| Phrase::BuildAnalysisUnavailable.fill(lang, &[&variant.label]));
-            analysis_items.push(cell(commands, kit, &text, m.small, tokens::INK, false));
+            analysis_items.push(wrapping(commands, kit, &text, m.small, tokens::INK));
         }
     }
     let analysis_card = stat_card(commands, kit, &analysis_items);
@@ -839,16 +794,14 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
         None,
         (Press::Build(BuildPress::DrawSeven), stop("draw")),
     );
-    let note = cell(
+    let note = wrapping(
         commands,
         kit,
         Phrase::BuildDrawNote.text(lang),
         m.small,
         tokens::MUTED,
-        false,
     );
-    let draw_line = line(commands, kit, &[draw, note]);
-    let mut sim_items = vec![odds_head, odds_text, draw_line];
+    let mut sim_items = vec![odds_head, odds_text, draw, note];
 
     let sim = &ui.hand_sim;
     let valid = sim.valid(deck);
@@ -872,21 +825,19 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
                 .map(u32::to_string)
                 .collect::<Vec<_>>()
                 .join(" / ");
-            sim_items.push(cell(
+            sim_items.push(wrapping(
                 commands,
                 kit,
                 &Phrase::SampleStatsResult.fill(lang, &[&values]),
                 m.small,
                 tokens::INK,
-                false,
             ));
-            sim_items.push(cell(
+            sim_items.push(wrapping(
                 commands,
                 kit,
                 Phrase::SampleStatsNote.text(lang),
                 m.small,
                 tokens::MUTED,
-                false,
             ));
         }
     }
@@ -939,7 +890,7 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
                 ));
             }
             if sim.mulligans > 0 {
-                sim_items.push(cell(
+                sim_items.push(wrapping(
                     commands,
                     kit,
                     &Phrase::SampleBottomPrompt.fill(
@@ -948,7 +899,6 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
                     ),
                     m.small,
                     tokens::INK,
-                    false,
                 ));
             }
         }
