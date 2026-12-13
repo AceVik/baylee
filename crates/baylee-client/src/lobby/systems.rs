@@ -672,6 +672,7 @@ pub(super) fn watch(
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)] // Platform input routing across lobby and editor fields.
 pub(super) fn softkeys(
     mut keys: ResMut<SoftKeyboard>,
+    input: Res<crate::shellkit::InputClass>,
     mut state: ResMut<LobbyState>,
     mut scrolled: ResMut<Scrolled>,
     mailbox: Res<Mailbox>,
@@ -848,7 +849,11 @@ pub(super) fn softkeys(
             }
             SoftKey::Submit => {
                 if let Field::RoomBoard(seat) = state.lobby.focus() {
-                    if let Some(slot) = state.lobby.room_matches(seat).first().copied() {
+                    // Done on the touch keyboard uncovers the results. Only
+                    // the explicit + controls put a permanent onto the board.
+                    if *input == crate::shellkit::InputClass::Pointer
+                        && let Some(slot) = state.lobby.room_matches(seat).first().copied()
+                    {
                         state.lobby.room_add_card(seat, slot);
                     }
                     keys.close();

@@ -515,6 +515,7 @@ explicit add and replacement controls take a result by touch. Scrolling
 through cards does not open a floating preview under the finger.
 
 The host can also inspect a permanent in the starting-position search.
+Done on a touch keyboard dismisses it without choosing the first hit.
 Tapping a result opens the same reader and keeps the query. The two
 plus buttons add a copy, with the second opening the edition and finish
 chooser for that copy. The reader does not alter the seat or an open deck.
