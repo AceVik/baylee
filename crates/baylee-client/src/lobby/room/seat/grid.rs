@@ -118,6 +118,90 @@ pub(in crate::lobby::room) fn draw(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shellkit::{ShellMetrics, TextSize, Viewport};
+    use client_core::lobby::{GameListing, GameSeat};
+
+    #[test]
+    fn long_names_and_eight_teams_share_two_aligned_rows() {
+        let (mut app, fonts) = crate::face::testing::layout_app();
+        let mut state = LobbyState::default();
+        state.lobby.apply(LobbyEvent::LoggedIn {
+            token: "local".into(),
+            username: None,
+        });
+        state
+            .lobby
+            .apply(LobbyEvent::Games(GameListing::of(vec![GameSummary {
+                id: "local-table".into(),
+                state: "waiting".into(),
+                yours: true,
+                seats: (0_u8..8)
+                    .map(|i| GameSeat {
+                        seat: u32::from(i),
+                        taken: true,
+                        player: Some(format!("Long player name number {i}")),
+                        team: Some(i + 1),
+                        host: i == 0,
+                        you: i == 0,
+                        deck: format!("A long deck name for chair {i}"),
+                        ..default()
+                    })
+                    .collect(),
+                ..default()
+            }])));
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(Viewport::desktop(1280., 720.), TextSize::M),
+            language: Lang::En,
+        };
+        let mut commands = app.world_mut().commands();
+        let root = commands
+            .spawn(Node {
+                width: px_fixed(900.),
+                height: px_fixed(580.),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            })
+            .id();
+        let details = commands.spawn(Node::default()).id();
+        draw(
+            &mut commands,
+            root,
+            details,
+            &state,
+            kit,
+            Metrics::of(1280.),
+            0,
+        );
+        app.world_mut().flush();
+        for _ in 0..4 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let mut controls = world.query::<(&Press, &ChildOf, &bevy::ui::UiGlobalTransform)>();
+        let mut chairs = [Rect::default(); 8];
+        for (press, parent, pose) in controls.iter(world) {
+            if let Press::Room(RoomPress::Inspect(at)) = press {
+                let seat = world.get::<ChildOf>(parent.parent()).unwrap().parent();
+                let center = world
+                    .get::<bevy::ui::UiGlobalTransform>(seat)
+                    .unwrap()
+                    .translation;
+                let size = world.get::<ComputedNode>(seat).unwrap().size();
+                assert!((pose.translation.x - center.x).abs() <= 1.);
+                chairs[usize::from(*at)] = Rect::from_center_size(center, size);
+            }
+        }
+        for (i, chair) in chairs.iter().enumerate() {
+            assert!(chair.width() > 200. && chair.height() > 150., "{chair:?}");
+            assert!((chair.height() - chairs[0].height()).abs() <= 1.);
+            assert!((chair.width() - chairs[0].width()).abs() <= 1.);
+            assert!((chair.center().x - chairs[7 - i].center().x).abs() <= 1.);
+            assert!((chair.min.y - chairs[(i / 4) * 4].min.y).abs() <= 1.);
+        }
+        assert!(chairs[4].min.y - chairs[0].max.y >= kit.m.hit);
+    }
+
     #[test]
     fn clockwise_seats_wrap_without_losing_a_chair() {
         assert_eq!(arcs(8, 4), [vec![0, 1, 2, 3], vec![7, 6, 5, 4]]);
