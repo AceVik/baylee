@@ -157,3 +157,9 @@ nothing (`mana::Kept::Gap`), so a stream has neither holes nor doubles.
 Both tables go with the game's record (`ON DELETE CASCADE`); an account's
 deletion empties its key (`mana::forget_player`). The export reads them
 through `mana::streams_of` only. The `schema::mana` test exercises it.
+
+`mana_compare` (migration 38) holds one row per accepted comparison
+batch. The game record owns these rows through `ON DELETE CASCADE`.
+Account deletion clears their pseudonymous player key through
+`mana_compare::forget_player`. The comparison export omits the key and
+the terms version.

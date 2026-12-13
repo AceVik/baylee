@@ -210,13 +210,11 @@ fn ends(text: &str) -> bool {
         .is_some_and(|line| line["kind"] == "end")
 }
 
-/// The fields of a mana stream a client fills with text of its own: the
-/// only places a name could be put. Every other string is one of the
-/// contract's words, mana notation or colour letters.
+/// Free-text values in a client's payment stream or comparison batch.
 const STREAM_TEXTS: [&str; 5] = ["build", "planner", "format", "mode", "model"];
 
-/// Whether `value` holds `name` under one of [`STREAM_TEXTS`], ignoring
-/// case.
+/// Also check the client's free-form comparison reason names, which are
+/// keys in `counts.outside` rather than text values.
 fn names_in_stream(value: &Value, name: &str) -> bool {
     let name = name.to_lowercase();
     let mut stack = vec![value];
@@ -225,6 +223,14 @@ fn names_in_stream(value: &Value, name: &str) -> bool {
             Value::Object(fields) => {
                 for (key, field) in fields {
                     match field {
+                        Value::Object(reasons) if key == "outside" => {
+                            if reasons
+                                .keys()
+                                .any(|reason| reason.to_lowercase().contains(&name))
+                            {
+                                return true;
+                            }
+                        }
                         Value::String(text) if STREAM_TEXTS.contains(&key.as_str()) => {
                             if text.to_lowercase().contains(&name) {
                                 return true;
@@ -747,10 +753,14 @@ mod tests {
             counts: r#"{"decisions":3}"#.to_owned(),
             samples: r#"["AAAA"]"#.to_owned(),
         };
+        let mut named_reason = batch(2, "0.3.4");
+        named_reason.counts = r#"{"decisions":1,"outside":{"Alice":1}}"#.to_owned();
         let batches = [
             batch(0, "0.3.4"),
             batch(0, "0.3.4"),
             batch(1, "Alice's build"),
+            batch(2, "0.3.4"),
+            named_reason,
         ];
         let out = mana_compares("000007", &batches, &["alice".to_owned()]);
         assert_eq!(out.len(), 1, "the seat naming Alice is left out");

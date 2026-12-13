@@ -3043,6 +3043,16 @@ every game of the account, nothing without the key, which never leaves the
 gateway), the account's recorded games before this one, the seat's kind,
 the client the first batch named, and the terms version it was kept under.
 
+**Mana comparisons.** `POST /games/{game}/mana/compare` takes a
+`mana_compare_v1` batch under the same session, seat, terms and training
+key checks. The gateway adds the player key and terms version. A batch
+holds comparison counts and up to eight base64 samples, each at most
+3,072 bytes decoded and starting with `MCS1`. The request limit is 48 KiB.
+The gateway accepts up to 40 batches and 200 samples per game and seat
+(`409` when full) and up to 30 batches per account per hour (`429`).
+These also count towards the payment stream's rate limits. A `404` stops
+the client's comparison sender for that gateway session.
+
 **The export.** `baylee-gateway records export` writes, beside a game's
 `NNNNNN.jsonl.gz`, each kept seat's stream as `NNNNNN.mana.<seat>.jsonl.gz`:
 the head first, its `game` the file stem since the export keeps no game id,
@@ -3057,8 +3067,8 @@ The Mana-AI's comparison batches (`POST /games/{game}/mana/compare`, table
 `NNNNNN.manacompare.<seat>.jsonl.gz`: a line a batch (`contract`, `game` the
 file stem, `seat`, `client`, `model`, `mode`, `format`, `seats`, `counts`,
 `samples`), without the player key and the terms; a seat whose batches hold a
-seated account's name in `build`, `planner`, `format`, `mode` or `model` is
-left out.
+seated account's name in `build`, `planner`, `format`, `mode`, `model` or a
+reason key in `counts.outside` is left out.
 Times in a stream are milliseconds since the stream began on the client's
 monotonic clock, never a wall clock, and stay as they are.
 
