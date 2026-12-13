@@ -1,6 +1,40 @@
 //! The drawer's indexed rows.
 #[allow(clippy::wildcard_imports)] // the drawer's vocabulary
 use super::*;
+use baylee_client_core::interaction::piles::TOGGLE;
+
+fn spoken(option: &crate::choices::ChoiceOption) -> bevy::a11y::AccessibilityNode {
+    let mut node = accesskit::Node::new(accesskit::Role::Button);
+    if let Some(picture) = &option.picture
+        && picture.copies > 1
+    {
+        node.set_label(format!("{} ×{}", option.label, picture.copies));
+    } else {
+        node.set_label(option.label.clone());
+    }
+    bevy::a11y::AccessibilityNode(node)
+}
+
+/// Restore the unfiltered list of individual members on demand.
+pub(super) fn detail_switch(
+    rows: &mut Vec<crate::choices::ChoiceOption>,
+    lang: Lang,
+    visible: bool,
+    detailed: bool,
+) {
+    if visible {
+        let (words, icon) = if detailed {
+            (Phrase::BuildCollapseAll, glyph::LIBRARY)
+        } else {
+            (Phrase::BuildExpandAll, glyph::EXPAND)
+        };
+        rows.push(
+            crate::choices::ChoiceOption::text(TOGGLE, words.text(lang).into())
+                .marked(icon, None)
+                .chosen(detailed),
+        );
+    }
+}
 
 /// The indexed chooser: a colour, a seat, a card, a way to cast.
 ///
@@ -15,6 +49,7 @@ pub(super) fn chooser(
     rows: &[crate::choices::ChoiceOption],
     picked: Option<usize>,
     previews: &[(usize, ObjectId)],
+    faces: &[SelectedTarget],
     (decision_id, phone): (Option<baylee_client_core::interaction::DecisionId>, bool),
 ) -> Entity {
     let row = commands
@@ -38,8 +73,11 @@ pub(super) fn chooser(
             Pickable::IGNORE,
         ))
         .id();
+    let detailed = rows.iter().any(|r| r.index == TOGGLE && r.chosen);
+    let mut grid = None;
     for option in rows {
         if let Some(heading) = &option.heading {
+            grid = None;
             let caption = commands
                 .spawn((
                     Node {
@@ -95,16 +133,77 @@ pub(super) fn chooser(
         } else {
             edge
         };
+        let action = ChoiceButton {
+            decision_id,
+            index: option.index,
+        };
+        if let Some(spec) = &option.picture
+            && let Some(face) = faces.iter().find(|f| f.object == spec.object)
+        {
+            let mark = if on || option.assigned {
+                glyph::CHECK
+            } else {
+                option
+                    .glyph
+                    .as_ref()
+                    .map_or(glyph::BULLSEYE, |mark| mark.glyph)
+            };
+            let button = cards::tile(
+                commands,
+                fonts,
+                face,
+                &spec.detail,
+                mark,
+                (fill, edge),
+                detailed.then_some(option.index + 1),
+            );
+            commands.entity(button).insert((
+                action,
+                crate::ui_button::UiButton,
+                Feel::new(fill),
+                spoken(option),
+            ));
+            // Full-width card runs keep the controls centred on a separate
+            // line. Adding a pile never pushes just one action to a new line.
+            let cards = *grid.get_or_insert_with(|| {
+                let area = commands
+                    .spawn((
+                        Node {
+                            width: percent(100),
+                            flex_wrap: FlexWrap::Wrap,
+                            row_gap: px(ROW_GAP),
+                            column_gap: px(baylee_client_core::ledge::BUTTON_GAP),
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .id();
+                commands.entity(row).add_child(area);
+                area
+            });
+            commands.entity(cards).add_child(button);
+            continue;
+        }
+        grid = None;
+        let bulk = option.glyph.as_ref().is_some_and(|g| {
+            g.caption.is_some() && matches!(g.glyph, glyph::SEND | glyph::ARROW_LEFT)
+        });
         let button = commands
             .spawn((
-                ChoiceButton {
-                    decision_id,
-                    index: option.index,
-                },
+                action,
+                crate::ui_button::UiButton,
+                Pickable::default(),
                 Node {
                     padding: UiRect::axes(px(BUTTON_PAD_X), px(5)),
                     // A finger's 44 px on a phone.
-                    min_height: if phone { px(44) } else { Val::Auto },
+                    min_height: if phone {
+                        px(44)
+                    } else if bulk {
+                        px(35)
+                    } else {
+                        Val::Auto
+                    },
                     border: UiRect::all(px(1)),
                     border_radius: btn_radius(),
                     column_gap: px(ROW_INNER_GAP),
@@ -122,12 +221,16 @@ pub(super) fn chooser(
                     // the words into a column beside them. Nothing in the pool
                     // prints both today, so it says what happens when one does.
                     max_width: percent(100),
-                    min_width: px(0),
+                    min_width: px(if phone { 44 } else { 0 }),
                     flex_wrap: FlexWrap::Wrap,
                     ..default()
                 },
                 BackgroundColor(fill),
-                BorderColor::all(edge),
+                BorderColor::all(if bulk {
+                    palette::CANDLE.with_alpha(0.65)
+                } else {
+                    edge
+                }),
                 Feel::new(fill),
             ))
             .id();
@@ -148,7 +251,7 @@ pub(super) fn chooser(
             let icon = commands
                 .spawn((
                     Text::new(mark.glyph.to_string()),
-                    icon_tf(fonts, 12.0),
+                    icon_tf(fonts, if bulk { 16.0 } else { 12.0 }),
                     TextColor(palette::CANDLE),
                     Pickable::IGNORE,
                 ))
@@ -157,7 +260,7 @@ pub(super) fn chooser(
             if mark.caption.is_some() {
                 commands
                     .entity(button)
-                    .insert(baylee_client_kit::hint::HoverHint(option.label.clone()));
+                    .insert((crate::hud::Hint(option.label.clone()), spoken(option)));
             }
         }
         if option.assigned {

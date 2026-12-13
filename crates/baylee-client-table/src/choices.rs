@@ -262,6 +262,16 @@ pub struct ChoiceOption {
     /// The card a row of the name chooser names, whose preview hovering the
     /// row opens, as a card named in the log does.
     pub card: Option<baylee_view::CardIdentity>,
+    /// A battlefield or target thumbnail. The full label remains available
+    /// to assistive technology while the pointer opens the actual card.
+    pub(crate) picture: Option<ChoicePicture>,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct ChoicePicture {
+    pub object: baylee_core::ids::ObjectId,
+    pub copies: usize,
+    pub detail: String,
 }
 
 impl ChoiceOption {
@@ -277,6 +287,7 @@ impl ChoiceOption {
             chosen: false,
             assigned: false,
             card: None,
+            picture: None,
         }
     }
 
@@ -306,6 +317,24 @@ impl ChoiceOption {
     pub fn marked(self, glyph: char, caption: Option<String>) -> Self {
         Self {
             glyph: Some(ChoiceGlyph { glyph, caption }),
+            ..self
+        }
+    }
+
+    /// Show this public object as an inspectable card.
+    #[must_use]
+    pub(crate) fn pictured(
+        self,
+        object: baylee_core::ids::ObjectId,
+        copies: usize,
+        detail: String,
+    ) -> Self {
+        Self {
+            picture: Some(ChoicePicture {
+                object,
+                copies,
+                detail,
+            }),
             ..self
         }
     }
@@ -1812,16 +1841,6 @@ pub fn damage_effect_label(
     baylee_client_core::damage::effect_label(lang, effect, damage, &origin, &|target| {
         damage_target(target, lang, statics, names)
     })
-}
-
-/// Attack defenders and creatures share a page control; the longer group decides
-/// how many pages exist, and each group clamps independently to its last page.
-pub fn attack_page_count(options: &[baylee_client_core::interaction::AttackOption]) -> usize {
-    use baylee_client_core::{interaction::AttackOption, targeting::PAGE_SIZE};
-    let count = |wanted: fn(&AttackOption) -> bool| options.iter().filter(|o| wanted(o)).count();
-    let defenders = count(|o| matches!(o, AttackOption::Aim(_)));
-    let creatures = count(|o| matches!(o, AttackOption::Toggle(_)));
-    (defenders.max(creatures).saturating_sub(1) / PAGE_SIZE) + 1
 }
 
 /// Damage rows remain bounded by page size, independent of damage amount.

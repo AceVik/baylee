@@ -5,7 +5,8 @@ use super::*;
 /// Whether a target list is long enough to page, or filtered already: the
 /// lists that stand under the seats' filter.
 fn filterable(duel: &Duel, pending: &Pending) -> bool {
-    baylee_client_core::targeting::options(pending).len() > baylee_client_core::targeting::PAGE_SIZE
+    matches!(pending, Pending::ChooseTargets { options, player_options, .. }
+        if options.len() + player_options.len() > baylee_client_core::targeting::PAGE_SIZE)
         || duel.target_filter.is_some()
 }
 
@@ -42,8 +43,16 @@ pub(super) fn target_filters(duel: &Duel, lang: Lang) -> Vec<crate::choices::Cho
             },
         ),
     ];
+    let lookup = baylee_client_core::board::Lookup::new(view);
+    let controllers: std::collections::HashSet<_> = targeting::options(i.pending())
+        .into_iter()
+        .filter_map(|target| match target {
+            targeting::Target::Player(player) => Some(player),
+            targeting::Target::Object(id) => lookup.object(id).map(|o| o.controller),
+        })
+        .collect();
     for seat in &view.seats {
-        if !targeting::filtered(i.pending(), view, Some(seat.player)).is_empty() {
+        if controllers.contains(&seat.player) {
             rows.push(row(
                 Some(seat.player),
                 target_seat_name(duel, lang, seat.player),
@@ -59,35 +68,22 @@ pub(super) fn selected_target_cards(
     lang: Lang,
     texts: &crate::cardtext::CardTexts,
 ) -> Vec<SelectedTarget> {
-    use baylee_client_core::images::ArtSize;
     let Some((i, view)) = duel.interaction.as_ref().zip(duel.view.as_ref()) else {
         return Vec::new();
     };
-    if !matches!(i.pending(), Pending::ChooseTargets { .. }) {
-        return Vec::new();
-    }
-    i.selected()
-        .filter_map(|id| {
-            let object = view.object(id)?;
-            Some(SelectedTarget {
-                object: id,
-                name: crate::face::name_in(object, view, texts, lang),
-                art: baylee_client_core::board::art_in(
-                    object,
-                    ArtSize::Small,
-                    crate::cardart::registry(),
-                    view,
-                ),
-                art_ready: false,
-                colors: object.colors,
-                pt: object.power.zip(object.toughness),
-            })
+    i.selected_piles(view)
+        .into_iter()
+        .filter_map(|offer| {
+            let baylee_client_core::targeting::Target::Object(id) = offer.target else {
+                return None;
+            };
+            SelectedTarget::of(view, id, offer.copies, texts, lang)
         })
         .collect()
 }
 
 /// One target's row in the target list: a seat's name, or a card's name and
-/// its controller's. Where `among` (every option's plain label) holds the
+/// its controller's. Where `among` (the offered objects) holds the
 /// same words twice, the card says what tells it apart on the table: a 3/2
 /// attacking beside an untapped 1/1 both read "Optimistic Scavenger — You"
 /// (QA 06.12.2026, #21).
@@ -96,7 +92,8 @@ fn target_label(
     lang: Lang,
     texts: &crate::cardtext::CardTexts,
     target: baylee_client_core::targeting::Target,
-    among: Option<&[String]>,
+    among: &[baylee_client_core::targeting::Target],
+    lookup: &baylee_client_core::board::Lookup<'_>,
 ) -> String {
     use baylee_client_core::targeting::Target;
     let Some(view) = duel.view.as_ref() else {
@@ -106,13 +103,16 @@ fn target_label(
         Target::Player(p) => return target_seat_name(duel, lang, p),
         Target::Object(id) => id,
     };
-    let Some(o) = view.object(id) else {
+    let Some(o) = lookup.object(id) else {
         return format!("#{id:?}");
     };
     let name = crate::face::name_in(o, view, texts, lang);
     let seat = target_seat_name(duel, lang, o.controller);
     let plain = format!("{name} — {seat}");
-    let twins = among.is_some_and(|all| all.iter().filter(|p| **p == plain).count() > 1);
+    let twins = among.iter().any(|target| {
+        matches!(*target, Target::Object(other) if other != id
+        && lookup.object(other).is_some_and(|p| p.name == o.name && p.controller == o.controller))
+    });
     match twins.then(|| twin_details(o, view, lang)).flatten() {
         Some(details) => format!("{name} ({details}) — {seat}"),
         None => plain,
@@ -193,21 +193,13 @@ pub(super) fn target_reading(
         say(Phrase::TargetingSecond.text(lang).to_string());
     }
     let options = targeting::options(i.pending());
-    let plains: Vec<String> = options
-        .iter()
-        .map(|t| target_label(duel, lang, texts, *t, None))
-        .collect();
-    let label = |target: Target| target_label(duel, lang, texts, target, Some(&plains));
+    let lookup = baylee_client_core::board::Lookup::new(view);
+    let label = |target: Target| target_label(duel, lang, texts, target, &options, &lookup);
     let selected = |target: Target| match target {
         Target::Player(p) => i.is_seat_selected(p),
         Target::Object(o) => i.is_selected(o),
     };
-    let chosen = options
-        .iter()
-        .copied()
-        .filter(|t| selected(*t))
-        .map(label)
-        .collect::<Vec<_>>();
+    let chosen = i.selected().count() + i.selected_players().count();
     let tally = if min == max {
         Phrase::TargetingExactly
     } else {
@@ -226,21 +218,36 @@ pub(super) fn target_reading(
                 &min.to_string(),
                 &max.to_string(),
                 &options.len().to_string(),
-                &chosen.len().to_string(),
+                &chosen.to_string(),
             ],
         ));
     }
-    let visible = targeting::filtered(i.pending(), view, duel.target_filter);
+    let offers = i.offers(Some(view), duel.target_filter);
+    let visible = &offers.choices;
     let page = crate::choices::Page::of(visible.len(), duel.target_page, targeting::PAGE_SIZE);
-    if !chosen.is_empty() {
+    if chosen > 0 {
         // A chosen row on this page is drawn taken and says so itself; the
         // names are written only for a choice the page does not show.
         let shown = &visible[page.start..page.end];
-        let unseen = options
+        let present: usize = shown
             .iter()
-            .any(|t| selected(*t) && !shown.iter().any(|(_, s)| s == t));
-        if unseen {
-            say(Phrase::TargetingSelected.fill(lang, &[&chosen.join("; ")]));
+            .filter(|o| selected(o.target))
+            .map(|o| o.copies)
+            .sum();
+        if present < chosen {
+            // The footer still has every selected card. Do not write a hundred
+            // names over it when the player filters to another seat.
+            let mut names = options
+                .iter()
+                .copied()
+                .filter(|t| selected(*t))
+                .take(2)
+                .map(label)
+                .collect::<Vec<_>>();
+            if chosen > names.len() {
+                names.push(format!("+{}", chosen - names.len()));
+            }
+            say(Phrase::TargetingSelected.fill(lang, &[&names.join("; ")]));
         }
         if let Some(context) = &view.targeting
             && context.batch_count > 1
@@ -260,8 +267,9 @@ pub(super) fn target_reading(
     }
     *rows = visible[page.start..page.end]
         .iter()
-        .map(|&(index, target)| {
+        .map(|offer| {
             use baylee_core::types::TypeSet;
+            let target = offer.target;
             let icon = match target {
                 Target::Player(_) => glyph::PERSON,
                 Target::Object(id) => view.object(id).map_or(glyph::BULLSEYE, |object| {
@@ -274,9 +282,16 @@ pub(super) fn target_reading(
                     }
                 }),
             };
-            crate::choices::ChoiceOption::text(index, label(target))
+            let row = crate::choices::ChoiceOption::text(offer.index, label(target))
                 .marked(icon, None)
-                .chosen(selected(target))
+                .chosen(selected(target));
+            if let Target::Object(id) = target
+                && let Some(o) = lookup.object(id)
+            {
+                row.pictured(id, offer.copies, target_seat_name(duel, lang, o.controller))
+            } else {
+                row
+            }
         })
         .collect();
     // Under the filter, the list has its caption too.
@@ -288,5 +303,6 @@ pub(super) fn target_reading(
             icon: glyph::CHECK,
         });
     }
+    super::chooser::detail_switch(rows, lang, offers.switch, i.choice_detail());
     crate::choices::page_arrows(rows, lang, page.earlier(), page.later());
 }

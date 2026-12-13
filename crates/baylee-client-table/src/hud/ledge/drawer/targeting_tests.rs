@@ -7,7 +7,10 @@ use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_engine::choice::{PlayerAction, TargetPrompt};
 
 fn choices() -> Duel {
-    let objects: Vec<_> = (10..29).map(|id| token(id, 1, "Bear", 2, 2)).collect();
+    // Distinct public stats for the pagination and filtering cases.
+    let objects: Vec<_> = (10..29)
+        .map(|id| token(id, 1, "Bear", 2, i16::try_from(id).unwrap()))
+        .collect();
     let view = ViewBuilder::new(3).with_battlefield(1, objects).build();
     let pending = Pending::ChooseTargets {
         player: view.seat,
@@ -22,6 +25,63 @@ fn choices() -> Duel {
         view: Some(view),
         ..Duel::default()
     }
+}
+#[test]
+fn a_hundred_identical_targets_keep_their_summary_when_opened_and_filtered() {
+    use baylee_client_core::interaction::piles::TOGGLE;
+    let view = ViewBuilder::new(2)
+        .with_battlefield(
+            1,
+            (1..=100)
+                .map(|id| token(id, 1, "Soldier", 1, 1))
+                .collect::<Vec<_>>(),
+        )
+        .build();
+    let mut duel = Duel {
+        interaction: Some(Interaction::new(
+            Pending::ChooseTargets {
+                player: view.seat,
+                options: view.battlefield.iter().map(|o| o.id).collect(),
+                player_options: vec![view.seat],
+                min: 1,
+                max: 100,
+                reason: TargetPrompt::Targets,
+            },
+            view.seat,
+        )),
+        view: Some(view),
+        ..Duel::default()
+    };
+    for copies in (98..=100).rev() {
+        let (_, rows) = read(&duel);
+        assert!(rows.len() <= 4);
+        let available = &rows[1];
+        assert_eq!(available.picture.as_ref().unwrap().copies, copies);
+        crate::input::pick_choice(&mut duel, available.index);
+    }
+    let answer = duel.interaction.as_ref().unwrap().confirm();
+    assert!(matches!(&answer, Some(PlayerAction::ChooseObjects { objects }) if objects.len() == 3));
+    crate::input::pick_choice(&mut duel, TOGGLE);
+    let (_, rows) = read(&duel);
+    assert!(rows.iter().any(|r| r.index == targeting::NEXT));
+    assert!(
+        rows.iter()
+            .filter_map(|r| r.picture.as_ref())
+            .all(|p| p.copies == 1)
+    );
+    for index in [
+        targeting::NEXT,
+        targeting::filter_index(Some(PlayerId::new(0))),
+        TOGGLE,
+    ] {
+        crate::input::pick_choice(&mut duel, index);
+        let selected =
+            selected_target_cards(&duel, Lang::En, &crate::cardtext::CardTexts::default());
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].copies, 3);
+        assert_eq!(duel.interaction.as_ref().unwrap().confirm(), answer);
+    }
+    assert!(duel.outbox.is_empty());
 }
 fn read(duel: &Duel) -> (Vec<Line>, Vec<crate::choices::ChoiceOption>) {
     let mut lines = vec![];
@@ -91,6 +151,80 @@ fn two_targets_of_one_name_say_what_tells_them_apart() {
         "a name said once stays as it was: {labels:?}"
     );
 }
+#[test]
+fn mobile_cards_wrap_in_the_sheet_with_reachable_large_previews() {
+    use crate::shellkit::header::testing::{bounds, layout_app};
+    let duel = choices();
+    let texts = crate::cardtext::CardTexts::default();
+    let (_, rows) = read(&duel);
+    let faces = rows
+        .iter()
+        .filter_map(|row| {
+            let picture = row.picture.as_ref()?;
+            SelectedTarget::of(
+                duel.view.as_ref()?,
+                picture.object,
+                picture.copies,
+                &texts,
+                Lang::En,
+            )
+        })
+        .collect::<Vec<_>>();
+    let (mut app, fonts) = layout_app();
+    let mut commands = app.world_mut().commands();
+    let window = commands
+        .spawn(Node {
+            width: px(640),
+            height: px(360),
+            ..default()
+        })
+        .id();
+    let root = commands.spawn(root_node()).id();
+    commands.entity(window).add_child(root);
+    let panel = spawn_panel(&mut commands, root, None);
+    commands.entity(panel).insert(UiTransform::default());
+    let body = cards::bounded_body(&mut commands, panel, Some(142.), true);
+    let items = chooser(
+        &mut commands,
+        &fonts,
+        &rows,
+        None,
+        &[],
+        &faces,
+        (None, true),
+    );
+    commands.entity(body).add_child(items);
+    app.world_mut().flush();
+    app.update();
+    app.update();
+    let world = app.world_mut();
+    let sheet = bounds(world, panel);
+    assert!(sheet.height() <= 143.);
+    assert!(bounds(world, body).height() > sheet.height());
+    assert!(
+        world
+            .get::<baylee_client_kit::scroll::WheelScrolls>(panel)
+            .is_some()
+    );
+    let mut buttons = world.query::<(Entity, &ChoiceButton, &Pickable, Option<&ChoicePreview>)>();
+    let mut previews = 0;
+    for (entity, button, pickable, preview) in buttons.iter(world) {
+        let rect = bounds(world, entity);
+        assert!(pickable.is_hoverable && pickable.should_block_lower);
+        assert!(rect.width() >= 44. && rect.height() >= 44.);
+        assert!(rect.min.x >= sheet.min.x && rect.max.x <= sheet.max.x);
+        if let Some(preview) = preview {
+            previews += 1;
+            assert_eq!(
+                crate::choices::preview_object(&duel, button.index),
+                Some(preview.object)
+            );
+        }
+    }
+    assert_eq!(previews, faces.len());
+    assert_eq!(previews, 6);
+}
+
 #[test]
 fn pages_reach_every_target_and_navigation_never_submits() {
     let mut duel = choices();
@@ -528,7 +662,7 @@ fn target_chooser_localizes_tokens_in_german_and_never_draws_blank_selected_box(
     let mut queue = bevy::ecs::world::CommandQueue::default();
     {
         let mut commands = Commands::new(&mut queue, app.world());
-        let _ = selected_targets(&mut commands, &fonts, Lang::De, &chosen, &[None]);
+        let _ = selected_targets(&mut commands, &fonts, Lang::De, &chosen);
     }
     queue.apply(app.world_mut());
     let labels: Vec<String> = app

@@ -158,13 +158,15 @@ struct Line {
     ink: Color,
 }
 
-/// A chosen object repeated at the foot of the sheet with its own picture.
+/// A public card on the sheet, or repeated in the selected strip.
 #[derive(Clone, PartialEq, Debug)]
 struct SelectedTarget {
     object: ObjectId,
     name: String,
     art: Option<baylee_client_core::images::ImageKey>,
-    art_ready: bool,
+    copies: usize,
+    tapped: bool,
+    combat: Option<char>,
     colors: baylee_core::color::ColorSet,
     pt: Option<(i16, i16)>,
 }
@@ -203,6 +205,9 @@ pub struct DrawerRevision {
     rows: Vec<crate::choices::ChoiceOption>,
     seat_filters: Vec<crate::choices::ChoiceOption>,
     previews: Vec<(usize, ObjectId)>,
+    faces: Vec<SelectedTarget>,
+    /// Only the combat and targeting lists scroll the whole sheet.
+    room: Option<f32>,
     /// Chosen objects repeated at the foot, including ones hidden by a filter
     /// or standing on another page.
     selected_targets: Vec<SelectedTarget>,
@@ -330,18 +335,18 @@ pub fn sync_drawer(
     mut cloth: Option<ResMut<crate::frontal::Cloth>>,
     mut materials: Option<ResMut<Assets<crate::frontal::FrontalMaterial>>>,
     (pills, windows): (Query<(), With<SheetPill>>, Query<&Window>),
-    (ui, syntax): (Option<Res<UiScale>>, Option<Res<DrawerSyntax>>),
+    (ui, safe): (
+        Option<Res<UiScale>>,
+        Option<Res<crate::hud::scale::SafeEdges>>,
+    ),
+    syntax: Option<Res<DrawerSyntax>>,
+    mut last_art: Local<Option<u64>>,
 ) {
     let Ok((root, standing)) = root.single() else {
         return;
     };
     let lang = Lang::of(&settings.lang);
     let mut next = reading(&duel, lang, &texts);
-    for target in &mut next.selected_targets {
-        target.art_ready = target
-            .art
-            .is_some_and(|key| textures.as_ref().is_some_and(|t| t.has_arrived(key)));
-    }
     let raw_syntax = syntax.is_some_and(|s| s.open);
     if let Some(naming) = next.naming.as_mut() {
         naming.syntax_open = raw_syntax && naming.panel.is_none();
@@ -349,12 +354,30 @@ pub fn sync_drawer(
     if raw_syntax && next.naming.as_ref().is_none_or(|n| !n.syntax_open) {
         commands.insert_resource(DrawerSyntax { open: false });
     }
-    next.phone = windows.single().is_ok_and(|w| {
-        baylee_client_core::tableview::TableFrame::of(
-            crate::hud::scale::desktop_space(w, ui.as_deref()).x,
-            crate::hud::scale::desktop_space(w, ui.as_deref()).y,
-        ) == baylee_client_core::tableview::TableFrame::Phone
-    });
+    if let Ok(w) = windows.single() {
+        let space = crate::hud::scale::desktop_space(w, ui.as_deref());
+        next.phone = baylee_client_core::tableview::TableFrame::of(space.x, space.y)
+            == baylee_client_core::tableview::TableFrame::Phone;
+        if !next.rows.is_empty()
+            && duel.interaction.as_ref().is_some_and(|i| {
+                i.is_combat() || matches!(i.pending(), Pending::ChooseTargets { .. })
+            })
+        {
+            // Native landscape phones use the same scaled canvas as desktop.
+            // Their controls still need the larger touch target.
+            next.phone |= w.height() < 500.0 || cfg!(any(target_os = "android", target_os = "ios"));
+            let margin = safe
+                .as_deref()
+                .copied()
+                .unwrap_or_default()
+                .margin(w, ui.as_deref().map_or(1.0, |s| s.0));
+            let usable = crate::hud::scale::SafeEdges::content_size(
+                crate::hud::scale::space(w, ui.as_deref()),
+                margin,
+            );
+            next.room = Some((usable.y - hand::HAND_ZONE_H - 12.0).max(64.0));
+        }
+    }
     next.fold_cap = prefs
         .keymap()
         .chords(baylee_client_core::prefs::Action::FoldDecision)
@@ -386,13 +409,29 @@ pub fn sync_drawer(
         })
         .collect();
     let plan = reconcile(asked, &hung);
+    let art = textures.as_deref().map(CardTextures::epoch);
+    let art_changed = *last_art != art;
+    *last_art = art;
+    let pictures = textures.is_some()
+        && assets.is_some()
+        && next
+            .faces
+            .iter()
+            .chain(&next.selected_targets)
+            .any(|t| t.art.is_some());
     // The second half is the same guard the shelf carries and is here for the
     // same reason turned the other way up: a node spawned afresh with the
     // revision still describing the panel that used to hang off it. The tree
     // agrees with the reading when exactly what the reading asks stands.
     if *revision == next && plan.settled() {
+        // Never replace a button under a held finger when a picture arrives.
+        if pictures && art_changed {
+            commands.run_system_cached(cards::load);
+        }
         return;
     }
+    let reset_scroll =
+        revision.decision_id != next.decision_id || revision.room.is_some() != next.room.is_some();
     *revision = next;
 
     let mut kept = None;
@@ -429,18 +468,6 @@ pub fn sync_drawer(
     }
 
     let picture = picture_of(&revision, &duel, textures.as_deref_mut(), assets.as_deref());
-    let selected_pictures: Vec<Option<Handle<Image>>> = revision
-        .selected_targets
-        .iter()
-        .map(|target| {
-            let key = target.art?;
-            let statics = duel.display_statics()?;
-            let handle = textures
-                .as_deref_mut()?
-                .get(key, statics, assets.as_deref()?);
-            target.art_ready.then_some(handle)
-        })
-        .collect();
     match asked {
         Asked::Nothing => {}
         Asked::Pill => match kept {
@@ -457,15 +484,18 @@ pub fn sync_drawer(
                         .and_then(|cloth| cloth.drawer(materials.as_deref_mut())),
                 )
             });
+            let body = cards::bounded_body(&mut commands, panel, revision.room, reset_scroll);
             fill_panel(
                 &mut commands,
                 &fonts,
                 lang,
                 (&revision, &duel),
-                panel,
+                body,
                 picture,
-                &selected_pictures,
             );
+            if pictures {
+                commands.run_system_cached(cards::load);
+            }
         }
     }
 }
@@ -480,7 +510,6 @@ fn fill_panel(
     (revision, duel): (&DrawerRevision, &Duel),
     panel: Entity,
     picture: Option<Handle<Image>>,
-    selected_pictures: &[Option<Handle<Image>>],
 ) {
     if let Some(head) = revision.head.as_ref() {
         let written = sheet::spawn_head(
@@ -556,6 +585,7 @@ fn fill_panel(
                 duel.target_filter,
             )),
             &[],
+            &[],
             (None, revision.phone),
         );
         crate::hud::add_child_if_alive(commands, panel, filters);
@@ -567,6 +597,7 @@ fn fill_panel(
             &revision.rows,
             revision.picked,
             &revision.previews,
+            &revision.faces,
             (revision.decision_id, revision.phone),
         );
         if revision.group.is_some() {
@@ -595,13 +626,7 @@ fn fill_panel(
         }
     }
     if !revision.selected_targets.is_empty() {
-        let selected = selected_targets(
-            commands,
-            fonts,
-            lang,
-            &revision.selected_targets,
-            selected_pictures,
-        );
+        let selected = selected_targets(commands, fonts, lang, &revision.selected_targets);
         crate::hud::add_child_if_alive(commands, panel, selected);
     }
 }
@@ -636,6 +661,7 @@ fn quick_list(
         fonts,
         &revision.quick,
         revision.picked,
+        &[],
         &[],
         (revision.decision_id, revision.phone),
     );
@@ -974,10 +1000,34 @@ fn reading(duel: &Duel, lang: Lang, texts: &crate::cardtext::CardTexts) -> Drawe
 
     damage_paging(duel, lang, &mut rows);
 
-    let previews = rows
+    let faces = rows
         .iter()
-        .filter_map(|row| crate::choices::preview_object(duel, row.index).map(|id| (row.index, id)))
+        .filter_map(|row| {
+            let picture = row.picture.as_ref()?;
+            SelectedTarget::of(
+                duel.view.as_ref()?,
+                picture.object,
+                picture.copies,
+                texts,
+                lang,
+            )
+        })
         .collect();
+    // The draft already identified every card. Resolving each remaining
+    // control would rebuild the entire block matrix for every page arrow.
+    let previews = if duel
+        .interaction
+        .as_ref()
+        .is_some_and(|i| i.is_combat() || matches!(i.pending(), Pending::ChooseTargets { .. }))
+    {
+        Vec::new()
+    } else {
+        rows.iter()
+            .filter_map(|row| {
+                crate::choices::preview_object(duel, row.index).map(|id| (row.index, id))
+            })
+            .collect()
+    };
     let seat_filters = if waiting || elsewhere {
         Vec::new()
     } else {
@@ -1000,6 +1050,8 @@ fn reading(duel: &Duel, lang: Lang, texts: &crate::cardtext::CardTexts) -> Drawe
         rows,
         seat_filters,
         previews,
+        faces,
+        room: None,
         selected_targets,
         picked,
         head,
@@ -1755,7 +1807,7 @@ fn a_chooser_that_wraps_stays_inside_its_panel() {
         .collect();
     rows[0].heading = Some(heading("Players"));
     rows[3].heading = Some(heading("Creatures"));
-    let answers = chooser(&mut commands, &fonts, &rows, None, &[], (None, false));
+    let answers = chooser(&mut commands, &fonts, &rows, None, &[], &[], (None, false));
     commands.entity(panel).add_child(answers);
     app.world_mut().flush();
     app.update();
@@ -1794,6 +1846,7 @@ fn a_chosen_row_is_drawn_taken_like_a_picked_one() {
         &UiFonts::default(),
         &rows,
         Some(2),
+        &[],
         &[],
         (None, false),
     );

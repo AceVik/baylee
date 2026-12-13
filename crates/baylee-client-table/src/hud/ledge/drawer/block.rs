@@ -2,7 +2,8 @@
 //! creatures that may block the one in aim, each a row the table's own click
 //! answers ([`baylee_client_core::interaction::BlockRow`]).
 use super::{Duel, HINT_PT, Lang, Line, Phrase, glyph, palette};
-use baylee_client_core::{interaction::BlockRow, targeting};
+use baylee_client_core::{interaction::CombatFocus, targeting};
+use baylee_core::ids::ObjectId;
 
 pub(super) fn reading(
     duel: &Duel,
@@ -14,17 +15,17 @@ pub(super) fn reading(
     let (Some(i), Some(view)) = (&duel.interaction, &duel.view) else {
         return;
     };
-    let options = i.block_rows();
     let Some(aim) = i.block_aim() else {
         return;
     };
-    if options.is_empty() {
+    let offers = i.offers(Some(view), None);
+    if offers.incoming.is_empty() {
         return;
     }
     let card = |id| {
         view.object(id).map_or_else(
             || Phrase::NounCards.fill_count(lang, 1, &[]),
-            |o| crate::face::name_of(o, view, texts),
+            |o| crate::face::name_in(o, view, texts, lang),
         )
     };
     lines.push(Line {
@@ -32,80 +33,117 @@ pub(super) fn reading(
         size: HINT_PT,
         ink: palette::DOCK_INK,
     });
-    // The attackers stay on every page; only the blockers page.
-    let controls = options
-        .iter()
-        .take_while(|o| matches!(o, BlockRow::Aim(_)))
-        .count();
-    let page = crate::choices::Page::of(
-        options.len() - controls,
-        duel.target_page,
-        targeting::PAGE_SIZE,
-    );
-    *rows = options
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| {
-            *index < controls || (controls + page.start..controls + page.end).contains(index)
-        })
-        .map(|(index, row)| match *row {
-            BlockRow::Aim(attacker) => {
-                let count = options
-                    .iter()
-                    .filter(
-                        |o| matches!(o, BlockRow::Toggle(b) if i.blocking(*b) == Some(attacker)),
-                    )
-                    .count();
-                let name = card(attacker);
-                crate::choices::ChoiceOption::text(
-                    index,
-                    Phrase::BlockAim.fill(lang, &[&name, &count.to_string()]),
-                )
-                .marked(glyph::CREATURE, Some(format!("{name} · {count}")))
-                .chosen(attacker == aim)
-            }
-            BlockRow::Toggle(blocker) => {
-                let assigned = i.blocking(blocker);
-                let name = card(blocker);
-                let attacker = card(assigned.unwrap_or(aim));
-                let phrase = if assigned.is_some() {
-                    Phrase::BlockWithdraw
-                } else {
-                    Phrase::BlockSend
-                };
-                crate::choices::ChoiceOption::text(index, phrase.fill(lang, &[&name, &attacker]))
-                    .marked(glyph::CREATURE, Some(format!("{name} → {attacker}")))
-                    .assigned(assigned.is_some())
-            }
-        })
-        .collect();
+    let count = offers.pages();
+    let current = duel.target_page.min(count - 1);
+    let incoming = crate::choices::Page::of(offers.incoming.len(), current, targeting::PAGE_SIZE);
+    let page = crate::choices::Page::of(offers.choices.len(), current, targeting::PAGE_SIZE);
+    let assignments = i.assignments();
+    rows.clear();
+    for offer in &offers.incoming[incoming.start..incoming.end] {
+        let targeting::Target::Object(attacker) = offer.target else {
+            continue;
+        };
+        let blocks = assignments
+            .iter()
+            .filter(|(_, target)| *target == CombatFocus::Attacker(attacker))
+            .count();
+        rows.push(
+            crate::choices::ChoiceOption::text(
+                offer.index,
+                Phrase::BlockAim.fill(lang, &[&card(attacker), &blocks.to_string()]),
+            )
+            .marked(glyph::BULLSEYE, None)
+            .chosen(attacker == aim)
+            .pictured(
+                attacker,
+                offer.copies,
+                format!("#{} ← {blocks}", offer.index + 1),
+            ),
+        );
+    }
+    let controls = rows.len();
+    for offer in &offers.choices[page.start..page.end] {
+        let targeting::Target::Object(blocker) = offer.target else {
+            continue;
+        };
+        let assigned = i.blocking(blocker);
+        let aimed = assignments.contains(&(blocker, CombatFocus::Attacker(aim)));
+        let withdraw = aimed || (assigned.is_some() && !i.is_selectable(blocker));
+        let attacker = card(if withdraw && !aimed {
+            assigned.unwrap_or(aim)
+        } else {
+            aim
+        });
+        let phrase = if withdraw {
+            Phrase::BlockWithdraw
+        } else {
+            Phrase::BlockSend
+        };
+        let to = assigned.unwrap_or(aim);
+        let detail = destination(&offers.incoming, &assignments, blocker, to, &card(to));
+        rows.push(
+            crate::choices::ChoiceOption::text(
+                offer.index,
+                phrase.fill(lang, &[&card(blocker), &attacker]),
+            )
+            .marked(glyph::SHIELD, None)
+            .assigned(assigned.is_some())
+            .pictured(blocker, offer.copies, detail),
+        );
+    }
     // Grouped as the attack list is: the attackers, then the creatures that
     // may block the one in aim, each under its caption (they ran on in one
     // wrap, an attacker beside a blocker).
     if let Some(first) = rows.first_mut() {
         first.heading = Some(crate::choices::ChoiceHeading {
-            label: Phrase::RailAttackers.text(lang).into(),
+            label: section(lang, Phrase::RailAttackers, incoming, offers.incoming.len()),
             icon: glyph::SEND,
         });
     }
-    let blockers = options.len() - controls;
     if let Some(first) = rows.get_mut(controls) {
         first.heading = Some(crate::choices::ChoiceHeading {
-            label: if page.count > 1 {
-                format!(
-                    "{} · {}–{}/{}",
-                    Phrase::RailBlockers.text(lang),
-                    page.start + 1,
-                    page.end,
-                    blockers
-                )
-            } else {
-                Phrase::RailBlockers.text(lang).to_string()
-            },
+            label: section(lang, Phrase::RailBlockers, page, offers.choices.len()),
             icon: glyph::SHIELD,
         });
     }
-    crate::choices::page_arrows(rows, lang, page.earlier(), page.later());
+    super::chooser::detail_switch(rows, lang, offers.switch, i.choice_detail());
+    crate::choices::page_arrows(rows, lang, current > 0, current + 1 < count);
+}
+
+/// Distinguish assignments to different copies, including multi-blocks.
+fn destination(
+    incoming: &[baylee_client_core::interaction::piles::Offer],
+    assignments: &[(ObjectId, CombatFocus)],
+    blocker: ObjectId,
+    to: ObjectId,
+    name: &str,
+) -> String {
+    let number = |id| {
+        incoming
+            .iter()
+            .find(|r| r.target == targeting::Target::Object(id))
+            .map(|r| format!("#{}", r.index + 1))
+    };
+    let mut ids = assignments.iter().filter_map(|&(id, target)| match target {
+        CombatFocus::Attacker(attacker) if id == blocker => number(attacker),
+        _ => None,
+    });
+    if let (Some(first), Some(second)) = (ids.next(), ids.next()) {
+        return match ids.count() {
+            0 => format!("→ {first}, {second}"),
+            more => format!("→ {first}, {second} +{more}"),
+        };
+    }
+    number(to).map_or_else(|| format!("→ {name}"), |id| format!("→ {id} {name}"))
+}
+
+fn section(lang: Lang, title: Phrase, page: crate::choices::Page, total: usize) -> String {
+    let text = title.text(lang);
+    if page.count > 1 {
+        format!("{text} · {}–{}/{total}", page.start + 1, page.end)
+    } else {
+        text.into()
+    }
 }
 
 #[cfg(test)]
@@ -314,6 +352,74 @@ mod tests {
                 blockers: vec![(obj(10), obj(1)), (obj(12), obj(2))]
             })
         );
+    }
+
+    #[test]
+    fn large_block_drafts_preserve_the_aim_and_every_individual_pair() {
+        use baylee_client_core::{interaction::piles::TOGGLE, targeting::NEXT};
+        let view = ViewBuilder::new(2)
+            .with_battlefield(0, (101..=200).map(|id| token(id, 0, "Wall", 0, 4)))
+            .with_battlefield(1, (1..=100).map(|id| token(id, 1, "Soldier", 1, 1)))
+            .build();
+        let pending = Pending::ChooseBlockers {
+            player: view.seat,
+            attacker: PlayerId::new(1),
+            blockers: (101..=200)
+                .map(|id| BlockOption {
+                    blocker: obj(id),
+                    attackers: (1..=100).map(obj).collect(),
+                })
+                .collect(),
+            capacity: vec![],
+            bounds: vec![],
+            demands: vec![],
+            obeying: vec![],
+        };
+        let mut duel = Duel {
+            interaction: Some(Interaction::new(pending, view.seat)),
+            view: Some(view),
+            ..Duel::default()
+        };
+        let first = rows(&duel, Lang::En);
+        assert_eq!(first.len(), 4);
+        assert!(first[0].chosen);
+        assert_eq!(first[1].picture.as_ref().unwrap().copies, 99);
+        assert_eq!(first[2].picture.as_ref().unwrap().copies, 100);
+        let defender = first[2].picture.as_ref().unwrap().object;
+        crate::input::pick_choice(&mut duel, first[2].index);
+        crate::input::pick_choice(&mut duel, first[1].index);
+        let focus = first[1].picture.as_ref().unwrap().object;
+        assert_eq!(duel.interaction.as_ref().unwrap().block_aim(), Some(focus));
+        let second = rows(&duel, Lang::En);
+        let open = second
+            .iter()
+            .find(|row| row.index >= 100 && !row.assigned)
+            .unwrap();
+        assert_eq!(open.picture.as_ref().unwrap().copies, 99);
+        crate::input::pick_choice(&mut duel, open.index);
+        let draft = duel.interaction.as_ref().unwrap();
+        assert_eq!(draft.blocking(defender), Some(obj(1)));
+        assert_eq!(
+            draft.blocking(open.picture.as_ref().unwrap().object),
+            Some(focus)
+        );
+        let before = draft.confirm();
+        crate::input::pick_choice(&mut duel, TOGGLE);
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..13 {
+            let page = rows(&duel, Lang::De);
+            seen.extend(
+                page.iter()
+                    .filter(|row| row.picture.is_some())
+                    .map(|r| r.index),
+            );
+            crate::input::pick_choice(&mut duel, NEXT);
+        }
+        assert!(seen.into_iter().eq(0..200));
+        crate::input::pick_choice(&mut duel, TOGGLE);
+        assert_eq!(duel.target_page, 0);
+        assert_eq!(duel.interaction.as_ref().unwrap().confirm(), before);
+        assert!(duel.outbox.is_empty());
     }
 
     /// A pick past the end of the list is the click of a row that is not

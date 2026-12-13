@@ -24,6 +24,8 @@ pub struct Offer {
 /// Sections share a page control, each section clamping to its own last page.
 #[derive(Default, Debug)]
 pub struct Offers {
+    /// Player, planeswalker and battle controls on the attack sheet.
+    pub defenders: usize,
     /// Incoming attackers when blocking. Other prompts have their own controls.
     pub incoming: Vec<Offer>,
     /// Creatures to send or block with, or all filtered legal targets.
@@ -39,12 +41,42 @@ impl Offers {
         self.incoming
             .len()
             .max(self.choices.len())
+            .max(self.defenders)
             .div_ceil(targeting::PAGE_SIZE)
             .max(1)
     }
 }
 
 impl Interaction {
+    /// Selected objects from every page and seat. Keep the summary compact
+    /// even while the player is inspecting individual copies in the list.
+    #[must_use]
+    pub fn selected_piles(&self, view: &PlayerView) -> Vec<Offer> {
+        let Pending::ChooseTargets {
+            options,
+            player_options,
+            ..
+        } = self.pending()
+        else {
+            return Vec::new();
+        };
+        let mut selected = self
+            .selected()
+            .filter_map(|id| {
+                let index = player_options.len() + options.iter().position(|o| *o == id)?;
+                Some(Offer {
+                    index,
+                    target: Target::Object(id),
+                    copies: 1,
+                })
+            })
+            .collect::<Vec<_>>();
+        if selected.len() > 1 {
+            Context::new(self, view).collapse(&mut selected);
+        }
+        selected
+    }
+
     /// A per-question presentation preference. Changing it never edits a draft.
     pub fn toggle_choice_detail(&mut self) {
         self.split_choices = !self.split_choices;
@@ -85,6 +117,7 @@ impl Interaction {
                 },
                 _,
             ) => {
+                rows.defenders = defenders.len();
                 // Aim controls, AddRemaining and WithdrawAll precede the cards.
                 for (offset, &id) in candidates.iter().enumerate() {
                     push(defenders.len() + 2 + offset, Target::Object(id), false);
