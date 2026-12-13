@@ -108,7 +108,7 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
     let library = deck.library_statistics();
     let (kpi, rarities) = overview::draw(commands, env);
     commands.entity(column).add_child(kpi);
-    if let Some(roles) = advisor::panel(commands, env) {
+    if let Some(roles) = advisor::panel(commands, env, library) {
         commands.entity(column).add_child(roles);
     }
     let curve = curve::draw(commands, env);

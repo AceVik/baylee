@@ -1,5 +1,6 @@
 //! Read-only role counts and short, reviewable searches for the deck builder.
 
+use super::statistics::LibraryStatistics;
 use super::{Coverage, DeckBuilder, Zone};
 use crate::i18n::{Lang, Phrase};
 use baylee_cards::deckgen::profile::{CardProfile, ROLE_CARD_DRAW};
@@ -17,6 +18,10 @@ pub enum Goal {
     Answers,
     /// Draw spells and engines.
     Draw,
+    /// Lands for the first two land drops.
+    Land,
+    /// Nonlands with mana value at most two.
+    Early,
 }
 
 impl Goal {
@@ -27,6 +32,8 @@ impl Goal {
             Self::Ramp => Phrase::AdvisorRamp,
             Self::Answers => Phrase::AdvisorAnswers,
             Self::Draw => Phrase::AdvisorDraw,
+            Self::Land => Phrase::GroupLands,
+            Self::Early => Phrase::AdvisorEarly,
         }
     }
 
@@ -35,8 +42,25 @@ impl Goal {
             Self::Ramp => Phrase::AdvisorRampPrompt,
             Self::Answers => Phrase::AdvisorAnswersPrompt,
             Self::Draw => Phrase::AdvisorDrawPrompt,
+            Self::Land => Phrase::AdvisorLandPrompt,
+            Self::Early => Phrase::AdvisorEarlyPrompt,
         }
     }
+}
+
+/// One local what-if, with library size held fixed. No card is edited.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Swap {
+    /// Group to look for.
+    pub goal: Goal,
+    /// How many cards outside this group would be replaced.
+    pub extra: u32,
+    /// Target number of hits in the opening seven, before any mulligans.
+    pub minimum: u32,
+    /// Current probability of reaching the target.
+    pub before: f64,
+    /// Probability if the hypothetical swaps were made.
+    pub after: f64,
 }
 
 /// Nonland copies in the library. One card can serve multiple roles.
@@ -60,6 +84,49 @@ impl Roles {
             (Goal::Answers, self.answers),
             (Goal::Draw, self.draw),
         ]
+    }
+
+    /// Prioritise the first two lands and an early spell when the player
+    /// is more likely to miss than hit. Otherwise compare the least common
+    /// role, omitting ramp when most spells already cost two or less.
+    /// Incomplete role coverage must never be treated as a missing role.
+    #[must_use]
+    pub fn swap(&self, library: LibraryStatistics) -> Option<Swap> {
+        if library.cards > super::MAX_DECK_CARDS
+            || library.early > library.cards.checked_sub(library.lands)?
+        {
+            return None;
+        }
+        let [two_lands, _, early] = library.opening_odds()?;
+        let (goal, count, minimum): (Goal, u32, u32) = if two_lands < 0.5 {
+            (Goal::Land, library.lands, 2)
+        } else if early < 0.5 {
+            (Goal::Early, library.early, 1)
+        } else {
+            if self.total != self.checked || self.total != library.cards - library.lands {
+                return None;
+            }
+            let (goal, count) = [
+                (Goal::Answers, self.answers),
+                (Goal::Draw, self.draw),
+                (Goal::Ramp, self.ramp),
+            ]
+            .into_iter()
+            .filter(|(role, _)| *role != Goal::Ramp || library.early * 2 < self.total)
+            .min_by_key(|(_, count)| *count)?;
+            (goal, count, 1)
+        };
+        let extra = minimum.saturating_sub(count).max(1);
+        let before = library.hits_at_least(count, 7, minimum)?;
+        let after = library.hits_at_least(count.checked_add(extra)?, 7, minimum)?;
+        // Avoid a suggestion when its visible percentage cannot change.
+        ((after * 1000.0).round() > (before * 1000.0).round()).then_some(Swap {
+            goal,
+            extra,
+            minimum,
+            before,
+            after,
+        })
     }
 }
 
@@ -104,8 +171,9 @@ impl DeckBuilder {
         roles
     }
 
-    /// Only a translated preset and a canonical colour identity enter the
-    /// draft. No deck names, notes, rules text or identifiers come along.
+    /// Only the translated preset, playable coverage, canonical colours and
+    /// supported format keys enter the draft. No deck or list names, notes,
+    /// rules text or identifiers come along.
     #[must_use]
     pub fn advisor_prompt(&self, goal: Goal, lang: Lang) -> String {
         let mut colors = [false; 5];
@@ -127,6 +195,7 @@ impl DeckBuilder {
             }
         }
         let mut prompt = goal.prompt().text(lang).to_string();
+        prompt.push_str(" is:playable");
         if colors.contains(&true) || commanders {
             prompt.push_str(" id<=");
             for (color, present) in "WUBRG".chars().zip(colors) {
@@ -137,6 +206,21 @@ impl DeckBuilder {
             if !colors.contains(&true) {
                 prompt.push('C');
             }
+        }
+        // The assistant knows a smaller set of formats than the catalog.
+        // A custom ban list can deliberately lift an official ban.
+        let format = self.format();
+        if self.list().is_none()
+            && matches!(
+                format,
+                "standard" | "pioneer" | "modern" | "legacy" | "vintage" | "pauper" | "commander"
+            )
+            && self
+                .pool_facts()
+                .is_some_and(|facts| facts.knows_format(format))
+        {
+            prompt.push_str(" f:");
+            prompt.push_str(format);
         }
         prompt
     }

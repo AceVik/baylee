@@ -56,15 +56,85 @@ fn prompt_uses_only_canonical_colors_and_fixed_words_in_every_language() {
     assert!(deck.add(1, Zone::Main));
     assert!(deck.add(2, Zone::Side));
     for lang in Lang::ALL {
-        for goal in [Goal::Ramp, Goal::Answers, Goal::Draw] {
+        for goal in [
+            Goal::Ramp,
+            Goal::Answers,
+            Goal::Draw,
+            Goal::Land,
+            Goal::Early,
+        ] {
             let request = deck.advisor_prompt(goal, lang);
-            assert_eq!(request, format!("{} id<=WU", goal.prompt().text(lang)));
+            assert_eq!(
+                request,
+                format!("{} is:playable id<=WU", goal.prompt().text(lang))
+            );
             assert!(request.chars().count() <= crate::assistant::MAX_PROMPT_CHARS);
         }
     }
     assert!(deck.set_commander(0));
     assert_eq!(
         deck.advisor_prompt(Goal::Draw, Lang::En),
-        format!("{} id<=C", Goal::Draw.prompt().text(Lang::En))
+        format!("{} is:playable id<=C", Goal::Draw.prompt().text(Lang::En))
     );
+}
+
+#[test]
+fn filters_use_only_catalog_formats_understood_by_central() {
+    use baylee_cardtext::{CardLine, PoolFactsBody};
+
+    let mut deck = DeckBuilder::new();
+    deck.set_format("modern");
+    let prompt = |deck: &DeckBuilder| deck.advisor_prompt(Goal::Land, Lang::En);
+    assert!(!prompt(&deck).contains(" f:"));
+    let line = CardLine {
+        index: FOREST.get(),
+        legalities: [
+            ("modern".to_owned(), "legal".to_owned()),
+            ("private-text".to_owned(), "legal".to_owned()),
+        ]
+        .into(),
+        printed: Vec::new(),
+    };
+    deck.set_pool_facts(std::sync::Arc::new(
+        PoolFactsBody::assemble(Vec::new(), vec![line]).into(),
+    ));
+    assert!(prompt(&deck).ends_with(" f:modern"));
+    deck.set_format("private-text");
+    assert!(!prompt(&deck).contains("private-text"));
+    deck.set_format("commander");
+    assert!(!prompt(&deck).contains(" f:"));
+}
+
+#[test]
+fn swap_priorities_are_measured_against_the_same_library_size() {
+    use super::{LibraryStatistics, Roles};
+    let mut library = LibraryStatistics {
+        cards: 60,
+        lands: 0,
+        early: 0,
+        sources: [0; 5],
+    };
+    let mut roles = Roles::default();
+    let lands = roles.swap(library).unwrap();
+    assert_eq!((lands.goal, lands.minimum, lands.extra), (Goal::Land, 2, 2));
+    // Both new lands must be in the first seven.
+    assert!((lands.after - 7.0 / 60.0 * 6.0 / 59.0).abs() < 1e-10);
+    library.lands = 24;
+    let cheap = roles.swap(library).unwrap();
+    assert_eq!(cheap.goal, Goal::Early);
+    assert!((cheap.after - 7.0 / 60.0).abs() < 1e-10);
+    library.early = 18;
+    roles.total = 36;
+    roles.checked = 34;
+    assert_eq!(roles.swap(library), None);
+    roles.checked = 36;
+    roles.answers = 3;
+    roles.draw = 2;
+    let draw = roles.swap(library).unwrap();
+    assert_eq!(draw.goal, Goal::Draw);
+    assert!(draw.after > draw.before);
+    library.early = 12;
+    assert_eq!(roles.swap(library).unwrap().goal, Goal::Ramp);
+    library.cards = 6;
+    assert_eq!(roles.swap(library), None);
 }

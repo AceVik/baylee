@@ -70,14 +70,6 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
             probability as f32,
             tokens::ACCENT,
         );
-        commands
-            .entity(track)
-            .entry::<Node>()
-            .and_modify(|mut node| {
-                node.flex_basis = Val::Auto;
-                node.flex_grow = 0.0;
-                node.width = Val::Percent(100.0);
-            });
         analysis_items.push(track);
     }
     analysis_items.push(note);

@@ -13,14 +13,19 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
     let shown =
         [0, 1, 2].map(|i| odds.map_or_else(|| "—".to_owned(), |p| format!("{:.0}", p[i] * 100.0)));
 
-    let odds_head = caption(commands, kit, Phrase::BuildOddsHead.text(lang));
-    let odds_text = cell(
+    let odds_head = wrapping(
+        commands,
+        kit,
+        Phrase::BuildOddsHead.text(lang),
+        m.text,
+        tokens::INK,
+    );
+    let odds_text = wrapping(
         commands,
         kit,
         &Phrase::BuildOddsText.fill(lang, &[&shown[0], &shown[1], &shown[2]]),
         m.small,
         tokens::ACCENT,
-        true,
     );
 
     let draw = controls::button(
@@ -39,7 +44,13 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
         m.small,
         tokens::MUTED,
     );
-    let mut sim_items = vec![odds_head, odds_text, draw, note];
+    let mut sim_items = vec![odds_head];
+    if let Some([at_least_two, middle, _]) = odds {
+        let groups = [1.0 - at_least_two, middle, (at_least_two - middle).max(0.0)];
+        sim_items.push(caption(commands, kit, Phrase::AdvisorLandSplit.text(lang)));
+        sim_items.push(land_split(commands, kit, groups));
+    }
+    sim_items.extend([odds_text, draw, note]);
 
     let sim = &ui.hand_sim;
     let valid = sim.valid(deck);
@@ -220,6 +231,47 @@ pub(super) fn draw(commands: &mut Commands, env: &Env, library: LibraryStatistic
         sim_items.push(hand);
     }
     stat_card(commands, kit, &sim_items)
+}
+
+/// Three mutually exclusive opening-hand outcomes. The percentages belong
+/// to the columns and are always visible, even if a bar has zero length.
+fn land_split(commands: &mut Commands, kit: Kit, groups: [f64; 3]) -> Entity {
+    let mut columns = Vec::new();
+    for (i, label) in ["0–1", "2–4", "5–7"].into_iter().enumerate() {
+        let colour = if i == 1 { tokens::ACCENT } else { tokens::GOLD };
+        let title = words(commands, kit, label, kit.m.small, tokens::MUTED);
+        let value = cell(
+            commands,
+            kit,
+            &format!("{:.1}%", groups[i] * 100.0),
+            kit.m.text,
+            colour,
+            true,
+        );
+        let bar = bars::horizontal(
+            commands,
+            kit,
+            bars::Series::Opening(i),
+            groups[i] as f32,
+            colour,
+        );
+        let column = commands
+            .spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    flex_basis: px_fixed(0.0),
+                    flex_grow: 1.0,
+                    min_width: px_fixed(0.0),
+                    row_gap: kit.m.px(3.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .add_children(&[title, value, bar])
+            .id();
+        columns.push(column);
+    }
+    line(commands, kit, &columns)
 }
 
 /// The chosen printing for the `copy`-th non-commander copy of `slot` in Main.

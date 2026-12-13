@@ -16,6 +16,7 @@ pub(super) enum Series {
     Curve(usize),
     Kind(Group),
     Turn,
+    Opening(usize),
 }
 
 #[derive(Component)]
@@ -84,11 +85,17 @@ pub(super) fn horizontal(
             Pickable::IGNORE,
         ))
         .id();
+    let stack = matches!(series, Series::Turn | Series::Opening(_));
     commands
         .spawn((
             Node {
-                flex_grow: 1.0,
-                flex_basis: px_fixed(0.0),
+                width: if stack {
+                    Val::Percent(100.0)
+                } else {
+                    Val::Auto
+                },
+                flex_grow: if stack { 0.0 } else { 1.0 },
+                flex_basis: if stack { Val::Auto } else { px_fixed(0.0) },
                 min_width: px_fixed(0.0),
                 height: kit.m.px(7.0),
                 border_radius: radius,

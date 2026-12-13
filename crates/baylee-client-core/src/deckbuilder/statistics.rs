@@ -23,13 +23,18 @@ impl LibraryStatistics {
     /// Returns none if the library does not contain enough cards.
     #[must_use]
     pub fn lands_at_least(self, draws: u32, wanted: u32) -> Option<f64> {
-        if draws > self.cards || self.lands > self.cards || draws > super::MAX_DECK_CARDS {
+        self.hits_at_least(self.lands, draws, wanted)
+    }
+
+    /// The same draw without replacement, for any set of matching cards.
+    pub(super) fn hits_at_least(self, matching: u32, draws: u32, wanted: u32) -> Option<f64> {
+        if draws > self.cards || matching > self.cards || draws > super::MAX_DECK_CARDS {
             return None;
         }
-        if wanted == 0 || draws.saturating_sub(self.cards - self.lands) >= wanted {
+        if wanted == 0 || draws.saturating_sub(self.cards - matching) >= wanted {
             return Some(1.0);
         }
-        if wanted > self.lands.min(draws) {
+        if wanted > matching.min(draws) {
             return Some(0.0);
         }
         let mut probabilities = vec![0.0; draws as usize + 1];
@@ -38,10 +43,10 @@ impl LibraryStatistics {
             let remaining = f64::from(self.cards - drawn);
             for successes in (0..=drawn).rev() {
                 let p = probabilities[successes as usize];
-                let lands_left = self.lands.saturating_sub(successes);
+                let hits_left = matching.saturating_sub(successes);
                 let other_drawn = drawn - successes;
-                let other_left = (self.cards - self.lands).saturating_sub(other_drawn);
-                probabilities[successes as usize + 1] += p * f64::from(lands_left) / remaining;
+                let other_left = (self.cards - matching).saturating_sub(other_drawn);
+                probabilities[successes as usize + 1] += p * f64::from(hits_left) / remaining;
                 probabilities[successes as usize] = p * f64::from(other_left) / remaining;
             }
         }
@@ -60,11 +65,7 @@ impl LibraryStatistics {
     pub fn opening_odds(self) -> Option<[f64; 3]> {
         let two = self.lands_at_least(7, 2)?;
         let five = self.lands_at_least(7, 5)?;
-        let cheap = Self {
-            lands: self.early,
-            ..self
-        }
-        .lands_at_least(7, 1)?;
+        let cheap = self.hits_at_least(self.early, 7, 1)?;
         Some([two, (two - five).max(0.0), cheap])
     }
 }
