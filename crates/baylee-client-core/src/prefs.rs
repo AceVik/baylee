@@ -997,6 +997,8 @@ pub struct Preferences {
     /// per top-level key, so leaving it out when the last star goes would
     /// keep the stored list.
     pub favourites: Vec<String>,
+    /// Private shelf metadata. It never forms part of a deck export or game submission.
+    pub deck_labels: BTreeMap<String, crate::lobby::shelf::labels::Labels>,
     /// Cards marked as general/global favourites across all decks, by
     /// canonical English card name: synced with the account in Baylee Central
     /// and over `GET`/`PUT /settings`.

@@ -70,6 +70,11 @@ pub struct Prefs {
     pub central_save_failed: bool,
     /// The preferences themselves.
     value: Preferences,
+    /// The unsigned-in shelf stays on this device. While attached, the
+    /// account's labels belong only to its own authenticated preferences.
+    device_labels: Option<
+        std::collections::BTreeMap<String, baylee_client_core::lobby::shelf::labels::Labels>,
+    >,
     /// Gateway base URL and account bearer token, once signed in.
     account: Option<(String, String)>,
     /// A `GET /settings` in flight.
@@ -88,6 +93,7 @@ impl Prefs {
         self.central_saving = None;
         self.central_save_failed = false;
         self.detach();
+        self.restore_device_labels();
     }
     /// Takes `handle` as the Central store the preferences are saved to, drops any account link and its save, and delivers `preferences` as the truth.
     #[cfg(not(target_arch = "wasm32"))]
@@ -96,6 +102,7 @@ impl Prefs {
         handle: impl CentralPrefs + 'static,
         preferences: Preferences,
     ) {
+        self.enter_account();
         self.central = Some(Box::new(handle));
         self.central_saving = None;
         self.central_save_failed = false;
@@ -201,6 +208,7 @@ impl Prefs {
         if self.central.is_some() {
             return;
         }
+        self.enter_account();
         // Anything this machine had queued belongs to nobody now: the account
         // is about to say what the preferences are.
         self.dirty = false;
@@ -244,12 +252,37 @@ impl Prefs {
         }
         self.account = None;
         self.loading = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.central.is_some() {
+            return;
+        }
+        self.restore_device_labels();
+    }
+
+    fn enter_account(&mut self) {
+        let labels = std::mem::take(&mut self.value.deck_labels);
+        self.device_labels.get_or_insert(labels);
+    }
+
+    fn restore_device_labels(&mut self) {
+        if let Some(labels) = self.device_labels.take() {
+            self.value.deck_labels = labels;
+        }
+    }
+
+    fn device_json(&self) -> String {
+        let Some(labels) = &self.device_labels else {
+            return self.value.to_json();
+        };
+        let mut device = self.value.clone();
+        device.deck_labels.clone_from(labels);
+        device.to_json()
     }
 
     /// Writes the local copy. Best effort — a read-only home directory is not
     /// worth interrupting a game for.
     fn store_locally(&self) {
-        crate::settings::store::write_named(LOCAL, &self.value.to_json());
+        crate::settings::store::write_named(LOCAL, &self.device_json());
     }
 
     /// Sends the account's copy to the gateway.
@@ -373,7 +406,7 @@ pub fn sync(mut prefs: ResMut<Prefs>, time: Res<Time>) {
                 // Keep a separate recovery copy: a later successful login may replace LOCAL.
                 crate::settings::store::write_named(
                     "preferences-unsynced.json",
-                    &prefs.value.to_json(),
+                    &prefs.device_json(),
                 );
                 prefs.dirty = true;
                 prefs.save_in = 10.0;
@@ -407,6 +440,22 @@ pub fn sync(mut prefs: ResMut<Prefs>, time: Res<Time>) {
 mod tests {
     use super::*;
     use baylee_client_core::automation::{RailRow, RailSide};
+
+    #[test]
+    fn account_folders_never_enter_device_files_or_the_next_account() {
+        let mut p = Prefs::default();
+        p.value.edit_labels("device", |l| l.folder = "Local".into());
+        p.enter_account();
+        assert!(p.value.deck_labels.is_empty());
+        p.value
+            .edit_labels("private", |l| l.folder = "Secret".into());
+        assert!(p.value.to_json().contains("Secret"));
+        assert!(!p.device_json().contains("Secret"));
+        p.enter_account();
+        assert!(p.value.deck_labels.is_empty());
+        p.restore_device_labels();
+        assert_eq!(p.value.deck_labels["device"].folder, "Local");
+    }
     use baylee_client_core::prefs::{Action, Chord};
 
     #[test]
