@@ -53,6 +53,7 @@ pub use ending::{
 };
 mod headline;
 mod mulligan;
+pub mod piles;
 pub use headline::{
     ballots_line, buyback_price, card_type_phrase, counter_label, counter_label_counted,
     held_choices_line, payment_line, view_counter_label_counted,
@@ -544,6 +545,8 @@ pub struct Interaction {
     picks: Vec<Pick>,
     number: u32,
     choice_index: Option<usize>,
+    /// Local detail view of this question. Never part of an answer.
+    split_choices: bool,
 }
 
 impl Interaction {
@@ -564,6 +567,7 @@ impl Interaction {
             pending,
             seat,
             choice_index: matches!(mode, Mode::Prevention(_)).then_some(0),
+            split_choices: false,
             mode,
             picks: Vec::new(),
             number,

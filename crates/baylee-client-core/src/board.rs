@@ -2122,11 +2122,22 @@ fn stack_target(lookup: &Lookup<'_>, what: TargetRef) -> StackTarget {
 
 /// Objects that must never be merged into a group.
 fn individual_objects(view: &PlayerView, lookup: &Lookup<'_>) -> HashMap<ObjectId, Individual> {
+    separate_objects(view, lookup, true)
+}
+
+/// A block chooser can present identical incoming attackers in one row.
+/// The battlefield still draws their separate arrows and attack destinations.
+pub(crate) fn separate_objects(
+    view: &PlayerView,
+    lookup: &Lookup<'_>,
+    separate_attackers: bool,
+) -> HashMap<ObjectId, Individual> {
     let mut map = HashMap::new();
     for a in &view.combat.attackers {
-        map.insert(a.creature, Individual::Attacking);
-        if !view.combat.is_unblocked(a.creature) {
+        if a.blocked {
             map.insert(a.creature, Individual::Blocked);
+        } else if separate_attackers {
+            map.insert(a.creature, Individual::Attacking);
         }
     }
     for b in &view.combat.blockers {
