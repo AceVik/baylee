@@ -1762,11 +1762,11 @@ pub use ledge::drawer::{
 /// The log panel's parts, which the chat window draws its Log tab with
 /// (`crate::social::window`).
 pub use ledge::log as logpanel;
+pub use ledge::log::search as log_search;
 pub use ledge::log::{
     CardLens, LogFoldToggle, LogFolds, LogHover, LogLink, LogPanel, LogRevision, follow_the_log,
     grow_the_log, hover_log_links, keep_the_folds, sync_log,
 };
-pub use ledge::log::search as log_search;
 pub use ledge::menu::{
     MenuPanel, MenuRevision, MusicSlot, UpdateSlot, grow_the_menu, menu_sizes,
     show_priority_switch, sync_menu,

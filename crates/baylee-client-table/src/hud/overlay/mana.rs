@@ -1,6 +1,6 @@
 //! Source options left after a proposed payment. The preview stays inert.
 use crate::{
-    hud::{UiFonts, tf, tf_bold, palette},
+    hud::{UiFonts, palette, tf, tf_bold},
     mana_ai::Preview,
 };
 use baylee_client_core::{Lang, i18n::Phrase, manapip};

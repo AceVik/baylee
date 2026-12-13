@@ -126,7 +126,9 @@ impl Line {
     #[must_use]
     pub const fn points_from(self) -> LineEnd {
         match self.kind {
-            LineKind::Attack | LineKind::Target | LineKind::Attachment => LineEnd::Object(self.from),
+            LineKind::Attack | LineKind::Target | LineKind::Attachment => {
+                LineEnd::Object(self.from)
+            }
             LineKind::Block => self.to,
         }
     }
