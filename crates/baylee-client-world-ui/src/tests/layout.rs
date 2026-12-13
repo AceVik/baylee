@@ -1,5 +1,5 @@
 //! Measure the actual German controls with Bevy and the bundled typefaces.
-use baylee_client_kit::{InputClass, fonts::UiFonts};
+use baylee_client_kit::{InputClass, Role, fonts::UiFonts};
 use baylee_client_table::{
     settings::ClientSettings,
     shellkit::{
@@ -19,7 +19,7 @@ use bevy::{
 use super::{control, press, show, snapshot};
 use crate::WorldUiPlugin;
 
-fn layout() -> App {
+fn layout(size: UVec2) -> App {
     let mut game = App::new();
     game.add_plugins((
         MinimalPlugins,
@@ -63,7 +63,6 @@ fn layout() -> App {
         .init_resource::<WorldClient>()
         .add_message::<Activated>()
         .add_plugins((UiButtonPlugin, WorldUiPlugin));
-    let size = UVec2::new(1280, 720);
     game.world_mut().spawn((
         Window {
             resolution: WindowResolution::new(size.x, size.y).with_scale_factor_override(1.),
@@ -101,6 +100,11 @@ fn check_bounds(game: &mut App) {
     game.update();
     game.update();
     let world = game.world_mut();
+    let size = world
+        .query::<&Window>()
+        .single(world)
+        .expect("window")
+        .size();
     let mut buttons = world.query::<(Entity, &Stop)>();
     for (entity, stop) in buttons.iter(world) {
         let rect = bounds(world, entity);
@@ -109,9 +113,22 @@ fn check_bounds(game: &mut App) {
             "small {stop:?} {rect:?}"
         );
         assert!(
-            rect.min.x >= 0. && rect.min.y >= 0. && rect.max.x <= 1280. && rect.max.y <= 720.,
+            rect.min.cmpge(Vec2::ZERO).all() && rect.max.cmple(size).all(),
             "off-screen {stop:?} {rect:?}"
         );
+        if matches!(stop.id, "people" | "deck-after" | "offers" | "equipment") {
+            let mut cursor = entity;
+            while let Some(parent) = world.get::<ChildOf>(cursor) {
+                cursor = parent.parent();
+                if world.get::<Role>(cursor) == Some(&Role::Scroll) {
+                    let clip = bounds(world, cursor);
+                    assert!(
+                        clip.contains(rect.center()),
+                        "clipped {stop:?} {rect:?} in {clip:?}"
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -123,12 +140,13 @@ fn one_line(game: &mut App, label: &str) {
     let mut labels = world.query::<(&Text, &TextFont, &TextLayoutInfo, &ComputedNode)>();
     let (_, font, layout, node) = labels
         .iter(world)
-        .find(|(text, ..)| text.0 == label)
-        .unwrap_or_else(|| panic!("missing label {label}"));
+        // A disabled shop control also owns an initially hidden tooltip
+        // containing the reason already printed in the offer.
+        .find(|(text, _, layout, _)| text.0 == label && !layout.glyphs.is_empty())
+        .unwrap_or_else(|| panic!("missing visible label {label}"));
     let FontSize::Px(size) = font.font_size else {
         panic!("expected a logical font size")
     };
-    assert!(!layout.glyphs.is_empty(), "{label} must be visible");
     assert!(
         layout.size.y <= size * 1.6,
         "{label} wrapped in {:?}",
@@ -142,27 +160,46 @@ fn one_line(game: &mut App, label: &str) {
 
 #[test]
 fn editor_and_play_controls_fit_the_desktop_floor() {
-    let mut game = layout();
+    check_layout(UVec2::new(1280, 720));
+}
+
+#[test]
+fn editor_and_play_controls_fit_full_hd() {
+    check_layout(UVec2::new(1920, 1080));
+}
+
+fn check_layout(size: UVec2) {
+    let mut game = layout(size);
     show(&mut game, UpdateEvent::Create);
     check_bounds(&mut game);
-    one_line(&mut game, "Deine Figur");
+    for label in ["Deine Figur", "Mensch", "Katzenvolk", "Elf", "Zwerg"] {
+        one_line(&mut game, label);
+    }
     let submit = control(&mut game, "enter", 0).unwrap();
     let swatch = control(&mut game, "cloak", 5).unwrap();
     let deck = control(&mut game, "deck-after", 0).unwrap();
     assert!(bounds(game.world(), submit).min.y > bounds(game.world(), deck).max.y);
-    assert!(bounds(game.world(), swatch).max.x < 640.);
+    assert!(bounds(game.world(), swatch).max.x < size.as_vec2().x / 2.);
     let mut view = snapshot();
     view.quest.as_mut().unwrap().title.de = "Eine dunkle Brücke".into();
     view.me.starter = 1;
-    view.me.inventory.push(Item::Charm);
+    view.me.inventory = vec![Item::Band, Item::Charm];
     view.me.equipped.push(Item::Charm);
     show(&mut game, UpdateEvent::View(view));
     check_bounds(&mut game);
     one_line(&mut game, "Eine dunkle Brücke");
     show(&mut game, UpdateEvent::Dialogue(18));
     check_bounds(&mut game);
-    one_line(&mut game, "+7 Gold");
-    one_line(&mut game, "Pfadstiefel");
+    for label in [
+        "+7 Gold",
+        "Pfadstiefel",
+        "5 Gold",
+        "16 Gold",
+        "Im Besitz",
+        "Dir fehlt Gold.",
+    ] {
+        one_line(&mut game, label);
+    }
     press(&mut game, "close", 0);
     press(&mut game, "inventory", 0);
     show(&mut game, UpdateEvent::Notice(Notice::Purchased));
@@ -172,7 +209,20 @@ fn editor_and_play_controls_fit_the_desktop_floor() {
         "Treue Garde",
         "Start-LeP  13",
         "Siege  0",
+        "Erledigte Aufträge  0",
+        "Ausrüstung",
+        "Laternenamulett",
+        "Angelegt",
+        "Ablegen",
+        "Anlegen",
+        "Freier Platz",
+        "Nera",
+        "16 Gold",
     ] {
         one_line(&mut game, label);
     }
+    let band = control(&mut game, "equipment", 0).unwrap();
+    let charm = control(&mut game, "equipment", 1).unwrap();
+    assert!(bounds(game.world(), band).max.x < bounds(game.world(), charm).min.x);
+    assert!(control(&mut game, "equipment", 2).is_none());
 }

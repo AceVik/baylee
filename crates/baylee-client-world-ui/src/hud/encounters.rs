@@ -5,14 +5,14 @@ use baylee_client_kit::{
     glyph, tokens,
 };
 use baylee_world_protocol::{
-    BASE_LIFE, Command as Intent, Item, Npc, NpcRole, Quest, Snapshot, bonus_life,
+    BASE_LIFE, Command as Intent, Npc, NpcRole, Quest, Snapshot, bonus_life,
 };
 use bevy::prelude::*;
 
 use crate::{
     creator::starter,
     input::{Action, button, choice},
-    projection::{Goal, SLOTS, item_name, leader, words},
+    projection::{Goal, item_name, leader, slot_name, words},
     shell::Canvas,
 };
 
@@ -84,24 +84,28 @@ impl Canvas<'_, '_, '_> {
         self.stock(body, view, speaker);
     }
 
-    fn item(&mut self, parent: Entity, id: Item, caption: Phrase) -> Entity {
-        let row = self.row(parent, 10.);
-        let icon = match id {
-            Item::Band => glyph::DIAMOND,
-            Item::Charm => glyph::SUN,
-            Item::Boots => glyph::AWAY,
-        };
-        self.icon(row, icon, self.kit.m.text, tokens::ACCENT);
-        let names = self.column(row, 0.);
-        self.bold(names, self.tr(item_name(id)), tokens::INK);
-        self.note(names, self.tr(caption), tokens::MUTED);
-        row
-    }
-
     fn stock(&mut self, parent: Entity, view: &Snapshot, speaker: &Npc) {
+        if speaker.offers.is_empty() {
+            return;
+        }
+        self.section(parent, self.tr(Phrase::WorldStock), "");
         for (index, offer) in (0u8..).zip(&speaker.offers) {
-            self.rule(parent);
-            let row = self.item(parent, offer.item, Phrase::WorldBonus);
+            if index > 0 {
+                self.rule(parent);
+            }
+            let row = self.row(parent, 10.);
+            self.item_art(row, offer.item, 64., true);
+            let names = self.column(row, 2.);
+            self.bold(names, self.tr(item_name(offer.item)), tokens::INK);
+            let detail = format!(
+                "{}  ·  {}",
+                self.tr(slot_name(offer.item)),
+                self.tr(Phrase::WorldBonus)
+            );
+            self.note(names, &detail, tokens::MUTED);
+            let price = format!("{} {}", offer.price, self.tr(Phrase::EchoesGold));
+            self.icon(row, glyph::COINS, self.kit.m.small, tokens::GOLD);
+            self.badge(row, &price, tokens::GOLD);
             if view.me.inventory.contains(&offer.item) {
                 self.icon(row, glyph::CHECK, self.kit.m.text, tokens::GAIN);
                 self.badge(row, self.tr(Phrase::WorldOwned), tokens::GAIN);
@@ -112,7 +116,7 @@ impl Canvas<'_, '_, '_> {
             } else {
                 Live::No(self.tr(Phrase::WorldInsufficient))
             };
-            let text = format!("{}  ·  {}", self.tr(Phrase::WorldBuy), offer.price);
+            let text = self.tr(Phrase::WorldBuy);
             let request = Intent::Buy {
                 npc: speaker.id,
                 item: offer.item,
@@ -120,20 +124,20 @@ impl Canvas<'_, '_, '_> {
             let buy = controls::button_compact_squared(
                 self.cmd,
                 self.kit,
-                Some(glyph::COINS),
-                &text,
-                Weight::Secondary,
+                Some(glyph::PLUS),
+                text,
+                Weight::Primary,
                 live,
                 choice("offers", index, false, Action::Send(request)),
             );
             self.cmd.entity(row).add_child(buy);
             if let Live::No(why) = live {
-                self.note(parent, why, tokens::GOLD);
+                self.note(names, why, tokens::GOLD);
             }
         }
     }
 
-    fn loadout(&mut self, parent: Entity, view: &Snapshot) {
+    pub(super) fn loadout(&mut self, parent: Entity, view: &Snapshot) {
         let deck = starter(view.me.starter);
         let row = self.row(parent, 8.);
         self.icon(row, glyph::LIBRARY, self.kit.m.text, deck.color);
@@ -155,50 +159,5 @@ impl Canvas<'_, '_, '_> {
             let reward = self.column(row, 0.);
             self.body(reward, deck.reward);
         }
-    }
-
-    pub(super) fn inventory(&mut self, view: &Snapshot) {
-        let body = self.detail(glyph::ZONES, self.tr(Phrase::WorldBag));
-        self.loadout(body, view);
-        for (index, item) in (0u8..).zip(SLOTS) {
-            self.rule(body);
-            let owned = view.me.inventory.contains(&item);
-            let caption = if owned {
-                Phrase::WorldBonus
-            } else {
-                Phrase::WorldEmpty
-            };
-            let row = self.item(body, item, caption);
-            if owned {
-                let on = view.me.equipped.contains(&item);
-                let (label, icon) = if on {
-                    (Phrase::WorldUnequip, glyph::CHECK)
-                } else {
-                    (Phrase::WorldEquip, glyph::PLUS)
-                };
-                let intent = Intent::Equip {
-                    item,
-                    equipped: !on,
-                };
-                self.compact(
-                    row,
-                    icon,
-                    self.tr(label),
-                    choice("equipment", index, false, Action::Send(intent)),
-                );
-            }
-        }
-        self.rule(body);
-        let row = self.row(body, 8.);
-        self.icon(row, glyph::TROPHY, self.kit.m.text, tokens::GOLD);
-        let count = self.column(row, 0.);
-        self.body(
-            count,
-            &format!(
-                "{}  {}",
-                self.tr(Phrase::EchoesVictories),
-                view.me.victories
-            ),
-        );
     }
 }

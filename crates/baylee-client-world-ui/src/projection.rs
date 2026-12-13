@@ -2,7 +2,7 @@
 //! Coordinates themselves are never a reason to rebuild the view.
 
 use baylee_client_core::{Lang, i18n::Phrase};
-use baylee_world_protocol::{Item, Notice, Npc, Quest, Snapshot, Words, Zone, near};
+use baylee_world_protocol::{Item, Notice, Npc, People, Quest, Snapshot, Words, Zone, near};
 
 pub(crate) const SLOTS: [Item; 3] = [Item::Band, Item::Charm, Item::Boots];
 
@@ -36,6 +36,23 @@ pub(crate) fn item_name(item: Item) -> Phrase {
     }
 }
 
+pub(crate) fn slot_name(item: Item) -> Phrase {
+    match item {
+        Item::Band => Phrase::WorldSlotRing,
+        Item::Charm => Phrase::WorldSlotNeck,
+        Item::Boots => Phrase::WorldSlotFeet,
+    }
+}
+
+pub(crate) fn ancestry(people: People) -> Phrase {
+    match people {
+        People::Human => Phrase::WorldHuman,
+        People::Catfolk => Phrase::WorldCatfolk,
+        People::Elf => Phrase::WorldElf,
+        People::Dwarf => Phrase::WorldDwarf,
+    }
+}
+
 pub(crate) fn notice(message: Notice) -> Phrase {
     match message {
         Notice::TooFar => Phrase::WorldTooFar,
@@ -53,11 +70,24 @@ pub(crate) fn notice(message: Notice) -> Phrase {
         Notice::Completed => Phrase::WorldCompleted,
         Notice::Invited => Phrase::WorldInvited,
         Notice::Exchanged => Phrase::WorldExchanged,
+        Notice::ChatInvalid => Phrase::WorldChatInvalid,
+        Notice::ChatLimited => Phrase::WorldChatLimited,
     }
 }
 
 pub(crate) fn npc(view: &Snapshot, id: u16) -> Option<&Npc> {
     view.npcs.iter().find(|npc| npc.id == id)
+}
+
+/// Prices can differ within one zone. A hint in an empty pack cell
+/// names the lowest current offer and never creates a purchase intent.
+pub(crate) fn local_offer(view: &Snapshot, item: Item) -> Option<(&Npc, u16)> {
+    view.npcs
+        .iter()
+        .flat_map(|npc| npc.offers.iter().map(move |offer| (npc, offer)))
+        .filter(|(_, offer)| offer.item == item)
+        .map(|(npc, offer)| (npc, offer.price))
+        .min_by_key(|(npc, price)| (*price, npc.id))
 }
 
 pub(crate) fn leader(view: &Snapshot) -> bool {

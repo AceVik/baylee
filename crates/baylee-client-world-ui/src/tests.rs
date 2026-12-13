@@ -21,11 +21,11 @@ use uuid::Uuid;
 
 use crate::{
     WorldUiPlugin,
-    input::{Action, Draft, ORDER},
+    input::{Action, Draft, ORDER, Panel},
     shell::Surface,
 };
 
-fn app() -> App {
+pub(crate) fn app() -> App {
     let mut app = App::new();
     app.init_resource::<Time>()
         .init_resource::<KitHolds>()
@@ -41,7 +41,7 @@ fn app() -> App {
     app
 }
 
-fn show(app: &mut App, event: UpdateEvent) {
+pub(crate) fn show(app: &mut App, event: UpdateEvent) {
     app.world_mut().resource_mut::<WorldClient>().apply(event);
     app.update();
 }
@@ -50,7 +50,7 @@ fn client(app: &App) -> &WorldClient {
     app.world().resource()
 }
 
-fn control(app: &mut App, id: &'static str, index: u8) -> Option<Entity> {
+pub(crate) fn control(app: &mut App, id: &'static str, index: u8) -> Option<Entity> {
     let world = app.world_mut();
     let mut controls = world.query_filtered::<(Entity, &Stop), With<Action>>();
     let mut found = None;
@@ -64,7 +64,7 @@ fn control(app: &mut App, id: &'static str, index: u8) -> Option<Entity> {
     found
 }
 
-fn press(app: &mut App, id: &'static str, item: u8) {
+pub(crate) fn press(app: &mut App, id: &'static str, item: u8) {
     let entity = control(app, id, item).unwrap_or_else(|| panic!("missing {id} {item}"));
     app.world_mut().write_message(Activated {
         entity,
@@ -89,7 +89,7 @@ fn words(name: &str) -> Words {
     }
 }
 
-fn snapshot() -> Box<Snapshot> {
+pub(crate) fn snapshot() -> Box<Snapshot> {
     Box::new(Snapshot {
         me: Character {
             id: Uuid::now_v7(),
@@ -158,7 +158,15 @@ fn editor_projects_the_selected_preview_then_sends_a_single_create() {
     let mut game = app();
     game.world_mut().resource_mut::<ClientSettings>().lang = "de".into();
     show(&mut game, UpdateEvent::Create);
-    press(&mut game, "people", 1);
+    for (index, people) in [
+        (0, People::Human),
+        (2, People::Elf),
+        (3, People::Dwarf),
+        (1, People::Catfolk),
+    ] {
+        press(&mut game, "people", index);
+        assert_eq!(client(&game).appearance.people, people);
+    }
     press(&mut game, "cut-before", 0);
     press(&mut game, "skin", 3);
     press(&mut game, "hair", 5);
@@ -186,6 +194,64 @@ fn editor_projects_the_selected_preview_then_sends_a_single_create() {
             starter: 2
         }
     );
+    assert!(client(&game).outbox.is_empty());
+}
+
+#[test]
+fn panel_shortcuts_toggle_without_sending_or_interrupting_a_conversation() {
+    use bevy::input::{ButtonState, keyboard::Key};
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(snapshot()));
+    let key = |game: &mut App, code, letter: &str| {
+        game.world_mut().write_message(KeyboardInput {
+            key_code: code,
+            logical_key: Key::Character(letter.into()),
+            state: ButtonState::Pressed,
+            text: Some(letter.into()),
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        game.update();
+        game.world().resource::<Draft>().panel
+    };
+    for (code, letter, panel) in [
+        (KeyCode::KeyI, "i", Panel::Inventory),
+        (KeyCode::KeyJ, "j", Panel::Journal),
+        (KeyCode::KeyM, "m", Panel::Map),
+        (KeyCode::KeyP, "p", Panel::Party),
+    ] {
+        assert_eq!(key(&mut game, code, letter), panel);
+        assert!(client(&game).blocked);
+        assert_eq!(key(&mut game, code, letter), Panel::None);
+        assert!(client(&game).blocked);
+    }
+    show(&mut game, UpdateEvent::Dialogue(18));
+    assert_eq!(key(&mut game, KeyCode::KeyI, "i"), Panel::None);
+    assert_eq!(client(&game).dialogue, Some(18));
+    assert!(client(&game).outbox.is_empty());
+}
+
+#[test]
+fn missing_gear_points_to_the_best_offer_in_the_current_zone() {
+    let mut view = snapshot();
+    let mut vendor = view.npcs[0].clone();
+    vendor.id = 19;
+    vendor.offers = vec![Offer {
+        item: Item::Boots,
+        price: 8,
+    }];
+    view.npcs.push(vendor);
+    let quote = |item| {
+        crate::projection::local_offer(&view, item).map(|(vendor, price)| (vendor.id, price))
+    };
+    assert_eq!(quote(Item::Band), Some((18, 5)));
+    assert_eq!(quote(Item::Boots), Some((19, 8)));
+    assert_eq!(quote(Item::Charm), None);
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(view));
+    press(&mut game, "character", 0);
+    assert_eq!(game.world().resource::<Draft>().panel, Panel::Inventory);
+    assert!(control(&mut game, "equipment", 2).is_none());
     assert!(client(&game).outbox.is_empty());
 }
 

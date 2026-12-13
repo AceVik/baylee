@@ -192,6 +192,12 @@ and back off to sixteen seconds. If an encounter was assigned but its seat
 never arrived, returning to the lobby asks the gateway for resumable seats.
 Signing out or changing gateway drops the connection and clears the visit.
 
+Adventure chat follows the [world protocol](protocol.md#adventure-relay).
+The gateway enforces local blocks. For Central, the client waits for the
+contact list and checks public tags against blocks and ignores. Guest
+sessions can chat on a gateway with social features enabled. The personal
+log is derived from snapshots and notices, without a separate chat socket.
+
 For diagnosis, the desktop log records local connection failure categories
 and retry delays. A development client with `dev-control` also exposes its
 current phase and visible interaction targets under `/state.adventure`.

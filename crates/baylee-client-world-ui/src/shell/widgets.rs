@@ -1,5 +1,5 @@
 //! Native skin for the shared glass, headings, scroll panes and controls.
-use super::{Canvas, SheetScroll};
+use super::{Canvas, SheetScroll, frame};
 use baylee_client_core::{Lang, Phrase};
 use baylee_client_kit::{
     Role,
@@ -8,7 +8,7 @@ use baylee_client_kit::{
     glass::{self, Density},
     px_fixed,
     scroll::WheelScrolls,
-    tokens,
+    surfaces, tokens,
 };
 use bevy::prelude::*;
 impl Canvas<'_, '_, '_> {
@@ -63,7 +63,7 @@ impl Canvas<'_, '_, '_> {
                 flex_shrink: 0.,
                 ..default()
             },
-            BackgroundColor(tokens::SHEET_EDGE),
+            frame::hairline(),
             Pickable::IGNORE,
             ChildOf(parent),
         ));
@@ -73,11 +73,13 @@ impl Canvas<'_, '_, '_> {
             .spawn((
                 Node {
                     border: UiRect::all(px_fixed(1.)),
-                    border_radius: BorderRadius::all(self.kit.m.px(tokens::RADIUS_PANEL)),
+                    border_radius: BorderRadius::all(self.kit.m.px(6.)),
                     ..node
                 },
                 Role::Panel,
-                glass::pane(Density::Reading),
+                glass::ground(Density::Solid),
+                frame::rim(),
+                surfaces::elevation_card(),
                 Pickable::default(),
                 ChildOf(parent),
             ))
@@ -106,10 +108,11 @@ impl Canvas<'_, '_, '_> {
         } else {
             m.hit + m.scaled(36.)
         };
-        let width = (m.scaled(438.))
+        let width = m
+            .scaled(if left { 462. } else { 534. })
             .max(m.hit * 6. + m.scaled(152.))
             .min(self.size.x * 0.48);
-        self.glass(
+        let pane = self.glass(
             self.root,
             Node {
                 position_type: PositionType::Absolute,
@@ -122,7 +125,9 @@ impl Canvas<'_, '_, '_> {
                 padding: UiRect::all(px_fixed(m.pad)),
                 ..default()
             },
-        )
+        );
+        self.engrave(pane);
+        pane
     }
     pub(crate) fn scroller(&mut self, parent: Entity) -> Entity {
         let m = self.kit.m;
@@ -214,8 +219,23 @@ impl Canvas<'_, '_, '_> {
             heading,
             text,
             tf_serif(self.kit.fonts, m.h1, 670),
-            tokens::INK,
+            Color::srgb(1., 0.88, 0.66),
         );
+    }
+
+    pub(crate) fn section(&mut self, parent: Entity, text: &str, count: &str) {
+        let row = self.row(parent, 10.);
+        self.text(
+            row,
+            text,
+            tf_serif(self.kit.fonts, self.kit.m.text, 590),
+            tokens::GOLD,
+        );
+        let line = self.column(row, 0.);
+        self.rule(line);
+        if !count.is_empty() {
+            self.badge(row, count, tokens::INK);
+        }
     }
     pub(crate) fn compact(&mut self, parent: Entity, icon: char, label: &str, action: impl Bundle) {
         let entity = controls::button_compact_squared(

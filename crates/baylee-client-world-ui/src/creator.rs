@@ -1,6 +1,6 @@
 //! The preview and this palette read the same authored swatches.
 use baylee_client_core::Phrase;
-use baylee_client_kit::{Role, controls, feel::Feel, glyph, px_fixed, tokens};
+use baylee_client_kit::{Role, controls, feel::Feel, fonts::tf_bold, glyph, px_fixed, tokens};
 use baylee_client_world::{CLOTH, EYES, FUR, HAIR, SKIN};
 use baylee_world_client_core::WorldClient;
 use baylee_world_protocol::People;
@@ -8,6 +8,7 @@ use bevy::prelude::*;
 
 use crate::{
     input::{Action, Dye, button, choice},
+    projection::ancestry,
     shell::Canvas,
 };
 
@@ -48,14 +49,9 @@ impl Canvas<'_, '_, '_> {
         let body = self.scroller(pane);
         let avatar = client.appearance;
         let feline = avatar.people == People::Catfolk;
-        let options = [self.tr(Phrase::WorldHuman), self.tr(Phrase::WorldCatfolk)];
-        let people = controls::segmented(self.cmd, self.kit, &options, usize::from(feline), |i| {
-            let cat = i == 1;
-            let race = if cat { People::Catfolk } else { People::Human };
-            choice("people", u8::from(cat), feline == cat, Action::People(race))
-        });
-        self.cmd.entity(body).add_child(people);
+        self.ancestries(body, avatar.people);
 
+        self.section(body, self.tr(Phrase::WorldWardrobe), "");
         let cut = match avatar.style {
             1 => Phrase::WorldBob,
             2 => Phrase::WorldKnot,
@@ -79,8 +75,6 @@ impl Canvas<'_, '_, '_> {
             button("cut-after", Action::Haircut(true)),
         );
 
-        self.rule(body);
-        self.note(body, self.tr(Phrase::WorldWardrobe), tokens::ACCENT);
         let dyes = self.column(body, 0.);
         let (label, palette) = if feline {
             (Phrase::WorldFur, FUR)
@@ -91,7 +85,7 @@ impl Canvas<'_, '_, '_> {
         self.swatches(dyes, Dye::Hair, Phrase::WorldHair, HAIR, avatar.hair);
         self.swatches(dyes, Dye::Eyes, Phrase::WorldEyes, EYES, avatar.eyes);
         self.swatches(dyes, Dye::Cloak, Phrase::WorldCloak, CLOTH, avatar.cloak);
-        self.rule(body);
+        self.section(body, self.tr(Phrase::WorldStarter), "");
 
         let deck = starter(client.starter);
         let row = self.row(body, 8.);
@@ -103,7 +97,6 @@ impl Canvas<'_, '_, '_> {
         );
         self.icon(row, glyph::LIBRARY, self.kit.m.head, deck.color);
         let names = self.column(row, 0.);
-        self.note(names, self.tr(Phrase::WorldStarter), tokens::MUTED);
         self.bold(names, self.tr(deck.title), deck.color);
         self.compact(
             row,
@@ -119,6 +112,84 @@ impl Canvas<'_, '_, '_> {
         );
 
         self.portrait_controls();
+    }
+
+    fn ancestries(&mut self, parent: Entity, current: People) {
+        let m = self.kit.m;
+        self.section(parent, self.tr(Phrase::WorldPeople), "");
+        let row = self.row(parent, 6.);
+        let choices = [People::Human, People::Catfolk, People::Elf, People::Dwarf];
+        for (index, people) in (0u8..).zip(choices) {
+            let selected = people == current;
+            let (base, edge, ink) = if selected {
+                (Color::srgb(0.21, 0.15, 0.11), tokens::GOLD, tokens::GOLD)
+            } else {
+                (tokens::OPAQUE, tokens::BORDER, tokens::INK)
+            };
+            let face = self
+                .cmd
+                .spawn((
+                    Role::Segment,
+                    Feel::rising_to(base, Color::srgb(0.24, 0.21, 0.18)),
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        width: Val::Percent(100.),
+                        row_gap: m.px(3.),
+                        padding: UiRect::vertical(m.px(5.)),
+                        border_radius: BorderRadius::all(m.px(4.)),
+                        border: UiRect::all(px_fixed(1.)),
+                        ..default()
+                    },
+                    BackgroundColor(base),
+                    BorderColor::all(edge),
+                ))
+                .id();
+            self.portrait(
+                face,
+                people,
+                if self.size.y < m.scaled(800.) {
+                    50.
+                } else {
+                    72.
+                },
+            );
+            self.cmd.spawn((
+                Text::new(self.tr(ancestry(people))),
+                tf_bold(self.kit.fonts, m.small),
+                TextColor(ink),
+                Pickable::IGNORE,
+                ChildOf(face),
+            ));
+            if selected {
+                let mark = self.node(
+                    face,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: m.px(3.),
+                        right: m.px(3.),
+                        width: m.px(18.),
+                        height: m.px(18.),
+                        border_radius: BorderRadius::MAX,
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                );
+                self.cmd.entity(mark).insert(BackgroundColor(tokens::GOLD));
+                self.icon(mark, glyph::CHECK, m.small * 0.9, tokens::INK_ON_LIGHT);
+            }
+            let action = choice("people", index, selected, Action::People(people));
+            let wrapper = controls::hit(self.cmd, self.kit, face, action);
+            self.cmd
+                .entity(wrapper)
+                .insert(ChildOf(row))
+                .entry::<Node>()
+                .and_modify(|mut node| {
+                    node.flex_basis = px_fixed(0.);
+                    node.flex_grow = 1.;
+                });
+        }
     }
 
     fn portrait_controls(&mut self) {
@@ -173,7 +244,7 @@ impl Canvas<'_, '_, '_> {
             let edge = if selected {
                 tokens::GOLD
             } else {
-                tokens::POPOVER_EDGE
+                tokens::BRONZE.with_alpha(0.54)
             };
             let diameter = self.kit.m.px(if selected { 34. } else { 29. });
             let face = self

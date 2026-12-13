@@ -12,7 +12,7 @@ selecting a gateway and signing in.
    the local PostgreSQL 18 instance, gateway, game services, coordinator,
    two workers and the interactive desktop client. Wait for `STACK_READY`.
    Use `cargo dev stack client` for another player. Pick distinct guests.
-2. Open **Adventure**. Choose a Human or Catfolk avatar, adjust the hair,
+2. Open **Adventure**. Choose a Human, Catfolk, Elf or Dwarf, adjust the hair,
    colours and eyes, and choose one of the three starter decks. A new
    traveller has 12 gold and starts beside the town fountain.
 3. Click the ground to walk, hold to steer and scroll to zoom. Talk to
@@ -35,6 +35,23 @@ selecting a gateway and signing in.
 
 Read [local commands](dev/commands.md#running) for backend-only runs,
 non-default ports, a custom state directory and Central integration.
+
+### Finding your way
+
+The minimap follows the player. Open the region map with **M** to check
+the current quest destination. If the destination is in the other region,
+head for the gate. Use **J** for the journal, **I** for your character and
+equipment, and **P** for your party. The server confirms a purchase before
+an item appears in your bag. A ring, a charm and a pair of boots each grant
+one extra starting life when equipped. Ancestry is cosmetic.
+
+Select **Zone** or **Party** in the chat panel. Press **Enter** to write
+and again to send. **Escape** dismisses the input and keeps the draft.
+Scroll with the wheel or **Page Up** and **Page Down**. Use **Latest** to
+follow new messages. Zone chat reaches
+travellers in your region. Party chat can cross the gate. The **Log** tab
+tracks personal events such as purchases, equipment changes and quest
+rewards. Chat and log history last only for this visit.
 
 ## Who owns what
 
@@ -68,8 +85,8 @@ See the [versioned routes](protocol.md#adventure-relay) and
   The server supplies a curated snapshot and movement deltas. Only local
   asset identifiers are resolved. See the [art register](../art/baylee/world/README.md).
 * **Content.** [The JSON pack](../crates/baylee-world-engine/content/sonnenhain.json)
-  holds both maps' collision data, ten inhabitants, patrols, merchants,
-  enemies, bilingual dialogue, voice cues and six ordered quests. Read
+  holds both maps' collision data, 19 inhabitants, patrols, merchants,
+  enemies, bilingual dialogue, voice cues and 11 ordered quests. Read
   the [authoring guide](../crates/baylee-world-engine/README.md) to add
   encounters or quest steps. Keep the same pack digest on all hosts.
 
@@ -121,7 +138,8 @@ before accepting further commands.
   `cargo dev stack fail-worker --slot 1` in another terminal. The test
   uses two guest accounts and checks presence, movement, party state,
   shopping, private seats, a game result and reloaded progress. Use
-  `--players 4 --trade` to check a gear swap and all eight seats,
+  `--players 4 --trade --chat` to check a gear swap, chat across the gate
+  and all eight seats with social features enabled,
   `--concede` to exercise a defeat or `--exploration-only` to skip the table.
   The [desktop check](dev/e2e.md#a-guests-first-adventure) separately drives
   the actual client and takes screenshots.
@@ -138,8 +156,8 @@ There is no federation between independent gateways or subdivision of
 one crowded zone.
 
 The initial campaign has a fixed starter and one card upgrade per
-character. General card trading, deck construction from a collection and
-additional races require further work. New asset types need client support.
+character. General card trading and deck construction from a collection
+require further work. New asset types need client support.
 World text and recorded dialogue currently use German and English.
 Account and guest erasure still need a separate
 [operator procedure](privacy.md#adventure-development-realm). Keep this

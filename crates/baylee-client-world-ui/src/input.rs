@@ -21,7 +21,7 @@ use bevy::{
 
 use uuid::Uuid;
 
-use crate::{ToggleMusic, projection::npc, shell::Surface};
+use crate::{ToggleMusic, chat::WorldChatFocus, projection::npc, shell::Surface};
 
 pub(crate) const ORDER: TabOrder = TabOrder {
     name: "adventure",
@@ -40,8 +40,17 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "enter",
         "interact",
         "journal",
+        "character",
         "inventory",
         "party",
+        "map",
+        "chat-zone",
+        "chat-party",
+        "chat-log",
+        "chat-minimize",
+        "chat-write",
+        "chat-send",
+        "chat-latest",
         "answer",
         "decline",
         "quests",
@@ -67,7 +76,29 @@ pub(crate) enum Panel {
     Journal,
     Inventory,
     Party,
+    Map,
     Barter(Uuid),
+}
+
+impl Panel {
+    pub(crate) fn shortcut(self) -> &'static str {
+        match self {
+            Self::Inventory => "I",
+            Self::Journal => "J",
+            Self::Party => "P",
+            Self::Map => "M",
+            Self::None | Self::Barter(_) => "",
+        }
+    }
+
+    fn for_key(key: &Key) -> Option<Self> {
+        let Key::Character(letter) = key else {
+            return None;
+        };
+        [Self::Journal, Self::Inventory, Self::Party, Self::Map]
+            .into_iter()
+            .find(|panel| letter.eq_ignore_ascii_case(panel.shortcut()))
+    }
 }
 
 #[derive(Resource, Default)]
@@ -242,6 +273,8 @@ pub(crate) struct Controls<'w, 's> {
     stops: Query<'w, 's, &'static Action, Without<Disabled>>,
     activated: MessageReader<'w, 's, Activated>,
     keyboard: MessageReader<'w, 's, KeyboardInput>,
+    keys: Option<Res<'w, ButtonInput<Key>>>,
+    chat: Res<'w, WorldChatFocus>,
     holds: Res<'w, KitHolds>,
     toggle: MessageWriter<'w, ToggleMusic>,
 }
@@ -253,12 +286,16 @@ pub(crate) fn handle(
     mut controls: Controls,
 ) {
     let mut clicks = controls.clicks.read();
-    let escape = controls
+    let mut escape = false;
+    let mut shortcut = None;
+    for event in controls
         .keyboard
         .read()
-        .filter(|key| key.logical_key == Key::Escape && key.state.is_pressed() && !key.repeat)
-        .count()
-        != 0;
+        .filter(|key| key.state.is_pressed() && !key.repeat)
+    {
+        escape |= event.logical_key == Key::Escape;
+        shortcut = shortcut.or_else(|| Panel::for_key(&event.logical_key));
+    }
     let pressed = controls
         .activated
         .read()
@@ -276,16 +313,19 @@ pub(crate) fn handle(
     let hovered = controls.roots.iter().any(|root| {
         controls::hovered_has_ancestor(root, controls.hover.as_deref(), &controls.parents)
     });
-    client.blocked = hovered
-        || modal
-        || !clicks.is_empty()
-        || controls.holds.0
-        || client.phase != Phase::Exploring
+    let busy = client.phase != Phase::Exploring
         || client
             .view
             .as_ref()
             .is_none_or(|v| v.battling || v.paused || v.proposal.is_some());
-    if controls.holds.0 {
+    client.blocked = busy
+        || hovered
+        || modal
+        || !clicks.is_empty()
+        || controls.holds.0
+        || controls.chat.typing
+        || controls.chat.hovered;
+    if controls.holds.0 || controls.chat.typing {
         return;
     }
     if escape {
@@ -303,6 +343,21 @@ pub(crate) fn handle(
             );
         }
         return;
+    }
+    if let Some(panel) = shortcut
+        && !busy
+        && clicks.is_empty()
+        && client.dialogue.is_none()
+        && !controls.keys.as_ref().is_some_and(|keys| {
+            keys.any_pressed([Key::Control, Key::Alt, Key::Super, Key::Meta, Key::Shift])
+        })
+    {
+        client.blocked = true;
+        draft.panel = if panel == draft.panel {
+            Panel::None
+        } else {
+            panel
+        };
     }
     for action in clicks {
         if action == Action::Music {

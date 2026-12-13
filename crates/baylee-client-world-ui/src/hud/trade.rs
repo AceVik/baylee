@@ -68,6 +68,7 @@ impl Canvas<'_, '_, '_> {
             (Phrase::WorldReceive, receive, tokens::GAIN),
         ] {
             let row = self.row(parent, 8.);
+            self.item_art(row, item, 38., true);
             self.badge(row, self.tr(caption), tokens::INK);
             let item_label = self.column(row, 0.);
             self.bold(item_label, self.tr(item_name(item)), ink);

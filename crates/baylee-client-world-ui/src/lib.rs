@@ -5,9 +5,12 @@
 // Bevy's scheduled function parameters belong to Bevy.
 #![allow(clippy::needless_pass_by_value)]
 
+mod chat;
 mod creator;
 mod hud;
+mod icons;
 mod input;
+mod map;
 mod projection;
 mod shell;
 #[cfg(test)]
@@ -28,6 +31,8 @@ impl Plugin for WorldUiPlugin {
     fn build(&self, app: &mut App) {
         focus::register(app, &[&input::ORDER]);
         app.init_resource::<input::Draft>()
+            .init_resource::<icons::ItemArt>()
+            .add_plugins((chat::WorldChatPlugin, map::MapPlugin))
             .add_message::<ToggleMusic>()
             .add_systems(
                 Update,

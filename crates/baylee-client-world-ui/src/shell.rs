@@ -1,5 +1,6 @@
 //! All surfaces are native descendants of one non-pickable root. Only the
 //! glass (and its controls) can intercept a terrain click.
+pub(crate) mod frame;
 mod widgets;
 
 use baylee_client_core::{Lang, Phrase};
@@ -14,7 +15,9 @@ use baylee_world_protocol::{Appearance, Notice};
 use bevy::{ecs::system::SystemParam, prelude::*, window::PrimaryWindow};
 
 use crate::{
+    icons::ItemArt,
     input::{Action, Draft, Panel, button},
+    map::MapArt,
     projection::{Prompt, notice},
 };
 
@@ -41,6 +44,7 @@ pub(crate) struct Paint {
     camera: Option<Entity>,
     size: Vec2,
     metrics: ShellMetrics,
+    map_ready: bool,
 }
 
 #[derive(SystemParam)]
@@ -53,6 +57,37 @@ pub(crate) struct Screen<'w, 's> {
     fonts: Res<'w, UiFonts>,
     input: Res<'w, InputClass>,
     settings: Res<'w, ClientSettings>,
+    map_art: Option<Res<'w, MapArt>>,
+    art: Res<'w, ItemArt>,
+}
+
+impl Screen<'_, '_> {
+    fn paint(&self, client: &WorldClient, draft: &Draft) -> Option<Paint> {
+        let window = self.windows.single().ok()?;
+        let mut viewport = Viewport::desktop(window.width(), window.height());
+        viewport.input = *self.input;
+        let prompt = if draft.panel == Panel::None && client.dialogue.is_none() {
+            client.view.as_deref().and_then(Prompt::nearby)
+        } else {
+            None
+        };
+        Some(Paint {
+            phase: client.phase,
+            revision: client.revision,
+            appearance: client.appearance,
+            starter: client.starter,
+            panel: draft.panel,
+            dialogue: client.dialogue,
+            prompt,
+            message: draft.message,
+            music: self.settings.music.gain() > 0.0,
+            lang: Lang::of(&self.settings.lang),
+            camera: self.cameras.single().ok(),
+            size: scale::space(window, Some(&self.ui)),
+            metrics: ShellMetrics::under(viewport, self.settings.text_size, self.ui.0),
+            map_ready: client.phase == Phase::Exploring && self.map_art.is_some(),
+        })
+    }
 }
 
 pub(crate) fn draw(
@@ -69,33 +104,8 @@ pub(crate) fn draw(
         *last = None;
         return;
     };
-    let Ok(window) = screen.windows.single() else {
+    let Some(paint) = screen.paint(&client, &draft) else {
         return;
-    };
-    let mut viewport = Viewport::desktop(window.width(), window.height());
-    viewport.input = *screen.input;
-    let size = scale::space(window, Some(&screen.ui));
-    let metrics = ShellMetrics::under(viewport, screen.settings.text_size, screen.ui.0);
-    let lang = Lang::of(&screen.settings.lang);
-    let prompt = if draft.panel == Panel::None && client.dialogue.is_none() {
-        client.view.as_deref().and_then(Prompt::nearby)
-    } else {
-        None
-    };
-    let paint = Paint {
-        phase: client.phase,
-        revision: client.revision,
-        appearance: client.appearance,
-        starter: client.starter,
-        panel: draft.panel,
-        dialogue: client.dialogue,
-        prompt,
-        message: draft.message,
-        music: screen.settings.music.gain() > 0.0,
-        lang,
-        camera: screen.cameras.single().ok(),
-        size,
-        metrics,
     };
     if *last == Some(paint) && !screen.roots.is_empty() {
         return;
@@ -134,11 +144,13 @@ pub(crate) fn draw(
         cmd: &mut commands,
         kit: Kit {
             fonts: &screen.fonts,
-            m: metrics,
-            language: lang,
+            m: paint.metrics,
+            language: paint.lang,
         },
-        size,
+        size: paint.size,
         scroll,
+        map_art: screen.map_art.as_deref(),
+        art: &screen.art,
     };
     match (client.phase, client.view.as_deref()) {
         (Phase::Editor, _) => {
@@ -146,8 +158,10 @@ pub(crate) fn draw(
             ui.menu(paint.music);
         }
         (Phase::Exploring, Some(view)) => {
-            ui.hud(view, draft.panel, client.dialogue, prompt);
-            ui.menu(paint.music);
+            ui.hud(view, draft.panel, client.dialogue, paint.prompt);
+            if draft.panel != Panel::Map {
+                ui.menu(paint.music);
+            }
         }
         (Phase::Failed, _) => ui.connection(Phrase::WorldDisconnected),
         (Phase::Connecting | Phase::Exploring, _) => ui.connection(Phrase::WorldConnecting),
@@ -166,6 +180,8 @@ pub(crate) struct Canvas<'a, 'w, 's> {
     pub(crate) cmd: &'a mut Commands<'w, 's>,
     pub(crate) kit: Kit<'a>,
     pub(crate) size: Vec2,
+    pub(crate) map_art: Option<&'a MapArt>,
+    art: &'a ItemArt,
     scroll: ScrollPosition,
 }
 
@@ -188,7 +204,7 @@ impl Canvas<'_, '_, '_> {
         self.compact(menu, icon, self.tr(label), button("music", Action::Music));
         self.compact(
             menu,
-            glyph::HOUSE,
+            glyph::ARROW_LEFT,
             self.tr(Phrase::BackToLobby),
             button("exit", Action::Exit),
         );

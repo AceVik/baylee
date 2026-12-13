@@ -1,0 +1,311 @@
+//! The atlas and travelling chart use the same symbols. The legend repeats
+//! the active objective mark, including a gate when the next step is abroad.
+
+use baylee_client_core::Phrase;
+use baylee_client_kit::{controls, fonts::tf_bold, glyph, px_fixed, tokens};
+use baylee_world_protocol::{Npc, NpcRole, Snapshot};
+use bevy::prelude::*;
+
+use super::track::{Chart, Subject};
+use crate::{
+    projection::{Goal, destination, words},
+    shell::Canvas,
+};
+
+const GOLD: Color = Color::srgb(1., 0.8, 0.33);
+const JADE: Color = Color::srgb(0.53, 0.9, 0.77);
+const IVORY: Color = Color::srgb(0.91, 0.87, 0.75);
+const SKY: Color = Color::srgb(0.54, 0.78, 1.);
+const SEA: Color = Color::srgb(0.09, 0.73, 0.85);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Symbol {
+    Hero,
+    Player,
+    Party,
+    Local,
+    Merchant,
+    Enemy,
+    Gate,
+    Travel,
+    Objective(Goal),
+}
+
+impl Symbol {
+    fn inhabitant(role: NpcRole) -> Self {
+        match role {
+            NpcRole::Enemy => Self::Enemy,
+            NpcRole::Merchant => Self::Merchant,
+            NpcRole::Guide | NpcRole::Warden | NpcRole::Villager => Self::Local,
+        }
+    }
+
+    fn key(self) -> Phrase {
+        match self {
+            Self::Hero => Phrase::WorldMapSelf,
+            Self::Player => Phrase::WorldMapPlayer,
+            Self::Party => Phrase::WorldParty,
+            Self::Local => Phrase::WorldMapLocal,
+            Self::Merchant => Phrase::WorldMapMerchant,
+            Self::Enemy => Phrase::WorldMapEnemy,
+            Self::Gate => Phrase::WorldMapGate,
+            Self::Objective(_) | Self::Travel => Phrase::WorldMapTarget,
+        }
+    }
+
+    fn mark(self) -> (char, Color) {
+        match self {
+            Self::Hero => (glyph::BULLSEYE, SEA),
+            Self::Player => (glyph::PERSON, SKY),
+            Self::Party => (glyph::FRIENDS, JADE),
+            Self::Local => (glyph::PERSON, IVORY),
+            Self::Merchant => (glyph::COINS, JADE),
+            Self::Enemy => (glyph::SKULL, Color::srgb(1., 0.51, 0.45)),
+            Self::Gate => (glyph::COMPASS, Color::srgb(0.82, 0.71, 1.)),
+            Self::Travel => (glyph::COMPASS, GOLD),
+            Self::Objective(Goal::Accept(_)) => ('!', GOLD),
+            Self::Objective(Goal::Complete(_)) => (glyph::CHECK, GOLD),
+            Self::Objective(Goal::Win) => (glyph::SKULL, GOLD),
+        }
+    }
+
+    fn objective(self) -> bool {
+        matches!(self, Self::Travel | Self::Objective(_))
+    }
+
+    fn goal(view: &Snapshot) -> Option<Self> {
+        let step = Goal::for_quest(view, view.quest.as_ref()?);
+        Some(if view.npcs.iter().any(|npc| target(step, npc)) {
+            Self::Objective(step)
+        } else {
+            Self::Travel
+        })
+    }
+}
+
+fn target(goal: Goal, npc: &Npc) -> bool {
+    match goal {
+        Goal::Accept(id) | Goal::Complete(id) => npc.id == id,
+        Goal::Win => npc.role == NpcRole::Enemy,
+    }
+}
+
+impl Canvas<'_, '_, '_> {
+    pub(super) fn key(&mut self, parent: Entity, view: &Snapshot) {
+        let goal = Symbol::goal(view);
+        let symbols = [
+            Symbol::Hero,
+            Symbol::Player,
+            Symbol::Party,
+            Symbol::Local,
+            Symbol::Merchant,
+            Symbol::Enemy,
+            Symbol::Gate,
+        ];
+        for symbol in goal.into_iter().chain(symbols) {
+            let present = match symbol {
+                Symbol::Gate => goal != Some(Symbol::Travel),
+                Symbol::Party | Symbol::Player => view.actors.iter().any(|a| {
+                    a.id != view.me.id
+                        && view.party.iter().any(|m| m.id == a.id) == (symbol == Symbol::Party)
+                }),
+                Symbol::Enemy | Symbol::Merchant | Symbol::Local => view
+                    .npcs
+                    .iter()
+                    .any(|n| Symbol::inhabitant(n.role) == symbol),
+                _ => true,
+            };
+            if present {
+                let row = self.row(parent, 12.);
+                let size = self.kit.m.scaled(21.);
+                let box_id = self.node(row, centred(size));
+                self.symbol(box_id, symbol, size);
+                self.body(row, self.tr(symbol.key()));
+            }
+        }
+    }
+
+    pub(super) fn pins(&mut self, plot: Entity, view: &Snapshot, chart: Chart) {
+        let goal = Symbol::goal(view);
+        self.north(plot, chart);
+        for (i, player) in view.actors.iter().enumerate() {
+            if player.id != view.me.id {
+                let symbol = if view.party.iter().any(|member| member.id == player.id) {
+                    Symbol::Party
+                } else {
+                    Symbol::Player
+                };
+                self.pin(plot, chart, Subject::Player(i), symbol, None);
+            }
+        }
+        for (i, npc) in view.npcs.iter().enumerate() {
+            let symbol = if let Some(Symbol::Objective(step)) = goal
+                && target(step, npc)
+            {
+                Symbol::Objective(step)
+            } else {
+                Symbol::inhabitant(npc.role)
+            };
+            let label = (words(&npc.name, self.lang()), npc.at.x < 0);
+            self.pin(plot, chart, Subject::Inhabitant(i), symbol, Some(label));
+        }
+        self.pin(
+            plot,
+            chart,
+            Subject::Exit,
+            if goal == Some(Symbol::Travel) {
+                Symbol::Travel
+            } else {
+                Symbol::Gate
+            },
+            Some((self.tr(destination(view.me.zone)), false)),
+        );
+        self.pin(plot, chart, Subject::Me, Symbol::Hero, None);
+    }
+
+    fn pin(
+        &mut self,
+        parent: Entity,
+        chart: Chart,
+        subject: Subject,
+        symbol: Symbol,
+        label: Option<(&str, bool)>,
+    ) {
+        let m = self.kit.m;
+        let diameter = match symbol {
+            Symbol::Hero => 16.,
+            Symbol::Player => 14.,
+            Symbol::Objective(_) | Symbol::Travel => 22.,
+            _ => 20.,
+        };
+        let size = m.scaled(diameter) * if chart.mini { 0.8 } else { 1. };
+        let anchor = self.node(
+            parent,
+            Node {
+                position_type: PositionType::Absolute,
+                ..centred(size)
+            },
+        );
+        let order = match symbol {
+            Symbol::Hero => 3,
+            Symbol::Objective(_) | Symbol::Travel => 2,
+            Symbol::Party => 1,
+            _ => 0,
+        };
+        self.cmd
+            .entity(anchor)
+            .insert((chart.anchor(subject, symbol.objective()), ZIndex(order)));
+        self.symbol(anchor, symbol, size);
+        if !chart.mini
+            && let Some((name, left)) = label
+        {
+            let offset = px_fixed(size + m.scaled(5.));
+            let panel = self.node(
+                anchor,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: if left { Val::Auto } else { offset },
+                    right: if left { offset } else { Val::Auto },
+                    padding: UiRect::axes(m.px(6.), m.px(1.)),
+                    border_radius: BorderRadius::all(m.px(3.)),
+                    ..default()
+                },
+            );
+            self.cmd.entity(panel).insert(BackgroundColor(tokens::MIST));
+            let ink = if symbol.objective() {
+                GOLD
+            } else {
+                tokens::INK
+            };
+            let text = controls::label(self.cmd, self.kit, name, m.scaled(14.), ink);
+            self.cmd.entity(panel).add_child(text);
+        }
+    }
+
+    fn symbol(&mut self, parent: Entity, symbol: Symbol, size: f32) {
+        let (glyph, ink) = symbol.mark();
+        let base = self.node(
+            parent,
+            Node {
+                position_type: PositionType::Absolute,
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::all(px_fixed(if symbol.objective() {
+                    2.
+                } else {
+                    size
+                })),
+                ..centred(size)
+            },
+        );
+        let fill = match symbol {
+            Symbol::Hero => SEA,
+            Symbol::Objective(_) | Symbol::Travel => GOLD,
+            _ => tokens::OPAQUE,
+        };
+        let edge = if fill == tokens::OPAQUE {
+            ink
+        } else {
+            tokens::INK
+        };
+        self.cmd
+            .entity(base)
+            .insert((BackgroundColor(fill), BorderColor::all(edge)));
+        if symbol.objective() {
+            self.cmd
+                .entity(base)
+                .insert(UiTransform::from_rotation(Rot2::degrees(45.)));
+        }
+        let color = match symbol {
+            Symbol::Hero => Color::WHITE,
+            Symbol::Objective(_) | Symbol::Travel => tokens::INK_ON_LIGHT,
+            _ => ink,
+        };
+        if glyph == '!' {
+            self.cmd.spawn((
+                Text::new("!"),
+                tf_bold(self.kit.fonts, size * 0.93),
+                TextColor(color),
+                TextLayout::no_wrap(),
+                Pickable::IGNORE,
+                ChildOf(parent),
+            ));
+        } else {
+            self.icon(parent, glyph, size * 0.56, color);
+        }
+    }
+
+    fn north(&mut self, parent: Entity, chart: Chart) {
+        let m = self.kit.m;
+        let size = m.scaled(if chart.mini { 23. } else { 32. });
+        let frame = self.node(
+            parent,
+            Node {
+                position_type: PositionType::Absolute,
+                top: m.px(if chart.mini { 5. } else { 22. }),
+                left: m.px(if chart.mini { 5. } else { 22. }),
+                border_radius: BorderRadius::all(px_fixed(size)),
+                border: UiRect::all(px_fixed(1.)),
+                ..centred(size)
+            },
+        );
+        self.cmd
+            .entity(frame)
+            .insert((BackgroundColor(tokens::MIST), BorderColor::all(IVORY)));
+        let needle = self.node(frame, centred(size));
+        self.cmd
+            .entity(needle)
+            .insert(chart.anchor(Subject::North, false));
+        self.icon(needle, glyph::CHEVRON_UP, size * 0.53, IVORY);
+    }
+}
+
+fn centred(size: f32) -> Node {
+    Node {
+        width: px_fixed(size),
+        height: px_fixed(size),
+        flex_shrink: 0.,
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        ..default()
+    }
+}

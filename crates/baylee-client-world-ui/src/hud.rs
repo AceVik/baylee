@@ -1,17 +1,23 @@
 //! Small edge docks leave the centre of the field clear for picking.
 //! The journal, pack, party and conversation share one scrollable sheet.
 mod encounters;
+mod inventory;
 mod party;
 mod trade;
 
 use baylee_client_core::Phrase;
-use baylee_client_kit::{glyph, tokens};
-use baylee_world_protocol::{Command as Intent, NpcRole, PARTY_LIMIT, Snapshot, Zone};
+use baylee_client_kit::{
+    controls::{self, Live, Weight},
+    glyph, tokens,
+};
+use baylee_world_protocol::{
+    BASE_LIFE, Command as Intent, NpcRole, PARTY_LIMIT, Snapshot, Zone, bonus_life,
+};
 use bevy::prelude::*;
 
 use crate::{
     input::{Action, Panel, button},
-    projection::{Goal, Prompt, npc, travel, words, zone_name},
+    projection::{Goal, Prompt, ancestry, npc, travel, words, zone_name},
     shell::Canvas,
 };
 
@@ -23,7 +29,17 @@ impl Canvas<'_, '_, '_> {
         dialogue: Option<u16>,
         prompt: Option<Prompt>,
     ) {
-        self.location(view);
+        if panel != Panel::Map {
+            let exploring = panel == Panel::None
+                && dialogue.is_none()
+                && !view.paused
+                && !view.battling
+                && view.proposal.is_none();
+            let stack = self.location(view, exploring);
+            if exploring {
+                self.tracker(stack, view);
+            }
+        }
         if view.paused || view.battling {
             let status = if view.paused {
                 Phrase::WorldPaused
@@ -51,8 +67,8 @@ impl Canvas<'_, '_, '_> {
                 Panel::Inventory => self.inventory(view),
                 Panel::Party => self.party(view),
                 Panel::Barter(with) => self.barter(view, with),
+                Panel::Map => self.map(view),
                 Panel::None => {
-                    self.tracker(view);
                     self.shortcuts(view);
                     if let Some(offer) = view.trade {
                         let pane = self.pending_pane();
@@ -60,6 +76,8 @@ impl Canvas<'_, '_, '_> {
                     } else if let Some(leader) = &view.invitation {
                         let pane = self.pending_pane();
                         self.answer_invitation(pane, leader);
+                    } else {
+                        self.minimap(view);
                     }
                     self.interact(view, prompt);
                 }
@@ -67,25 +85,101 @@ impl Canvas<'_, '_, '_> {
         }
     }
 
-    fn location(&mut self, view: &Snapshot) {
+    fn location(&mut self, view: &Snapshot, exploring: bool) -> Entity {
         let m = self.kit.m;
-        let dock = self.dock(
+        let stack = self.node(
             self.root,
             Node {
+                position_type: PositionType::Absolute,
                 top: m.px(16.),
                 left: m.px(20.),
+                width: m.px(376.),
+                max_width: Val::Percent(32.),
+                row_gap: m.px(10.),
+                flex_direction: FlexDirection::Column,
                 ..default()
             },
         );
-        let row = self.row(dock, 10.);
+        let dock = self.glass(
+            stack,
+            Node {
+                padding: UiRect::axes(m.px(12.), m.px(8.)),
+                align_items: AlignItems::Center,
+                column_gap: m.px(12.),
+                ..default()
+            },
+        );
+        if exploring {
+            self.cmd
+                .entity(dock)
+                .insert(button("character", Action::Open(Panel::Inventory)));
+            let hint = format!(
+                "{} · {}",
+                self.tr(Phrase::WorldCharacter),
+                Panel::Inventory.shortcut()
+            );
+            controls::attach_tooltip(self.cmd, dock, self.kit, &hint);
+        }
+        self.portrait(dock, view.me.appearance.people, 62.);
+        let name = self.column(dock, 2.);
+        self.title(name, self.player_name(view));
+        let row = self.row(name, 6.);
         let (icon, ink) = match view.me.zone {
             Zone::Town => (glyph::SUN, tokens::GOLD),
             Zone::Forest => (glyph::MOON, tokens::ACCENT),
         };
-        self.icon(row, icon, m.head, ink);
-        self.title(row, self.tr(zone_name(view.me.zone)));
-        self.icon(row, glyph::COINS, m.text, tokens::GOLD);
+        self.icon(row, icon, m.small, ink);
+        self.note(row, self.tr(zone_name(view.me.zone)), tokens::INK);
+        let stats = self.node(
+            dock,
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: m.px(2.),
+                ..default()
+            },
+        );
+        let row = self.row(stats, 8.);
+        self.icon(row, glyph::HEART, m.small, Color::srgb(0.96, 0.39, 0.31));
+        self.bold(
+            row,
+            &(BASE_LIFE + bonus_life(&view.me)).to_string(),
+            tokens::INK,
+        );
+        let row = self.row(stats, 8.);
+        self.icon(row, glyph::COINS, m.small, tokens::GOLD);
         self.bold(row, &view.me.gold.to_string(), tokens::GOLD);
+        stack
+    }
+
+    fn player_name<'a>(&self, view: &'a Snapshot) -> &'a str {
+        view.actors
+            .iter()
+            .find(|actor| actor.id == view.me.id)
+            .map_or_else(
+                || self.tr(ancestry(view.me.appearance.people)),
+                |actor| actor.name.as_str(),
+            )
+    }
+
+    fn shortcut(
+        &mut self,
+        parent: Entity,
+        icon: char,
+        label: &str,
+        stop: &'static str,
+        panel: Panel,
+    ) {
+        let entity = controls::button_with_icon(
+            self.cmd,
+            self.kit,
+            icon,
+            label,
+            Weight::Secondary,
+            Live::Yes,
+            Some(panel.shortcut()),
+            button(stop, Action::Open(panel)),
+        );
+        self.cmd.entity(parent).add_child(entity);
     }
 
     fn shortcuts(&mut self, view: &Snapshot) {
@@ -98,11 +192,12 @@ impl Canvas<'_, '_, '_> {
                 ..default()
             },
         );
-        self.compact(
+        self.shortcut(
             dock,
             glyph::ZONES,
             self.tr(Phrase::WorldBag),
-            button("inventory", Action::Open(Panel::Inventory)),
+            "inventory",
+            Panel::Inventory,
         );
         let party = self.tr(Phrase::WorldParty);
         let count = view.party.len();
@@ -111,24 +206,14 @@ impl Canvas<'_, '_, '_> {
         } else {
             format!("{party}  {count}/{PARTY_LIMIT}")
         };
-        self.compact(
-            dock,
-            glyph::FRIENDS,
-            &label,
-            button("party", Action::Open(Panel::Party)),
-        );
+        self.shortcut(dock, glyph::FRIENDS, &label, "party", Panel::Party);
     }
 
-    fn tracker(&mut self, view: &Snapshot) {
+    fn tracker(&mut self, parent: Entity, view: &Snapshot) {
         let m = self.kit.m;
         let dock = self.glass(
-            self.root,
+            parent,
             Node {
-                position_type: PositionType::Absolute,
-                left: m.px(20.),
-                bottom: m.px(18.),
-                width: m.px(356.),
-                max_width: Val::Percent(32.),
                 padding: UiRect::axes(m.px(12.), m.px(6.)),
                 align_items: AlignItems::Center,
                 column_gap: m.px(10.),
@@ -141,11 +226,12 @@ impl Canvas<'_, '_, '_> {
             |quest| words(&quest.title, self.lang()),
         );
         self.bold(text, title, tokens::GOLD);
-        self.compact(
+        self.shortcut(
             dock,
             glyph::LOG,
             self.tr(Phrase::WorldQuest),
-            button("journal", Action::Open(Panel::Journal)),
+            "journal",
+            Panel::Journal,
         );
         if let Some(quest) = &view.quest {
             let goal = Goal::for_quest(view, quest);
@@ -201,16 +287,17 @@ impl Canvas<'_, '_, '_> {
 
     fn detail(&mut self, icon: char, title: &str) -> Entity {
         let pane = self.sheet(false);
-        self.headline(pane, icon, title);
-        let body = self.scroller(pane);
-        self.rule(pane);
+        let row = self.row(pane, 10.);
+        let heading = self.column(row, 0.);
+        self.headline(heading, icon, title);
         self.compact(
-            pane,
+            row,
             glyph::CLOSE,
             self.tr(Phrase::ShellClose),
             button("close", Action::Close),
         );
-        body
+        self.rule(pane);
+        self.scroller(pane)
     }
 
     fn journal(&mut self, view: &Snapshot) {

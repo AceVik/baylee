@@ -9,6 +9,23 @@ avatars, and `baylee-client-world-ui` produces player intents. A private
 encounter uses the ordinary duel client. Keep rules, prices, quest gates,
 movement authority and encounter settlement on the server.
 
+The Adventure camera has its own HDR, shadow, fog and bloom settings.
+They belong to the region hierarchy and disappear on a switch to the
+table. Terrain texture handles live for a visit. The ground projection
+and picks stay in metres on the horizontal plane. Client animation
+smooths successive server positions, turns towards the path and drives
+foot placement from distance travelled. The editor and world use the
+same rig. See the [art register](../art/baylee/world/README.md).
+
+The Adventure interface owns chat focus and modal panels. It handles
+these before the scene reads a pointer click, a drag or the wheel.
+The map uses the same server quest step as the journal. Both maps move
+markers with the current projection. The chat composer keeps plain text
+separate from structured personal events. The equipment panel displays
+confirmed possessions and the cheapest local offer for a missing piece.
+An ancestry painting illustrates the choice while the 3D preview
+reflects the player's individual appearance.
+
 Current support is desktop: Windows, macOS and Linux. Android, iOS and
 browser/wasm are **coming soon** (owner, 24.10.2026). Platform-specific code
 and design notes below are experimental scaffolding, outside current CI and

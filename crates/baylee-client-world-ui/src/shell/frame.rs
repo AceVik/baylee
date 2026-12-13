@@ -1,0 +1,134 @@
+//! Adventure keeps the shell's reading glass. The gold edge, corner mounts
+//! and inset portraits sit on top of it and never take pointer focus.
+
+use super::Canvas;
+use baylee_client_kit::{glyph, px_fixed, tokens};
+use baylee_world_protocol::{Item, People};
+use bevy::{
+    prelude::*,
+    ui::{ColorStop, LinearGradient, UiTransform},
+};
+
+const BRASS: Color = Color::srgb(0.69, 0.51, 0.28);
+const BRONZE: Color = Color::srgb(0.33, 0.23, 0.15);
+
+pub(crate) fn rim() -> BorderColor {
+    BorderColor {
+        top: Color::srgb(0.86, 0.73, 0.48),
+        right: BRONZE,
+        bottom: Color::srgb(0.43, 0.31, 0.20),
+        left: BRASS,
+    }
+}
+
+pub(crate) fn hairline() -> BackgroundGradient {
+    BackgroundGradient::from(LinearGradient::to_right(vec![
+        ColorStop::percent(BRASS.with_alpha(0.08), 0.),
+        ColorStop::percent(BRASS.with_alpha(0.8), 36.),
+        ColorStop::percent(tokens::GOLD, 50.),
+        ColorStop::percent(BRASS.with_alpha(0.8), 64.),
+        ColorStop::percent(BRASS.with_alpha(0.08), 100.),
+    ]))
+}
+
+impl Canvas<'_, '_, '_> {
+    pub(super) fn engrave(&mut self, pane: Entity) {
+        let m = self.kit.m;
+        let trim = m.px(5.);
+        let frame = self.node(
+            pane,
+            Node {
+                position_type: PositionType::Absolute,
+                top: trim,
+                right: trim,
+                bottom: trim,
+                left: trim,
+                border: UiRect::all(px_fixed(1.)),
+                ..default()
+            },
+        );
+        self.cmd
+            .entity(frame)
+            .insert(BorderColor::all(BRASS.with_alpha(0.42)));
+        for (x, y) in [(0., 0.), (0., 100.), (100., 0.), (100., 100.)] {
+            self.cmd.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Percent(y),
+                    left: Val::Percent(x),
+                    margin: UiRect::all(m.px(-4.)),
+                    width: m.px(8.),
+                    height: m.px(8.),
+                    border: UiRect::all(px_fixed(1.)),
+                    ..default()
+                },
+                UiTransform::from_rotation(Rot2::radians(std::f32::consts::FRAC_PI_4)),
+                BackgroundColor(BRONZE),
+                rim(),
+                Pickable::IGNORE,
+                ChildOf(frame),
+            ));
+        }
+    }
+
+    pub(crate) fn portrait(&mut self, parent: Entity, people: People, side: f32) {
+        let image = ImageNode::new(self.art.portrait(people));
+        self.mount(parent, side, 10., image);
+    }
+
+    pub(crate) fn item_art(&mut self, parent: Entity, item: Item, side: f32, bright: bool) {
+        let mut image = ImageNode::new(self.art.item(item));
+        if !bright {
+            image.color = Color::srgba(0.76, 0.79, 0.83, 0.48);
+        }
+        self.mount(parent, side, 5., image);
+    }
+
+    pub(crate) fn empty_slot(&mut self, parent: Entity, item: Item, side: f32) {
+        let symbol = match item {
+            Item::Band => glyph::DIAMOND,
+            Item::Charm => glyph::SUN,
+            Item::Boots => glyph::AWAY,
+        };
+        let frame = self.setting(parent, side, BorderRadius::all(self.kit.m.px(5.)));
+        self.icon(frame, symbol, self.kit.m.scaled(side * 0.37), BRASS);
+    }
+
+    fn mount(&mut self, parent: Entity, side: f32, curve: f32, image: ImageNode) {
+        let radius = BorderRadius::all(self.kit.m.px(curve));
+        let frame = self.setting(parent, side, radius);
+        self.cmd.spawn((
+            image,
+            Node {
+                width: Val::Percent(100.),
+                height: Val::Percent(100.),
+                border_radius: radius,
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(frame),
+        ));
+    }
+
+    fn setting(&mut self, parent: Entity, side: f32, radius: BorderRadius) -> Entity {
+        let m = self.kit.m;
+        let frame = self.node(
+            parent,
+            Node {
+                width: m.px(side),
+                height: m.px(side),
+                flex_shrink: 0.,
+                padding: UiRect::all(m.px(2.)),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: radius,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+        );
+        self.cmd
+            .entity(frame)
+            .insert((BackgroundColor(tokens::OPAQUE), rim()));
+        frame
+    }
+}
