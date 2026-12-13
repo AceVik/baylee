@@ -370,8 +370,7 @@ pub(super) fn fade_art(
 
 const ARTISTS_FILE: &str = "artists.json";
 
-/// In-flight Scryfall artist lookup `(scryfall_id, result_slot)`.
-type PendingArtist = (String, std::sync::Arc<std::sync::Mutex<Option<String>>>);
+mod artists;
 
 /// Reads cached `scryfall_id -> artist` credits from disk.
 pub(crate) fn cached_artists() -> BTreeMap<String, String> {
@@ -384,7 +383,6 @@ pub(crate) fn cached_artists() -> BTreeMap<String, String> {
 /// and Play's hero are a press away from it), and resolves any missing
 /// artist credit from the local cache or Scryfall so `art_crop` + `Illustrator`
 /// can be shown (`docs/legal.md` §3).
-#[allow(clippy::too_many_lines)] // artist resolution + thumbnail prefetching in one system
 pub(super) fn prefetch_art(
     mut state: ResMut<LobbyState>,
     mut cache: ResMut<ArtCache>,
@@ -392,109 +390,12 @@ pub(super) fn prefetch_art(
         super::central::decks::portraits::Backfill,
     >,
     mut asked: Local<Vec<String>>,
-    mut artist_map: Local<Option<BTreeMap<String, String>>>,
-    mut pending_artist: Local<Option<PendingArtist>>,
-    #[cfg_attr(test, allow(unused_mut))] mut tried_ids: Local<std::collections::BTreeSet<String>>,
+    mut artists: Local<artists::Lookup>,
 ) {
     #[cfg(not(target_arch = "wasm32"))]
     portraits.poll(&mut state);
-    let map = artist_map.get_or_insert_with(cached_artists);
-
-    // 1. Poll any in-flight Scryfall artist lookup.
-    let mut newly_resolved = false;
-    let mut clear_pending = false;
-    if let Some((id, slot)) = pending_artist.as_ref()
-        && let Ok(mut guard) = slot.lock()
-        && let Some(artist) = guard.take()
-    {
-        if !artist.is_empty() {
-            map.insert(id.clone(), artist);
-            if let Ok(json) = serde_json::to_string(&*map) {
-                crate::settings::store::write_named(ARTISTS_FILE, &json);
-            }
-            newly_resolved = true;
-        }
-        clear_pending = true;
-    }
-    if clear_pending {
-        *pending_artist = None;
-    }
-
-    if !state.is_changed() && !newly_resolved {
-        return;
-    }
-
-    // 2. First check read-only whether any deck/house-deck has a missing artist
-    // that we can fill from memory, so we never mutably dereference `state`
-    // unless an artist is actually going to be filled.
-    let mut missing_id: Option<String> = None;
-    let mut can_fill = false;
-    state.lobby.visit_missing_artists(|_, scryfall_id| {
-        if map.contains_key(scryfall_id) {
-            can_fill = true;
-        } else if !scryfall_id.is_empty()
-            && !tried_ids.contains(scryfall_id)
-            && missing_id.is_none()
-        {
-            missing_id = Some(scryfall_id.to_string());
-        }
-    });
-
-    let filled = if can_fill {
-        state.lobby.fill_missing_artists(|_, scryfall_id| {
-            if let Some(a) = map.get(scryfall_id) {
-                return Some(a.clone());
-            }
-            if !scryfall_id.is_empty() && !tried_ids.contains(scryfall_id) && missing_id.is_none() {
-                missing_id = Some(scryfall_id.to_string());
-            }
-            None
-        })
-    } else {
-        false
-    };
-
-    // 3. Kick off one Scryfall `/cards/{id}` lookup if an artist is still unknown.
-    #[cfg(not(test))]
-    if pending_artist.is_none()
-        && let Some(id) = missing_id
-    {
-        tried_ids.insert(id.clone());
-        let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
-        let slot_clone = std::sync::Arc::clone(&slot);
-        let mut req = ehttp::Request::get(format!(
-            "{}/cards/{id}",
-            baylee_client_core::images::SCRYFALL_API
-        ));
-        req.headers.insert("Accept", "application/json");
-        req.headers.insert("User-Agent", "baylee-deckbuilder/0.1");
-        crate::transport::fetch(req, move |res| {
-            let artist = res
-                .ok()
-                .filter(|r| r.status == 200)
-                .and_then(|r| serde_json::from_slice::<serde_json::Value>(&r.bytes).ok())
-                .and_then(|v| {
-                    v.get("artist")
-                        .and_then(serde_json::Value::as_str)
-                        .map(str::to_string)
-                        .or_else(|| {
-                            v.get("card_faces")
-                                .and_then(serde_json::Value::as_array)
-                                .and_then(|faces| faces.first())
-                                .and_then(|f| f.get("artist"))
-                                .and_then(serde_json::Value::as_str)
-                                .map(str::to_string)
-                        })
-                })
-                .unwrap_or_default();
-            if let Ok(mut g) = slot_clone.lock() {
-                *g = Some(artist);
-            }
-        });
-        *pending_artist = Some((id, slot));
-    }
-
-    if !state.is_changed() && !filled {
+    artists.poll(&mut state);
+    if !state.is_changed() {
         return;
     }
     let lobby = &state.lobby;
