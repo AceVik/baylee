@@ -208,6 +208,24 @@ Back dismisses the keyboard without submitting. Life and mulligans use
 numeric input and the clock requests time input. Android 11 and later use
 IME insets. Earlier versions have a best-effort system inset fallback.
 
+## Returning to a hosted game
+
+On iOS and Android the table listens for Bevy's `AppLifecycle` after
+processing outstanding host messages. At `WillSuspend` or `Suspended`
+it releases the socket and any unfinished ticket request, keeps the
+in-memory seat and board, and stops the local retry schedule. The first
+`Running` after suspension brings the next dial forward immediately.
+Repeated events, initial startup and changes in window focus trigger
+no additional dials. Local games, finished games and final refusals stay
+outside this path.
+
+The connection notice stays visible until a replacement view arrives.
+The player may need to choose again if the connection broke during a
+decision. The client never resends an ambiguous move. The server still
+decides how long the seat is available, and only Central can confirm a
+pause of both ranked clocks. This flow assumes the OS kept the process
+alive. See [the retry policy](client.md#when-the-socket-goes-away).
+
 ## Login and lobby motion
 
 Android and iOS embed two 1280 × 720, 30 fps AVIF tracks in place of

@@ -4331,47 +4331,39 @@ driven by a tape instead of a socket.
 
 ### When the socket goes away
 
-`NetworkHost::redial` re-dials and queues a `ResumeGame` naming the last
-sequence the seat saw; the gateway answers with a full snapshot when the
-client is behind and with nothing at all when it is not. That has worked since
-the host was written and **nothing ever called it**. A dropped socket pushed
-`Failed("the connection to the table was lost")`, which set the prompt bar's
-sticky error and reported the duel as broken — while the table was still
-there, and the seat still resumable.
+The client keeps the last board on screen while the seat reconnects.
+`NetworkHost::redial` requests a new single-use ticket, then queues
+`ResumeGame` and the seat's `SeatMind`. An attach supplies the current
+projection even when the sequence in `ResumeGame` is already current.
+The link stays `Connecting` until the client decodes a view on that socket.
+Opening the socket or receiving a clock reply cannot release the old controls.
 
-The mechanism was never the missing part. The policy was, and the trait was
-why nobody could supply it: `InstalledHost` is a `Box<dyn DuelHost>`, so
-`NetworkHost::is_open` was not reachable from the application at all.
+The old socket may have delivered the last move without returning its
+acknowledgement. Discard outstanding local answers, one-shot seat settings
+and unfinished batches and mana plans. No action crosses the reconnect in
+either the renderer queue or the transport queue. The server sends the
+current question again if the player still needs to answer. Protected ranked
+seats retain Central's separate certified proposal journal and acquire
+replacement bindings through the account worker.
 
-Three pieces now:
+For an ordinary playing seat, ten seconds without traffic prompts one
+`ClockProbe`. Another ten seconds without a reply or other traffic closes
+the transport and starts the usual retry schedule. The first view on a new
+socket has a separate 40 s deadline covering the gateway's 30 s engine wait.
+Spectators send no probes. See also [app suspension](mobile.md#returning-to-a-hosted-game).
 
-- **`DuelHost::link()`** returns a `LinkState`. Four states rather than three,
-  and `Connecting` is the one that earns its place: after a dial is started the
-  host is not `Down` any more, or the system would start another dial on the
-  very next frame and keep doing it for as long as a socket takes to open. A
-  `WsEvent::Error` arriving *while dialling* also falls to `Down` rather than
-  becoming a message, because a failed dial is not reliably followed by a
-  `Closed` on every platform, and a host stuck in `Connecting` forever is the
-  freeze this whole path exists to prevent. `Local` is the default, so a host
-  with no socket never enters the schedule — an in-process engine would
-  otherwise be "reconnected" to twelve times and then declared unreachable.
-  A fifth, `Refused{table}` (#271), is a table that refused this client's
-  protocol: final, never dialled again, and the bar says which side is behind
-  (`docs/protocol.md` §"Which side checks the protocol (#271)").
-- **`Retry`** (`baylee-client-core/src/reconnect.rs`) is the schedule and
-  nothing else: 0.5 s, doubling to a 15 s cap, twelve dials, then `exhausted`.
-  Renderer-free and transport-free for the same reason the lobby's decisions
-  are — a schedule that can only be exercised by disconnecting a real gateway
-  is a schedule that is never tested. It is allowed to back off at all because
-  the engine's *decision* clock does not run for a seat with no socket
-  (`docs/protocol.md`), so nobody is losing a game on time while it waits.
-  That is the right reason for the back-off and was, for a while, also given
-  as the reason the banner could promise the seat was untouched. It is the
-  wrong clock for that — see below.
-- **`keep_the_table_connected`** is the wiring, and runs only in `Opening` and
-  `Playing`. Not `Finished`: a table whose game has ended closes its socket in
-  the ordinary course of things, and a client that redialled then would spend
-  two minutes trying to rejoin a game it just watched end.
+- **`DuelHost::link()`** reports `Down` when the retry schedule may dial.
+  `Connecting` prevents parallel attempts. A socket error can end a dial
+  even on platforms that send no subsequent close event. `Local` and `Up`
+  settle the schedule. `RankedHold` leaves recovery to Central. `Closed`
+  and `Refused{table}` (#271) are final and the bar explains why.
+- **`Retry`** (`baylee-client-core/src/reconnect.rs`) starts at 0.5 s,
+  doubling to a 15 s cap. The table's reconnect window can extend the usual
+  twelve attempts. A foreground transition can advance the next attempt
+  without resetting the count, the delay for subsequent attempts or the
+  record of ticket refusals.
+- **`keep_the_table_connected`** runs only in `Opening` and `Playing`.
+  A finished game can close its socket without causing another dial.
 
 The banner is drawn from `link()` every frame, **not** through
 `Duel::last_error` — that field clears in `Duel::submit`, a call a
