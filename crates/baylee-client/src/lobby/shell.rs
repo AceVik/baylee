@@ -128,7 +128,7 @@ pub(crate) struct UiRebuilds {
 }
 
 mod transition;
-pub(crate) use transition::{ScreenTransition, animate_screen_transition};
+pub(crate) use transition::{PageBody, ScreenTransition, animate_screen_transition};
 
 /// How much room there is: the shell's five size classes (§2.7), one enum
 /// for the lobby and the kit.

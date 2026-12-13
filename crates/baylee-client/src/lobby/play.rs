@@ -174,6 +174,11 @@ pub(super) fn draw(
     let solo = !activities && offline_home(state);
     let body = commands
         .spawn((
+            if state.hub == Hub::Tables {
+                PageBody::Tables
+            } else {
+                PageBody::Play
+            },
             Node {
                 width: percent(100),
                 flex_grow: 1.0,

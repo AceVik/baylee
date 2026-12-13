@@ -573,6 +573,7 @@ pub(crate) fn builder(
     );
     let body = commands
         .spawn((
+            crate::lobby::PageBody::Builder,
             Node {
                 width: Val::Percent(100.0),
                 flex_grow: 1.0,

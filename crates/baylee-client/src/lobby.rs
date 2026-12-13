@@ -1333,7 +1333,7 @@ pub(crate) use scrolling::Scrollable;
 pub(crate) use scrolling::remember_wheel;
 pub(crate) use scrolling::{List, Scrolled};
 pub(crate) use settings_press::SettingsPress;
-pub(crate) use shell::{Frame, Metrics};
+pub(crate) use shell::{Frame, Metrics, PageBody};
 pub(crate) use widgets::{button, chip, heading, note, panel, print_mark, row, scroller, spacer};
 
 pub(crate) use crate::deck_frame;

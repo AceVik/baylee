@@ -248,6 +248,7 @@ pub(super) fn draw(
     let ui = &state.decks;
     let body = commands
         .spawn((
+            super::PageBody::Decks,
             Node {
                 width: percent(100),
                 flex_grow: 1.0,
