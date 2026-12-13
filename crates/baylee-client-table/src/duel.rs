@@ -180,7 +180,7 @@ impl Duel {
     /// one system boundary, which is what lets input handlers stay plain
     /// functions of the board model.
     pub fn submit(&mut self, action: PlayerAction) {
-        if self.ranked_hold() {
+        if self.link_note.is_some() {
             return;
         }
         if self.trigger_sheet.is_some()
@@ -1565,6 +1565,9 @@ impl Duel {
     /// `RequestHand`, `DeclineHand`) to be sent on the next `flush_outbox`
     /// without clearing the active `Interaction`.
     pub fn submit_seat_setting(&mut self, setting: baylee_view::SeatSetting) {
+        if self.link_note.is_some() {
+            return;
+        }
         self.last_error = None;
         self.seat_settings_outbox.push(setting);
     }

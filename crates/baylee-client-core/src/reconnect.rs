@@ -256,6 +256,12 @@ impl Retry {
         *self = Self::new();
     }
 
+    /// Bring the next attempt forward when the OS resumes this process.
+    /// Preserve the attempt count, backoff, refusal history and final limit.
+    pub const fn wake(&mut self) {
+        self.left = 0.0;
+    }
+
     /// Whether the schedule is already settled at its initial state.
     ///
     /// The window and the refusals are what the table said, not where the
@@ -481,7 +487,21 @@ mod tests {
         }
         assert_eq!(dials, Retry::GIVE_UP, "it stopped where it said it would");
         assert!(retry.exhausted());
+        retry.wake();
         assert!(!retry.tick(100.0), "and stays stopped");
+    }
+
+    #[test]
+    fn waking_advances_one_attempt_but_preserves_the_outage_history() {
+        let mut retry = Retry::new();
+        assert!(retry.tick(0.5));
+        retry.refusals(1);
+        retry.wake();
+        assert!(retry.tick(0.0));
+        assert_eq!(retry.attempts(), 2);
+        assert_eq!(retry.refused, 1);
+        assert!(!retry.tick(1.9));
+        assert!(retry.tick(0.2));
     }
 
     /// The dials go on until the table's window has passed (owner,

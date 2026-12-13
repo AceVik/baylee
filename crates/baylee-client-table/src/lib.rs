@@ -88,6 +88,7 @@ pub mod journey;
 #[cfg(windows)]
 pub mod keyboard_focus;
 pub mod keys;
+mod lifecycle;
 pub mod lifeflash;
 pub mod loading;
 pub mod mana_ai;
@@ -260,6 +261,8 @@ pub struct InstalledHost(pub Box<dyn DuelHost>);
 /// it there.
 #[derive(Resource, Default)]
 pub struct Reconnect {
+    /// Native suspension stops work until the app returns to the foreground.
+    suspended: bool,
     /// When to dial next.
     schedule: Retry,
     /// Whether the player has already been told this one is hopeless, so the
@@ -1457,7 +1460,7 @@ fn follow_the_replay(duel: &mut ResMut<Duel>, status: Option<&replay::ReplayStat
 /// Applies the standing orders and the autopilot: hands control back at
 /// the boundary, and never makes a real decision for the player.
 fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>) {
-    if !duel.outbox.is_empty() {
+    if duel.link_note.is_some() || !duel.outbox.is_empty() {
         return;
     }
     // Only the orders for cards this game has shown (#285), as a difference
@@ -1645,6 +1648,17 @@ fn keep_the_table_connected(
     let Some(mut host) = host else {
         return;
     };
+    if retry.suspended {
+        return;
+    }
+    let link = host.0.link();
+    if matches!(link, LinkState::Down | LinkState::Connecting)
+        && duel.link_note.is_none()
+        && duel.ending().is_none()
+        && duel.closed.is_none()
+    {
+        duel.interrupt_answer();
+    }
     // The last table settings can bound retries, but the last roster cannot
     // establish whether another seat remains connected during this outage.
     let table = if duel.watching {
@@ -1652,13 +1666,8 @@ fn keep_the_table_connected(
     } else {
         Window::of(duel.statics.as_ref())
     };
-    match host.0.link() {
-        LinkState::RankedHold(phrase) => {
-            let note = Some(LinkNote::just(phrase));
-            if duel.link_note != note {
-                duel.link_note = note;
-            }
-        }
+    match link {
+        LinkState::RankedHold(phrase) => show_link(&mut duel, LinkNote::just(phrase)),
         // `Local` is a host with no socket to lose, and the schedule must
         // never start on one: an in-process engine would otherwise be
         // "reconnected" to twelve times and then declared unreachable.
@@ -1685,13 +1694,13 @@ fn keep_the_table_connected(
             retry.schedule.hold_for(table);
             retry.schedule.refusals(host.0.ticket_refusals());
             retry.schedule.stayed_down(time.delta_secs());
-            duel.link_note = Some(baylee_client_core::reconnect::link_note());
+            show_link(&mut duel, baylee_client_core::reconnect::link_note());
         }
         // The table said this client speaks another protocol (#271). Only an
         // update on one side changes that, so there is no schedule: the
         // player is told which side is behind, once, and nothing redials.
         LinkState::Refused { table } => {
-            duel.link_note = Some(LinkNote::just(refusal_note(table)));
+            show_link(&mut duel, LinkNote::just(refusal_note(table)));
             if !retry.told {
                 retry.told = true;
                 reports.write(DuelReport::Unreachable);
@@ -1700,7 +1709,7 @@ fn keep_the_table_connected(
         // The gateway closed the seat and said why: nothing redials, and the
         // bar says what happened and not that the connection is coming back.
         LinkState::Closed(said) => {
-            duel.link_note = Some(LinkNote::just(said));
+            show_link(&mut duel, LinkNote::just(said));
             if !retry.told {
                 retry.told = true;
                 reports.write(DuelReport::Unreachable);
@@ -1713,13 +1722,13 @@ fn keep_the_table_connected(
             retry.schedule.refusals(host.0.ticket_refusals());
             retry.schedule.stayed_down(time.delta_secs());
             if retry.schedule.exhausted() {
-                duel.link_note = Some(gave_up(&retry.schedule));
+                show_link(&mut duel, gave_up(&retry.schedule));
                 if !retry.told {
                     retry.told = true;
                     reports.write(DuelReport::Unreachable);
                 }
             } else {
-                duel.link_note = Some(baylee_client_core::reconnect::link_note());
+                show_link(&mut duel, baylee_client_core::reconnect::link_note());
                 if retry.schedule.tick(time.delta_secs()) {
                     // A dial that could not even be started is not a reason
                     // to stop: the schedule has counted the attempt, and the
@@ -1729,6 +1738,13 @@ fn keep_the_table_connected(
                 }
             }
         }
+    }
+}
+
+/// Avoid invalidating the board on every frame of a connection outage.
+fn show_link(duel: &mut ResMut<Duel>, note: LinkNote) {
+    if duel.link_note != Some(note) {
+        duel.link_note = Some(note);
     }
 }
 
@@ -1773,7 +1789,7 @@ fn flush_outbox(
     let Some(mut host) = host else {
         return;
     };
-    if matches!(host.0.link(), LinkState::RankedHold(_)) {
+    if !matches!(host.0.link(), LinkState::Up | LinkState::Local) {
         if !duel.outbox.is_empty() || !duel.seat_settings_outbox.is_empty() {
             duel.outbox.clear();
             duel.seat_settings_outbox.clear();

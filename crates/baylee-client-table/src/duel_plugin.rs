@@ -573,6 +573,7 @@ impl Plugin for DuelPlugin {
             .init_resource::<table::CameraPose>()
             .init_resource::<dial::DialReport>()
             .init_resource::<Reconnect>()
+            .add_message::<bevy::window::AppLifecycle>()
             .init_resource::<sheen::Sheen>()
             .init_resource::<touch::Touched>()
             .init_resource::<hud::HudRevision>()
@@ -639,6 +640,7 @@ impl Plugin for DuelPlugin {
                     poll_host,
                     hud::spectators::sync_spectator_line,
                     hud::spectators::leave_watching,
+                    lifecycle::observe,
                     keep_the_table_connected.run_if(duel_is_live),
                     run_mana_plan,
                     // After the run and before the HUD is built, which is

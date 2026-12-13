@@ -1,5 +1,6 @@
 use super::*;
 use baylee_client_core::reconnect::{Retry, Window};
+use bevy::window::AppLifecycle;
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -25,6 +26,9 @@ impl DuelHost for FakeHost {
     }
     fn link(&self) -> LinkState {
         *self.state.lock().unwrap()
+    }
+    fn suspend(&mut self) {
+        *self.state.lock().unwrap() = LinkState::Down;
     }
     fn reconnect(&mut self) -> Result<(), String> {
         *self.dials.lock().unwrap() += 1;
@@ -154,6 +158,107 @@ fn advance(app: &mut App, seconds: f32) {
         .resource_mut::<Time<()>>()
         .advance_by(Duration::from_secs_f32(seconds));
     app.update();
+}
+
+fn with_lifecycle(app: &mut App, phase: DuelPhase) {
+    app.add_message::<AppLifecycle>()
+        .add_message::<Sent>()
+        .insert_resource(State::new(phase))
+        .add_systems(Update, lifecycle::observe.before(keep_the_table_connected))
+        .add_systems(Update, flush_outbox.after(keep_the_table_connected));
+}
+
+#[test]
+fn background_time_costs_no_dials_and_resume_tries_once_immediately() {
+    let (mut app, link, dials) = app_with(LinkState::Up, ORDINARY);
+    with_lifecycle(&mut app, DuelPhase::Playing);
+    app.world_mut().write_message(AppLifecycle::Running);
+    advance(&mut app, 0.1);
+    assert_eq!(*link.lock().unwrap(), LinkState::Up);
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.curtain_up = true;
+        duel.submit(PlayerAction::YesNo(true));
+        duel.submit_seat_setting(baylee_view::SeatSetting::RequestHand(PlayerId::new(1)));
+        duel.concede_armed = true;
+    }
+    for event in [
+        AppLifecycle::WillSuspend,
+        AppLifecycle::Suspended,
+        AppLifecycle::WillResume,
+    ] {
+        app.world_mut().write_message(event);
+        advance(&mut app, 240.0);
+    }
+    assert_eq!(*link.lock().unwrap(), LinkState::Down);
+    assert_eq!(*dials.lock().unwrap(), 0);
+    let duel = app.world().resource::<Duel>();
+    assert!(!duel.concede_armed);
+    assert!(duel.outbox.is_empty() && duel.seat_settings_outbox.is_empty());
+    assert_eq!(
+        duel.link_note.map(|note| note.phrase),
+        Some(Phrase::LinkLost)
+    );
+    app.world_mut().write_message(AppLifecycle::Running);
+    advance(&mut app, 0.0);
+    assert_eq!(*dials.lock().unwrap(), 1);
+    app.world_mut().write_message(AppLifecycle::Running);
+    advance(&mut app, 0.0);
+    assert_eq!(*dials.lock().unwrap(), 1);
+    assert_eq!(app.world().resource::<Unreachables>().0, 0);
+    *link.lock().unwrap() = LinkState::Up;
+    advance(&mut app, 0.1);
+    assert!(app.world().resource::<Duel>().link_note.is_none());
+    assert!(app.world().resource::<Messages<Sent>>().is_empty());
+}
+
+#[test]
+fn connectivity_loss_drops_both_previously_queued_and_new_input_until_a_view_arrives() {
+    let (mut app, link, _) = app_with(LinkState::Down, ORDINARY);
+    with_lifecycle(&mut app, DuelPhase::Playing);
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.curtain_up = true;
+        duel.submit(PlayerAction::YesNo(false));
+    }
+    advance(&mut app, 0.1);
+    *link.lock().unwrap() = LinkState::Connecting;
+    advance(&mut app, 0.1);
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.submit(PlayerAction::YesNo(true));
+        duel.submit_seat_setting(baylee_view::SeatSetting::RequestHand(PlayerId::new(1)));
+        assert!(duel.outbox.is_empty() && duel.seat_settings_outbox.is_empty());
+    }
+    *link.lock().unwrap() = LinkState::Up;
+    advance(&mut app, 0.1);
+    assert!(app.world().resource::<Messages<Sent>>().is_empty());
+    app.world_mut()
+        .resource_mut::<Duel>()
+        .submit(PlayerAction::YesNo(true));
+    advance(&mut app, 0.1);
+    assert_eq!(app.world().resource::<Messages<Sent>>().len(), 1);
+}
+
+#[test]
+fn local_finished_and_terminal_hosts_are_left_alone_on_app_switch() {
+    for (state, phase) in [
+        (LinkState::Local, DuelPhase::Playing),
+        (LinkState::Up, DuelPhase::Finished),
+        (LinkState::Refused { table: 99 }, DuelPhase::Opening),
+        (
+            LinkState::Closed(Phrase::LinkSignInEnded),
+            DuelPhase::Playing,
+        ),
+    ] {
+        let (mut app, link, dials) = app_with(state, ORDINARY);
+        with_lifecycle(&mut app, phase);
+        app.world_mut().write_message(AppLifecycle::Suspended);
+        app.world_mut().write_message(AppLifecycle::Running);
+        advance(&mut app, 1.0);
+        assert_eq!(*link.lock().unwrap(), state);
+        assert_eq!(*dials.lock().unwrap(), 0);
+    }
 }
 
 /// The whole point: nothing outside the client asks for this. A socket
