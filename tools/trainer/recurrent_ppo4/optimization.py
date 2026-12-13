@@ -8,12 +8,13 @@ from .forward import segment_outputs
 from .collection import stream_collection_batches, stream_collection_probabilities
 
 
-def behavior_divergence(current, behavior):
+def behavior_divergence(current, behavior, weight=None):
+    """The sampled divergence summed over the decisions, each times its `weight` where one is given."""
     delta = current.double() - behavior.double()
     estimate = delta.exp() - 1 - delta
     if not bool(torch.isfinite(estimate).all()):
         raise FloatingPointError("Nonfinite behavior divergence")
-    return estimate.sum()
+    return estimate.sum() if weight is None else (estimate * weight.double()).sum()
 
 
 @torch.no_grad()

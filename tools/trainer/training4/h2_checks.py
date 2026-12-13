@@ -112,6 +112,11 @@ def identity(args):
     plan = h2_pilots.load_plan(args.plan)
     checkpoint, base = load_net(args.init, device)
     _, deep = load_net(args.model, device)
+    if args.pilot_class:   # a net with a table is played as one class: both nets add that row to the viewing seat, as the export does
+        from recurrent_ppo4.checkpoint import bake_pilot_class
+        bake_pilot_class(base, args.pilot_class)
+        bake_pilot_class(deep, args.pilot_class)
+        base.pilot_constant, deep.pilot_constant = base.pilot_constant.to(device), deep.pilot_constant.to(device)
     dataset = val_dataset(args.data, plan, checkpoint)
     worst, frames_seen, began = 0., 0, time.perf_counter()
     for trajectory in dataset.trajectories[::args.every]:
@@ -130,7 +135,7 @@ def identity(args):
                 break
         if frames_seen >= args.max_frames:
             break
-    return dict(check="identity", device=str(device), frames=frames_seen, layers=[base.cfg.n_layers, deep.cfg.n_layers],
+    return dict(check="identity", device=str(device), pilot_class=args.pilot_class or None, frames=frames_seen, layers=[base.cfg.n_layers, deep.cfg.n_layers],
                 parameters=[sum(p.numel() for p in base.parameters()), sum(p.numel() for p in deep.parameters())],
                 max_abs_diff=worst, limit=1e-5, passed=bool(frames_seen > 0 and worst < 1e-5), seconds=time.perf_counter() - began)
 
@@ -203,6 +208,7 @@ def main(argv=None):
             p.add_argument("--max-frames", type=int, default=2000)
             if name == "identity":
                 p.add_argument("--model", required=True, help="Directory of the deepened net (net.pt)")
+                p.add_argument("--pilot-class", default="", help="Nets with a pilot table: the class both are played as (terra-low)")
         else:
             p.add_argument("--split", default="val", choices=("val", "train"))
             p.add_argument("--base", required=True, help="Directory of terra11-main (net.pt)")
