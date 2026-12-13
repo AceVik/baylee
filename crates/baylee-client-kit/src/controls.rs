@@ -128,6 +128,16 @@ fn cleanup_tooltip(
 #[derive(Component)]
 pub struct FloatingTooltip;
 
+/// Touch-mode authorisation for one attached help panel, including the
+/// reading interval after the finger lifts. The client owns gesture timing.
+#[derive(Resource, Default, PartialEq, Eq)]
+pub struct TouchTooltip {
+    /// Hide incidental hover and stale pointer focus between contacts.
+    pub active: bool,
+    /// The one control inspected by touch.
+    pub owner: Option<Entity>,
+}
+
 /// Wraps `visual` in a hit area at least [`ShellMetrics::hit`] square, and
 /// puts the action on the wrapper.
 pub fn hit(commands: &mut Commands, kit: Kit, visual: Entity, action: impl Bundle) -> Entity {
@@ -694,6 +704,7 @@ fn effective_global_z(
 /// [`InputFocus`] rests on a [`Disabled`] owner.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn show_tooltips(
+    touch: Option<Res<TouchTooltip>>,
     owners: Query<(
         Entity,
         &Tooltip,
@@ -736,8 +747,12 @@ pub fn show_tooltips(
         let by_focus = (is_disabled || keyboard_tip) && focused == Some(owner);
         let above_modal = modal_floor
             .is_none_or(|floor| effective_global_z(owner, &parents, &global_zs) >= floor);
+        let requested = match touch.as_deref() {
+            Some(t) if t.active => t.owner == Some(owner),
+            _ => by_pick || by_hover || by_focus,
+        };
         let active = above_modal
-            && (by_pick || by_hover || by_focus)
+            && requested
             && tooltip_owner_visible(owner, &parents, &owner_vis, &owner_nodes);
         let Ok((mut shown, mut node, tip_size)) = tips.get_mut(tip.0) else {
             continue;

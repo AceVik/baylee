@@ -13,6 +13,9 @@ use bevy::prelude::*;
 use bevy::ui::{FocusPolicy, InteractionDisabled, Pressed};
 use bevy::ui_widgets::Button;
 
+mod help;
+pub use help::{OwnTouch, TOUCH_HOLD, TOUCH_SLOP, TouchHelp};
+
 /// A UI button, initially released. `Hovered` includes its descendants;
 /// `Pressed` is transient native input state, reconciled per pointer and
 /// never a required component.
@@ -25,6 +28,7 @@ pub struct UiButtonPlugin;
 
 impl Plugin for UiButtonPlugin {
     fn build(&self, app: &mut App) {
+        help::install(app);
         app.add_message::<ButtonClick>()
             .init_resource::<Holds>()
             .init_resource::<PointerState>()

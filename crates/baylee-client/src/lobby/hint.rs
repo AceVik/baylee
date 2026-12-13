@@ -2,13 +2,15 @@
 //!
 //! Built like the card preview in `preview.rs`, and for the same reason: one
 //! node outside the retained tree, so a pointer moving on and off a mark
-//! draws one panel and does not rebuild the lobby. A finger held on the mark
-//! is a hover too, so it reads the same on a phone.
+//! draws one panel and does not rebuild the lobby. A stationary finger
+//! requests the shell or table hint in a readable, finger-safe panel.
 
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 
 pub(crate) use baylee_client_kit::hint::HoverHint;
+
+mod touch;
 
 /// Marks a header-control cluster outside `Role::Header` (such as the front
 /// door's top-right tools) so its marks stay quiet while a popover is open.
@@ -32,6 +34,7 @@ pub(super) struct Hinted {
     at: Vec2,
     by_focus: bool,
     by_hover_map: bool,
+    by_touch: bool,
     dismissed: Option<Dismissed>,
     /// Bumped whenever either changes, so the panel knows to redraw.
     epoch: u64,
@@ -60,6 +63,9 @@ const HINT_WIDTH: f32 = 300.0;
     clippy::type_complexity
 )]
 pub(super) fn hint_hovers(
+    touch: Option<Res<crate::ui_button::TouchHelp>>,
+    attached: Query<(), With<baylee_client_kit::controls::Tooltip>>,
+    hud: Query<&crate::hud::Hint>,
     (mut overs, mut outs, presses, clicks): (
         MessageReader<PointerOver>,
         MessageReader<PointerOut>,
@@ -90,7 +96,8 @@ pub(super) fn hint_hovers(
         .is_some_and(|p| *p.get() != DuelPhase::Closed);
     let over_table = super::table_settings::covers_the_table(lobby_state.as_deref());
     let report_open = report.as_deref().is_some_and(|r| r.open);
-    if in_duel && !over_table && !report_open {
+    let finger = touch.as_deref().filter(|t| t.active());
+    if finger.is_some() || (in_duel && !over_table && !report_open) {
         overs.clear();
         outs.clear();
         if let Some(mut presses) = presses {
@@ -99,20 +106,23 @@ pub(super) fn hint_hovers(
         if let Some(mut clicks) = clicks {
             clicks.clear();
         }
-        if hinted.text.is_some()
-            || hinted.source.is_some()
-            || hinted.by_focus
-            || hinted.by_hover_map
-            || hinted.dismissed.is_some()
-        {
-            hinted.text = None;
-            hinted.source = None;
-            hinted.by_focus = false;
-            hinted.by_hover_map = false;
-            hinted.dismissed = None;
-            hinted.epoch = hinted.epoch.wrapping_add(1);
-        }
+        let current = finger
+            .and_then(crate::ui_button::TouchHelp::shown)
+            .filter(|(entity, _)| !attached.contains(*entity))
+            .and_then(|(entity, at)| {
+                let words = hud
+                    .get(entity)
+                    .ok()
+                    .filter(|_| in_duel)
+                    .map(|h| &h.0)
+                    .or_else(|| hints.get(entity).ok().map(|(h, _)| &h.0))?;
+                Some((entity, at, words.trim()))
+            });
+        touch::update(&mut hinted, current);
         return;
+    }
+    if hinted.by_touch {
+        touch::update(&mut hinted, None);
     }
 
     let suppress_header_hints = header_hints_suppressed(lobby_state.as_deref());
@@ -397,11 +407,12 @@ pub(super) fn hint_panel(
     windows: Query<&Window>,
     fonts: Option<Res<UiFonts>>,
     ui: Option<Res<UiScale>>,
+    edges: Option<Res<crate::hud::scale::SafeEdges>>,
 ) {
     if hinted.text.is_none() && hinted.source.is_none() && existing.is_empty() {
         return;
     }
-    if hinted.source.is_some_and(|e| hints.get(e).is_err()) {
+    if !hinted.by_touch && hinted.source.is_some_and(|e| hints.get(e).is_err()) {
         hinted.text = None;
         hinted.source = None;
         hinted.by_focus = false;
@@ -474,7 +485,19 @@ pub(super) fn hint_panel(
         return;
     }
 
-    let (left, right, top, bottom, above) = if let Some((center, size)) = source_box {
+    let finger = hinted.by_touch.then(|| {
+        let inset = windows.iter().next().map_or(Vec2::ZERO, |w| {
+            edges
+                .as_deref()
+                .copied()
+                .unwrap_or_default()
+                .margin(w, ui_scale)
+        });
+        touch::placement(at, canvas, inset, ui_scale, metrics.small)
+    });
+    let (left, right, top, bottom, above) = if let Some(p) = &finger {
+        (p.left, p.right, p.top, p.bottom, p.above)
+    } else if let Some((center, size)) = source_box {
         let box_top = center.y - size.y * 0.5;
         let box_bottom = center.y + size.y * 0.5;
         let box_left = center.x - size.x * 0.5;
@@ -528,8 +551,11 @@ pub(super) fn hint_panel(
                 right,
                 top,
                 bottom,
-                max_width: px(width),
-                padding: UiRect::axes(px(metrics.pad * 0.72), px(metrics.pad * 0.42)),
+                max_width: px(finger.as_ref().map_or(width, |p| p.width)),
+                padding: finger.as_ref().map_or_else(
+                    || UiRect::axes(px(metrics.pad * 0.72), px(metrics.pad * 0.42)),
+                    |p| p.padding,
+                ),
                 border: UiRect::all(px(1)),
                 border_radius: BorderRadius::all(px(8)),
                 ..default()
@@ -547,11 +573,14 @@ pub(super) fn hint_panel(
             Pickable::IGNORE,
         ))
         .id();
+    if finger.is_some() {
+        commands.entity(panel).insert(Name::new("TouchHelp"));
+    }
     let words = commands
         .spawn((
             HintPanelWords,
             Text::new(text),
-            tf(fonts, metrics.small),
+            tf(fonts, finger.map_or(metrics.small, |p| p.font)),
             TextColor(palette::INK),
             Pickable::IGNORE,
         ))

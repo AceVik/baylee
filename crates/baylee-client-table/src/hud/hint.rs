@@ -16,7 +16,8 @@
 //! Other hints share a bubble. It is placed once, when the hovered control
 //! changes, beside where the pointer entered it, and then left alone: a
 //! tooltip that chased the pointer would relayout the interface on every
-//! frame the pointer moved. Under a finger nothing hovers, so nothing shows.
+//! frame the pointer moved. For fingers, the shell presents a larger shared
+//! help panel on hold. Seat cards have their own touch controls.
 
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
@@ -58,6 +59,7 @@ fn hint_bounds(owner: &ComputedNode, position: &UiGlobalTransform) -> Rect {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // a Bevy system
 pub fn show_hint(
     mut commands: Commands,
+    touch: Option<Res<crate::ui_button::TouchHelp>>,
     fonts: Res<UiFonts>,
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
@@ -94,6 +96,7 @@ pub fn show_hint(
             .and_then(|f| f.get())
             .and_then(|e| hints.get(e).ok())
     });
+    let active = active.filter(|_| !touch.is_some_and(|input| input.active()));
     let subject = active.and_then(|(entity, _, _, seat)| seat.map(|s| (entity, s.0)));
     requested.set_if_neq(seat::Request(subject));
     let active = active.filter(|(_, _, _, seat)| seat.is_none());

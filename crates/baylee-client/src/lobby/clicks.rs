@@ -127,8 +127,9 @@ pub(super) struct Pressing<'w, 's> {
     downs: MessageReader<'w, 's, bevy::picking::events::PointerPress>,
     inputs: MessageReader<'w, 's, bevy::picking::pointer::PointerInput>,
     hover: Option<Res<'w, bevy::picking::hover::HoverMap>>,
+    touch: Option<Res<'w, crate::ui_button::TouchHelp>>,
     /// The control the primary button went down on, and what it presses.
-    held: Local<'s, Option<(Entity, Press)>>,
+    held: Local<'s, Option<(bevy::picking::pointer::PointerId, Entity, Press)>>,
 }
 
 impl Pressing<'_, '_> {
@@ -151,27 +152,41 @@ impl Pressing<'_, '_> {
     ) -> (Vec<Entity>, Vec<Entity>) {
         use bevy::picking::pointer::PointerAction;
         let mut pressed_now = Vec::new();
-        let raw_downs: Vec<Entity> = self
+        let downs: Vec<_> = self
             .downs
             .read()
             .filter(|down| down.button == PointerButton::Primary)
-            .map(|down| down.entity)
+            .map(|down| (down.entity, down.pointer.id))
             .collect();
+        let raw_downs: Vec<_> = downs.iter().map(|(e, _)| *e).collect();
         for entity in deepest_entities(&raw_downs, parents) {
             let target = in_lineage_entity(entity, presses, parents);
             if let Some(e) = target {
                 pressed_now.push(e);
             }
-            *self.held = target.and_then(|e| presses.get(e).ok().map(|p| (e, *p)));
+            *self.held = target.and_then(|e| {
+                let id = downs.iter().find(|(hit, _)| *hit == entity)?.1;
+                presses.get(e).ok().map(|p| (id, e, *p))
+            });
         }
         let mut eaten = Vec::new();
         for input in self.inputs.read() {
-            if !matches!(input.action, PointerAction::Release(PointerButton::Primary)) {
+            if !self.held.is_some_and(|(id, ..)| id == input.pointer_id)
+                || !matches!(
+                    input.action,
+                    PointerAction::Release(PointerButton::Primary) | PointerAction::Cancel
+                )
+            {
                 continue;
             }
-            let Some((was, press)) = self.held.take() else {
+            let Some((id, was, press)) = self.held.take() else {
                 continue;
             };
+            if matches!(input.action, PointerAction::Cancel)
+                || self.touch.as_deref().is_some_and(|t| t.consumed(id))
+            {
+                continue;
+            }
             // Still there: bevy's own click answers it.
             if presses.contains(was) {
                 continue;
