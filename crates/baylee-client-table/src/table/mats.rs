@@ -471,6 +471,7 @@ pub fn sync_zones(
         Option<Res<crate::hud::WaitPace>>,
     ),
     active_theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
+    quality: Option<Res<crate::quality::InUse>>,
     mut index: ResMut<SceneIndex>,
     mut meshes: ResMut<Assets<Mesh>>,
     (mut mats, mut materials): (
@@ -486,9 +487,11 @@ pub fn sync_zones(
         return;
     };
     let moving = !prefs.all().reduce_motion;
+    let ambient = !crate::quality::ambient_still(!moving, quality.as_deref());
+    let speed = prefs.all().motion_speed.factor();
     // Reduced motion draws each mood as it is reached: no fade.
     let ease = if moving {
-        1.0 - (-MOOD_RATE * time.delta_secs()).exp()
+        1.0 - (-MOOD_RATE * time.delta_secs() * speed).exp()
     } else {
         1.0
     };
@@ -525,13 +528,14 @@ pub fn sync_zones(
             .zones
             .get(&pod.player)
             .map_or(settled, |zone| zone.lit.toward(settled, ease));
-        let params = mat_params(
+        let mut params = mat_params(
             accent,
             size,
             (mood, lit),
-            moving,
+            ambient,
             baylee_client_core::layout::LEDGE_IS_OUTER,
         );
+        params.motion *= speed;
         // Two different colours, not one with a dimmer on it. The mat carries
         // the seat's colour in its own rim and nowhere else, so a tint over
         // the whole thing would put the accent on the felt as well; what the
@@ -614,7 +618,15 @@ pub fn sync_zones(
         }
         if let Some(zone) = index.zones.get(&pod.player) {
             let stale_piles = zone.library_shown != library_shown || zone.places != places;
-            if zone.mood == mood && zone.lit == lit && zone.accent == accent && !stale_piles {
+            let repaint = mats
+                .get(&zone.mat_material)
+                .is_some_and(|mat| mat.params != params);
+            if zone.mood == mood
+                && zone.lit == lit
+                && zone.accent == accent
+                && !stale_piles
+                && !repaint
+            {
                 continue;
             }
             let old_piles = zone.piles.clone();
@@ -623,11 +635,7 @@ pub fn sync_zones(
             // than a texture that would have to be generated again. Each is
             // compared first: a frame that only rebuilds the piles, or a fade
             // that ended, writes no material.
-            if mats
-                .get(&zone.mat_material)
-                .is_some_and(|material| material.params != params)
-                && let Some(mut material) = mats.get_mut(&zone.mat_material)
-            {
+            if repaint && let Some(mut material) = mats.get_mut(&zone.mat_material) {
                 material.params = params;
             }
             let glow = Color::LinearRgba(glow_tint);

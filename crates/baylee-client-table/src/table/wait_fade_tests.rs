@@ -70,6 +70,28 @@ fn mat(app: &App, seat: u8) -> crate::matmat::MatParams {
         .params
 }
 
+#[test]
+fn ambient_motion_can_change_at_a_settled_table_without_waiting_for_a_turn() {
+    let mut app = table(ME, false);
+    frame(&mut app, None);
+    assert!(mat(&app, ME).motion > 0.);
+    let mut q = crate::quality::InUse::default();
+    q.0.effects = baylee_client_core::graphics::Effects::Low;
+    app.insert_resource(q);
+    frame(&mut app, None);
+    assert!(mat(&app, ME).motion.abs() < f32::EPSILON);
+    q.0.effects = baylee_client_core::graphics::Effects::High;
+    app.insert_resource(q);
+    frame(&mut app, None);
+    assert!(mat(&app, ME).motion > 0.);
+    app.world_mut()
+        .resource_mut::<crate::prefs::Prefs>()
+        .edit()
+        .reduce_motion = true;
+    frame(&mut app, None);
+    assert!(mat(&app, ME).motion.abs() < f32::EPSILON);
+}
+
 /// Every seat passes, a frame or two apart, for two seconds: the far mat
 /// never lights for the house and this seat's never dims; then the house
 /// really is asked, and its mat fades up a little each frame instead of

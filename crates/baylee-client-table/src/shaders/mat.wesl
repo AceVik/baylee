@@ -48,8 +48,7 @@ struct MatParams {
     /// 1 while nobody is sitting in this chair — the house is answering for a
     /// player who has gone. `board::SeatRole::Away`.
     held: f32,
-    /// The clock the travelling light runs on: `MOVING` or `STILL`, the same
-    /// two values the cards, the felt and the sky use.
+    /// Ambient time multiplier. Zero keeps a stationary light and no dust.
     motion: f32,
     /// 1 when this seat's shelf is on the mat's *outer* edge, 0 when it is on
     /// the centre-facing one: `layout::LEDGE_IS_OUTER`.
@@ -192,6 +191,32 @@ const FRAME_INK: vec3<f32> = vec3<f32>(0.31, 0.245, 0.15);
 fn mat_round_box(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
     let q = abs(p) - half + vec2<f32>(r);
     return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+// One soft light per patch of cloth. A mote fades before reaching the
+// edge of its cell and the next one starts elsewhere. No texture read or
+// particle entity; a printed mat supplies the colour at this very pixel.
+fn drifting_light(p: vec2<f32>, inset: f32, pixel: f32) -> f32 {
+    if params.motion <= 0.0 || inset < 0.18 {
+        return 0.0;
+    }
+    let time = globals.time * params.motion;
+    let cell = p * vec2<f32>(0.62, 0.51) + params.accent.rg;
+    let hash = fract(floor(cell).xyx * vec3<f32>(0.1031, 0.1030, 0.0973));
+    let key = hash + vec3<f32>(dot(hash, hash.yzx + vec3<f32>(33.33)));
+    let seed = fract((key.xx + key.yz) * key.zy);
+    let phase = fract(seed.x + time * (0.084 + seed.y * 0.036));
+    let glow = 4.0 * phase * (1.0 - phase);
+    let direction = select(1.0, -1.0, params.ledge_outer > 0.5);
+    let wind = 0.065 * sin(phase * TAU + seed.x * TAU);
+    let point = vec2<f32>(0.23 + seed.y * 0.54 + wind, 0.5 + direction * (phase - 0.5) * 0.69);
+    let d = (fract(cell) - point) * vec2<f32>(1.61, 1.96);
+    let r2 = dot(d, d);
+    let radius = 0.010 + seed.y * 0.012;
+    let core = 1.0 - smoothstep(0.0, radius * radius + pixel * pixel, r2);
+    let halo = 1.0 - smoothstep(0.0, 0.010, r2);
+    return (core + 0.12 * halo * halo) * glow * glow * smoothstep(0.18, 0.46, inset)
+        * (1.0 - smoothstep(0.033, 0.067, pixel)) * params.accent.w;
 }
 
 @fragment
@@ -344,6 +369,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     );
     let light = clamp(value + ranked.a * params.accent.w, 0.0, 1.0);
     let alpha = 1.0 - (1.0 - shade) * (1.0 - light);
+    let dust = drifting_light(field_p, inset, max(footprint.x, footprint.y)) * (1.0 - ranked.a);
     if decoration.x > 0u {
         let surface_uv = field_p / (field_half * 2.0) + vec2<f32>(0.5);
         let uv = viewport.xy + surface_uv * viewport.zw;
@@ -354,8 +380,13 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let pigment = varnish(art.rgb, uv, globals.time * params.motion, decoration.x - 1u);
         let paint = 0.86 * art.a * sqrt(params.accent.w) * ink_area;
         let opacity = alpha + (1.0 - alpha) * paint;
-        let rgb = colour * light + (1.0 - alpha) * paint * pigment;
+        // Warm fireflies on amber prints, cool crystals on blue prints.
+        let tint = mix(vec3<f32>(0.46, 0.84, 1.0), vec3<f32>(1.0, 0.68, 0.24), smoothstep(-0.08, 0.08, pigment.r - pigment.b));
+        let rgb = colour * light + (1.0 - alpha) * paint * (pigment + dust * tint * 0.43);
         return vec4<f32>(rgb / max(opacity, 1e-4), opacity * coverage);
     }
-    return vec4<f32>(colour * light / max(alpha, 1e-4), alpha * coverage);
+    let sparkle = dust * 0.20;
+    let lit_alpha = alpha + (1.0 - alpha) * sparkle;
+    let fleck = mix(params.accent.rgb, vec3<f32>(1.0, 0.85, 0.61), 0.68);
+    return vec4<f32>((colour * light + sparkle * fleck) / max(lit_alpha, 1e-4), lit_alpha * coverage);
 }

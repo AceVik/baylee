@@ -63,8 +63,8 @@ pub struct MatParams {
     /// what a seat is *doing* — a held chair drawn quieter would be read as a
     /// seat that is merely waiting, or as one that has lost.
     pub held: f32,
-    /// The clock the travelling light runs on: [`MOVING`](crate::cardmat::MOVING)
-    /// or [`STILL`](crate::cardmat::STILL).
+    /// Time multiplier for the rim and airborne light. Zero on Low and
+    /// under reduced motion, leaving the turn and priority signals lit.
     pub motion: f32,
     /// 1 when this seat's shelf is on the mat's outer edge, 0 when it is on
     /// the centre-facing one:
