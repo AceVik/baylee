@@ -4099,3 +4099,5 @@ BuildAnalysisLowOdds
 BuildAnalysisCompare
 BuildAnalysisVariant
 BuildAnalysisUnavailable
+ReplayCommanderMatchups
+ReplayMatchupRecord

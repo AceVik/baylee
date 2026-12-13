@@ -1238,6 +1238,7 @@ mod press;
 pub(crate) mod preview;
 mod print_catalog;
 pub(crate) mod replays;
+mod replay_matchups;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod resume;
 mod room;

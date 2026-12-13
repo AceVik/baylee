@@ -1208,6 +1208,44 @@ pub(super) fn draw(
     let stats_bar = spawn_replays_stats_bar(commands, kit, ui.library.entries(), lang, can_online);
     commands.entity(panel).add_child(stats_bar);
 
+    // The list holds only the pages fetched so far, not every game. Group by
+    // public commanders rather than pretending a commander identifies a deck.
+    let pairs = super::replay_matchups::matchups(ui.library.entries());
+    let lines: Vec<String> = pairs
+        .iter()
+        .filter_map(|pair| {
+            let own = card_name(pair.own)?;
+            let opponent = card_name(pair.opponent)?;
+            let rate = pair.wins * 100 / pair.games();
+            Some(format!(
+                "{own} → {opponent}: {} / {} / {} · {rate}%",
+                pair.wins, pair.losses, pair.draws
+            ))
+        })
+        .take(3)
+        .collect();
+    if !lines.is_empty() {
+        let summary = format!(
+            "{}\n{}\n{}",
+            Phrase::ReplayCommanderMatchups.text(lang),
+            Phrase::ReplayMatchupRecord.text(lang),
+            lines.join("   ·   ")
+        );
+        let node = commands
+            .spawn((
+                Text::new(summary),
+                crate::hud::tf(kit.fonts, kit.m.small),
+                TextColor(tokens::MUTED),
+                Node {
+                    width: percent(100),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(panel).add_child(node);
+    }
+
     // ---- 3. Filter, Sort & View Toolbar
     let bar = parts::row(commands, kit, true);
     commands.entity(bar).entry::<Node>().and_modify(|mut n| {
