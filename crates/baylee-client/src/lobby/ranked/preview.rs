@@ -138,7 +138,18 @@ pub(super) fn draw(commands: &mut Commands, parent: Entity, kit: Kit, look: &Loo
         ))
         .id();
     commands.entity(strip).add_child(words);
-    if !look.busy {
+    if look.busy {
+        // Keep the text column and its wrapping stable across refreshes.
+        commands.entity(strip).with_child((
+            Node {
+                width: px_fixed(kit.m.hit),
+                height: px_fixed(kit.m.hit),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
+    } else {
         let refresh = parts::icon_button(
             commands,
             kit,
@@ -150,16 +161,5 @@ pub(super) fn draw(commands: &mut Commands, parent: Entity, kit: Kit, look: &Loo
         ));
         orders::stop(commands, refresh, &super::ORDER, "preview");
         commands.entity(strip).add_child(refresh);
-    } else {
-        // Keep the text column and its wrapping stable across refreshes.
-        commands.entity(strip).with_child((
-            Node {
-                width: px_fixed(kit.m.hit),
-                height: px_fixed(kit.m.hit),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ));
     }
 }

@@ -218,6 +218,17 @@ pub(super) fn write_stack(
     }
 }
 
+fn hub_sheet_open(state: &LobbyState) -> bool {
+    state.play.sheet.is_some()
+        || state.play.password_for.is_some()
+        || state.play.picker
+        || state.decks.preview.is_some()
+        || matches!(
+            state.lobby.library().page,
+            Some(client_core::lobby::library::Page::History(_))
+        )
+}
+
 /// The press a shell action means on the lobby's current screen, if it has
 /// a door there yet.
 pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press> {
@@ -236,14 +247,7 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
                 .any(|g| g.id == h.game_id && g.state == "waiting")
         });
     let hub = table && !in_room && state.lobby.awaiting().is_none_or(|_| state.room_away);
-    let sheet = state.play.sheet.is_some()
-        || state.play.password_for.is_some()
-        || state.play.picker
-        || state.decks.preview.is_some()
-        || matches!(
-            state.lobby.library().page,
-            Some(client_core::lobby::library::Page::History(_))
-        );
+    let sheet = hub_sheet_open(state);
     let play = hub
         && (state.hub == Hub::Tables || (state.hub == Hub::Play && !state.can_enter_challenges()))
         && !sheet;

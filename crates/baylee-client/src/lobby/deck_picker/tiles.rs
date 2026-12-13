@@ -302,7 +302,7 @@ fn paint_tile(
     let format_label = shelf::format_label(lang, &deck.format);
     let format_pill = parts::badge(commands, kit, &format_label, tokens::ACCENT);
     commands.entity(meta).add_child(format_pill);
-    if let Some(style) = deck.style.and_then(|s| s.label()) {
+    if let Some(style) = deck.style.and_then(shelf::portrait::Style::label) {
         let badge = parts::badge(commands, kit, style.text(lang), tokens::INK);
         commands.entity(meta).add_child(badge);
     }
@@ -341,8 +341,7 @@ fn paint_tile(
         let cmd = if deck.commanders.is_empty() {
             deck.signature
                 .as_ref()
-                .map(|lead| lead.name.clone())
-                .unwrap_or_default()
+                .map_or_default(|lead| lead.name.clone())
         } else {
             deck.commanders.join(" · ")
         };

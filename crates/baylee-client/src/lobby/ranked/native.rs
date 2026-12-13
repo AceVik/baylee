@@ -272,9 +272,10 @@ impl Worker {
         if let Some(switch) = &self.switch {
             return switch.snapshot.as_deref();
         }
-        let key = match self.shown_queue() {
-            QueueState::Waiting { key, .. } | QueueState::Assigned { key, .. } => key,
-            _ => return None,
+        let (QueueState::Waiting { key, .. } | QueueState::Assigned { key, .. }) =
+            self.shown_queue()
+        else {
+            return None;
         };
         let (ticket, frozen) = self.frozen.as_ref()?;
         (ticket == key).then_some(frozen.as_ref())
