@@ -190,8 +190,7 @@ fn status_problems(
                 have,
             });
         }
-        Some(Legality::Legal | Legality::Banned | Legality::Restricted) => {}
         None if table.is_some() => report.unchecked.cards.push(card_number),
-        None => {}
+        Some(Legality::Legal | Legality::Banned | Legality::Restricted) | None => {}
     }
 }
