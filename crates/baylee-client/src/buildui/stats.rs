@@ -523,8 +523,7 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
             // could be narrower than a single glyph in a five-colour deck.
             let mut words =
                 Phrase::BuildPipsDetail.fill(lang, &[&p_cnt.to_string(), &s_cnt.to_string()]);
-            if total_pips > 0 {
-                let pct = (u32::from(p_cnt) * 100 + total_pips / 2) / total_pips;
+            if let Some(pct) = (u32::from(p_cnt) * 100 + total_pips / 2).checked_div(total_pips) {
                 words = format!("{pct}% · {words}");
             }
             let detail = wrapping(commands, kit, &words, m.small * 0.88, tokens::INK);
