@@ -251,14 +251,15 @@ fn touch_reads_pool_and_deck_pictures_without_changing_copies_or_prints() {
     };
     app.update();
     let controls = presses(&mut app);
-    for action in [BuildPress::Inspect(0), BuildPress::InspectRow(0)] {
+    // Slot 0 is now hidden by the default "not in deck" pool filter.
+    for action in [BuildPress::Inspect(1), BuildPress::InspectRow(0)] {
         assert!(
             controls
                 .iter()
                 .filter(|p| **p == Press::Build(action))
                 .count()
                 >= 2,
-            "both the name and the picture should inspect"
+            "both the name and the picture should inspect {action:?} in {controls:?}"
         );
         press(&mut app, Press::Build(action));
         press(&mut app, Press::Build(BuildPress::PickerClose));
