@@ -3,9 +3,9 @@
 //!
 //! - A deck's **picture** is its first commander, else its signature card
 //!   (WG-3); its **art** is that printing's Scryfall `art_crop` — and only
-//!   with a known artist, who is credited beside it. No artist, no art: the
-//!   tile shows its identity gradient alone (principle 4, `docs/legal.md`).
-//! - The shelf's **order**: a search over name, commanders and format, then
+//!   with a known artist, who is credited beside it. While waiting for the
+//!   credit, the tile reserves its area (principle 4, `docs/legal.md`).
+//! - The shelf's **order**: a search over title, lead, credit, plan and format, then
 //!   one of four sorts. A deck whose deletion is waiting for its Undo is not
 //!   on the shelf.
 //! - The tile's **lines**: the meta line (cards, sideboard, when saved) and
@@ -105,12 +105,24 @@ pub fn fold(text: &str) -> String {
         .collect()
 }
 
-/// Whether a deck answers a folded query: name, commanders or format.
-fn matches(deck: &DeckSummary, query: &str) -> bool {
+/// Search the words visible in the tile as well as the stable format key.
+fn matches(deck: &DeckSummary, query: &str, lang: Lang) -> bool {
+    let label = |phrase: Phrase| {
+        fold(phrase.text(lang)).contains(query)
+            || (lang != Lang::En && fold(phrase.text(Lang::En)).contains(query))
+    };
     query.is_empty()
         || fold(&deck.name).contains(query)
         || deck.commanders.iter().any(|c| fold(c).contains(query))
         || fold(&deck.format).contains(query)
+        || deck.picture().is_some_and(|lead| {
+            fold(&lead.name).contains(query) || fold(&lead.artist).contains(query)
+        })
+        || deck
+            .style
+            .and_then(portrait::Style::label)
+            .is_some_and(label)
+        || crate::deckcheck::format_phrase(&deck.format).is_some_and(label)
 }
 
 /// The identity's place in WUBRG order, colourless last.
@@ -127,11 +139,23 @@ fn colour_key(identity: &str) -> (usize, Vec<usize>) {
 /// order, leaving out the deck named `hidden` (one waiting for its Undo).
 #[must_use]
 pub fn order(decks: &[DeckSummary], query: &str, sort: Sort, hidden: Option<&str>) -> Vec<usize> {
+    order_in(decks, query, sort, hidden, Lang::En)
+}
+
+/// As [`order`], also recognize strategy and format labels in the player's language.
+#[must_use]
+pub fn order_in(
+    decks: &[DeckSummary],
+    query: &str,
+    sort: Sort,
+    hidden: Option<&str>,
+    lang: Lang,
+) -> Vec<usize> {
     let query = fold(query.trim());
     let mut shown: Vec<usize> = decks
         .iter()
         .enumerate()
-        .filter(|(_, d)| hidden != Some(d.id.as_str()) && matches(d, &query))
+        .filter(|(_, d)| hidden != Some(d.id.as_str()) && matches(d, &query, lang))
         .map(|(i, _)| i)
         .collect();
     let name = |i: usize| fold(&decks[i].name);
@@ -139,9 +163,9 @@ pub fn order(decks: &[DeckSummary], query: &str, sort: Sort, hidden: Option<&str
         // The gateway lists newest first; a list from an older one keeps
         // its order, which is the same promise.
         Sort::LastSaved => shown.sort_by(|a, b| decks[*b].updated_at.cmp(&decks[*a].updated_at)),
-        Sort::Name => shown.sort_by_key(|i| name(*i)),
-        Sort::Format => shown.sort_by_key(|i| (fold(&decks[*i].format), name(*i))),
-        Sort::Colours => shown.sort_by_key(|i| (colour_key(&decks[*i].identity), name(*i))),
+        Sort::Name => shown.sort_by_cached_key(|i| name(*i)),
+        Sort::Format => shown.sort_by_cached_key(|i| (fold(&decks[*i].format), name(*i))),
+        Sort::Colours => shown.sort_by_cached_key(|i| (colour_key(&decks[*i].identity), name(*i))),
     }
     shown
 }
@@ -156,6 +180,9 @@ pub fn format_label(lang: Lang, format: &str) -> String {
         super::play::MIXED => Phrase::FormatMixed.text(lang).to_string(),
         super::play::DUEL => Phrase::PlayDuel.text(lang).to_string(),
         other => {
+            if let Some(phrase) = crate::deckcheck::format_phrase(other) {
+                return phrase.text(lang).to_string();
+            }
             let mut chars = other.chars();
             chars.next().map_or_else(String::new, |first| {
                 first.to_uppercase().chain(chars).collect()
@@ -276,7 +303,7 @@ mod tests {
         }
     }
 
-    /// No artist known, no art: the tile shows its gradient alone.
+    /// No artist known, no art.
     #[test]
     fn a_picture_without_an_artist_has_no_art() {
         assert_eq!(art_at("https://cards.scryfall.io", &leader("")), None);
@@ -302,6 +329,25 @@ mod tests {
         assert_eq!(d.picture().map(|p| p.artist.as_str()), Some("Sig"));
         d.leaders.push(leader("Lead"));
         assert_eq!(d.picture().map(|p| p.artist.as_str()), Some("Lead"));
+    }
+
+    #[test]
+    fn the_shelf_finds_the_visible_strategy_signature_and_artist() {
+        let mut d = deck("A", 0, "R", "euhighlander");
+        let mut signature = leader("Éva Example");
+        signature.name = "Shivan Dragon".into();
+        d.signature = Some(signature);
+        d.style = Some(portrait::Style::Control);
+        let cards = [d];
+        for word in [
+            "shivan",
+            "eva",
+            "CONTROL",
+            Phrase::DeckStyleControl.text(Lang::Fr),
+            Phrase::PlayFormatEuropeanHighlander.text(Lang::Fr),
+        ] {
+            assert_eq!(order_in(&cards, word, Sort::Name, None, Lang::Fr), [0]);
+        }
     }
 
     /// The four sorts, a search, and a deck waiting for its Undo.

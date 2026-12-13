@@ -1187,11 +1187,12 @@ fn filtered_mine_indices(
         .format
         .and_then(|i| DECK_FORMATS.get(usize::from(i)))
         .map(|(f, ..)| *f);
-    shelf::order(
+    shelf::order_in(
         lobby.decks(),
         lobby.field(Field::DeckSearch),
         ui.sort,
         lobby.staged_delete(),
+        lobby.lang(),
     )
     .into_iter()
     .filter(|&index| {
