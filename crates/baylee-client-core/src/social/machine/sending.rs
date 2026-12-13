@@ -382,6 +382,17 @@ impl Social {
         let Some(mut line) = conv.line(&p.key.id).cloned() else {
             return;
         };
+        // A send receipt confirms service acceptance, not delivery to a
+        // reader. Neither an archive restore nor a self-echo plays this.
+        let sound = match conv.kind() {
+            ConvKind::Whisper => self.prefs.sounds.whisper,
+            ConvKind::Group => self.prefs.sounds.group,
+            ConvKind::Table | ConvKind::Team => self.prefs.sounds.table,
+            ConvKind::Global => true,
+        };
+        if line.state == LineState::Pending && sound && !conv.muted && !self.quiet {
+            out.push(Effect::Sound(ChatCue::Sent));
+        }
         line.state = LineState::Final;
         line.at = at;
         conv.insert(line.clone());

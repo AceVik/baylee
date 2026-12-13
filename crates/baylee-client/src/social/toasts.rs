@@ -705,6 +705,7 @@ fn sounds(
             ChatCue::Mention => crate::sound::ChatSound::Mention,
             ChatCue::FriendRequest => crate::sound::ChatSound::FriendRequest,
             ChatCue::GroupLine => crate::sound::ChatSound::GroupLine,
+            ChatCue::Sent => continue,
         };
         let handle = if let Some((_, h)) = voices.0.iter().find(|(k, _)| *k == kind) {
             h.clone()

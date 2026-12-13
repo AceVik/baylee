@@ -90,6 +90,32 @@ fn verify(client: &mut Client, gw: &mut Gateway, tag: &str) {
 // ---------------------------------------------------------------------------
 
 #[test]
+fn sent_cue_waits_for_acceptance_and_never_plays_for_a_self_echo_or_quiet_chat() {
+    let (mut gw, mut alice, bob) = pair();
+    let confirmations = |client: &Client| {
+        client
+            .log
+            .iter()
+            .filter(|e| matches!(e, Effect::Sound(crate::social::ChatCue::Sent)))
+            .count()
+    };
+    alice.say(&mut gw, "/w Bob a line while you are away");
+    assert_eq!(confirmations(&alice), 1);
+    assert_eq!(gw.waiting(&bob.device()).len(), 1);
+    alice.deliver(&mut gw);
+    assert_eq!(confirmations(&alice), 1);
+    alice.act(&mut gw, Intent::Quiet(true));
+    alice.say(&mut gw, "/w Bob silent");
+    assert_eq!(last_state(&alice, DM_AB), LineState::Final);
+    assert_eq!(confirmations(&alice), 1);
+    alice.act(&mut gw, Intent::Quiet(false));
+    alice.drop_answers = true;
+    alice.say(&mut gw, "/w Bob still pending");
+    assert_eq!(last_state(&alice, DM_AB), LineState::Pending);
+    assert_eq!(confirmations(&alice), 1);
+}
+
+#[test]
 fn a_whisper_reaches_the_friend_once_with_the_gateways_handle_and_the_acks_clear_the_slot() {
     let (mut gw, mut alice, mut bob) = pair();
     let bob_dev = bob.device();
