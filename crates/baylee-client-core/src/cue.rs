@@ -8,20 +8,8 @@
 //! it; **making a noise** needs a device, a sample rate and a user gesture,
 //! and belongs in the shell.
 //!
-//! So this module ends at a queue. Nothing here opens an audio stream,
-//! chooses a waveform or names an asset, and
-//! [`baylee_client_core`](crate) links no audio crate at all. What the sink
-//! does with a drained cue is the shell's business, and today it is a
-//! documented silence — see `docs/client.md`, "The sounds are decided before
-//! anything can play them".
-//!
-//! # Why a cue and not a sample name
-//!
-//! A sample name is an answer to a question nobody has asked yet: where the
-//! sounds come from is undecided (`docs/legal.md` has four clauses and none
-//! of them is about audio), and a client that spelled `"life_lost.ogg"` into
-//! its decision layer would have decided it by accident. A cue survives every
-//! answer — shipped files, generated tones, or a player's own pack.
+//! This module ends at a queue. The shell selects a recording and applies
+//! the device mix. A client without a sound device drains the same events.
 //!
 //! # One event, one cue
 //!
@@ -110,17 +98,19 @@ pub enum Cue {
     /// rather than two, because they are the same thing said twice and a
     /// player who has heard the first knows the second.
     ClockLow,
+    /// A player played a land.
+    LandPlayed,
+    /// A spell was cast, including a copy cast as a spell.
+    SpellCast,
+    /// A player activated an ability that went on the stack.
+    Activated,
 }
 
 impl Cue {
     /// Every cue, in no particular order but in *all* of them.
     ///
-    /// The sink synthesises one sound per entry at startup, so a variant
-    /// missing here is a variant that is silent at runtime and loud in no
-    /// test. `every_cue_is_in_all` holds the two together by counting the
-    /// arms of [`Cue::name`], which the compiler already forces to be
-    /// exhaustive.
-    pub const ALL: [Self; 16] = [
+    /// Tests use this list to check every voice and each supported count.
+    pub const ALL: [Self; 19] = [
         Self::FirstStrike,
         Self::CombatStrike,
         Self::MyLifeLost,
@@ -137,6 +127,9 @@ impl Cue {
         Self::CreatureShrank,
         Self::ClockLow,
         Self::TurnPassed,
+        Self::LandPlayed,
+        Self::SpellCast,
+        Self::Activated,
     ];
 
     /// Its own name, for `/state` and for whatever ends up playing it.
@@ -162,6 +155,9 @@ impl Cue {
             Self::CreatureShrank => "CreatureShrank",
             Self::ClockLow => "ClockLow",
             Self::TurnPassed => "TurnPassed",
+            Self::LandPlayed => "LandPlayed",
+            Self::SpellCast => "SpellCast",
+            Self::Activated => "Activated",
         }
     }
 
@@ -182,9 +178,7 @@ impl Cue {
     /// out anyway. **Five** for counters, because each of those is a two-note
     /// gesture rather than one tap and a run of gestures is counted less far.
     ///
-    /// It is a number rather than a `bool` because the *sink* needs exactly
-    /// this: it synthesises one buffer per count, so a cue on the wrong side
-    /// of the line is either silent above one or six buffers nobody plays.
+    /// The sink uses this count to end a recording between gestures.
     #[must_use]
     pub const fn most(self) -> u8 {
         match self {
@@ -385,6 +379,8 @@ pub struct Cues {
     over: bool,
     /// The turn last seen, as `(active, turn)`, for [`Cue::TurnPassed`].
     turn: Option<(PlayerId, u32)>,
+    /// Sequence being retold from the beginning of the log, possibly in chunks.
+    retold: Option<u64>,
 }
 
 /// The shortest gap between two [`Cue::YourMove`]s, in seconds: two grants
@@ -409,6 +405,33 @@ impl Cues {
     /// a listener, however many numbers it puts on the table.
     pub fn push(&mut self, cue: Cue) {
         self.push_many(cue, 1);
+    }
+
+    /// Hear only fresh projected events. `added` comes from
+    /// [`crate::reveals::Reveals::take`]. Like the reveal sheet, stay quiet
+    /// through a reconnect or seek that replays history over several frames.
+    pub fn note_plays(&mut self, tail: &baylee_view::LogTail, added: usize, seq: u64) {
+        use baylee_view::LogEvent;
+        if tail.entries.is_empty() {
+            return;
+        }
+        if tail.from == 0 {
+            self.retold = Some(seq);
+        }
+        if self.retold == Some(seq) || self.over || added > tail.entries.len() {
+            return;
+        }
+        for line in &tail.entries[tail.entries.len() - added..] {
+            match line.event {
+                LogEvent::LandPlayed { .. } => self.push(Cue::LandPlayed),
+                LogEvent::Cast { .. } => self.push(Cue::SpellCast),
+                LogEvent::Ability {
+                    activated: Some(true),
+                    ..
+                } => self.push(Cue::Activated),
+                _ => {}
+            }
+        }
     }
 
     /// Adds a cue `count` of which happened at once.
@@ -795,8 +818,7 @@ mod tests {
 
     /// [`Cue::ALL`] is every variant and each of them once.
     ///
-    /// It cannot be derived, so it can go stale — and a stale entry is a
-    /// sound the sink never synthesises and nothing ever complains about.
+    /// A stale entry leaves the corresponding recording unchecked.
     /// The names are the check because [`Cue::name`] is a `match` the
     /// compiler makes exhaustive: a tenth variant breaks that function, and
     /// a duplicate here shows up as a short set.
@@ -806,6 +828,61 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), Cue::ALL.len(), "two entries name one cue");
+    }
+
+    #[test]
+    fn new_plays_are_quiet_during_history_repeats_and_trigger_chains() {
+        use baylee_view::{LogEntry, LogEvent, LogObject, LogTail};
+        let player = PlayerId::new(0);
+        let entry = |event| LogEntry {
+            event,
+            turn: 1,
+            repeat: 1,
+            at: 0,
+            phase: None,
+            step: None,
+        };
+        let ability = |activated| {
+            entry(LogEvent::Ability {
+                controller: player,
+                source: LogObject::Hidden,
+                ability: None,
+                activated,
+            })
+        };
+        let mut tail = LogTail {
+            from: 0,
+            entries: vec![
+                entry(LogEvent::LandPlayed {
+                    player,
+                    land: LogObject::Hidden,
+                    from: None,
+                }),
+                entry(LogEvent::Cast {
+                    player,
+                    spell: LogObject::Hidden,
+                    from: None,
+                }),
+                ability(Some(false)),
+                ability(None),
+            ],
+        };
+        let mut queue = Cues::new();
+        queue.note_plays(&tail, 4, 17);
+        tail.from = 4;
+        queue.note_plays(&tail, 4, 17);
+        queue.note_plays(&tail, 0, 18);
+        queue.note_plays(&tail, 2, 19);
+        assert!(queue.pending().is_empty());
+        queue.note_plays(&tail, 3, 20);
+        assert_eq!(queue.take(), [Beat::once(Cue::SpellCast)]);
+        tail.entries
+            .extend([ability(Some(true)), ability(Some(true))]);
+        queue.note_plays(&tail, 6, 21);
+        assert_eq!(
+            queue.take(),
+            [Cue::LandPlayed, Cue::SpellCast, Cue::Activated].map(Beat::once),
+        );
     }
 
     /// The endings are exactly what an outcome produces, and nothing else.

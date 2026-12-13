@@ -9,7 +9,7 @@
 use super::zoom::{z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
-use baylee_client_core::social::{ChatCue, ChatToast, ToastAbout, ToastButton};
+use baylee_client_core::social::{ChatToast, ToastAbout, ToastButton};
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 
@@ -668,57 +668,12 @@ fn sync(
     let _ = &mut toasts;
 }
 
-/// The chat's voices, made on first use.
-#[derive(Resource, Default)]
-pub(crate) struct ChatVoices(Vec<(crate::sound::ChatSound, Handle<AudioSource>)>);
-
-/// Plays the cues the machine asked for, at the interface's level and this
-/// device's effects volume: synthesised (`docs/legal.md` §5: no samples).
-fn sounds(
-    mut commands: Commands,
-    mut host: ResMut<SocialHost>,
-    mut voices: Local<ChatVoices>,
-    sources: Option<ResMut<Assets<AudioSource>>>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
-    settings: Option<Res<crate::settings::ClientSettings>>,
-    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-) {
-    if host.sounds.is_empty() {
-        return;
-    }
-    let cues = std::mem::take(&mut host.sounds);
-    let Some(mut sources) = sources else {
-        return;
-    };
-    let level = prefs.map_or_else(baylee_client_core::cue::Loudness::default, |p| {
-        p.all().sound
-    });
-    let mix = settings.as_ref().map_or(1.0, |s| {
-        s.audio.effects_gain(crate::quality::focused(&windows))
-    });
-    if !level.audible() || mix <= 0.0 {
-        return;
-    }
-    for cue in cues {
-        let kind = match cue {
-            ChatCue::Whisper => crate::sound::ChatSound::Whisper,
-            ChatCue::Mention => crate::sound::ChatSound::Mention,
-            ChatCue::FriendRequest => crate::sound::ChatSound::FriendRequest,
-            ChatCue::GroupLine => crate::sound::ChatSound::GroupLine,
-            ChatCue::Sent => continue,
-        };
-        let handle = if let Some((_, h)) = voices.0.iter().find(|(k, _)| *k == kind) {
-            h.clone()
-        } else {
-            let h = sources.add(crate::sound::chat_voice(kind));
-            voices.0.push((kind, h.clone()));
-            h
-        };
-        commands.spawn((
-            crate::sound::EffectPlayback,
-            bevy::audio::AudioPlayer::new(handle),
-            bevy::audio::PlaybackSettings::DESPAWN
-                .with_volume(bevy::audio::Volume::Linear(level.gain() * mix)),
-        ));
+/// Drain once even without a device. Clearing this transient queue must not
+/// mark the social state as changed and redraw the conversation.
+fn sounds(mut host: ResMut<SocialHost>, mut effects: crate::sound::Effects) {
+    if !host.sounds.is_empty() {
+        let cues = &mut host.bypass_change_detection().sounds;
+        effects.chat(cues);
+        cues.clear();
     }
 }

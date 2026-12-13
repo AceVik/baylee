@@ -373,15 +373,7 @@ pub(super) fn add_present_systems(app: &mut App) {
             .in_set(DuelSet::Present)
             .run_if(not(in_state(DuelPhase::Closed))),
     );
-    // The cues' buffers, synthesised off the main thread since startup,
-    // arrive whenever the last is done: the lobby is open by then.
-    app.add_systems(
-        Update,
-        (
-            sound::collect_the_voices.run_if(resource_exists::<sound::Voicing>),
-            sound::silence_effects,
-        ),
-    );
+    app.add_systems(Update, sound::silence_effects);
 }
 
 /// Everything a hand does, in the order the frame has to read it in.
@@ -620,11 +612,7 @@ impl Plugin for DuelPlugin {
                     textures::setup,
                     hud::setup_fonts,
                     hud::setup_sheets,
-                    // Once, on the frame the app opens: thirty-seven
-                    // buffers of arithmetic, started on the compute pool
-                    // and collected by `sound::collect_the_voices`. See
-                    // `sound`'s header for why they are computed and not
-                    // shipped, and what the count buys.
+                    // The shared recording cache is empty until first playback.
                     sound::voice_the_cues,
                 ),
             )

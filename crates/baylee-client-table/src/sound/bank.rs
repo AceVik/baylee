@@ -1,0 +1,128 @@
+//! Recorded effects shared by the table, chat and reward screens.
+//! All editing and peak normalisation happen offline in art/baylee/foley.
+
+use baylee_client_core::cue::{Beat, Cue};
+use baylee_client_core::social::ChatCue;
+
+macro_rules! recordings {
+    ($($name:ident => $file:literal),+ $(,)?) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+        pub(super) enum Clip { $($name),+ }
+
+        impl Clip {
+            #[cfg(test)]
+            pub(super) const ALL: &[Self] = &[$(Self::$name),+];
+
+            pub(super) fn wav(self) -> &'static [u8] {
+                match self {
+                    $(Self::$name => include_bytes!(concat!("../../../../art/baylee/foley/out/", $file, ".wav"))),+
+                }
+            }
+        }
+    };
+}
+
+recordings! {
+    Cards => "cards",
+    Grow => "grow",
+    Shrink => "shrink",
+    Clasp => "clasp",
+    Clock => "clock",
+    Draw => "draw",
+    First => "first",
+    Frost => "frost",
+    Gain => "gain",
+    Group => "group",
+    Impact => "impact",
+    Invite => "invite",
+    Land => "land",
+    Lose => "lose",
+    Loss => "loss",
+    Mention => "mention",
+    Priority => "priority",
+    Purse => "purse",
+    Refused => "refused",
+    Reward => "reward",
+    Select => "select",
+    Sent => "sent",
+    Spell => "spell",
+    Tab => "tab",
+    Turn => "turn",
+    Whisper => "whisper",
+    Win => "win",
+}
+
+/// A playback instruction for one existing asset. The master never exceeds
+/// unity, so the chosen gain also bounds this voice in the frame budget.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Voice {
+    pub clip: Clip,
+    pub gain: f32,
+    pub speed: f32,
+    pub stop_ms: Option<u64>,
+}
+
+impl Clip {
+    pub(super) const fn at(self, gain: f32, speed: f32) -> Voice {
+        Voice {
+            clip: self,
+            gain,
+            speed,
+            stop_ms: None,
+        }
+    }
+}
+
+impl Voice {
+    // One recording per family. End after the count's last reflection,
+    // inside the silent gap before the next gesture in the edit list.
+    fn counted(mut self, count: u8, stops: &[u64]) -> Self {
+        self.stop_ms = stops.get(usize::from(count.saturating_sub(1))).copied();
+        self
+    }
+}
+
+const CARD_STOPS: &[u64] = &[124, 247, 364, 475, 580, 680];
+const COUNTER_STOPS: &[u64] = &[184, 364, 534, 694];
+const TAPS: [f32; 6] = [1.0, 0.971, 1.019, 0.982, 1.032, 0.965];
+
+pub(super) fn duel(beat: Beat, cycle: usize) -> Voice {
+    match beat.cue {
+        Cue::FirstStrike => Clip::First.at(0.31, 1.0),
+        Cue::CombatStrike => Clip::Impact.at(0.38, 1.0),
+        Cue::MyLifeLost => Clip::Loss.at(0.53, 1.0),
+        Cue::MyLifeGained => Clip::Gain.at(0.51, 1.0),
+        Cue::TheirLifeLost => Clip::Loss.at(0.22, 0.80),
+        Cue::TheirLifeGained => Clip::Gain.at(0.20, 0.80),
+        Cue::YourMove => Clip::Priority.at(0.18, TAPS[cycle % TAPS.len()]),
+        Cue::TurnPassed => Clip::Turn.at(0.14, 1.0),
+        Cue::ClockLow => Clip::Clock.at(0.32, 1.0),
+        Cue::Refused => Clip::Refused.at(0.35, 1.0),
+        Cue::GameWon => Clip::Win.at(0.43, 1.0),
+        Cue::GameLost => Clip::Lose.at(0.40, 1.0),
+        Cue::GameDrawn => Clip::Draw.at(0.38, 1.0),
+        Cue::CardDrawn => Clip::Cards.at(0.13, 1.0).counted(beat.count, CARD_STOPS),
+        Cue::CreatureGrew => Clip::Grow.at(0.21, 1.0).counted(beat.count, COUNTER_STOPS),
+        Cue::CreatureShrank => Clip::Shrink
+            .at(0.22, 1.0)
+            .counted(beat.count, COUNTER_STOPS),
+        Cue::LandPlayed => Clip::Land.at(0.17, 1.0),
+        Cue::SpellCast => Clip::Spell.at(0.21, 1.0),
+        Cue::Activated => Clip::Clasp.at(0.15, 1.15),
+    }
+}
+
+/// When the chat catches up, prefer a mention to an incidental room line.
+/// One sound per frame avoids adding identical waveforms at full gain.
+pub(super) fn chat(cues: &[ChatCue]) -> Option<Voice> {
+    let order = [
+        (ChatCue::Mention, Clip::Mention.at(0.18, 1.0)),
+        (ChatCue::FriendRequest, Clip::Invite.at(0.19, 1.0)),
+        (ChatCue::Whisper, Clip::Whisper.at(0.16, 1.0)),
+        (ChatCue::GroupLine, Clip::Group.at(0.11, 1.0)),
+        (ChatCue::Sent, Clip::Sent.at(0.065, 1.0)),
+    ];
+    order
+        .into_iter()
+        .find_map(|(cue, voice)| cues.contains(&cue).then_some(voice))
+}
