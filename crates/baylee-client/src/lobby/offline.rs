@@ -633,7 +633,7 @@ impl Offline {
             sleeve: None,
             playmat: None,
             updated_at: now_secs,
-            portrait: Default::default(),
+            portrait: std::sync::OnceLock::new(),
         };
         deck.portrait();
         match self.decks.iter_mut().find(|d| d.id == id) {
@@ -1082,7 +1082,7 @@ fn builtin_decks() -> Vec<StoredDeck> {
                 sleeve: None,
                 playmat: None,
                 updated_at: 0,
-                portrait: Default::default(),
+                portrait: std::sync::OnceLock::new(),
             })
         })
         .collect()

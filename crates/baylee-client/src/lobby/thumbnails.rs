@@ -4,6 +4,7 @@ use baylee_client_core::deckbuilder::Zone;
 use bevy::prelude::*;
 use bevy::ui::{CalculatedClip, px};
 use std::collections::{BTreeMap, VecDeque};
+use std::time::Duration;
 
 #[derive(Component)]
 pub(crate) struct Thumbnail(String, baylee_client_core::images::FinishTreatment);
@@ -195,7 +196,8 @@ pub(crate) struct ArtBand(pub String);
 pub(crate) struct ArtCache {
     images: BTreeMap<String, Handle<Image>>,
     order: VecDeque<String>,
-    seen: std::collections::BTreeSet<String>,
+    /// One end time per printing, shared by every tile and every rebuild.
+    seen: BTreeMap<String, ArtFade>,
     /// Addresses asked for ahead of the screen that shows them.
     queued: VecDeque<String>,
 }
@@ -208,11 +210,24 @@ pub(crate) const ART_CACHED: usize = 1024;
 const ART_PER_FRAME: usize = 32;
 
 /// How long a first showing takes to fade in.
-const ART_FADE_SECS: f32 = 0.25;
+const ART_FADE: Duration = Duration::from_millis(250);
 
-/// A picture fading in: its alpha so far.
-#[derive(Component)]
-pub(crate) struct ArtFade(f32);
+/// Remembering a deadline instead of a per-entity alpha prevents a late
+/// credit on another tile from cutting this tile's animation short.
+#[derive(Component, Clone, Copy)]
+pub(crate) struct ArtFade(Duration);
+
+impl ArtFade {
+    fn alpha(self, now: Duration) -> f32 {
+        let remaining = self.0.saturating_sub(now).as_secs_f32();
+        let t = (1.0 - remaining / ART_FADE.as_secs_f32()).max(0.0);
+        t * t * (3.0 - 2.0 * t)
+    }
+
+    fn image(self, handle: Handle<Image>, now: Duration) -> ImageNode {
+        ImageNode::new(handle).with_color(Color::WHITE.with_alpha(self.alpha(now)))
+    }
+}
 
 impl ArtCache {
     fn remember(&mut self, url: &str, handle: Handle<Image>) {
@@ -264,17 +279,19 @@ pub(crate) fn art_band(commands: &mut Commands, url: &str, width: Val, height: V
         .id();
     let url = url.to_string();
     commands.queue(move |world: &mut World| {
-        let handle = world.get_resource::<ArtCache>().and_then(|cache| {
-            cache
-                .seen
-                .contains(&url)
-                .then(|| cache.images.get(&url).cloned())
-                .flatten()
-        });
-        if let Some(handle) = handle
+        let shown = world
+            .get_resource::<ArtCache>()
+            .and_then(|cache| Some((cache.images.get(&url)?.clone(), *cache.seen.get(&url)?)));
+        let now = world
+            .get_resource::<Time>()
+            .map_or(Duration::ZERO, Time::elapsed);
+        if let Some((handle, fade)) = shown
             && let Ok(mut entity) = world.get_entity_mut(id)
         {
-            entity.insert(ImageNode::new(handle));
+            entity.insert(fade.image(handle, now));
+            if now < fade.0 {
+                entity.insert(fade);
+            }
         }
     });
     id
@@ -285,6 +302,7 @@ pub(crate) fn art_band(commands: &mut Commands, url: &str, width: Val, height: V
 #[allow(clippy::type_complexity)] // Bevy query: visible bands without a picture
 pub(super) fn load_art(
     mut commands: Commands,
+    time: Res<Time>,
     assets: Option<Res<AssetServer>>,
     images: Option<Res<Assets<Image>>>,
     mut cache: ResMut<ArtCache>,
@@ -330,15 +348,17 @@ pub(super) fn load_art(
         if !images.as_ref().is_some_and(|i| i.contains(&handle)) {
             continue;
         }
-        let first = !cache.seen.contains(&band.0);
-        cache.seen.insert(band.0.clone());
-        if first && !prefs.all().reduce_motion {
-            commands.entity(entity).try_insert((
-                ImageNode::new(handle).with_color(Color::WHITE.with_alpha(0.0)),
-                ArtFade(0.0),
-            ));
-        } else {
-            commands.entity(entity).try_insert(ImageNode::new(handle));
+        let now = time.elapsed();
+        let fade = *cache.seen.entry(band.0.clone()).or_insert_with(|| {
+            ArtFade(if prefs.all().reduce_motion {
+                Duration::ZERO
+            } else {
+                now + ART_FADE
+            })
+        });
+        commands.entity(entity).try_insert(fade.image(handle, now));
+        if now < fade.0 {
+            commands.entity(entity).try_insert(fade);
         }
     }
     while budget > 0
@@ -357,12 +377,11 @@ pub(super) fn load_art(
 pub(super) fn fade_art(
     mut commands: Commands,
     time: Res<Time>,
-    mut fading: Query<(Entity, &mut ArtFade, &mut ImageNode)>,
+    mut fading: Query<(Entity, &ArtFade, &mut ImageNode)>,
 ) {
-    for (entity, mut fade, mut image) in &mut fading {
-        fade.0 = (fade.0 + time.delta_secs() / ART_FADE_SECS).min(1.0);
-        image.color = Color::WHITE.with_alpha(fade.0);
-        if fade.0 >= 1.0 {
+    for (entity, fade, mut image) in &mut fading {
+        image.color = Color::WHITE.with_alpha(fade.alpha(time.elapsed()));
+        if time.elapsed() >= fade.0 {
             commands.entity(entity).try_remove::<ArtFade>();
         }
     }
@@ -432,7 +451,7 @@ mod tests {
         {
             let mut cache = world.resource_mut::<ArtCache>();
             cache.remember("u", handle.clone());
-            cache.seen.insert("u".into());
+            cache.seen.insert("u".into(), ArtFade(Duration::ZERO));
         }
         let id = art_band(&mut world.commands(), "u", px(82), px(60));
         world.flush();
@@ -441,6 +460,25 @@ mod tests {
         let fresh = art_band(&mut world.commands(), "v", px(82), px(60));
         world.flush();
         assert!(world.entity(fresh).get::<ImageNode>().is_none());
+    }
+
+    #[test]
+    fn a_rebuild_keeps_the_same_art_fade_in_progress() {
+        let mut world = World::new();
+        world.init_resource::<ArtCache>();
+        let mut time = Time::<()>::default();
+        time.advance_by(ART_FADE / 2);
+        world.insert_resource(time);
+        {
+            let mut cache = world.resource_mut::<ArtCache>();
+            cache.remember("u", Handle::default());
+            cache.seen.insert("u".into(), ArtFade(ART_FADE));
+        }
+        let band = art_band(&mut world.commands(), "u", px(82), px(60));
+        world.flush();
+        let alpha = world.get::<ImageNode>(band).unwrap().color.alpha();
+        assert!((alpha - 0.5).abs() < 0.001);
+        assert_eq!(world.get::<ArtFade>(band).unwrap().0, ART_FADE);
     }
 
     /// The cache holds its bound and drops the oldest first.
