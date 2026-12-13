@@ -5,3 +5,5 @@ HistoryTriggers = 스택에 올려진 격발능력 · { $total }개
 HistoryJump = 이 이벤트에서 일시 정지
 HistoryEarlier = 이 단에 앞서 받은 피해 · { $amount }점
 HistoryEvents = 기록을 열고 원하는 행동으로 이동
+HistoryPrev = 이 유형의 이전 이벤트
+HistoryNext = 이 유형의 다음 이벤트

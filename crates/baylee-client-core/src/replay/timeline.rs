@@ -4,6 +4,7 @@
 //! Built once per tape ([`Timeline::of`]); everything the transport bar
 //! draws and every jump the transport makes is a lookup here.
 
+use crate::gamelog::Topic;
 use baylee_core::ids::PlayerId;
 
 use super::tape::{Place, Tape};
@@ -64,6 +65,9 @@ pub struct Timeline {
     turns: Vec<Turn>,
     phases: Vec<usize>,
     bands: Vec<Band>,
+    /// Only typed event positions from the already projected tape. No
+    /// object identities, card names or private targets are cached here.
+    events: [Vec<usize>; Topic::ALL.len()],
     /// How the tape ends, when it ends before the game does.
     stopped: Option<StopReason>,
 }
@@ -74,8 +78,18 @@ impl Timeline {
     pub fn of(tape: &Tape) -> Self {
         let mut timeline = Self::default();
         let mut log_before = 0;
+        let mut verified = true;
         for (i, frame) in tape.frames.iter().enumerate() {
             let place = frame.place;
+            verified &= frame.check != Check::Unverified;
+            if verified && let Some(entries) = tape.log().get(log_before..frame.log_len) {
+                for topic in entries.iter().filter_map(Topic::of) {
+                    let group = &mut timeline.events[topic as usize];
+                    if group.last() != Some(&i) {
+                        group.push(i);
+                    }
+                }
+            }
             timeline.steps.push(Mark {
                 place,
                 check: frame.check,
@@ -147,6 +161,30 @@ impl Timeline {
     pub fn step_for_line(&self, line: usize) -> Option<usize> {
         let index = self.steps.partition_point(|step| step.log_end <= line);
         (index < self.len()).then_some(index)
+    }
+
+    /// Each distinct checked frame in which this event occurred. A step
+    /// with multiple hits has one stop, regardless of the number of hits.
+    #[must_use]
+    pub fn events(&self, topic: Topic) -> &[usize] {
+        &self.events[topic as usize]
+    }
+
+    /// The next or preceding event of this kind. Wrap at either end so
+    /// every marker can be visited from one direction.
+    #[must_use]
+    pub fn nearby_event(&self, topic: Topic, step: usize, forward: bool) -> Option<usize> {
+        let stops = self.events(topic);
+        if forward {
+            stops
+                .get(stops.partition_point(|&i| i <= step))
+                .or_else(|| stops.first())
+        } else {
+            stops[..stops.partition_point(|&i| i < step)]
+                .last()
+                .or_else(|| stops.last())
+        }
+        .copied()
     }
 
     /// The turns, in order.

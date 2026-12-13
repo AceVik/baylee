@@ -5,3 +5,5 @@ HistoryTriggers = Ausgelöste Fähigkeiten auf den Stack gelegt · { $total }
 HistoryJump = Bei diesem Ereignis pausieren
 HistoryEarlier = Vorheriger Schaden in diesem Schritt · { $amount }
 HistoryEvents = Spielverlauf öffnen und zu einem Spielzug springen
+HistoryPrev = Vorheriges Ereignis dieser Art
+HistoryNext = Nächstes Ereignis dieser Art

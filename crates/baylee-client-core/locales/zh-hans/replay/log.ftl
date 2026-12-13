@@ -5,3 +5,5 @@ HistoryTriggers = 置入堆叠的触发式异能 · { $total }个
 HistoryJump = 在此事件暂停
 HistoryEarlier = 本步骤先前受到的伤害 · { $amount }点
 HistoryEvents = 打开对局记录，跳转至指定操作
+HistoryPrev = 上一个同类事件
+HistoryNext = 下一个同类事件

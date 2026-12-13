@@ -90,3 +90,5 @@ HistoryTriggers
 HistoryJump
 HistoryEarlier
 HistoryEvents
+HistoryPrev
+HistoryNext

@@ -5,3 +5,5 @@ HistoryTriggers = Habilidades disparadas puestas en la pila · { $total }
 HistoryJump = Pausar en este evento
 HistoryEarlier = Daño anterior en este paso · { $amount }
 HistoryEvents = Ver el historial y saltar a una jugada
+HistoryPrev = Evento anterior de este tipo
+HistoryNext = Siguiente evento de este tipo

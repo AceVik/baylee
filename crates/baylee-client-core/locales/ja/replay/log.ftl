@@ -5,3 +5,5 @@ HistoryTriggers = スタックに置かれた誘発型能力 · { $total }個
 HistoryJump = このイベントで一時停止
 HistoryEarlier = このステップで直前に受けたダメージ · { $amount }点
 HistoryEvents = 履歴を開いてプレイに移動
+HistoryPrev = 同じ種類の前のイベント
+HistoryNext = 同じ種類の次のイベント

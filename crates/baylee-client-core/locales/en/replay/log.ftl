@@ -17,3 +17,5 @@ HistoryJump = Pause at this event
 HistoryEarlier = Earlier damage this step · { $amount }
 # Log access from the replay bar.
 HistoryEvents = Show event history and jump to a play
+HistoryPrev = Previous event of this kind
+HistoryNext = Next event of this kind
