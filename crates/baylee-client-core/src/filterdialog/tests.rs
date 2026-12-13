@@ -897,7 +897,11 @@ fn a_format_row_offers_what_the_table_holds_the_known_ones_first() {
             .map(|choice| choice.word().to_string())
             .collect()
     };
-    assert_eq!(offered(""), ["modern", "vintage", "alchemy"]);
+    assert_eq!(
+        offered(""),
+        ["modern", "vintage", "highlander", "euhighlander", "alchemy"]
+    );
+    assert_eq!(offered("high"), ["highlander", "euhighlander"]);
     assert_eq!(offered("VIN"), ["vintage"]);
     assert!(offered("frob").is_empty());
     assert!(

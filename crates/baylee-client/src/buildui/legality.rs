@@ -316,7 +316,16 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
             .collect();
         let fmt_head = caption(commands, kit, Phrase::CheckFormat.text(lang));
         let fmt_wrap = wrapped(commands, kit, &chips);
-        body.push(section_card(commands, kit, &[fmt_head, fmt_wrap]));
+        let mut format_items = vec![fmt_head, fmt_wrap];
+        let note = match chosen {
+            baylee_cards::formats::HIGHLANDER => Some(Phrase::CheckBayleeHighlander),
+            baylee_cards::formats::EUROPEAN_HIGHLANDER => Some(Phrase::CheckEuropeanHighlander),
+            _ => None,
+        };
+        if let Some(note) = note {
+            format_items.push(surfaces::prose(commands, kit, note.text(lang), false));
+        }
+        body.push(section_card(commands, kit, &format_items));
 
         // 1b. Multi-Format Deck Variants Section Card
         let deck_key = deck.editing().unwrap_or("new");

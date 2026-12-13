@@ -6,7 +6,9 @@
 //! that grows a new fact needs the second and never the first.
 
 use super::{Colors, Flag, Key, ListShelf, Op, PoolFacts, Query, Term, Value, folded};
+use baylee_cards::formats;
 use baylee_cardtext::{CardFacts, Legality, Printed};
+use baylee_core::ids::CardIndex;
 
 /// What a query says about one card.
 ///
@@ -229,7 +231,7 @@ impl<'a> Surface<'a> {
         match &term.value {
             Value::Word(format) if !format.is_empty() => self
                 .pool_facts
-                .is_some_and(|facts| facts.knows_format(format_key(format))),
+                .is_some_and(|facts| facts.knows_format(formats::catalog_key(format_key(format)))),
             _ => true,
         }
     }
@@ -246,6 +248,11 @@ impl<'a> Surface<'a> {
 fn format_key(word: &str) -> &str {
     if word.eq_ignore_ascii_case("edh") {
         "commander"
+    } else if word.eq_ignore_ascii_case("european highlander") || word.eq_ignore_ascii_case("euhl")
+    {
+        formats::EUROPEAN_HIGHLANDER
+    } else if word.eq_ignore_ascii_case("baylee highlander") {
+        formats::HIGHLANDER
     } else {
         word
     }
@@ -440,7 +447,7 @@ fn term_matches(
         Key::Is => flag(term, facts, surface),
         Key::Rarity => rarity(term, printing),
         Key::Set => set(term, printing),
-        Key::Format | Key::Banned | Key::Restricted => format(term, surface.card(facts)),
+        Key::Format | Key::Banned | Key::Restricted => format(term, facts.card, surface),
         Key::List => on_a_list(term, facts, surface),
         Key::Unknown(_) => Match::Unknown,
     }
@@ -497,14 +504,16 @@ fn set(term: &Term, printing: Option<Printed<'_>>) -> Match {
 
 /// What a format says about the card. A card nobody stored a verdict for, and
 /// a format nobody here has heard of, answer nothing rather than `not_legal`.
-fn format(term: &Term, card: Option<CardFacts<'_>>) -> Match {
+fn format(term: &Term, card: Option<u32>, surface: Surface<'_>) -> Match {
     if unwritten(&term.value) {
         return Match::Yes;
     }
-    let Value::Word(want) = &term.value else {
+    let (Value::Word(want), Some(card)) = (&term.value, card) else {
         return Match::Unknown;
     };
-    let Some(status) = card.and_then(|card| card.legality(format_key(want))) else {
+    let Some(status) =
+        formats::card_legality(CardIndex::new(card), format_key(want), surface.pool_facts)
+    else {
         return Match::Unknown;
     };
     said_of(

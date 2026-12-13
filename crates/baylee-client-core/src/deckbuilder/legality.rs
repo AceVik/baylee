@@ -20,9 +20,7 @@ use baylee_cardtext::{ListBody, ListRow, ListRules, Problem, Report, Standing};
 use baylee_core::ids::CardIndex;
 use std::sync::Arc;
 
-/// Ranked's Highlander, by the key a deck stores and the ranked desk asks
-/// (`baylee_cards::ranked::admit`).
-pub const HIGHLANDER: &str = "highlander";
+pub use baylee_cards::formats::{EUROPEAN_HIGHLANDER, HIGHLANDER};
 
 /// The list a deck is being held to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -112,18 +110,18 @@ impl DeckBuilder {
     /// The formats a deck can be held to, in the order a picker offers them:
     /// none, then the ones a player reaches for first, then the rest. The
     /// gateway's table names them; without one, the shapes this build knows.
-    /// Ranked's Highlander stands among them always: no catalog names it
-    /// (its cards are Vintage's, its shape its own), and a deck the editor
-    /// could not set to it was a deck ranked never offered (QA 06.12.2026,
-    /// #11).
+    /// Both Highlander rulesets remain available without a catalog. Their
+    /// shapes and the European council's named bans can be checked locally.
     #[must_use]
     pub fn format_choices(&self) -> Vec<String> {
         let mut keys: Vec<String> = match self.pool_facts.as_deref() {
             Some(table) if !table.is_empty() => table.formats().to_vec(),
             _ => SHAPES.iter().map(|(key, _)| (*key).to_string()).collect(),
         };
-        if !keys.iter().any(|key| key == HIGHLANDER) {
-            keys.push(HIGHLANDER.to_string());
+        for highlander in [HIGHLANDER, EUROPEAN_HIGHLANDER] {
+            if !keys.iter().any(|key| key == highlander) {
+                keys.push(highlander.to_string());
+            }
         }
         keys.sort_by_key(|key| crate::filterdialog::format_rank(key));
         keys.insert(0, FREEFORM.to_string());
@@ -325,33 +323,18 @@ impl DeckBuilder {
         if let Some(limits) = &self.limited {
             return limits.check(&main, &side, &leaders);
         }
-        self.check_format(
+        formats::validate(
             DeckCards {
                 main: &main,
                 side: &side,
                 leaders: &leaders,
             },
-            self.held_format(),
-            self.list.as_ref().map(|list| &*list.rules),
+            Rules {
+                format: self.held_format(),
+                facts: self.pool_facts.as_deref(),
+                list: self.list.as_ref().map(|list| &*list.rules),
+            },
         )
-    }
-
-    /// The open deck and saved variants must use the same catalog key and
-    /// shape. Keep the saved format for the title and problem descriptions.
-    fn check_format(&self, deck: DeckCards<'_>, format: &str, list: Option<&ListRules>) -> Report {
-        let facts = self.pool_facts.as_deref();
-        if format.eq_ignore_ascii_case(HIGHLANDER) {
-            formats::validate_highlander(deck, facts, list)
-        } else {
-            formats::validate(
-                deck,
-                Rules {
-                    format,
-                    facts,
-                    list,
-                },
-            )
-        }
     }
 
     /// Whether the deck can be called anything yet: rows waiting for the
@@ -432,19 +415,15 @@ impl DeckBuilder {
         if let Some(limits) = &self.limited {
             return Phrase::CheckCountExactly.fill(lang, &[&have, &limits.total.to_string()]);
         }
-        let format = self.held_format();
-        let shape = if format.eq_ignore_ascii_case(HIGHLANDER) {
-            Some(formats::Shape::Highlander)
+        if let Some(limits) = formats::limits_of(self.held_format()) {
+            let phrase = if limits.exact {
+                Phrase::CheckCountExactly
+            } else {
+                Phrase::CheckCountAtLeast
+            };
+            phrase.fill(lang, &[&have, &limits.main.to_string()])
         } else {
-            formats::shape_of(format)
-        };
-        match shape {
-            Some(formats::Shape::Constructed) => Phrase::CheckCountAtLeast
-                .fill(lang, &[&have, &formats::CONSTRUCTED_MIN.to_string()]),
-            Some(formats::Shape::Highlander | formats::Shape::Commander) => {
-                Phrase::CheckCountExactly.fill(lang, &[&have, &formats::SINGLETON_SIZE.to_string()])
-            }
-            None => Phrase::CheckCount.fill(lang, &[&have]),
+            Phrase::CheckCount.fill(lang, &[&have])
         }
     }
 

@@ -473,12 +473,52 @@ fn a_picker_offers_none_first_and_then_what_the_table_holds() {
     assert!(offline.contains(&super::legality::HIGHLANDER.to_string()));
 
     b.set_pool_facts(table("brawl", &[("Island", "legal")]));
-    assert_eq!(b.format_choices(), [FREEFORM, "brawl", "highlander"]);
+    assert_eq!(
+        b.format_choices(),
+        [FREEFORM, "brawl", "highlander", "euhighlander"]
+    );
     assert_eq!(
         crate::deckcheck::format_name("highlander", Lang::En),
-        "Highlander",
+        "Baylee Highlander",
         "and it reads as its name"
     );
+}
+
+#[test]
+fn european_highlander_shows_the_minimum_and_checks_the_same_bans_on_save() {
+    let mut b = builder();
+    b.load(
+        "d1",
+        "European",
+        &["100 Island".into(), "1 Sol Ring".into()],
+        &[],
+        &[],
+    );
+    b.keep_format("euhighlander");
+    let facts = table(
+        "vintage",
+        &[("Island", "legal"), ("Sol Ring", "restricted")],
+    );
+    b.set_pool_facts(Arc::clone(&facts));
+    let overview = b.overview(Lang::En);
+    assert!(overview.headline.contains("European Highlander"));
+    assert_eq!(
+        overview.count,
+        Phrase::CheckCountAtLeast.fill(Lang::En, &["101", "100"])
+    );
+    assert_eq!(b.badge(slot(&b, "Sol Ring")), Some(Phrase::BadgeBanned));
+    assert_eq!(b.standing(), Standing::Illegal);
+    assert!(b.save().is_some(), "a player can keep an unfinished draft");
+    let draft = b.draft();
+    let saved = crate::deckcheck::saved_legality(
+        b.format(),
+        &draft.main,
+        &draft.side,
+        &draft.commanders,
+        Some(&facts),
+    );
+    assert_eq!(saved.problems, b.report().problems);
+    assert!(saved.illegal());
 }
 
 #[test]

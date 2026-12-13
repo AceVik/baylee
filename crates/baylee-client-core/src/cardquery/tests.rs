@@ -670,6 +670,12 @@ fn a_format_says_what_it_says_and_a_restricted_card_may_be_played() {
         ("banned:vintage", 2, Match::No),
         ("restricted:vintage", 2, Match::Yes),
         ("restricted:vintage", 1, Match::No),
+        ("f:highlander", 2, Match::Yes),
+        ("banned:highlander", 1, Match::No),
+        ("banned:euhighlander", 1, Match::Yes),
+        ("f:euhl", 1, Match::No),
+        ("f:\"European Highlander\"", 2, Match::Yes),
+        ("restricted:euhighlander", 2, Match::No),
         ("-restricted:vintage", 1, Match::Yes),
     ] {
         assert_eq!(asked_of(text, &table, card), answer, "`{text}` of {card}");

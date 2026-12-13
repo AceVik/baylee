@@ -609,6 +609,7 @@ fn a_baylee_file_brings_its_format_into_a_new_deck_and_takes_it_out_again() {
     for (said, kept) in [
         ("standard", "standard"),
         ("highlander", "highlander"),
+        ("euhighlander", "euhighlander"),
         ("Standard ", "standard"),
     ] {
         let mut b = builder();
