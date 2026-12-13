@@ -4205,6 +4205,16 @@ log activity only. Seeking and changing perspective leave the index in
 place while it still refers to the same timeline. Opening another recording
 clears the marks. Scrubbing stays accurate when dots visually merge.
 
+The chart button pauses a replay at the viewer's own seat. It counts
+named spells cast and lands played by that seat with cards it owns,
+through the current step. The sample ends before the first unverified
+step. A play must have an explicit owner and card identity in the visible
+log. Folded repeats count, different printings of a face share a row,
+and pressing a row jumps to its latest play. The counts describe this
+one replay and say nothing about resolution, deck contents or win rates.
+No data is saved or sent. Switching perspective closes the review, and
+manually opened files have no personal review.
+
 `.claude/b8/REPLAY-DESIGN.md` is the design. A replay is a spectator's table
 driven by a tape instead of a socket.
 

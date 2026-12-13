@@ -76,3 +76,10 @@ NotSharedHint
 FoldHand
 ShowHand
 Failed
+CardPlays
+CardPlaysHint
+CardPlaysTotal
+CardPlaysEmpty
+CardPlaysJump
+CardPlaysPrev
+CardPlaysNext

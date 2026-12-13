@@ -26,6 +26,7 @@
 #[allow(clippy::wildcard_imports)] // the ledge's shared vocabulary
 use super::*;
 use crate::ui_button::UiButton;
+mod cards;
 mod moments;
 mod picker;
 use picker::spawn_picker;
@@ -62,6 +63,10 @@ pub enum BarAsk {
     ToggleHand,
     /// Open the seat picker, or shut it.
     TogglePicker,
+    /// Pause and review the viewer's card plays, or shut the review.
+    ToggleCards,
+    /// Open a page of the current review.
+    CardPage(usize),
     /// Toggle a local bookmark at the playhead.
     Bookmark,
     /// Seek to the next saved step, wrapping at the end.
@@ -79,6 +84,8 @@ pub struct BarUi {
     pub hand: Option<(Perspective, bool)>,
     /// Whether the seat picker stands open.
     pub picker: bool,
+    /// Page in the viewer's own plays, only while the sheet is open.
+    pub(crate) card_page: Option<usize>,
     /// Viewer-local navigation for this replay.
     pub(crate) marks: moments::Marks,
 }
@@ -137,6 +144,7 @@ pub struct BarLook {
     perspective: Perspective,
     choices: Vec<(Perspective, String, bool)>,
     picker: bool,
+    cards: cards::Review,
     hand_open: bool,
     hidden: bool,
     loading: Option<Loading>,
@@ -169,6 +177,7 @@ impl BarLook {
         window_w: i32,
         chat_door: bool,
         on_hud: Option<Entity>,
+        texts: Option<&crate::cardtext::CardTexts>,
     ) -> Self {
         let (stopped, play_on) = stop_words(status, lang);
         let choices = status
@@ -188,6 +197,7 @@ impl BarLook {
             perspective: status.perspective,
             choices,
             picker: ui.picker,
+            cards: cards::Review::of(status, ui.card_page, texts),
             hand_open: ui.hand_open(status),
             hidden: status.hand_hidden(status.perspective),
             loading: status.loading.clone(),
@@ -284,6 +294,7 @@ pub fn sync_replay_bar(
     hud_root: Query<Entity, With<HudRoot>>,
     phase: Option<Res<State<crate::DuelPhase>>>,
     chat_news: Option<Res<crate::outside::ChatNews>>,
+    texts: Option<Res<crate::cardtext::CardTexts>>,
 ) {
     let lang = Lang::of(&settings.lang);
     let chat_door = chat_news.as_ref().is_some_and(|news| news.door);
@@ -294,7 +305,17 @@ pub fn sync_replay_bar(
     let closed = phase.is_some_and(|p| *p.get() == crate::DuelPhase::Closed);
     let status = duel.replay.as_ref().filter(|_| !closed);
     let on_hud = hud_root.single().ok();
-    let look = status.map(|status| BarLook::of(status, &ui, lang, window_w, chat_door, on_hud));
+    let look = status.map(|status| {
+        BarLook::of(
+            status,
+            &ui,
+            lang,
+            window_w,
+            chat_door,
+            on_hud,
+            texts.as_deref(),
+        )
+    });
     let standing = !bars.is_empty();
     if revision.0 == look && standing == look.is_some() {
         return;
@@ -310,6 +331,8 @@ pub fn sync_replay_bar(
     spawn_sheet(&mut commands, &fonts, &look);
     if look.picker {
         spawn_picker(&mut commands, &fonts, &look);
+    } else if let cards::Review::Open { page, .. } = look.cards {
+        cards::draw(&mut commands, &fonts, &look, &duel, texts.as_deref(), page);
     }
 }
 
@@ -749,6 +772,9 @@ fn spawn_controls(commands: &mut Commands, fonts: &UiFonts, look: &BarLook) -> E
         },
         BarAsk::ToggleHand,
     );
+    if let Some(cards) = look.cards.button(commands, fonts, lang) {
+        commands.entity(right).add_child(cards);
+    }
     commands.entity(right).add_children(&[picker, hand]);
     commands.entity(row).add_children(&[left, middle, right]);
     row
@@ -1230,11 +1256,13 @@ pub fn drive(
     };
     if ui.marks.tape != status.timeline {
         ui.marks = moments::Marks::for_tape(status.timeline.clone());
+        ui.card_page = None;
     }
     if !asks.0.is_empty() {
         for ask in std::mem::take(&mut asks.0) {
             match ask {
                 BarAsk::Host(ask) => {
+                    ui.card_page = None;
                     if matches!(ask, ReplayAsk::Perspective(_) | ReplayAsk::NextPerspective)
                         && ui.picker
                     {
@@ -1246,10 +1274,27 @@ pub fn drive(
                     let open = ui.hand_open(&status);
                     ui.hand = Some((status.perspective, !open));
                 }
-                BarAsk::TogglePicker => ui.picker = !ui.picker,
+                BarAsk::TogglePicker => {
+                    ui.card_page = None;
+                    ui.picker = !ui.picker;
+                }
+                BarAsk::ToggleCards => {
+                    if ui.card_page.take().is_none() && status.can_review_cards() {
+                        drag.pending = None;
+                        ui.picker = false;
+                        ui.card_page = Some(0);
+                        host.0.control(ReplayAsk::Transport(Command::Pause));
+                    }
+                }
+                BarAsk::CardPage(page) => {
+                    if ui.card_page.is_some() {
+                        ui.card_page = Some(page);
+                    }
+                }
                 BarAsk::Bookmark => ui.marks.toggle(status.step),
                 BarAsk::NextMoment | BarAsk::NextBookmark => {
                     if let Some(step) = ui.marks.next(status.step, ask) {
+                        ui.card_page = None;
                         drag.pending = None;
                         host.0.control(ReplayAsk::Transport(Command::Seek(step)));
                     }
@@ -1307,8 +1352,12 @@ pub fn replay_keys(
     if fired.quiet() {
         return;
     }
-    if ui.picker && fired.has(Action::Cancel) {
-        asks.0.push(BarAsk::TogglePicker);
+    if (ui.picker || ui.card_page.is_some()) && fired.has(Action::Cancel) {
+        asks.0.push(if ui.picker {
+            BarAsk::TogglePicker
+        } else {
+            BarAsk::ToggleCards
+        });
         return;
     }
     let finished = *phase.get() == crate::DuelPhase::Finished;

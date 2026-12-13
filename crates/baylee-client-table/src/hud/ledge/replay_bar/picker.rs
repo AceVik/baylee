@@ -1,11 +1,8 @@
 #[allow(clippy::wildcard_imports)] // the replay bar's shared vocabulary
 use super::*;
 
-/// The seat picker: every perspective the replay offers, a lock beside a
-/// seat whose hidden cards stay hidden; over the bar's right end.
-#[allow(clippy::too_many_lines)] // one panel, its rows top to bottom
-pub(super) fn spawn_picker(commands: &mut Commands, fonts: &UiFonts, look: &BarLook) {
-    let lang = look.lang;
+/// Both review sheets follow the hand and stay below the card preview.
+pub(super) fn panel(commands: &mut Commands, look: &BarLook, width: f32) -> Entity {
     let panel = commands
         .spawn((
             ReplaySheet,
@@ -14,7 +11,7 @@ pub(super) fn spawn_picker(commands: &mut Commands, fonts: &UiFonts, look: &BarL
                 position_type: PositionType::Absolute,
                 bottom: px(HAND_ZONE_H - LEDGE_H + BAR_H + 6.0),
                 right: px(look.right + 10.0),
-                min_width: px(220.0),
+                min_width: px(width),
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(px(6.0)),
                 row_gap: px(2.0),
@@ -23,6 +20,7 @@ pub(super) fn spawn_picker(commands: &mut Commands, fonts: &UiFonts, look: &BarL
                 ..default()
             },
             UiTransform::default(),
+            Pickable::default(),
             BackgroundColor(palette::DIALOG),
             BorderColor::all(palette::DIALOG_LINE),
             palette::elevation_sheet(),
@@ -36,6 +34,13 @@ pub(super) fn spawn_picker(commands: &mut Commands, fonts: &UiFonts, look: &BarL
             .entity(panel)
             .insert((DetachedHud, GlobalZIndex(G_REPLAY_SHEET)));
     }
+    panel
+}
+
+/// Every perspective, with a lock beside seats whose hands stay hidden.
+pub(super) fn spawn_picker(commands: &mut Commands, fonts: &UiFonts, look: &BarLook) {
+    let lang = look.lang;
+    let panel = panel(commands, look, 220.0);
     let head = commands
         .spawn((
             Text::new(ReplayPhrase::WatchFrom.text(lang)),

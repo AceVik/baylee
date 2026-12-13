@@ -150,6 +150,21 @@ pub struct ReplayStatus {
 }
 
 impl ReplayStatus {
+    /// A tape opened by hand offers no seat, even if the embedded header
+    /// identifies a seat on a gateway. Only the player's own view qualifies.
+    pub(crate) fn can_review_cards(&self) -> bool {
+        let viewer = self.origin.viewer;
+        self.offers.seat
+            && self.perspective == Perspective::Seat(viewer)
+            && self
+                .header
+                .as_ref()
+                .is_some_and(|header| baylee_client_core::replay::cards::own_seat(header, viewer))
+            && self.timeline.is_some()
+            && self.loading.is_none()
+            && self.problem.is_none()
+    }
+
     /// Every perspective this replay offers, in the order the picker lists
     /// them and `V` steps through them: the viewer's seat, every other
     /// seat, the table, all hands.

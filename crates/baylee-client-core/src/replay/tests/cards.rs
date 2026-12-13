@@ -113,6 +113,8 @@ fn card_plays_follow_seeks_merge_printings_and_stop_at_divergence() {
     ];
     let plays = CardPlays::through(&timeline, 2, ME, &log);
     assert_eq!((plays.casts, plays.lands, plays.rows.len()), (4, 1, 2));
+    assert!(!plays.rows[0].land);
+    assert!(plays.rows[1].land);
     assert_eq!(
         (plays.rows[0].count, plays.rows[0].step, plays.rows[0].turn),
         (4, 1, 2)

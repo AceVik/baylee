@@ -17,6 +17,8 @@ pub struct CardPlay<'a> {
     pub face: u8,
     /// Its name when played, retained for the clone guard.
     pub name: &'a str,
+    /// True for a land play, false for a cast.
+    pub land: bool,
     /// Times played, including folded repeats.
     pub count: u64,
     /// The most recent play, as a replay step.
@@ -71,17 +73,17 @@ impl<'a> CardPlays<'a> {
             };
             log = rest;
             for entry in new {
-                let (player, object, from, total) = match &entry.event {
+                let (player, object, from, is_land) = match &entry.event {
                     LogEvent::Cast {
                         player,
                         spell,
                         from: Some(from),
-                    } => (player, spell, from, &mut sample.casts),
+                    } => (player, spell, from, false),
                     LogEvent::LandPlayed {
                         player,
                         land,
                         from: Some(from),
-                    } => (player, land, from, &mut sample.lands),
+                    } => (player, land, from, true),
                     _ => continue,
                 };
                 if *player != viewer || from.owner != viewer || entry.repeat == 0 {
@@ -100,13 +102,18 @@ impl<'a> CardPlays<'a> {
                     continue;
                 }
                 let count = u64::from(entry.repeat);
-                *total += count;
+                if is_land {
+                    sample.lands += count;
+                } else {
+                    sample.casts += count;
+                }
                 let row = rows
-                    .entry((card.index, card.face, name))
+                    .entry((card.index, card.face, name, is_land))
                     .or_insert(CardPlay {
                         index: card.index,
                         face: card.face,
                         name,
+                        land: is_land,
                         count: 0,
                         step,
                         turn: entry.turn,
