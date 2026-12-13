@@ -492,6 +492,34 @@ library. The histogram uses the same 1,000 seeds before mulligans, so a
 change in the list can be compared on the same samples. Editing the library
 invalidates the experiment. No action in this view edits a saved deck.
 
+For a complete library of 10 to 250 cards the same button also runs a
+four-turn goldfish on the play. Each trial keeps a seven with two to four
+lands, reshuffles up to twice and keeps the third draw regardless. A London
+mulligan puts excess lands above three on the bottom first, then the most
+expensive spells. The three keep rates are the final hand sizes. Each turn
+allows one land drop and payment of one spell's printed cost, favouring the
+highest payable cost. The first draw is on turn two. Each simple land tap
+can supply one mana. Hybrid pips can use either colour. A land that may
+enter tapped waits a turn. Conditional mana, other sources, spell effects,
+targets, extra costs and opponent actions are outside this model.
+
+The colour warning counts checks of cards in hand on turns where the
+number of available sources would suffice. An unplayed card can contribute
+on several turns. Slow or unmodelled lands, missing named partners and
+suggested card pairs open the card inspector. Named links and role matches
+are inspection hints. They do not prove a combo or determine legality.
+
+Saved decks also show results for up to 48 completed games in the current
+session, grouped by deck ID across versions. Ambiguous deck names, gaps or
+rewrites in the log, spectators, replays and Tower are excluded. Plays count
+named spells cast and lands played by the owner, including folded repeats.
+The average is the game turn in the log. The last hand counts copies held
+when play ended, including returned cards. Duel records group opponents by
+an estimate from visible, owned spell casts, capped at four per identity.
+The estimate requires four distinct identities and at least twelve usable
+spell observations under the shelf's evidence rules. Other duels appear
+under the unknown label. See [retention](privacy.md).
+
 The replay list groups completed two-player games with a single identifiable
 commander on either side by the pair of commanders. Only loaded results enter
 these counts. Different builds of the same commander therefore share a record.
