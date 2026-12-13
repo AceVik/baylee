@@ -27,6 +27,7 @@ pub mod room;
 mod seating;
 pub mod shelf;
 pub mod strips;
+mod team_names;
 
 use crate::deckbuilder::DeckBuilder;
 use crate::i18n::{Lang, Phrase};
@@ -141,12 +142,18 @@ pub enum Field {
     RoomBoard(u8),
     /// Counter type entered in the selected permanent editor.
     RoomCounter,
+    /// Optional team label in the host's team sheet.
+    TeamName,
     /// What the table list is being searched for. Also on the table screen,
     /// and also not a sign-in field.
     Search,
     /// What the Decks screen's shelf is being searched for (WP3): the
     /// decks' own box, apart from the tables'.
     DeckSearch,
+    /// Optional folder of the deck being filed on the shelf.
+    DeckFolder,
+    /// Comma-separated private labels; independent of the search box.
+    DeckTags,
     /// What the Replays screen's list is being searched for: players and
     /// commanders (`replay::library::Filters::query`).
     ReplaySearch,
@@ -531,6 +538,12 @@ impl GameSeat {
 )]
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct GameSummary {
+    /// Present on capable servers for the room's participants, even when unnamed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team_names: Option<baylee_protocol::seating::TeamNames>,
+    /// Legacy host-only display names. Never accepted from or sent to a gateway.
+    #[serde(skip)]
+    pub local_team_names: Option<baylee_protocol::seating::TeamNames>,
     /// Only available to a seated player in an ordinary waiting room.
     #[serde(default)]
     pub places: Option<baylee_protocol::seating::SeatLayout>,
@@ -1004,6 +1017,13 @@ pub enum LobbyRequest {
         /// A choice bound to a specific seating revision.
         command: baylee_protocol::seating::SeatCommand,
     },
+    /// Rename an existing team on a gateway that advertises support for labels.
+    RenameTeam {
+        /// The host's current waiting room.
+        game_id: String,
+        /// Display change bound to the current team revision.
+        command: baylee_protocol::seating::TeamNameCommand,
+    },
     /// `POST /lobby/games/{id}/seats/{seat}` — arrange one chair.
     SetSeat {
         /// The table.
@@ -1222,6 +1242,7 @@ pub struct Lobby {
     table_time: TextBuffer,
     table_mulligans: TextBuffer,
     room_counter: TextBuffer,
+    team_name: TextBuffer,
     room_print_target: Option<(u8, usize)>,
     room_boards: [TextBuffer; 8],
     room_edit: Option<room::Draft>,
@@ -1235,6 +1256,8 @@ pub struct Lobby {
     hosted_asked_room: Option<String>,
     search: TextBuffer,
     deck_search: TextBuffer,
+    deck_folder: TextBuffer,
+    deck_tags: TextBuffer,
     /// The Replays screen's search ([`Field::ReplaySearch`]).
     replay_search: TextBuffer,
     /// The settings screen's search ([`Field::SettingsSearch`]).
@@ -1502,6 +1525,8 @@ impl Lobby {
             | Field::GatewaySearch
             | Field::Search
             | Field::DeckSearch
+            | Field::DeckFolder
+            | Field::DeckTags
             | Field::ReplaySearch
             | Field::SettingsSearch
             | Field::RoomName
@@ -1511,7 +1536,8 @@ impl Lobby {
             | Field::TableTime
             | Field::TableMulligans
             | Field::RoomBoard(_)
-            | Field::RoomCounter => FieldKind::Name,
+            | Field::RoomCounter
+            | Field::TeamName => FieldKind::Name,
             Field::Password | Field::PasswordAgain
                 if self.registering() || self.password_change.is_some() =>
             {
@@ -1548,9 +1574,12 @@ impl Lobby {
             Field::TableTime => &self.table_time,
             Field::TableMulligans => &self.table_mulligans,
             Field::RoomCounter => &self.room_counter,
+            Field::TeamName => &self.team_name,
             Field::RoomBoard(at) => &self.room_boards[usize::from(at).min(7)],
             Field::Search => &self.search,
             Field::DeckSearch => &self.deck_search,
+            Field::DeckFolder => &self.deck_folder,
+            Field::DeckTags => &self.deck_tags,
             Field::ReplaySearch => &self.replay_search,
             Field::SettingsSearch => &self.settings_search,
             Field::AccountPassword => &self.account_password,
@@ -2301,8 +2330,11 @@ impl Lobby {
                 | Field::TableMulligans
                 | Field::RoomBoard(_)
                 | Field::RoomCounter
+                | Field::TeamName
                 | Field::Search
                 | Field::DeckSearch
+                | Field::DeckFolder
+                | Field::DeckTags
                 | Field::ReplaySearch
                 | Field::SettingsSearch
                 | Field::AccountPassword => false,
@@ -2329,7 +2361,8 @@ impl Lobby {
                 | Field::TableLife
                 | Field::TableMulligans
                 | Field::RoomBoard(_)
-                | Field::RoomCounter => {
+                | Field::RoomCounter
+                | Field::TeamName => {
                     self.awaiting.is_some() && self.room_edit.as_ref().is_some_and(|d| d.host)
                 }
                 Field::RoomPassword => {
@@ -2338,7 +2371,9 @@ impl Lobby {
                             || self.room_edit.as_ref().is_some_and(|d| d.host))
                 }
                 Field::Search => !self.offline(),
-                Field::DeckSearch | Field::ReplaySearch => true,
+                Field::DeckSearch | Field::DeckFolder | Field::DeckTags | Field::ReplaySearch => {
+                    true
+                }
                 _ => false,
             },
             Screen::Build | Screen::Seated(_) | Screen::Replay(_) => false,
@@ -2854,9 +2889,12 @@ impl Lobby {
             Field::TableTime => &mut self.table_time,
             Field::TableMulligans => &mut self.table_mulligans,
             Field::RoomCounter => &mut self.room_counter,
+            Field::TeamName => &mut self.team_name,
             Field::RoomBoard(at) => &mut self.room_boards[usize::from(at).min(7)],
             Field::Search => &mut self.search,
             Field::DeckSearch => &mut self.deck_search,
+            Field::DeckFolder => &mut self.deck_folder,
+            Field::DeckTags => &mut self.deck_tags,
             Field::ReplaySearch => &mut self.replay_search,
             Field::SettingsSearch => &mut self.settings_search,
             Field::AccountPassword => &mut self.account_password,
