@@ -1,275 +1,401 @@
-//! Stack controls.
+//! Stack transport and standing answers. Each action checks the current
+//! projection again, since another player may have changed the stack.
 
 #[allow(clippy::wildcard_imports)] // the stack panel shares one drawing vocabulary
 use super::*;
 use crate::ui_button::UiButton;
+use baylee_client_core::automation::{
+    AbilityOrder, set_ability_order,
+    stack::{Edit, GameOrders},
+};
+use baylee_core::ids::AbilityRef;
+use baylee_engine::choice::StandingAnswer;
 
-pub(in crate::hud) fn control_button(
+pub(in crate::hud) type Orders<'a> = (&'a [AbilityOrder], &'a GameOrders);
+
+fn selected_item(
+    view: &PlayerView,
+    selected: Option<ObjectId>,
+) -> Option<&baylee_view::PublicObject> {
+    selected
+        .and_then(|id| view.stack.iter().find(|item| item.id == id))
+        .or_else(|| view.stack.last())
+}
+
+fn policy_target(view: &PlayerView, selected: Option<ObjectId>) -> Option<(ObjectId, AbilityRef)> {
+    let item = selected_item(view, selected)?;
+    let baylee_view::StackItem::Ability {
+        ability: Some(ability),
+        ..
+    } = item.stack_item?
+    else {
+        return None;
+    };
+    (item.controller == view.seat).then_some((item.id, ability))
+}
+
+fn segment(commands: &mut Commands, parent: Entity) -> Entity {
+    let row = commands
+        .spawn((
+            Node {
+                column_gap: px(4),
+                row_gap: px(4),
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(parent).add_child(row);
+    row
+}
+
+fn caption(commands: &mut Commands, parent: Entity, fonts: &UiFonts, words: &str) {
+    let line = commands
+        .spawn((
+            Text::new(words),
+            tf(fonts, 11.0),
+            TextColor(palette::MUTED),
+            Arriving::ink(StackKey::Panel, palette::MUTED.alpha()),
+            Node {
+                min_width: px(0),
+                flex_grow: 1.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(parent).add_child(line);
+}
+
+fn button(
     commands: &mut Commands,
     parent: Entity,
-    label: &str,
-    active: bool,
     fonts: &UiFonts,
+    tag: &'static str,
+    label: &str,
+    icon: Option<char>,
+    active: bool,
 ) -> Entity {
+    let fill = if active {
+        palette::CANDLE_WASH_LIT
+    } else {
+        palette::PANEL_LIT
+    };
+    let edge = if active {
+        palette::CANDLE
+    } else {
+        palette::LOG_GLASS_RULE
+    };
     let button = commands
         .spawn((
             UiButton,
+            StackButton(tag),
             Node {
-                min_height: px(24),
-                padding: UiRect::axes(px(8), px(3)),
+                min_height: px(28),
+                min_width: px(0),
+                flex_grow: 1.0,
+                padding: UiRect::axes(px(6), px(4)),
+                column_gap: px(5),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(px(4)),
+                border_radius: BorderRadius::all(px(8)),
                 border: UiRect::all(px(1)),
-                flex_shrink: 0.0,
                 ..default()
             },
-            BackgroundColor(if active {
-                palette::CANDLE_WASH_LIT
-            } else {
-                palette::DIALOG_LIT
-            }),
-            BorderColor::all(if active {
-                palette::CANDLE
-            } else {
-                palette::DIALOG_LINE
-            }),
-            children![(
-                Text::new(label),
-                tf(fonts, 11.0),
-                TextColor(palette::INK),
-                Pickable::IGNORE
-            )],
+            BackgroundColor(fill),
+            Feel::tinting_to(
+                fill,
+                if active {
+                    palette::CANDLE_WASH
+                } else {
+                    palette::PANEL_HOT
+                },
+            ),
+            BorderColor::all(edge),
         ))
+        .with_children(|parts| {
+            if let Some(icon) = icon {
+                parts.spawn((
+                    Text::new(icon.to_string()),
+                    icon_tf(fonts, 11.0),
+                    TextColor(palette::CANDLE),
+                    Arriving::ink(StackKey::Panel, palette::CANDLE.alpha()),
+                    Pickable::IGNORE,
+                ));
+            }
+            parts.spawn((
+                Text::new(label),
+                tf(fonts, 11.5),
+                TextColor(palette::INK),
+                Arriving::ink(StackKey::Panel, palette::INK.alpha()),
+                Node {
+                    min_width: px(0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ));
+        })
         .id();
     commands.entity(parent).add_child(button);
     button
 }
 
-pub(in crate::hud) fn pass_check(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    enabled: bool,
-) -> Entity {
-    commands
-        .spawn((
-            Node {
-                width: px(14),
-                height: px(14),
-                margin: UiRect::right(px(6)),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(3)),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            BorderColor::all(palette::CANDLE),
-            Pickable::IGNORE,
-            children![(
-                Text::new(if enabled {
-                    glyph::CHECK.to_string()
-                } else {
-                    String::new()
-                }),
-                icon_tf(fonts, 10.0),
-                TextColor(palette::CANDLE),
-                Pickable::IGNORE,
-            )],
-        ))
-        .id()
+/// Keep the indicated boundary stable from drawing to click. In particular
+/// a stale "to here" must never turn into "through the whole stack".
+fn run_if_current(duel: &mut Duel, boundary: Option<ObjectId>, running: bool) {
+    let Some(view) = &duel.view else { return };
+    if duel.watching
+        || view.priority_held != running
+        || crate::duel::mark_ahead(duel.stack_selected, view) != boundary
+    {
+        return;
+    }
+    if let Some(action) = duel.hold_action(false) {
+        duel.submit(action);
+    }
 }
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+fn transport(
+    commands: &mut Commands,
+    parent: Entity,
+    fonts: &UiFonts,
+    lang: Lang,
+    view: &PlayerView,
+    selected: Option<ObjectId>,
+    texts: &crate::cardtext::CardTexts,
+) {
+    let running = view.priority_held;
+    let boundary = crate::duel::mark_ahead(selected, view);
+    let (label, glyph) = if running {
+        (Phrase::HoldRelease, glyph::HAND)
+    } else if boundary.is_some() {
+        (Phrase::StackRunTo, glyph::BULLSEYE)
+    } else {
+        (Phrase::StackRun, glyph::PLAY)
+    };
+    let run = button(
+        commands,
+        parent,
+        fonts,
+        "StackRun",
+        label.text(lang),
+        Some(glyph),
+        running || boundary.is_some(),
+    );
+    commands
+        .entity(run)
+        .observe(move |mut click: On<PointerClick>, mut duel: ResMut<Duel>| {
+            click.propagate(false);
+            run_if_current(&mut duel, boundary, running);
+        });
+    if let Some(mark) = boundary.and_then(|id| view.object(id)) {
+        let name = crate::face::name_of(mark, view, texts);
+        let words = Phrase::StackStopAt.fill(lang, &[&name]);
+        let clear = button(
+            commands,
+            parent,
+            fonts,
+            "StackClearMark",
+            &words,
+            Some(glyph::CLOSE),
+            false,
+        );
+        commands
+            .entity(clear)
+            .insert(crate::hud::Hint(Phrase::StackStopHint.text(lang).into()))
+            .observe(move |mut click: On<PointerClick>, mut duel: ResMut<Duel>| {
+                click.propagate(false);
+                if duel.stack_selected == boundary && !duel.watching {
+                    if duel.view.as_ref().is_some_and(|view| view.priority_held)
+                        && let Some(release) = duel.hold_action(false)
+                    {
+                        duel.submit(release);
+                    }
+                    duel.stack_selected = None;
+                    duel.stack_stop_requested = false;
+                }
+            });
+    } else if !running {
+        caption(commands, parent, fonts, Phrase::StackSelectHint.text(lang));
+    }
+}
+
+fn set_policy(
+    target: (ObjectId, AbilityRef),
+    edit: Edit,
+) -> impl Fn(On<PointerClick>, ResMut<Duel>, ResMut<crate::prefs::Prefs>) {
+    move |mut click: On<PointerClick>,
+          mut duel: ResMut<Duel>,
+          mut prefs: ResMut<crate::prefs::Prefs>| {
+        click.propagate(false);
+        if duel.watching
+            || duel
+                .view
+                .as_ref()
+                .and_then(|view| policy_target(view, duel.stack_selected))
+                != Some(target)
+        {
+            return;
+        }
+        if let Some(update) = duel
+            .game_orders
+            .edit(&prefs.all().ability_orders, target.1, edit)
+        {
+            set_ability_order(&mut prefs.edit().ability_orders, update);
+        }
+    }
+}
+
+fn policy(
+    commands: &mut Commands,
+    parent: Entity,
+    fonts: &UiFonts,
+    lang: Lang,
+    (saved, game): Orders<'_>,
+    target: (ObjectId, AbilityRef),
+    phone: bool,
+) {
+    let (order, remember) = game.current(saved, target.1);
+    let heading = segment(commands, parent);
+    caption(
+        commands,
+        heading,
+        fonts,
+        Phrase::StackAbilityPolicy.text(lang),
+    );
+    let pass = button(
+        commands,
+        heading,
+        fonts,
+        "StackAlwaysPass",
+        Phrase::StackAlwaysPass.text(lang),
+        order.pass.then_some(glyph::CHECK),
+        order.pass,
+    );
+    commands
+        .entity(pass)
+        .observe(set_policy(target, Edit::TogglePass));
+
+    let choices = segment(commands, parent);
+    for (tag, label, answer) in [
+        ("StackAsk", Phrase::StackAsk, None),
+        (
+            "StackAlwaysYes",
+            Phrase::StackAlwaysYes,
+            Some(StandingAnswer::Yes),
+        ),
+        (
+            "StackAlwaysNo",
+            Phrase::StackAlwaysNo,
+            Some(StandingAnswer::No),
+        ),
+    ] {
+        let active = order.answer == answer;
+        let choice = button(
+            commands,
+            choices,
+            fonts,
+            tag,
+            label.text(lang),
+            active.then_some(glyph::CHECK),
+            active,
+        );
+        commands
+            .entity(choice)
+            .observe(set_policy(target, Edit::Answer(answer)));
+    }
+
+    let duration = segment(commands, parent);
+    for (tag, label, persist) in [
+        ("StackForGame", Phrase::StackForGame, false),
+        ("StackRemember", Phrase::StackRemember, true),
+    ] {
+        let active = persist == remember;
+        let choice = button(
+            commands,
+            duration,
+            fonts,
+            tag,
+            label.text(lang),
+            active.then_some(glyph::CHECK),
+            active,
+        );
+        commands
+            .entity(choice)
+            .observe(set_policy(target, Edit::Remember(persist)));
+    }
+    if !phone {
+        caption(commands, parent, fonts, Phrase::StackPolicyHint.text(lang));
+    }
+}
+
+#[allow(clippy::too_many_arguments)] // stack panel and its drawing context
 pub(in crate::hud) fn spawn_controls(
     commands: &mut Commands,
     panel: Entity,
     selected: Option<ObjectId>,
-    orders: &[baylee_client_core::automation::AbilityOrder],
+    orders: Orders<'_>,
     lang: Lang,
     view: &PlayerView,
     fonts: &UiFonts,
     phone: bool,
+    texts: &crate::cardtext::CardTexts,
 ) {
-    use baylee_client_core::automation::{ability_order, set_ability_order};
-    use baylee_engine::choice::StandingAnswer;
-    let marked = selected.and_then(|id| view.stack.iter().find(|item| item.id == id));
-    let ability = marked
-        .or_else(|| view.stack.last())
-        .filter(|item| item.controller == view.seat)
-        .and_then(|item| match item.stack_item {
-            Some(baylee_view::StackItem::Ability { ability, .. }) => ability,
-            _ => None,
-        });
-    // On a phone only the standing answers: the shelf already carries
-    // "resolve the stack" (with the marked stop: `Duel::hold_action`), and
-    // the hints are a desktop's room. Nothing left, nothing drawn.
-    if phone && ability.is_none() && orders.is_empty() {
+    let target = policy_target(view, selected);
+    let has_orders = orders.1.active(orders.0).next().is_some();
+    // The shelf already offers the same run-to-boundary action on a phone.
+    if phone && target.is_none() && !has_orders {
         return;
     }
     let controls = commands
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
-                row_gap: px(3),
-                // Under the list on a phone, and the first to give way: the
-                // entry is what the panel is for (`fold_the_stack` keeps the
-                // list a top row tall).
+                row_gap: px(4),
                 flex_shrink: if phone { 1.0 } else { 0.0 },
                 min_height: if phone { px(0) } else { Val::Auto },
                 max_height: if phone { px(0) } else { Val::Auto },
-                overflow: if phone {
-                    Overflow::clip()
-                } else {
-                    Overflow::visible()
-                },
+                overflow: Overflow::clip(),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
     if phone {
-        // Folded until `fold_the_stack` has measured that they fit.
         commands
             .entity(controls)
             .insert((StackControls, Visibility::Hidden));
     }
     commands.entity(panel).add_child(controls);
     if !phone {
-        let hint = if marked.is_some() {
-            Phrase::StackStopHint
-        } else {
-            Phrase::StackSelectHint
-        };
-        let text = commands
-            .spawn((
-                Text::new(hint.text(lang)),
-                tf(fonts, 10.0),
-                TextColor(palette::MUTED),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(controls).add_child(text);
-        let running = view.priority_held;
-        // "To the mark" only while the mark is still ahead: on top it has
-        // been reached, and the press resolves the stack
-        // (`Duel::hold_action`, report 01a2383b).
-        let label = if running {
-            Phrase::HoldRelease
-        } else if crate::duel::mark_ahead(selected, view).is_some() {
-            Phrase::StackRunTo
-        } else {
-            Phrase::StackRun
-        };
-        let button = control_button(commands, controls, label.text(lang), running, fonts);
-        commands.entity(button).insert(StackButton("StackRun"));
-        commands
-            .entity(button)
-            .observe(|mut click: On<PointerClick>, mut duel: ResMut<Duel>| {
-                click.propagate(false);
-                if let Some(action) = duel.hold_action(false) {
-                    duel.submit(action);
-                }
-            });
+        transport(commands, controls, fonts, lang, view, selected, texts);
     }
-    if let Some(ability) = ability {
-        let order = ability_order(orders, ability);
-        let title = commands
-            .spawn((
-                Text::new(Phrase::StackAbilityPolicy.text(lang)),
-                tf(fonts, 10.0),
-                TextColor(palette::MUTED),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(controls).add_child(title);
-        let pass = control_button(
+    if let Some(target) = target {
+        policy(commands, controls, fonts, lang, orders, target, phone);
+    }
+    if has_orders {
+        let reset = button(
             commands,
             controls,
-            Phrase::StackAlwaysPass.text(lang),
-            order.pass,
             fonts,
-        );
-        commands.entity(pass).insert(StackButton("StackAlwaysPass"));
-        let mark = pass_check(commands, fonts, order.pass);
-        commands.entity(pass).insert_children(0, &[mark]);
-        commands.entity(pass).observe(
-            move |mut click: On<PointerClick>, mut prefs: ResMut<crate::prefs::Prefs>| {
-                click.propagate(false);
-                let mut order = ability_order(&prefs.all().ability_orders, ability);
-                order.pass = !order.pass;
-                set_ability_order(&mut prefs.edit().ability_orders, order);
-            },
-        );
-        let choices = commands
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Row,
-                    column_gap: px(4),
-                    flex_wrap: FlexWrap::Wrap,
-                    row_gap: px(4),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(controls).add_child(choices);
-        for (tag, label, answer) in [
-            ("StackAsk", Phrase::StackAsk, None),
-            (
-                "StackAlwaysYes",
-                Phrase::StackAlwaysYes,
-                Some(StandingAnswer::Yes),
-            ),
-            (
-                "StackAlwaysNo",
-                Phrase::StackAlwaysNo,
-                Some(StandingAnswer::No),
-            ),
-        ] {
-            let button = control_button(
-                commands,
-                choices,
-                label.text(lang),
-                order.answer == answer,
-                fonts,
-            );
-            commands.entity(button).insert(StackButton(tag));
-            commands.entity(button).observe(
-                move |mut click: On<PointerClick>, mut prefs: ResMut<crate::prefs::Prefs>| {
-                    click.propagate(false);
-                    let mut order = ability_order(&prefs.all().ability_orders, ability);
-                    order.answer = answer;
-                    set_ability_order(&mut prefs.edit().ability_orders, order);
-                },
-            );
-        }
-        if !phone {
-            let hint = commands
-                .spawn((
-                    Text::new(Phrase::StackPolicyHint.text(lang)),
-                    tf(fonts, 10.0),
-                    TextColor(palette::MUTED),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            commands.entity(controls).add_child(hint);
-        }
-    }
-    if !orders.is_empty() {
-        let reset = control_button(
-            commands,
-            controls,
+            "StackResetRules",
             Phrase::StackResetRules.text(lang),
+            Some(glyph::REFRESH),
             false,
-            fonts,
         );
-        commands
-            .entity(reset)
-            .insert(StackButton("StackResetRules"));
         commands.entity(reset).observe(
-            |mut click: On<PointerClick>, mut prefs: ResMut<crate::prefs::Prefs>| {
+            |mut click: On<PointerClick>,
+             mut duel: ResMut<Duel>,
+             mut prefs: ResMut<crate::prefs::Prefs>| {
                 click.propagate(false);
-                prefs.edit().ability_orders.clear();
+                if !duel.watching {
+                    duel.game_orders = GameOrders::default();
+                    if !prefs.all().ability_orders.is_empty() {
+                        prefs.edit().ability_orders.clear();
+                    }
+                }
             },
         );
     }

@@ -1317,7 +1317,7 @@ pub struct ArrivingRow {
 pub(super) fn spawn_stack_panel(
     commands: &mut Commands,
     selected: Option<ObjectId>,
-    orders: &[baylee_client_core::automation::AbilityOrder],
+    orders: controls::Orders<'_>,
     scroll: ScrollPosition,
     (full_height, text_lines, room): (f32, f32, PanelRoom),
     lang: Lang,
@@ -1479,7 +1479,17 @@ pub(super) fn spawn_stack_panel(
     // Above the list, except on a phone, where the list comes first and the
     // controls give way to it (`spawn_controls`).
     if !room.phone && !watching {
-        spawn_controls(commands, panel, selected, orders, lang, view, fonts, false);
+        spawn_controls(
+            commands,
+            panel,
+            selected,
+            orders,
+            lang,
+            view,
+            fonts,
+            false,
+            faces.texts,
+        );
     }
     let groups = group_stack(&board.stack);
     let start = window_start(scroll.y, full_height).min(groups.len().saturating_sub(1));
@@ -1610,7 +1620,17 @@ pub(super) fn spawn_stack_panel(
         commands.entity(body).add_child(gap);
     }
     if room.phone && !watching {
-        spawn_controls(commands, panel, selected, orders, lang, view, fonts, true);
+        spawn_controls(
+            commands,
+            panel,
+            selected,
+            orders,
+            lang,
+            view,
+            fonts,
+            true,
+            faces.texts,
+        );
     }
     panel
 }

@@ -896,6 +896,7 @@ pub struct HudRevision {
     lang: Option<Lang>,
     stack_selected: Option<ObjectId>,
     ability_orders: Vec<baylee_client_core::automation::AbilityOrder>,
+    game_orders: baylee_client_core::automation::stack::GameOrders,
     stack_window: usize,
     hand_order: crate::hand_order::HandOrder,
     seq: Option<u64>,

@@ -151,6 +151,7 @@ pub fn sync_overlay(
         && revision.lang == Some(lang)
         && revision.stack_selected == duel.stack_selected
         && revision.ability_orders == prefs.all().ability_orders
+        && revision.game_orders == duel.game_orders
         && revision.stack_window == stack_window
         && revision.hand_order == duel.hand_order
         && revision.prompt == prompt
@@ -183,6 +184,7 @@ pub fn sync_overlay(
     revision.seq = seq;
     revision.lang = Some(lang);
     revision.stack_selected = duel.stack_selected;
+    revision.game_orders.clone_from(&duel.game_orders);
     revision
         .ability_orders
         .clone_from(&prefs.all().ability_orders);
@@ -1340,7 +1342,7 @@ pub fn sync_overlay(
         let stack = spawn_stack_panel(
             &mut commands,
             duel.stack_selected,
-            &prefs.all().ability_orders,
+            (&prefs.all().ability_orders, &duel.game_orders),
             stack_scroll,
             (full_height, text_lines, room),
             lang,

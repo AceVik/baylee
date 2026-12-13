@@ -143,7 +143,7 @@ fn laid_out_for(window: Vec2, shown: f32, watching: bool) -> App {
         let panel = spawn_stack_panel(
             &mut commands,
             None,
-            &[],
+            (&[], &duel.game_orders),
             ScrollPosition::default(),
             (
                 stack::STACK_PHONE_FULL_HEIGHT,
