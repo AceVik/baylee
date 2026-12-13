@@ -310,7 +310,7 @@ fn picker(language: &str, title: &str, off: &str, draw: &str, interrupted: &str)
     e2e::run_with(
         Launch::new()
             .lang(language)
-            .setting("reduce_motion", true.into()),
+            .preference("reduce_motion", true.into()),
         |client| {
             client.play_offline()?;
             client.click(press("Play(CreateTable)"))?;

@@ -254,7 +254,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let launch = Launch::new()
         .lang("en")
-        .setting("reduce_motion", true.into())
+        .preference("reduce_motion", true.into())
         .env("BAYLEE_GATEWAY", &gateway);
     e2e::run_with(launch, |client| match args.first().map(String::as_str) {
         Some("explore") => explore(client, &args[1..]),

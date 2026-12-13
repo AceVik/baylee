@@ -33,6 +33,7 @@ pub struct Launch {
     text_step: TextStep,
     lang: String,
     settings: Map<String, Value>,
+    preferences: Map<String, Value>,
     env: Vec<(String, String)>,
     args: Vec<String>,
     monitor: Option<Monitor>,
@@ -45,6 +46,7 @@ impl Default for Launch {
             text_step: TextStep::M,
             lang: "en".to_owned(),
             settings: Map::new(),
+            preferences: Map::new(),
             env: Vec::new(),
             args: Vec::new(),
             monitor: None,
@@ -80,11 +82,17 @@ impl Launch {
         self
     }
 
-    /// One field of the client's `client-settings.json` (`"reduce_motion"`, …),
-    /// written before it starts.
+    /// One device setting written to `client-settings.json` before launch.
     #[must_use]
     pub fn setting(mut self, key: &str, value: Value) -> Self {
         self.settings.insert(key.to_owned(), value);
+        self
+    }
+
+    /// A player preference in the isolated offline profile, such as reduce_motion.
+    #[must_use]
+    pub fn preference(mut self, key: &str, value: Value) -> Self {
+        self.preferences.insert(key.to_owned(), value);
         self
     }
 
@@ -238,6 +246,12 @@ impl Client {
             config.join("baylee/client-settings.json"),
             serde_json::to_vec_pretty(&settings)?,
         )?;
+        if !launch.preferences.is_empty() {
+            fs::write(
+                config.join("baylee/preferences.json"),
+                serde_json::to_vec_pretty(&launch.preferences)?,
+            )?;
+        }
         let (monitor, built_in) = launch
             .monitor
             .map_or_else(Monitor::from_env, Ok)?
