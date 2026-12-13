@@ -1317,17 +1317,8 @@ impl Preferences {
         let Some(moved) = self.deck_variants.remove(from_key) else {
             return;
         };
-        let target = self.deck_variants.entry(to_key.to_string()).or_default();
         for variant in moved {
-            if !target.iter().any(|v| {
-                v.format.eq_ignore_ascii_case(&variant.format)
-                    && v.label.eq_ignore_ascii_case(&variant.label)
-            }) {
-                target.push(variant);
-            }
-        }
-        if target.is_empty() {
-            self.deck_variants.remove(to_key);
+            self.capture_deck_variant(to_key, variant);
         }
     }
 

@@ -36,7 +36,7 @@ DecksShownOfTemplates = { $shown } of { $total } templates
 
 # A deck tile's badge for the formats it has saved variants in.
 # Arguments: count
-DecksVariantsBadge = +{ $count } formats
+DecksVariantsBadge = Variants · { $count }
 
 # A deck tile's rank step.
 # Arguments: level

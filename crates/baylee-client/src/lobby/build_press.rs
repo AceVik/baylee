@@ -722,23 +722,10 @@ impl BuildPress {
                     }
                 }
                 let deck_key = state.lobby.builder().editing().unwrap_or("new").to_owned();
-                let format = state.lobby.builder().format().to_owned();
-                let label = format.clone();
-                let cards = state.lobby.builder().rows(Zone::Main);
-                let sideboard = state.lobby.builder().rows(Zone::Side);
-                let commanders = state.lobby.builder().commander_names();
-                let banlist_id = state.lobby.builder().list().map(|l| l.id.clone());
-                prefs.edit().upsert_deck_variant(
-                    &deck_key,
-                    baylee_client_core::prefs::DeckFormatVariant {
-                        label,
-                        format,
-                        cards,
-                        sideboard,
-                        commanders,
-                        banlist_id,
-                    },
+                let draft = baylee_client_core::prefs::DeckFormatVariant::from_editor(
+                    state.lobby.builder(),
                 );
+                prefs.edit().capture_deck_variant(&deck_key, draft);
             }
             BuildPress::LoadFormatVariant(at) => {
                 let deck_key = state.lobby.builder().editing().unwrap_or("new").to_owned();
