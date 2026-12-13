@@ -126,6 +126,7 @@ pub fn sync_scene(
     // handle valid, so the cards already on the felt change under the
     // player's eyes on the frame the setting moves.
     let still = prefs.all().reduce_motion;
+    let speed = prefs.all().motion_speed.factor();
     let motion = motion_of(still);
     if index.still != still {
         index.still = still;
@@ -429,7 +430,7 @@ pub fn sync_scene(
                     // motion off gets the target on the very first frame.
                     if placement.fan.is_some() || moves.iter().any(|m| m.object == placement.object)
                     {
-                        entrance_from(
+                        arrive(
                             // Out of the pile it is fanned from, which for
                             // exile's two places is the one it lies on.
                             placement
@@ -445,6 +446,7 @@ pub fn sync_scene(
                                     )
                                 }),
                             &transform,
+                            object.filter(|_| placement.row_shift.is_some()),
                         )
                     } else if !still
                         && let Some((row_key, shift)) = placement.row_shift
@@ -665,7 +667,7 @@ pub fn sync_scene(
                     commands
                         .entity(entity)
                         .remove::<CardVisual>()
-                        .insert((Pickable::IGNORE, Departing { left: EXIT_LIFE }));
+                        .insert((Pickable::IGNORE, Departing::timed(speed)));
                     continue;
                 }
                 commands.entity(entity).despawn();
@@ -679,7 +681,7 @@ pub fn sync_scene(
                     &worn.0,
                     step,
                     sheen.now(),
-                    motion_of(still),
+                    motion_of(still) * speed,
                 ) {
                     worn.0 = dressed;
                 }
@@ -691,7 +693,7 @@ pub fn sync_scene(
             commands
                 .entity(entity)
                 .remove::<CardVisual>()
-                .insert((Pickable::IGNORE, Departing { left: EXIT_LIFE }));
+                .insert((Pickable::IGNORE, Departing::timed(speed)));
         }
     }
 
