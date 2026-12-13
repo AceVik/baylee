@@ -12546,18 +12546,22 @@ private window, a browser set to block site data — so `ClientSettings::load`
 falls back to defaults rather than failing a launch.
 
 **Where the files live** (`client-settings.json`, `preferences.json`,
-`offline-decks.json`, `crash-report.json`, …) is one pure function,
-`client-core::userdirs::user_dir`, over the operating system and an
-environment lookup, so every system's answer is tested on whichever machine
-runs the tests:
+`offline-decks.json`, `crash-report.json`, …) starts with
+`client-core::userdirs::user_dir`, a pure function of the operating system
+and environment. On Android the settings store also checks the app directory
+provided by NativeActivity. Both decisions have platform-independent tests.
 
 | System | Settings | Card-art cache |
 |---|---|---|
-| any, when set | `$XDG_CONFIG_HOME/baylee` | `$XDG_CACHE_HOME/baylee` (absolute only) |
+| any, when set | `$XDG_CONFIG_HOME/baylee` (app-private only on Android) | `$XDG_CACHE_HOME/baylee` (absolute only) |
 | Windows | `%APPDATA%\Baylee`, else `%USERPROFILE%\AppData\Roaming\Baylee` | `%LOCALAPPDATA%\baylee` |
 | macOS, iOS | `~/.config/baylee` | `~/Library/Caches/baylee` |
 | Linux | `~/.config/baylee` | `~/.cache/baylee` |
-| Android | `~/.config/baylee` when `HOME` is set, else none | the app's cache directory |
+| Android | app-private `~/.config/baylee` when available, otherwise the app's `no_backup/baylee` | the app's cache directory |
+
+Android may start without a home directory or with `HOME=/`. The client
+resolves the fallback relative to the app's internal files directory. Settings,
+offline decks and chat use the same guarded location across restarts and updates.
 
 Until #324 the settings read only `XDG_CONFIG_HOME` and `HOME`, which Windows
 normally sets neither of, so a Windows client saved nothing: no settings, no

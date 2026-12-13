@@ -327,11 +327,7 @@ type ChatHome = Box<dyn social::disk::ChatDisk + Send + Sync>;
 /// process that never opened the store (a test).
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn config_dir() -> Option<std::path::PathBuf> {
-    use baylee_client_core::userdirs::{Kind, Os, real_env, user_dir};
-    if !crate::settings::store_is_open() {
-        return None;
-    }
-    user_dir(Kind::Config, Os::current(), &real_env)
+    crate::settings::store::folder("")
 }
 
 /// What the chat window shows, per device and per session.

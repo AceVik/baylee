@@ -622,16 +622,76 @@ pub mod store {
         resolve(name)
     }
 
-    /// Where `name` lives in the platform config dir, door or no door:
-    /// `baylee_client_core::userdirs` decides which directory that is on
-    /// this system (`%APPDATA%\Baylee` on Windows since #324).
+    /// Resolve only after the store gate. NativeActivity supplies the
+    /// app-private directory even when neither HOME nor XDG exists.
     fn resolve(name: &str) -> Option<std::path::PathBuf> {
         use baylee_client_core::userdirs::{Kind, Os, real_env, user_dir};
-        Some(user_dir(Kind::Config, Os::current(), &real_env)?.join(name))
+        let base = user_dir(Kind::Config, Os::current(), &real_env);
+        #[cfg(target_os = "android")]
+        let base = android_config(
+            base,
+            bevy::android::ANDROID_APP
+                .get()?
+                .internal_data_path()?
+                .as_path(),
+        );
+        Some(base?.join(name))
+    }
+
+    /// NativeActivity gives us the application's internal `files` directory.
+    /// As for the sibling art cache, never infer a package or Android user ID.
+    /// Session-bearing documents belong under the private no-backup directory.
+    #[cfg(any(target_os = "android", test))]
+    fn android_config(
+        previous: Option<std::path::PathBuf>,
+        files: &std::path::Path,
+    ) -> Option<std::path::PathBuf> {
+        use std::path::Component;
+        if !files.is_absolute() || !files.ends_with("files") {
+            return None;
+        }
+        let app = files.parent().filter(|dir| dir.parent().is_some())?;
+        // Keep a previously configured app-private location, but ignore
+        // Android's placeholder HOME=/ and any path escaping the sandbox.
+        if let Some(dir) = previous
+            && dir.starts_with(app)
+            && !dir.components().any(|c| c == Component::ParentDir)
+        {
+            return Some(dir);
+        }
+        Some(app.join("no_backup").join("baylee"))
     }
 
     #[cfg(test)]
     mod tests {
+        #[test]
+        fn android_settings_stay_private_across_missing_or_placeholder_home() {
+            let app = std::env::temp_dir().join("user-12").join("example.app");
+            let files = app.join("files");
+            let expected = app.join("no_backup").join("baylee");
+            for previous in [
+                None,
+                Some("/.config/baylee".into()),
+                Some(app.join("../outside/baylee")),
+                Some(app.with_file_name("example.app.other").join("baylee")),
+            ] {
+                assert_eq!(
+                    super::android_config(previous, &files).as_ref(),
+                    Some(&expected)
+                );
+            }
+            let existing = files.join(".config/baylee");
+            assert_eq!(
+                super::android_config(Some(existing.clone()), &files),
+                Some(existing)
+            );
+            assert_eq!(super::android_config(None, &app.join("cache")), None);
+            assert_eq!(
+                super::android_config(None, std::path::Path::new("files")),
+                None
+            );
+        }
+
         /// A test process reads and writes none of the player's files.
         ///
         /// `resolve` answers first, so the `None`s below are the door's and
