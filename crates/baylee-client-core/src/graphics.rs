@@ -28,6 +28,9 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+mod adaptive;
+pub use adaptive::LoadWindow;
+
 /// Reads a field, falling back to its default for anything that does not
 /// parse — never refusing the file around it. For `#[serde(deserialize_with)]`.
 ///

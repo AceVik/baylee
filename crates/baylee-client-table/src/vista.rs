@@ -200,7 +200,7 @@ pub struct VistaParams {
     /// real nanoseconds outside the uniform), logical height.
     pub portal: Vec4,
     /// How much of the scene's moving picture is drawn over its still, 0–1
-    /// (`vista::loops::light` is its one writer); the rest is spare.
+    /// (`vista::loops::light` writes x). Y fades out detail reconstruction.
     pub moving: Vec4,
 }
 
@@ -535,6 +535,7 @@ pub fn paint(
     )>,
     materials: Option<ResMut<Assets<VistaMaterial>>>,
     quality: Option<Res<crate::quality::InUse>>,
+    native_film: Option<Res<crate::quality::FilmOnly>>,
     resting: Option<Res<crate::quality::Resting>>,
     mut clock: Option<ResMut<VistaClock>>,
 ) {
@@ -639,11 +640,13 @@ pub fn paint(
             continue;
         }
         let energy = if frozen { 0.0 } else { 1.0 };
+        let mut moving = materials
+            .get(&handle.0)
+            .map_or(Vec4::ZERO, |material| material.params.moving);
+        let low = native_film.as_ref().is_some_and(|f| f.0) && !frozen;
+        moving.y = towards(moving.y, if low { 1. } else { 0. }, dt * 3.);
         let next_params = VistaParams {
-            // The loop's own (`loops::light`): kept as it is found.
-            moving: materials
-                .get(&handle.0)
-                .map_or(Vec4::ZERO, |material| material.params.moving),
+            moving,
             panel,
             home: home_anchor(aspect),
             view: Vec4::new(0.0, 0.0, aspect, energy),

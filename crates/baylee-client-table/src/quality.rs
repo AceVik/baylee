@@ -31,7 +31,7 @@
 //! and never before it is first shown: nothing would wake it to be shown.
 
 use baylee_client_core::graphics::{
-    AntiAliasing, DISPLAY_REVERT_SECS, DisplayMode, Graphics, Pace, Showing, VSync,
+    AntiAliasing, DISPLAY_REVERT_SECS, DisplayMode, Graphics, LoadWindow, Pace, Showing, VSync,
 };
 use bevy::anti_alias::fxaa::Fxaa;
 use bevy::input::gestures::{DoubleTapGesture, PanGesture, PinchGesture, RotationGesture};
@@ -69,6 +69,8 @@ pub struct Resting(pub bool);
 /// window can be seen.
 #[derive(Resource, Default, Debug)]
 pub struct Watch {
+    lobby_load: LoadWindow,
+    table_load: LoadWindow,
     last_input: f64,
     hidden: bool,
     was_hidden: bool,
@@ -79,6 +81,11 @@ pub struct Watch {
     /// The game at the table as last seen: a change is activity.
     game: Option<TableMotion>,
 }
+
+/// Let the video supply all the moving pixels when the device is struggling.
+/// The UI, card artwork, picking and layout remain at native resolution.
+#[derive(Resource, Default, PartialEq, Eq)]
+pub(crate) struct FilmOnly(pub bool);
 
 impl Watch {
     /// Whether the window is minimised or completely occluded.
@@ -99,6 +106,7 @@ impl Plugin for QualityPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InUse>()
             .init_resource::<Watch>()
+            .init_resource::<FilmOnly>()
             .init_resource::<Resting>()
             .init_resource::<DisplayTrial>()
             .add_systems(
@@ -489,13 +497,25 @@ fn watched_from_behind() -> bool {
 fn resolve(
     settings: Option<Res<ClientSettings>>,
     adapter: Option<Res<RenderAdapterInfo>>,
+    watch: Option<Res<Watch>>,
+    film: Option<ResMut<FilmOnly>>,
     mut in_use: ResMut<InUse>,
 ) {
     let chosen = settings.as_deref().and_then(|s| s.graphics);
-    let want = chosen.unwrap_or_else(|| {
+    let mut want = chosen.unwrap_or_else(|| {
         let name = adapter.as_deref().map_or("", |info| info.name.as_str());
         Graphics::of(Graphics::auto_preset(name, MOBILE))
     });
+    let auto = chosen.is_none() && (MOBILE || cfg!(target_arch = "wasm32"));
+    if let Some(mut film) = film {
+        film.set_if_neq(FilmOnly(
+            auto && watch.as_ref().is_some_and(|w| w.lobby_load.constrained()),
+        ));
+    }
+    if auto && watch.is_some_and(|w| w.table_load.constrained()) && want.anti_aliasing.samples() > 1
+    {
+        want.anti_aliasing = AntiAliasing::Fxaa;
+    }
     in_use.set_if_neq(InUse(want));
 }
 
@@ -733,6 +753,13 @@ fn pace(
     } else {
         (pace, waking)
     };
+    if MOBILE || cfg!(target_arch = "wasm32") {
+        let interactive =
+            !hidden && !passive && is_focused && monitor_mhz.is_none_or(|hz| hz >= 55_000);
+        let dt = time.delta_secs();
+        watch.lobby_load.observe(dt, pace, interactive && menu);
+        watch.table_load.observe(dt, pace, interactive && !menu);
+    }
     let mode = update_mode_for_display(pace, waking, in_use.0.vsync, monitor_mhz);
     if winit.focused_mode != mode || winit.unfocused_mode != mode {
         winit.focused_mode = mode;
