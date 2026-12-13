@@ -154,6 +154,11 @@ pub(super) fn header(
             icon(c, hero, kit, badge, 54.);
         }
     }
+    tabs(c, parent, kit, j);
+}
+
+fn tabs(c: &mut Commands, parent: Entity, kit: Kit, j: &Journal) {
+    let lang = kit.lang();
     let bar = gallery(c, parent, kit);
     for (i, (panel, name)) in [
         (Panel::Overview, Phrase::ProfileCareer),

@@ -25,7 +25,7 @@ pub(super) struct HeaderBadge;
 
 #[derive(Default)]
 pub(super) struct Paint {
-    journal: (u64, u64, usize, usize),
+    journal: (u64, u64, usize, usize, bool),
     decks: Vec<baylee_client_core::lobby::DeckSummary>,
     deleting: Option<String>,
     shell: Option<(
@@ -120,9 +120,10 @@ pub(super) fn draw(
             items.map_or(0, crate::lobby::advent::Book::inventory_revision),
             decks.len(),
             state.replays.library.entries().len(),
+            j.panel == Panel::Showcase && decks.is_empty() && state.lobby.busy(),
         )
     } else {
-        (0, 0, 0, 0)
+        (0, 0, 0, 0, false)
     };
     let against = own
         .then(|| own_record(&state, settings.as_deref()))
