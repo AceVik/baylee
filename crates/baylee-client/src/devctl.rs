@@ -41,6 +41,7 @@
 //! POST /text     {"text":"dev@baylee.local"}
 //! POST /pointer  {"x":100,"y":200,"button":"left","press":true,"hold":false,"release":false}
 //! POST /pointer/native {}          (after release: return to physical mouse movement)
+//! POST /touch    {"id":1,"phase":"start","x":100,"y":200} (start, move, end or cancel)
 //! POST /scroll   {"y":-3}   (wheel lines, over wherever the pointer is; "x" turns it sideways)
 //! POST /screenshot {"path":"/tmp/table.png"}   (replies once written)
 //! POST /recording/start {"duration_ms":3000,"fps":15}
@@ -85,6 +86,7 @@ mod recording;
 mod reveal;
 mod seed;
 mod state;
+mod touch;
 mod window;
 
 pub(crate) use window::{configure_monitor, monitor_selection};
@@ -709,6 +711,7 @@ impl Plugin for DevControlPlugin {
         );
         app.add_systems(Update, exit_when_idle);
         window::install(app);
+        touch::install(app);
         perf::install(app);
         recording::install(app);
         app.init_resource::<changed::Tally>()
@@ -1403,6 +1406,10 @@ fn pump(
                         continue;
                     }
                 }
+            }
+            "/touch" => {
+                touch::enqueue(&mut commands, job);
+                continue;
             }
             "/scroll" => match window {
                 Some(entity) => turn_the_wheel(&job.body, entity, &mut wheels, &mut window_events),
