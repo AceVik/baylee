@@ -244,7 +244,8 @@ pub struct LogRevision {
     )>,
     focused: bool,
     caret: (usize, Option<std::ops::Range<usize>>),
-    empty_results: bool,
+    /// Keep a search with no hits mounted while unrelated events arrive.
+    empty_note: Option<Entity>,
 }
 
 impl LogRevision {
@@ -500,7 +501,7 @@ pub fn sync_log(
         }),
         focused: search.focused(),
         caret: search.caret(),
-        empty_results: revision.empty_results,
+        empty_note: revision.empty_note,
     };
     if next.open == fold.closing {
         fold.closing = !next.open;
@@ -516,7 +517,7 @@ pub fn sync_log(
     }
     let len = duel.log.len();
     let drawn = standing.is_some_and(|kids| !kids.is_empty());
-    if revision.extends(&next, len) && drawn && !(revision.empty_results && len > revision.drawn) {
+    if revision.extends(&next, len) && drawn {
         let Some((list, mut follow, mut scroll)) = lists.iter_mut().next() else {
             return;
         };
@@ -538,8 +539,13 @@ pub fn sync_log(
                 let lines = duel.log.lines_since(from, &wording);
                 virtual_list::append_entries(&lines, from, &mut run)
             };
-            if !entries.is_empty() && !next_follow.stuck {
-                next_follow.unseen = true;
+            if !entries.is_empty() {
+                if let Some(note) = revision.empty_note.take() {
+                    commands.entity(note).try_despawn();
+                }
+                if !next_follow.stuck {
+                    next_follow.unseen = true;
+                }
             }
             revision.rows.append(entries);
             revision.drawn = len;
@@ -551,7 +557,7 @@ pub fn sync_log(
         {
             rev.rows.fold_with(folds, next_scroll.y);
         }
-        if len > 0 && !rev.empty_results {
+        if len > 0 && rev.empty_note.is_none() {
             rev.rows.sync(
                 &mut commands,
                 list,
@@ -597,7 +603,7 @@ pub fn sync_log(
         virtual_list::entries(&duel.log.lines(&wording))
     };
     let no_results = entries.is_empty();
-    let (parts, list) = draw_all(
+    let (parts, list, empty_note) = draw_all(
         &mut commands,
         &fonts,
         &wording,
@@ -634,7 +640,7 @@ pub fn sync_log(
     *revision = LogRevision {
         drawn: len,
         run,
-        empty_results: no_results,
+        empty_note,
         ..next
     };
     revision.rows = rows;
@@ -649,7 +655,7 @@ fn draw_all(
     empty: bool,
     search: &search::LogSearch,
     no_results: bool,
-) -> ([Entity; 5], Entity) {
+) -> ([Entity; 5], Entity, Option<Entity>) {
     let lang = wording.lang;
     let head = head(commands, fonts, lang);
     let controls = search::controls(commands, fonts, lang, search);
@@ -684,7 +690,7 @@ fn draw_all(
             },
         ))
         .id();
-    if empty || no_results {
+    let note = (empty || no_results).then(|| {
         let empty = commands
             .spawn((
                 Text::new(if empty {
@@ -698,7 +704,8 @@ fn draw_all(
             ))
             .id();
         commands.entity(list).add_child(empty);
-    }
+        empty
+    });
     let track = scrollbar(
         commands,
         list,
@@ -719,7 +726,7 @@ fn draw_all(
             px(STRIP_R),
         ))
         .id();
-    ([head, controls, topics, body, rim], list)
+    ([head, controls, topics, body, rim], list, note)
 }
 
 /// The catalog's text as the log reads it: card names, and the words of a
