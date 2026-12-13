@@ -5692,6 +5692,19 @@ table — and the one arrangement refused is everyone on the same team, which
 `POST …/start` answers with a `409` because `GamePreset::validate` refuses it
 and the lobby refuses exactly what the engine would.
 
+Participants see an optional `team_names` object in the ordinary room listing,
+including while playing. Its `labels` array starts with team one. A missing
+or empty entry uses the localized number. The seated host of a waiting room
+may send `POST /lobby/games/{id}/team-name` with
+`{"team":2,"name":"Ravens","revision":4}`. A blank name resets the label.
+Names use NFC, collapsed spaces and at most 24 characters. Control and
+direction marks and case-insensitive duplicates are refused. Membership
+changes and renames advance this revision. An empty team loses its name.
+An outdated edit or absent team receives 409. Labels live only in the
+room's memory and leave seat consent, readiness and all engine data alone.
+Older gateways omit the object. A host may then label teams in memory for
+their own view without sending a command.
+
 The rules half is in `docs/engine-internals.md`: an opponent is a *side*, not a
 seat, so teammates cannot be attacked, are not "each opponent", and are not
 stopped by hexproof; and the game ends when one side is left standing, with

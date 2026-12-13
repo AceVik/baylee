@@ -6,6 +6,7 @@ use crate::{
     routes::LobbyListing,
 };
 use baylee_protocol::seating::{Occupant, Outcome, SeatCommand, Seating};
+use baylee_protocol::seating::{TeamNameCommand, TeamNameFault};
 
 fn occupant(seat: &LobbySeat) -> Occupant {
     if seat.delegate.is_some()
@@ -95,4 +96,105 @@ pub(crate) async fn change(
     }
     state.lobby_moved();
     Ok(Json(listing(&state, &account).await))
+}
+
+fn rename(game: &mut LobbyGame, account: &str, cmd: &TeamNameCommand) -> Result<bool, StatusCode> {
+    if !game.hosted_by(account) || game.resumable_seat(account).is_none() {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if game.state != LobbyState::Waiting || game.parent.is_some() {
+        return Err(StatusCode::CONFLICT);
+    }
+    game.team_names
+        .rename(cmd, game.seats.iter().filter_map(|s| s.team))
+        .map_err(|why| match why {
+            TeamNameFault::Changed => StatusCode::CONFLICT,
+            TeamNameFault::Duplicate | TeamNameFault::Invalid => StatusCode::BAD_REQUEST,
+        })
+}
+
+/// @route POST /lobby/games/{id}/team-name
+/// @scope public
+/// @summary Name an existing team in a waiting room
+/// @description Only the seated host may set or clear a name. The display
+/// change preserves player readiness, seating requests and game rules.
+/// @tag Lobby
+/// @security bearer
+/// @insert `SessionRefusals`
+/// @path-param id: String "The waiting room's game id"
+/// @return 200: `$LobbyListing` "The caller's current listing"
+/// @return 400: `$ErrorBody` "Invalid or duplicate name"
+/// @return 403: `$ErrorBody` "The caller is not the seated host"
+/// @return 404: `$ErrorBody` "No such room"
+/// @return 409: `$ErrorBody` "The room or team has changed"
+pub(crate) async fn rename_team(
+    State(state): State<Shared>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(cmd): Json<TeamNameCommand>,
+) -> Result<Json<LobbyListing>, (StatusCode, Json<ErrorBody>)> {
+    let account = authed(&state, &headers).await?;
+    let changed = {
+        let mut lobby = state.lobby.lock();
+        let game = lobby
+            .games
+            .get_mut(&id)
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+        rename(game, &account, &cmd).map_err(|status| {
+            err(
+                status,
+                match status {
+                    StatusCode::FORBIDDEN => "only the seated host can name a team",
+                    StatusCode::CONFLICT => "team changed",
+                    _ => "invalid or duplicate team name",
+                },
+            )
+        })?
+    };
+    if changed {
+        state.lobby_moved();
+    }
+    Ok(Json(listing(&state, &account).await))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn team_names_require_the_current_host_and_leave_readiness_and_consent_alone() {
+        let mut room = LobbyGame::blank("room".into(), 0);
+        room.host = Some("host".into());
+        room.seats = ["host", "guest"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, name)| {
+                let mut s = LobbySeat::open(i);
+                s.account_id = Some(name.into());
+                s.seat_token_hash = Some("test".into());
+                s.said_ready = true;
+                s.team = Some(1);
+                s
+            })
+            .collect();
+        let cmd = TeamNameCommand {
+            revision: 0,
+            name: "Lions".into(),
+            team: 1,
+        };
+        assert_eq!(rename(&mut room, "guest", &cmd), Err(StatusCode::FORBIDDEN));
+        assert_eq!(rename(&mut room, "host", &cmd), Ok(true));
+        assert_eq!(room.team_names.get(1), Some("Lions"));
+        assert_eq!(room.places.revision, 0);
+        assert!(room.seats.iter().all(|s| s.said_ready));
+        assert_eq!(rename(&mut room, "host", &cmd), Err(StatusCode::CONFLICT));
+        let cmd = TeamNameCommand {
+            revision: 1,
+            name: "Birds".into(),
+            team: 1,
+        };
+        room.state = LobbyState::Playing;
+        assert_eq!(rename(&mut room, "host", &cmd), Err(StatusCode::CONFLICT));
+        assert_eq!(room.team_names.get(1), Some("Lions"));
+    }
 }

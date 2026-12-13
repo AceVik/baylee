@@ -85,6 +85,10 @@ pub(crate) async fn configure(
             game.places.changed();
             game.places.locked &= u8::MAX >> (8 - body.chairs.min(8));
         }
+        if game.seats.len() != body.chairs {
+            game.team_names
+                .membership_changed(game.seats.iter().take(body.chairs).filter_map(|s| s.team));
+        }
         game.seats.truncate(body.chairs);
         while game.seats.len() < body.chairs {
             game.seats.push(lobby::LobbySeat::open(game.seats.len()));

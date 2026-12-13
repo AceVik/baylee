@@ -741,13 +741,18 @@ pub(crate) async fn set_seat(
             }
         }
         let old = &game.seats[seat];
-        let changed = old.kind != chair.kind || old.ai != chair.ai || old.team != chair.team;
+        let team_changed = old.team != chair.team;
+        let changed = old.kind != chair.kind || old.ai != chair.ai || team_changed;
         if old.kind != chair.kind {
             game.places.vacate(seat);
         } else if changed {
             game.places.changed();
         }
         game.seats[seat] = chair;
+        if team_changed {
+            game.team_names
+                .membership_changed(game.seats.iter().filter_map(|s| s.team));
+        }
         if changed {
             for s in &mut game.seats {
                 s.said_ready = false;

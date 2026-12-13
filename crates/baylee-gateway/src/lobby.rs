@@ -374,6 +374,8 @@ pub struct LobbyGame {
     pub seats: Vec<LobbySeat>,
     /// Ephemeral waiting-room seat assignments. Never travels to a rematch.
     pub(crate) places: baylee_protocol::seating::SeatLayout,
+    /// Display names for this room only. Never copied into the engine preset.
+    pub(crate) team_names: baylee_protocol::seating::TeamNames,
     /// The preset the engine is asked to build the game from (present once
     /// both seats are decided).
     pub preset: Option<GamePreset>,
@@ -730,6 +732,7 @@ impl LobbyGame {
             name: String::new(),
             seats: Vec::new(),
             places: baylee_protocol::seating::SeatLayout::default(),
+            team_names: baylee_protocol::seating::TeamNames::default(),
             preset: None,
             house_rules: baylee_core::preset::HouseRules::new_table(),
             setup: baylee_core::preset::RoomSetup::default(),
@@ -1244,6 +1247,8 @@ impl Lobby {
         let now = crate::auth::now_secs();
         LobbyTable {
             id: g.id.clone(),
+            team_names: (g.host.is_some() && g.parent.is_none() && g.resumable_seat(me).is_some())
+                .then(|| g.team_names.clone()),
             places: (g.state == LobbyState::Waiting && g.host.is_some() && g.parent.is_none())
                 .then(|| g.resumable_seat(me))
                 .flatten()
@@ -1371,6 +1376,9 @@ fn as_json<T: serde::Serialize>(rows: Vec<T>) -> Vec<serde_json::Value> {
     reason = "a table's facts the listing states side by side"
 )]
 pub struct LobbyTable {
+    /// @description Team labels and revision for a participant in an ordinary room.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    team_names: Option<baylee_protocol::seating::TeamNames>,
     /// @description Seating controls and decisions for a seated reader in a waiting room.
     #[serde(skip_serializing_if = "Option::is_none")]
     places: Option<baylee_protocol::seating::SeatLayout>,
@@ -1666,6 +1674,31 @@ mod tests {
         rows.iter()
             .map(|r| r["id"].as_str().unwrap_or_default().to_string())
             .collect()
+    }
+
+    #[test]
+    fn team_names_only_reach_participants_in_their_room_and_game() {
+        let lobby = Lobby::default();
+        let mut game = LobbyGame::blank("g".into(), 0);
+        game.host = Some("host".into());
+        game.seats = vec![occupied(0, "host", 1), occupied(1, "guest", 2)];
+        game.seats[0].team = Some(2);
+        let cmd = baylee_protocol::seating::TeamNameCommand {
+            team: 2,
+            name: "Ravens".into(),
+            revision: 0,
+        };
+        assert_eq!(game.team_names.rename(&cmd, [2].into_iter()), Ok(true));
+        let names = crate::namebook::Names::default();
+        for state in [LobbyState::Waiting, LobbyState::Playing] {
+            game.state = state;
+            for me in ["host", "guest"] {
+                let row = serde_json::to_value(lobby.row(&game, me, &names)).unwrap();
+                assert_eq!(row["team_names"]["labels"][1], "Ravens");
+            }
+            let other = serde_json::to_value(lobby.row(&game, "observer", &names)).unwrap();
+            assert!(other.get("team_names").is_none());
+        }
     }
 
     #[test]
