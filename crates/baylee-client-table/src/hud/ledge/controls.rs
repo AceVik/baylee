@@ -132,3 +132,77 @@ impl Controls {
         button
     }
 }
+
+#[test]
+fn both_opening_hand_actions_clear_the_hand_at_phone_scale() {
+    use crate::shellkit::header::testing::{bounds, layout_app};
+    use crate::shellkit::{InputClass, Platform};
+    use baylee_client_core::{Interaction, test_support::ViewBuilder};
+    use baylee_engine::choice::Pending;
+
+    let view = ViewBuilder::new(2).build();
+    let pending = Pending::Mulligan {
+        player: view.seat,
+        taken: 0,
+        next_is_free: false,
+        can_take: true,
+    };
+    let duel = Duel {
+        interaction: Some(Interaction::new(pending, view.seat)),
+        view: Some(view),
+        ..Duel::default()
+    };
+    let (mut app, fonts) = layout_app();
+    let size = Vec2::new(844., 390.);
+    let scale = crate::hud::scale::fit_scale(size, Platform::Mobile);
+    app.insert_resource(duel)
+        .insert_resource(fonts)
+        .insert_resource(UiScale(scale))
+        .insert_resource(InputClass::Touch)
+        .init_resource::<LedgeRevision>()
+        .init_resource::<LedgeLayout>()
+        .init_resource::<crate::settings::ClientSettings>()
+        .init_resource::<crate::prefs::Prefs>()
+        .init_resource::<crate::cardtext::CardTexts>()
+        .add_systems(Update, sync_ledge);
+    app.world_mut().spawn(Window {
+        resolution: bevy::window::WindowResolution::new(844, 390).with_scale_factor_override(1.),
+        ..default()
+    });
+    let mut commands = app.world_mut().commands();
+    let frame = commands
+        .spawn(Node {
+            width: px(size.x / scale),
+            height: px(size.y / scale),
+            ..default()
+        })
+        .id();
+    let shelf = spawn_ledge(&mut commands, None);
+    commands.entity(frame).add_child(shelf);
+    app.world_mut().flush();
+    for _ in 0..3 {
+        app.update();
+    }
+    let world = app.world_mut();
+    let frame = bounds(world, frame);
+    let to_window = size.x / frame.width();
+    let mut buttons = world.query::<(Entity, &PromptButton)>();
+    let mut right = frame.min.x;
+    for action in [PromptAction::Keep, PromptAction::Mulligan] {
+        let (entity, _) = buttons
+            .iter(world)
+            .find(|(_, button)| button.action == action)
+            .expect("opening hand action");
+        let rect = bounds(world, entity);
+        assert!(
+            rect.size().min_element() * to_window >= HIT - 0.1,
+            "{action:?} at {rect:?}"
+        );
+        assert!(rect.min.x > right && rect.max.x < frame.max.x);
+        assert!(
+            rect.max.y <= bounds(world, shelf).max.y,
+            "{action:?} obscures the hand"
+        );
+        right = rect.max.x;
+    }
+}

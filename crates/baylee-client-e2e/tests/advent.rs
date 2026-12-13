@@ -133,6 +133,20 @@ fn door_eight_wins_with_the_drawn_forest_still_in_hand() {
     });
 }
 
+fn touch_rect(screen: &Screen, action: &str) -> Result<Rect> {
+    let rect = screen.locate(&press(action))?;
+    ensure!(
+        rect.w >= 44.
+            && rect.h >= 44.
+            && rect.x >= 0.
+            && rect.right() <= 844.
+            && rect.y >= 0.
+            && rect.bottom() <= 390.,
+        "unreachable {action} control: {rect:?}"
+    );
+    Ok(rect)
+}
+
 /// The same Hawk is a legal target and, a moment later, the only attacker.
 /// Check the visible tile rather than hitting the creature behind the sheet.
 fn inspect_hawk(client: &mut Client, action: &str, name: &str) -> Result<u64> {
@@ -142,16 +156,7 @@ fn inspect_hawk(client: &mut Client, action: &str, name: &str) -> Result<u64> {
         .find(|card| card.name == "Healer's Hawk")
         .ok_or_else(|| anyhow::anyhow!("the Hawk is not on the table"))?
         .object;
-    let rect = before.locate(&press(action))?;
-    ensure!(
-        rect.w >= 44.
-            && rect.h >= 44.
-            && rect.x >= 0.
-            && rect.right() <= 844.
-            && rect.y >= 0.
-            && rect.bottom() <= 390.,
-        "unreachable {name} tile: {rect:?}"
-    );
+    let rect = touch_rect(&before, action)?;
     let (x, y) = rect.centre();
     client.screenshot(name)?;
     client.touch_start(1, x, y)?;
@@ -182,11 +187,13 @@ fn touch_combat_preview_never_selects_the_target_or_attacker() {
     e2e::run_with(launch, |client| {
         client.devctl().post("shell", &json!({"input":"touch"}))?;
         Input::Finger.open_target_list(client)?;
+        touch_rect(&client.settled()?, "CancelCast")?;
         let target = inspect_hawk(client, "0", "target")?;
         client.tap(press("0"))?;
         client.wait_until("a short tap picks one target", |s| {
             s.at("/interaction/selected") == 1
         })?;
+        touch_rect(&client.settled()?, "Confirm")?;
         client.tap(press("Confirm"))?;
         client.wait_until("the spell is on the stack", |s| {
             s.control("StackRun").is_some()
@@ -203,7 +210,14 @@ fn touch_combat_preview_never_selects_the_target_or_attacker() {
         client.wait_until("a short tap declares the Hawk", |s| {
             s.at("/interaction/assignments/0/creature") == target
         })?;
-        client.settled()?;
+        let assigned = client.settled()?;
+        let card = touch_rect(&assigned, "3")?;
+        let confirm = touch_rect(&assigned, "Confirm")?;
+        let skip = touch_rect(&assigned, "DeclareNothing")?;
+        ensure!(
+            card.bottom() <= confirm.y && confirm.right() < skip.x,
+            "overlapping attack answers"
+        );
         client.screenshot("assigned")?;
         Ok(())
     });
