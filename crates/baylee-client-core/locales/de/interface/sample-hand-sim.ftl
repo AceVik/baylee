@@ -1,8 +1,8 @@
 SampleMulligan = Mulligan
 SampleKeep = Hand behalten
 SampleDraw = Karte ziehen
-SampleBottomPrompt = Wähle { $count } Karten für die Unterseite · { $selected } gewählt
-SampleKept = Hand behalten · { $count } Karten in der Bibliothek
+SampleBottomPrompt = Unter die Bibliothek legen · { $count } nötig · { $selected } gewählt
+SampleKept = Hand behalten · Bibliothek { $count }
 SampleRunStats = 1.000 Hände simulieren
-SampleStatsResult = Länder 0–7: { $counts }
-SampleStatsNote = Jedes Mal dieselben 1.000 Seeds · sieben Karten vor Mulligans
+SampleStatsResult = 0–7 Länder · { $counts }
+SampleStatsNote = Je sieben Karten vor dem Mulligan · reproduzierbare Stichprobe
