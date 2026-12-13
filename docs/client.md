@@ -13541,8 +13541,12 @@ a fade over the same synchronized interval. Text is in the regular EN/DE phrase
 catalogue. A preparation failure offers return to the lobby; Escape works
 throughout preparation. The ordinary short-request veil remains debounced.
 
-The table cover introduces the whole seated roster. Your seat stands centred
-above the other seats, which fill centred rows sized for the window. It uses
+The table cover introduces the whole seated roster. The viewer stays on the
+left of the instrument. Up to four players fit on each side. When the roster
+changes, compare at most 128 placements in order of fewest split teams, most
+balanced columns and then seat order. An unassigned player counts as a side
+of their own. Seven against one can spill across the instrument, so each
+player keeps their team label and colour on both sides. The display uses
 the table's public seat roster, Central's public player standings and portraits
 when available, and deck names published by the waiting room. At a ranked
 table the frozen deck name and exact-pool rating preview belong to their owner
@@ -13553,6 +13557,10 @@ are shown separately, with the shared departure countdown once scheduled.
 The `dev-control` `/state` response includes `loading` with destination,
 milestone, ready/total, monotonic departure, progress and error, allowing
 screenshots to be matched to actual preparation rather than a guessed delay.
+The offline `POST /seed` preview accepts `arrival_preview: "seats:12132000"`
+with optional `arrival_names` and `arrival_teams` arrays. Team numbers run
+from one to eight and zero denotes an independent seat. Release the held
+cover with `arrival_preview: "clear"` before waiting for a settled screen.
 
 **A pin does not hold an image in its store** (09.10.2026). The cover pins
 every image and mesh it waits on with a strong handle, and that stops a drop,
