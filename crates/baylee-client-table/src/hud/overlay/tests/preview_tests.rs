@@ -58,6 +58,26 @@ fn a_double_faced_card_in_hand_previews_its_actual_back() {
     }
 }
 
+#[test]
+fn disclosed_hands_use_the_printed_reverse_until_disclosure_ends() {
+    let name = "Khalni Ambush";
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(2)
+        .with_hand(vec![(name, 3, 4)])
+        .build();
+    view.hand[0].card.index = baylee_cards::decks::by_name(name).expect("registered");
+    let id = Some(view.hand[0].id);
+    view.shared_hands.push(baylee_view::SharedHand {
+        player: baylee_core::ids::PlayerId::new(1),
+        public: false,
+        cards: std::mem::take(&mut view.hand),
+    });
+    assert!(has_back_image(&view, id));
+    view.controlled_hands = std::mem::take(&mut view.shared_hands);
+    assert!(has_back_image(&view, id));
+    view.controlled_hands.clear();
+    assert!(!has_back_image(&view, id));
+}
+
 /// Nothing hovered, and a token, are both "no back" rather than a panic.
 #[test]
 fn a_token_and_an_empty_hover_have_no_back() {

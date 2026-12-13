@@ -569,10 +569,15 @@ pub fn sync_overlay(
             // The one hint a preview wears, and only where it says something
             // about this card: the key that shows its other side. Part of the
             // bubble's size, like the sheet. See `super::preview_keys`.
-            let turn = super::preview_keys::turn(
-                reading,
-                far_face(key, has_back_image(view, hovered)).is_some(),
-            );
+            let has_back = match duel.hovered_log {
+                Some(log) => log
+                    .link
+                    .card
+                    .is_some_and(|card| baylee_cards::sides::has_back_image(card.index)),
+                None => has_back_image(view, hovered),
+            };
+            let reverse = far_face(key, has_back);
+            let turn = super::preview_keys::turn(reading, reverse.is_some());
             let payment = duel.mana_preview.as_ref().filter(|p| p.for_card(hovered));
             let keys_h = super::preview_keys::room(turn)
                 + if payment.is_some() {
@@ -861,7 +866,6 @@ pub fn sync_overlay(
             // A card read by rotating has no back to turn to: the owner's
             // rule for a card with two faces on its front (13.10.2026).
             if reading.over {
-                let reverse = far_face(key, has_back_image(view, hovered));
                 let (art, look) = match reverse {
                     Some(back) => (
                         textures.get(back, statics, &assets),
@@ -885,7 +889,7 @@ pub fn sync_overlay(
                     cards.as_mut(),
                     &faces.widths,
                 );
-                if reverse.is_none()
+                if !has_back
                     && let Some(owner) =
                         hovered.and_then(|id| crate::event_cosmetics::visible_owner(view, id))
                 {
