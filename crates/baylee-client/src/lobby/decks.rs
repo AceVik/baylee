@@ -1350,7 +1350,7 @@ fn mine(
     for index in order {
         let deck = &lobby.decks()[index];
         let favourite = prefs.favourite(&deck.id);
-        let actions = organizer::actions(commands, kit, state, index);
+        let actions = organizer::actions(commands, kit, state, index, walked);
         let more = spawn_vertical_more(
             commands,
             kit,

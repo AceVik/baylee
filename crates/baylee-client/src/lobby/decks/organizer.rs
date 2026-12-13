@@ -16,7 +16,13 @@ const PAGE: usize = 10;
 
 /// Keep common actions a single tap away. The overflow list still exposes
 /// their full captions for keyboard users.
-pub(super) fn actions(c: &mut Commands, kit: Kit, state: &LobbyState, index: usize) -> Vec<Entity> {
+pub(super) fn actions(
+    c: &mut Commands,
+    kit: Kit,
+    state: &LobbyState,
+    index: usize,
+    order: usize,
+) -> Vec<Entity> {
     let lang = kit.lang();
     let mut out = Vec::new();
     for (icon, label, action) in [
@@ -40,12 +46,15 @@ pub(super) fn actions(c: &mut Commands, kit: Kit, state: &LobbyState, index: usi
             .insert(super::hint::HoverHint(label.text(lang).into()));
         out.push(button);
     }
+    #[cfg(target_arch = "wasm32")]
+    let _ = order;
     #[cfg(not(target_arch = "wasm32"))]
     if state.has_central_account()
         && let Ok(id) = uuid::Uuid::parse_str(&state.lobby.decks()[index].id)
     {
         let open = crate::lobby::deck_appearance::OpenShelf(id);
         let button = parts::icon_button(c, kit, '\u{f53f}', open);
+        orders::item(c, button, &orders::DECKS, "appearance", order);
         c.entity(button).insert(super::hint::HoverHint(
             Phrase::DeckAppearance.text(lang).into(),
         ));
@@ -262,7 +271,7 @@ pub(super) fn opener(c: &mut Commands, row: Entity, kit: Kit, state: &LobbyState
         )
     };
     c.entity(open).insert(super::hint::HoverHint(title));
-    orders::item(c, open, &orders::DECKS, "formats", 1);
+    orders::stop(c, open, &orders::DECKS, "collections");
     c.entity(row).add_child(open);
 }
 
@@ -285,6 +294,7 @@ pub(super) fn panel(
         if page > 0 {
             let prev =
                 parts::icon_button(c, kit, glyph::ARROW_LEFT, Action::Page(page - 1).press());
+            orders::item(c, prev, &orders::DECKS, "collection-filter", 0);
             c.entity(row).add_child(prev);
         }
         for (i, (group, n)) in list.iter().enumerate().skip(page * PAGE).take(PAGE) {
@@ -299,12 +309,13 @@ pub(super) fn panel(
                 Action::Group(i).press(),
             );
             c.entity(chip).insert(super::hint::HoverHint(text));
-            orders::item(c, chip, &orders::DECKS, "formats", i + 2);
+            orders::item(c, chip, &orders::DECKS, "collection-filter", i % PAGE + 1);
             c.entity(row).add_child(chip);
         }
         if list.len() > (page + 1) * PAGE {
             let next =
                 parts::icon_button(c, kit, glyph::ARROW_RIGHT, Action::Page(page + 1).press());
+            orders::item(c, next, &orders::DECKS, "collection-filter", PAGE + 1);
             c.entity(row).add_child(next);
         }
         c.entity(scroll).add_child(row);
@@ -321,6 +332,7 @@ pub(super) fn panel(
             true,
             Action::Reset.press(),
         );
+        orders::item(c, clear, &orders::DECKS, "collection-filter", 0);
         c.entity(row).add_child(clear);
         c.entity(scroll).add_child(row);
     }
@@ -338,9 +350,9 @@ fn editor(c: &mut Commands, scroll: Entity, kit: Kit, state: &LobbyState, deck: 
         tokens::GOLD,
     );
     c.entity(row).add_child(title);
-    for (field, icon, prompt) in [
-        (Field::DeckFolder, FOLDER, Phrase::ShelfFolder),
-        (Field::DeckTags, TAG, Phrase::ShelfTags),
+    for (field, icon, prompt, stop) in [
+        (Field::DeckFolder, FOLDER, Phrase::ShelfFolder, "folder"),
+        (Field::DeckTags, TAG, Phrase::ShelfTags, "tags"),
     ] {
         let container = c
             .spawn((
@@ -370,7 +382,7 @@ fn editor(c: &mut Commands, scroll: Entity, kit: Kit, state: &LobbyState, deck: 
             None,
             None,
         );
-        orders::field(c, input, &orders::DECKS, "search");
+        orders::field(c, input, &orders::DECKS, stop);
         c.entity(container).add_child(input);
         c.entity(row).add_child(container);
     }
@@ -390,6 +402,8 @@ fn editor(c: &mut Commands, scroll: Entity, kit: Kit, state: &LobbyState, deck: 
         Action::Save.press(),
     );
     let cancel = parts::icon_button(c, kit, glyph::CLOSE, Action::Close.press());
+    orders::stop(c, save, &orders::DECKS, "file-save");
+    orders::stop(c, cancel, &orders::DECKS, "file-cancel");
     c.entity(cancel)
         .insert(super::hint::HoverHint(Phrase::ShellClose.text(lang).into()));
     c.entity(row).add_children(&[save, cancel]);
