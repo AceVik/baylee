@@ -24,7 +24,7 @@ pub use central_api::assistant::room::{
 pub use central_api::assistant::{
     Answer, Ask, Cause, DeckAsk, DeckPlan, DeckRow, DeckSource, Declined, Language,
     MAX_CHOICE_CHARS, MAX_CHOICES, MAX_PROMPT_CHARS, MAX_TEXT_CHARS, Offer, SearchAsk, SearchPlan,
-    Section, Surface, TableAsk, TablePlan, TableTemplate, Task, Tier, TierOffer,
+    Section, Surface, TableAsk, TableLoops, TablePlan, TableTemplate, Task, Tier, TierOffer,
 };
 pub use prints::read_with_prints;
 
@@ -369,6 +369,8 @@ pub enum Filled {
     Spectators,
     /// The table's name.
     Name,
+    /// What happens to a mandatory infinite loop.
+    Loops,
 }
 
 impl Filled {
@@ -438,7 +440,7 @@ impl TableAsked {
     /// position. No house-AI level is listed: the form seats no house AI,
     /// which is given its chair in the room.
     #[must_use]
-    pub fn ask(&self, prompt: &str, lang: Lang, clocks: &[ClockPreset]) -> Ask {
+    pub fn ask(&self, prompt: &str, lang: Lang, clocks: &[ClockPreset], loop_rules: bool) -> Ask {
         let labels = self
             .clocks
             .iter()
@@ -454,6 +456,7 @@ impl TableAsked {
             prompt: prompt.trim().to_string(),
             clocks: labels,
             levels: Vec::new(),
+            loop_rules,
         })
     }
 
@@ -505,6 +508,17 @@ impl TableAsked {
         {
             draft.mulligans = mulligans.min(7);
             filled.insert(Filled::Mulligans);
+        }
+        if let Some(rule) = plan.loops
+            && before.loop_policy == asked.loop_policy
+        {
+            use baylee_core::preset::LoopPolicy;
+            draft.loop_policy = match rule {
+                TableLoops::Off => LoopPolicy::Off,
+                TableLoops::Break => LoopPolicy::RunOnceThenBreak,
+                TableLoops::Draw => LoopPolicy::CompRulesDraw,
+            };
+            filled.insert(Filled::Loops);
         }
         if let Some(at) = plan
             .clock

@@ -256,6 +256,7 @@ pub(in crate::lobby) fn send(state: &mut LobbyState) {
             prompt: prompt.clone(),
             clocks: Vec::new(),
             levels: Vec::new(),
+            loop_rules: false,
         }),
         Mode::Find => ai::search_ask(&prompt, ""),
         Mode::Cards => {

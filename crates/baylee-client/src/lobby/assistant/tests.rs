@@ -340,6 +340,53 @@ mod untrusted {
     }
 
     #[test]
+    fn a_loop_rule_is_previewed_and_undoable_even_on_an_older_gateway() {
+        use baylee_core::preset::LoopPolicy;
+        let mut s = ready();
+        s.play.sheet = Some((TableDraft::default(), false));
+        crate::lobby::play::values::write_all(&mut s);
+        s.lobby
+            .set_field(Field::TableAssist, "Schleifen unterbrechen!");
+        table::send(&mut s);
+        assert!(s.assist.core.job.is_none());
+        assert_eq!(
+            s.play.sheet.as_ref().unwrap().0.loop_policy,
+            LoopPolicy::RunOnceThenBreak
+        );
+        table::undo(&mut s);
+        assert_eq!(
+            s.play.sheet.as_ref().unwrap().0.loop_policy,
+            LoopPolicy::Off
+        );
+        s.lobby
+            .set_field(Field::TableAssist, "Schleifen nicht unterbrechen");
+        table::send(&mut s);
+        let Some(Ask::Table(ask)) = s.assist.core.job.as_ref().map(|job| &job.ask) else {
+            panic!("a longer sentence needs a checked answer");
+        };
+        assert!(!ask.loop_rules);
+        assert_eq!(
+            s.play.sheet.as_ref().unwrap().0.loop_policy,
+            LoopPolicy::Off
+        );
+    }
+
+    #[test]
+    fn a_new_central_is_asked_for_loop_rules_in_the_create_form() {
+        let mut s = ready();
+        s.assist.core.offer = Some(offer(vec![Task::Table, Task::TableLoops]));
+        s.play.sheet = Some((TableDraft::default(), false));
+        crate::lobby::play::values::write_all(&mut s);
+        s.lobby
+            .set_field(Field::TableAssist, "Schleifen unterbrechen");
+        table::send(&mut s);
+        let Some(Ask::Table(ask)) = s.assist.core.job.as_ref().map(|job| &job.ask) else {
+            panic!("expected a table job");
+        };
+        assert!(ask.loop_rules);
+    }
+
+    #[test]
     fn invalid_or_cross_task_answers_cannot_touch_a_table() {
         for answer in [
             suggestion("Forest"),

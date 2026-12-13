@@ -243,7 +243,7 @@ fn spectator_toggle(commands: &mut Commands, kit: Kit, state: &LobbyState, on: b
     hit
 }
 
-fn loops(commands: &mut Commands, kit: Kit, policy: LoopPolicy) -> Entity {
+fn loops(commands: &mut Commands, kit: Kit, policy: LoopPolicy, caption: &[Entity]) -> Entity {
     let policies = [
         LoopPolicy::Off,
         LoopPolicy::RunOnceThenBreak,
@@ -271,12 +271,7 @@ fn loops(commands: &mut Commands, kit: Kit, policy: LoopPolicy) -> Entity {
         Phrase::TableLoopsDrawHint,
     ][at];
     let hint = form::status(commands, kit, Tone::Plain, help.text(kit.lang()));
-    form::row(
-        commands,
-        kit,
-        Phrase::CreateLoops.text(kit.lang()),
-        &[choices, hint],
-    )
+    form::row_with(commands, kit, caption, &[choices, hint])
 }
 
 /// Keep the table and game settings visually separate.
@@ -467,7 +462,8 @@ pub(super) fn create_sheet(
         group.push(inputs::clock(commands, kit, metrics, state, draft));
     }
     group.push(inputs::mulligans(commands, kit, metrics, state, draft));
-    group.push(loops(commands, kit, draft.loop_policy));
+    let caption = marked(commands, Phrase::CreateLoops.text(lang), Filled::Loops);
+    group.push(loops(commands, kit, draft.loop_policy, &caption));
     let accent = template_visuals(draft.template, lang).1;
     body.push(section(commands, kit, &group, accent));
 

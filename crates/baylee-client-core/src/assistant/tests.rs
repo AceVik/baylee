@@ -282,7 +282,7 @@ fn a_table_ask_lists_the_clocks_as_the_player_reads_them_and_no_house_ai() {
     let clocks = known_clocks();
     let asked = TableAsked::new(&TableDraft::default(), "", &clocks);
     for lang in Lang::ALL {
-        let ask = asked.ask("  Commander for four  ", lang, &clocks);
+        let ask = asked.ask("  Commander for four  ", lang, &clocks, false);
         assert!(ask.check().is_ok());
         let Ask::Table(table) = ask else {
             panic!("a table ask");
@@ -291,9 +291,40 @@ fn a_table_ask_lists_the_clocks_as_the_player_reads_them_and_no_house_ai() {
         assert_eq!(table.clocks.len(), clocks.len());
         assert_eq!(table.clocks[0], clock_label(lang, &clocks[0]));
         assert!(table.levels.is_empty());
+        assert!(!table.loop_rules);
     }
     assert_eq!(choice(&"x".repeat(60)).chars().count(), MAX_CHOICE_CHARS);
     assert_eq!(choice("a\nb"), "a b");
+}
+
+#[test]
+fn loop_rules_are_explicit_and_never_undo_a_later_manual_selection() {
+    use baylee_core::preset::LoopPolicy;
+    let clocks = known_clocks();
+    let mut draft = TableDraft::default();
+    for (mode, expected) in [
+        (TableLoops::Break, LoopPolicy::RunOnceThenBreak),
+        (TableLoops::Draw, LoopPolicy::CompRulesDraw),
+        (TableLoops::Off, LoopPolicy::Off),
+    ] {
+        let asked = TableAsked::new(&draft, "", &clocks);
+        let ask = asked.ask("Schleifen", Lang::De, &clocks, true);
+        let plan = table(|plan| plan.loops = Some(mode));
+        assert!(Answer::Table(plan.clone()).check(&ask).is_ok());
+        let (marks, _) = asked.fill(&plan, &mut draft, "", &clocks);
+        assert!(marks.has(Filled::Loops));
+        assert_eq!(draft.setup().loop_policy, Some(expected));
+    }
+    let asked = TableAsked::new(&draft, "", &clocks);
+    draft.loop_policy = LoopPolicy::CompRulesDraw;
+    let plan = table(|plan| {
+        plan.loops = Some(TableLoops::Break);
+        plan.life = Some(42);
+    });
+    let (marks, _) = asked.fill(&plan, &mut draft, "", &clocks);
+    assert_eq!(draft.loop_policy, LoopPolicy::CompRulesDraw);
+    assert!(!marks.has(Filled::Loops));
+    assert_eq!(draft.life, 42);
 }
 
 #[test]
