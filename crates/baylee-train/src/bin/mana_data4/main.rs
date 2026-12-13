@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 mod leakage;
+mod overlap;
 mod v2;
 
 use anyhow::{Context as _, bail, ensure};
@@ -258,6 +259,18 @@ enum Do {
         out_json: PathBuf,
         #[arg(long)]
         out_exclude: PathBuf,
+    },
+    /// P6: whether decks of the held-out half of judged sets (`name=run dir:first games`) also
+    /// sit in the training half of harvest 3 (its `reports/*.decks.json`). Read-only.
+    Overlap {
+        #[arg(long, required = true, num_args = 1..)]
+        val: Vec<String>,
+        #[arg(long)]
+        reports: PathBuf,
+        #[arg(long, default_value_t = 15)]
+        val_percent: u64,
+        #[arg(long)]
+        out: PathBuf,
     },
     /// Tally the decks of harvested sets from their `<set>.decks.json`.
     Decks {
@@ -1441,21 +1454,14 @@ fn main() -> anyhow::Result<()> {
             &out_exclude,
         )?,
         Do::SameRows { a, b } => {
-            let rows = |dir: &Path| -> anyhow::Result<Vec<Vec<u8>>> {
-                let mut rows = Vec::new();
-                for file in shard_files(dir)? {
-                    rows.extend(std::fs::read(file)?.chunks(ROW_BYTES).map(<[u8]>::to_vec));
-                }
-                rows.sort_unstable();
-                Ok(rows)
-            };
-            let (x, y) = (rows(&a)?, rows(&b)?);
+            let (x, y) = (sorted_rows(&a)?, sorted_rows(&b)?);
             println!(
                 "{}",
                 json!({"rows_a": x.len(), "rows_b": y.len(), "same": x == y})
             );
             ensure!(x == y, "the rows differ");
         }
+        Do::Overlap { val, reports, val_percent, out } => overlap::overlap(&val, &reports, val_percent, &out)?,
         Do::Decks { reports, prefix } => decks_tally(&reports, &prefix)?,
         Do::Finish {
             root,
@@ -1465,4 +1471,78 @@ fn main() -> anyhow::Result<()> {
         } => finish(&root, &remote, &prefix, &pull)?,
     }
     Ok(())
+}
+
+/// Every row under `directory`, sorted. A row's size is the one its shard's
+/// header names (`layout.row_bytes`), so v1 and v2 shards are both cut right.
+fn sorted_rows(directory: &Path) -> anyhow::Result<Vec<Vec<u8>>> {
+    let mut rows = Vec::new();
+    for file in shard_files(directory)? {
+        let header: Value = serde_json::from_slice(&std::fs::read(file.with_extension("json"))?)
+            .with_context(|| format!("{}: header", file.display()))?;
+        let size = usize::try_from(header["layout"]["row_bytes"].as_u64().unwrap_or(0))?;
+        ensure!(size > 0, "{}: no row size in its header", file.display());
+        let bytes = std::fs::read(&file)?;
+        ensure!(
+            bytes.len().is_multiple_of(size)
+                && header["rows"].as_u64() == Some((bytes.len() / size) as u64),
+            "{}: not the rows its header names",
+            file.display()
+        );
+        rows.extend(bytes.chunks(size).map(<[u8]>::to_vec));
+    }
+    rows.sort_unstable();
+    Ok(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A shard of `rows` rows of `size` bytes, each filled with its own byte.
+    fn write_shard(dir: &Path, name: &str, size: usize, fills: &[u8]) {
+        let bytes: Vec<u8> = fills.iter().flat_map(|&f| vec![f; size]).collect();
+        std::fs::write(dir.join(format!("{name}.bin")), &bytes).unwrap();
+        std::fs::write(
+            dir.join(format!("{name}.json")),
+            json!({"rows": fills.len(), "layout": {"row_bytes": size}}).to_string(),
+        )
+        .unwrap();
+    }
+
+    /// v2 rows (2,968 bytes) are cut by their own header, not by the v1 size
+    /// (2,456), and the order of rows and shards does not matter.
+    #[test]
+    fn same_rows_cuts_v2_shards_by_their_header() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        write_shard(a.path(), "shard-00000", 2968, &[1, 2, 3]);
+        write_shard(a.path(), "shard-00001", 2968, &[4]);
+        write_shard(b.path(), "shard-00000", 2968, &[4, 3]);
+        write_shard(b.path(), "shard-00001", 2968, &[2, 1]);
+        let rows = sorted_rows(a.path()).unwrap();
+        assert_eq!(rows.len(), 4);
+        assert!(rows.iter().all(|row| row.len() == 2968));
+        assert_eq!(rows, sorted_rows(b.path()).unwrap());
+    }
+
+    /// One differing byte at the far end of a v2 row (past the v1 row size) is seen.
+    #[test]
+    fn same_rows_sees_a_difference_past_the_v1_row_size() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        write_shard(a.path(), "shard-00000", 2968, &[7, 8]);
+        let mut bytes = std::fs::read(a.path().join("shard-00000.bin")).unwrap();
+        std::fs::copy(a.path().join("shard-00000.json"), b.path().join("shard-00000.json")).unwrap();
+        *bytes.last_mut().unwrap() ^= 1;
+        std::fs::write(b.path().join("shard-00000.bin"), bytes).unwrap();
+        assert_ne!(sorted_rows(a.path()).unwrap(), sorted_rows(b.path()).unwrap());
+    }
+
+    /// A shard whose size disagrees with its header is refused.
+    #[test]
+    fn same_rows_refuses_a_shard_that_misses_its_header() {
+        let a = tempfile::tempdir().unwrap();
+        write_shard(a.path(), "shard-00000", 2968, &[1, 2]);
+        std::fs::write(a.path().join("shard-00000.json"), json!({"rows": 3, "layout": {"row_bytes": 2968}}).to_string()).unwrap();
+        assert!(sorted_rows(a.path()).is_err());
+    }
 }
