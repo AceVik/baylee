@@ -2,48 +2,10 @@
 //! Keep the finger target in window points even when the canvas shrinks.
 #[allow(clippy::wildcard_imports)] // the drawer's vocabulary
 use super::*;
-use crate::shellkit::{InputClass, tokens::HIT};
+use crate::shellkit::InputClass;
 
 #[cfg(test)]
 mod tests;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) struct Controls {
-    pub(super) hit: f32,
-    pub(super) gestures: bool,
-}
-
-impl Controls {
-    pub(super) const PHONE: Self = Self {
-        hit: HIT,
-        gestures: false,
-    };
-
-    fn touch(ui: f32) -> Self {
-        Self {
-            // Round outward and leave one layout pixel for snapping. Bound
-            // the compensation below even a 640 × 360 fit.
-            hit: if ui < 1. {
-                (HIT / ui.max(0.5)).ceil() + 1.
-            } else {
-                HIT
-            },
-            gestures: true,
-        }
-    }
-
-    pub(super) fn roomy(self) -> bool {
-        self.hit > 56.
-    }
-
-    pub(super) fn size(self, normal: f32) -> f32 {
-        if self.roomy() { normal * 1.32 } else { normal }
-    }
-
-    pub(super) fn panel_width(self) -> f32 {
-        if self.roomy() { 876. } else { MAX_W }
-    }
-}
 
 impl DrawerRevision {
     pub(super) fn fit(

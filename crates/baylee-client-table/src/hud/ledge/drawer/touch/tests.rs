@@ -1,6 +1,7 @@
 use super::*;
 use crate::shellkit::Platform;
 use crate::shellkit::header::testing::{bounds, layout_app};
+use crate::shellkit::tokens::HIT;
 use baylee_client_core::{
     Interaction,
     test_support::{ViewBuilder, token},

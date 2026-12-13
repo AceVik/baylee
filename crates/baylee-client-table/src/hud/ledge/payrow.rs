@@ -218,6 +218,7 @@ pub(in crate::hud) fn spawn_pay_row(
     pay: &PayRow,
     caps: [Option<&str>; 2],
     narrow: bool,
+    controls: Controls,
     decision_id: Option<baylee_client_core::interaction::DecisionId>,
 ) {
     let tag = |commands: &mut Commands, button: Entity, says: Says| match says {
@@ -234,14 +235,20 @@ pub(in crate::hud) fn spawn_pay_row(
 
     // The way out: an icon, and its words only where the icon would hide
     // a loss.
-    let out = answer(
+    let out = controls.answer(
         commands,
         fonts,
         pay.out.1.as_deref().filter(|_| !narrow).unwrap_or(""),
         Weight::Ghost,
         caps[1].filter(|_| !narrow),
     );
-    let close = icon(commands, fonts, glyph::CLOSE, palette::DIALOG_SOFT);
+    let close = icon(
+        commands,
+        fonts,
+        glyph::CLOSE,
+        palette::DIALOG_SOFT,
+        controls,
+    );
     commands.entity(out).insert_children(0, &[close]);
     commands
         .entity(out)
@@ -249,12 +256,12 @@ pub(in crate::hud) fn spawn_pay_row(
     tag(commands, out, pay.out.0);
     commands.entity(row).add_child(out);
 
-    let capsule = spawn_capsule(commands, fonts, lang, pay, narrow);
+    let capsule = spawn_capsule(commands, fonts, lang, pay, narrow, controls);
     commands.entity(row).add_child(capsule);
 
     if pay.granted {
-        let more = answer(commands, fonts, "", Weight::Secondary, None);
-        let mark = icon(commands, fonts, glyph::MORE, palette::DIALOG_INK);
+        let more = controls.answer(commands, fonts, "", Weight::Secondary, None);
+        let mark = icon(commands, fonts, glyph::MORE, palette::DIALOG_INK, controls);
         commands.entity(more).add_child(mark);
         commands.entity(more).insert((
             crate::hud::Hint(Phrase::GrantedActions.text(lang).to_string()),
@@ -272,8 +279,10 @@ pub(in crate::hud) fn spawn_pay_row(
     } else {
         Weight::Dead
     };
-    let width = primary_width(lang, caps[0], narrow);
-    let primary = answer(
+    let width = controls
+        .size(primary_width(lang, caps[0], narrow))
+        .max(controls.hit);
+    let primary = controls.answer(
         commands,
         fonts,
         if narrow { "" } else { Phrase::PayGo.text(lang) },
@@ -281,7 +290,7 @@ pub(in crate::hud) fn spawn_pay_row(
         caps[0].filter(|_| !narrow && pay.payable),
     );
     let (_, _, ink) = weight.colours();
-    let check = icon(commands, fonts, glyph::CHECK, ink);
+    let check = icon(commands, fonts, glyph::CHECK, ink, controls);
     commands.entity(primary).insert_children(0, &[check]);
     commands
         .entity(primary)
@@ -297,11 +306,17 @@ pub(in crate::hud) fn spawn_pay_row(
 }
 
 /// One icon of the interface's own font, sized for the row.
-fn icon(commands: &mut Commands, fonts: &UiFonts, mark: char, ink: Color) -> Entity {
+fn icon(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    mark: char,
+    ink: Color,
+    controls: Controls,
+) -> Entity {
     commands
         .spawn((
             Text::new(mark.to_string()),
-            super::icon_tf(fonts, 13.0),
+            super::icon_tf(fonts, controls.size(13.0)),
             TextColor(ink),
             Pickable::IGNORE,
         ))
@@ -317,11 +332,12 @@ fn spawn_capsule(
     lang: Lang,
     pay: &PayRow,
     narrow: bool,
+    controls: Controls,
 ) -> Entity {
     let capsule = commands
         .spawn((
             Node {
-                height: px(BUTTON_H),
+                height: px(BUTTON_H.max(controls.hit)),
                 flex_shrink: 0.0,
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
@@ -335,7 +351,7 @@ fn spawn_capsule(
             crate::hud::Hint(Phrase::PayCostHint.text(lang).to_string()),
         ))
         .id();
-    let size = if narrow { PIP_NARROW } else { PIP };
+    let size = controls.size(if narrow { PIP_NARROW } else { PIP });
     for (pip, paid) in &pay.pips {
         let mark = if *paid {
             crate::manaui::spawn_pip(commands, fonts, *pip, size)
@@ -365,7 +381,7 @@ fn spawn_capsule(
     let count = commands
         .spawn((
             Text::new(pay.taps.to_string()),
-            tf_bold(fonts, LABEL_PT),
+            tf_bold(fonts, controls.size(LABEL_PT)),
             TextColor(palette::DIALOG_INK),
             Node {
                 min_width: px(10.0),
@@ -384,10 +400,10 @@ fn spawn_capsule(
             } else {
                 String::new()
             }),
-            tf_bold(fonts, LABEL_PT),
+            tf_bold(fonts, controls.size(LABEL_PT)),
             TextColor(palette::CANDLE),
             Node {
-                width: px(18.0),
+                width: px(controls.size(18.0)),
                 ..default()
             },
         ))
@@ -401,22 +417,30 @@ fn spawn_capsule(
     }
     commands.entity(capsule).add_child(spare);
     // The reset: always in its place, live only once the draft was touched.
-    let reset = spawn_reset(commands, fonts, lang, pay.edited);
+    let reset = spawn_reset(commands, fonts, lang, pay.edited, controls);
     commands.entity(capsule).add_child(reset);
     capsule
 }
 
 /// The pay row's reset: restores the suggestion, live only once the
 /// player touched the draft (`edited`).
-fn spawn_reset(commands: &mut Commands, fonts: &UiFonts, lang: Lang, edited: bool) -> Entity {
+fn spawn_reset(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    edited: bool,
+    controls: Controls,
+) -> Entity {
+    let size = (BUTTON_H - 6.).max(controls.hit);
     let reset = commands
         .spawn((
             Node {
-                width: px(BUTTON_H - 6.0),
-                height: px(BUTTON_H - 6.0),
+                width: px(size),
+                height: px(size),
+                flex_shrink: 0.,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(px((BUTTON_H - 6.0) / 2.0)),
+                border_radius: BorderRadius::all(px(size / 2.0)),
                 ..default()
             },
             BackgroundColor(Color::NONE),
@@ -427,7 +451,7 @@ fn spawn_reset(commands: &mut Commands, fonts: &UiFonts, lang: Lang, edited: boo
     } else {
         palette::DIALOG_INK.with_alpha(0.3)
     };
-    let mark = icon(commands, fonts, glyph::HISTORY, ink);
+    let mark = icon(commands, fonts, glyph::HISTORY, ink, controls);
     commands.entity(reset).add_child(mark);
     if edited {
         commands.entity(reset).insert((

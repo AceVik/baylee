@@ -752,6 +752,7 @@ pub fn sync_players(
     prefs: Res<crate::prefs::Prefs>,
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
+    layout: Option<Res<LedgeLayout>>,
     mut width_seen: Local<Option<u32>>,
     mut revision: ResMut<PlayersRevision>,
     mut strip: Query<(Entity, Option<&Children>, &mut Visibility, &mut Node), With<PlayersStrip>>,
@@ -762,7 +763,11 @@ pub fn sync_players(
     let width = window.map(|w| w.x.to_bits());
     let resized = *width_seen != width;
     *width_seen = width;
-    let moved = duel.is_changed() || settings.is_changed() || resized || revision.tier.is_none();
+    let moved = duel.is_changed()
+        || settings.is_changed()
+        || resized
+        || revision.tier.is_none()
+        || layout.as_ref().is_some_and(DetectChanges::is_changed);
     if !moved {
         return;
     }
@@ -770,7 +775,15 @@ pub fn sync_players(
         return;
     };
     let lang = Lang::of(&settings.lang);
-    let step = settings.text_size.factor();
+    let controls = layout.as_deref().map_or_default(|s| s.controls);
+    let margin = px(controls.rise());
+    if node.margin.bottom != margin {
+        node.margin.bottom = margin;
+    }
+    let step = settings
+        .text_size
+        .factor()
+        .max((controls.hit / CHIP_H).min(1.6));
     let seats = roster(&duel, lang);
     let mut sides: Vec<Option<u8>> = Vec::new();
     for seat in &seats {

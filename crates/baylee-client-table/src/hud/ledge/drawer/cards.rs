@@ -86,11 +86,13 @@ pub(super) fn bounded_body(
     use bevy::ui::ScrollPosition;
     let room = revision.room;
     let width = revision.controls.panel_width();
+    let roomy = revision.controls.roomy();
     commands
         .entity(panel)
         .entry::<Node>()
         .and_modify(move |mut node| {
             node.width = px(width);
+            node.padding = UiRect::axes(px(PAD_X), px(if roomy { 6. } else { PAD_Y }));
             node.max_height = room.map_or(Val::Auto, px);
             node.overflow = if room.is_some() {
                 Overflow::scroll_y()
@@ -121,7 +123,7 @@ pub(super) fn bounded_body(
                 width: percent(100),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                row_gap: px(ROW_GAP),
+                row_gap: px(if roomy { 4. } else { ROW_GAP }),
                 flex_shrink: 0.0,
                 ..default()
             },

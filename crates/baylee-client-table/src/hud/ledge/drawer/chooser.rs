@@ -60,7 +60,7 @@ pub(super) fn chooser(
             Node {
                 flex_direction: FlexDirection::Row,
                 column_gap: px(baylee_client_core::ledge::BUTTON_GAP),
-                row_gap: px(ROW_GAP),
+                row_gap: px(if controls.roomy() { 4. } else { ROW_GAP }),
                 flex_wrap: FlexWrap::Wrap,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,

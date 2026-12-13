@@ -52,7 +52,6 @@ mod touch;
 use cards::selected_targets;
 use chooser::chooser;
 use targets::{selected_target_cards, target_filters, target_reading};
-use touch::Controls;
 
 /// Combat's two named lists, the attack and the block declaration; at most
 /// one of them reads anything for a question.
@@ -76,7 +75,7 @@ pub use sheet::{SheetPill, SheetSource, SheetTitle};
 
 /// The widest, which is the slip's old ceiling: past this a line of prose
 /// stops being one line and starts being a paragraph.
-const MAX_W: f32 = 620.0;
+pub(super) const MAX_W: f32 = 620.0;
 
 /// Side padding.
 const PAD_X: f32 = 16.0;
@@ -362,12 +361,19 @@ pub fn sync_drawer(
         Option<Res<DrawerSyntax>>,
         Option<Res<crate::shellkit::InputClass>>,
     ),
+    layout: Option<Res<LedgeLayout>>,
     mut retained: Local<(Option<u64>, ForecastCache)>,
 ) {
     let Ok((root, standing, mut node)) = root.single_mut() else {
         return;
     };
     let bottom = drawer_bottom(duel.replay.is_some());
+    // Keep the bottom anchor inside the hand drawer's ride band. The
+    // finger-sized answer tray takes room inside this grid instead.
+    let rise = layout.as_deref().map_or(0., |s| s.controls.rise());
+    if node.padding.bottom != px(rise) {
+        node.padding.bottom = px(rise);
+    }
     if node.bottom != bottom {
         node.bottom = bottom;
     }
@@ -389,6 +395,9 @@ pub fn sync_drawer(
             input.as_deref().copied().unwrap_or_default(),
             &duel,
         );
+        if let Some(room) = &mut next.room {
+            *room = (*room - rise).max(64.);
+        }
     }
     if !next.controls.gestures {
         next.fold_cap = prefs
