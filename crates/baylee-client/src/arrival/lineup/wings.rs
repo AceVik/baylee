@@ -12,9 +12,29 @@ pub(super) fn draw_layout(
     images: Option<&Assets<Image>>,
     lang: Lang,
 ) {
+    let root = if plan.fit < 1. {
+        let origin = plan.canvas * ((plan.fit - 1.) * 0.5);
+        commands
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(origin.x),
+                    top: px(origin.y),
+                    width: px(plan.canvas.x),
+                    height: px(plan.canvas.y),
+                    ..default()
+                },
+                UiTransform::from_scale(Vec2::splat(plan.fit)),
+                Pickable::IGNORE,
+                ChildOf(root),
+            ))
+            .id()
+    } else {
+        root
+    };
     // Team wing headers & vertical team binding rails for TwoTeams layouts.
     for hdr in &plan.team_headers {
-        let wing_hdr = spawn_team_wing_header(commands, fonts, *hdr, lang);
+        let wing_hdr = spawn_team_wing_header(commands, fonts, *hdr, seats, lang);
         let wing_rail = spawn_team_wing_rail(commands, *hdr);
         commands.entity(root).add_children(&[wing_hdr, wing_rail]);
     }
@@ -24,6 +44,8 @@ pub(super) fn draw_layout(
         let Some(seat) = seats.get(place.seat_idx) else {
             continue;
         };
+        let band = (plan.mode == LayoutMode::MixedTeams)
+            .then(|| spawn_team_band(commands, fonts, seat, seats, lang, plan.scale.sep_h));
         let assembly = spawn_seat_assembly(
             commands,
             fonts,
@@ -31,6 +53,7 @@ pub(super) fn draw_layout(
             seat,
             *place,
             plan.scale,
+            band,
             deck_art,
             images,
             lang,
@@ -38,29 +61,133 @@ pub(super) fn draw_layout(
         commands.entity(root).add_child(assembly);
     }
 
-    // Floating center crest anchored cleanly below `loading.wesl`'s milestone lights:
-    // `V S` for 1v1 & Two-Team matchups, `F F A` for Free-For-All orbital tables!
     if let Some(vs_top) = plan.vs_top_px {
         let ranked = seats.first().is_some_and(|s| s.is_ranked);
-        let label = match plan.mode {
-            LayoutMode::OrbitalFfa => "F F A",
-            _ => "V S",
-        };
-        let crest = spawn_center_crest(commands, fonts, label, ranked, vs_top);
+        let label = matchup(seats, plan.mode);
+        let crest = spawn_center_crest(commands, fonts, &label, ranked, vs_top);
         commands.entity(root).add_child(crest);
     }
+}
+
+/// Solo players count independently even when other players share a team.
+pub(super) fn matchup(seats: &[Seat], mode: LayoutMode) -> String {
+    match mode {
+        LayoutMode::Versus => "V S".into(),
+        LayoutMode::OrbitalFfa => "F F A".into(),
+        LayoutMode::TwoTeams | LayoutMode::MixedTeams => seats
+            .iter()
+            .enumerate()
+            .filter_map(|(i, seat)| {
+                let Some(team) = seat.team else {
+                    return Some("1".to_owned());
+                };
+                (!seats[..i].iter().any(|s| s.team == Some(team))).then(|| {
+                    seats
+                        .iter()
+                        .filter(|s| s.team == Some(team))
+                        .count()
+                        .to_string()
+                })
+            })
+            .collect::<Vec<_>>()
+            .join(" v "),
+    }
+}
+
+pub(super) fn team_label(team: Option<u8>, seats: &[Seat], lang: Lang) -> String {
+    let Some(id) = team else {
+        return Phrase::RoomSolo.text(lang).into();
+    };
+    seats
+        .iter()
+        .find(|s| s.team == team)
+        .and_then(|s| s.team_name.clone())
+        .unwrap_or_else(|| Phrase::ArrivalTeam.fill(lang, &[&id.to_string()]))
+}
+
+/// A band in the gap between portrait and deck survives any number of
+/// alliances, including when a large team spans both wings.
+fn spawn_team_band(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    seat: &Seat,
+    seats: &[Seat],
+    lang: Lang,
+    height: f32,
+) -> Entity {
+    let tint = crate::lobby::team_tint(seat.team.unwrap_or_default());
+    let name = team_label(seat.team, seats, lang);
+    let icon = if seat.team.is_some() {
+        glyph::SHIELD
+    } else {
+        glyph::PERSON
+    };
+    let em = (height * 0.64).min(10.);
+    commands
+        .spawn((
+            Node {
+                width: percent(100),
+                height: px(height),
+                flex_shrink: 0.,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                padding: UiRect::horizontal(px(10)),
+                column_gap: px(6),
+                ..default()
+            },
+            BackgroundColor(tint.with_alpha(0.095)),
+            Pickable::IGNORE,
+        ))
+        .with_children(|row| {
+            let rule = || {
+                (
+                    Node {
+                        flex_grow: 1.,
+                        height: px(1),
+                        ..default()
+                    },
+                    BackgroundColor(tint.with_alpha(0.42)),
+                    Pickable::IGNORE,
+                )
+            };
+            row.spawn(rule());
+            row.spawn((
+                Text::new(icon.to_string()),
+                icon_tf(fonts, em - 1.),
+                TextColor(tint),
+                Pickable::IGNORE,
+            ));
+            row.spawn((
+                Node {
+                    max_width: percent(76),
+                    min_width: px(0),
+                    overflow: Overflow::clip_x(),
+                    ..default()
+                },
+                Pickable::IGNORE,
+                children![(
+                    Text::new(&name),
+                    ElideText::new(&name),
+                    tf_bold(fonts, em),
+                    TextColor(tint),
+                    TextLayout::no_wrap(),
+                    Pickable::IGNORE
+                )],
+            ));
+            row.spawn(rule());
+        })
+        .id()
 }
 
 fn spawn_team_wing_header(
     commands: &mut Commands,
     fonts: &UiFonts,
     hdr: TeamWingHeader,
+    seats: &[Seat],
     lang: Lang,
 ) -> Entity {
-    let tint = if hdr.ally { TEAM_ALLY } else { TEAM_FOE };
-    let label = Phrase::ArrivalTeam
-        .fill(lang, &[&hdr.team_number.to_string()])
-        .to_uppercase();
+    let tint = crate::lobby::team_tint(hdr.team_number);
+    let label = team_label(Some(hdr.team_number), seats, lang);
     commands
         .spawn((
             Node {
@@ -88,7 +215,9 @@ fn spawn_team_wing_header(
             ));
             row.spawn((
                 Node {
-                    padding: UiRect::axes(Val::Px(10.0), Val::Px(2.0)),
+                    padding: UiRect::axes(Val::Px(10.0), Val::Px(1.0)),
+                    max_width: percent(86),
+                    min_width: px(0),
                     border: UiRect::all(Val::Px(1.0)),
                     border_radius: BorderRadius::all(Val::Px(999.0)),
                     align_items: AlignItems::Center,
@@ -107,11 +236,20 @@ fn spawn_team_wing_header(
                     Pickable::IGNORE,
                 ));
                 pill.spawn((
-                    Text::new(label),
-                    tf_bold(fonts, 10.5),
-                    TextColor(tint),
-                    TextLayout::no_wrap(),
+                    Node {
+                        min_width: px(0),
+                        overflow: Overflow::clip_x(),
+                        ..default()
+                    },
                     Pickable::IGNORE,
+                    children![(
+                        Text::new(&label),
+                        ElideText::new(&label),
+                        tf_bold(fonts, 10.5),
+                        TextColor(tint),
+                        TextLayout::no_wrap(),
+                        Pickable::IGNORE
+                    )],
                 ));
             });
             row.spawn((
@@ -128,7 +266,7 @@ fn spawn_team_wing_header(
 }
 
 fn spawn_team_wing_rail(commands: &mut Commands, hdr: TeamWingHeader) -> Entity {
-    let tint = if hdr.ally { TEAM_ALLY } else { TEAM_FOE };
+    let tint = crate::lobby::team_tint(hdr.team_number);
     commands
         .spawn((
             Node {

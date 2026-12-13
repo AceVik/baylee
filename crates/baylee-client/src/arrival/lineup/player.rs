@@ -12,6 +12,7 @@ pub(super) fn spawn_seat_assembly(
     seat: &Seat,
     place: SeatPlacement,
     s: PlateScale,
+    team_band: Option<Entity>,
     deck_art: &HashMap<String, Handle<Image>>,
     images: Option<&Assets<Image>>,
     lang: Lang,
@@ -170,7 +171,8 @@ pub(super) fn spawn_seat_assembly(
         ))
         .id();
 
-    let separator = spawn_ornate_separator(commands, seat_idx, accent, seat_gem(seat), s);
+    let separator = team_band
+        .unwrap_or_else(|| spawn_ornate_separator(commands, seat_idx, accent, seat_gem(seat), s));
     let deck_body = spawn_deck_content_row(
         commands, fonts, seat_idx, seat, deck_acc, s, deck_art, images, lang,
     );
@@ -247,16 +249,28 @@ fn spawn_player_three_rows(
                     },
                     Pickable::IGNORE,
                 ));
+                let name = display_handle(seat);
                 row1.spawn((
-                    SeatSlot {
-                        seat: seat_idx,
-                        field: SlotField::Name,
+                    Node {
+                        flex_grow: 1.,
+                        flex_basis: px(0),
+                        min_width: px(0),
+                        overflow: Overflow::clip_x(),
+                        ..default()
                     },
-                    Text::new(display_handle(seat)),
-                    tf_bold(fonts, s.name_sz),
-                    TextColor(palette::INK),
-                    TextLayout::no_wrap(),
                     Pickable::IGNORE,
+                    children![(
+                        SeatSlot {
+                            seat: seat_idx,
+                            field: SlotField::Name,
+                        },
+                        Text::new(name),
+                        ElideText::new(name),
+                        tf_bold(fonts, s.name_sz),
+                        TextColor(if seat.own { GOLD_ACCENT } else { palette::INK }),
+                        TextLayout::no_wrap(),
+                        Pickable::IGNORE,
+                    )],
                 ));
             });
 

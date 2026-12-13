@@ -243,7 +243,11 @@ fn update_slot_in_place(
             }
         }
         SlotField::Name => {
-            set_text(text.as_mut(), display_handle(seat));
+            let name = display_handle(seat);
+            if text.as_ref().is_some_and(|t| t.0 != name) {
+                set_text(text.as_mut(), name);
+                commands.entity(entity).insert(ElideText::new(name));
+            }
         }
         SlotField::PlayerRank => {
             set_text(text.as_mut(), player_rank_display(seat, lang));
@@ -373,7 +377,12 @@ fn update_slot_in_place(
             set_text(text.as_mut(), &icon);
         }
         SlotField::DeckName => {
-            set_text(text.as_mut(), &seat.deck_name);
+            if text.as_ref().is_some_and(|t| t.0 != seat.deck_name) {
+                set_text(text.as_mut(), &seat.deck_name);
+                commands
+                    .entity(entity)
+                    .insert(ElideText::new(&seat.deck_name));
+            }
             if let Some(c) = color.as_mut() {
                 c.set_if_neq(TextColor(if seat.deck_private {
                     palette::INK.with_alpha(0.72)

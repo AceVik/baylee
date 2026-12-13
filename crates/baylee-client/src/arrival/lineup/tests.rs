@@ -3,7 +3,7 @@ use super::*;
 fn test_seats(count: usize, teams: bool) -> Vec<Seat> {
     (0..count)
         .map(|i| {
-            let team = teams.then_some(u8::from(i >= count / 2));
+            let team = teams.then_some(1 + u8::from(i >= count / 2));
             seat(
                 &format!("Player{i}#100{i}"),
                 i == 0,
@@ -30,6 +30,109 @@ fn rect_hits_circle(r: SeatPlacement, cx: f32, cy: f32, radius: f32) -> bool {
     let dx = closest_x - cx;
     let dy = closest_y - cy;
     dx * dx + dy * dy < radius * radius
+}
+
+fn check_roster(plan: &LayoutPlan, seats: &[Seat]) {
+    let mut seen = [false; 8];
+    let mut side = [0; 2];
+    let canvas = plan.canvas;
+    for (i, &rect) in plan.placements.iter().enumerate() {
+        assert!(rect.seat_idx < seats.len() && !seen[rect.seat_idx]);
+        seen[rect.seat_idx] = true;
+        side[usize::from(rect.left > canvas.x * 0.5)] += 1;
+        assert!(rect.top >= plan.safe_top - 0.5);
+        assert!(rect.top + rect.height <= plan.safe_bottom + 0.5);
+        assert!(rect.left >= plan.gold_inner_x + 10.);
+        assert!(rect.left + rect.width <= canvas.x - plan.gold_inner_x - 10.);
+        assert!(!rect_hits_circle(
+            rect,
+            canvas.x * 0.5,
+            canvas.y * 0.44,
+            canvas.y * 0.214 + 6.
+        ));
+        assert!((rect.height - plan.scale.total_height()).abs() < 0.01);
+        assert!(!plan.placements[..i].iter().any(|&p| rects_overlap(rect, p)));
+    }
+    assert!(seen[..seats.len()].iter().all(|&yes| yes));
+    assert!(side.iter().all(|n| (1..=4).contains(n)));
+    for header in &plan.team_headers {
+        assert!(header.top >= plan.safe_top);
+        assert!(header.top + 20. <= header.rail_top);
+        assert!(seats.iter().any(|s| s.team == Some(header.team_number)));
+    }
+}
+
+#[test]
+fn all_team_partitions_with_independent_solos_fit_the_landscape_floor() {
+    // Introduce each team in first-seen order. Relabelling the same teams
+    // does not change their geometry; zero is always a separate solo seat.
+    fn visit(seats: &mut [Seat], i: usize, max_id: u8) -> usize {
+        if i == seats.len() {
+            let plan = compute_layout(Vec2::new(1280., 720.), seats, 0.);
+            check_roster(&plan, seats);
+            return 1;
+        }
+        let mut visited = 0;
+        for id in 0..=max_id + 1 {
+            seats[i].team = (id > 0).then_some(id);
+            visited += visit(seats, i + 1, max_id.max(id));
+        }
+        visited
+    }
+    for (count, partitions) in (3..=8).zip([15, 52, 203, 877, 4140, 21147]) {
+        let mut seats = test_seats(count, false);
+        assert_eq!(visit(&mut seats, 0, 0), partitions);
+    }
+}
+
+#[test]
+fn unequal_and_interleaved_full_tables_survive_resizing_and_camera_cutouts() {
+    for (ids, expected) in [
+        ([8, 8, 8, 8, 8, 8, 8, 1], "7 v 1"),
+        ([1, 2, 1, 2, 2, 1, 3, 3], "3 v 3 v 2"),
+        ([1, 2, 3, 4, 1, 2, 3, 4], "2 v 2 v 2 v 2"),
+        ([1, 8, 1, 0, 8, 8, 1, 0], "3 v 3 v 1 v 1"),
+        ([8, 7, 6, 5, 4, 3, 2, 1], "1 v 1 v 1 v 1 v 1 v 1 v 1 v 1"),
+    ] {
+        let mut seats = test_seats(8, false);
+        for (seat, team) in seats.iter_mut().zip(ids) {
+            seat.team = (team > 0).then_some(team);
+        }
+        for (width, height, inset) in [
+            (844., 390., 48.),
+            (1280., 960., 0.),
+            (1366., 768., 35.),
+            (1536., 864., 88.),
+            (1920., 1080., 0.),
+            (2560., 1080., 0.),
+        ] {
+            let size = Vec2::new(width, height);
+            let plan = compute_layout(size, &seats, inset);
+            check_roster(&plan, &seats);
+            assert!((plan.canvas * plan.fit).abs_diff_eq(size, 0.01));
+            assert_eq!(wings::matchup(&seats, plan.mode), expected);
+        }
+    }
+}
+
+#[test]
+fn mixed_groups_stay_together_when_possible_and_use_names_from_the_room() {
+    let mut seats = test_seats(7, false);
+    for (s, id) in seats.iter_mut().zip([8, 3, 1, 8, 1, 3, 1]) {
+        s.team = Some(id);
+        s.team_name = (id == 8).then(|| "Baylee und die Gefährten".to_owned());
+    }
+    let [left, right] = seating::wings(&seats);
+    assert_eq!(left, [0, 3, 1, 5]);
+    assert_eq!(right, [2, 4, 6]);
+    assert_eq!(
+        wings::team_label(Some(8), &seats, Lang::De),
+        "Baylee und die Gefährten"
+    );
+    assert_eq!(wings::team_label(Some(3), &seats, Lang::De), "Team 3");
+    assert_eq!(wings::team_label(None, &seats, Lang::De), "Solo");
+    assert_eq!(display_handle(&seats[0]), "Player0");
+    assert_eq!(seats[0].handle, "Player0#1000");
 }
 
 #[test]
@@ -84,7 +187,7 @@ fn avatar_three_rows_and_emblem_share_exact_combined_height() {
 fn versus_layout_clears_astrolabe_header_footer_and_outer_frame_across_desktop_resolutions() {
     let seats = test_seats(2, false);
     for (w, h) in [(1280.0_f32, 720.0_f32), (1440.0, 900.0), (1920.0, 1080.0)] {
-        let plan = compute_layout(Vec2::new(w, h), &seats);
+        let plan = compute_layout(Vec2::new(w, h), &seats, 0.);
         assert_eq!(plan.mode, LayoutMode::Versus);
         assert_eq!(plan.placements.len(), 2);
 
@@ -132,7 +235,7 @@ fn orbital_ffa_and_team_layouts_clear_astrolabe_and_never_overlap_for_3_to_8_pla
                     continue;
                 }
                 let seats = test_seats(count, teams);
-                let plan = compute_layout(Vec2::new(w, h), &seats);
+                let plan = compute_layout(Vec2::new(w, h), &seats, 0.);
                 assert_eq!(
                     plan.mode,
                     if teams {
@@ -187,7 +290,7 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
         seat("Viktor#4201", true, false, None, None, Lang::De),
         seat("Klara#8819", false, false, None, None, Lang::De),
     ];
-    let plan = compute_layout(Vec2::new(1440.0, 900.0), &initial);
+    let plan = compute_layout(Vec2::new(1440.0, 900.0), &initial, 0.);
     let deck_art = HashMap::new();
     let mut commands = app.world_mut().commands();
     draw_layout(

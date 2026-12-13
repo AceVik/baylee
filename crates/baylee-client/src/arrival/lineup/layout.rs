@@ -241,20 +241,19 @@ impl PlateScale {
         }
     }
 
-    pub(super) fn for_slot(slot_h: f32, canvas_w: f32) -> Self {
-        if canvas_w >= 1700.0 {
-            let wide = Self::wide_full();
-            if slot_h >= wide.total_height() {
-                return wide;
+    fn for_slot(slot_h: f32, width: f32, team_band: bool) -> Self {
+        for (min_width, mut scale) in [
+            (470., Self::wide_full()),
+            (410., Self::full()),
+            (338., Self::medium()),
+            (0., Self::compact()),
+        ] {
+            if team_band {
+                scale.sep_h = if slot_h >= 125. { 18. } else { 14. };
             }
-        }
-        let full = Self::full();
-        if slot_h >= full.total_height() {
-            return full;
-        }
-        let med = Self::medium();
-        if slot_h >= med.total_height() {
-            return med;
+            if width >= min_width && scale.total_height() <= slot_h {
+                return scale;
+            }
         }
         Self::compact()
     }
@@ -284,7 +283,6 @@ pub(super) struct SeatPlacement {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct TeamWingHeader {
     pub(super) team_number: u8,
-    pub(super) ally: bool,
     pub(super) left: f32,
     pub(super) top: f32,
     pub(super) width: f32,
@@ -295,6 +293,8 @@ pub(super) struct TeamWingHeader {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct LayoutPlan {
+    pub(super) canvas: Vec2,
+    pub(super) fit: f32,
     pub(super) mode: LayoutMode,
     pub(super) scale: PlateScale,
     pub(super) placements: Vec<SeatPlacement>,
@@ -318,7 +318,11 @@ fn detect_two_teams(seats: &[Seat]) -> Option<(u8, u8)> {
             teams.push(team);
         }
     }
-    if teams.len() != 2 {
+    if teams.len() != 2
+        || teams
+            .iter()
+            .any(|id| seats.iter().filter(|s| s.team == Some(*id)).count() > 4)
+    {
         return None;
     }
     let own_team = seats.iter().find(|s| s.own).and_then(|s| s.team);
@@ -331,13 +335,21 @@ fn detect_two_teams(seats: &[Seat]) -> Option<(u8, u8)> {
 }
 
 #[allow(clippy::too_many_lines)]
-pub(super) fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
-    let w = canvas.x.max(320.0);
-    let h = canvas.y.max(320.0);
+pub(super) fn compute_layout(visible: Vec2, seats: &[Seat], inset: f32) -> LayoutPlan {
+    // Native windows already carry the common minimum via UiScale. Web
+    // surfaces can be smaller, so scale a whole stage instead of pretending
+    // that shrinking just the outer boxes shrinks their children.
+    let visible = visible.max(Vec2::ONE);
+    let fit = (visible / crate::hud::scale::DESKTOP_MIN)
+        .min_element()
+        .min(1.);
+    let canvas = visible / fit;
+    let w = canvas.x;
+    let h = canvas.y;
     let count = seats.len();
 
     let frame_px = h * OUTER_FRAME_INSET_RATIO;
-    let gold_inner_x = frame_px + h * 0.0055;
+    let gold_inner_x = (frame_px + h * 0.0055).max(inset / fit);
     let (_, pad_y) = cover_padding(canvas);
 
     // Safe vertical band strictly between top brand/mode pill and bottom footer.
@@ -356,44 +368,6 @@ pub(super) fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
     let vs_y = (milestone_y + 14.0).min(safe_bottom - 26.0);
 
     let wing_zone_w = (cx - astro_r - gold_inner_x).max(0.0);
-    let desktop_wings = count >= 2 && w >= 920.0 && h >= 580.0 && wing_zone_w >= 260.0;
-
-    if !desktop_wings {
-        let card_w = (w - 2.0 * (gold_inner_x + 12.0)).clamp(240.0, 440.0);
-        let gap = 8.0;
-        let rows = count.max(1);
-        #[expect(clippy::cast_precision_loss, reason = "rows is 1..=8")]
-        let slot_h = (band_h - gap * (rows - 1) as f32) / rows as f32;
-        let scale = PlateScale::for_slot(slot_h, w);
-        let card_h = scale.total_height().min(slot_h.max(90.0));
-        #[expect(clippy::cast_precision_loss, reason = "rows is 1..=8")]
-        let total_h = card_h * rows as f32 + gap * (rows - 1) as f32;
-        let start_y = (safe_top + (band_h - total_h) * 0.5).max(safe_top);
-        let left = ((w - card_w) * 0.5).round();
-        let placements = (0..count)
-            .map(|i| {
-                #[expect(clippy::cast_precision_loss, reason = "i is 0..8")]
-                let top = (start_y + i as f32 * (card_h + gap)).round();
-                SeatPlacement {
-                    seat_idx: i,
-                    left,
-                    top,
-                    width: card_w,
-                    height: card_h,
-                }
-            })
-            .collect();
-        return LayoutPlan {
-            mode: LayoutMode::CompactStack,
-            scale,
-            placements,
-            team_headers: Vec::new(),
-            vs_top_px: None,
-            safe_top,
-            safe_bottom,
-            gold_inner_x,
-        };
-    }
 
     // Balanced symmetrical wing sizing: equal breathing room between the outer
     // gold border hairline and the central astrolabe keep-out circle!
@@ -401,18 +375,20 @@ pub(super) fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
     let max_card_w = if count == 2 { 536.0 } else { 484.0 };
     let card_w = (wing_zone_w - 2.0 * min_wing_pad)
         .floor()
-        .clamp(280.0, max_card_w);
+        .clamp(232.0, max_card_w);
     let wing_left_x = (gold_inner_x + (wing_zone_w - card_w) * 0.5).round();
     let wing_right_x = (w - wing_left_x - card_w).round();
 
     // 1. 1v1 Versus: symmetric left/right flanking centered on the astrolabe's horizontal axis.
     if count == 2 {
-        let scale = PlateScale::for_slot(band_h, w);
+        let scale = PlateScale::for_slot(band_h, card_w, false);
         let card_h = scale.total_height();
         let top = (cy - card_h * 0.5)
             .clamp(safe_top, (safe_bottom - card_h).max(safe_top))
             .round();
         return LayoutPlan {
+            canvas,
+            fit,
             mode: LayoutMode::Versus,
             scale,
             placements: vec![
@@ -464,7 +440,7 @@ pub(super) fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
         let wing_avail_h = (band_h - team_hdr_h - 4.0).max(100.0);
         #[expect(clippy::cast_precision_loss, reason = "max_side is 1..=7")]
         let slot_h = (wing_avail_h - row_gap * (max_side - 1) as f32) / max_side as f32;
-        let scale = PlateScale::for_slot(slot_h, w);
+        let scale = PlateScale::for_slot(slot_h, card_w, false);
         let card_h = scale.total_height();
 
         let place_wing = |indices: &[usize], x: f32| -> (Vec<SeatPlacement>, f32, f32) {
@@ -499,8 +475,7 @@ pub(super) fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
 
         let team_headers = vec![
             TeamWingHeader {
-                team_number: left_team.saturating_add(1),
-                ally: true,
+                team_number: left_team,
                 left: wing_left_x,
                 top: (left_y - team_hdr_h - 2.0).max(safe_top).round(),
                 width: card_w,
@@ -509,8 +484,7 @@ pub(super) fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
                 rail_height: left_h,
             },
             TeamWingHeader {
-                team_number: right_team.saturating_add(1),
-                ally: false,
+                team_number: right_team,
                 left: wing_right_x,
                 top: (right_y - team_hdr_h - 2.0).max(safe_top).round(),
                 width: card_w,
@@ -523,6 +497,8 @@ pub(super) fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
         ];
 
         return LayoutPlan {
+            canvas,
+            fit,
             mode: LayoutMode::TwoTeams,
             scale,
             placements,
@@ -535,18 +511,19 @@ pub(super) fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
     }
 
     // 3. Free-For-All Orbital Layout (3..=8 seats) curving smoothly around the clear center astrolabe!
-    let left_n = count / 2;
-    let right_n = count - left_n;
-    let max_arc = left_n.max(right_n).max(1);
+    let mixed = seats.iter().any(|s| s.team.is_some());
+    let [left, right] = seating::wings(seats);
+    let max_arc = left.len().max(right.len()).max(1);
     let row_gap = match max_arc {
         0..=2 => 26.0,
         3 => 12.0,
         _ if band_h >= 580.0 => 10.0,
+        _ if mixed => 4.,
         _ => 7.0,
     };
     #[expect(clippy::cast_precision_loss, reason = "max_arc is 1..=4")]
     let slot_h = (band_h - row_gap * (max_arc - 1) as f32) / max_arc as f32;
-    let scale = PlateScale::for_slot(slot_h, w);
+    let scale = PlateScale::for_slot(slot_h, card_w, mixed);
     let card_h = scale.total_height();
 
     // Compute orbital inward curve that hugs the circular astrolabe contour while
@@ -574,14 +551,14 @@ pub(super) fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
     };
 
     let mut placements = Vec::with_capacity(count);
-    let mut place_arc = |indices: std::ops::Range<usize>, is_left: bool| {
+    let mut place_arc = |indices: Vec<usize>, is_left: bool| {
         let n = indices.len();
         #[expect(clippy::cast_precision_loss, reason = "n is 1..=4")]
         let stack_h = card_h * n as f32 + row_gap * (n.saturating_sub(1)) as f32;
         let start_y = (cy - stack_h * 0.5)
             .clamp(safe_top, (safe_bottom - stack_h).max(safe_top))
             .round();
-        for (row, seat_idx) in indices.enumerate() {
+        for (row, seat_idx) in indices.into_iter().enumerate() {
             #[expect(clippy::cast_precision_loss, reason = "row is 0..4")]
             let top = (start_y + row as f32 * (card_h + row_gap)).round();
             let curve = orbital_inward(top);
@@ -600,11 +577,17 @@ pub(super) fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
         }
     };
 
-    place_arc(0..left_n, true);
-    place_arc(left_n..count, false);
+    place_arc(left, true);
+    place_arc(right, false);
 
     LayoutPlan {
-        mode: LayoutMode::OrbitalFfa,
+        canvas,
+        fit,
+        mode: if mixed {
+            LayoutMode::MixedTeams
+        } else {
+            LayoutMode::OrbitalFfa
+        },
         scale,
         placements,
         team_headers: Vec::new(),

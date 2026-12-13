@@ -78,6 +78,7 @@ pub(super) fn spawn_deck_content_row(
                         field: SlotField::DeckName,
                     },
                     Text::new(seat.deck_name.clone()),
+                    ElideText::new(&seat.deck_name),
                     if seat.deck_private {
                         tf_italic(fonts, s.deck_name_sz)
                     } else {

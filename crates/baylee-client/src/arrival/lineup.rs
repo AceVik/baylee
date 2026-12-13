@@ -21,6 +21,7 @@ use baylee_client_core::{
     i18n::{Lang, Phrase},
     lobby::{GameSummary, SeatKind},
 };
+use baylee_client_kit::elide::ElideText;
 use bevy::{prelude::*, ui::UiTransform, window::PrimaryWindow};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -36,8 +37,6 @@ const WIN_INK: Color = Color::srgb(0.49, 0.85, 0.65);
 const LOSS_INK: Color = Color::srgb(0.88, 0.49, 0.52);
 const DRAW_INK: Color = Color::srgb(0.76, 0.78, 0.88);
 const RATE_INK: Color = Color::srgb(0.93, 0.78, 0.46);
-const TEAM_ALLY: Color = Color::srgb(0.54, 0.78, 0.96);
-const TEAM_FOE: Color = Color::srgb(0.90, 0.56, 0.52);
 
 #[derive(Component)]
 pub(super) struct Lineup;
@@ -143,7 +142,7 @@ enum LayoutMode {
     Versus,
     TwoTeams,
     OrbitalFfa,
-    CompactStack,
+    MixedTeams,
 }
 
 /// Structural layout signature: only when this changes do card skeletons get
@@ -152,11 +151,12 @@ enum LayoutMode {
 #[derive(Clone, PartialEq, Eq)]
 struct LayoutKey {
     count: usize,
-    mode: LayoutMode,
     lang: Lang,
     canvas_w: u16,
     canvas_h: u16,
-    teams: Vec<Option<u8>>,
+    inset: u16,
+    teams: Vec<(Option<u8>, Option<String>)>,
+    viewer: Option<usize>,
     ai_kinds: Vec<Option<baylee_client_core::aiplayers::AiKind>>,
     portrait_handles: Vec<String>,
 }
@@ -231,13 +231,14 @@ pub(super) fn sync(
     journey: Res<Journey>,
     duel: Res<Duel>,
     time: Res<Time<Real>>,
-    (lobby, settings, fonts, assets, images, scale): (
+    (lobby, settings, fonts, assets, images, scale, edges): (
         Option<Res<crate::lobby::LobbyState>>,
         Option<Res<crate::settings::ClientSettings>>,
         Option<Res<UiFonts>>,
         Option<Res<AssetServer>>,
         Option<Res<Assets<Image>>>,
         Option<Res<UiScale>>,
+        Option<Res<crate::hud::scale::SafeEdges>>,
     ),
     windows: Query<&Window, With<PrimaryWindow>>,
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] dev_preview: Option<
@@ -273,6 +274,13 @@ pub(super) fn sync(
     let canvas = windows.single().map_or(Vec2::new(1280.0, 720.0), |w| {
         crate::hud::scale::space(w, scale.as_deref())
     });
+    let inset = windows
+        .single()
+        .ok()
+        .zip(edges.as_deref())
+        .map_or(0., |(w, e)| {
+            e.margin(w, scale.as_deref().map_or(1., |s| s.0)).x
+        });
 
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
     let preview_seats = dev_preview.as_deref().and_then(|p| {
@@ -325,7 +333,7 @@ pub(super) fn sync(
             }
         };
 
-        collect_seats(
+        let mut seats = collect_seats(
             &duel,
             statics,
             handover,
@@ -334,9 +342,28 @@ pub(super) fn sync(
             lang,
             #[cfg(not(target_arch = "wasm32"))]
             &enrich,
-        )
+        );
+        if let Some(game) = room {
+            for seat in &mut seats {
+                seat.team_name = seat
+                    .team
+                    .and_then(|id| game.team_name(id))
+                    .map(str::to_owned);
+            }
+        }
+        seats
     };
+    for (index, seat) in seats.iter_mut().take(8).enumerate() {
+        if matches!(display_handle(seat).trim(), "" | "…") {
+            seat.handle = if seat.own {
+                Phrase::You.text(lang).into()
+            } else {
+                format!("P{}", index + 1)
+            };
+        }
+    }
     seats.sort_by_key(|seat| !seat.own);
+    seats.truncate(8);
 
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(assets) = assets.as_deref() {
@@ -362,15 +389,18 @@ pub(super) fn sync(
         return;
     }
 
-    let plan = compute_layout(canvas, &seats);
     #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let key = LayoutKey {
         count: seats.len(),
-        mode: plan.mode,
         lang,
         canvas_w: canvas.x.round() as u16,
         canvas_h: canvas.y.round() as u16,
-        teams: seats.iter().map(|s| s.team).collect(),
+        inset: inset.round() as u16,
+        teams: seats
+            .iter()
+            .map(|s| (s.team, s.team_name.clone()))
+            .collect(),
+        viewer: seats.iter().position(|s| s.own),
         ai_kinds: seats.iter().map(|s| s.ai).collect(),
         portrait_handles: seats
             .iter()
@@ -386,6 +416,7 @@ pub(super) fn sync(
 
     if painted.layout.as_ref() != Some(&key) {
         commands.entity(root).despawn_children();
+        let plan = compute_layout(canvas, &seats, inset);
         draw_layout(
             &mut commands,
             root,
@@ -631,9 +662,14 @@ pub(super) fn seat(
 }
 
 fn display_handle(seat: &Seat) -> &str {
-    seat.ai.map_or(seat.handle.as_str(), |_| {
-        baylee_client_core::aiplayers::display_name(&seat.handle)
-    })
+    if seat.ai.is_some() {
+        return baylee_client_core::aiplayers::display_name(&seat.handle);
+    }
+    let handle = seat.handle.trim();
+    handle
+        .rsplit_once('#')
+        .filter(|(_, suffix)| baylee_protocol::social::valid_tag(suffix))
+        .map_or(handle, |(name, _)| name)
 }
 
 fn player_rank_display(seat: &Seat, lang: Lang) -> &str {
@@ -713,6 +749,7 @@ fn identity_tint(seat: &Seat) -> Color {
 }
 
 mod layout;
+mod seating;
 use layout::{LayoutPlan, PlateScale, SeatPlacement, TeamWingHeader, compute_layout};
 
 mod slots;
