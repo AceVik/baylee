@@ -330,6 +330,14 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
 
     // Simulate async stats, rank, Elo, and deck arrival updating strictly in place:
     let before = initial.clone();
+    let name = app
+        .world_mut()
+        .query::<(Entity, &SeatSlot)>()
+        .iter(app.world())
+        .find(|(_, field)| field.seat == 0 && field.field == SlotField::Name)
+        .expect("first name")
+        .0;
+    app.world_mut().entity_mut(name).insert(Text::new("Vik…"));
     let original_portraits: Vec<_> = app
         .world_mut()
         .query::<(Entity, &Portrait)>()
@@ -362,10 +370,19 @@ fn enriching_seat_stats_and_deck_updates_in_place_without_rebuilding_cards_and_o
     {
         let (mut cmds, mut q, portraits) =
             system_state.get_mut(app.world_mut()).expect("slot query");
-        apply_slot_updates(&mut cmds, &mut q, &initial, &deck_art, None, Lang::De);
+        apply_slot_updates(
+            &mut cmds,
+            &mut q,
+            &before,
+            &initial,
+            &deck_art,
+            None,
+            Lang::De,
+        );
         portrait::refresh(&mut cmds, &fonts, &portraits, &before, &initial);
     }
     system_state.apply(app.world_mut());
+    assert_eq!(app.world().get::<Text>(name).unwrap().0, "Vik…");
 
     for (index, disc) in original_portraits {
         if index == 0 {

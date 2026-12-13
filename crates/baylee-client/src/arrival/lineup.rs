@@ -442,6 +442,7 @@ pub(super) fn sync(
         apply_slot_updates(
             &mut commands,
             &mut slot_nodes,
+            &painted.seats,
             &seats,
             &painted.deck_art,
             images.as_deref(),

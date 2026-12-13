@@ -23,29 +23,11 @@ pub(super) fn sync_ready_deck_art(
     deck_art: &HashMap<String, Handle<Image>>,
     images: Option<&Assets<Image>>,
 ) {
-    #[cfg(not(target_arch = "wasm32"))]
-    for (entity, slot, _, _, _, _, _, mut svis, _, _, simg) in slot_nodes.iter_mut() {
-        if slot.field != SlotField::DeckArtImage {
-            continue;
-        }
-        let Some(seat) = seats.get(slot.seat) else {
-            continue;
-        };
-        if let Some(handle) = resolved_deck_art(seat, deck_art, images) {
-            if let Some(mut img) = simg {
-                if img.image != handle {
-                    img.image = handle;
-                }
-            } else {
-                commands.entity(entity).try_insert(ImageNode::new(handle));
-            }
-            if let Some(v) = svis.as_mut() {
-                v.set_if_neq(Visibility::Inherited);
-            }
-        }
-    }
-    #[cfg(target_arch = "wasm32")]
-    for (entity, slot, _, _, _, _, _, mut svis, simg) in slot_nodes.iter_mut() {
+    for row in slot_nodes.iter_mut() {
+        #[cfg(not(target_arch = "wasm32"))]
+        let (entity, slot, _, _, _, _, _, mut svis, _, _, simg) = row;
+        #[cfg(target_arch = "wasm32")]
+        let (entity, slot, _, _, _, _, _, mut svis, simg) = row;
         if slot.field != SlotField::DeckArtImage {
             continue;
         }
@@ -67,67 +49,70 @@ pub(super) fn sync_ready_deck_art(
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+type StatText = (String, String, String, String);
+
+struct ChangedSeat<'a> {
+    before: &'a Seat,
+    seat: &'a Seat,
+    player: StatText,
+    deck: StatText,
+}
+
 pub(super) fn apply_slot_updates(
     commands: &mut Commands,
     slot_nodes: &mut Query<SlotRow<'_>, SlotFilter>,
+    before: &[Seat],
     seats: &[Seat],
     deck_art: &HashMap<String, Handle<Image>>,
     images: Option<&Assets<Image>>,
     lang: Lang,
 ) {
-    for (entity, slot, mut snode, stext, scolor, sborder, sbg, svis, sart, sglow, simg) in
-        slot_nodes.iter_mut()
-    {
-        let Some(seat) = seats.get(slot.seat) else {
+    // Many slots share a seat. Format its two records once, and never write
+    // unshortened names back over a measured ellipsis on a stats-only update.
+    let changes: Vec<_> = before
+        .iter()
+        .zip(seats)
+        .map(|(before, seat)| {
+            (before != seat).then(|| ChangedSeat {
+                before,
+                seat,
+                player: format_stat_values(seat.season_stats.unwrap_or_default(), lang),
+                deck: format_stat_values(seat.deck_stats.unwrap_or_default(), lang),
+            })
+        })
+        .collect();
+    for row in slot_nodes.iter_mut() {
+        #[cfg(not(target_arch = "wasm32"))]
+        let (entity, slot, snode, stext, scolor, sborder, sbg, svis, sart, sglow, simg) = row;
+        #[cfg(target_arch = "wasm32")]
+        let (entity, slot, snode, stext, scolor, sborder, sbg, svis, simg) = row;
+        let Some(Some(change)) = changes.get(slot.seat) else {
             continue;
         };
         update_slot_in_place(
             commands,
             entity,
             slot.field,
-            seat,
+            change,
             deck_art,
             images,
             lang,
-            &mut snode,
+            snode,
             stext,
             scolor,
             sborder,
             sbg,
             svis,
             simg,
+            #[cfg(not(target_arch = "wasm32"))]
             sart.copied(),
+            #[cfg(not(target_arch = "wasm32"))]
             sglow.copied(),
         );
     }
 }
 
-#[cfg(target_arch = "wasm32")]
-pub(super) fn apply_slot_updates(
-    commands: &mut Commands,
-    slot_nodes: &mut Query<SlotRow<'_>, SlotFilter>,
-    seats: &[Seat],
-    deck_art: &HashMap<String, Handle<Image>>,
-    images: Option<&Assets<Image>>,
-    lang: Lang,
-) {
-    for (entity, slot, mut snode, stext, scolor, sborder, sbg, svis, simg) in slot_nodes.iter_mut()
-    {
-        let Some(seat) = seats.get(slot.seat) else {
-            continue;
-        };
-        update_slot_in_place(
-            commands, entity, slot.field, seat, deck_art, images, lang, &mut snode, stext, scolor,
-            sborder, sbg, svis, simg,
-        );
-    }
-}
-
-pub(super) fn format_stat_values(
-    stats: SeasonStats,
-    lang: Lang,
-) -> (String, String, String, String) {
+pub(super) fn format_stat_values(stats: SeasonStats, lang: Lang) -> StatText {
     let [w, l, d] = [
         Phrase::ArrivalWinsShort,
         Phrase::ArrivalLossesShort,
@@ -147,11 +132,11 @@ fn update_slot_in_place(
     commands: &mut Commands,
     entity: Entity,
     field: SlotField,
-    seat: &Seat,
+    change: &ChangedSeat<'_>,
     deck_art: &HashMap<String, Handle<Image>>,
     images: Option<&Assets<Image>>,
     lang: Lang,
-    node: &mut Node,
+    mut node: Mut<'_, Node>,
     mut text: Option<Mut<'_, Text>>,
     mut color: Option<Mut<'_, TextColor>>,
     mut border: Option<Mut<'_, BorderColor>>,
@@ -161,6 +146,7 @@ fn update_slot_in_place(
     #[cfg(not(target_arch = "wasm32"))] current_art: Option<RankArt>,
     #[cfg(not(target_arch = "wasm32"))] current_glow: Option<RankGlow>,
 ) {
+    let seat = change.seat;
     let accent = seat_accent(seat);
     let rim = seat_rim(seat, accent);
     let deck_acc = deck_accent(seat);
@@ -211,11 +197,19 @@ fn update_slot_in_place(
     };
 
     let has_season = seat.season_stats.is_some_and(|s| s.games > 0);
-    let p_stats = seat.season_stats.unwrap_or_default();
-    let (pw, pl, pd, pr) = format_stat_values(p_stats, lang);
+    let (pw, pl, pd, pr) = &change.player;
     let has_deck_stats = seat.deck_stats.is_some_and(|s| s.games > 0);
-    let d_stats = seat.deck_stats.unwrap_or_default();
-    let (dw, dl, dd, dr) = format_stat_values(d_stats, lang);
+    let (dw, dl, dd, dr) = &change.deck;
+    let mut show = |visible| {
+        let next = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != next {
+            node.display = next;
+        }
+    };
 
     match field {
         SlotField::CardFrame => {
@@ -244,7 +238,7 @@ fn update_slot_in_place(
         }
         SlotField::Name => {
             let name = display_handle(seat);
-            if text.as_ref().is_some_and(|t| t.0 != name) {
+            if display_handle(change.before) != name {
                 set_text(text.as_mut(), name);
                 commands.entity(entity).insert(ElideText::new(name));
             }
@@ -255,32 +249,18 @@ fn update_slot_in_place(
                 c.set_if_neq(TextColor(accent));
             }
         }
-        SlotField::PlayerEloSep => {
-            let show = !seat.player_elo.is_empty();
-            node.display = if show { Display::Flex } else { Display::None };
-        }
+        SlotField::PlayerEloSep => show(!seat.player_elo.is_empty()),
         SlotField::PlayerElo => {
-            let show = !seat.player_elo.is_empty();
-            node.display = if show { Display::Flex } else { Display::None };
+            show(!seat.player_elo.is_empty());
             set_text(text.as_mut(), &seat.player_elo);
         }
-        SlotField::SeasonStatsRow => {
-            node.display = if has_season {
-                Display::Flex
-            } else {
-                Display::None
-            };
-        }
-        SlotField::SeasonWins => set_text(text.as_mut(), &pw),
-        SlotField::SeasonLosses => set_text(text.as_mut(), &pl),
-        SlotField::SeasonDraws => set_text(text.as_mut(), &pd),
-        SlotField::SeasonRate => set_text(text.as_mut(), &pr),
+        SlotField::SeasonStatsRow => show(has_season),
+        SlotField::SeasonWins => set_text(text.as_mut(), pw),
+        SlotField::SeasonLosses => set_text(text.as_mut(), pl),
+        SlotField::SeasonDraws => set_text(text.as_mut(), pd),
+        SlotField::SeasonRate => set_text(text.as_mut(), pr),
         SlotField::SeasonEmpty => {
-            node.display = if has_season {
-                Display::None
-            } else {
-                Display::Flex
-            };
+            show(!has_season);
             let fallback = if seat.format_label.is_empty() {
                 "—"
             } else {
@@ -377,7 +357,7 @@ fn update_slot_in_place(
             set_text(text.as_mut(), &icon);
         }
         SlotField::DeckName => {
-            if text.as_ref().is_some_and(|t| t.0 != seat.deck_name) {
+            if change.before.deck_name != seat.deck_name {
                 set_text(text.as_mut(), &seat.deck_name);
                 commands
                     .entity(entity)
@@ -397,32 +377,18 @@ fn update_slot_in_place(
                 c.set_if_neq(TextColor(deck_acc));
             }
         }
-        SlotField::DeckEloSep => {
-            let show = !seat.deck_elo.is_empty();
-            node.display = if show { Display::Flex } else { Display::None };
-        }
+        SlotField::DeckEloSep => show(!seat.deck_elo.is_empty()),
         SlotField::DeckElo => {
-            let show = !seat.deck_elo.is_empty();
-            node.display = if show { Display::Flex } else { Display::None };
+            show(!seat.deck_elo.is_empty());
             set_text(text.as_mut(), &seat.deck_elo);
         }
-        SlotField::DeckStatsRow => {
-            node.display = if has_deck_stats {
-                Display::Flex
-            } else {
-                Display::None
-            };
-        }
-        SlotField::DeckWins => set_text(text.as_mut(), &dw),
-        SlotField::DeckLosses => set_text(text.as_mut(), &dl),
-        SlotField::DeckDraws => set_text(text.as_mut(), &dd),
-        SlotField::DeckRate => set_text(text.as_mut(), &dr),
+        SlotField::DeckStatsRow => show(has_deck_stats),
+        SlotField::DeckWins => set_text(text.as_mut(), dw),
+        SlotField::DeckLosses => set_text(text.as_mut(), dl),
+        SlotField::DeckDraws => set_text(text.as_mut(), dd),
+        SlotField::DeckRate => set_text(text.as_mut(), dr),
         SlotField::DeckSubtitle => {
-            node.display = if has_deck_stats {
-                Display::None
-            } else {
-                Display::Flex
-            };
+            show(!has_deck_stats);
             let sub = if seat.deck_subtitle.is_empty() {
                 seat.format_label.as_str()
             } else {
