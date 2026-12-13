@@ -4111,3 +4111,14 @@ ReplayCommanderMatchups
 ReplayMatchupRecord
 PanelLogFilterHint
 PanelLogSearchShortcut
+AdvisorTitle
+AdvisorSample
+AdvisorRamp
+AdvisorAnswers
+AdvisorDraw
+AdvisorSearch
+AdvisorDraft
+AdvisorRampPrompt
+AdvisorAnswersPrompt
+AdvisorDrawPrompt
+AdvisorChanged
