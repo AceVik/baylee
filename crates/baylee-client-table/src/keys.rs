@@ -206,8 +206,10 @@ impl Fired {
                 if !modifiers_match(chord, held) {
                     return false;
                 }
-                if matches!(action, Action::AnswerYes | Action::AnswerNo)
-                    && let Some(letter) = chord.key.strip_prefix("Key").filter(|s| s.len() == 1)
+                if matches!(
+                    action,
+                    Action::AnswerYes | Action::AnswerNo | Action::UndoDraft
+                ) && let Some(letter) = chord.key.strip_prefix("Key").filter(|s| s.len() == 1)
                 {
                     logical.get_just_pressed().any(|key| {
                         matches!(key,
@@ -364,7 +366,7 @@ pub fn captured(keys: &ButtonInput<KeyCode>) -> Option<Chord> {
     })
 }
 
-/// Capture yes/no letters with the same layout semantics as their handler.
+/// Capture yes/no and undo letters with the same layout semantics as their handler.
 #[must_use]
 pub fn captured_for(
     action: Action,
@@ -372,20 +374,21 @@ pub fn captured_for(
     logical: Option<&ButtonInput<bevy::input::keyboard::Key>>,
 ) -> Option<Chord> {
     let mut chord = captured(keys)?;
-    if matches!(action, Action::AnswerYes | Action::AnswerNo)
-        && let Some(letter) = logical.and_then(|keys| {
-            keys.get_just_pressed().find_map(|key| {
-                if let bevy::input::keyboard::Key::Character(text) = key
-                    && text.len() == 1
-                    && text.as_bytes()[0].is_ascii_alphabetic()
-                {
-                    Some(text.to_ascii_uppercase())
-                } else {
-                    None
-                }
-            })
+    if matches!(
+        action,
+        Action::AnswerYes | Action::AnswerNo | Action::UndoDraft
+    ) && let Some(letter) = logical.and_then(|keys| {
+        keys.get_just_pressed().find_map(|key| {
+            if let bevy::input::keyboard::Key::Character(text) = key
+                && text.len() == 1
+                && text.as_bytes()[0].is_ascii_alphabetic()
+            {
+                Some(text.to_ascii_uppercase())
+            } else {
+                None
+            }
         })
-    {
+    }) {
         chord.key = format!("Key{letter}");
     }
     Some(chord)

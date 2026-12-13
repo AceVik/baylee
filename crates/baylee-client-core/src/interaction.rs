@@ -1830,6 +1830,22 @@ impl Interaction {
         self.number
     }
 
+    /// Append a typed digit or use it alone when the longer number would
+    /// leave the offered range. Never record the intermediate clamp as a
+    /// separate edit that the player did not see.
+    pub fn append_digit(&mut self, digit: u32) {
+        if digit > 9 {
+            return;
+        }
+        let appended = self.number().saturating_mul(10).saturating_add(digit);
+        if let Mode::Number { min, max } = self.mode {
+            let fits = (min..=max).contains(&appended);
+            self.set_number(if fits { appended } else { digit });
+        } else if self.set_number(appended) != appended {
+            self.set_number(digit);
+        }
+    }
+
     /// Lowers the top of an X question (CR 107.3) or a multikicker's (CR
     /// 702.33c) to `cap`, the most the player's own mana pays: the range the
     /// question shows and the one [`Interaction::set_number`] clamps to.

@@ -192,6 +192,12 @@ pub fn keyboard(
     if arrange_keys(fired, &mut duel) {
         return;
     }
+    // Text fields, log search, menus and the zone filter have all had the
+    // chord first. Like the button this only ever edits the current draft.
+    if fired.has(Action::UndoDraft) {
+        pick_choice(&mut duel, baylee_client_core::interaction::UNDO);
+        return;
+    }
     if move_the_cursor(fired, &mut duel) {
         return;
     }
@@ -411,12 +417,7 @@ fn number_keys(typed: &mut MessageReader<KeyboardInput>, duel: &mut Duel) -> boo
         match &event.logical_key {
             Key::Character(s) => {
                 for digit in s.chars().filter_map(|c| c.to_digit(10)) {
-                    let appended = i.number().saturating_mul(10).saturating_add(digit);
-                    // `set_number` clamps, so "did it fit" is asked by
-                    // comparing what came back with what went in.
-                    if i.set_number(appended) != appended {
-                        i.set_number(digit);
-                    }
+                    i.append_digit(digit);
                     touched = true;
                 }
             }

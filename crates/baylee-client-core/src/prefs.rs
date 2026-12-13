@@ -157,17 +157,19 @@ pub enum Action {
     /// the game menu's row open it too).
     Friends,
     /// Show the table from the next player this seat controls, or from its
-    /// own chair again (CR 724.5; `perspective::Perspective::cycle`). Last
-    /// in the enum, so a stored keymap's order does not move.
+    /// own chair again (CR 724.5; `perspective::Perspective::cycle`).
     CyclePerspective,
+    /// Undo one gesture inside this question, never a submitted answer.
+    UndoDraft,
 }
 
 impl Action {
     /// Every action, in the order a settings screen should list them.
-    pub const ALL: [Self; 52] = [
+    pub const ALL: [Self; 53] = [
         Self::Primary,
         Self::Confirm,
         Self::ConfirmTargetBatch,
+        Self::UndoDraft,
         Self::Cancel,
         Self::ActivateCard,
         Self::GrantedActions,
@@ -230,6 +232,7 @@ impl Action {
             Self::Primary => Phrase::ActPrimary,
             Self::Confirm => Phrase::ActConfirm,
             Self::ConfirmTargetBatch => Phrase::ActConfirmTargetBatch,
+            Self::UndoDraft => Phrase::ShellUndo,
             Self::Cancel => Phrase::ActCancel,
             Self::ActivateCard => Phrase::ActActivateCard,
             Self::GrantedActions => Phrase::GrantedActions,
@@ -293,6 +296,7 @@ impl Action {
             Self::Primary
             | Self::Confirm
             | Self::ConfirmTargetBatch
+            | Self::UndoDraft
             | Self::Cancel
             | Self::GrantedActions
             | Self::ActivateCard
@@ -556,6 +560,14 @@ impl Keymap {
         bind(Action::Primary, vec![Chord::key("Enter")]);
         bind(Action::Confirm, vec![Chord::key("Space")]);
         bind(Action::ConfirmTargetBatch, vec![Chord::shift("Enter")]);
+        bind(
+            Action::UndoDraft,
+            vec![Chord {
+                ctrl: !cfg!(target_os = "macos"),
+                meta: cfg!(target_os = "macos"),
+                ..Chord::key("KeyZ")
+            }],
+        );
         bind(Action::Cancel, vec![Chord::key("Escape")]);
         bind(Action::ActivateCard, vec![Chord::key("KeyE")]);
         bind(Action::GrantedActions, vec![Chord::key("KeyJ")]);
@@ -648,6 +660,7 @@ impl Keymap {
         map.bindings.remove(&Action::ActivateGroup);
         map.bindings.remove(&Action::Report);
         map.bindings.remove(&Action::ConfirmTargetBatch);
+        map.bindings.remove(&Action::UndoDraft);
         map.bindings.remove(&Action::GrantedActions);
         map.bindings.remove(&Action::FocusPrevSeat);
         map.bindings.remove(&Action::ArrangementMenu);
@@ -2209,7 +2222,7 @@ mod tests {
     /// what they are bound to, and that the settings list names them.
     #[test]
     fn the_chat_actions_are_listed_grouped_and_bound_as_the_design_says() {
-        assert_eq!(Action::ALL.len(), 52);
+        assert_eq!(Action::ALL.len(), 53);
         let chat = [
             Action::ChatCommand,
             Action::ChatReply,

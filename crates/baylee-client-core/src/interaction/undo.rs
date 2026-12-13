@@ -203,6 +203,10 @@ mod tests {
         i.set_number(8);
         assert!(i.undo_last_edit());
         assert_eq!(i.number(), 9);
+        i.append_digit(4);
+        assert_eq!(i.number(), 4);
+        assert!(i.undo_last_edit());
+        assert_eq!(i.number(), 9);
         i.cap_number(3);
         assert_eq!(i.number(), 3);
         assert!(!i.can_undo());
