@@ -198,7 +198,9 @@ decoded by opus-decoder (MIT OR Apache-2.0).
 
 Adventure (13 December 2026). Created in collaboration with ElevenLabs
 (https://elevenlabs.io). The spoken lines and instrumental music are
-AI-generated. Higgsfield provided the music generation and limestone
-texture. See art/baylee/world/README.md and docs/legal.md for asset
-sources and terms. These recordings and textures are for use in the
-game. Keep them out of model training.
+AI-generated. Higgsfield provided the music generation, terrain textures,
+ancestry portraits and equipment artwork. See art/baylee/world/README.md
+and docs/legal.md for asset sources and terms. These assets are for use
+in the game. Keep them out of model training. The code licence grants no
+separate rights to the recordings. The provider terms linked in
+art/baylee/world/audio/README.md apply.

@@ -1,0 +1,61 @@
+# Sonnenhain equipment and portraits
+
+The [client artwork](../../../../crates/baylee-client/assets/world/icons)
+comes from two text-only Higgsfield generations on 13 December 2026.
+Both produced 1024 × 1024 PNGs. No reference images, card data, real
+people or other games' artwork were supplied. The portraits illustrate
+ancestries. The 3D character preview shows the player's own choices.
+
+## Equipment
+
+Higgsfield GPT Image 2.6, high quality, job
+`668b541b-8aa9-455a-ad25-96fe3fb7da55`. Source SHA-256
+`ab89cc5cd113c089e7ca0642cf2d63a367594a3f19437c9706c35e9a140a33fb`.
+
+The prompt asked for four equal oil-painted still lifes, lit from above
+left against smoky charcoal, with ivory highlights and a clear silhouette
+at small sizes. Gold leaves and a blue stone distinguish the Ring of Dew,
+an oak-leaf cage surrounds the Lantern Charm's amber light, and the Trail
+Boots have chestnut leather, red cuffs and worn brass buckles. The fourth
+panel, an alternate ring, is unused.
+
+## Portraits
+
+Higgsfield Nano Banana 2.1, job
+`d9fb7866-d6ac-4f95-bc34-dd16ee7ca6cc`. Source SHA-256
+`6333e9fd822711987035e1aac7ef1e9a3e490f0c5c42f5d709740cdb3db17efe`.
+
+The prompt asked for close-up oil portraits of four adult travellers
+with light across the cheekbones, gold trim and jewel-toned cloaks.
+The human has auburn hair and a teal cloak, the catfolk traveller has
+russet stripes and a violet cloak, the elf has silver hair and a moss
+cloak, and the dwarf has a braided beard and garnet cloth.
+
+## Client exports
+
+Each tile was cropped with `sips -c SIDE SIDE --cropOffset Y X`, then
+resized separately with `sips -Z 256`. Coordinates are in source pixels
+from the upper left. The inset excludes the edges of neighbouring tiles.
+
+| PNG | X | Y | Side | SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| band | 4 | 4 | 504 | `53b151e4ae0422528239cf94822c9ad561f3c7a3ac839b3fe4b812ca1e62a579` |
+| charm | 516 | 4 | 504 | `4a2c01db9c1af5fdd0bd54852a57d5db1efcc5b0e70c513023a5ff93bb800a22` |
+| boots | 4 | 516 | 504 | `82a7fbad2aa430074cde5234163c9168b0471f359c0c5fb1554cc4605ce8556d` |
+| human | 6 | 6 | 500 | `766d5aaee7ac2e51c4dd2becee52e9eae1de4767a74497beb95f1374dfdf1374` |
+| catfolk | 518 | 6 | 500 | `2cd5121a326451f4c63656a93cf619304d70a5265475b15e5d7d487433c0649b` |
+| elf | 6 | 518 | 500 | `03129fedce42415868aa60cc49b6108d9c6851753adeba37bccb104b8bf880cf` |
+| dwarf | 518 | 518 | 500 | `52067d6ed85a768771deba907a132d9f6514bab3d38a90f9558fc2686dd02ccd` |
+
+## Asset review
+
+The [Fan Content Policy and FAQ](https://company.wizards.com/en/legal/fancontentpolicy)
+say “Don’t use Wizards’ logos and trademarks.” The paintings carry no
+such marks. The [Scryfall API terms](https://scryfall.com/docs/api#use-of-scryfall-data-and-images)
+say “You may not use Scryfall data to create new games”. These paintings
+use no Scryfall data or [card imagery](https://scryfall.com/docs/api/images).
+
+The files are AI-generated. Under the [Higgsfield terms](https://higgsfield.ai/terms-of-use-agreement)
+§§4.4 and 5.2(iv), keep them and their derivatives out of model training.
+See the [project review](../../../../docs/legal.md) and
+[notices](../../../../NOTICE) for scope and attribution.

@@ -7,6 +7,8 @@ versioned local assets. The realm sends identifiers, never media URLs.
   and how to rebuild the client meshes.
 * [Score and voices](audio/README.md) records the ElevenLabs dialogue and
   the instrumental track generated through Higgsfield.
+* [Equipment and portraits](icons/README.md) covers the four ancestry
+  paintings and three item illustrations.
 * [Limestone paving](../../../crates/baylee-client/assets/world/stone.png)
   came from one text-only Higgsfield generation on 13 December 2026,
   job `5c6d1a58-91bf-49f5-af1e-2ada8b0b3db8`. The brief called for a square

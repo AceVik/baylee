@@ -10,6 +10,13 @@ story, sound and models independent. No Wizards media, new card scripts,
 copied maps, commercial game assets or additional card image service are
 part of this change. Retain the project's unofficial fan notices.
 
+The second art pass uses the project's own models, original terrain and
+map drawings and [text-prompted portraits and equipment](../art/baylee/world/icons/README.md).
+The [paper boat dialogue](../art/baylee/world/audio/README.md) uses stock
+voices and original writing. Keep the provider restrictions, including
+the [ElevenLabs use policy](https://elevenlabs.io/use-policy), with these
+recordings. The software licence does not grant separate media rights.
+
 The [asset register](../art/baylee/world/README.md) records the inputs and
 providers. The review covers [Higgsfield](https://higgsfield.ai/terms-of-use-agreement)
 §§4.4 and 5.2(iv), [ElevenLabs EEA terms](https://elevenlabs.io/terms-of-use-eu)
