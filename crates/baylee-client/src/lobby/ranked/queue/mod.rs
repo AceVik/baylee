@@ -63,6 +63,24 @@ pub(super) fn selected(state: &LobbyState) -> Option<(uuid::Uuid, &DeckSummary)>
         .or_else(|| choices(state).next())
 }
 
+/// A pending credit may arrive after queue admission. It is the only
+/// metadata copied from the live shelf. A later print, even of the same
+/// card and deck, cannot supply a different illustrator.
+fn with_credit(deck: &DeckSummary, shelf: &[DeckSummary]) -> Box<DeckSummary> {
+    let mut shown = Box::new(deck.clone());
+    if let Some(picture) = shown.leaders.first_mut().or(shown.signature.as_mut())
+        && picture.artist.trim().is_empty()
+        && !picture.scryfall_id.is_empty()
+        && let Some(live) = shelf
+            .iter()
+            .filter_map(DeckSummary::picture)
+            .find(|live| live.scryfall_id == picture.scryfall_id && !live.artist.trim().is_empty())
+    {
+        picture.artist.clone_from(&live.artist);
+    }
+    shown
+}
+
 #[derive(PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)] // independent worker, table and picker states
 pub(super) struct Look {
@@ -159,7 +177,7 @@ pub(super) fn look(
             .opponent()
             .map(|o| (o.name.clone(), o.ai.clone())),
         queue: drawn_queue(state),
-        deck: selected(state).map(|(_, deck)| Box::new(deck.clone())),
+        deck: selected(state).map(|(_, deck)| with_credit(deck, state.lobby.decks())),
         own,
         preview: preview::look(state),
     }
@@ -1727,6 +1745,30 @@ pub(super) fn animate(
 #[cfg(test)]
 mod result_tests {
     use super::*;
+
+    #[test]
+    fn an_artist_arriving_after_freeze_must_match_the_print() {
+        let deck = |print: &str, artist: &str| DeckSummary {
+            signature: Some(baylee_core::deckdigest::Leader {
+                name: "Island".into(),
+                scryfall_id: print.into(),
+                artist: artist.into(),
+                ..default()
+            }),
+            ..default()
+        };
+        let frozen = deck("A", "");
+        assert!(
+            with_credit(&frozen, &[deck("B", "Later")])
+                .picture()
+                .unwrap()
+                .artist
+                .is_empty()
+        );
+        let shown = with_credit(&frozen, &[deck("B", "Later"), deck("A", "Original")]);
+        assert_eq!(shown.picture().unwrap().artist, "Original");
+        assert!(frozen.picture().unwrap().artist.is_empty());
+    }
 
     #[test]
     fn search_heading_names_the_format_and_stage_changes_on_time() {

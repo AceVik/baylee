@@ -148,7 +148,12 @@ impl Source {
         };
         // Keep the selected printing and artist before projecting playable rows.
         // This runs once on the worker, never in the animation/paint path.
-        crate::lobby::central::decks::portraits::from_draft(draft).apply(&mut summary);
+        let mut portrait = crate::lobby::central::decks::portraits::from_draft(draft);
+        crate::lobby::offline::credit_cached_artists(
+            &mut portrait.digest,
+            &crate::lobby::thumbnails::cached_artists(),
+        );
+        portrait.apply(&mut summary);
         let snapshot = self.project(version, format)?;
         validate_ranked_deck(format, &snapshot.registration.deck, facts.as_deref())
             .map_err(FreezeError::InvalidDeck)?;

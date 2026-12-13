@@ -205,8 +205,8 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
     state.ranked.revision = state.ranked.revision.wrapping_add(1);
 }
 
-/// Follows keyboard navigation inside the activity rail. Wheel and thumb input
-/// retain their own offset until focus actually moves to another control.
+/// Follows keyboard navigation in the activity rail, desk and picker. Wheel
+/// and thumb input keep their offset until focus moves to another control.
 pub(super) fn reveal_focus(
     focus: Res<bevy::input_focus::InputFocus>,
     visible: Res<bevy::input_focus::InputFocusVisible>,
@@ -229,7 +229,9 @@ pub(super) fn reveal_focus(
         .get()
         .filter(|_| visible.0)
         .and_then(|e| controls.get(e).ok().map(|value| (e, value)))
-        .filter(|(_, (stop, _, _))| stop.table == orders::PLAY.name)
+        .filter(|(_, (stop, _, _))| {
+            [orders::PLAY.name, super::ORDER.name, orders::PICKER.name].contains(&stop.table)
+        })
     else {
         *last = None;
         return;
@@ -242,7 +244,11 @@ pub(super) fn reveal_focus(
         let Ok((list, view, origin, mut scroll)) = rails.get_mut(ancestor) else {
             continue;
         };
-        if list.0 != crate::lobby::List::Discovery || view.size().y <= 0.0 {
+        if !matches!(
+            list.0,
+            super::List::Discovery | super::List::RankedDesk | super::List::DeckPicker
+        ) || view.size().y <= 0.0
+        {
             continue;
         }
         let top = at.translation.y - control.size().y * 0.5;
