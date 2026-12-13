@@ -9,6 +9,7 @@ struct Source {
     game: String,
     seat: client_core::lobby::GameSeat,
     sides: Vec<u8>,
+    team_revision: Option<u64>,
     label: String,
 }
 #[derive(Component)]
@@ -35,6 +36,7 @@ pub(in crate::lobby::room) fn source(
                 game: game.id.clone(),
                 seat: s.clone(),
                 sides: current(game),
+                team_revision: game.team_name_book().map(|names| names.revision),
                 label: format!("P{}    {}", s.seat + 1, seat::display_name(name, 16)),
             },
         ));

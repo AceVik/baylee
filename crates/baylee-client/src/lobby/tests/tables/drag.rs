@@ -61,6 +61,124 @@ fn team(app: &App, at: usize) -> Option<u8> {
     app.world().resource::<LobbyState>().lobby.games()[0].seats[at].team
 }
 
+fn name_team(app: &mut App, side: u8, name: &str) {
+    tap_control(app, "edit team", |p| {
+        *p == Press::Room(RoomPress::TeamTarget(side))
+    });
+    tap_control(app, "team name", |p| {
+        *p == Press::Shared(SharedPress::Focus(Field::TeamName))
+    });
+    for c in name.chars() {
+        app.world_mut().write_message(typed(c));
+    }
+    app.update();
+    assert_eq!(
+        app.world()
+            .resource::<LobbyState>()
+            .lobby
+            .field(Field::TeamName),
+        name
+    );
+    app.world_mut()
+        .write_message(pressed(KeyCode::Enter, Key::Enter));
+    for _ in 0..6 {
+        app.update();
+    }
+}
+
+#[test]
+fn named_target_shows_in_the_preview_and_reset_preserves_members() {
+    let mut app = seated_in_a_room();
+    let touch = PointerId::Touch(7);
+    let side = RoomPress::TeamTarget(1);
+    down(&mut app, touch, RoomPress::Inspect(0));
+    release(&mut app, touch, side);
+    name_team(&mut app, 1, "Ravens");
+    assert_eq!(
+        app.world().resource::<LobbyState>().lobby.games()[0].team_name(1),
+        Some("Ravens")
+    );
+    down(&mut app, touch, RoomPress::Inspect(1));
+    input(
+        &mut app,
+        touch,
+        side,
+        PointerAction::Move {
+            delta: Vec2::Y * 120.,
+        },
+        120.,
+    );
+    assert!(
+        labels(&mut app)
+            .iter()
+            .any(|text| text.contains("→  Ravens"))
+    );
+    assert_eq!(team(&app, 1), None);
+    release(&mut app, touch, side);
+    assert!(
+        !labels(&mut app)
+            .iter()
+            .any(|text| text.contains("→  Ravens"))
+    );
+    assert_eq!(team(&app, 1), Some(1));
+    tap_control(&mut app, "edit team", |p| *p == Press::Room(side));
+    tap_control(&mut app, "restore team number", |p| {
+        *p == Press::Room(RoomPress::ResetTeamName)
+    });
+    assert_eq!(
+        app.world().resource::<LobbyState>().lobby.games()[0].team_name(1),
+        None
+    );
+    assert_eq!(team(&app, 1), Some(1));
+}
+
+#[test]
+fn drop_during_a_quiet_refresh_waits_and_rechecks_the_roster() {
+    for changed in [false, true] {
+        let mut app = seated_in_a_room();
+        let mouse = PointerId::Mouse;
+        down(&mut app, mouse, RoomPress::Inspect(0));
+        assert!(
+            app.world_mut()
+                .resource_mut::<LobbyState>()
+                .lobby
+                .refresh()
+                .is_some()
+        );
+        app.update();
+        release(&mut app, mouse, RoomPress::TeamTarget(1));
+        assert_eq!(team(&app, 0), None);
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            let mut games = state.lobby.games().to_vec();
+            if changed {
+                games[0].seats[1].team = Some(1);
+            }
+            state.lobby.apply(LobbyEvent::Games(GameListing::of(games)));
+        }
+        for _ in 0..6 {
+            app.update();
+        }
+        assert_eq!(team(&app, 0), (!changed).then_some(1));
+    }
+}
+
+#[test]
+fn duplicate_team_name_keeps_editor_open_and_leaves_existing_teams_untouched() {
+    let mut app = seated_in_a_room();
+    for seat in 0..2 {
+        down(&mut app, PointerId::Mouse, RoomPress::Inspect(seat));
+        release(&mut app, PointerId::Mouse, RoomPress::TeamTarget(seat + 1));
+    }
+    name_team(&mut app, 1, "Ravens");
+    name_team(&mut app, 2, "ravens");
+    let state = app.world().resource::<LobbyState>();
+    let game = &state.lobby.games()[0];
+    assert!(state.room_target.is_some());
+    assert_eq!(game.team_name(1), Some("Ravens"));
+    assert_eq!(game.team_name(2), None);
+}
+
 #[test]
 fn drag_survives_relayout_then_joins_a_tile_and_returns_to_solo() {
     let mut app = seated_in_a_room();

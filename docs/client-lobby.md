@@ -144,10 +144,22 @@ the separate network path through Central and the assigned game host.
 ## Tables and teams
 
 Table discovery keeps its filters and exposes full rooms separately.
-In the waiting room a drag captures a stable seat identity on press.
-The pointer or touch can cross a redraw without losing the source tile.
-The release is checked against the current seat and destination before
-the host submits a team change. A tap still opens the seat controls.
+In the waiting room the host drags a portrait to a team, another member's
+tile, the new team button or the solo button. A floating label names the
+seat and destination. The source tile flashes in its new colour only once
+the listing confirms the move. A tap on the portrait opens the same
+assignment choices. A background refresh preserves the drag across a redraw.
+A release during the refresh waits for the response and is cancelled if
+the room, host, source seat or team assignments changed.
+
+The central team strip shows members to all participants. The host can
+select a team's pencil, name it and press Enter or Save. Reset restores
+the localised number. The same names appear in the seat map, player
+details and starting board choices. An offline room owns its names in
+memory. If an older gateway omits the team name book, the host sees a
+local-only notice. Those names stay in the host's session while they own
+that table. No rename request goes to the older gateway. The server
+contract and revision checks are in [the protocol](protocol.md).
 
 ## The Advent calendar
 
