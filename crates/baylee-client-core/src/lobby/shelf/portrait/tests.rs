@@ -70,6 +70,40 @@ fn a_plan_needs_enablers_and_payoffs_and_adequate_coverage() {
 }
 
 #[test]
+fn actual_printed_threats_drive_the_plan_and_the_art_instead_of_lands_and_splashes() {
+    let deck = rows(&[
+        "4 White Knight",
+        "4 Savannah Lions",
+        "4 Benalish Hero",
+        "1 Shivan Dragon",
+        "24 Plains",
+    ]);
+    let portrait = Portrait::of("freeform", &deck, &rows(&["12 Wrath of God"]), &[]);
+    let face = portrait.digest.signature.unwrap();
+    assert_eq!(portrait.style, Style::Aggro);
+    assert!(matches!(
+        face.name.as_str(),
+        "White Knight" | "Savannah Lions" | "Benalish Hero"
+    ));
+    assert!(!face.scryfall_id.is_empty());
+}
+
+#[test]
+fn genuine_card_profiles_recognize_interaction_plus_draw_as_control() {
+    let spells = rows(&[
+        "4 Counterspell",
+        "4 Ancestral Recall",
+        "4 Swords to Plowshares",
+        "2 Wrath of God",
+        "2 Serra Angel",
+        "12 Island",
+        "12 Plains",
+    ]);
+    let portrait = Portrait::of("freeform", &spells, &[], &[]);
+    assert_eq!(portrait.style, Style::Control);
+}
+
+#[test]
 fn offline_cache_distinguishes_zones_commands_and_format() {
     let deck = rows(&["4 Grizzly Bears"]);
     let main = Portrait::key("standard", &deck, &[], &[]);
