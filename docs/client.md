@@ -14051,6 +14051,11 @@ are attached before layout in PostUpdate, so a fresh bar never renders a plain
 fallback frame before its surface arrives. Header ghost controls use eased tint
 rather than a separate resting sheen.
 
+Header menus measure the trigger relative to the safe area's origin. They use
+the unrounded panel width to avoid feeding pixel rounding back into layout.
+The first measured frame moves the panel, pointer and hit targets together
+before display, including when a camera cutout shifts the header.
+
 Table discovery shows gateway context, live counts and room actions. Online deck
 selection belongs to the room; offline play keeps its deck-and-house controls.
 A protected room requests its password in a modal identified by game id, with

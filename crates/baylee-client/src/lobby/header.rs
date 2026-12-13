@@ -2183,7 +2183,7 @@ pub(super) fn install(app: &mut App) {
             PostUpdate,
             (
                 discard_detached,
-                place_header_popovers,
+                place_header_popovers.before(bevy::ui::UiSystems::PostLayout),
                 stand_over_the_update_card.before(bevy::ui::UiSystems::PostLayout),
             )
                 .after(bevy::ui::UiSystems::Layout)
