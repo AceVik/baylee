@@ -9,14 +9,9 @@
 //! that mattered*, so grouping here is conservative in three independent
 //! ways:
 //!
-//! - It only happens at all once the row cannot hold its cards — when
-//!   [`crate::layout::pack_gaps`] reports a fan. A fan exists so that cards
-//!   stay visible, and identical cards are the one case where that is not
-//!   worth doing: spreading them out says nothing their count does not. Two
-//!   Forests on a duel's row are two Forests, and a fourteenth is what turns
-//!   them into one card saying fourteen. Collapsing unconditionally is what
-//!   made the second land played swallow the first, and tapping one for mana
-//!   spit it back out — observed fault 19.
+//! - Face-down cards never share a pile. Other identical permanents pile
+//!   from two, on every lane. [`PermanentFan`] temporarily opens one such
+//!   pile for individual inspection, keeping large token armies bounded.
 //! - Objects only merge when every visible property matches — the same name,
 //!   power, toughness, damage, counters, tap state, and controller
 //!   ([`baylee_view::PublicObject::summary_key`]).
@@ -39,7 +34,9 @@ use baylee_view::{CounterEntry, ObjectStatus, PlayerView, PublicObject, RulesFac
 use std::collections::{HashMap, HashSet};
 
 mod lookup;
+mod permanent_fan;
 pub use lookup::Lookup;
+pub use permanent_fan::PermanentFan;
 
 /// Keyword bits the client renders as icons.
 ///

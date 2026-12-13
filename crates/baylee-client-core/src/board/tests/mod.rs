@@ -25,6 +25,7 @@ mod contracts;
 mod fan;
 mod lanes;
 mod openings;
+mod permanent_fan;
 mod piles;
 mod provenance;
 mod seats;
