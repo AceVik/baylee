@@ -43,6 +43,16 @@ const HINT_OFFSET: Vec2 = Vec2::new(14.0, 20.0);
 /// The widest the bubble grows before it wraps.
 const HINT_MAX_W: f32 = 340.0;
 
+/// Keep all four corners of a rotated control clear, including when a
+/// scaled table is shown on a HiDPI monitor. Bevy's inverse factor already
+/// includes both DPI and `UiScale`.
+fn hint_bounds(owner: &ComputedNode, position: &UiGlobalTransform) -> Rect {
+    let axes = position.matrix2;
+    let extent = axes.x_axis.abs() * owner.size().x + axes.y_axis.abs() * owner.size().y;
+    let factor = owner.inverse_scale_factor();
+    Rect::from_center_size(position.translation * factor, extent * factor)
+}
+
 /// Shows the hovered control's hint, and hides it when nothing named is
 /// under the pointer.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // a Bevy system
@@ -137,11 +147,8 @@ pub fn show_hint(
         )
     });
     let anchor = if let Some(Some((computed, xf))) = focus_box {
-        let scale = ui.as_ref().map_or(1.0, |s| s.0.max(0.001));
-        let factor = computed.inverse_scale_factor() / scale;
-        let centre = xf.translation * factor;
-        let half = computed.size() * (0.5 * factor);
-        Vec2::new(centre.x - half.x, centre.y + half.y + 6.0)
+        let owner = hint_bounds(computed, xf);
+        Vec2::new(owner.min.x, owner.max.y + 6.0)
     } else {
         pointer + HINT_OFFSET
     };

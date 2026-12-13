@@ -1,25 +1,25 @@
 //! Measured placement of the seat's detail card.
-use super::{Panel, motion, scale};
+use super::{Panel, hint_bounds, motion, scale};
 use bevy::prelude::*;
 
 const EDGE: f32 = 12.;
 const GAP: f32 = 16.;
 
-/// Keep all four corners of a rotated plate clear, even when the pointer
-/// enters at its edge. Bevy's inverse factor includes both DPI and `UiScale`.
-fn bounds(owner: &ComputedNode, position: &UiGlobalTransform) -> Rect {
-    let axes = position.matrix2;
-    let extent = axes.x_axis.abs() * owner.size().x + axes.y_axis.abs() * owner.size().y;
-    let factor = owner.inverse_scale_factor();
-    Rect::from_center_size(position.translation * factor, extent * factor)
+/// Keep the decorative frame inside the cutout-safe part of the window.
+fn area(window: &Window, ui: Option<&UiScale>, edges: Option<&scale::SafeEdges>) -> Rect {
+    let canvas = scale::space(window, ui);
+    let margin = edges.map_or(Vec2::ZERO, |e| e.margin(window, ui.map_or(1., |s| s.0)));
+    let hi = canvas - margin;
+    let lo = hi - scale::SafeEdges::content_size(canvas, margin);
+    Rect::from_corners(lo, hi)
 }
 
 /// Use the largest readable placement that avoids the whole owner. A chip
 /// on the bottom strip gets the space above it. A tall mid-table card can
 /// move to either side before it has to shrink.
-fn fit(owner: Rect, size: Vec2, canvas: Vec2) -> Option<(Vec2, f32)> {
-    let lo = Vec2::splat(EDGE);
-    let hi = canvas - lo;
+fn fit(owner: Rect, size: Vec2, area: Rect) -> Option<(Vec2, f32)> {
+    let lo = area.min + Vec2::splat(EDGE);
+    let hi = area.max - Vec2::splat(EDGE);
     let mut best = None;
     let mut scale = 0.;
     for (start, end) in [
@@ -76,6 +76,7 @@ pub(crate) fn place(
     mut commands: Commands,
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
+    edges: Option<Res<scale::SafeEdges>>,
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     children: Query<&Children>,
@@ -111,13 +112,13 @@ pub(crate) fn place(
         return;
     };
     let factor = measured.inverse_scale_factor();
-    let canvas = scale::space(window, ui.as_deref());
+    let safe = area(window, ui.as_deref(), edges.as_deref());
     let size = measured.unrounded_size() * factor;
     if size.min_element() <= 0. || owner.size().min_element() <= 0. {
         visibility.set_if_neq(Visibility::Hidden);
         return;
     }
-    let Some((center, fit)) = fit(bounds(owner, position), size, canvas) else {
+    let Some((center, fit)) = fit(hint_bounds(owner, position), size, safe) else {
         visibility.set_if_neq(Visibility::Hidden);
         return;
     };
@@ -156,15 +157,34 @@ mod tests {
             std::f32::consts::FRAC_PI_2,
             canvas,
         ));
-        let rect = bounds(&owner, &position);
+        let rect = hint_bounds(&owner, &position);
         assert!(rect.size().abs_diff_eq(Vec2::new(60., 300.), 0.001));
         for height in [470., 970.] {
             let size = Vec2::new(400., height);
-            let (center, scale) = fit(rect, size, canvas).unwrap();
+            let (center, scale) = fit(rect, size, Rect::from_corners(Vec2::ZERO, canvas)).unwrap();
             let card = Rect::from_center_size(center, size * scale);
             assert!(card.min.x >= rect.max.x + GAP - 0.01);
             assert!(card.min.y >= EDGE - 0.01 && card.max.y <= canvas.y - EDGE + 0.01);
             assert!((scale - (696. / height).min(1.)).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn the_cutout_does_not_cover_either_end_of_the_detail_card() {
+        let window = Window {
+            resolution: bevy::window::WindowResolution::new(2400, 1080)
+                .with_scale_factor_override(2.),
+            ..default()
+        };
+        let edges = scale::SafeEdges::from_cutout(150, 0, 0, 0);
+        let safe = area(&window, Some(&UiScale(0.75)), Some(&edges));
+        let size = Vec2::new(400., 410.);
+        for x in [130., 1470.] {
+            let chip = Rect::from_center_size(Vec2::new(x, 650.), Vec2::new(86., 56.));
+            let (center, scale) = fit(chip, size, safe).unwrap();
+            let panel = Rect::from_center_size(center, size * scale);
+            assert!(panel.min.x >= 100. + EDGE && panel.max.x <= 1500. - EDGE);
+            assert!(panel.max.y <= chip.min.y - GAP);
         }
     }
 
