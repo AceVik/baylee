@@ -968,26 +968,17 @@ accident, and arithmetic borrows nothing.
 
 ## Eight seats
 
-- Seat information attaches to the **ledge inside** each seat's own rim, on
-  the long edge nearest the middle of the table: name, life, priority and turn
-  at the end of that band which projects leftmost, zone counts at the other
-  end, and the twelve phase steps horizontally between them. These are three
-  separately projected text panels sharing one band and one scale, not one
-  full-width shelf toolbar. `hud/seatbar/attached.rs` owns their drawing; the
-  smallest overview keeps the legacy `Mark` fallback. Historical shelf
-  geometry below still controls card-lane reservations and fallback density,
-  not desktop panel bounds.
-
-  Where the fallback starts is worth knowing rather than discovering at a
-  table. Photographed on a 1728×1052 window: **four** seats still get the
-  panels, turned with their mats — a side seat's band runs up and down the
-  screen and its ink is turned with it.
-  **Eight** seats do not: every bar drops to `Mark`, which is a row of pips
-  and a priority stroke, so nobody's life total is on the screen at all. That
-  is the fallback behaving as designed and it is also the hole in it.
-  `attached.rs` is written to give a **focused** seat its panels back, which
-  is the way out; that path is not measured here, and the eight-seat table is
-  where to measure it.
+- The plate and twelve phase steps turn with the inner rim of each seat's
+  battlefield (`hud/seatbar/attached.rs`). The far plate mirrors the near
+  one. Floating mana faces the mat in a separate strip, so its appearance
+  leaves the plate in place. The clock and life effects follow the plate
+  as it moves aside for the stack and returns.
+- Short projected ledges use a single line with a portrait, a larger name
+  and life total. The seat details and phase controls remain available.
+  `Shelf::presentation` reserves the old `Mark` fallback for ledges shorter
+  than 96 or shallower than 3 logical pixels. The projection still uses the
+  underlying shelf geometry to reserve the card lanes. The retained plate
+  updates its life, mana and hint in place between draws.
 - Seats sit on a ring, local seat at the near edge, opponents clockwise **in
   turn order** — the player on your left acts after you. Allies share a side
   and face the same way; everybody else has a side to themselves.
@@ -4931,6 +4922,12 @@ lockup returns.
 
 ### The shell's header and strips
 
+The lobby, multiplayer list, deck shelf and editor mark their padded
+content with `PageBody`. Only this area slides on navigation, within its
+gutter, over 160 ms. A rebuilt page continues the current transition.
+Headers and modal surfaces keep their own positions. Reduced motion
+places the page at its destination immediately.
+
 Every signed-in lobby screen and the builder use the shell's shared header
 frame and status controls (`shellkit::header`). The builder replaces the
 navigation with its breadcrumb, editable deck name, compact icon actions
@@ -5713,6 +5710,13 @@ input mode. The card window's quantity controls use the same helper.
 A centred box holds the quantity between the two square faces. Cost rows
 retain `manaui::spawn_cost`'s scaled spacing between complete symbols;
 hybrid and Phyrexian symbols stay intact.
+
+During the first pool read, `buildui::virtual_rows::pool_geometry` supplies
+the row pitch and column count for both the placeholders and the live
+cards. Deck templates load inside their final grid. These passive cells
+share the shell's `states::animate_skeletons` highlight, capped at 24
+updates per second and static under reduced motion.
+
 The header holds
 the one save state ("Unsaved · n changes", "Saved ✓ · n min ago", "Couldn't
 save · Retry"). The tree is retained section by section (`buildui::retained`):
