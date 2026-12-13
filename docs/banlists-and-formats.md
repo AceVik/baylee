@@ -38,8 +38,8 @@ marked `Generated` and `Implemented` both have rules-complete coverage.
 | Commander | Ordinary Commander, 100 including the leaders, singleton, no sideboard, commander identity including circled colors | `commander` | 40 |
 
 Baylee Highlander uses its existing singleton shape with Vintage paper-card
-legality. The catalog has no separate Baylee Highlander verdict. The client
-uses `formats::validate_highlander` for both open decks and saved variants.
+legality. The catalog has no separate Baylee Highlander verdict. Open decks
+and saved variants call `formats::validate` with the `highlander` key.
 It can already flag a wrong size or duplicate before the catalog arrives.
 The host still makes the admission decision. Commander
 retains the game's ordinary commander rules for a two-player table. Every
@@ -56,6 +56,29 @@ row order, finishes and language do not affect play. For Deck Elo the host
 reports counts by Oracle identity and commander role. Main and sideboard
 counts are merged, so moving a copy between those zones leaves the rating
 pool intact. A ranked registration admits up to 250 copies across all zones.
+
+## European Highlander in the deck builder
+
+The [European Highlander council](https://europeanhighlander.eu/rules/)
+requires at least 100 cards, singleton with exceptions for basic lands and
+explicit card text, and no sideboard, companions or wishboard. Its deck key
+is `euhighlander` and it has no Ranked queue. Search with `f:euhighlander`,
+`banned:euhighlander` or the short key `euhl`. The existing `highlander`
+key keeps the Baylee Ranked rules above.
+
+The 15 November 2026 ruling is recorded by card identity in
+`crates/cards/src/formats/highlander.rs`. Named bans work offline. The
+Vintage catalog supplies paper legality and category exclusions for ante,
+Conspiracy, stickers and Attractions. A Vintage restriction alone allows
+the normal singleton in Europe. The builder still needs catalog verdicts
+to mark a deck legal. The compiled pool currently has no playable exceptions
+that allow extra copies by card text. Add their copy limits when introducing
+those cards into the pool.
+
+`cargo tools highlander` checks the [current council list](https://europeanhighlander.eu/rules/)
+against the snapshot. A change to a ban, category or trial requires review.
+Skullclamp and Sensei's Divining Top are provisionally legal through the
+next review on 15 February 2027. See [the tool and schedule](dev-tools.md#european-highlander-check).
 
 ## Built: the data and the filter keys
 
@@ -128,7 +151,7 @@ it.
 
 | Problem | Comes from |
 | --- | --- |
-| `too_few`, `wrong_size`, `sideboard_too_big` | the format's shape; the copy limit runs over deck and sideboard (CR 100.4a), a sideboard is fifteen, a Commander deck has none (CR 903.5e) |
+| `too_few`, `wrong_size`, `sideboard_too_big` | `formats::limits_of` supplies size and sideboard limits. Copies count across both zones (CR 100.4a). Commander has no sideboard ([CR 903.5f](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)). |
 | `too_many_copies` | the shape's limit, per card over every row and printing, basics aside |
 | `leaders`, `not_a_leader`, `cannot_lead_together`, `leaders_not_taken` | commander eligibility, by `decks::leader_of` |
 | `outside_identity` | every face of the card, a modal double-faced card's back included |
@@ -162,7 +185,9 @@ every edit (`deckbuilder/legality.rs`) and keeps the answer, because a row reads
 it is drawn; there is no debounce, the check is that cheap. `DeckBuilder::overview` is
 what the foot draws and `deckcheck` words a problem once, for the builder and a
 refusal alike. The format is saved with the deck; the list is a question put to it,
-held for the session and not saved.
+held for the session and not saved. `deckcheck::saved_legality` uses the
+same checks on saved deck rows. Unreadable or overlarge rows cannot turn
+into an apparently legal deck through truncation.
 
 **Saving a deck is never refused for being illegal.** `POST /decks` asks what a game
 could not be built from (a line that does not read, a card this pool lacks, 250 cards

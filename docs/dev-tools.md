@@ -27,6 +27,23 @@ diagnostics go to stderr. CLI arguments, especially account passwords, must
 not be copied into transcripts. No command is automatically authorised to
 contact production or run a release.
 
+## European Highlander check
+
+`cargo tools highlander` compares the checked-in
+[European Highlander bans](banlists-and-formats.md#european-highlander-in-the-deck-builder)
+with the [council rules](https://europeanhighlander.eu/rules/). It reads
+only that HTTPS page and the local snapshot. Missing entries, an unexpected
+page layout, a changed ruling or an expired trial fail the check. Review the
+council decision and its effective date before updating the snapshot, trial
+checks and tests together.
+
+`.github/workflows/highlander.yml` runs the check on the 1st and 15th of
+each month at 17:29 UTC and supports manual dispatch. The workflow has
+read-only permissions and uses no deployment credentials. No network
+access to the council site occurs in a game or a unit test.
+
+## Script replacements
+
 | Former script | Rust command |
 | --- | --- |
 | `scripts/devctl/recording.py` | `cargo tools recording record`, `encode`, `status`, `stop` |

@@ -1,6 +1,7 @@
 //! Native development tools, independent of the game engine and renderer.
 mod art;
 mod forge;
+mod highlander;
 mod hooks;
 mod installers;
 mod package;
@@ -28,6 +29,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Compare the European Highlander council's current bans with this checkout.
+    Highlander,
     /// Resolve exact-edition German print IDs for the frozen Tower palette.
     Prints(prints::Args),
     /// Capture and inspect dev-control recordings (GIF, WebP, contact sheets).
@@ -126,6 +129,7 @@ fn main() -> anyhow::Result<()> {
         });
     let root = root.as_path();
     let result = match cli.command {
+        Command::Highlander => highlander::run(root),
         Command::Recording { args } => recording::run(root, &args),
         Command::Shell { args } => shell::run(root, &args),
         Command::Release { args } => release::run(root, &args),
