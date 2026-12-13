@@ -305,8 +305,7 @@ pub fn spawn_finish(
     fonts: Option<Res<UiFonts>>,
     sheets: Option<Res<UiSheets>>,
     texts: Option<Res<crate::cardtext::CardTexts>>,
-    windows: Query<&Window>,
-    ui: Option<Res<UiScale>>,
+    lights: Option<ResMut<Assets<crate::ambience::finale::Light>>>,
     behind: Option<Res<crate::outside::Behind>>,
 ) {
     // A local Advent puzzle says how it ended in its own overlay.
@@ -331,7 +330,6 @@ pub fn spawn_finish(
     let seat = statics.map_or(PlayerId::new(0), |statics| statics.your_seat);
     let team = duel.my_team();
     let lang = Lang::of(&settings.lang);
-    let _ = (&windows, &ui);
 
     let root = spawn_finish_root(&mut commands);
 
@@ -376,6 +374,13 @@ pub fn spawn_finish(
             .with_child((sheet_surface(sheets), Settling::grain()));
     }
     commands.entity(root).add_child(sheet);
+    if duel.closed.is_none()
+        && !duel.watching
+        && let Some(won) = baylee_client_core::interaction::outcome(result, seat, team).won()
+        && let Some(mut lights) = lights
+    {
+        crate::ambience::finale::stage(&mut commands, &mut lights, root, sheet, won);
+    }
 
     write_the_verdict(
         &mut commands,

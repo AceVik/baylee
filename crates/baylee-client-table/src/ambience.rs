@@ -21,6 +21,8 @@ use bevy::ui::Pressed;
 
 use bevy::asset::embedded_asset;
 
+pub mod finale;
+
 // How a control answers the pointer is the kit's (`baylee_client_kit::feel`),
 // below the lobby and the table; every name keeps its old path here.
 pub use baylee_client_kit::feel::*;
@@ -128,6 +130,8 @@ impl Plugin for AmbiencePlugin {
         embedded_asset!(app, "shaders/donate_aura.wesl");
         embedded_asset!(app, "shaders/chat_glass.wesl");
         embedded_asset!(app, "shaders/ranked_aura.wesl");
+        embedded_asset!(app, "shaders/finale.wesl");
+        finale::install(app);
         app.add_plugins(UiMaterialPlugin::<AmbienceMaterial>::default());
     }
 }
@@ -515,6 +519,7 @@ struct Globals { time: f32 };
         // whole point of it being shared.
         let prelude = format!("{prelude}{}", include_str!("shaders/noise.wesl"));
         crate::cardmat::tests::check_wgsl(include_str!("shaders/ambience.wesl"), &prelude);
+        crate::cardmat::tests::check_wgsl(include_str!("shaders/finale.wesl"), &prelude);
     }
 
     #[test]

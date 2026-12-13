@@ -1144,7 +1144,8 @@ pub fn dim_the_table(
     mut veil: ResMut<Veil>,
     mut nodes: Query<&mut BackgroundColor, With<TableVeil>>,
 ) {
-    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    let still = prefs.as_ref().is_some_and(|p| p.all().reduce_motion);
+    let speed = prefs.as_ref().map_or(1., |p| p.all().motion_speed.factor());
     // A finished game darkens the table for the same reason a search does,
     // and it is the stronger case of the two: a dialog holds the whole
     // answer, and a game that is over has no answer left anywhere. The end
@@ -1156,7 +1157,7 @@ pub fn dim_the_table(
     } else {
         0.0
     };
-    let step = super::motion::exp_step(VEIL_RATE, time.delta_secs(), still);
+    let step = super::motion::exp_step(VEIL_RATE, time.delta_secs() * speed, still);
     let mut next_lit = veil.lit + (target - veil.lit) * step;
     if (next_lit - target).abs() < 0.001 {
         next_lit = target;
