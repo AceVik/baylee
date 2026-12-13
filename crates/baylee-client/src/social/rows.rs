@@ -528,7 +528,61 @@ pub(crate) fn fill_row(
                     inks.soft,
                 );
             }
-            if let Some(social::Attachment::Reaction { mark, .. }) = &body.attachment
+            if let Some(social::Attachment::Deck {
+                commanders, main, ..
+            }) = &body.attachment
+            {
+                span(
+                    commands,
+                    glyph::LIBRARY.to_string(),
+                    icon_tf(fonts, z(inks.pt)),
+                    inks.accent,
+                );
+                span(
+                    commands,
+                    format!("  {}", body.text),
+                    tf_bold(fonts, z(inks.pt)),
+                    body_col,
+                );
+                let cards = if commanders.is_empty() {
+                    main.first().map_or_else(Vec::new, |(id, _)| vec![*id])
+                } else {
+                    commanders.clone()
+                };
+                for card in cards {
+                    if let Some(def) =
+                        baylee_cards::by_index(baylee_core::ids::CardIndex::new(card))
+                    {
+                        let label = span(
+                            commands,
+                            format!("  [{}]", def.name()),
+                            tf(fonts, z(inks.pt)),
+                            inks.link,
+                        );
+                        commands.entity(label).insert((
+                            Pickable::default(),
+                            ChatCardLink {
+                                card,
+                                face: 0,
+                                print: None,
+                            },
+                        ));
+                    }
+                }
+            } else if let Some(social::Attachment::Replay { .. }) = &body.attachment {
+                span(
+                    commands,
+                    glyph::HISTORY.to_string(),
+                    icon_tf(fonts, z(inks.pt)),
+                    inks.accent,
+                );
+                span(
+                    commands,
+                    format!("  {}", body.text),
+                    tf_bold(fonts, z(inks.pt)),
+                    body_col,
+                );
+            } else if let Some(social::Attachment::Reaction { mark, .. }) = &body.attachment
                 && body.text == mark.text()
             {
                 let (icon, ink) = super::menu::reaction_ink(*mark);

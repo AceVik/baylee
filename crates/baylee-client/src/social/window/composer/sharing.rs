@@ -30,7 +30,23 @@ pub(super) fn sync(
     let (Some(key), Some(share)) = (key, &ui.share) else {
         return;
     };
-    let (target, colour, inks) = target_label(machine, machine.composer().target(), lang);
+    // Resolve the concrete destination. A sticky chip (or /r) alone is
+    // not a sufficient confirmation before sharing a private deck.
+    let target = match share.destination() {
+        Conv::Global => ChatPhrase::TabGlobal.text(lang).to_owned(),
+        Conv::Team { .. } => ChatPhrase::TabTeam.text(lang).to_owned(),
+        Conv::Table { .. } => ChatPhrase::TabTable.text(lang).to_owned(),
+        Conv::Group { id } => machine.contacts().group(id).map_or_else(
+            || ChatPhrase::TabGroup.text(lang).to_owned(),
+            |g| g.name.clone(),
+        ),
+        conv @ Conv::Dm { .. } => conv.partner(&machine.me().tag).map_or_else(
+            || ChatPhrase::TabPrivate.text(lang).to_owned(),
+            |tag| machine.person(tag).handle,
+        ),
+    };
+    let inks = LOBBY_INKS;
+    let colour = rows::channel_ink(share.destination(), &inks);
     let root = commands
         .spawn((
             Node {

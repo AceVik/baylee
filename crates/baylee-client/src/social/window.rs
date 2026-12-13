@@ -459,6 +459,12 @@ pub(crate) fn select_tab(host: &mut SocialHost, ui: &mut ChatUi, tab: ChatTab) {
     // conversation (`Intent::Panel` clears its count).
     ui.marker = host.machine().and_then(|m| first_unread(m, ui, tab));
     let conv = host.machine().and_then(|m| tab_conv(m, ui, tab));
+    if let Some(machine) = host.machine.as_mut()
+        && (ui.history_find.is_some()
+            || filter::hidden_channel(tab, &machine.prefs().filter(tab)).is_some())
+    {
+        machine.set_history_obscured(true);
+    }
     host.act(panel_intent(tab, conv));
 }
 
@@ -644,9 +650,23 @@ fn mark_read(
     mut ui: ResMut<ChatUi>,
     windows: Query<&Window>,
     lists: Query<&LogFollow, With<Part>>,
+    mut previous: Local<Option<u64>>,
 ) {
     let visible = ui.open && !ui.minimised && ui.tab != ChatTab::Log;
-    if !visible && ui.history_find.is_some() {
+    let account = host
+        .machine()
+        .map(|m| key_of(&(&m.me().gateway, &m.me().tag, &m.me().handle)));
+    let changed = previous.is_some() && *previous != account;
+    *previous = account;
+    if changed || account.is_none() {
+        if ui.share.is_some() {
+            ui.share = None;
+        }
+        if ui.row_menu.is_some() {
+            ui.row_menu = None;
+        }
+    }
+    if (!visible || changed || account.is_none()) && ui.history_find.is_some() {
         ui.history_find = None;
         if ui.field == Field::History {
             ui.typing = false;
@@ -827,6 +847,7 @@ fn presses(
                 }
             }
             ChatPress::Field => {
+                ui.history_find = None;
                 ui.typing = true;
                 ui.field = Field::Composer;
                 if ui.tab == ChatTab::Log
@@ -838,6 +859,7 @@ fn presses(
                 }
             }
             ChatPress::Send => {
+                ui.history_find = None;
                 if let Some(machine) = host.machine.as_mut() {
                     let (outcome, effects) =
                         machine.key(ComposerKey::Enter, super::now_ms(), &mut super::OsEntropy);

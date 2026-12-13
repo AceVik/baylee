@@ -16,6 +16,7 @@ use std::fmt::Write as _;
 pub(super) struct Selection {
     destination: ConvId,
     sender: String,
+    origin: u64,
     choices: Vec<Body>,
     index: usize,
 }
@@ -51,6 +52,11 @@ impl Selection {
         Some(Self {
             destination,
             sender: machine.me().tag.clone(),
+            origin: super::window::key_of(&(
+                &machine.me().handle,
+                &machine.me().gateway,
+                &lobby.gateway,
+            )),
             choices,
             index: 0,
         })
@@ -84,6 +90,7 @@ impl Selection {
             .and_then(|m| Self::open(m, lobby))
             .is_some_and(|now| {
                 now.sender == self.sender
+                    && now.origin == self.origin
                     && now.destination == self.destination
                     && now.choices.contains(&body)
             })
@@ -121,6 +128,7 @@ fn deck(builder: &DeckBuilder) -> Option<Body> {
         .filter(|c| !c.is_control())
         .take(60)
         .collect();
+    let text = format!("Deck · {name}  ({} + {})", size(&main), size(&side));
     let attachment = Attachment::Deck {
         main,
         side,
@@ -129,10 +137,6 @@ fn deck(builder: &DeckBuilder) -> Option<Body> {
     // Export is all-or-nothing. Refuse unknown registry entries rather
     // than silently dropping a card the receiving device cannot recover.
     decklist(&attachment)?;
-    let Attachment::Deck { main, side, .. } = &attachment else {
-        return None;
-    };
-    let text = format!("Deck · {name}  ({} + {})", size(main), size(side));
     Some(Body {
         text,
         attachment: Some(attachment),
