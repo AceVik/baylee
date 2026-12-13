@@ -20,6 +20,7 @@ use std::sync::{
     mpsc::{Receiver, TryRecvError},
 };
 use uuid::Uuid;
+pub(super) mod banner;
 mod draw;
 mod picker;
 #[cfg(test)]
@@ -30,8 +31,8 @@ use worker::{Deck, Job, Reply};
 pub(crate) const ORDER: TabOrder = TabOrder {
     name: "deck-appearance",
     stops: &[
-        "close", "sleeve", "mat", "default", "format", "sort", "item", "previous", "next", "back",
-        "apply", "retry",
+        "close", "sleeve", "mat", "banner", "position", "zoom", "default", "format", "sort",
+        "item", "previous", "next", "back", "apply", "retry",
     ],
     modal: true,
 };
@@ -45,6 +46,11 @@ pub(crate) struct EquipReward {
 #[require(crate::ui_button::UiButton)]
 pub(crate) struct OpenEditor;
 
+/// Open the same picker directly on a concrete private shelf entry.
+#[derive(Component, Clone, Copy)]
+#[require(crate::ui_button::UiButton)]
+pub(super) struct OpenShelf(pub Uuid);
+
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 #[require(crate::ui_button::UiButton)]
 enum Action {
@@ -54,6 +60,9 @@ enum Action {
     Sort,
     Deck(Uuid),
     Slot(Kind),
+    Banner,
+    Shift(i8, i8),
+    Zoom,
     Select(Option<Id>),
     Apply,
     Retry,
@@ -64,6 +73,7 @@ enum Action {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Origin {
     Editor(Uuid),
+    Shelf(Uuid),
     Reward(Id, Kind),
 }
 
@@ -79,6 +89,7 @@ pub(crate) struct Page {
     last_viewed: Option<Uuid>,
     kind: Option<Kind>,
     selected: Option<Id>,
+    framing: Option<banner::Framing>,
     pending: Option<Mutex<Receiver<Result<Reply, Error>>>>,
     problem: Option<Error>,
     list_index: usize,
@@ -87,6 +98,10 @@ pub(crate) struct Page {
 }
 
 impl Page {
+    fn editing(&self) -> bool {
+        matches!(self.origin, Some(Origin::Editor(_) | Origin::Shelf(_)))
+    }
+
     pub(crate) fn holds_keys(&self) -> bool {
         self.origin.is_some() || self.escape_held
     }
@@ -104,7 +119,7 @@ impl Page {
     fn read(&mut self, id: Uuid) {
         self.reading = Some(id);
         self.deck = None;
-        if matches!(self.origin, Some(Origin::Editor(_))) {
+        if self.editing() {
             self.list_index = 0;
         }
         self.request(Job::Read(id));
@@ -142,7 +157,7 @@ impl Page {
             ..Self::default()
         };
         match origin {
-            Origin::Editor(id) => self.read(id),
+            Origin::Editor(id) | Origin::Shelf(id) => self.read(id),
             Origin::Reward(id, kind) => {
                 self.kind = Some(kind);
                 self.selected = Some(id);
@@ -154,6 +169,8 @@ impl Page {
     fn loaded(&mut self, deck: Deck, saved: bool, images: &mut MessageWriter<LoadReward>) {
         let (kind, selected) = if let Some(Origin::Reward(id, kind)) = self.origin {
             (kind, Some(id))
+        } else if self.framing.is_some() {
+            (self.kind.unwrap_or(Kind::Playmat), self.selected)
         } else {
             let kind = self.kind.unwrap_or(Kind::Sleeve);
             (kind, worker::slot(deck.look, kind))
@@ -171,7 +188,8 @@ impl Page {
 pub(crate) fn install(app: &mut App) {
     app.init_resource::<Page>()
         .add_message::<EquipReward>()
-        .add_systems(Update, (open, act, poll, draw::render).chain());
+        .add_systems(Update, (open, act, poll, draw::render).chain())
+        .add_systems(PostUpdate, banner::paint.after(bevy::ui::UiSystems::Layout));
 }
 
 #[allow(clippy::too_many_arguments)] // Bevy provides keyboard, pointer, worker and inventory separately.
@@ -182,14 +200,22 @@ fn open(
     book: Res<Book>,
     mut requests: MessageReader<EquipReward>,
     mut clicks: Clicks<OpenEditor>,
+    mut shelf_clicks: Clicks<OpenShelf>,
     mut keys: MessageReader<Activated>,
     openers: Query<&OpenEditor>,
+    shelf_openers: Query<&OpenShelf>,
     mut refresh: MessageWriter<RefreshInventory>,
 ) {
     let reward = requests.read().last().map(|m| m.item);
-    let editor =
-        !clicks.read().is_empty() || keys.read().any(|a| a.by_key && openers.contains(a.entity));
-    if !editor && reward.is_none() && page.origin.is_none() {
+    let mut editor = !clicks.read().is_empty();
+    let mut shelf = shelf_clicks.read().last().map(|opening| opening.0);
+    for key in keys.read().filter(|a| a.by_key) {
+        editor |= openers.contains(key.entity);
+        if let Ok(opening) = shelf_openers.get(key.entity) {
+            shelf = Some(opening.0);
+        }
+    }
+    if !editor && shelf.is_none() && reward.is_none() && page.origin.is_none() {
         return;
     }
     if phase
@@ -214,6 +240,23 @@ fn open(
     {
         *page = Page::default();
     }
+    let on_shelf = |id: &Uuid| {
+        lobby.hub == super::Hub::Decks
+            && matches!(
+                lobby.lobby.screen(),
+                baylee_client_core::lobby::Screen::Table
+            )
+            && lobby
+                .lobby
+                .decks()
+                .iter()
+                .any(|d| Uuid::parse_str(&d.id).ok().as_ref() == Some(id))
+    };
+    if let Some(Origin::Shelf(id)) = page.origin
+        && !on_shelf(&id)
+    {
+        *page = Page::default();
+    }
     let handle = lobby.central_handle().filter(central::Handle::is_active);
     if page
         .owner
@@ -233,6 +276,7 @@ fn open(
                 .find(|r| r.id == id)
                 .map(|r| Origin::Reward(id, r.kind))
         })
+        .or_else(|| shelf.filter(on_shelf).map(Origin::Shelf))
         .or_else(|| {
             let deck = lobby.lobby.builder();
             (editor
@@ -282,6 +326,7 @@ fn poll(
 fn act(
     mut page: ResMut<Page>,
     book: Res<Book>,
+    mut prefs: ResMut<crate::prefs::Prefs>,
     mut clicks: Clicks<Action>,
     mut keys: MessageReader<Activated>,
     actions: Query<&Action>,
@@ -320,7 +365,11 @@ fn act(
             {
                 page.navigate(action);
             }
-            Action::Slot(kind) if matches!(page.origin, Some(Origin::Editor(_))) => {
+            Action::Banner if page.editing() => page.begin_banner(&prefs, &mut images),
+            Action::Shift(x, y) => page.shift(x, y),
+            Action::Zoom => page.zoom(),
+            Action::Slot(kind) if page.editing() => {
+                page.framing = None;
                 page.kind = Some(kind);
                 page.list_index = 0;
                 page.saved = false;
@@ -331,11 +380,11 @@ fn act(
                 }
             }
             Action::Select(selected)
-                if matches!(page.origin, Some(Origin::Editor(_)))
+                if page.editing()
                     && selected.is_none_or(|id| {
-                        book.inventory()
-                            .iter()
-                            .any(|r| r.id == id && Some(r.kind) == page.kind)
+                        book.inventory().iter().any(|r| {
+                            r.id == id && (page.framing.is_some() || Some(r.kind) == page.kind)
+                        })
                     }) =>
             {
                 page.saved = false;
@@ -359,6 +408,7 @@ fn act(
                     images.write(LoadReward(id));
                 }
             }
+            Action::Apply if page.framing.is_some() => page.save_banner(&book, &mut prefs),
             Action::Apply => page.apply(&book),
             _ => {}
         }

@@ -165,7 +165,7 @@ fn loading(c: &mut Commands, kit: Kit, body: Entity, foot: Entity, page: &Page, 
     }
 }
 
-fn slots(c: &mut Commands, body: Entity, kit: Kit, kind: Kind) {
+fn slots(c: &mut Commands, body: Entity, kit: Kit, kind: Kind, banner: bool) {
     let tabs = c
         .spawn(Node {
             width: percent(100),
@@ -185,14 +185,77 @@ fn slots(c: &mut Commands, body: Entity, kit: Kit, kind: Kind) {
             title(slot).text(kit.lang()),
             Action::Slot(slot),
             stop(key),
-            slot == kind,
+            !banner && slot == kind,
         );
     }
+    button(
+        c,
+        tabs,
+        kit,
+        Phrase::ShelfBanner.text(kit.lang()),
+        Action::Banner,
+        stop("banner"),
+        banner,
+    );
+}
+
+fn banner_preview(c: &mut Commands, body: Entity, kit: Kit, p: &Page, b: &Book) {
+    let Some(banner) = p.current_banner() else {
+        return;
+    };
+    super::banner::attach(c, body, kit, banner);
+    if b.image_error(banner.item).is_some() {
+        button(
+            c,
+            body,
+            kit,
+            Phrase::DeckAppearanceRetry.text(kit.lang()),
+            Action::RetryImage,
+            stop("retry"),
+            false,
+        );
+        return;
+    }
+    let row = crate::lobby::parts::row(c, kit, true);
+    c.entity(body).add_child(row);
+    line(
+        c,
+        row,
+        kit,
+        &format!(
+            "{}  {}% · {}%",
+            Phrase::ShelfPosition.text(kit.lang()),
+            banner.x,
+            banner.y
+        ),
+    );
+    for (index, (icon, dx, dy)) in [
+        (glyph::ARROW_LEFT, -25, 0),
+        (glyph::ARROW_RIGHT, 25, 0),
+        ('\u{f062}', 0, -25),
+        ('\u{f063}', 0, 25),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let arrow = crate::lobby::parts::icon_button(c, kit, icon, Action::Shift(dx, dy));
+        crate::lobby::orders::item(c, arrow, &ORDER, "position", index);
+        c.entity(row).add_child(arrow);
+    }
+    button(
+        c,
+        row,
+        kit,
+        Phrase::ShelfZoom.text(kit.lang()),
+        Action::Zoom,
+        stop("zoom"),
+        banner.close,
+    );
 }
 
 pub(super) fn contents(c: &mut Commands, body: Entity, foot: Entity, kit: Kit, p: &Page, b: &Book) {
     let lang = kit.lang();
-    let editor = matches!(p.origin, Some(Origin::Editor(_)));
+    let editor = p.editing();
     if !editor && p.reading.is_some() && p.pending.is_none() {
         reward::action(
             c,
@@ -235,13 +298,17 @@ pub(super) fn contents(c: &mut Commands, body: Entity, foot: Entity, kit: Kit, p
     let kind = p.kind.unwrap_or(Kind::Sleeve);
     deck_title(c, body, kit, &d.name);
     if editor {
-        slots(c, body, kit, kind);
+        slots(c, body, kit, kind, p.framing.is_some());
     }
     if let Some(item) = p
         .selected
         .and_then(|id| b.inventory().iter().find(|r| r.id == id))
     {
-        preview(c, body, kit, item, b, editor);
+        if p.framing.is_some() {
+            banner_preview(c, body, kit, p, b);
+        } else {
+            preview(c, body, kit, item, b, editor);
+        }
     } else if p.selected.is_some() {
         line(c, body, kit, Phrase::DeckAppearanceUnavailable.text(lang));
     }
@@ -250,7 +317,9 @@ pub(super) fn contents(c: &mut Commands, body: Entity, foot: Entity, kit: Kit, p
     }
     if p.pending.is_some() {
         line(c, foot, kit, Phrase::ChallengeLoading.text(lang));
-    } else if worker::slot(d.look, kind) == p.selected {
+    } else if p.matches_banner()
+        || (p.framing.is_none() && worker::slot(d.look, kind) == p.selected)
+    {
         // Saved says so with a green tick; the deck's look as it stands, muted.
         let said = crate::lobby::parts::glyph_line(
             c,
@@ -265,10 +334,13 @@ pub(super) fn contents(c: &mut Commands, body: Entity, foot: Entity, kit: Kit, p
             if p.saved { tokens::GAIN } else { tokens::MUTED },
         );
         c.entity(foot).add_child(said);
-    } else if p
-        .selected
-        .is_none_or(|id| b.inventory().iter().any(|r| r.id == id && r.kind == kind))
-    {
+    } else if p.selected.is_none_or(|id| {
+        if p.framing.is_some() {
+            b.image(id).is_some()
+        } else {
+            b.inventory().iter().any(|r| r.id == id && r.kind == kind)
+        }
+    }) {
         reward::action(
             c,
             foot,
@@ -292,7 +364,11 @@ fn designs(c: &mut Commands, body: Entity, kit: Kit, p: &Page, b: &Book, kind: K
         stop("default"),
         p.selected.is_none(),
     );
-    let items: Vec<_> = b.inventory().iter().filter(|r| r.kind == kind).collect();
+    let items: Vec<_> = b
+        .inventory()
+        .iter()
+        .filter(|r| p.framing.is_some() || r.kind == kind)
+        .collect();
     if items.is_empty() {
         let empty = crate::shellkit::states::empty(
             c,
@@ -400,7 +476,9 @@ pub(super) fn render(
             commands.entity(old.root).try_despawn();
         }
         let header = match origin {
-            Origin::Editor(_) => SheetHeader::new(Phrase::DeckAppearance.text(lang)),
+            Origin::Editor(_) | Origin::Shelf(_) => {
+                SheetHeader::new(Phrase::DeckAppearance.text(lang))
+            }
             Origin::Reward(id, _) => {
                 let mut header = SheetHeader::new(Phrase::DeckAppearanceChooseDeck.text(lang));
                 if let Some(item) = book.inventory().iter().find(|r| r.id == id) {

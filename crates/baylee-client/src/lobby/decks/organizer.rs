@@ -14,6 +14,46 @@ const FOLDER: char = '\u{f07c}';
 const TAG: char = '\u{f02b}';
 const PAGE: usize = 10;
 
+/// Keep common actions a single tap away. The overflow list still exposes
+/// their full captions for keyboard users.
+pub(super) fn actions(c: &mut Commands, kit: Kit, state: &LobbyState, index: usize) -> Vec<Entity> {
+    let lang = kit.lang();
+    let mut out = Vec::new();
+    for (icon, label, action) in [
+        (FOLDER, Phrase::ShelfManage, Action::File(index).press()),
+        (
+            '\u{f0c5}',
+            Phrase::DecksDuplicate,
+            Press::Decks(DecksPress::Duplicate(index)),
+        ),
+        (
+            '\u{f1da}',
+            Phrase::DecksHistory,
+            Press::Decks(DecksPress::History(index)),
+        ),
+    ] {
+        if label == Phrase::DecksHistory && !state.can_use_deck_history() {
+            continue;
+        }
+        let button = parts::icon_button(c, kit, icon, action);
+        c.entity(button)
+            .insert(super::hint::HoverHint(label.text(lang).into()));
+        out.push(button);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if state.has_central_account()
+        && let Ok(id) = uuid::Uuid::parse_str(&state.lobby.decks()[index].id)
+    {
+        let open = crate::lobby::deck_appearance::OpenShelf(id);
+        let button = parts::icon_button(c, kit, '\u{f53f}', open);
+        c.entity(button).insert(super::hint::HoverHint(
+            Phrase::DeckAppearance.text(lang).into(),
+        ));
+        out.push(button);
+    }
+    out
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Filing {
     pub editing: Option<String>,

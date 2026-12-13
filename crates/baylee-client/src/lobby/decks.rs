@@ -1349,7 +1349,7 @@ fn mine(
     for index in order {
         let deck = &lobby.decks()[index];
         let favourite = prefs.favourite(&deck.id);
-        let actions: Vec<Entity> = Vec::new();
+        let actions = organizer::actions(commands, kit, state, index);
         let more = spawn_vertical_more(
             commands,
             kit,
@@ -1444,6 +1444,8 @@ fn mine(
             crowned: !deck.commanders.is_empty(),
             identity: &deck.identity,
             art: deck.art(),
+            #[cfg(not(target_arch = "wasm32"))]
+            banner: prefs.deck_labels.get(&deck.id).and_then(|l| l.banner),
             meta: shelf::meta_line(lang, deck, now),
             style: deck.style.and_then(shelf::portrait::Style::label),
             badges,
@@ -1877,6 +1879,8 @@ fn house(
             identity: &deck.identity,
             art: deck.art(),
             meta: Phrase::DeckMeta.fill(lang, &[&copies, &deck.sideboard.to_string()]),
+            #[cfg(not(target_arch = "wasm32"))]
+            banner: None,
             style: None,
             badges,
             star: false,
@@ -1927,6 +1931,8 @@ pub(super) struct TileLook<'a> {
     pub(super) crowned: bool,
     pub(super) identity: &'a str,
     pub(super) art: Option<shelf::DeckArt>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) banner: Option<shelf::labels::Banner>,
     pub(super) style: Option<Phrase>,
     pub(super) meta: String,
     pub(super) badges: Vec<(String, Color)>,
@@ -3305,6 +3311,8 @@ mod tests {
             crowned: false,
             identity: "GW",
             art: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            banner: None,
             style: None,
             meta: String::new(),
             badges: Vec::new(),

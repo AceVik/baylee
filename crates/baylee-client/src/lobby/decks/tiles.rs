@@ -201,6 +201,10 @@ fn tile_gallery(
         ))
         .id();
     let title = gallery_title(commands, kit, lang, look, more);
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(banner) = look.banner {
+        crate::lobby::deck_appearance::banner::attach(commands, band, kit, banner);
+    }
     let body = horizontal(commands, kit);
     let width = if phone { 94.0 } else { 103.0 };
     let (picture, credit) = tile_art(commands, kit, lang, look, width);
@@ -511,6 +515,10 @@ fn tile_compact(
     commands.entity(tools).add_child(more);
     commands.entity(head).add_child(tools);
     commands.entity(card).add_child(head);
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(banner) = look.banner {
+        crate::lobby::deck_appearance::banner::attach(commands, card, kit, banner);
+    }
     // Keep metadata and art credit full-width below the header so narrow
     // columns beside the thumbnail never wrap them into tall multi-line slits.
     let meta = parts::line(
