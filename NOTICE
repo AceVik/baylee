@@ -174,6 +174,15 @@ Wizards of the Coast artwork. Such output may not be protectable by copyright;
 no exclusive right in it is claimed. See docs/legal.md §"New 4K vista loops"
 and §"Vista loops from Higgsfield", and art/baylee/README.md.
 
+Game, reward and chat effects (13 December 2026)
+The 27 WAV recordings in art/baylee/foley/out/ were edited from 24 AI
+outputs generated for this project via Higgsfield's Mirelo Text to Audio
+model. Only original text prompts were supplied. No exclusive rights in
+the generated content are claimed. Keep these recordings and derived data
+out of AI training under Higgsfield's terms, section 5.2(iv).
+https://higgsfield.ai/terms-of-use-agreement
+See docs/legal.md section 5 and art/baylee/foley/README.md.
+
 Recorded soundtrack (18 November 2026): the nine Ogg-Opus files in
 art/baylee/score/out/, the client's default music theme, are AI-generated
 instrumental music made on 17-18 November 2026 with the owner's own paid

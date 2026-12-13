@@ -182,7 +182,7 @@ not a broader legal approval.
    sharpest case of it, because a falling leaf, a snowflake and a shaft of
    light are exactly the three things a renderer normally reaches for a
    downloaded sprite sheet to draw — so there is no `textures/` directory to
-   audit, in the same way clause 5 leaves no `sounds/` one.
+   audit for the weather.
    A card drawn from its text (#259) is the same case: its name bar, type
    bar, text box and P/T box are a card's functional layout, drawn by our
    own shader in flat colours with no frame art, ornament or symbol, so it
@@ -630,8 +630,29 @@ not a broader legal approval.
    either; a sentence only screen readers hear says so and points to the
    copy buttons (which put the right text on the clipboard) and to the
    contact form.
-5. **Audio:** interface/gameplay cues remain original computed PCM in
-   `crates/baylee-client-table/src/sound.rs`. The revised five-suite score
+5. **Audio.** On 13 December 2026 the owner requested new game and chat
+   effects made with Higgsfield. The 24 original takes in
+   `art/baylee/foley/source/` were generated with Mirelo Text to Audio on
+   Higgsfield from text prompts written for Baylee. No reference recording,
+   named artist, external sample pack or catalogue track was used. The
+   client embeds only the 27 edited WAV files from `out/`. The music below
+   is unchanged.
+
+   [Higgsfield's terms](https://higgsfield.ai/terms-of-use-agreement),
+   checked 13 December 2026, §4.4 allow users to “transfer or sublicense
+   your rights in Outputs to your clients or other third parties”. Under
+   §5.2(iv) these outputs and derived data stay out of AI training. The
+   project's training pipeline does not use this audio. No exclusive
+   copyright in generated output is claimed. The underlying provider's
+   own terms were not independently reviewed.
+
+   The [Wizards Fan Content Policy and FAQ](https://company.wizards.com/en/legal/fancontentpolicy),
+   rechecked for this change, say “Don’t use Wizards’ Video or Music in
+   your Fan Content.” The new effects use neither. Scryfall's API and image
+   documentation were inaccessible during this check. The audio change
+   introduces no card image or API use.
+
+   The revised five-suite score
    (10.10.2026) is newly composed for Baylee (AGPL-3.0-only), with five
    original two-bar themes. No melody or recording from the user's two Risen
    references is reproduced or distributed. Those private files were used
