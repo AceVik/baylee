@@ -1,5 +1,6 @@
 //! Ranked surface and portrait treatment for the two in-game seat palettes.
 use super::RankArt;
+use crate::ambience::{ClickPulse, Feel};
 use baylee_core::ids::PlayerId;
 use bevy::{
     asset::embedded_asset,
@@ -110,6 +111,8 @@ struct PaletteParams {
     metal: Vec4,
     /// Turn, priority, motion and detail-panel mode.
     signals: Vec4,
+    /// Pointer warmth, press energy, selected target and keyboard aim.
+    interaction: Vec4,
 }
 
 impl UiMaterial for PaletteMaterial {
@@ -128,6 +131,12 @@ pub(crate) fn surface(
     let surface = commands
         .spawn((
             PaletteSurface(player, false),
+            // The kit takes hover/press from the parent of an ignored face.
+            // Only the engraved material paints the effect. The hit box and
+            // the text, including a rotated plate, stay exactly in place.
+            Feel::tinting_to(Color::NONE, Color::NONE),
+            ClickPulse::subtle(Color::NONE, Color::NONE, Color::NONE),
+            BackgroundColor(Color::NONE),
             Node {
                 position_type: PositionType::Absolute,
                 left: px(0),
@@ -244,6 +253,26 @@ fn dress_portraits(
     }
 }
 
+/// Leave the normal turn and priority channels independent of interaction.
+fn interaction(
+    duel: &crate::Duel,
+    player: PlayerId,
+    pointer: Option<(&Feel, &ClickPulse)>,
+) -> Vec4 {
+    use crate::hud::seatbar::attached::PlateLight;
+    let Some((feel, pulse)) = pointer else {
+        return Vec4::ZERO;
+    };
+    let state = PlateLight::of(duel, player, false);
+    Vec4::new(
+        feel.warmth.abs(),
+        pulse.energy,
+        if state == PlateLight::Chosen { 1. } else { 0. },
+        if state == PlateLight::Aimed { 1. } else { 0. },
+    )
+}
+
+#[allow(clippy::type_complexity)] // shared material for the detail, plate and roster
 fn light_palettes(
     mut commands: Commands,
     atlas: Res<Engravings>,
@@ -252,6 +281,7 @@ fn light_palettes(
         Entity,
         &PaletteSurface,
         Option<&MaterialNode<PaletteMaterial>>,
+        Option<(&Feel, &ClickPulse)>,
     )>,
     standings: Res<Standings>,
     (duel, wait, prefs, time): (
@@ -267,7 +297,8 @@ fn light_palettes(
     } else {
         1.0 - (-6.5 * time.delta_secs()).exp()
     };
-    for (entity, seat, material) in &surfaces {
+    for (entity, seat, material, pointer) in &surfaces {
+        let feedback = interaction(&duel, seat.0, pointer);
         let view = duel.view.as_ref();
         let turn = view.is_some_and(|view| view.active == seat.0);
         let priority =
@@ -294,10 +325,21 @@ fn light_palettes(
                 }
             }
             signals.z = target.z;
+            let mut interaction = feedback;
+            // Warmth and pulse already follow the kit's motion preferences.
+            // Ease only selection and keyboard focus, including cancellation.
+            for axis in 2..4 {
+                let delta = feedback[axis] - current.params.interaction[axis];
+                if delta.abs() > 0.002 {
+                    interaction[axis] = current.params.interaction[axis]
+                        + delta * crate::hud::motion::exp_step(22., time.delta_secs(), still);
+                }
+            }
             let next = PaletteParams {
                 trim: design,
                 metal,
                 signals,
+                interaction,
             };
             if current.params != next
                 && let Some(mut material) = assets.get_mut(handle)
@@ -311,6 +353,7 @@ fn light_palettes(
                     trim: design,
                     metal,
                     signals: target,
+                    interaction: feedback,
                 },
             });
             commands.entity(entity).insert(MaterialNode(handle));
@@ -402,5 +445,65 @@ mod tests {
     fn the_palette_shader_parses() {
         let prelude = "struct Globals {time:f32}; struct UiVertexOutput { @builtin(position) position:vec4<f32>, @location(0) uv:vec2<f32>, @location(1) size:vec2<f32> };";
         crate::cardmat::tests::check_wgsl(include_str!("table_palette.wesl"), prelude);
+    }
+
+    #[test]
+    fn the_glass_responds_to_its_parent_without_moving_the_hit_area() {
+        use bevy::picking::hover::PickingInteraction;
+        use std::time::Duration;
+
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .init_resource::<crate::Duel>()
+            .init_resource::<crate::prefs::Prefs>()
+            .init_resource::<Standings>()
+            .init_resource::<Assets<PaletteMaterial>>()
+            .insert_resource(Engravings(Handle::default()))
+            .add_systems(
+                Update,
+                (crate::ambience::feel, crate::ambience::click_pulse).chain(),
+            )
+            .add_systems(PostUpdate, light_palettes);
+        let world = app.world_mut();
+        world
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(16));
+        let plate = world
+            .spawn((Node::default(), PickingInteraction::Hovered))
+            .id();
+        surface(&mut world.commands(), plate, PlayerId::new(0), 55., 0.);
+        world.flush();
+        let glass = world.get::<Children>(plate).unwrap()[0];
+        let feedback = |app: &App| {
+            let world = app.world();
+            let handle = world.get::<MaterialNode<PaletteMaterial>>(glass).unwrap();
+            let params = world
+                .resource::<Assets<PaletteMaterial>>()
+                .get(handle)
+                .unwrap()
+                .params;
+            assert_eq!(world.get::<UiTransform>(glass).unwrap().scale, Vec2::ONE);
+            assert_eq!(world.get::<UiTransform>(plate).unwrap().scale, Vec2::ONE);
+            assert_eq!(params.signals.xy(), Vec2::ZERO);
+            params.interaction
+        };
+        app.update();
+        let hover = feedback(&app);
+        assert!(hover.x > 0. && hover.x < 1.);
+        app.world_mut()
+            .entity_mut(plate)
+            .insert(PickingInteraction::Pressed);
+        app.update();
+        assert!(feedback(&app).y >= 0.99);
+        app.world_mut()
+            .entity_mut(plate)
+            .insert(PickingInteraction::None);
+        app.update();
+        let release = feedback(&app);
+        assert!(release.y > 0. && release.y < 1.);
+        for _ in 0..72 {
+            app.update();
+        }
+        assert!(feedback(&app).abs_diff_eq(Vec4::ZERO, 0.001));
     }
 }

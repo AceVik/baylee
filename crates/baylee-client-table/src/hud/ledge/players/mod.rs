@@ -1122,7 +1122,7 @@ fn spawn_button(
             BorderColor::all(RIM),
             crate::shellkit::surfaces::elevation_control(),
             UiButton,
-            Feel::rising_to(ground, GROUND_HOT),
+            Feel::tinting_to(ground, GROUND_HOT),
             crate::ambience::FeelShadow,
             children![
                 (
