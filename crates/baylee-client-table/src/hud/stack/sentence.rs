@@ -448,9 +448,17 @@ pub(in crate::hud) fn spans_of(blocks: &[TextBlock], room: Option<usize>) -> Vec
         if reminder {
             pieces.insert(0, (" (".to_string(), false));
             pieces.push((")".to_string(), false));
-        } else if room.is_none() && index > 0 && matches!(blocks[index - 1], TextBlock::Rules(_)) {
-            // Separate multiple effects, chosen modes and declared costs.
-            pieces.insert(0, ("\n".to_string(), false));
+        } else if room.is_none() && index > 0 {
+            if matches!(blocks[index - 1], TextBlock::Rules(_)) {
+                // Separate multiple effects, chosen modes and declared costs.
+                pieces.insert(0, ("\n".to_string(), false));
+            } else if !block
+                .text()
+                .starts_with([',', '.', ':', '!', '?', '、', '。', '，', '：'])
+            {
+                // split_blocks trims both sides of an inline reminder.
+                pieces.insert(0, (" ".to_string(), false));
+            }
         }
         out.extend(pieces.into_iter().map(|(text, mark)| Piece {
             text,

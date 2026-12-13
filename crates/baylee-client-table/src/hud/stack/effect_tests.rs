@@ -62,3 +62,15 @@ fn adjacent_effects_wrap_and_keep_mana_and_tap_symbols() {
     assert_eq!(spans.iter().filter(|span| span.mark).count(), 2);
     assert!(spans.iter().any(|span| span.text == "\n"));
 }
+
+#[test]
+fn stack_effects_do_not_glue_words_to_reminders_or_separate_punctuation() {
+    let words = "Flying (Reminder) and haste (Reminder).";
+    let blocks = baylee_client_core::card_face::split_blocks(words);
+    let spans = spans_of(&blocks, None);
+    let shown = spans
+        .iter()
+        .map(|piece| piece.text.as_str())
+        .collect::<String>();
+    assert_eq!(shown, words);
+}
