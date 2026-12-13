@@ -3,6 +3,7 @@ use super::{
     Effects,
     bank::{Clip, Voice},
 };
+use baylee_client_core::audiomix::Channel;
 use bevy::prelude::*;
 
 /// Every distinct interaction or confirmed progression moment in Tower Run.
@@ -74,6 +75,18 @@ impl TowerSound {
 }
 
 impl TowerSound {
+    const fn channel(self) -> Channel {
+        match self {
+            Self::Open
+            | Self::DraftStart
+            | Self::Fusion
+            | Self::RewardReveal
+            | Self::StageEnter => Channel::Atmosphere,
+            Self::ItemUse => Channel::Battlefield,
+            _ => Channel::Interface,
+        }
+    }
+
     const fn voice(self) -> Voice {
         match self {
             Self::Open => Clip::Spell.at(0.20, 0.74),
@@ -119,7 +132,7 @@ fn play_tower_sounds(mut events: MessageReader<TowerSound>, mut effects: Effects
         if full || first == Some(cue) {
             continue;
         }
-        effects.play(cue.voice());
+        effects.play(cue.voice(), cue.channel(), default());
         full = first.replace(cue).is_some();
     }
 }

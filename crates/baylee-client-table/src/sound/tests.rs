@@ -1,6 +1,6 @@
 use super::*;
 use baylee_client_core::interaction::Outcome;
-use bevy::audio::Decodable as _;
+use bevy::audio::{AudioSource, Decodable as _};
 
 /// What [`watch`] saw on the frame that just ran.
 ///
@@ -100,7 +100,7 @@ fn a_client_with_no_device_still_drains() {
 fn sink(settings: crate::settings::ClientSettings) -> App {
     let mut app = App::new();
     app.add_plugins(bevy::asset::AssetPlugin::default())
-        .init_asset::<AudioSource>()
+        .init_asset::<Recording>()
         .init_resource::<Duel>()
         .init_resource::<Prefs>()
         .insert_resource(settings)
@@ -112,7 +112,7 @@ fn sink(settings: crate::settings::ClientSettings) -> App {
 
 fn players(app: &mut App) -> usize {
     app.world_mut()
-        .query::<&AudioPlayer>()
+        .query::<&AudioPlayer<Recording>>()
         .iter(app.world())
         .count()
 }
@@ -192,8 +192,91 @@ fn silent_priority_and_refusals_never_load_or_duck() {
     let voices = app.world().resource::<Voices>();
     assert_eq!(voices.priority_cycle, 1);
     assert!(voices.handles.is_empty());
-    assert_eq!(app.world().resource::<Duck>().cues(), 0);
+    assert!((app.world_mut().resource_mut::<Duck>().advance(0.1) - 1.0).abs() < 1e-6);
     assert_eq!(players(&mut app), 0);
+}
+
+#[test]
+fn muting_a_group_frees_room_for_the_others_and_never_ducks() {
+    let mut settings = ClientSettings::default();
+    settings.audio.set_channel(Channel::Battlefield, 0.0);
+    let mut app = sink(settings);
+    app.init_resource::<Duck>();
+    let mut duel = app.world_mut().resource_mut::<Duel>();
+    for cue in [Cue::CombatStrike, Cue::MyLifeLost, Cue::TurnPassed] {
+        duel.cues.push(cue);
+    }
+    app.update();
+    assert_eq!(players(&mut app), 1);
+    assert!(
+        app.world()
+            .resource::<Voices>()
+            .handles
+            .contains_key(&Recording(Clip::Turn, Pan::default()))
+    );
+    assert!((app.world_mut().resource_mut::<Duck>().advance(0.10) - 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn lowering_music_is_optional_and_does_not_change_effect_levels() {
+    for enabled in [false, true] {
+        let mut settings = ClientSettings::default();
+        settings.audio.lower_music = enabled;
+        settings.audio.set_channel(Channel::Interface, 0.5);
+        let mut app = sink(settings);
+        app.init_resource::<Duck>();
+        app.world_mut()
+            .resource_mut::<Duel>()
+            .cues
+            .push(Cue::ClockLow);
+        app.update();
+        let mut playing = app.world_mut().query::<&PlaybackSettings>();
+        let level = playing.single(app.world()).unwrap().volume.to_linear();
+        assert!((level - 0.08).abs() < 1e-6);
+        let music = app.world_mut().resource_mut::<Duck>().advance(0.10);
+        let expected = if enabled { 0.75 } else { 1.0 };
+        assert!((music - expected).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn a_small_life_change_is_lighter_than_a_large_blow() {
+    let sound = |life| {
+        bank::duel(
+            Beat {
+                life,
+                ..Beat::once(Cue::MyLifeLost)
+            },
+            0,
+        )
+    };
+    let ping = sound(1);
+    let blow = sound(9);
+    assert!(ping.gain < blow.gain);
+    assert!(ping.speed > blow.speed);
+    assert_eq!(ping.clip, blow.clip);
+}
+
+#[test]
+fn a_shared_clip_obeys_the_channel_of_the_action_that_requested_it() {
+    let mut settings = ClientSettings::default();
+    settings.audio.set_channel(Channel::Chat, 0.0);
+    settings.audio.set_channel(Channel::Atmosphere, 0.0);
+    let mut app = sink(settings);
+    tower::install(&mut app);
+    app.add_systems(Update, |mut effects: Effects| {
+        effects.chat(&[ChatCue::FriendRequest])
+    });
+    app.world_mut()
+        .write_message(tower::TowerSound::RewardClaim);
+    app.world_mut()
+        .write_message(tower::TowerSound::RewardReveal);
+    app.update();
+    assert_eq!(players(&mut app), 1);
+    let mut playing = app.world_mut().query::<&EffectPlayback>();
+    let reward = playing.single(app.world()).unwrap();
+    assert_eq!(reward.channel, Channel::Interface);
+    assert_eq!(reward.voice.clip, Clip::Invite);
 }
 
 #[test]
@@ -302,7 +385,7 @@ fn every_gameplay_cue_has_a_distinct_audible_voice() {
 fn verdicts_play_alone_and_a_busy_frame_stays_within_budget() {
     for ending in [Cue::GameWon, Cue::GameLost, Cue::GameDrawn] {
         let beats = [Cue::MyLifeLost, Cue::TheirLifeLost, ending].map(Beat::once);
-        assert_eq!(audible(&beats), [Beat::once(ending)]);
+        assert_eq!(audible(&beats, AudioMix::default()), [Beat::once(ending)]);
     }
     for pair in [
         [Cue::MyLifeLost, Cue::TheirLifeLost],
@@ -312,7 +395,7 @@ fn verdicts_play_alone_and_a_busy_frame_stays_within_budget() {
         [Cue::CardDrawn, Cue::YourMove],
     ] {
         let beats = pair.map(Beat::once);
-        assert_eq!(audible(&beats), beats);
+        assert_eq!(audible(&beats, AudioMix::default()), beats);
     }
     let busy = [
         Cue::CardDrawn,
@@ -322,7 +405,7 @@ fn verdicts_play_alone_and_a_busy_frame_stays_within_budget() {
         Cue::YourMove,
     ]
     .map(Beat::once);
-    let kept = audible(&busy);
+    let kept = audible(&busy, AudioMix::default());
     assert!(kept.contains(&Beat::once(Cue::MyLifeLost)));
     assert!(kept.len() < busy.len());
     assert!(kept.iter().map(|b| bank::duel(*b, 0).gain).sum::<f32>() <= 1.0);
@@ -376,8 +459,8 @@ fn chat_and_rewards_share_the_bank_and_drain_bursts_without_replaying() {
     assert_eq!(players(&mut app), 3, "one notification and two reward cues");
     let bank = &app.world().resource::<Voices>().handles;
     assert_eq!(bank.len(), 2, "the friend and claim cues share a recording");
-    assert!(bank.contains_key(&Clip::Invite));
-    assert!(bank.contains_key(&Clip::Reward));
+    assert!(bank.contains_key(&Recording(Clip::Invite, Pan::default())));
+    assert!(bank.contains_key(&Recording(Clip::Reward, Pan::default())));
     app.update();
     assert_eq!(players(&mut app), 3, "no queued overflow");
 

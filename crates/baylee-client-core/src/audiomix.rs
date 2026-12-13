@@ -30,6 +30,10 @@ pub enum Channel {
 /// The device's volumes.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent device switches kept flat for existing settings files"
+)]
 pub struct AudioMix {
     master: f32,
     effects: f32,

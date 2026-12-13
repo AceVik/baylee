@@ -1,8 +1,8 @@
 //! One orchestra follows the player through the whole app. The conductor
 //! (`client-core::music::direct`, a pure function of the screen and the
 //! `PlayerView`) changes future notes; the audio player never restarts at a
-//! screen change. Only the user's own volume fades the master, and a
-//! priority cue ducks it for a moment. The recorded soundtrack (the default
+//! screen change. Important gameplay cues can briefly lower the music
+//! independently of the user's volume. The recorded soundtrack (the default
 //! theme) plays inside the same stream, decoded on a worker thread, so the
 //! volume, the mute, the pause and the duck reach it unchanged.
 use crate::ui_button::UiButton;
@@ -80,24 +80,6 @@ pub(crate) struct Audition(pub ScoreRequest);
 
 pub use crate::sound::Duck;
 
-/// How far the music is ducked, `since` seconds after a priority cue: down
-/// 6 dB in 30 ms, held while the cue speaks, back over 400 ms.
-fn ducked(since: f32) -> f32 {
-    const DOWN: f32 = 0.03;
-    const HOLD: f32 = 0.18;
-    const BACK: f32 = 0.4;
-    const FLOOR: f32 = 0.5;
-    if since < DOWN {
-        1.0 - (1.0 - FLOOR) * since / DOWN
-    } else if since < DOWN + HOLD {
-        FLOOR
-    } else if since < DOWN + HOLD + BACK {
-        FLOOR + (1.0 - FLOOR) * (since - DOWN - HOLD) / BACK
-    } else {
-        1.0
-    }
-}
-
 #[derive(Resource)]
 struct Installed;
 
@@ -122,7 +104,7 @@ pub fn install(app: &mut App) {
         .resource_mut::<Assets<LobbyTune>>()
         .add(LobbyTune(control.clone()));
     app.insert_resource(Conductor { handle, control })
-        .add_systems(Update, perform);
+        .add_systems(Update, perform.after(crate::sound::play_the_cues));
 }
 
 /// Whether the player has already stepped past the front-door sign-in into the
@@ -212,9 +194,8 @@ fn perform(
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     mut players: Query<(&mut Playing, Option<&mut AudioSink>)>,
     mut heard: ResMut<Heard>,
-    duck: Res<Duck>,
+    mut duck: ResMut<Duck>,
     mut memory: Local<Option<Memory>>,
-    mut ducking: Local<(u32, f32)>,
     #[cfg(feature = "dev-control")] audition: Option<Res<Audition>>,
 ) {
     let dt = time.delta_secs();
@@ -247,13 +228,7 @@ fn perform(
     if heard.0 != request {
         heard.0 = request;
     }
-    // A priority cue ducks the music from the frame it is heard.
-    if ducking.0 == duck.cues() {
-        ducking.1 += dt;
-    } else {
-        *ducking = (duck.cues(), 0.0);
-    }
-    let duck = ducked(ducking.1);
+    let duck = duck.advance(dt);
     let focused = crate::quality::focused(&windows);
     let target = settings.map_or_else(
         || music::MusicLevel::default().gain(),
@@ -910,17 +885,6 @@ mod tests {
         assert!(!tune.in_opening_hush());
         assert_eq!(tune.position().movement, Movement::Standard);
         assert_eq!(tune.position().phrase_bar, 0);
-    }
-
-    /// A priority cue ducks the music 6 dB within 30 ms and gives it back
-    /// within half a second.
-    #[test]
-    fn a_priority_cue_ducks_the_music() {
-        assert!((ducked(0.0) - 1.0).abs() < 1e-6);
-        assert!((ducked(0.03) - 0.5).abs() < 1e-6);
-        assert!((ducked(0.1) - 0.5).abs() < 1e-6);
-        assert!(ducked(0.4) > 0.5 && ducked(0.4) < 1.0);
-        assert!((ducked(0.7) - 1.0).abs() < 1e-6);
     }
 
     #[test]

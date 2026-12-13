@@ -87,7 +87,7 @@ const COUNTER_STOPS: &[u64] = &[184, 364, 534, 694];
 const TAPS: [f32; 6] = [1.0, 0.971, 1.019, 0.982, 1.032, 0.965];
 
 pub(super) fn duel(beat: Beat, cycle: usize) -> Voice {
-    match beat.cue {
+    let mut voice = match beat.cue {
         Cue::FirstStrike => Clip::First.at(0.31, 1.0),
         Cue::CombatStrike => Clip::Impact.at(0.38, 1.0),
         Cue::MyLifeLost => Clip::Loss.at(0.53, 1.0),
@@ -109,7 +109,19 @@ pub(super) fn duel(beat: Beat, cycle: usize) -> Voice {
         Cue::LandPlayed => Clip::Land.at(0.17, 1.0),
         Cue::SpellCast => Clip::Spell.at(0.21, 1.0),
         Cue::Activated => Clip::Clasp.at(0.15, 1.15),
+    };
+    // A one-point ping and a heavy swing should have different weight.
+    // Pitch and gain fall within the original voice's peak budget.
+    match beat.life {
+        0 => {}
+        1..=2 => {
+            voice.gain *= 0.72;
+            voice.speed *= 1.09;
+        }
+        3..=5 => voice.gain *= 0.9,
+        _ => voice.speed *= 0.92,
     }
+    voice
 }
 
 /// When the chat catches up, prefer a mention to an incidental room line.

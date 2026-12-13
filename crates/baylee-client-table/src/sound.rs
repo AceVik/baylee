@@ -2,7 +2,9 @@
 //! through one lazy Bevy asset cache. A muted or headless session still
 //! decides and drains the same events, without loading or decoding audio.
 
+mod balance;
 mod bank;
+mod duck;
 #[cfg(test)]
 mod tests;
 pub mod tower;
@@ -10,27 +12,37 @@ pub mod tower;
 use crate::Duel;
 use crate::prefs::Prefs;
 use crate::settings::ClientSettings;
+use balance::{Pan, Recording};
 use bank::{Clip, Voice};
+use baylee_client_core::audiomix::{AudioMix, Channel};
 use baylee_client_core::cue::{Beat, Cue, Loudness};
 use baylee_client_core::social::ChatCue;
-use bevy::audio::{
-    AudioPlayer, AudioSink, AudioSinkPlayback, AudioSource, PlaybackSettings, Volume,
-};
+use bevy::audio::{AudioPlayer, AudioSink, AudioSinkPlayback, PlaybackSettings, Volume};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-/// One handle per clip on first audible use. Repeated and counted cues
+pub use duck::Duck;
+
+/// Register the effect stream only on a device with audio enabled.
+pub fn install(app: &mut App) {
+    use bevy::audio::{AddAudioSource, AudioPlugin};
+    if app.is_plugin_added::<AudioPlugin>() {
+        app.add_audio_source::<balance::Recording>();
+    }
+}
+
+/// One handle per clip and pan on first audible use. Repeated and counted cues
 /// reference the same bytes and only change playback parameters.
 #[derive(Resource, Default)]
 pub struct Voices {
-    handles: BTreeMap<Clip, Handle<AudioSource>>,
+    handles: BTreeMap<Recording, Handle<Recording>>,
     priority_cycle: usize,
 }
 
 /// Headless runs omit the audio plugin and need no cache.
-pub fn voice_the_cues(mut commands: Commands, sources: Option<Res<Assets<AudioSource>>>) {
+pub(crate) fn voice_the_cues(mut commands: Commands, sources: Option<Res<Assets<Recording>>>) {
     if sources.is_some() {
         commands.init_resource::<Voices>();
     }
@@ -41,51 +53,74 @@ pub fn voice_the_cues(mut commands: Commands, sources: Option<Res<Assets<AudioSo
 pub struct Effects<'w, 's> {
     commands: Commands<'w, 's>,
     voices: Option<ResMut<'w, Voices>>,
-    sources: Option<ResMut<'w, Assets<AudioSource>>>,
+    sources: Option<ResMut<'w, Assets<Recording>>>,
     prefs: Option<Res<'w, Prefs>>,
     settings: Option<Res<'w, ClientSettings>>,
     windows: Query<'w, 's, &'static Window, With<bevy::window::PrimaryWindow>>,
 }
 
 impl Effects<'_, '_> {
-    fn play(&mut self, voice: Voice) -> bool {
-        let level = self
-            .prefs
+    fn mix(&self) -> AudioMix {
+        self.settings
             .as_ref()
-            .map_or_else(Loudness::default, |p| p.all().sound);
-        let mix = self.settings.as_ref().map_or(1.0, |s| {
-            if voice.clip == Clip::Priority && !s.audio.priority_cue {
-                return 0.0;
-            }
-            s.audio.effects_gain(crate::quality::focused(&self.windows))
-        });
-        if !level.audible() || mix <= 0.0 {
+            .map_or_else(AudioMix::default, |s| s.audio)
+    }
+
+    fn play(&mut self, voice: Voice, channel: Channel, pan: Pan) -> bool {
+        let playback = EffectPlayback { voice, channel };
+        let gain = playback.gain(
+            self.mix(),
+            self.prefs.as_deref(),
+            crate::quality::focused(&self.windows),
+        );
+        if gain <= 0.0 {
             return false;
         }
         let (Some(voices), Some(sources)) = (&mut self.voices, &mut self.sources) else {
             return false;
         };
-        let handle = voices.handles.entry(voice.clip).or_insert_with(|| {
-            sources.add(AudioSource {
-                bytes: voice.clip.wav().into(),
-            })
-        });
+        let recording = Recording(voice.clip, pan);
+        let handle = voices
+            .handles
+            .entry(recording)
+            .or_insert_with(|| sources.add(recording));
         let mut settings = PlaybackSettings::DESPAWN
             .with_speed(voice.speed)
-            .with_volume(Volume::Linear(voice.gain * level.gain() * mix));
+            .with_volume(Volume::Linear(gain));
         if let Some(ms) = voice.stop_ms {
             settings = settings.with_duration(Duration::from_millis(ms));
         }
         self.commands
-            .spawn((EffectPlayback, AudioPlayer::new(handle.clone()), settings));
+            .spawn((playback, AudioPlayer(handle.clone()), settings));
         true
     }
 
     /// Play a single chat notification for this batch of confirmed events.
     pub fn chat(&mut self, cues: &[ChatCue]) {
         if let Some(voice) = bank::chat(cues) {
-            self.play(voice);
+            self.play(voice, Channel::Chat, Pan::default());
         }
+    }
+
+    /// A short, representative sound when a group slider comes to rest.
+    pub fn preview(&mut self, channel: Channel) {
+        let voice = match channel {
+            Channel::Interface => Clip::Select.at(0.16, 1.0),
+            Channel::Chat => Clip::Whisper.at(0.16, 1.0),
+            Channel::Battlefield => Clip::Land.at(0.17, 1.0),
+            Channel::Atmosphere => Clip::Turn.at(0.14, 1.0),
+        };
+        self.play(voice, channel, Pan::default());
+    }
+
+    /// A quiet page turn or a drawer opening in the lobby.
+    pub fn navigate(&mut self, drawer: bool) {
+        let voice = if drawer {
+            Clip::Clasp.at(0.095, 0.89)
+        } else {
+            Clip::Tab.at(0.085, 1.04)
+        };
+        self.play(voice, Channel::Interface, Pan::default());
     }
 }
 
@@ -96,28 +131,23 @@ pub fn tell_the_cues_the_time(time: Res<Time>, mut duel: ResMut<Duel>) {
         .tell_time(time.elapsed_secs());
 }
 
-/// The music listens for priority cues that actually played.
-#[derive(Resource, Clone, Copy, Debug, Default)]
-pub struct Duck {
-    cues: u32,
-}
-
-impl Duck {
-    /// A priority cue was played.
-    pub fn cue(&mut self) {
-        self.cues = self.cues.wrapping_add(1);
-    }
-
-    /// How many priority cues were played, wrapping.
-    #[must_use]
-    pub fn cues(&self) -> u32 {
-        self.cues
+fn group(cue: Cue) -> Channel {
+    match cue {
+        Cue::YourMove | Cue::Refused | Cue::ClockLow => Channel::Interface,
+        Cue::GameWon | Cue::GameLost | Cue::GameDrawn | Cue::TurnPassed => Channel::Atmosphere,
+        _ => Channel::Battlefield,
     }
 }
 
 /// Drain in `DuelSet::Present`, after an automatic answer can withdraw its
 /// question. Empty frames leave the duel's change tick untouched.
-pub fn play_the_cues(mut duel: ResMut<Duel>, mut effects: Effects, mut duck: Option<ResMut<Duck>>) {
+pub fn play_the_cues(
+    mut duel: ResMut<Duel>,
+    mut effects: Effects,
+    mut duck: Option<ResMut<Duck>>,
+    shown: Option<Res<crate::table::ShownRig>>,
+    ui: Option<Res<UiScale>>,
+) {
     if duel.cues.pending().is_empty() {
         return;
     }
@@ -125,7 +155,18 @@ pub fn play_the_cues(mut duel: ResMut<Duel>, mut effects: Effects, mut duck: Opt
     if effects.voices.is_none() {
         return;
     }
-    for beat in audible(&beats) {
+    let mix = effects.mix();
+    let lens = shown
+        .and_then(|shown| shown.rig())
+        .zip(effects.windows.single().ok())
+        .map(|(rig, window)| {
+            crate::table::Lens::new(rig, crate::hud::scale::space(window, ui.as_deref()))
+        });
+    let text = effects
+        .settings
+        .as_ref()
+        .map_or(1.0, |s| s.text_size.factor());
+    for beat in audible(&beats, mix) {
         let cycle = if beat.cue == Cue::YourMove
             && let Some(voices) = effects.voices.as_mut()
         {
@@ -135,11 +176,20 @@ pub fn play_the_cues(mut duel: ResMut<Duel>, mut effects: Effects, mut duck: Opt
         } else {
             0
         };
-        if effects.play(bank::duel(beat, cycle))
-            && (beat.cue == Cue::YourMove || rank(beat.cue) <= 1)
+        let channel = group(beat.cue);
+        let pan = Pan::on_table(beat, &duel, lens.as_ref(), text);
+        if effects.play(bank::duel(beat, cycle), channel, pan)
+            && mix.lower_music
             && let Some(duck) = duck.as_mut()
         {
-            duck.cue();
+            let account = effects
+                .prefs
+                .as_ref()
+                .map_or_else(Loudness::default, |p| p.all().sound);
+            duck.hear(
+                beat.cue,
+                mix.channel(channel) * mix.effects() * account.gain(),
+            );
         }
     }
 }
@@ -160,7 +210,7 @@ fn rank(cue: Cue) -> u8 {
 
 /// Endings play alone. Keep the highest-priority beats that fit under a
 /// common peak ceiling, preserving their original event order.
-fn audible(beats: &[Beat]) -> Vec<Beat> {
+fn audible(beats: &[Beat], mix: AudioMix) -> Vec<Beat> {
     if let Some(&ending) = beats.iter().find(|beat| beat.cue.ends_the_game()) {
         return vec![ending];
     }
@@ -168,7 +218,12 @@ fn audible(beats: &[Beat]) -> Vec<Beat> {
     wanted.sort_by_key(|beat| rank(beat.cue));
     let mut room = 1.0;
     wanted.retain(|beat| {
-        let peak = bank::duel(*beat, 0).gain;
+        let trim = mix.channel(group(beat.cue));
+        let peak = if beat.cue == Cue::YourMove && !mix.priority_cue {
+            0.0
+        } else {
+            bank::duel(*beat, 0).gain * trim * trim
+        };
         if peak > room {
             return false;
         }
@@ -181,26 +236,37 @@ fn audible(beats: &[Beat]) -> Vec<Beat> {
 
 /// A playing short cue. The music mixer has its own lifecycle.
 #[derive(Component)]
-pub struct EffectPlayback;
+pub struct EffectPlayback {
+    voice: Voice,
+    channel: Channel,
+}
 
-/// Background mute and both volume switches also stop audible tails.
+impl EffectPlayback {
+    fn gain(&self, mix: AudioMix, prefs: Option<&Prefs>, focused: bool) -> f32 {
+        if self.voice.clip == Clip::Priority && !mix.priority_cue {
+            return 0.0;
+        }
+        let level = prefs.map_or_else(Loudness::default, |p| p.all().sound);
+        self.voice.gain * level.gain() * mix.channel_gain(self.channel, focused)
+    }
+}
+
+/// Apply live changes and background mute to already playing tails.
 pub fn silence_effects(
     settings: Option<Res<ClientSettings>>,
     prefs: Option<Res<Prefs>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    mut playing: Query<&mut AudioSink, With<EffectPlayback>>,
+    mut playing: Query<(&EffectPlayback, &mut AudioSink)>,
 ) {
     if playing.is_empty() {
         return;
     }
-    let silent = settings
-        .is_some_and(|s| s.audio.effects_gain(crate::quality::focused(&windows)) <= 0.0)
-        || prefs.is_some_and(|p| !p.all().sound.audible());
-    for mut sink in &mut playing {
-        match (silent, sink.is_muted()) {
-            (true, false) => sink.mute(),
-            (false, true) => sink.unmute(),
-            _ => {}
+    let mix = settings.map_or_else(AudioMix::default, |s| s.audio);
+    let focused = crate::quality::focused(&windows);
+    for (playing, mut sink) in &mut playing {
+        let gain = playing.gain(mix, prefs.as_deref(), focused);
+        if (sink.volume().to_linear() - gain).abs() > f32::EPSILON {
+            sink.set_volume(Volume::Linear(gain));
         }
     }
 }
