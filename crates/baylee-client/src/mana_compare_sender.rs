@@ -47,7 +47,7 @@ use tests::fetch;
 const GAP: Duration = Duration::from_secs(60);
 
 /// How long counts alone wait for a sample before they are sent.
-const IDLE: Duration = Duration::from_secs(5 * 60);
+const IDLE: Duration = Duration::from_mins(5);
 
 /// The most batches of one game.
 const MOST_BATCHES: u32 = 20;
@@ -67,6 +67,8 @@ struct Answer {
 /// The sender's state.
 #[derive(Resource, Default)]
 pub(crate) struct Sender {
+    /// A refusal to collect applies only to the current gateway session.
+    gateway: String,
     /// The game this state is of.
     game: Option<String>,
     /// A batch is in flight.
@@ -96,15 +98,13 @@ fn heard(sender: &mut Sender) {
     );
     for answer in answers {
         sender.in_flight = false;
-        let ours = sender.game.as_deref() == Some(answer.game.as_str());
         match answer.status {
-            Some(200) => {}
+            // Collection is disabled for this gateway, across games. A
+            // different session has its own inbox.
             Some(404) => sender.session_stopped = true,
-            Some(400 | 401 | 403 | 409) => {
-                if ours {
-                    sender.stopped = true;
-                }
-            }
+            _ if sender.game.as_deref() != Some(answer.game.as_str()) => {}
+            Some(200) => {}
+            Some(400 | 401 | 403 | 409) => sender.stopped = true,
             _ => {
                 // Failed: the counts ride in the next batch. The samples
                 // are gone: bounded memory beats completeness.
@@ -147,42 +147,85 @@ fn wire_counts(counts: &Counts) -> wire::Counts {
     }
 }
 
+/// A pending request still occupies the single flight slot. Its reply must
+/// never replenish the next game's ledger or change that game's retry time.
+fn start_game(sender: &mut Sender, game: &str, now: Instant) {
+    baylee_client_table::mana_ai::with(|engine| {
+        let ledger = engine.ledger();
+        let _ = ledger.take_counts();
+        let _ = ledger.take_samples(usize::MAX, usize::MAX);
+    });
+    sender.game = Some(game.to_owned());
+    sender.batches = 0;
+    sender.stopped = false;
+    sender.last = Some(now);
+    sender.wait_until = None;
+}
+
+/// Check the exact serialized request against the gateway's limits.
+fn encode_batch(
+    duel: &baylee_client_table::Duel,
+    counts: &Counts,
+    samples: &[Sample],
+    model: Result<String, String>,
+) -> Option<Vec<u8>> {
+    let game = duel.statics.as_ref()?;
+    let batch = wire::Batch {
+        contract: wire::CONTRACT.to_owned(),
+        client: duel.mana_client(),
+        model: model_name(model),
+        mode: duel.mana_payment.name().to_owned(),
+        format: duel.mana_format,
+        seat: game.your_seat.get(),
+        seats: u8::try_from(game.seats.len()).ok()?,
+        counts: wire_counts(counts),
+        samples: samples
+            .iter()
+            .map(Sample::bytes)
+            .map(wire::encode)
+            .collect(),
+    };
+    batch.check().ok()?;
+    serde_json::to_vec(&batch)
+        .ok()
+        .filter(|body| body.len() <= wire::MAX_BATCH_BYTES)
+}
+
 /// Reads what came back and sends the next batch, when there is one.
 pub(crate) fn send(
     duel: Option<Res<baylee_client_table::Duel>>,
     lobby: Option<Res<LobbyState>>,
     mut sender: ResMut<Sender>,
 ) {
-    heard(&mut sender);
+    let Some((gateway, token)) = crate::mana_sender::session(lobby.as_deref()) else {
+        if sender.game.is_some() {
+            *sender = Sender::default();
+        }
+        return;
+    };
+    if sender.gateway != gateway {
+        // Drop the previous session's inbox, including any late replies.
+        *sender = Sender {
+            gateway: gateway.to_owned(),
+            ..default()
+        };
+    }
     let Some(duel) = duel else {
         return;
     };
     let Some(game) = duel
         .statics
         .as_ref()
-        .map(|s| s.game_id.clone())
+        .map(|s| s.game_id.as_str())
         .filter(|g| !g.is_empty())
     else {
         return;
     };
-    let Some((gateway, token)) = crate::mana_sender::session(lobby.as_deref()) else {
-        return;
-    };
     let now = Instant::now();
-    if sender.game.as_deref() != Some(game.as_str()) {
-        // A game of its own: what the ledger holds is of a game before (a
-        // local one), not of this.
-        baylee_client_table::mana_ai::with(|engine| {
-            let ledger = engine.ledger();
-            let _ = ledger.take_counts();
-            let _ = ledger.take_samples(usize::MAX, usize::MAX);
-        });
-        sender.game = Some(game.clone());
-        sender.batches = 0;
-        sender.stopped = false;
-        sender.last = Some(now);
-        sender.wait_until = None;
+    if sender.game.as_deref() != Some(game) {
+        start_game(&mut sender, game, now);
     }
+    heard(&mut sender);
     if sender.in_flight
         || sender.stopped
         || sender.session_stopped
@@ -210,35 +253,13 @@ pub(crate) fn send(
     let Some((counts, samples, model)) = taken else {
         return;
     };
-    let batch = wire::Batch {
-        contract: wire::CONTRACT.to_owned(),
-        client: duel.mana_client(),
-        model: model_name(model),
-        mode: duel.mana_payment.name().to_owned(),
-        format: duel.mana_format,
-        seat: duel.statics.as_ref().map_or(0, |s| s.your_seat.get()),
-        seats: duel
-            .statics
-            .as_ref()
-            .map_or(0, |s| u8::try_from(s.seats.len()).unwrap_or(u8::MAX)),
-        counts: wire_counts(&counts),
-        samples: samples
-            .iter()
-            .map(Sample::bytes)
-            .map(wire::encode)
-            .collect(),
-    };
-    let body = match batch.check() {
-        Ok(()) => serde_json::to_vec(&batch).ok(),
-        Err(_) => None,
-    }
-    .filter(|body| body.len() <= wire::MAX_BATCH_BYTES);
-    let Some(body) = body else {
+    let Some(body) = encode_batch(&duel, &counts, &samples, model) else {
         // Refused every time it is built the same: not again this game.
         sender.stopped = true;
         return;
     };
-    let url = format!("{}{}", gateway.trim_end_matches('/'), wire::path(&game));
+    let url = format!("{}{}", gateway.trim_end_matches('/'), wire::path(game));
+    let game = game.to_owned();
     let mut request = ehttp::Request::post(&url, body);
     request.headers = ehttp::Headers::new(&[("Content-Type", "application/json")]);
     request

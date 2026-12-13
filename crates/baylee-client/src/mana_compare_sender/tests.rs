@@ -586,6 +586,68 @@ fn a_new_game_starts_an_empty_ledger() {
     assert!(sent.samples.is_empty());
 }
 
+#[test]
+fn a_late_failure_cannot_add_another_games_counts_or_delay_a_batch() {
+    let mut harness = harness("g1");
+    harness.seen();
+    skipped(3);
+    harness.rewind(IDLE);
+    harness.frame();
+    assert_eq!(waiting(), 1);
+    harness.app.world_mut().resource_mut::<Duel>().statics = Some(statics("g2"));
+    harness.frame();
+    skipped(1);
+    assert_eq!(reply(Some(503)).counts.decisions, 3);
+    harness.frame();
+    assert_eq!(held(), (1, 0));
+    assert!(harness.sender().wait_until.is_none());
+    harness.rewind(IDLE);
+    harness.frame();
+    assert_eq!(reply(Some(200)).counts.decisions, 1);
+}
+
+#[test]
+fn a_late_refusal_from_another_gateway_cannot_stop_the_new_session() {
+    let mut harness = harness("g1");
+    harness.seen();
+    skipped(3);
+    harness.rewind(IDLE);
+    harness.frame();
+    assert_eq!(waiting(), 1);
+    let mut lobby = signed_in();
+    lobby.gateway = "https://other.test".to_owned();
+    harness.app.insert_resource(lobby);
+    harness.app.world_mut().resource_mut::<Duel>().statics = Some(statics("g2"));
+    harness.seen();
+    skipped(1);
+    let _ = reply(Some(404));
+    harness.rewind(IDLE);
+    harness.frame();
+    assert_eq!(waiting(), 1);
+    assert_eq!(reply(Some(200)).counts.decisions, 1);
+}
+
+#[test]
+fn a_new_gateway_session_rechecks_whether_comparisons_are_enabled() {
+    let mut harness = harness("g1");
+    harness.seen();
+    skipped(1);
+    harness.rewind(IDLE);
+    harness.frame();
+    let _ = reply(Some(404));
+    harness.frame();
+    assert!(harness.sender().session_stopped);
+    harness.app.insert_resource(LobbyState::new());
+    harness.frame();
+    harness.app.insert_resource(signed_in());
+    harness.app.world_mut().resource_mut::<Duel>().statics = Some(statics("g2"));
+    harness.seen();
+    skipped(1);
+    harness.rewind(IDLE);
+    harness.frame();
+    assert_eq!(waiting(), 1);
+}
+
 /// J7 (l): the game's end sends a batch with no sample waiting, before the
 /// five idle minutes.
 #[test]
