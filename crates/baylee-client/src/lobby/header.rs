@@ -598,15 +598,7 @@ fn header_lang_pill(commands: &mut Commands, state: &LobbyState, kit: Kit) -> En
             crate::ambience::FeelShadow,
         ))
         .id();
-    let code = commands
-        .spawn((
-            Text::new(lang.code().to_ascii_uppercase()),
-            crate::hud::tf_bold(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
+    let code = crate::lobby::languages::badge(commands, kit, lang);
     let caret = commands
         .spawn((
             Text::new("\u{f078}"),

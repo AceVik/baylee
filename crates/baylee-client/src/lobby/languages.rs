@@ -6,6 +6,52 @@ use crate::shellkit::role::Role;
 use crate::shellkit::{px_fixed, surfaces, tokens};
 use bevy::prelude::*;
 
+mod marks;
+pub(super) use marks::install;
+
+/// Central's compact two-letter chip. The mark distinguishes both ZH entries.
+pub(super) fn badge(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
+    let mark = marks::mark(commands, kit, lang);
+    let text = commands
+        .spawn((
+            Text::new(lang.code()[..2].to_ascii_uppercase()),
+            crate::hud::tf_bold(kit.fonts, kit.m.small * 0.76),
+            TextColor(tokens::INK),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let chip = commands
+        .spawn((
+            Node {
+                width: px_fixed(kit.m.small * 1.78),
+                height: px_fixed(kit.m.small * 1.18),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(kit.m.px(4.0)),
+                ..default()
+            },
+            BackgroundColor(tokens::ACCENT.with_alpha(0.13)),
+            BorderColor::all(tokens::ACCENT.with_alpha(0.36)),
+            Pickable::IGNORE,
+        ))
+        .add_child(text)
+        .id();
+    commands
+        .spawn((
+            Node {
+                column_gap: kit.m.px(5.0),
+                align_items: AlignItems::Center,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[mark, chip])
+        .id()
+}
+
 pub(super) fn front(
     commands: &mut Commands,
     kit: Kit,
@@ -190,30 +236,21 @@ fn lang_menu_item(
             Pickable::IGNORE,
         ))
         .id();
-    // Current selection takes the same trailing slot as a locale code.
-    let trailing = if on {
-        (
-            crate::hud::glyph::CHECK.to_string(),
-            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.82),
-            tokens::ACCENT,
-        )
-    } else {
-        (
-            offered.code().to_ascii_uppercase(),
-            crate::hud::tf(kit.fonts, kit.m.small * 0.78),
-            tokens::MUTED.with_alpha(0.85),
-        )
-    };
-    let mark = commands
-        .spawn((
-            Text::new(trailing.0),
-            trailing.1,
-            TextColor(trailing.2),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(item_face).add_children(&[item_words, mark]);
+    let symbol = badge(commands, kit, offered);
+    commands
+        .entity(item_face)
+        .add_children(&[symbol, item_words]);
+    if on {
+        let mark = commands
+            .spawn((
+                Text::new(crate::hud::glyph::CHECK.to_string()),
+                crate::hud::icon_tf(kit.fonts, kit.m.small * 0.82),
+                TextColor(tokens::ACCENT),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(item_face).add_child(mark);
+    }
     let item = controls::hit(
         commands,
         kit,
@@ -229,10 +266,10 @@ fn lang_menu_item(
     item
 }
 
-// The cell must fit “Português (Brasil)” plus PT-BR at the selected
+// The cell must fit “Português (Brasil)” plus mark, code and check at the selected
 // text size. A fixed world-pixel width clips the code on a Retina screen.
 fn menu_width(kit: Kit) -> Val {
-    px_fixed(kit.m.scaled(380.0).max(kit.m.small * 26.0))
+    px_fixed(kit.m.scaled(482.0).max(kit.m.small * 32.0))
 }
 
 /// Builds the language popover card for the Lobby header.
@@ -281,7 +318,7 @@ mod tests {
                 language: Lang::En,
             };
             let mut commands = app.world_mut().commands();
-            let sign_in = front(&mut commands, kit, "test", Lang::En, true);
+            let sign_in = front(&mut commands, kit, "test", Lang::PtBr, true);
             let lobby = header(&mut commands, &LobbyState::default(), kit);
             commands
                 .spawn(Node {

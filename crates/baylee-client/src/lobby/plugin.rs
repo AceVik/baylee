@@ -11,6 +11,7 @@ impl Plugin for LobbyPlugin {
             app.add_plugins(bevy::ui_widgets::ScrollbarPlugin);
         }
         crate::prefs::install(app);
+        languages::install(app);
         app.add_systems(
             PostUpdate,
             shell::extend_scrims.before(bevy::ui::UiSystems::Prepare),

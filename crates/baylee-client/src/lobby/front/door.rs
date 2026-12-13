@@ -690,15 +690,7 @@ pub(in crate::lobby) fn lang_dropdown(
             super::super::hint::HoverHint(Phrase::Language.text(lang).to_string()),
         ))
         .id();
-    let code = commands
-        .spawn((
-            Text::new(lang.code().to_ascii_uppercase()),
-            crate::hud::tf_bold(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
+    let code = crate::lobby::languages::badge(commands, kit, lang);
     let chevron = commands
         .spawn((
             Text::new(if open { "\u{f077}" } else { "\u{f078}" }),
