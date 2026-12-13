@@ -5,6 +5,7 @@ struct PaletteParams {
     trim: vec4<f32>,
     metal: vec4<f32>,
     signals: vec4<f32>,
+    interaction: vec4<f32>,
 }
 
 @group(0) @binding(1) var<uniform> globals: Globals;
@@ -56,7 +57,22 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let pulse = 0.66 + 0.34 * cos(6.2831853 * clock / 2.4);
     let turn = params.signals.x * (0.18 + ray * 0.46) * exp(-abs(uv.y - 0.06) * 20.0);
     let priority = params.signals.y * pulse * exp(-abs(medallion - 0.42) * 19.0) * 0.60;
-    let color = mix(base, art.rgb * (1.0 + sheen), art.a)
+    var color = mix(base, art.rgb * (1.0 + sheen), art.a)
         + vec3<f32>(1.0, 0.70, 0.35) * turn + vec3<f32>(0.18, 0.77, 0.91) * priority;
+    let input_light = params.interaction;
+    if any(input_light > vec4<f32>(0.0)) {
+        // A pale reflection travels along the glass on hover. A press
+        // releases a single expanding highlight, independent of turn light.
+        let hover = max(input_light.x, input_light.w);
+        let reflected = pow(max(0.0, cos(6.2831853 * (uv.x + 0.06 * uv.y - clock / 2.1))), 10.0);
+        let flash = input_light.y;
+        let reach = abs(uv.x - 0.5) * 2.0;
+        let ripple = 1.0 - smoothstep(0.0, 0.25, abs(reach - (1.0 - flash)));
+        let silver = hover * (0.021 + 0.032 * reflected + frame * (0.20 + reflected * 0.40));
+        let press = flash * (0.035 + 0.11 * ripple + 0.50 * frame);
+        let chosen = input_light.z * (0.04 + 0.64 * frame + 0.18 * exp(-abs(uv.y - 0.91) * 20.0));
+        color += vec3<f32>(0.53, 0.85, 1.0) * (silver + press)
+            + vec3<f32>(1.0, 0.64, 0.22) * chosen;
+    }
     return vec4<f32>(color, max(art.a, mask * 0.97));
 }
