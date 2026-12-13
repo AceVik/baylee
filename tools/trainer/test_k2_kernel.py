@@ -25,6 +25,14 @@ class Log(unittest.TestCase):
         self.assertIsNone(K.eta_hours(last, None, 64, 2, 0))
 
 
+class Length(unittest.TestCase):
+    def test_two_epochs_then_one_then_a_cut(self):
+        self.assertEqual(K.choose_length(9, 100, 20, 2, 0, False), (2, 0, '2 epochs fit'))
+        self.assertEqual(K.choose_length(15, 100, 20, 2, 0, False), (1, 0, '1 epoch fits'))
+        self.assertEqual(K.choose_length(30, 100, 20, 2, 0, False), (1, 720, '1 epoch cut to the steps that fit'))
+        self.assertEqual(K.choose_length(30, 100, 20, 2, 500, False), (2, 500, 'env'))
+
+
 class Verdict(unittest.TestCase):
     def test_the_verdict_carries_critic5s_checks_unchanged(self):
         checks = {'ev_ge_0_30': {'value': .31, 'passed': True}}

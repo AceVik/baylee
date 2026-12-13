@@ -159,7 +159,7 @@ def fit_progress_into_status():
     if last:
         with HB_LOCK:
             HB["progress"] = last
-            e = eta_hours(last, hist or HB.get("histories"), HB.get("hps", 1), EPOCHS, HB.get("max_steps", 0))
+            e = eta_hours(last, hist or HB.get("histories"), HB.get("hps", 1), HB.get("epochs", EPOCHS), HB.get("max_steps", 0))
             if e is not None: HB["eta_hours"] = round(e, 2)
 
 
@@ -329,6 +329,14 @@ def phase_gate(base, init, packs):
     return rec
 
 
+def choose_length(hours1, sps, limit, epochs, max_steps, epochs_set):
+    """(epochs, max_steps, rule): 2 epochs if they fit `limit` hours, else 1 epoch, else 1 epoch cut to the steps that fit. An explicit K2_MAX_STEPS or K2_EPOCHS wins."""
+    if max_steps or epochs_set: return epochs, max_steps, "env"
+    if hours1 * 2 <= limit: return 2, 0, "2 epochs fit"
+    if hours1 <= limit: return 1, 0, "1 epoch fits"
+    return 1, int(limit * 3600 / sps), "1 epoch cut to the steps that fit"
+
+
 def phase_bench(base, init, precision, packs_total_frames):
     """Throughput at each lane count (histories per step = lanes); the best one that fits the card. Read once, kept in plan.json."""
     if remote_has("plan.json"):
@@ -347,15 +355,15 @@ def phase_bench(base, init, precision, packs_total_frames):
     ok = [r for r in rows if not r.get("failed") and r.get("peak_reserved_bytes", 0) / 2**30 <= 0.9 * total]
     if not ok: stop(2, "no lane count ran in the benchmark", rows=rows)
     best = max(ok, key=lambda r: r["frames_per_s"])
-    hours = packs_total_frames * EPOCHS / best["frames_per_s"] / 3600
-    plan = dict(precision=precision, lanes=best["lanes"], checkpointing=best["checkpointing"], frames_per_s=best["frames_per_s"], seconds_per_step=best.get("seconds_per_step"), epochs=EPOCHS,
-                max_steps=MAX_STEPS, natural_hours=round(hours, 2), rows=rows, train_frames=packs_total_frames, utc=utc())
-    if MAX_STEPS and best.get("seconds_per_step"): plan["eta_hours"] = round(MAX_STEPS * best["seconds_per_step"] / 3600, 2)
-    else: plan["eta_hours"] = round(hours, 2)
+    fps, sps = best["frames_per_s"], best.get("seconds_per_step")
+    hours1 = packs_total_frames / fps / 3600
+    # The coordinator's rule (13 Dec): 2 epochs if they fit MAX_HOURS, else 1 epoch, else 1 epoch cut to the steps that fit; recorded, no stop.
+    epochs, max_steps, rule = choose_length(hours1, sps, MAX_HOURS, EPOCHS, MAX_STEPS, bool(E.get("K2_EPOCHS")))
+    hours = hours1 * epochs if not max_steps else max_steps * sps / 3600
+    plan = dict(precision=precision, lanes=best["lanes"], checkpointing=best["checkpointing"], frames_per_s=fps, seconds_per_step=sps, epochs=epochs,
+                max_steps=max_steps, rule=rule, natural_hours_1_epoch=round(hours1, 2), rows=rows, train_frames=packs_total_frames, utc=utc(),
+                eta_hours=round(hours, 2), truncated=bool(max_steps))
     write_json(f"{W}/plan.json", plan); rc("copyto", f"{W}/plan.json", f"{REMOTE}/plan.json")
-    if plan["eta_hours"] > MAX_HOURS:
-        stop(2, f"projected {plan['eta_hours']} h of training is above the plan's {MAX_HOURS} h; set K2_MAX_STEPS (steps x {plan['seconds_per_step']} s) to decide on purpose",
-             plan=plan)
     return plan
 
 
@@ -380,10 +388,10 @@ class Pusher:
 def phase_fit(base, init, plan, histories_hint):
     if remote_has("fit/DONE") and remote_has("critic/critic.pt"): say("fit finished on an earlier VM"); return
     pusher = Pusher(); how = pusher.pull(); say("fit state:", how)
-    with HB_LOCK: HB.update(hps=plan["lanes"], max_steps=plan["max_steps"], histories=histories_hint)
+    with HB_LOCK: HB.update(hps=plan["lanes"], max_steps=plan["max_steps"], epochs=plan["epochs"], rule=plan["rule"], truncated=plan["truncated"], histories=histories_hint)
     status("training", precision=plan["precision"], lanes=plan["lanes"], resumed=how)
     cmd = base + ["--init", init, "--follow", FOLLOW, "--follow-every", str(TEST.get("follow_every", 10)), "--lanes", str(plan["lanes"]),
-                  "--histories-per-step", str(plan["lanes"]), "--precision", plan["precision"], "--activation-checkpointing", plan["checkpointing"], "--epochs", str(EPOCHS), "--holdout-floor", "0",
+                  "--histories-per-step", str(plan["lanes"]), "--precision", plan["precision"], "--activation-checkpointing", plan["checkpointing"], "--epochs", str(plan["epochs"]), "--holdout-floor", "0",
                   "--checkpoint-every", str(CHECKPOINT_EVERY), "--checkpoint", f"{FIT}/critic.resume", "--out", f"{OUT}/critic.pt", "--report", f"{OUT}/report.json",
                   "--bake-condition", BAKE]
     if plan["max_steps"]: cmd += ["--max-steps", str(plan["max_steps"])]
@@ -400,9 +408,9 @@ def phase_fit(base, init, plan, histories_hint):
             if last and re.search(r"nan|inf", last["seat_ce"] + last["grad_norm"], re.I):
                 os.killpg(proc.pid, signal.SIGTERM); proc.wait(); stop(1, "loss or gradient norm is NaN/inf", progress=last)
             if last and last["step"] >= 100:
-                e = eta_hours(last, hist or histories_hint, plan["lanes"], EPOCHS, plan["max_steps"])
+                e = eta_hours(last, hist or histories_hint, plan["lanes"], plan["epochs"], plan["max_steps"])
                 spent = last["elapsed_s"] / 3600
-                if e is not None and spent + e > MAX_HOURS:
+                if e is not None and spent + e > MAX_HOURS * 1.15:   # a margin over the plan's 20 h: the benchmark's pace is not exact
                     os.killpg(proc.pid, signal.SIGTERM); proc.wait()
                     stop(3, f"after {last['step']} steps the projection is {spent + e:.1f} h, above {MAX_HOURS} h", progress=last)
         if proc.returncode == 0: break
@@ -466,7 +474,7 @@ def job():
     train_frames = totals["train"]
     prec = phase_gate(base, INIT, packs)
     plan = phase_bench(base, INIT, prec["chosen"], train_frames)
-    status("fetch", note="waiting for the last packs", **{k: plan[k] for k in ("precision", "lanes", "eta_hours")})
+    status("fetch", note="waiting for the last packs", **{k: plan[k] for k in ("precision", "lanes", "eta_hours", "epochs", "max_steps", "rule", "truncated")})
     packs.link()
     k1_init = f"{OUT}/critic.pt"
     if not (remote_has("fit/DONE") and remote_has("critic/critic.pt")):
