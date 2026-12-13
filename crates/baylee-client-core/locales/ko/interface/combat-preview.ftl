@@ -12,4 +12,4 @@ ImpactCounter = 무효화
 ImpactTap = 탭
 ImpactLethal = 사망 예상
 ImpactController = 조종자
-ImpactLeft = 잔여
+ImpactLeft = 남음
