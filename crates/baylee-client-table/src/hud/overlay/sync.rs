@@ -587,13 +587,18 @@ pub fn sync_overlay(
             };
             let reverse = far_face(key, has_back);
             let turn = super::preview_keys::turn(reading, reverse.is_some());
-            let payment = duel.mana_preview.as_ref().filter(|p| p.for_card(hovered));
+            let guidance = hovered.and_then(|id| {
+                super::mana::Guidance::for_hover(&duel, id, &texts, lang, window.y)
+            });
             let keys_h = super::preview_keys::room(turn)
-                + if payment.is_some() {
-                    super::mana::HEIGHT
-                } else {
-                    0.0
-                };
+                + guidance.as_ref().map_or(0.0, super::mana::Guidance::height);
+            let impact = hovered
+                .filter(|_| !over && duel.hovered_log.is_none() && duel.is_my_turn_to_act())
+                .and_then(|id| {
+                    use baylee_client_core::targeting::{Target, preview::Impact};
+                    Impact::read(view, duel.interaction.as_ref()?, Target::Object(id))
+                });
+            let impact_h = impact.map_or(0.0, |_| super::preview::impact::HEIGHT);
             let slip = super::slip::says(board, view, statics, lang, &faces, hovered);
             let runs = slip.as_ref().map_or_default(super::slip::runs);
             // Twice, at two widths, and the first one is the estimate that
@@ -630,7 +635,7 @@ pub fn sync_overlay(
             let art_size = super::preview::rail::fit(
                 want,
                 window,
-                asked + keys_h,
+                asked + keys_h + impact_h,
                 edge.as_ref(),
                 badge.is_some(),
                 shells.reach_off_the_card(),
@@ -649,7 +654,7 @@ pub fn sync_overlay(
             // The panel is the picture plus its six pixels of padding on
             // every side, the sheet under it when there is one, and the
             // hint's room when it wears one.
-            let panel = card_box + Vec2::splat(12.0) + Vec2::new(0.0, slip_h + keys_h);
+            let panel = card_box + Vec2::splat(12.0) + Vec2::new(0.0, slip_h + keys_h + impact_h);
             let reach = edge
                 .as_ref()
                 .map_or(0.0, |row| row.reach(img_w))
@@ -797,7 +802,9 @@ pub fn sync_overlay(
                         Node {
                             position_type: PositionType::Absolute,
                             right: px(4),
-                            bottom: px(4.0 + slip_h),
+                            bottom: px(
+                                4.0 + slip_h + impact_h + keys_h - super::preview_keys::room(turn)
+                            ),
                             padding: UiRect::all(px(4)),
                             border_radius: btn_radius(),
                             ..default()
@@ -1000,6 +1007,11 @@ pub fn sync_overlay(
             // The sheet, under the card and inside the same bubble — so the
             // two move together, are clipped together, and read as one thing
             // held up rather than as a panel that opened beside a panel.
+            if let Some(effect) = impact {
+                let info =
+                    super::preview::impact::spawn(&mut commands, &fonts, effect, lang, card_box.x);
+                commands.entity(bubble).add_child(info);
+            }
             if let Some(slip) = slip {
                 let sheet = super::slip::spawn(
                     &mut commands,
@@ -1012,9 +1024,8 @@ pub fn sync_overlay(
                 );
                 commands.entity(bubble).add_child(sheet);
             }
-            if let Some(preview) = payment {
-                let info =
-                    super::mana::spawn(&mut commands, &fonts, preview, view, lang, card_box.x);
+            if let Some(guide) = guidance {
+                let info = guide.spawn(&mut commands, &fonts, &faces.widths, card_box.x);
                 commands.entity(bubble).add_child(info);
             }
             if let Some(turn) = turn {
