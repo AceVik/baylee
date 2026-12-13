@@ -25,6 +25,9 @@ use baylee_core::deckrow::{PrintChoice, Row};
 use baylee_core::preset::Finish;
 use serde::{Deserialize, Serialize};
 
+mod sample;
+pub use sample::SampleSimulation;
+
 /// Hard cap on a deck's expanded card count, matching the gateway.
 pub const MAX_DECK_CARDS: u32 = 250;
 /// Hard cap on how many distinct lines a deck may have, matching the gateway.

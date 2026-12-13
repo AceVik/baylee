@@ -232,6 +232,21 @@ impl DeckBuilder {
     /// leaves the deck. Fewer than seven when the library holds fewer.
     #[must_use]
     pub fn sample_hand(&self, seed: u64) -> Vec<usize> {
+        let mut library = self.sample_library(seed);
+        library.truncate(7);
+        library
+    }
+
+    /// A fresh, seeded sample library, excluding commanders. The first entry
+    /// is the next card to draw; the builder and its saved deck are untouched.
+    #[must_use]
+    pub fn sample_library(&self, seed: u64) -> Vec<usize> {
+        let mut library = self.sample_slots();
+        Self::shuffle_sample(&mut library, seed);
+        library
+    }
+
+    pub(super) fn sample_slots(&self) -> Vec<usize> {
         let mut library: Vec<usize> = self
             .main
             .iter()
@@ -242,6 +257,10 @@ impl DeckBuilder {
                 library.remove(at);
             }
         }
+        library
+    }
+
+    pub(super) fn shuffle_sample(library: &mut [usize], seed: u64) {
         let mut state = seed;
         // Fisher–Yates over a splitmix64 stream: the client's own shuffle,
         // nothing a rules path reads.
@@ -254,8 +273,6 @@ impl DeckBuilder {
             let j = usize::try_from(z % (i as u64 + 1)).unwrap_or(0);
             library.swap(i, j);
         }
-        library.truncate(7);
-        library
     }
 
     /// The same catalogue the print picker uses. A review may reuse it without
@@ -522,6 +539,7 @@ mod tests {
         }
         assert_eq!(deck.entries(Zone::Main), before.as_slice());
         assert_eq!(hand, deck.sample_hand(42), "one seed, one shuffle");
+        assert_eq!(hand, deck.sample_library(42)[..7]);
         let hands: Vec<Vec<usize>> = (0..8).map(|s| deck.sample_hand(s)).collect();
         assert!(
             hands.iter().any(|h| *h != hands[0]),
@@ -531,6 +549,25 @@ mod tests {
         small.set_pool(vec![card(1, "Forest", &["Land"], 0, "")], true);
         small.load("d", "x", &["3 Forest".into()], &[], &[]);
         assert_eq!(small.sample_hand(1).len(), 3);
+    }
+
+    #[test]
+    fn sample_statistics_are_repeatable_and_follow_the_deck() {
+        let mut deck = deck();
+        let mut sim = super::super::SampleSimulation::default();
+        sim.measure(&deck);
+        let first = sim.measured.expect("a complete seven-card sample");
+        assert_eq!(first.iter().sum::<u32>(), 1_000);
+        sim.start(&deck, 42);
+        assert_eq!(sim.measured, Some(first));
+        assert_eq!(sim.hand, deck.sample_hand(42));
+        sim.measure(&deck);
+        assert_eq!(sim.measured, Some(first));
+        assert!(sim.valid(&deck));
+        deck.remove(0, Zone::Main);
+        assert!(!sim.valid(&deck));
+        sim.start(&deck, 42);
+        assert!(sim.measured.is_none());
     }
 
     #[test]

@@ -1,0 +1,9 @@
+BuildAnalysisTitle = Terrains jusqu'au tour
+BuildAnalysisChance = Chance d'avoir { $turn } terrains : { $chance } %
+BuildAnalysisAssumption = Sept cartes, en jouant en premier, une pioche par tour suivant ; sans mulligan, accélération ni pioche supplémentaire. Piocher un terrain ne signifie pas le jouer.
+BuildAnalysisSources = Sources estimées d'après les capacités de mana imprimées ; les sources conditionnelles et les recherches peuvent manquer. Une source peut produire plusieurs couleurs.
+BuildAnalysisNoSource = { $colour } : aucune source détectée pour ces coûts. Vérifiez la base de mana.
+BuildAnalysisLowOdds = La chance de piocher assez de terrains à ce tour est inférieure à 50 %. Revoyez les terrains et la courbe.
+BuildAnalysisCompare = Variantes enregistrées · même estimation
+BuildAnalysisVariant = { $name } : { $lands } terrains / { $cards } cartes · { $chance } %
+BuildAnalysisUnavailable = { $name } : estimation indisponible ; résolvez d'abord les cartes manquantes.

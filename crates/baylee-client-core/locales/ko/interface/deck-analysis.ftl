@@ -1,0 +1,9 @@
+BuildAnalysisTitle = 선택한 턴까지의 대지
+BuildAnalysisChance = 대지 { $turn }장 확률: { $chance }%
+BuildAnalysisAssumption = 시작 손 7장, 선공, 이후 턴마다 한 장 드로우를 가정합니다. 멀리건, 마나 가속과 추가 드로우는 제외합니다. 대지를 뽑아도 모두 놓을 수 있는 것은 아닙니다.
+BuildAnalysisSources = 인쇄된 마나 능력으로 추정합니다. 조건부 원천과 검색 카드는 누락될 수 있으며 한 원천이 여러 색을 만들 수 있습니다.
+BuildAnalysisNoSource = { $colour }: 이 색 비용에 대한 원천을 찾지 못했습니다. 마나 기반을 확인하세요.
+BuildAnalysisLowOdds = 이 턴까지 충분한 대지를 뽑을 확률이 50% 미만입니다. 대지 수와 곡선을 확인하세요.
+BuildAnalysisCompare = 저장된 변형 · 동일한 추정
+BuildAnalysisVariant = { $name }: 대지 { $lands } / 카드 { $cards }장 · { $chance }%
+BuildAnalysisUnavailable = { $name }: 추정할 수 없습니다. 먼저 누락된 카드를 해결하세요.

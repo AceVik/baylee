@@ -111,7 +111,13 @@ pub(crate) const BUILDER_ORDER: TabOrder = TabOrder {
         "collapse",
         "deck",
         "lit",
+        "stats-turn",
         "draw",
+        "sample-statistics",
+        "sample-mulligan",
+        "sample-card",
+        "sample-keep",
+        "sample-draw",
         "rail",
         "check",
         "problem",
@@ -286,10 +292,12 @@ pub(crate) struct BuildUi {
     pub(crate) menu: Option<BuildMenu>,
     /// The type the Stats curve lights.
     pub(crate) lit: Option<Group>,
-    /// The last sample hand, as pool slots.
-    pub(crate) hand: Vec<usize>,
+    /// Turn selected in the statistics view (zero means the first turn).
+    pub(crate) stats_turn: u8,
     /// One requested scroll after Draw seven, consumed once geometry is ready.
     pub(crate) reveal_hand: bool,
+    /// State of the opening-hand experiment.
+    pub(crate) hand_sim: std::sync::Arc<baylee_client_core::deckbuilder::SampleSimulation>,
     /// The header's save state.
     pub(crate) save: SaveState,
     /// Whether the phone's Stats sheet is up.

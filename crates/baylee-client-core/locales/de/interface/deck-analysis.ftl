@@ -1,0 +1,9 @@
+BuildAnalysisTitle = Landdrops bis Zug
+BuildAnalysisChance = Chance auf { $turn } Länder: { $chance } %
+BuildAnalysisAssumption = Sieben Karten, am Zug, je eine Karte pro späterem Zug; ohne Mulligans, Ramp oder zusätzliche Karten. Gezogene Länder sind nicht automatisch gespielt.
+BuildAnalysisSources = Geschätzte Quellen aus gedruckten Manafähigkeiten; bedingte Quellen und Suchländer können fehlen. Eine Quelle kann mehrere Farben erzeugen.
+BuildAnalysisNoSource = { $colour }: Keine Quelle für diese Manakosten erkannt. Prüfe die Manabasis.
+BuildAnalysisLowOdds = Die Chance auf genügend gezogene Länder bis zu diesem Zug liegt unter 50 %. Prüfe Länderzahl und Kurve.
+BuildAnalysisCompare = Gespeicherte Varianten · gleiche Schätzung
+BuildAnalysisVariant = { $name }: { $lands } Länder / { $cards } Karten · { $chance } %
+BuildAnalysisUnavailable = { $name }: Keine Schätzung möglich; fehlende Karten zuerst auflösen.

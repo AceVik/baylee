@@ -154,8 +154,20 @@ pub(crate) enum BuildPress {
     ClearCmc,
     /// Light one type on the Stats curve, or none.
     SetLit(Option<baylee_client_core::deckbuilder::Group>),
+    /// Select the turn shown by the statistics tab.
+    StatsTurn(u8),
     /// Draw a sample hand of seven.
     DrawSeven,
+    /// Mulligan the current sample hand.
+    SampleMulligan,
+    /// Select or deselect a card for the bottom of the library.
+    SampleBottom(usize),
+    /// Keep a sample hand after choosing the cards to put on the bottom.
+    SampleKeep,
+    /// Draw the next card from the sample library.
+    SampleDraw,
+    /// Run the repeatable opening-hand experiment.
+    SampleStatistics,
     /// Open the deck check's sheet.
     OpenCheck,
     /// Put the deck check's sheet away.
@@ -917,9 +929,27 @@ impl BuildPress {
                     state.build.lit = lit;
                 }
             }
+            BuildPress::StatsTurn(turn) => state.build.stats_turn = turn.clamp(1, 10),
             BuildPress::DrawSeven => {
-                state.build.hand = state.lobby.builder().sample_hand(crate::host::fresh_seed());
+                let state = &mut **state;
+                std::sync::Arc::make_mut(&mut state.build.hand_sim)
+                    .start(state.lobby.builder(), crate::host::fresh_seed());
                 state.build.reveal_hand = true;
+            }
+            BuildPress::SampleMulligan => {
+                let state = &mut **state;
+                std::sync::Arc::make_mut(&mut state.build.hand_sim)
+                    .mulligan(state.lobby.builder(), crate::host::fresh_seed());
+                state.build.reveal_hand = true;
+            }
+            BuildPress::SampleBottom(index) => {
+                std::sync::Arc::make_mut(&mut state.build.hand_sim).toggle_bottom(index)
+            }
+            BuildPress::SampleKeep => std::sync::Arc::make_mut(&mut state.build.hand_sim).keep(),
+            BuildPress::SampleDraw => std::sync::Arc::make_mut(&mut state.build.hand_sim).draw(),
+            BuildPress::SampleStatistics => {
+                let state = &mut **state;
+                std::sync::Arc::make_mut(&mut state.build.hand_sim).measure(state.lobby.builder());
             }
             BuildPress::ListChoose(None) => state.lobby.builder_mut().set_list(None),
             BuildPress::ListChoose(Some(at)) => {

@@ -1,0 +1,9 @@
+BuildAnalysisTitle = Terre entro il turno
+BuildAnalysisChance = Probabilità di { $turn } terre: { $chance }%
+BuildAnalysisAssumption = Sette carte, giocando per primi, una pescata per ogni turno successivo; senza mulligan, accelerazione o pescate extra. Pescare terre non garantisce di giocarle.
+BuildAnalysisSources = Fonti stimate dalle abilità di mana stampate; fonti condizionali e ricerche possono mancare. Una fonte può produrre più colori.
+BuildAnalysisNoSource = { $colour }: nessuna fonte rilevata per questi costi. Controlla la base di mana.
+BuildAnalysisLowOdds = La probabilità di pescare abbastanza terre entro questo turno è sotto il 50%. Controlla terre e curva.
+BuildAnalysisCompare = Varianti salvate · stessa stima
+BuildAnalysisVariant = { $name }: { $lands } terre / { $cards } carte · { $chance }%
+BuildAnalysisUnavailable = { $name }: stima non disponibile; risolvi prima le carte mancanti.

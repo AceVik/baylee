@@ -1,0 +1,9 @@
+BuildAnalysisTitle = Terrenos até o turno
+BuildAnalysisChance = Chance de { $turn } terrenos: { $chance }%
+BuildAnalysisAssumption = Sete cartas, jogando primeiro e comprando uma por turno posterior; sem mulligans, aceleração ou compras extras. Comprar terrenos não garante jogá-los.
+BuildAnalysisSources = Fontes estimadas pelas habilidades de mana impressas; fontes condicionais e buscas podem faltar. Uma fonte pode produzir várias cores.
+BuildAnalysisNoSource = { $colour }: nenhuma fonte detectada para estes custos. Confira a base de mana.
+BuildAnalysisLowOdds = A chance de comprar terrenos suficientes até este turno é menor que 50%. Revise os terrenos e a curva.
+BuildAnalysisCompare = Variantes salvas · mesma estimativa
+BuildAnalysisVariant = { $name }: { $lands } terrenos / { $cards } cartas · { $chance }%
+BuildAnalysisUnavailable = { $name }: estimativa indisponível; resolva primeiro as cartas ausentes.

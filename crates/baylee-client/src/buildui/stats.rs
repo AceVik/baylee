@@ -105,23 +105,6 @@ fn kpi_tile(
     box_node
 }
 
-/// Hypergeometric probability `P(X = k)` when drawing `n` cards from a deck of
-/// `pop` cards containing `successes` target cards.
-fn hypergeom_pmf(pop: u32, successes: u32, n: u32, k: u32) -> f64 {
-    if k > n || k > successes || (n - k) > pop.saturating_sub(successes) || pop < n {
-        return 0.0;
-    }
-    let comb = |total: u32, choose: u32| -> f64 {
-        let choose = choose.min(total.saturating_sub(choose));
-        let mut acc = 1.0_f64;
-        for i in 1..=choose {
-            acc *= f64::from(total - choose + i) / f64::from(i);
-        }
-        acc
-    };
-    (comb(successes, k) * comb(pop - successes, n - k)) / comb(pop, n)
-}
-
 /// The numbers, as one column of rich cards.
 #[allow(clippy::too_many_lines)] // complete statistics dashboard, read top to bottom
 pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
@@ -187,9 +170,9 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
     let mut total_cmc = 0_u32;
     let mut instant_speed = 0_u32;
     let mut legendary_count = 0_u32;
-    let mut early_plays = 0_u32; // non-land MV <= 2
     let mut rarity_counts = [0_u32; 4]; // Common, Uncommon, Rare, Mythic
-    let mut mana_sources = [0_u32; 5]; // W U B R G sources
+    let library = deck.library_statistics();
+    let mana_sources = library.sources; // W U B R G, excluding commanders
 
     for entry in deck.entries(Zone::Main) {
         let Some(card) = deck.card(entry.slot) else {
@@ -200,9 +183,6 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
         if !is_land {
             nonland_count += n;
             total_cmc += card.cmc * n;
-            if card.cmc <= 2 {
-                early_plays += n;
-            }
         }
         if card.is("Instant")
             || card.oracle_text.contains("Flash")
@@ -218,13 +198,6 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
             Rarity::Uncommon => rarity_counts[1] += n,
             Rarity::Rare => rarity_counts[2] += n,
             Rarity::Mythic | Rarity::Special | Rarity::Bonus => rarity_counts[3] += n,
-        }
-        if is_land || card.oracle_text.contains("Add {") || card.oracle_text.contains("Erzeuge {") {
-            for (idx, ch) in "WUBRG".chars().enumerate() {
-                if card.identity.contains(ch) {
-                    mana_sources[idx] += n;
-                }
-            }
         }
     }
 
@@ -600,9 +573,127 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
             commands.entity(balance_row).add_child(badge);
         }
         pip_items.push(balance_row);
+        pip_items.push(cell(
+            commands,
+            kit,
+            Phrase::BuildAnalysisSources.text(lang),
+            m.small,
+            tokens::MUTED,
+            false,
+        ));
+        if deck.missing().is_empty() {
+            for (at, colour) in ["W", "U", "B", "R", "G"].iter().enumerate() {
+                if pips[at] > 0 && mana_sources[at] == 0 {
+                    pip_items.push(cell(
+                        commands,
+                        kit,
+                        &Phrase::BuildAnalysisNoSource.fill(lang, &[colour]),
+                        m.small,
+                        tokens::GOLD,
+                        false,
+                    ));
+                }
+            }
+        }
         let pip_card = stat_card(commands, kit, &pip_items);
         commands.entity(column).add_child(pip_card);
     }
+
+    // The chosen turn counts the opening seven and one draw on each later
+    // turn, on the play. A land drawn is not necessarily a land played.
+    let turn = ui.stats_turn.clamp(1, 10);
+    let draws = u32::from(turn) + 6;
+    let chance = deck
+        .missing()
+        .is_empty()
+        .then(|| library.lands_at_least(draws, u32::from(turn)))
+        .flatten();
+    let title = caption(commands, kit, Phrase::BuildAnalysisTitle.text(lang));
+    let turns = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: m.px(4.0),
+                row_gap: m.px(4.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for selected in 1_u8..=10 {
+        let on = turn == selected;
+        let chip = controls::chip(
+            commands,
+            kit,
+            &selected.to_string(),
+            on,
+            None,
+            false,
+            (
+                Press::Build(BuildPress::StatsTurn(selected)),
+                Stop::item(BUILDER, "stats-turn", selected - 1),
+                Current(on),
+            ),
+        );
+        commands.entity(turns).add_child(chip);
+    }
+    let shown = chance.map_or_else(|| "—".to_owned(), |p| format!("{:.0}", p * 100.0));
+    let result = cell(
+        commands,
+        kit,
+        &Phrase::BuildAnalysisChance.fill(lang, &[&turn.to_string(), &shown]),
+        m.small,
+        tokens::ACCENT,
+        true,
+    );
+    let note = cell(
+        commands,
+        kit,
+        Phrase::BuildAnalysisAssumption.text(lang),
+        m.small,
+        tokens::MUTED,
+        false,
+    );
+    let mut analysis_items = vec![title, turns, result, note];
+    if chance.is_some_and(|p| p < 0.5) {
+        analysis_items.push(cell(
+            commands,
+            kit,
+            Phrase::BuildAnalysisLowOdds.text(lang),
+            m.small,
+            tokens::GOLD,
+            false,
+        ));
+    }
+    let variants = env.prefs.variants_for_deck(deck.editing().unwrap_or("new"));
+    if !variants.is_empty() {
+        analysis_items.push(caption(
+            commands,
+            kit,
+            Phrase::BuildAnalysisCompare.text(lang),
+        ));
+        for variant in variants {
+            let text = deck
+                .variant_library_statistics(variant)
+                .and_then(|v| {
+                    let p = v.lands_at_least(draws, u32::from(turn))?;
+                    Some(Phrase::BuildAnalysisVariant.fill(
+                        lang,
+                        &[
+                            &variant.label,
+                            &v.lands.to_string(),
+                            &v.cards.to_string(),
+                            &format!("{:.0}", p * 100.0),
+                        ],
+                    ))
+                })
+                .unwrap_or_else(|| Phrase::BuildAnalysisUnavailable.fill(lang, &[&variant.label]));
+            analysis_items.push(cell(commands, kit, &text, m.small, tokens::INK, false));
+        }
+    }
+    let analysis_card = stat_card(commands, kit, &analysis_items);
+    commands.entity(column).add_child(analysis_card);
 
     // ---- 4. Card Types & Rarity Breakdown Card
     let type_head = caption(commands, kit, Phrase::BuildByType.text(lang));
@@ -724,60 +815,16 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
     commands.entity(column).add_child(type_card);
 
     // ---- 5. Opening Hand Odds (Hypergeometric) & Sample Hand Simulator Card
-    // Commanders begin in the command zone, so leave them out of the sampled library.
-    let mut pop = counts.main;
-    let mut lib_lands = counts.lands;
-    let mut lib_early_plays = early_plays;
-    for &slot in deck.commanders() {
-        if deck
-            .entries(Zone::Main)
-            .iter()
-            .any(|e| e.slot == slot && e.count > 0)
-        {
-            pop = pop.saturating_sub(1);
-            if let Some(card) = deck.card(slot) {
-                if card.is("Land") {
-                    lib_lands = lib_lands.saturating_sub(1);
-                } else if card.cmc <= 2 {
-                    lib_early_plays = lib_early_plays.saturating_sub(1);
-                }
-            }
-        }
-    }
-    let p_2plus_lands = if pop >= 7 {
-        (2..=7)
-            .map(|k| hypergeom_pmf(pop, lib_lands, 7, k))
-            .sum::<f64>()
-            * 100.0
-    } else {
-        0.0
-    };
-    let p_2to4_lands = if pop >= 7 {
-        (2..=4)
-            .map(|k| hypergeom_pmf(pop, lib_lands, 7, k))
-            .sum::<f64>()
-            * 100.0
-    } else {
-        0.0
-    };
-    let p_early_play = if pop >= 7 {
-        (1.0 - hypergeom_pmf(pop, lib_early_plays, 7, 0)) * 100.0
-    } else {
-        0.0
-    };
+    let pop = library.cards;
+    let odds = library.opening_odds().filter(|_| deck.missing().is_empty());
+    let shown =
+        [0, 1, 2].map(|i| odds.map_or_else(|| "—".to_owned(), |p| format!("{:.0}", p[i] * 100.0)));
 
     let odds_head = caption(commands, kit, Phrase::BuildOddsHead.text(lang));
     let odds_text = cell(
         commands,
         kit,
-        &Phrase::BuildOddsText.fill(
-            lang,
-            &[
-                &format!("{p_2plus_lands:.0}"),
-                &format!("{p_2to4_lands:.0}"),
-                &format!("{p_early_play:.0}"),
-            ],
-        ),
+        &Phrase::BuildOddsText.fill(lang, &[&shown[0], &shown[1], &shown[2]]),
         m.small,
         tokens::ACCENT,
         true,
@@ -803,7 +850,111 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
     let draw_line = line(commands, kit, &[draw, note]);
     let mut sim_items = vec![odds_head, odds_text, draw_line];
 
-    if !ui.hand.is_empty() {
+    let sim = &ui.hand_sim;
+    let valid = sim.valid(deck);
+    if odds.is_some() && (7..=1_000).contains(&pop) {
+        let run = controls::button(
+            commands,
+            kit,
+            Phrase::SampleRunStats.text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            None,
+            (
+                Press::Build(BuildPress::SampleStatistics),
+                stop("sample-statistics"),
+            ),
+        );
+        sim_items.push(run);
+        if valid && let Some(counts) = sim.measured {
+            let values = counts
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(" / ");
+            sim_items.push(cell(
+                commands,
+                kit,
+                &Phrase::SampleStatsResult.fill(lang, &[&values]),
+                m.small,
+                tokens::INK,
+                false,
+            ));
+            sim_items.push(cell(
+                commands,
+                kit,
+                Phrase::SampleStatsNote.text(lang),
+                m.small,
+                tokens::MUTED,
+                false,
+            ));
+        }
+    }
+    if valid && (!sim.hand.is_empty() || sim.kept) {
+        let mut actions = Vec::new();
+        if !sim.kept {
+            if sim.mulligans < sim.hand.len() {
+                actions.push(controls::button(
+                    commands,
+                    kit,
+                    Phrase::SampleMulligan.text(lang),
+                    Weight::Secondary,
+                    Live::Yes,
+                    None,
+                    (
+                        Press::Build(BuildPress::SampleMulligan),
+                        stop("sample-mulligan"),
+                    ),
+                ));
+            }
+            if sim.bottom.len() == sim.mulligans {
+                actions.push(controls::button(
+                    commands,
+                    kit,
+                    Phrase::SampleKeep.text(lang),
+                    Weight::Secondary,
+                    Live::Yes,
+                    None,
+                    (Press::Build(BuildPress::SampleKeep), stop("sample-keep")),
+                ));
+            }
+            if sim.mulligans > 0 {
+                sim_items.push(cell(
+                    commands,
+                    kit,
+                    &Phrase::SampleBottomPrompt.fill(
+                        lang,
+                        &[&sim.mulligans.to_string(), &sim.bottom.len().to_string()],
+                    ),
+                    m.small,
+                    tokens::INK,
+                    false,
+                ));
+            }
+        } else {
+            sim_items.push(cell(
+                commands,
+                kit,
+                &Phrase::SampleKept.fill(lang, &[&sim.remaining().to_string()]),
+                m.small,
+                tokens::MUTED,
+                false,
+            ));
+            if sim.remaining() > 0 {
+                actions.push(controls::button(
+                    commands,
+                    kit,
+                    Phrase::SampleDraw.text(lang),
+                    Weight::Secondary,
+                    Live::Yes,
+                    None,
+                    (Press::Build(BuildPress::SampleDraw), stop("sample-draw")),
+                ));
+            }
+        }
+        if !actions.is_empty() {
+            sim_items.push(line(commands, kit, &actions));
+        }
         let mut hand_lands = 0_u32;
         let hand = commands
             .spawn((
@@ -819,7 +970,7 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
             ))
             .id();
         let mut drawn_per_slot = std::collections::BTreeMap::<usize, usize>::new();
-        for &slot in &ui.hand {
+        for (index, &slot) in sim.hand.iter().enumerate() {
             let Some(card) = deck.card(slot) else {
                 continue;
             };
@@ -842,17 +993,30 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
                     border_radius: BorderRadius::all(px_fixed(4.0)),
                     ..default()
                 },
-                BorderColor::all(tokens::BORDER),
+                BorderColor::all(if sim.bottom.contains(&index) {
+                    tokens::GOLD
+                } else {
+                    tokens::BORDER
+                }),
                 surfaces::elevation_control(),
                 crate::ambience::Feel::new(crate::hud::palette::PANEL),
                 crate::ambience::FeelShadow,
                 hover,
                 Pickable::default(),
-                Press::Build(BuildPress::Inspect(slot)),
+                Stop::item(
+                    BUILDER,
+                    "sample-card",
+                    u8::try_from(index).unwrap_or(u8::MAX),
+                ),
+                Press::Build(if !sim.kept && sim.mulligans > 0 {
+                    BuildPress::SampleBottom(index)
+                } else {
+                    BuildPress::Inspect(slot)
+                }),
             ));
             commands.entity(hand).add_child(thumb);
         }
-        let hand_spells = u32::try_from(ui.hand.len())
+        let hand_spells = u32::try_from(sim.hand.len())
             .unwrap_or(0)
             .saturating_sub(hand_lands);
         let hand_summary = cell(
