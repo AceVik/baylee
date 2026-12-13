@@ -110,7 +110,7 @@ fn discovered_gateway_handles_editor_then_logout_revokes_the_socket() {
         accept(&listener),
         |request: &tungstenite::handshake::server::Request, reply| {
             let expected = format!("/world/ws?version={VERSION}");
-            assert!(request.uri() == expected.as_str());
+            assert_eq!(request.uri(), expected.as_str());
             assert!(request.headers()["Authorization"] == "Bearer fixture");
             Ok(reply)
         },
