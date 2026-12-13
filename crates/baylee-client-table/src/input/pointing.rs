@@ -3,6 +3,9 @@
 #[allow(clippy::wildcard_imports)] // the input module's shared vocabulary
 use super::*;
 
+mod choice_touch;
+use choice_touch::{ChoicePresses, ChoiceTouch, choice_spot};
+
 /// What a press on a seat can land on: a chip in the players' strip (or a
 /// peek), which may move the camera, and a seat's plate on the table, which
 /// never does.
@@ -33,7 +36,7 @@ pub fn pointer(
     menu_buttons: Query<&MenuButton>,
     prompt_buttons: Query<&PromptButton>,
     sheet: SheetWidgets,
-    choice_buttons: Query<&ChoiceButton>,
+    choices: ChoicePresses,
     mut tray: TrayWidgets,
     parents: Query<&ChildOf>,
     mut duel: ResMut<Duel>,
@@ -148,11 +151,10 @@ pub fn pointer(
         if sheet_click(&mut duel, e, &sheet, &parents) {
             continue;
         }
-        if let Some(button) = find_in_lineage(e, &choice_buttons, &parents) {
-            if button.decision_id != duel.interaction.as_ref().and_then(Interaction::decision_id) {
-                continue;
+        if let Some(button) = find_in_lineage(e, &choices.buttons, &parents) {
+            if choices.accepts(&duel, click, button, &parents) {
+                pick_choice(&mut duel, button.index);
             }
-            pick_choice(&mut duel, button.index);
             continue;
         }
         if browser_click(&mut duel, e, &mut tray, &parents) {
@@ -413,7 +415,7 @@ pub fn pointer_hover(
     mut overs: MessageReader<PointerOver>,
     mut outs: MessageReader<PointerOut>,
     mut moves: MessageReader<bevy::window::CursorMoved>,
-    mut grace: Local<u8>,
+    (mut grace, mut choice_touch): (Local<u8>, ChoiceTouch),
     mut source: Local<HoverSource>,
     mut zone: Local<Option<HoverZone>>,
     mut last: Local<Option<ObjectId>>,
@@ -601,9 +603,12 @@ pub fn pointer_hover(
                     });
                 duel.hovered_at = Some(spot);
                 *source = HoverSource::Tray;
-            } else if let Some(t) = find_in_lineage(over.entity, &choice_previews, &parents) {
+            } else if let Some((row, t)) = lineage_bearer(over.entity, &choice_previews, &parents) {
+                if matches!(over.pointer.id, bevy::picking::pointer::PointerId::Touch(_)) {
+                    continue;
+                }
                 duel.hovered = Some(t.object);
-                duel.hovered_at = Some(HoverSpot::Point(at));
+                duel.hovered_at = Some(choice_spot(row, at, &ui_nodes, ui.as_deref()));
                 *source = HoverSource::Choice;
             } else if let Some(pile) = find_in_lineage(over.entity, &piles, &parents) {
                 // A *place* rather than a card, which in practice means a
@@ -661,6 +666,32 @@ pub fn pointer_hover(
         duel.hovered_pile = None;
     }
 
+    if let Some((row, object, at)) =
+        choice_touch.held(hovers.as_deref(), &choice_previews, &parents)
+    {
+        let spot = choice_spot(row, at, &ui_nodes, ui.as_deref());
+        if duel.hovered != Some(object) || *source != HoverSource::Choice {
+            duel.hovered = Some(object);
+            duel.hovered_at = Some(spot);
+            *source = HoverSource::Choice;
+        }
+    } else if *source == HoverSource::Choice
+        && hovers.is_some()
+        && !still_over(
+            hovers.as_deref(),
+            &cards,
+            &hand_cards,
+            &tray_cards,
+            &choice_previews,
+            &parents,
+            duel.hovered,
+        )
+    {
+        // A release, or a card scrolled out from under a stationary mouse.
+        duel.hovered = None;
+        duel.hovered_at = None;
+        *source = HoverSource::Elsewhere;
+    }
     *last = duel.hovered;
 }
 
