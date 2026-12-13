@@ -9,6 +9,7 @@ use bevy::prelude::*;
 /// IDs beyond the end of the drag until *both* fingers have been released.
 #[derive(Default, Debug, Clone, Copy, PartialEq)]
 pub struct Inspection {
+    followed: Option<PlayerId>,
     capture: Option<[u64; 2]>,
     grip: Option<Grip>,
     close: Option<Close>,
@@ -32,8 +33,25 @@ struct Close {
 
 impl Inspection {
     pub(crate) fn reset(&mut self) {
+        self.followed = None;
         self.grip = None;
         self.close = None;
+    }
+
+    pub(crate) fn follow(&mut self, seat: PlayerId) {
+        self.reset();
+        self.followed = Some(seat);
+    }
+
+    /// An automatic turn change highlights the active player without
+    /// excluding other players. Explicit visits still use their close-up.
+    pub(crate) fn overview(self, duel: &Duel) -> bool {
+        self.followed.is_some()
+            && self.followed == duel.visiting
+            && matches!(
+                duel.arrangement,
+                Arrangement::Ring | Arrangement::UprightRing | Arrangement::Pods
+            )
     }
 
     pub(crate) fn adjusted(self) -> bool {

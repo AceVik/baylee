@@ -168,7 +168,8 @@ pub fn pointer(
             duel.show_from(tab.player);
             // Your own tab, or the one being visited, brings the camera
             // home; any other seat's tab visits it.
-            match baylee_client_core::tableview::press(duel.seat(), duel.visiting, tab.player) {
+            let visited = duel.visiting.filter(|_| !duel.inspection.overview(&duel));
+            match baylee_client_core::tableview::press(duel.seat(), visited, tab.player) {
                 Some(seat) => navigate_to_player(&mut duel, seat),
                 None => navigate_home(&mut duel),
             }
@@ -857,6 +858,7 @@ fn hover_zone(view: &baylee_view::PlayerView, object: ObjectId) -> Option<HoverZ
 /// [`crate::table::apply_camera_rig`] orbits there. My own seat is home.
 pub fn navigate_to_player(duel: &mut Duel, player: baylee_core::ids::PlayerId) {
     duel.inspection.reset();
+    duel.follow_pending = None;
     if duel.seat() == Some(player)
         || duel
             .layout
@@ -876,6 +878,7 @@ pub fn navigate_to_player(duel: &mut Duel, player: baylee_core::ids::PlayerId) {
 /// Return to the automatically framed shot, even after a manual close-up.
 pub fn navigate_home(duel: &mut Duel) {
     duel.inspection.reset();
+    duel.follow_pending = None;
     if duel.visiting.is_some() {
         duel.visiting = None;
     }

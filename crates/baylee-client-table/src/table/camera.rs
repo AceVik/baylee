@@ -10,6 +10,7 @@ mod inspection;
 mod space;
 pub use inspection::Inspection;
 pub(crate) use inspection::inspect_table;
+pub use space::TableSpace;
 pub(crate) use space::playing_layout;
 
 /// The table camera.
@@ -1137,6 +1138,7 @@ pub fn frame_table(
     settings: Option<Res<crate::settings::ClientSettings>>,
     mut rig: ResMut<CameraRig>,
     (mut pose, prefs): (ResMut<CameraPose>, Option<Res<crate::prefs::Prefs>>),
+    mut panels: TableSpace,
 ) {
     // The table a tear ends on, not the stage it is in: the camera stands
     // still while the table tears and docks under it — but for a subtle
@@ -1156,6 +1158,7 @@ pub fn frame_table(
     .with_spectator(duel.watching && duel.replay.is_none() && !duel.hand_drawn_open)
     .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open)
     .with_clearance(edges.as_deref(), window, ui.as_deref());
+    let canvas = panels.available(canvas, &duel, layout);
     // The device's lean and visit camera, and the arrangement in effect at
     // this table — not the device's default, which this game's switch, the
     // per-count memory and the offer may all have overruled.
@@ -1377,9 +1380,20 @@ pub fn apply_camera_rig(
     prefs: Res<crate::prefs::Prefs>,
     mut shown: ResMut<ShownRig>,
     mut cams: Query<(&mut Transform, Ref<TableCamera>)>,
+    windows: Query<&Window>,
+    mut size: Local<Option<Vec2>>,
 ) {
     let target = *rig;
-    let still = prefs.all().reduce_motion || duel.as_ref().is_some_and(|d| d.inspection.moving());
+    // A previous aspect's target isn't a safe intermediate pose. In
+    // particular an orbit begun on a desktop can move every card off a
+    // landscape phone for most of a second after the surface changes.
+    let resized = windows.single().is_ok_and(|window| {
+        let next = window.size();
+        size.replace(next).is_some_and(|old| old != next)
+    });
+    let still = resized
+        || prefs.all().reduce_motion
+        || duel.as_ref().is_some_and(|d| d.inspection.moving());
     let elapsed = time.delta_secs() * prefs.all().motion_speed.factor();
     // Only a camera arrangement's visit is a pose: a layout arrangement's
     // interest moves cards, and an orbit started for it would run 0.55 s
