@@ -291,6 +291,7 @@ pub(crate) fn install(app: &mut App) {
         .init_resource::<LobbyChatSizing>()
         .init_resource::<LobbyChatPlacing>()
         .init_resource::<preview::ChatHover>()
+        .init_resource::<preview::Pinned>()
         .add_systems(
             Update,
             (

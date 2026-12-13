@@ -121,6 +121,7 @@ pub(super) fn hovers(
     mut hovered: ResMut<Hovered>,
     state: Res<LobbyState>,
     ui: Option<Res<UiScale>>,
+    chat_pin: Option<Res<crate::social::window::preview::Pinned>>,
 ) {
     let house_tab_without_preview = !matches!(state.lobby.screen(), Screen::Build)
         && state.hub == Hub::Decks
@@ -188,11 +189,17 @@ pub(super) fn hovers(
         next = None;
         source = None;
     }
-    match &under {
+    let pinned = chat_pin.and_then(|pin| pin.0).and_then(|(entity, at)| {
+        cards
+            .get(entity)
+            .ok()
+            .map(|card| Under::Row(entity, card.clone(), at))
+    });
+    match pinned.as_ref().unwrap_or(&under) {
         // On the preview, or back on its own row: the card stays.
         Under::Preview => {}
         Under::Row(entity, ..) if Some(*entity) == source => hovered.apex = cursor,
-        _ if travelling(hovered.apex, cursor, reach) => {}
+        _ if pinned.is_none() && travelling(hovered.apex, cursor, reach) => {}
         Under::Row(entity, card, entered) => {
             next = Some(card.clone());
             source = Some(*entity);
@@ -819,6 +826,22 @@ mod tests {
             event,
             entity,
         )
+    }
+
+    #[test]
+    fn a_chat_tap_holds_the_preview_until_dismissed_without_leaving_a_fake_hover() {
+        use crate::social::window::preview::Pinned;
+        let (mut app, _) = hover_app();
+        let span = app
+            .world_mut()
+            .spawn(hover_of_card(&row(false, false)))
+            .id();
+        app.insert_resource(Pinned(Some((span, Vec2::new(240., 140.)))));
+        app.update();
+        assert_eq!(app.world().resource::<Hovered>().source, Some(span));
+        app.world_mut().resource_mut::<Pinned>().0 = None;
+        app.update();
+        assert!(app.world().resource::<Hovered>().source.is_none());
     }
 
     #[test]

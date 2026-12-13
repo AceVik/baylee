@@ -11,6 +11,11 @@ use baylee_view::CardIdentity;
 #[derive(Resource, Default)]
 pub(crate) struct ChatHover(Option<Request>);
 
+/// A tap/click pins the card on screen, even after a touch pointer lifts.
+/// Only a live span may hold a preview. No card identity survives the row.
+#[derive(Resource, Default)]
+pub(crate) struct Pinned(pub(crate) Option<(Entity, Vec2)>);
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Request {
     span: Entity,
@@ -89,23 +94,21 @@ fn identity(
     lang: Lang,
     link: &rows::ChatCardLink,
 ) -> Option<CardIdentity> {
+    let index = baylee_core::ids::CardIndex::new(link.card);
+    baylee_cards::by_index(index)?
+        .faces
+        .get(usize::from(link.face))?;
     let current = duel.view.as_ref().and_then(|view| in_view(view, link));
     let logged = current.is_none().then(|| {
         let lookup = logpanel::LogTexts(texts);
         let wording = logpanel::wording(duel, lang, &lookup);
         in_log(&duel.log.lines(&wording), link)
     });
-    let fallback = || {
-        let index = baylee_core::ids::CardIndex::new(link.card);
-        baylee_cards::by_index(index)
-            .and_then(|def| def.faces.get(usize::from(link.face)))
-            .map(|_| CardIdentity {
-                index,
-                print: baylee_core::ids::PrintRef::new(u16::MAX),
-                face: link.face,
-            })
-    };
-    let identity = current.or(logged.flatten()).or_else(fallback)?;
+    let identity = current.or(logged.flatten()).unwrap_or(CardIdentity {
+        index,
+        print: baylee_core::ids::PrintRef::new(u16::MAX),
+        face: link.face,
+    });
     Some(with_requested_print(duel.statics.as_ref(), link, identity))
 }
 
@@ -152,6 +155,7 @@ pub(super) fn stopgap(
 }
 
 /// Follows a card link without inventing an identity from its candidate list.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn hover(
     mut overs: MessageReader<bevy::picking::events::PointerOver>,
     mut outs: MessageReader<bevy::picking::events::PointerOut>,
@@ -160,14 +164,35 @@ pub(super) fn hover(
     texts: Option<Res<crate::cardtext::CardTexts>>,
     settings: Option<Res<crate::settings::ClientSettings>>,
     mut hovered: ResMut<ChatHover>,
+    pin: Option<Res<Pinned>>,
+    ui: Option<Res<ChatUi>>,
+    mut last_pin: Local<Option<Entity>>,
 ) {
-    let Some(duel) = duel else {
+    let Some(duel) = duel.filter(|_| ui.is_none_or(|ui| ui.at_table)) else {
         overs.clear();
         outs.clear();
         hovered.0 = None;
         return;
     };
     let lang = settings.as_deref().map_or(Lang::En, |s| Lang::of(&s.lang));
+    if let Some((entity, at)) = pin.and_then(|p| p.0)
+        && let Ok(link) = links.get(entity)
+    {
+        if *last_pin != Some(entity) {
+            *last_pin = Some(entity);
+            hovered.0 = identity(&duel, texts.as_deref(), lang, link).map(|identity| Request {
+                span: entity,
+                identity,
+                at,
+            });
+        }
+        overs.clear();
+        outs.clear();
+        return;
+    }
+    if last_pin.take().is_some() {
+        hovered.0 = None;
+    }
     for over in overs.read() {
         let Ok(link) = links.get(over.entity) else {
             continue;
@@ -375,7 +400,7 @@ fn scryfall_url(link: &rows::ChatCardLink) -> Option<String> {
 /// Underlines a `[Card]` text span with a subtle external-link cue while
 /// holding a modifier key (`Cmd` / `Ctrl` / `Alt`), and opens its Scryfall
 /// page in the browser on modifier-click.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub(super) fn scryfall_links(
     mut overs: MessageReader<bevy::picking::events::PointerOver>,
     mut outs: MessageReader<bevy::picking::events::PointerOut>,
@@ -384,7 +409,15 @@ pub(super) fn scryfall_links(
     mut spans: Query<(Entity, &rows::ChatCardLink, &mut TextSpan, &mut TextColor)>,
     mut hovered_span: Local<Option<Entity>>,
     mut decorated: Local<Option<(Entity, String, Color)>>,
+    mut pin: ResMut<Pinned>,
 ) {
+    if pin.0.is_some_and(|(span, _)| !spans.contains(span))
+        || keys
+            .as_deref()
+            .is_some_and(|k| k.just_pressed(KeyCode::Escape))
+    {
+        pin.0 = None;
+    }
     for over in overs.read() {
         if spans.contains(over.entity) {
             *hovered_span = Some(over.entity);
@@ -442,7 +475,12 @@ pub(super) fn scryfall_links(
         *decorated = Some((target, orig_text, orig_col));
     }
     for click in clicks.read() {
-        if click.button != bevy::picking::pointer::PointerButton::Primary || !modifier {
+        if click.button != bevy::picking::pointer::PointerButton::Primary {
+            continue;
+        }
+        if !modifier {
+            pin.0 = (spans.contains(click.entity) && pin.0.is_none_or(|(e, _)| e != click.entity))
+                .then_some((click.entity, click.pointer.position));
             continue;
         }
         #[cfg(not(target_arch = "wasm32"))]

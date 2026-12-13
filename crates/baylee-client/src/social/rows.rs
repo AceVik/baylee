@@ -14,6 +14,8 @@ use bevy::prelude::*;
 use crate::hud::logpanel::{SWATCH_GAP, SWATCH_W, TEXT_OWN_HEIGHT};
 use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold, tf_italic};
 
+mod links;
+
 /// Sky cyan: the public Lobby chat for everyone online.
 pub(crate) const GLOBAL_INK: Color = Color::srgb(0.52, 0.82, 0.96);
 /// Sage: team chat (§7).
@@ -687,6 +689,9 @@ pub(crate) enum Piece {
 
 /// A body cut at its links and mentions (spans in characters).
 pub(crate) fn pieces(body: &social::Body) -> Vec<(String, Piece)> {
+    if body.links.is_empty() && body.mentions.is_empty() {
+        return links::plain(&body.text);
+    }
     let chars: Vec<char> = body.text.chars().collect();
     let mut marks: Vec<([usize; 2], Piece)> = body
         .links

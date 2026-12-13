@@ -158,7 +158,7 @@ fn draw(
                 span_cmd.insert(BackgroundColor(inks.accent.with_alpha(0.32)));
             }
             if let Some((_, link)) = link {
-                span_cmd.insert(link.clone());
+                span_cmd.insert((Pickable::default(), link.clone()));
             }
             let span = span_cmd.id();
             commands.entity(field).add_child(span);
