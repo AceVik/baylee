@@ -335,6 +335,40 @@ fn clicks_on_lines(
     }
 }
 
+fn shared_action(
+    host: &mut SocialHost,
+    ui: &mut ChatUi,
+    lobby: Option<&mut crate::lobby::LobbyState>,
+    key: &LineKey,
+    copy: bool,
+) {
+    use baylee_client_core::social::Attachment;
+    let Some(attachment) = host
+        .machine()
+        .and_then(|m| m.conversation(&key.conv))
+        .and_then(|conv| conv.line(&key.id))
+        .filter(|l| !l.hidden)
+        .and_then(baylee_client_core::social::ChatLine::body)
+        .and_then(|body| body.attachment.as_ref())
+    else {
+        return;
+    };
+    if copy {
+        host.copy = match attachment {
+            Attachment::Deck { .. } => super::share::decklist(attachment),
+            Attachment::Replay { game } => Some(game.clone()),
+            _ => None,
+        };
+    } else if let Attachment::Replay { game } = attachment
+        && let Some(lobby) = lobby
+        && let Some(i) = super::share::playable(lobby, &key.conv, game)
+    {
+        crate::lobby::replays::watch(lobby, i, None);
+        ui.open = false;
+        ui.typing = false;
+    }
+}
+
 fn presses(
     mut clicks: Clicks<RowPress>,
     #[cfg(not(target_arch = "wasm32"))] mut profile: Option<
@@ -358,30 +392,13 @@ fn presses(
     for press in clicked {
         match press {
             RowPress::CopyShare | RowPress::Watch => {
-                if let Some(attachment) = host
-                    .machine()
-                    .and_then(|m| m.conversation(&key.conv))
-                    .and_then(|conv| conv.line(&key.id))
-                    .filter(|l| !l.hidden)
-                    .and_then(|l| l.body())
-                    .and_then(|body| body.attachment.as_ref())
-                {
-                    use baylee_client_core::social::Attachment;
-                    if press == RowPress::CopyShare {
-                        host.copy = match attachment {
-                            Attachment::Deck { .. } => super::share::decklist(attachment),
-                            Attachment::Replay { game } => Some(game.clone()),
-                            _ => None,
-                        };
-                    } else if let Attachment::Replay { game } = attachment
-                        && let Some(lobby) = lobby.as_deref_mut()
-                        && let Some(i) = super::share::playable(lobby, &key.conv, game)
-                    {
-                        crate::lobby::replays::watch(lobby, i, None);
-                        ui.open = false;
-                        ui.typing = false;
-                    }
-                }
+                shared_action(
+                    &mut host,
+                    &mut ui,
+                    lobby.as_deref_mut(),
+                    &key,
+                    press == RowPress::CopyShare,
+                );
             }
             RowPress::Options(_) => {}
             RowPress::Quote => {

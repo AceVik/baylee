@@ -4,7 +4,6 @@
 use super::*;
 use baylee_client_core::social::Attachment;
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn sync(
     mounted: &mut Option<(u64, Entity)>,
     commands: &mut Commands,
@@ -47,20 +46,7 @@ pub(super) fn sync(
     };
     let inks = LOBBY_INKS;
     let colour = rows::channel_ink(share.destination(), &inks);
-    let root = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: zpx(5.),
-                flex_shrink: 0.,
-                padding: UiRect::all(zpx(8.)),
-                margin: UiRect::all(zpx(4.)),
-                border_radius: BorderRadius::all(zpx(9.)),
-                ..default()
-            },
-            BackgroundColor(colour.with_alpha(0.09)),
-        ))
-        .id();
+    let root = frame(commands, colour);
     let row = commands
         .spawn((
             Node {
@@ -92,6 +78,48 @@ pub(super) fn sync(
         ))
         .id();
     commands.entity(row).add_child(title);
+    controls(commands, fonts, row, count, inks);
+    let caption = share.current().map_or_else(
+        || ChatPhrase::ShareHint.text(lang).to_owned(),
+        |body| {
+            if matches!(body.attachment, Some(Attachment::Deck { .. })) {
+                format!("{} · {}", body.text, ChatPhrase::DeckContents.text(lang))
+            } else {
+                body.text.clone()
+            }
+        },
+    );
+    let text = commands
+        .spawn((
+            Text::new(caption),
+            tf(fonts, z(12.)),
+            TextColor(inks.ink),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(root).add_child(text);
+    commands.entity(parent).insert_child(0, root);
+    *mounted = Some((key, root));
+}
+
+fn frame(commands: &mut Commands, colour: Color) -> Entity {
+    commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: zpx(5.),
+                flex_shrink: 0.,
+                padding: UiRect::all(zpx(8.)),
+                margin: UiRect::all(zpx(4.)),
+                border_radius: BorderRadius::all(zpx(9.)),
+                ..default()
+            },
+            BackgroundColor(colour.with_alpha(0.09)),
+        ))
+        .id()
+}
+
+fn controls(commands: &mut Commands, fonts: &UiFonts, row: Entity, count: usize, inks: Inks) {
     let button = |commands: &mut Commands, icon: char, action: ChatPress, tint: Color| {
         let bg = tint.with_alpha(0.11);
         let size = zpx(if cfg!(any(target_os = "android", target_os = "ios")) {
@@ -138,29 +166,8 @@ pub(super) fn sync(
             inks.soft,
         );
     }
-    if share.current().is_some() {
+    if count > 0 {
         button(commands, glyph::SEND, ChatPress::ShareConfirm, inks.accent);
     }
     button(commands, glyph::CLOSE, ChatPress::Share, inks.soft);
-    let caption = share.current().map_or_else(
-        || ChatPhrase::ShareHint.text(lang).to_owned(),
-        |body| {
-            if matches!(body.attachment, Some(Attachment::Deck { .. })) {
-                format!("{} · {}", body.text, ChatPhrase::DeckContents.text(lang))
-            } else {
-                body.text.clone()
-            }
-        },
-    );
-    let text = commands
-        .spawn((
-            Text::new(caption),
-            tf(fonts, z(12.)),
-            TextColor(inks.ink),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(root).add_child(text);
-    commands.entity(parent).insert_child(0, root);
-    *mounted = Some((key, root));
 }

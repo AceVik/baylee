@@ -50,7 +50,7 @@ pub(super) fn fill(
         );
         style.compact = ui.compact;
         style.searching = ui.history_find.is_some();
-        style.presence = if !machine.online() {
+        style.presence = (!guest).then_some(if !machine.online() {
             ChatPhrase::ChatOffline
         } else if machine.quiet() {
             ChatPhrase::StatusDnd
@@ -62,7 +62,7 @@ pub(super) fn fill(
                 Status::Invisible => ChatPhrase::StatusOffline,
                 Status::Dnd => ChatPhrase::StatusDnd,
             }
-        };
+        });
         let key = key_of(&(&counts, ui.tab, lang as u8, style));
         if key != drawn.head_key {
             drawn.head_key = key;

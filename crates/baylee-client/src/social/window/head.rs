@@ -17,12 +17,11 @@ enum Labels {
 #[derive(Clone, Copy, Hash)]
 pub(super) struct Style {
     labels: Labels,
-    guest: bool,
     lobby: bool,
     filter: Filter,
     pub(super) compact: bool,
     pub(super) searching: bool,
-    pub(super) presence: ChatPhrase,
+    pub(super) presence: Option<ChatPhrase>,
 }
 
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
@@ -83,12 +82,11 @@ impl Style {
         };
         Self {
             labels,
-            guest,
             lobby,
             filter,
             compact: false,
             searching: false,
-            presence: ChatPhrase::StatusOffline,
+            presence: (!guest).then_some(ChatPhrase::StatusOffline),
         }
     }
 }
@@ -235,6 +233,32 @@ pub(super) fn head_parts(
     out
 }
 
+fn presence_dot(commands: &mut Commands, presence: ChatPhrase, inks: &Inks) -> Entity {
+    let ink = match presence {
+        ChatPhrase::StatusOnline => rows::TEAM_INK,
+        ChatPhrase::StatusAway => palette::CANDLE,
+        ChatPhrase::StatusDnd => palette::DANGER,
+        _ => inks.soft,
+    };
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: zpx(0.),
+                right: zpx(0.),
+                width: zpx(7.),
+                height: zpx(7.),
+                border_radius: BorderRadius::MAX,
+                border: UiRect::all(zpx(1.)),
+                ..default()
+            },
+            BackgroundColor(ink),
+            BorderColor::all(rows::LOBBY_GROUND),
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
 fn append_tools(
     commands: &mut Commands,
     fonts: &UiFonts,
@@ -297,7 +321,7 @@ fn append_tools(
             ChatPhrase::CompactChat.text(lang).to_owned(),
         ));
     }
-    if !style.guest {
+    if let Some(presence) = style.presence {
         let friend = tool(
             commands,
             glyph::FRIENDS,
@@ -305,32 +329,10 @@ fn append_tools(
             format!(
                 "{} · {}",
                 ChatPhrase::FriendsTitle.text(lang),
-                style.presence.text(lang)
+                presence.text(lang)
             ),
         );
-        let ink = match style.presence {
-            ChatPhrase::StatusOnline => rows::TEAM_INK,
-            ChatPhrase::StatusAway => palette::CANDLE,
-            ChatPhrase::StatusDnd => palette::DANGER,
-            _ => inks.soft,
-        };
-        let dot = commands
-            .spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: zpx(0.),
-                    right: zpx(0.),
-                    width: zpx(7.),
-                    height: zpx(7.),
-                    border_radius: BorderRadius::MAX,
-                    border: UiRect::all(zpx(1.)),
-                    ..default()
-                },
-                BackgroundColor(ink),
-                BorderColor::all(rows::LOBBY_GROUND),
-                Pickable::IGNORE,
-            ))
-            .id();
+        let dot = presence_dot(commands, presence, inks);
         commands.entity(friend).add_child(dot);
         out.push(friend);
     }

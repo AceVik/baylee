@@ -223,29 +223,7 @@ impl ContextBar {
             .add_children(&[main, close])
             .id();
         if search {
-            let ink = if all { inks.accent } else { inks.soft };
-            let bg = ink.with_alpha(if all { 0.16 } else { 0.06 });
-            let scope = commands
-                .spawn((
-                    UiButton,
-                    ChatPress::SearchAll,
-                    Node {
-                        flex_shrink: 0.,
-                        align_items: AlignItems::Center,
-                        padding: UiRect::horizontal(zpx(8.)),
-                        border_radius: BorderRadius::all(zpx(6.)),
-                        ..default()
-                    },
-                    BackgroundColor(bg),
-                    Feel::tinting_to(bg, ink.with_alpha(0.25)),
-                    children![(
-                        Text::new(ChatPhrase::TabAll.text(lang)),
-                        tf_bold(fonts, z(11.)),
-                        TextColor(ink),
-                        Pickable::IGNORE
-                    )],
-                ))
-                .id();
+            let scope = Self::scope_button(commands, fonts, lang, inks, all);
             commands.entity(root).insert_child(1, scope);
         }
         commands.entity(parent).insert_child(0, root);
@@ -256,6 +234,38 @@ impl ContextBar {
             search,
             all,
         }
+    }
+
+    fn scope_button(
+        commands: &mut Commands,
+        fonts: &UiFonts,
+        lang: Lang,
+        inks: Inks,
+        all: bool,
+    ) -> Entity {
+        let ink = if all { inks.accent } else { inks.soft };
+        let bg = ink.with_alpha(if all { 0.16 } else { 0.06 });
+        commands
+            .spawn((
+                UiButton,
+                ChatPress::SearchAll,
+                Node {
+                    flex_shrink: 0.,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::horizontal(zpx(8.)),
+                    border_radius: BorderRadius::all(zpx(6.)),
+                    ..default()
+                },
+                BackgroundColor(bg),
+                Feel::tinting_to(bg, ink.with_alpha(0.25)),
+                children![(
+                    Text::new(ChatPhrase::TabAll.text(lang)),
+                    tf_bold(fonts, z(11.)),
+                    TextColor(ink),
+                    Pickable::IGNORE
+                )],
+            ))
+            .id()
     }
 }
 
