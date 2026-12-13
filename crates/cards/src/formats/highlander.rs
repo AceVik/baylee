@@ -38,10 +38,12 @@ pub fn card_legality(card: CardIndex, format: &str, facts: Option<&PoolFacts>) -
     })
 }
 
+/// Named bans for the deck cache to fingerprint. Use [`card_legality`]
+/// for a verdict that also accounts for category restrictions.
 /// Effective 2026-11-15. <https://europeanhighlander.eu/rules/>
 /// The two starred trial cards (Top and Skullclamp) are legal until the
 /// council's February 2027 review. Identities cover every printing.
-pub(super) const EUROPEAN_BANS: &[CardIndex] = &[
+pub const EUROPEAN_BANS: &[CardIndex] = &[
     index::ANCESTRAL_RECALL,
     index::BLACK_LOTUS,
     index::FLASH,
