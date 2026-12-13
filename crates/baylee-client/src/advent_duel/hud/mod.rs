@@ -47,11 +47,8 @@ struct Drawn {
 
 pub(crate) fn install(app: &mut App) {
     shellkit::install(app);
+    reward::install(app);
     app.init_resource::<Drawn>()
-        .add_systems(
-            PostUpdate,
-            reward::reveal.before(bevy::ui::UiSystems::Prepare),
-        )
         .init_resource::<AdventDuel>()
         .add_message::<AdventCommand>()
         .add_systems(

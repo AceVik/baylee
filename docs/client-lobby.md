@@ -206,6 +206,20 @@ of a season. The sheet reserves space while the preview loads. Applying
 a sleeve or playmat opens the shared deck picker and asks for confirmation
 on the selected private deck. Browsing the collection changes no deck.
 
+Baylee's paw appears in relief beside the reward title. The metal and
+stone reflect the item's recorded finish, which the sheet also names in
+text. The `reward::crest::Crest` component draws into a square of its own.
+Copies of the same item share one turn and glint even if the sheet is
+rebuilt as artwork arrives. Once the crest settles, its material stays
+unchanged.
+
+The Advent result keeps its own reward sheet. At ordinary tables a
+personal or team win reveals a crown, a loss a split shield. A brief
+light rises or falls behind the verdict and fades away. Spectators,
+draws and interrupted games skip this cue. Both the crest and the result
+follow the player's animation speed. Reduced motion or low effects show
+the finished ornament immediately and omit the moving light.
+
 ## Tower Echoes run client
 
 `baylee-client-core::echoes` is the new renderer-free state machine for the

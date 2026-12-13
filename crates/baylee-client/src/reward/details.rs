@@ -271,6 +271,57 @@ fn counters(c: &mut Commands, parent: Entity, kit: Kit, counts: Counts) {
     }
 }
 
+/// The emblem shares the heading's line, never the artwork. Long titles can
+/// grow vertically and the provenance and date below retain the entire row.
+fn heading(c: &mut Commands, parent: Entity, kit: Kit, item: &Item) -> Entity {
+    let group = c
+        .spawn((
+            Node {
+                width: percent(100),
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(8.),
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(parent),
+        ))
+        .id();
+    let labels = c
+        .spawn((
+            Node {
+                min_width: px_fixed(0.),
+                flex_grow: 1.,
+                flex_basis: px_fixed(0.),
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(if kit.m.frame == Frame::Phone { 5. } else { 10. }),
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(group),
+        ))
+        .id();
+    let size = kit.m.px(match kit.m.frame {
+        Frame::Phone => 48.,
+        Frame::Compact | Frame::Narrow => 58.,
+        Frame::Wide | Frame::Vast => 78.,
+    });
+    c.spawn((
+        super::crest::Crest {
+            id: item.id,
+            tier: item.asset.tier,
+        },
+        Node {
+            width: size,
+            height: size,
+            flex_shrink: 0.,
+            ..default()
+        },
+        Pickable::IGNORE,
+        ChildOf(group),
+    ));
+    labels
+}
+
 pub(super) fn draw(
     c: &mut Commands,
     parent: Entity,
@@ -295,7 +346,8 @@ pub(super) fn draw(
             ChildOf(parent),
         ))
         .id();
-    let head = row(c, info, kit);
+    let labels = heading(c, info, kit, item);
+    let head = row(c, labels, kit);
     let (kind_icon, kind) = match item.kind {
         Kind::Sleeve => (glyph::LIBRARY, Phrase::DeckAppearanceSleeve),
         Kind::Playmat => ('\u{f0c8}', Phrase::DeckAppearanceMat),
@@ -310,7 +362,7 @@ pub(super) fn draw(
     tag(c, head, kit, mark, finish, accent);
     words(
         c,
-        info,
+        labels,
         kit,
         collection::title(item, lang),
         kit.m.head,

@@ -16,6 +16,7 @@ use baylee_account::advent::{Finish, Id, Kind, collection::Item};
 use baylee_client_core::Phrase;
 use bevy::prelude::*;
 
+pub(crate) mod crest;
 mod details;
 #[cfg(test)]
 mod tests;
@@ -24,6 +25,12 @@ mod tests;
 /// season. Inventory membership is checked before any artwork is requested.
 #[derive(Message)]
 pub(crate) struct ShowReward(pub Id);
+
+/// Shared by the duel's result, the inventory and the appearance picker.
+pub(crate) fn install(app: &mut App) {
+    crest::install(app);
+    app.add_systems(PostUpdate, reveal.before(bevy::ui::UiSystems::Prepare));
+}
 
 /// Keep the action bar out of the scrollable band, especially on phones.
 #[derive(Clone, Copy)]
@@ -280,11 +287,11 @@ pub(crate) fn preview(
 }
 
 #[derive(Component)]
-pub(crate) struct Reveal(Id);
+struct Reveal(Id);
 
 /// Retain the animation across an inventory refresh or resize. An item can
 /// appear in the collection and the appearance confirmation at the same time.
-pub(crate) fn reveal(
+fn reveal(
     time: Option<Res<Time>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     mut subjects: Query<(&Reveal, &mut UiTransform)>,
@@ -292,7 +299,8 @@ pub(crate) fn reveal(
 ) {
     phases.retain(|(id, _)| subjects.iter().any(|(s, _)| s.0 == *id));
     let still = prefs.as_ref().is_some_and(|p| p.all().reduce_motion);
-    let delta = time.as_ref().map_or(1., |t| t.delta_secs());
+    let delta = time.as_ref().map_or(1., |t| t.delta_secs())
+        * prefs.as_ref().map_or(1., |p| p.all().motion_speed.factor());
     for (_, value) in &mut phases {
         *value = motion::step(*value, 0.36, delta, still);
     }
