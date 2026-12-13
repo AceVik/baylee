@@ -25,6 +25,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod touch;
+
 /// How a client is started. Everything has a default; a test names only
 /// what it is about.
 #[derive(Clone, Debug)]
