@@ -261,7 +261,8 @@ impl Lobby {
                 }
                 self.list()
             }
-            LobbyEvent::Games(listing) => {
+            LobbyEvent::Games(mut listing) => {
+                self.keep_local_team_names(&mut listing.games);
                 if let Some(edit) = &self.room_edit
                     && let Some(hand) = &self.awaiting
                     && let Some(game) = listing.games.iter().find(|g| g.id == hand.game_id)

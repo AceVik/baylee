@@ -206,6 +206,7 @@ struct Chair {
 struct Room {
     keyboard: usize,
     places: baylee_protocol::seating::SeatLayout,
+    team_names: baylee_protocol::seating::TeamNames,
     /// Decks submitted by paired seats for this room only.
     mcp_decks: std::collections::BTreeMap<usize, StoredDeck>,
     /// Engine format of the running game.
@@ -540,6 +541,16 @@ impl Offline {
                     LobbyEvent::Failed(Phrase::PlaceChanged.text(lang).into())
                 }
             }
+            LobbyRequest::RenameTeam { game_id, command } => {
+                if game_id == ROOM
+                    && let Some(room) = self.room.as_mut().filter(|r| !r.playing)
+                    && room.team_names.rename(&command, room.chairs.iter().filter_map(|s| s.team)).is_ok()
+                {
+                    LobbyEvent::Moved
+                } else {
+                    LobbyEvent::Failed(Phrase::PlaceChanged.text(lang).into())
+                }
+            }
             LobbyRequest::SetSeat {
                 seat,
                 kind,
@@ -769,6 +780,7 @@ impl Offline {
         self.room = Some(Room {
             keyboard: 0,
             places: baylee_protocol::seating::SeatLayout::default(),
+            team_names: baylee_protocol::seating::TeamNames::default(),
             mcp_decks: std::collections::BTreeMap::new(),
             format: None,
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -840,8 +852,12 @@ impl Offline {
         }
         // Zero means "off a side", which is how the gateway spells it too, so
         // that "leave it alone" stays the absent field it is everywhere else.
-        if let Some(team) = team {
+        if let Some(team) = team
+            && chair.team != (team != 0).then_some(team)
+        {
             chair.team = (team != 0).then_some(team);
+            room.team_names
+                .membership_changed(room.chairs.iter().filter_map(|s| s.team));
         }
         if changed {
             room.chairs[room.keyboard].ready = false;
@@ -888,6 +904,14 @@ impl Offline {
             for at in update.chairs..room.chairs.len() {
                 table.revoke(u8::try_from(at).expect("a room seat fits in a byte"));
             }
+        }
+        if room.chairs.len() != update.chairs {
+            room.team_names.membership_changed(
+                room.chairs
+                    .iter()
+                    .take(update.chairs)
+                    .filter_map(|s| s.team),
+            );
         }
         room.chairs.truncate(update.chairs);
         room.mcp_decks.retain(|seat, _| *seat < update.chairs);
@@ -977,6 +1001,8 @@ impl Offline {
     fn summary(&self, room: &Room, lang: Lang) -> GameSummary {
         GameSummary {
             places: (!room.playing).then(|| room.places.clone()),
+            team_names: Some(room.team_names.clone()),
+            local_team_names: None,
             rules: client_core::lobby::TableRules::default(),
             id: ROOM.to_string(),
             name: room.name.clone(),
@@ -1627,6 +1653,40 @@ mod tests {
             team: None,
         });
         assert_eq!(listed(&offline).seats[0].kind, SeatKind::Human);
+    }
+
+    #[test]
+    fn offline_team_names_follow_the_side_and_disappear_after_the_last_member_leaves() {
+        let mut offline = with_a_room(4);
+        let side = |team| LobbyRequest::SetSeat {
+            game_id: ROOM.into(),
+            seat: 1,
+            kind: None,
+            ai: None,
+            deck_id: None,
+            team: Some(team),
+        };
+        offline.ask(side(2));
+        let before = listed(&offline);
+        let command = baylee_protocol::seating::TeamNameCommand {
+            team: 2,
+            name: "Ravens".into(),
+            revision: before.team_name_book().unwrap().revision,
+        };
+        assert_eq!(
+            offline.ask(LobbyRequest::RenameTeam {
+                game_id: ROOM.into(),
+                command
+            }),
+            LobbyEvent::Moved
+        );
+        let after = listed(&offline);
+        assert_eq!(after.team_name(2), Some("Ravens"));
+        assert_eq!(after.seats, before.seats);
+        assert_eq!(after.places, before.places);
+        offline.ask(side(0));
+        offline.ask(side(2));
+        assert_eq!(listed(&offline).team_name(2), None);
     }
 
     /// The chairs' teams reach the preset the game is played from.

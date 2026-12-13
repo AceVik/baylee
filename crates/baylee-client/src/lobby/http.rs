@@ -461,6 +461,13 @@ fn build_with_deck(
             ),
             Expect::Moved,
         ),
+        LobbyRequest::RenameTeam { game_id, command } => (
+            json_post(
+                &format!("{base}/lobby/games/{game_id}/team-name"),
+                &serde_json::json!(command),
+            ),
+            Expect::Moved,
+        ),
         LobbyRequest::SetSeat {
             game_id,
             seat,
