@@ -27,6 +27,7 @@
 //! HTTP (see [`crate::settings::gateway_url`]).
 
 mod clock;
+mod heartbeat;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod replica;
 
@@ -288,8 +289,9 @@ impl Connection {
         match event {
             WsEvent::Opened => {
                 self.open = true;
-                self.lost = false;
-                self.dialling = false;
+                // A replacement socket can carry a handshake immediately.
+                // Only a freshly decoded view can reopen the old board.
+                self.dialling = self.lost;
             }
             WsEvent::Error(_) | WsEvent::Closed => {
                 self.open = false;
@@ -327,6 +329,7 @@ pub struct NetworkHost {
     /// Highest sequence number seen, so a reconnect can ask for the rest.
     last_seq: u64,
     connection: Connection,
+    heartbeat: heartbeat::Heartbeat,
     /// Frames waiting for the socket to open.
     ///
     /// A browser `WebSocket` throws on a send before `onopen`, and the first
@@ -394,6 +397,7 @@ impl NetworkHost {
             dial,
             last_seq: 0,
             connection: Connection::default(),
+            heartbeat: heartbeat::Heartbeat::default(),
             // A spectator says nothing to the table, not even who it is.
             outbox: if watch {
                 Vec::new()
@@ -465,19 +469,30 @@ impl NetworkHost {
         self.next_probe = 0;
         self.pending_ready = false;
         self.clock_open = !self.ticket.watch;
-        // Still lost until the new socket says `Opened`, and dialling until
-        // then so the application waits for this attempt instead of starting
-        // another one on the next frame.
+        // Every attachment brings a fresh base, even at the same sequence.
+        self.views = SeatViews::default();
         self.connection.lost = true;
         self.connection.dialling = true;
+        self.prepare_resume();
+        Ok(())
+    }
+
+    fn prepare_resume(&mut self) {
+        // The socket might have died before its handshake went out. Preserve
+        // only the strongest requested resync, never an old move, one-shot
+        // hand share, readiness acknowledgement or clock probe.
+        let last_seq = self.outbox.drain(..).fold(self.last_seq, |seq, frame| {
+            if let Some(v1::envelope::Msg::Resume(resume)) = frame.msg {
+                seq.min(resume.last_seq)
+            } else {
+                seq
+            }
+        });
         // A spectator's socket is sent the whole table as it opens, and has
         // nothing to say to it.
         if self.ticket.watch {
-            return Ok(());
+            return;
         }
-        // A dial may fail before its queued handshake is sent. Keep the
-        // strongest pending resync request, but send each handshake only once.
-        let last_seq = remove_old_handshakes(&mut self.outbox, self.last_seq);
         let resume = Envelope {
             msg: Some(v1::envelope::Msg::Resume(v1::ResumeGame {
                 game_id: self.ticket.game_id.clone(),
@@ -485,15 +500,7 @@ impl NetworkHost {
                 last_seq,
             })),
         };
-        // In front of whatever the player queued before the socket went, not
-        // behind it: the outbox survives a drop, so an action taken just
-        // before it would otherwise be the first thing the resumed socket
-        // sent — an answer arriving ahead of the request to be caught up.
-        self.outbox.insert(0, resume);
-        // Said again on the new socket, ahead of anything queued: the
-        // record does not credit a socket with what the last one said.
-        self.outbox.insert(1, a_person_answers());
-        Ok(())
+        self.outbox.extend([resume, a_person_answers()]);
     }
 
     /// Asks for a ticket for this seat's socket.
@@ -711,6 +718,11 @@ impl NetworkHost {
                 // ticket could only ever guess at it.
                 self.seat = statics.your_seat;
             }
+            if matches!(message, HostMessage::View(..)) && self.connection.open {
+                self.heartbeat.view(now);
+                self.connection.lost = false;
+                self.connection.dialling = false;
+            }
             out.push(message);
         }
         self.ask_for_a_whole_view();
@@ -718,6 +730,9 @@ impl NetworkHost {
     }
 
     fn send_input(&mut self, envelope: Envelope) {
+        if !self.connection.open || self.connection.lost {
+            return;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(binding) = &self.protected {
             if binding.hold().is_some() {
@@ -749,19 +764,6 @@ impl NetworkHost {
                 .send(WsMessage::Binary(envelope.encode_to_vec()));
         }
     }
-}
-
-/// Keep queued actions and settings intact while collapsing failed dials.
-fn remove_old_handshakes(outbox: &mut Vec<Envelope>, mut last_seq: u64) -> u64 {
-    outbox.retain(|envelope| match &envelope.msg {
-        Some(v1::envelope::Msg::Resume(resume)) => {
-            last_seq = last_seq.min(resume.last_seq);
-            false
-        }
-        Some(v1::envelope::Msg::SeatMind(_)) => false,
-        _ => true,
-    });
-    last_seq
 }
 
 /// Which socket a ticket buys: a seat's, or a spectator's.
@@ -816,6 +818,8 @@ impl DuelHost for NetworkHost {
             self.note_closing(&event);
             match &event {
                 WsEvent::Opened => {
+                    self.heartbeat
+                        .opened(self.clock_origin.elapsed().as_millis() as u64);
                     #[cfg(not(target_arch = "wasm32"))]
                     if let Some(secret) = self.relay_ticket.take()
                         && let Some(link) = self
@@ -844,7 +848,10 @@ impl DuelHost for NetworkHost {
                 WsEvent::Error(_) | WsEvent::Closed => {
                     let _ = self.dial.failed();
                 }
-                WsEvent::Message(_) => {}
+                WsEvent::Message(_) => {
+                    self.heartbeat
+                        .heard(self.clock_origin.elapsed().as_millis() as u64);
+                }
             }
             self.connection.observe(&event);
             #[cfg(not(target_arch = "wasm32"))]
@@ -876,16 +883,7 @@ impl DuelHost for NetworkHost {
                 WsEvent::Message(_) | WsEvent::Opened | WsEvent::Error(_) | WsEvent::Closed => {}
             }
         }
-        let now = self.clock_origin.elapsed().as_millis() as u64;
-        if self.connection.open && self.clock_open && now >= self.next_probe {
-            self.next_probe = now.saturating_add(if self.clock.ready() { 2000 } else { 250 });
-            self.outbox.push(Envelope {
-                msg: Some(v1::envelope::Msg::ClockProbe(v1::ClockProbe {
-                    client_time_ms: now,
-                    server_time_ms: 0,
-                })),
-            });
-        }
+        self.check_transport();
         if self.pending_ready && self.clock.ready() {
             bevy::log::debug!(seat = self.seat.get(), "sending table readiness");
             self.pending_ready = false;
@@ -977,6 +975,21 @@ impl DuelHost for NetworkHost {
         self.ticket_refusals
     }
 
+    fn suspend(&mut self) {
+        *self.link.get_mut().unwrap_or_else(PoisonError::into_inner) = None;
+        self.pending = None;
+        self.pending_ready = false;
+        self.outbox.clear();
+        self.connection.observe(&WsEvent::Closed);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(binding) = &self.protected {
+            // Only the account worker may replace a protected socket.
+            // Its certified proposal journal survives the transport.
+            self.relay_ticket = None;
+            binding.lost();
+        }
+    }
+
     fn reconnect(&mut self) -> Result<(), String> {
         if self.refused.is_some() {
             return Err("this table refused this client's protocol".to_string());
@@ -993,7 +1006,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn failed_dials_collapse_handshakes_without_losing_queued_input() {
+    fn a_redial_rebuilds_only_its_handshake_never_a_move_or_a_hand_share() {
         let resume = |last_seq| Envelope {
             msg: Some(v1::envelope::Msg::Resume(v1::ResumeGame {
                 last_seq,
@@ -1006,10 +1019,24 @@ mod tests {
                 ..Default::default()
             })),
         };
-        let mut outbox = vec![resume(5), a_person_answers(), action.clone(), resume(0)];
-        assert_eq!(remove_old_handshakes(&mut outbox, 8), 0);
-        assert_eq!(outbox, vec![action]);
-        assert_eq!(remove_old_handshakes(&mut outbox, 8), 8);
+        let mut host = NetworkHost::new(ticket("https://gateway.example"), None);
+        host.last_seq = 8;
+        host.outbox.extend([
+            resume(5),
+            action.clone(),
+            resume(0),
+            Envelope {
+                msg: Some(v1::envelope::Msg::SeatSetting(v1::SeatSettingMsg::default())),
+            },
+        ]);
+        host.prepare_resume();
+        host.prepare_resume();
+        host.send_input(action);
+        assert_eq!(host.outbox.len(), 2);
+        assert!(
+            matches!(&host.outbox[0].msg, Some(v1::envelope::Msg::Resume(r)) if r.last_seq == 0)
+        );
+        assert_eq!(host.outbox[1], a_person_answers());
     }
 
     #[test]
@@ -1026,8 +1053,42 @@ mod tests {
             assert!(!connection.dialling);
             connection.observe(&WsEvent::Opened);
             assert!(connection.open);
-            assert!(!connection.lost);
+            assert!(connection.lost && connection.dialling);
         }
+    }
+
+    #[test]
+    fn suspension_keeps_the_seat_but_input_requires_a_decoded_replacement_view() {
+        let mut host = NetworkHost::new(ticket("https://gateway.example"), None);
+        host.connection.observe(&WsEvent::Opened);
+        host.ready();
+        host.suspend();
+        assert_eq!(host.link(), LinkState::Down);
+        assert!(host.outbox.is_empty() && !host.pending_ready);
+        assert_eq!(host.seat(), PlayerId::new(1));
+        host.connection.observe(&WsEvent::Opened);
+        assert_eq!(host.link(), LinkState::Connecting);
+        host.submit(PlayerAction::YesNo(true));
+        host.seat_setting(baylee_view::SeatSetting::RequestHand(PlayerId::new(0)));
+        assert!(host.outbox.is_empty());
+        let mut received = Vec::new();
+        let clock = Envelope {
+            msg: Some(v1::envelope::Msg::ClockProbe(v1::ClockProbe::default())),
+        };
+        assert!(host.receive(clock, &mut received));
+        assert_eq!(host.link(), LinkState::Connecting);
+        let view = baylee_client_core::test_support::ViewBuilder::new(2).build();
+        let update = Envelope {
+            msg: Some(v1::envelope::Msg::StateDelta(v1::StateDelta {
+                seq: view.seq,
+                view_frame: baylee_view::ViewSender::default().next(&view),
+                ..Default::default()
+            })),
+        };
+        assert!(host.receive(update, &mut received));
+        assert!(matches!(received.last(), Some(HostMessage::View(..))));
+        assert_eq!(host.link(), LinkState::Up);
+        assert!(host.outbox.is_empty());
     }
 
     fn ticket(gateway: &str) -> SeatTicket {
