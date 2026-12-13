@@ -453,6 +453,7 @@ fn only_my_visible_messages_show_a_send_status_and_the_clipboard_omits_it() {
             &message,
             &rows::LOBBY_INKS,
             rows::RowStyle {
+                compact: false,
                 prefix: false,
                 timestamps: false,
             },

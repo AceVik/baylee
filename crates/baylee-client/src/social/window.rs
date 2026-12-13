@@ -118,6 +118,10 @@ pub(crate) enum ChatPress {
     Tab(ChatTab),
     /// The head's gear: this tab's filters.
     Gear,
+    Compact,
+    Search,
+    FocusSearch,
+    DismissQuote,
     /// The encryption line under the tabs: the encryption sheet.
     Lock,
     /// The head's cross.
@@ -218,7 +222,7 @@ pub(crate) struct Drawn {
     rows: logpanel::virtual_list::VirtualLog,
     /// A chat tab's drawn lines, in the order asked, and everything else
     /// the list was drawn from: a line more on the same list is appended.
-    chat_lines: Vec<(String, String, u8, bool)>,
+    chat_lines: Vec<(String, String, u8, bool, bool)>,
     chat_rows: Vec<Entity>,
     chat_base: u64,
     /// What we checked for the last chat draw, including lines stamped a frame
@@ -375,7 +379,10 @@ pub(crate) fn tab_conv(machine: &Social, ui: &ChatUi, tab: ChatTab) -> Option<Co
             // A new sender may become /r's target but cannot take over a
             // draft or steal the caret from the partner selected in the UI.
             let composer = machine.composer();
-            if !composer.text().is_empty() || (ui.typing && ui.field == Field::Composer) {
+            if !composer.text().is_empty()
+                || composer.quoted().is_some()
+                || (ui.typing && ui.field == Field::Composer)
+            {
                 if let (true, Some(active @ Conv::Dm { .. })) = machine.panel() {
                     return Some(active.clone());
                 }
@@ -702,6 +709,26 @@ fn presses(
             ChatPress::Tab(tab) => {
                 select_tab(&mut host, ui, tab);
                 ui.filters = None;
+            }
+            ChatPress::Compact => ui.compact = !ui.compact,
+            ChatPress::Search => {
+                if ui.history_find.take().is_none() {
+                    ui.history_find = Some(default());
+                    ui.typing = true;
+                    ui.field = Field::History;
+                } else if ui.field == Field::History {
+                    ui.field = Field::Composer;
+                    ui.typing = false;
+                }
+            }
+            ChatPress::FocusSearch => {
+                ui.typing = true;
+                ui.field = Field::History;
+            }
+            ChatPress::DismissQuote => {
+                if let Some(machine) = host.machine.as_mut() {
+                    machine.composer_mut().quote(None);
+                }
             }
             ChatPress::Gear => {
                 ui.filters = if ui.filters.is_none() {

@@ -351,3 +351,9 @@ MessagePending
 MessageAccepted
 ChannelHidden
 RevealMessages
+CompactChat
+SearchHistory
+NoChatMatches
+ShareInChat
+CopyChatDeck
+CopyChatReplay

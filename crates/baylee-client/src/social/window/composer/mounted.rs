@@ -9,6 +9,7 @@ pub(in crate::social::window) struct Mounted {
     chrome: Option<u64>,
     editor: Option<Editor>,
     menu: Option<(u64, Entity)>,
+    context: Option<ContextBar>,
 }
 
 impl Mounted {
@@ -40,12 +41,46 @@ impl Mounted {
                 chrome: Some(chrome),
                 editor,
                 menu: None,
+                context: None,
             };
+        }
+        let inks = frame.inks();
+        let context = if let Some(buffer) = &ui.history_find {
+            let mut query = buffer.text().to_owned();
+            if ui.typing && ui.field == Field::History {
+                query.insert(buffer.cursor(), '│');
+            }
+            if buffer.is_empty() {
+                query.push_str(ChatPhrase::SearchHistory.text(lang));
+            }
+            Some((true, query))
+        } else {
+            c.quoted().map(|key| {
+                let excerpt = machine
+                    .conversation(&key.conv)
+                    .and_then(|conv| conv.line(&key.id))
+                    .and_then(|l| rows::excerpt(machine, l))
+                    .unwrap_or_else(|| ChatPhrase::HiddenLine.text(lang).to_owned());
+                (false, excerpt)
+            })
+        };
+        if self.context.as_ref().map(|b| b.search) != context.as_ref().map(|b| b.0)
+            && let Some(old) = self.context.take()
+        {
+            commands.entity(old.root).despawn();
+        }
+        if let Some((search, text)) = context {
+            let bar = self
+                .context
+                .get_or_insert_with(|| ContextBar::mount(commands, parent, fonts, inks, search));
+            if bar.text != text {
+                commands.entity(bar.label).insert(Text::new(&text));
+                bar.text = text;
+            }
         }
         let Some(editor) = &mut self.editor else {
             return;
         };
-        let inks = frame.inks();
         editor.sync(commands, fonts, lang, machine, ui, inks);
         let suggestions = c
             .suggestions()
@@ -69,6 +104,115 @@ impl Mounted {
             let pop = super::suggestions(commands, fonts, &labels, highlight, inks);
             commands.entity(parent).add_child(pop);
             self.menu = Some((key, pop));
+        }
+    }
+}
+
+#[derive(Debug)]
+struct ContextBar {
+    root: Entity,
+    label: Entity,
+    text: String,
+    search: bool,
+}
+
+impl ContextBar {
+    fn mount(
+        commands: &mut Commands,
+        parent: Entity,
+        fonts: &UiFonts,
+        inks: Inks,
+        search: bool,
+    ) -> Self {
+        let icon = if search {
+            glyph::MAGNIFIER
+        } else {
+            glyph::QUOTE
+        };
+        let label = commands
+            .spawn((
+                Text::default(),
+                TextLayout::no_wrap(),
+                tf(fonts, z(12.)),
+                TextColor(inks.ink),
+                Node {
+                    min_width: zpx(0.),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let main = commands
+            .spawn((
+                UiButton,
+                if search {
+                    ChatPress::FocusSearch
+                } else {
+                    ChatPress::Field
+                },
+                Node {
+                    flex_grow: 1.,
+                    column_gap: zpx(8.),
+                    min_width: zpx(0.),
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                children![(
+                    Text::new(icon.to_string()),
+                    icon_tf(fonts, z(11.)),
+                    TextColor(inks.accent),
+                    Pickable::IGNORE
+                )],
+            ))
+            .add_child(label)
+            .id();
+        let close = commands
+            .spawn((
+                UiButton,
+                if search {
+                    ChatPress::Search
+                } else {
+                    ChatPress::DismissQuote
+                },
+                Node {
+                    width: zpx(28.),
+                    height: zpx(27.),
+                    flex_shrink: 0.,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border_radius: BorderRadius::all(zpx(6.)),
+                    ..default()
+                },
+                BackgroundColor(Color::NONE),
+                Feel::tinting_to(Color::NONE, inks.accent.with_alpha(0.13)),
+                children![(
+                    Text::new(glyph::CLOSE.to_string()),
+                    icon_tf(fonts, z(11.)),
+                    TextColor(inks.soft),
+                    Pickable::IGNORE
+                )],
+            ))
+            .id();
+        let root = commands
+            .spawn((
+                Node {
+                    flex_shrink: 0.,
+                    margin: UiRect::axes(zpx(5.), zpx(2.)),
+                    padding: UiRect::left(zpx(9.)),
+                    border_radius: BorderRadius::all(zpx(7.)),
+                    ..default()
+                },
+                BackgroundColor(inks.accent.with_alpha(0.07)),
+            ))
+            .add_children(&[main, close])
+            .id();
+        commands.entity(parent).insert_child(0, root);
+        Self {
+            root,
+            label,
+            text: String::new(),
+            search,
         }
     }
 }

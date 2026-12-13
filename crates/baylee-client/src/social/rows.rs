@@ -122,10 +122,29 @@ pub(crate) struct ChatRow {
 /// How the row is drawn on the tab it is drawn on.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RowStyle {
+    /// Keep a tight single line with a seat indicator during a game.
+    pub compact: bool,
     /// Prefix the channel (`[Table]`, `[Friday crew]`): the All tab.
     pub prefix: bool,
     /// The time column.
     pub timestamps: bool,
+}
+
+/// Only show text that still exists in the visible local history.
+pub(super) fn excerpt(machine: &Social, line: &ChatLine) -> Option<String> {
+    let LineKind::Message { from, body, .. } = &line.kind else {
+        return None;
+    };
+    if line.hidden || line.state != LineState::Final {
+        return None;
+    }
+    let mut chars = body.text.chars();
+    let preview: String = chars.by_ref().take(46).collect();
+    let tail = if chars.next().is_some() { "…" } else { "" };
+    Some(format!(
+        "{}  ·  {preview}{tail}",
+        short_name(&machine.shown_name(from))
+    ))
 }
 
 /// A line's time on the device's clock, `HH:MM`.
@@ -258,8 +277,8 @@ pub(crate) fn spawn_row(
                 flex_direction: FlexDirection::Row,
                 column_gap: zpx(SWATCH_GAP),
                 flex_shrink: 0.0,
-                padding: UiRect::axes(zpx(5.0), zpx(2.5)),
-                border_radius: BorderRadius::all(zpx(5.0)),
+                padding: UiRect::axes(zpx(6.0), zpx(if style.compact { 2. } else { 6. })),
+                border_radius: BorderRadius::all(zpx(9.0)),
                 ..default()
             },
             ChatRow {
@@ -278,7 +297,11 @@ pub(crate) fn spawn_row(
     } else if matches!(line.kind, LineKind::Message { mine: true, .. }) {
         commands
             .entity(row)
-            .insert(BackgroundColor(inks.accent.with_alpha(0.065)));
+            .insert(BackgroundColor(inks.accent.with_alpha(0.09)));
+    } else if line.body().is_some() && !style.compact {
+        commands
+            .entity(row)
+            .insert(BackgroundColor(inks.ink.with_alpha(0.035)));
     }
     fill_row(
         commands, row, fonts, lang, machine, conv, line, inks, style, swatch,
@@ -307,7 +330,19 @@ pub(crate) fn fill_row(
         LineKind::Message { from, mine, .. } => Some(sender_colour(&from.tag, *mine, swatch, inks)),
         _ => swatch,
     };
-    if let Some(swatch_col) = bar_col {
+    if !line.hidden
+        && !style.compact
+        && let LineKind::Message { from, .. } = &line.kind
+    {
+        let avatar = crate::shellkit::avatar::disc_as(commands, fonts, &from.handle, z(29.), false);
+        #[cfg(not(target_arch = "wasm32"))]
+        if from.guest {
+            commands
+                .entity(avatar)
+                .insert(crate::lobby::ranked_profile::Guest);
+        }
+        commands.entity(row).add_child(avatar);
+    } else if let Some(swatch_col) = bar_col {
         let swatch_node = commands
             .spawn((
                 Node {
@@ -426,11 +461,14 @@ pub(crate) fn fill_row(
                     };
                     if let Some(partner) = conv.partner(&machine.me().tag) {
                         let person = machine.person(partner);
-                        commands.entity(id).insert(ChatName {
-                            handle: person.handle,
-                            tag: person.tag,
-                            guest: person.guest,
-                        });
+                        commands.entity(id).insert((
+                            Pickable::default(),
+                            ChatName {
+                                handle: person.handle,
+                                tag: person.tag,
+                                guest: person.guest,
+                            },
+                        ));
                     }
                 } else {
                     span(
@@ -456,42 +494,77 @@ pub(crate) fn fill_row(
                 };
                 let id = span(commands, label, tf_bold(fonts, z(inks.pt)), name_col);
                 if !*mine {
-                    commands.entity(id).insert(ChatName {
-                        handle: from.handle.clone(),
-                        tag: from.tag.clone(),
-                        guest: from.guest,
-                    });
+                    commands.entity(id).insert((
+                        Pickable::default(),
+                        ChatName {
+                            handle: from.handle.clone(),
+                            tag: from.tag.clone(),
+                            guest: from.guest,
+                        },
+                    ));
                 }
             }
-            for (text, piece) in pieces(body) {
-                match piece {
-                    Piece::Words => {
-                        let font = if body.emote {
-                            tf_italic(fonts, z(inks.pt))
-                        } else {
-                            tf(fonts, z(inks.pt))
-                        };
-                        span(commands, text, font, body_col);
-                    }
-                    Piece::Mention => {
-                        let shown = text
-                            .strip_prefix("[@")
-                            .and_then(|s| s.strip_suffix(']'))
-                            .map_or_else(|| text.clone(), |s| format!("@{s}"));
-                        let mention_col = if private {
-                            palette::CANDLE.with_alpha(faded)
-                        } else {
-                            WHISPER_INK.with_alpha(faded)
-                        };
-                        span(commands, shown, tf_bold(fonts, z(inks.pt)), mention_col);
-                    }
-                    Piece::Link(link) => {
-                        let font = TextFont {
-                            font: bevy::text::FontSource::Handle(fonts.medium.clone()),
-                            ..tf(fonts, z(inks.pt))
-                        };
-                        let id = span(commands, text, font, inks.link.with_alpha(faded));
-                        commands.entity(id).insert(link);
+            if !style.compact {
+                span(commands, "\n".to_owned(), tf(fonts, z(inks.pt)), body_col);
+            }
+            if let Some(context) = body
+                .attachment
+                .as_ref()
+                .and_then(|a| a.original(machine, conv))
+                .and_then(|l| excerpt(machine, l))
+            {
+                span(
+                    commands,
+                    glyph::QUOTE.to_string(),
+                    icon_tf(fonts, z(inks.pt * 0.68)),
+                    name_col,
+                );
+                span(
+                    commands,
+                    format!("  {context}\n"),
+                    tf_italic(fonts, z(inks.pt * 0.88)),
+                    inks.soft,
+                );
+            }
+            if let Some(social::Attachment::Reaction { mark, .. }) = &body.attachment
+                && body.text == mark.text()
+            {
+                let (icon, ink) = super::menu::reaction_ink(*mark);
+                span(commands, icon.to_string(), icon_tf(fonts, z(inks.pt)), ink);
+                if *mark == social::Reaction::GoodGame {
+                    span(commands, "  GG".to_owned(), tf_bold(fonts, z(inks.pt)), ink);
+                }
+            } else {
+                for (text, piece) in pieces(body) {
+                    match piece {
+                        Piece::Words => {
+                            let font = if body.emote {
+                                tf_italic(fonts, z(inks.pt))
+                            } else {
+                                tf(fonts, z(inks.pt))
+                            };
+                            span(commands, text, font, body_col);
+                        }
+                        Piece::Mention => {
+                            let shown = text
+                                .strip_prefix("[@")
+                                .and_then(|s| s.strip_suffix(']'))
+                                .map_or_else(|| text.clone(), |s| format!("@{s}"));
+                            let mention_col = if private {
+                                palette::CANDLE.with_alpha(faded)
+                            } else {
+                                WHISPER_INK.with_alpha(faded)
+                            };
+                            span(commands, shown, tf_bold(fonts, z(inks.pt)), mention_col);
+                        }
+                        Piece::Link(link) => {
+                            let font = TextFont {
+                                font: bevy::text::FontSource::Handle(fonts.medium.clone()),
+                                ..tf(fonts, z(inks.pt))
+                            };
+                            let id = span(commands, text, font, inks.link.with_alpha(faded));
+                            commands.entity(id).insert((Pickable::default(), link));
+                        }
                     }
                 }
             }
@@ -508,6 +581,30 @@ pub(crate) fn fill_row(
                 let status = send_status(commands, fonts, lang, line, inks);
                 commands.entity(row).add_child(status);
             }
+            let menu = commands
+                .spawn((
+                    crate::ui_button::UiButton,
+                    super::menu::RowPress::Options(line.key.clone()),
+                    Node {
+                        width: zpx(24.),
+                        height: zpx(if style.compact { 18. } else { 28. }),
+                        flex_shrink: 0.,
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        border_radius: BorderRadius::all(zpx(7.)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::NONE),
+                    crate::ambience::Feel::tinting_to(Color::NONE, inks.accent.with_alpha(0.18)),
+                    children![(
+                        Text::new(glyph::MORE.to_string()),
+                        icon_tf(fonts, z(12.)),
+                        TextColor(inks.soft),
+                        Pickable::IGNORE
+                    )],
+                ))
+                .id();
+            commands.entity(row).add_child(menu);
         }
     }
 }

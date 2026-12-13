@@ -147,7 +147,8 @@ pub(super) fn fill_list(
     }
     // A chat tab, or All: a line more on the same list is appended, and
     // anything else draws it whole.
-    let with_log = tab == ChatTab::All && filter.log && duel.is_some();
+    let query = ui.history_find.as_ref().map_or("", |q| q.text().trim());
+    let with_log = query.is_empty() && tab == ChatTab::All && filter.log && duel.is_some();
     let hidden = filter::hidden_channel(tab, &machine.prefs().filter(tab)).is_some();
     let marker = ui
         .marker
@@ -160,6 +161,7 @@ pub(super) fn fill_list(
         tab,
         &filter,
         hidden,
+        (ui.compact, query),
         with_log.then_some((log_len, log_identity)),
         lang as u8,
         (tab == ChatTab::Group).then(|| shown_group(machine, ui)),
@@ -175,11 +177,24 @@ pub(super) fn fill_list(
         return;
     }
     drawn.chat_scan = Some(scan);
-    let mut chat = machine.lines_where(&filter, CHAT_ROWS);
+    let mut chat = machine.search_where(&filter, CHAT_ROWS, query);
     chat.retain(|(_, line)| ui.arrivals.chat.contains_key(&line.key));
-    let signature: Vec<(String, String, u8, bool)> = chat
+    let signature: Vec<_> = chat
         .iter()
-        .map(|(c, l)| (c.to_string(), l.key.id.clone(), l.state as u8, l.hidden))
+        .map(|(c, l)| {
+            let original = l
+                .body()
+                .and_then(|b| b.attachment.as_ref())
+                .and_then(|a| a.original(machine, c))
+                .is_some();
+            (
+                c.to_string(),
+                l.key.id.clone(),
+                l.state as u8,
+                l.hidden,
+                original,
+            )
+        })
         .collect();
     let key = key_of(&(base, &signature));
     if key == drawn.list_key {
@@ -191,6 +206,7 @@ pub(super) fn fill_list(
         ui.arrivals.chat.get(&line.key).copied().unwrap_or(0)
     };
     let style = RowStyle {
+        compact: ui.compact,
         prefix: tab == ChatTab::All,
         timestamps: filter.timestamps,
     };
@@ -305,7 +321,11 @@ pub(super) fn fill_list(
     }
     entries.sort_by_key(|(stamp, kind, index, _)| (*stamp, *kind, *index));
     if entries.is_empty() && !hidden {
-        let sentence = empty_sentence(machine, ui, tab, &filter, lang);
+        let sentence = if query.is_empty() {
+            empty_sentence(machine, ui, tab, &filter, lang)
+        } else {
+            ChatPhrase::NoChatMatches.text(lang).to_owned()
+        };
         let empty = empty_line(commands, fonts, &sentence, &inks);
         commands.entity(list).add_child(empty);
     }

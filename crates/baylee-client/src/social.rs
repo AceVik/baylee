@@ -350,6 +350,10 @@ pub struct ChatUi {
     pub swallow: bool,
     /// The lobby panel is minimised to its tab row.
     pub minimised: bool,
+    /// One-line messages with colour bars instead of portraits.
+    pub compact: bool,
+    /// Search only already decrypted messages on this tab.
+    pub history_find: Option<baylee_client_core::textbuf::TextBuffer>,
     /// The group the Group tab shows, by id.
     pub shown_group: Option<String>,
     /// The friends drawer stands.
@@ -404,6 +408,8 @@ impl Default for ChatUi {
             typing: false,
             swallow: false,
             minimised: false,
+            compact: false,
+            history_find: None,
             shown_group: None,
             drawer: false,
             sheet: None,
@@ -444,6 +450,8 @@ pub enum Field {
     Composer,
     /// The friends drawer's search and add box.
     Find,
+    /// A private, in-memory history search.
+    History,
     /// [`ChatUi::entry`].
     Entry,
 }

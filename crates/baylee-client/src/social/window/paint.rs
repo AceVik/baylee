@@ -39,7 +39,7 @@ pub(super) fn fill(
             })
             .collect();
         let guest = machine.me().guest;
-        let style = head::Style::new(
+        let mut style = head::Style::new(
             width,
             frame,
             guest,
@@ -48,6 +48,8 @@ pub(super) fn fill(
             lang,
             &machine.prefs().filter(ui.tab),
         );
+        style.compact = ui.compact;
+        style.searching = ui.history_find.is_some();
         let key = key_of(&(&counts, ui.tab, lang as u8, style));
         if key != drawn.head_key {
             drawn.head_key = key;

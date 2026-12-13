@@ -1349,17 +1349,36 @@ impl Social {
         filter: &super::TabFilter,
         limit: usize,
     ) -> Vec<(&ConvId, &ChatLine)> {
-        let mut lines: Vec<(&ConvId, &ChatLine)> = self
-            .convs
-            .iter()
-            .filter(|c| filter.admits_conv(&c.id))
-            .flat_map(|c| {
-                c.lines
+        self.search_where(filter, limit, "")
+    }
+
+    /// Search the decrypted in-memory history, before applying the display
+    /// limit. No searches are sent to the server or stored in preferences.
+    #[must_use]
+    pub fn search_where(
+        &self,
+        filter: &super::TabFilter,
+        limit: usize,
+        query: &str,
+    ) -> Vec<(&ConvId, &ChatLine)> {
+        let needle = query.trim().to_lowercase();
+        let mut lines: Vec<(&ConvId, &ChatLine)> =
+            self.convs
+                .iter()
+                .filter(|c| filter.admits_conv(&c.id))
+                .flat_map(|c| {
+                    c.lines
                     .iter()
                     .filter(|l| filter.admits(&c.id, l))
+                    .filter(|l| needle.is_empty() || (!l.hidden && matches!(
+                        &l.kind, super::LineKind::Message { from, body, .. }
+                        if body.text.to_lowercase().contains(&needle)
+                            || from.handle.to_lowercase().contains(&needle)
+                            || self.shown_name(from).to_lowercase().contains(&needle)
+                    )))
                     .map(move |l| (&c.id, l))
-            })
-            .collect();
+                })
+                .collect();
         lines.sort_by(|a, b| (a.1.at, &a.1.key.id).cmp(&(b.1.at, &b.1.key.id)));
         let skip = lines.len().saturating_sub(limit);
         lines.split_off(skip)

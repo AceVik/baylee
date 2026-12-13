@@ -20,6 +20,8 @@ pub(super) struct Style {
     guest: bool,
     lobby: bool,
     filter: Filter,
+    pub(super) compact: bool,
+    pub(super) searching: bool,
 }
 
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
@@ -40,7 +42,10 @@ impl Style {
         filter: &TabFilter,
     ) -> Self {
         let lobby = frame == Frame::Lobby;
-        let tools = 2.0 + f32::from(!guest) + f32::from(lobby);
+        let tools = 2.0
+            + f32::from(!guest)
+            + f32::from(lobby)
+            + if active == ChatTab::Log { 0. } else { 2. };
         let available = width - resize::HANDLE - 12.0 - tools * (HEAD_BTN + 4.0);
         let mut icons = 0.0;
         let mut names = 0.0;
@@ -80,6 +85,8 @@ impl Style {
             guest,
             lobby,
             filter,
+            compact: false,
+            searching: false,
         }
     }
 }
@@ -236,7 +243,9 @@ fn append_tools(
     out: &mut Vec<Entity>,
 ) {
     let tool = |commands: &mut Commands, glyph: char, press: ChatPress, tip: String| {
-        let marked = press == ChatPress::Gear && style.filter != Filter::Default;
+        let marked = (press == ChatPress::Gear && style.filter != Filter::Default)
+            || (press == ChatPress::Compact && style.compact)
+            || (press == ChatPress::Search && style.searching);
         let bg = if marked {
             inks.accent.with_alpha(0.14)
         } else {
@@ -272,6 +281,20 @@ fn append_tools(
             .id()
     };
     // The lock is the line under the tabs (owner, 13.10.), not a tool here.
+    if active != ChatTab::Log {
+        out.push(tool(
+            commands,
+            glyph::MAGNIFIER,
+            ChatPress::Search,
+            ChatPhrase::SearchHistory.text(lang).to_owned(),
+        ));
+        out.push(tool(
+            commands,
+            glyph::VIEW_ROWS,
+            ChatPress::Compact,
+            ChatPhrase::CompactChat.text(lang).to_owned(),
+        ));
+    }
     if !style.guest {
         out.push(tool(
             commands,

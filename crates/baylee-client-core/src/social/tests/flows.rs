@@ -90,6 +90,25 @@ fn verify(client: &mut Client, gw: &mut Gateway, tag: &str) {
 // ---------------------------------------------------------------------------
 
 #[test]
+fn history_search_applies_before_the_limit_on_the_visible_tab() {
+    use crate::social::{ChatTab, TabFilter};
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.say(&mut gw, "/w Bob Frühe Karte");
+    alice.say(&mut gw, "/w Bob second message");
+    bob.deliver(&mut gw);
+    let private = TabFilter::standard(ChatTab::Private);
+    let result = bob.social.search_where(&private, 1, "  FRÜHE ");
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].1.body().expect("message").text, "Frühe Karte");
+    assert_eq!(bob.social.search_where(&private, 3, "alice").len(), 2);
+    assert!(
+        bob.social
+            .search_where(&TabFilter::standard(ChatTab::Global), 3, "alice")
+            .is_empty()
+    );
+}
+
+#[test]
 fn replies_and_reactions_survive_encrypted_delivery_without_copying_the_original() {
     use crate::social::{Attachment, Reaction};
     let (mut gw, mut alice, mut bob) = pair();
