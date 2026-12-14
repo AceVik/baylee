@@ -243,9 +243,14 @@ cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATA
     gateway's terms in force, is admitted at the gateway and asks it for its
     Tower capacity (`GET /tower`), which the gateway answers only once the
     Tower authority accepted it as a host and an agent has a Tower engine of
-    the published cohort free. A stack that fails either does not start, and
-    says which step. So `dev_admin` meets no terms sheet; an account
-    registered on the local website does, and that works too.
+    the published cohort free. With `--central <checkout> --world`, that
+    same account also checks the gateway's Adventure version and online
+    status. It opens the authenticated world socket and waits up to 20
+    seconds for a valid character creator or roster before closing the
+    socket and signing out. This leaves the player free to create the first
+    hero. A failed check stops startup and identifies the step.
+    `dev_admin` has already accepted the terms when the client opens.
+    An account registered on the local website sees its own terms sheet.
   - It publishes a playable Tower cohort for the staged `baylee-engine-tower`
     (every starter, the house's stand-in build at every stage) and runs
     `baylee-tower-service` for it.

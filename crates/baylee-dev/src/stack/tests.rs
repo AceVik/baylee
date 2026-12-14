@@ -86,6 +86,10 @@ fn a_second_supervisor_cannot_replace_data_or_take_ownership() {
         std::fs::write(data.join("sentinel"), b"existing data")?;
         assert!(super::postgres::claim_data_dir(&data).is_err());
         assert_eq!(std::fs::read(data.join("sentinel"))?, b"existing data");
+        // A parallel test can have forked a child that still holds a copy
+        // of this descriptor until exec. Release the lock explicitly so
+        // reacquisition does not depend on when that child is scheduled.
+        guard.unlock()?;
         drop(guard);
         let _guard = super::lock_stack(&root)?;
         Ok(())

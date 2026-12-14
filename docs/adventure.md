@@ -255,6 +255,13 @@ before accepting further commands.
 
 ## Diagnose and exercise
 
+* For local Central play, use a single `cargo dev stack up --central
+  ../baylee-central --world` and the client it opens. The message
+  `Adventure character selection confirmed through the Central session`
+  verifies that the local administrator reached the creator or roster through
+  the selected gateway. Use the account file printed by this running stack.
+  Stopping the development stack removes its disposable account and database.
+  A later full start creates a fresh account with a new password.
 * No Adventure entry? Compare the address in the lobby's connection menu
   with the port of the stack you started. For a Central session, use
   **Switch gateway** and choose the matching **Adventure** address.

@@ -23,14 +23,17 @@ baylee-tower.workspace = true
 baylee-tower-content.workspace = true
 baylee-tower-service.workspace = true
 baylee-tower-store.workspace = true
+baylee-world-protocol.workspace = true
 central-api.workspace = true
 central-crypto = { workspace = true, features = ["jwt", "server"] }
 central-identity.workspace = true
 central-migration.workspace = true
 central-postgres.workspace = true
+futures-util.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+tokio-tungstenite.workspace = true
 ureq.workspace = true
 uuid.workspace = true

@@ -431,7 +431,7 @@ fn serve_until_stopped(
     };
     // Before the client opens: what a player is about to do, done once.
     let tower_engines = linked
-        .map(|link| link.prove_play(bin_dir, logs_dir, &gateway_origin))
+        .map(|link| link.prove_play(bin_dir, logs_dir, &gateway_origin, cfg.world))
         .transpose()?;
     let mut client = if cfg.no_client {
         None
@@ -484,6 +484,9 @@ fn serve_until_stopped(
             println!(
                 "Central: dev_admin signed in, was admitted at the gateway, and the gateway hosts the Tower with {engines} engine(s) free"
             );
+            if cfg.world {
+                println!("Adventure character selection confirmed through the Central session.");
+            }
         }
     }
     println!(

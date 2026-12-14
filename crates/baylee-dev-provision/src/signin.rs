@@ -13,13 +13,17 @@
 //! gave it) and asks it for its Tower capacity (`GET /tower`): the gateway
 //! answers that only after the Tower authority accepted it as a host, with
 //! the Tower engines its agents have free. That is the whole chain a Tower
-//! duel needs, short of starting one.
+//! duel needs, short of starting one. A stack with Adventure also proves
+//! discovery and the first player projection using the same admission.
 #![forbid(unsafe_code)]
+
+mod adventure;
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use baylee_account::{Account, Endpoint};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
+use tokio::runtime::Runtime;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -32,6 +36,9 @@ pub struct Input {
     /// capacity; absent while no gateway runs yet.
     #[serde(default)]
     gateway: Option<String>,
+    /// Also check Adventure through this gateway, after the workers are ready.
+    #[serde(default)]
+    world: bool,
 }
 
 #[derive(Serialize)]
@@ -40,6 +47,8 @@ pub struct Reply {
     gateways: usize,
     /// What the gateway said of its Tower hosting, when one was named.
     tower: Option<Hosting>,
+    /// Confirm only that selection worked. Never return character data.
+    world: bool,
 }
 
 /// The gateway's `GET /tower` answer, reduced to what the stack compares.
@@ -63,13 +72,22 @@ const PATIENCE: Duration = Duration::from_secs(20);
 
 /// # Errors
 /// Names the step that failed, and no value.
-pub fn run(input: Input) -> Result<Reply> {
+pub fn run(input: Input, runtime: &Runtime) -> Result<Reply> {
     let endpoint = Endpoint::development(&input.endpoint)
         .map_err(|_| anyhow!("the endpoint is not a loopback development origin"))?;
     if let Some(gateway) = &input.gateway {
         central_api::gateway::validate_origin(gateway, true)
             .map_err(|_| anyhow!("the gateway is not a loopback development origin"))?;
     }
+    let world = if input.world {
+        let gateway = input
+            .gateway
+            .as_deref()
+            .context("Adventure needs a gateway")?;
+        Some((runtime, adventure::address(gateway)?))
+    } else {
+        None
+    };
     let mut account = Account::login(endpoint.clone(), input.username, input.password, Vec::new())
         // The error is one of a handful of kinds and carries no value.
         .map_err(|error| anyhow!("signing in was refused ({error:?})"))?;
@@ -77,12 +95,16 @@ pub fn run(input: Input) -> Result<Reply> {
     let tower = input
         .gateway
         .as_deref()
-        .map(|gateway| hosting(&mut account, &endpoint, gateway));
+        .map(|gateway| hosting(&mut account, &endpoint, gateway, world));
     // The session ends whatever the gateway said.
     let ended = account.logout();
     let tower = tower.transpose()?;
     ended.map_err(|error| anyhow!("signing out again failed ({error:?})"))?;
-    Ok(Reply { gateways, tower })
+    Ok(Reply {
+        gateways,
+        tower,
+        world: input.world,
+    })
 }
 
 /// Accepts the terms in force, Central's and the gateway's, the way the
@@ -122,27 +144,44 @@ fn accept_terms(account: &mut Account, endpoint: &Endpoint, gateway: &str) -> Re
     Ok(())
 }
 
-fn hosting(account: &mut Account, endpoint: &Endpoint, gateway: &str) -> Result<Hosting> {
+fn hosting(
+    account: &mut Account,
+    endpoint: &Endpoint,
+    gateway: &str,
+    world: Option<(&Runtime, std::net::SocketAddr)>,
+) -> Result<Hosting> {
     accept_terms(account, endpoint, gateway)?;
     let admission = account
         .admit(gateway)
         .map_err(|error| anyhow!("the gateway did not admit the account ({error:?})"))?;
+    // Both authenticated checks must reach this listener directly.
+    let http = ureq::Agent::config_builder()
+        .proxy(None)
+        .max_redirects(0)
+        .timeout_global(Some(Duration::from_secs(8)))
+        .build()
+        .new_agent();
     let deadline = Instant::now() + PATIENCE;
     loop {
-        let answer = ureq::get(format!("{gateway}/tower"))
+        let answer = http
+            .get(format!("{gateway}/tower"))
             .header("Authorization", format!("Bearer {}", admission.token))
             .call();
         match answer {
-            Ok(response) => {
+            Ok(response) if response.status() == 200 => {
                 let found: Availability = response
                     .into_body()
                     .read_json()
-                    .context("the gateway's Tower answer is not the expected JSON")?;
+                    .map_err(|_| anyhow!("the gateway's Tower answer is not the expected JSON"))?;
+                if let Some((runtime, address)) = world {
+                    adventure::prove(runtime, &http, address, &admission.token)?;
+                }
                 return Ok(Hosting {
                     origin: found.origin,
                     engines: found.engines.len(),
                 });
             }
+            Ok(_) => bail!("the gateway returned an unexpected Tower response"),
             // No compatible agent yet, or the authority has not answered the
             // gateway: both pass within seconds of a start.
             Err(ureq::Error::StatusCode(503 | 429)) if Instant::now() < deadline => {

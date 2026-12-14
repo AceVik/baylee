@@ -278,12 +278,14 @@ impl Linked {
     /// gateway answers that only once the Tower authority accepted it as a
     /// host, with the Tower engines its agents have free; a stack that says
     /// ready without it has a Tower nobody can play. Returns how many
-    /// engines are free.
+    /// engines are free. With `--world` the same session must reach Adventure
+    /// character selection before the supervisor opens the interactive client.
     pub(super) fn prove_play(
         &self,
         bin_dir: &Path,
         logs_dir: &Path,
         gateway_origin: &str,
+        world: bool,
     ) -> Result<u64> {
         let reply = provision::ask(
             bin_dir,
@@ -294,9 +296,14 @@ impl Linked {
                 "username": ACCOUNT,
                 "password": self.password,
                 "gateway": gateway_origin,
+                "world": world,
             }),
         )
-        .context("the synthetic administrator cannot reach the Tower through the gateway")?;
+        .context("the synthetic administrator could not prove gateway access")?;
+        ensure!(
+            !world || reply["world"] == true,
+            "Adventure character selection was not confirmed"
+        );
         let tower = origin(super::tower::PORT);
         ensure!(
             reply["tower"]["origin"] == json!(tower),
