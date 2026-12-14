@@ -132,6 +132,7 @@ pub(crate) fn snapshot() -> Box<Snapshot> {
             name: words("Nera"),
             role: NpcRole::Merchant,
             appearance: default(),
+            costume: default(),
             equipped: vec![],
             at: default(),
             dialogue: words("Welcome"),

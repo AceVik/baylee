@@ -5,6 +5,44 @@ use crate::{
 use uuid::Uuid;
 
 #[test]
+fn costumes_round_trip_on_residents_but_cannot_be_requested_by_a_player() {
+    use crate::{Coat, Command, NpcSpecies};
+    use serde_json::{from_value, json, to_value};
+    let mut scene = snapshot();
+    let resident = &mut scene.npcs[0];
+    let mut old = to_value(&*resident).unwrap();
+    assert!(old.get("costume").is_none());
+    assert_eq!(from_value::<Npc>(old.clone()).unwrap(), *resident);
+    for species in NpcSpecies::ALL {
+        resident.costume.species = species;
+        resident.costume.coat = Coat::Scale;
+        let value = to_value(&*resident).unwrap();
+        assert_eq!(value["costume"]["coat"], "Scale");
+        assert!(value["costume"].get("legs").is_none());
+        assert_eq!(from_value::<Npc>(value).unwrap(), *resident);
+    }
+    assert!(scene.valid());
+    for invalid in [
+        json!({"species":"Missing"}),
+        json!({"coat":"Unknown"}),
+        json!({"file":"x"}),
+    ] {
+        old["costume"] = invalid;
+        assert!(from_value::<Npc>(old.clone()).is_err());
+    }
+    let mut create = to_value(Command::Create {
+        appearance: Appearance::default(),
+        starter: 0,
+    })
+    .unwrap();
+    create["Create"]["appearance"]["people"] = json!("Goblin");
+    assert!(from_value::<Command>(create.clone()).is_err());
+    create["Create"]["appearance"]["people"] = json!("Human");
+    create["Create"]["appearance"]["costume"] = json!({"species":"Angel"});
+    assert!(from_value::<Command>(create).is_err());
+}
+
+#[test]
 fn headings_are_stops_or_rounded_unit_vectors_only() {
     for (x, z) in [(0, 0), (100, 0), (71, -71), (-40, 92), (99, 0), (0, -101)] {
         assert!(Point { x, z }.valid_steering());
@@ -62,6 +100,7 @@ fn snapshot() -> Snapshot {
             },
             role: NpcRole::Guide,
             appearance: Appearance::default(),
+            costume: crate::NpcCostume::default(),
             equipped: vec![],
             at: Point::default(),
             dialogue: Words {

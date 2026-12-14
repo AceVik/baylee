@@ -97,6 +97,7 @@ fn village() -> Box<Snapshot> {
             name: words.clone(),
             role: NpcRole::Guide,
             appearance: default(),
+            costume: default(),
             equipped: vec![],
             at: default(),
             dialogue: words,

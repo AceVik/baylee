@@ -40,7 +40,7 @@ impl Npc {
         self.id != 0
             && self.at.in_bounds()
             && self.appearance.valid()
-            && crate::actors::outfit(&self.equipped)
+            && crate::valid_equipment(&self.equipped)
             && self.name.valid(64)
             && self.dialogue.valid(512)
             && self.voice.as_deref().is_none_or(|key| {
@@ -77,7 +77,7 @@ impl Actor {
         self.id.get_version_num() == 7
             && self.at.in_bounds()
             && self.appearance.valid()
-            && crate::actors::outfit(&self.equipped)
+            && crate::valid_equipment(&self.equipped)
             && text(&self.name, 128)
     }
 }

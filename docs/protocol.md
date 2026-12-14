@@ -2639,7 +2639,7 @@ a region. Give access only to trusted operators. Account deletion currently
 requires [a separate realm erasure](privacy.md).
 
 `GET /world/status` expects the regular session bearer, including a guest's
-where enabled. It answers `{"version":3,"online":false}` with `no-store`
+where enabled. It answers `{"version":4,"online":false}` with `no-store`
 when the relay is disabled, absent or recovering. `Ready(true)` opens player
 admission and `Ready(false)` pauses it. New sessions and connections remain
 subject to bans, terms and the ordinary account authorization checks.
@@ -2653,9 +2653,9 @@ messages, invalid envelopes and excess input close the offending socket.
 
 | Upgrade (GET) | Credential | To gateway → from gateway | Input rate/s and burst |
 |---|---|---|---|
-| `/world/realm?version=3` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
-| `/world/worker?version=3` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
-| `/world/ws?version=3` | player session | `Command` → `Event` | 30, 60 |
+| `/world/realm?version=4` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
+| `/world/worker?version=4` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
+| `/world/ws?version=4` | player session | `Command` → `Event` | 30, 60 |
 
 - Operator credentials are disjoint, with no default or fallback to an agent
   token. A missing or wrong credential returns 401. A second coordinator gets
@@ -2684,9 +2684,12 @@ messages, invalid envelopes and excess input close the offending socket.
   queue reports `Active` to trigger a later check. Only a confirmed result
   can settle a pending encounter.
 
-**World version 3.** Update the gateway, coordinator, workers and clients
-together. The saved appearance adds defaulted face, gender and build
-fields. Empty additions are omitted to preserve historical checkpoints.
+**World version 4.** Update the gateway, coordinator, workers and clients
+together. Each `Npc` may have a [costume](../crates/baylee-world-protocol/src/costume.rs)
+with an NPC-only species, seven visible slots, dye and trim. Omitted
+fields use the existing appearance, occupation and equipment. An empty
+costume is omitted. This field cannot occur on a player or in a creation
+command. Character checkpoints retain the version 3 representation.
 The [development realm](adventure.md) uses content schema 2. World wire
 versions and content schema versions are independent of table rules.
 

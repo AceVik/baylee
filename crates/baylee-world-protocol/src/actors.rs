@@ -191,7 +191,8 @@ impl Item {
     }
 }
 
-pub(crate) fn outfit(items: &[Item]) -> bool {
+/// At most one installed template per visible equipment slot.
+pub fn valid_equipment(items: &[Item]) -> bool {
     items.len() <= 5
         && items
             .iter()
@@ -236,6 +237,9 @@ pub struct Npc {
     pub role: NpcRole,
     /// Model parameters.
     pub appearance: Appearance,
+    /// NPC-exclusive body and wardrobe, never part of a character record.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub costume: crate::NpcCostume,
     /// Visible costume only. Encounter rewards and difficulty are separate.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub equipped: Vec<Item>,
@@ -334,7 +338,7 @@ impl Character {
             && self.starter < 3
             && self.at.in_bounds()
             && self.inventory.len() <= Item::ALL.len()
-            && outfit(&self.equipped)
+            && valid_equipment(&self.equipped)
             && self.completed.len() <= 131
             && (self.tale.is_empty() || self.tale.len() == 3)
             && self
