@@ -174,16 +174,16 @@ jobs:
           retention-days: 3
       # Each exact download fails independently. Never request an IPA, profile
       # or provisioning data. The staging job verifies both build records.
-      - if: github.ref_type == 'tag'
+      - if: needs.version.outputs.client-profile != ''
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          COMMIT: ${{ github.sha }}
+          COMMIT: ${{ needs.version.outputs.client-profile }}
         run: |
           gh release download client-profiles --pattern "mobile-android-$COMMIT.apk" --dir mobile-input
           gh release download client-profiles --pattern "mobile-android-$COMMIT.json" --dir mobile-input
           gh release download client-profiles --pattern "mobile-ios-$COMMIT.json" --dir mobile-input
-      - if: github.ref_type == 'tag'
+      - if: needs.version.outputs.client-profile != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mobile-input
@@ -371,15 +371,16 @@ jobs:
 
           $rebuild
           EOF
-      - if: github.ref_type == 'tag'
+      - if: needs.version.outputs.client-profile != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mobile-input
           path: mobile-input
-      - if: github.ref_type == 'tag'
+      - if: needs.version.outputs.client-profile != ''
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: cargo tools release mobile-assets mobile-input out "$GITHUB_SHA" "$VERSION" >> notes.md
+          COMMIT: ${{ needs.version.outputs.client-profile }}
+        run: cargo tools release mobile-assets mobile-input out "$COMMIT" "$VERSION" >> notes.md
       - shell: bash
         run: |
           # Everything `publish` uploads, one path a line: the archives, the
