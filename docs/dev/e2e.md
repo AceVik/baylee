@@ -70,6 +70,12 @@ leak in a driver or native allocation.
 
 ## A guest's first Adventure
 
+Finish building this stack and its test client before running the full
+desktop gate in the same checkout. Both use `target/gate`. The stack
+builds the Tower engine last, replacing the executable that the gate's
+engine tests launch. A separate `--state-dir` only isolates the running
+services. Once the stack is ready it uses staged copies of its engines.
+
 Start a private stack with the default Sonnenhain content. In the first
 terminal run
 
