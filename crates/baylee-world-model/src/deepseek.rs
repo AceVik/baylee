@@ -1,5 +1,6 @@
 //! Only the explicit provider selection can create an authenticated request.
 //! The key is shared between model clones and kept out of the JSON envelope.
+mod private_env;
 #[cfg(test)]
 mod tests;
 
@@ -47,6 +48,14 @@ pub(super) struct Key(HeaderValue);
 
 impl Key {
     pub(super) fn load() -> Result<Self, &'static str> {
+        if let Some(path) = std::env::var_os(crate::ADVENTURE_ENV_FILE) {
+            if std::env::var_os(KEYCHAIN_ENV).is_some_and(|v| v == "1")
+                || std::env::var_os(DEEPSEEK_KEY_ENV).is_some()
+            {
+                return Err("Select only one Adventure DeepSeek credential source");
+            }
+            return private_env::load(std::path::Path::new(&path));
+        }
         Self::read(
             std::env::var_os(KEYCHAIN_ENV).is_some_and(|value| value == "1"),
             keychain,

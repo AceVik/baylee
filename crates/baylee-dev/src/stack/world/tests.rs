@@ -91,6 +91,7 @@ fn the_gateway_holds_both_keys_and_only_the_realm_has_a_database() {
         "BAYLEE_REALM_STORY_MODEL",
         "BAYLEE_REALM_STORY_REMOTE_LIMIT",
         "BAYLEE_ADVENTURE_KEYCHAIN",
+        "BAYLEE_ADVENTURE_ENV_FILE",
     ] {
         assert_eq!(value(&zone, key), None);
         assert_eq!(value(&coord, key), std::env::var_os(key).as_deref());

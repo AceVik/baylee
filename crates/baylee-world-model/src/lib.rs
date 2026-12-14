@@ -17,6 +17,9 @@ use tokio::{net::TcpStream, time::timeout};
 /// The operator's key is consulted only for an explicitly selected `DeepSeek` model.
 pub const DEEPSEEK_KEY_ENV: &str = "BAYLEE_ADVENTURE_DEEPSEEK_KEY";
 
+/// Absolute path of the owner's private Adventure environment file.
+pub const ADVENTURE_ENV_FILE: &str = "BAYLEE_ADVENTURE_ENV_FILE";
+
 /// Setting this to `1` selects the macOS Keychain instead of the environment key.
 pub const KEYCHAIN_ENV: &str = "BAYLEE_ADVENTURE_KEYCHAIN";
 

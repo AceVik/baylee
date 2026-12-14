@@ -207,7 +207,7 @@ pub(crate) fn run(options: Options) -> Result<i32> {
     if matches!(options.command, Action::Up { .. } | Action::Client { .. }) {
         ensure!(
             std::env::var_os("BAYLEE_ADVENTURE_DEEPSEEK_KEY").is_none(),
-            "Unset BAYLEE_ADVENTURE_DEEPSEEK_KEY before launching the stack. Use BAYLEE_ADVENTURE_KEYCHAIN=1 on macOS or run the coordinator separately."
+            "Unset BAYLEE_ADVENTURE_DEEPSEEK_KEY before launching the stack. Select a private BAYLEE_ADVENTURE_ENV_FILE on Unix or run the coordinator separately."
         );
     }
     match options.command {
