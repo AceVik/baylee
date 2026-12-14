@@ -68,8 +68,11 @@ pub const SEED_STRIDE: u64 = 100_000;
 /// First seed of round 0 (the C0 measurements used `99_100_001`; the gates are below `98_100_000`).
 pub const R0_SEED_BASE: u64 = 99_200_001;
 
-/// First seed of smoke blocks, above every round.
-pub const SMOKE_SEED_BASE: u64 = 99_900_001;
+/// First seed of smoke blocks, below every gate and every round (they were at 99.9 M, inside round 0: bug B33).
+pub const SMOKE_SEED_BASE: u64 = 96_000_001;
+
+/// Last seed round 0 can use (its blocks lie below this); no later generation may collect in `R0_SEED_BASE..=R0_SEED_END`.
+pub const R0_SEED_END: u64 = 106_400_000;
 
 /// How the net picks its answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -693,7 +696,9 @@ mod tests {
         }
         let seeds = crate::k2_collect::tests_support::empty_blocklist();
         plan.validate(&seeds).unwrap();
-        assert!(plan.blocks.iter().all(|b| b.first_seed >= G1_SEED_BASE), "above round 0, which ends below 106.4 M");
+        assert!(plan.blocks.iter().all(|b| b.first_seed >= G1_SEED_BASE && b.first_seed > R0_SEED_END), "above round 0, which ends below 106.4 M");
+        assert!(SMOKE_SEED_BASE + 3 * SEED_STRIDE < G1_GATE_SEEDS.0 && SMOKE_SEED_BASE + 3 * SEED_STRIDE < 97_960_001, "smoke seeds below every gate and round");
+        assert!(SMOKE_SEED_BASE + 3 * SEED_STRIDE < R0_SEED_BASE);
         assert!(plan.blocks.iter().all(|b| b.first_seed + b.deals < G1_GATE_SEEDS.0 || b.first_seed > G1_GATE_SEEDS.1));
         assert!(seeds.check_seeds("gate", G1_GATE_SEEDS.0, G1_GATE_SEEDS.0 + 2_048).is_err(), "the G1 gate span is blocked");
     }

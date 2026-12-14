@@ -372,6 +372,8 @@ fn default_plan_of(o: &Options, root: &Path) -> Result<Plan> {
             block_gate_decks: o.block_gate_decks,
             blocklist: BlocklistSpec {
                 gate_evals,
+                // a later generation never plays round 0's seeds
+                seed_ranges: if g1 { vec![(R0_SEED_BASE, plan::R0_SEED_END)] } else { Vec::new() },
                 ..BlocklistSpec::default()
             },
             generated: o.generated,
