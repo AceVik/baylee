@@ -202,8 +202,13 @@ music are AI-generated. ElevenLabs provided the speech, effects and the
 music for Whisperwood and the Echo Vault. Higgsfield provided the town
 music generation, terrain textures, ancestry portraits, the selection
 vista and equipment artwork.
-See art/baylee/world/README.md
-and docs/legal.md for asset sources and terms. These assets are for use
-in the game. Keep them out of model training. The code licence grants no
-separate rights to the recordings. The provider terms linked in
-art/baylee/world/audio/README.md apply.
+See art/baylee/world/README.md and docs/legal.md in the source tree for
+asset sources and terms. These assets are for use in the game. Keep them
+out of model training. The code licence grants no separate rights to the
+recordings. The following provider terms apply.
+
+ElevenLabs EEA Terms of Use         https://elevenlabs.io/terms-of-use-eu
+ElevenLabs Prohibited Use Policy    https://elevenlabs.io/use-policy
+ElevenLabs Voice Library Addendum   https://elevenlabs.io/vlaeu
+ElevenLabs Music Terms              https://elevenlabs.io/music-terms
+Higgsfield Terms of Use             https://higgsfield.ai/terms-of-use-agreement
