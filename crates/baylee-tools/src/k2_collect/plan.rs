@@ -59,6 +59,7 @@ pub enum Profile {
 pub const G1_SEED_BASE: u64 = 110_000_001;
 
 /// Seeds of the G1 play gate (`rl/g1` kernel): 2,048 deals per format and opponent level, a cell each. Never collected on.
+#[cfg_attr(not(test), allow(dead_code, reason = "documents the span `pool::BLOCKED_SEEDS` holds"))]
 pub const G1_GATE_SEEDS: (u64, u64) = (98_200_001, 98_300_000);
 
 /// Seeds of a block lie in `first_seed..first_seed + SEED_STRIDE`; blocks are that far apart.

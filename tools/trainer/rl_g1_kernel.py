@@ -32,7 +32,7 @@ RECORDS = f"{W}/records"
 DATASET = f"{W}/dataset"
 ADMISSION = f"{W}/admission.json"
 FIT = f"{W}/fit"
-LD = f"{W}/live-decks"
+LD = f"{W}/live-decks-20261205"
 PILOT = "terra-low"
 MAX_EXCLUDED = 0.04                     # the plan's block limit for answer_cap, applied to every kind of excluded game
 GATE_SEEDS = {"standard": 98_200_001, "highlander": 98_210_001, "commander": 98_220_001}   # a cell each, fresh (blocked in k2-collect); +policy 116
@@ -153,13 +153,24 @@ def setup_kit(kit):
         for name, sha in kit["base"]["files"].items(): fetch_verified(f"{kit['base']['src']}/{name}", f"{BASE}/{name}", sha)
     if not os.path.exists(f"{STATE}/decks.ok") and not TEST.get("decks"):
         d = kit["live_decks"]; fetch_verified(d["src"], f"{stage}/live-decks.tar.zst", d["sha256"])
-        os.makedirs(LD, exist_ok=True)
-        subprocess.run(["tar", "-I", "zstd", "-xf", f"{stage}/live-decks.tar.zst", "-C", LD], check=True); open(f"{STATE}/decks.ok", "w").write("ok")
+        subprocess.run(["tar", "-I", "zstd", "-xf", f"{stage}/live-decks.tar.zst", "-C", W], check=True); build_manifests(); open(f"{STATE}/decks.ok", "w").write("ok")
     c = kit.get("critic")
     if c: fetch_verified(c["src"], f"{W}/critic/critic.baked.pt", c["sha256"])
     tv = sh(f"{PY} -c 'import torch; print(torch.__version__, torch.cuda.is_available())'")
     if shutil.which("nvidia-smi") and not TEST.get("cpu") and not tv.endswith("True"): raise RuntimeError("torch sees no CUDA: " + tv)
     say(f"setup ok | vCPU {len(os.sched_getaffinity(0))} | disk free {shutil.disk_usage(W).free >> 30} GiB | torch {tv}")
+
+
+def build_manifests():
+    """Per format: manifest.colab.json = the playable test pool with the paths moved to this machine (as h2_kernel.py)."""
+    for f in FORMATS:
+        dst = f"{LD}/{f}/manifest.colab.json"
+        if os.path.exists(dst): continue
+        src = f"{LD}/{f}/manifest.playable-8db69ee57b.represented.json"
+        if not os.path.exists(src): src = f"{LD}/{f}/manifest.playable-8db69ee57b.json"
+        m = json.load(open(src))
+        for d in m["decks"]: d["path"] = d["path"].replace("/home/ace/baylee-training", W)
+        json.dump(m, open(dst, "w"))
 
 
 def tool_env():
